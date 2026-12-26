@@ -20,7 +20,7 @@ and never a suggestion or one that ended with questions.
 
 While another question is offered (``again_basis``), the state says so in ``again``, with
 the idea and the newest suggestions: both live there only, and the text of a suggestion or
-a redraw is given back once the offer ends.
+a redraw is given back once the offer ends, and not while a draft runs.
 """
 
 from __future__ import annotations
@@ -341,16 +341,15 @@ async def _read(
     user_id: UUID,
     left: _Left | None,
     *,
-    offered: bool,
+    withheld: bool,
 ) -> ProtocolDraftRead:
+    """``withheld``: the text of a suggestion or a redraw is not given back now."""
     draft = found.draft
     status, error_code = _status(found)
     mine = draft.created_by == user_id
     names = await profile_names(db, {draft.created_by})
     input_text = None
-    # While another question is offered, the idea of its steps lives in ``again`` alone.
-    elsewhere = offered and _redraws(found)
-    if mine and not elsewhere and (left is not None or _gave_nothing(found)):
+    if mine and not (withheld and _redraws(found)) and (left is not None or _gave_nothing(found)):
         input_text = await ProtocolDraftRepository(db).input_text(project_id, draft.id)
     return ProtocolDraftRead.model_validate(
         {
@@ -454,7 +453,10 @@ async def draft_state(
     latest = await drafts.latest(project_id)
     engine, problem, until, deployment_key = await _engine(db, project_id, user_id)
     again = await _again(db, project_id, latest, user_id=user_id, deployment_key=deployment_key)
-    read = partial(_read, db, project_id, user_id=user_id, offered=again is not None)
+    # While another question is offered, the idea of its steps lives in ``again`` alone. A
+    # running draft only suspends the offer: whether it ends shows when that draft does.
+    withheld = again is not None or (latest is not None and _status(latest)[0] == "running")
+    read = partial(_read, db, project_id, user_id=user_id, withheld=withheld)
     draft = kept = None
     if latest is not None:
         left = await _left(db, project_id, latest, user_id)

@@ -729,6 +729,29 @@ async def test_an_unused_text_comes_back_when_the_offer_ends(
 
 
 @pytest.mark.usefixtures("alive")
+async def test_a_colleagues_running_draft_does_not_give_the_text_back_yet(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    basis = await drafted(db_session, pid)
+    suggestion = await started(db_session, pid, again=basis, kind="suggest", body="My own words")
+    await ran(db_session, suggestion, _offering())
+    colleague = await _manager(db_session, pid)
+    running = await started(db_session, pid, again=None, user=colleague, kind="draft")
+
+    waiting = await _state(db_session, pid)
+
+    assert waiting.again is None
+    assert waiting.kept is not None and waiting.kept.input_text is None
+
+    await ran(db_session, running, RecordedLlm(draft={}))
+    after = await _state(db_session, pid)
+
+    assert after.again is not None and after.again.idea == "My own words"
+    assert after.kept is not None and after.kept.input_text is None
+
+
+@pytest.mark.usefixtures("alive")
 async def test_no_question_left_says_until_when(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
