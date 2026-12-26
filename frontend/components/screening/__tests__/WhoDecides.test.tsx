@@ -458,6 +458,35 @@ describe('WhoDecides', () => {
     expect(save()).toBeEnabled();
   });
 
+  it('sends one save when Save is pressed again while the first one runs', async () => {
+    const seen = serve();
+    let finish = () => {};
+    const running = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    server.use(
+      http.put(POLICY_URL, async ({request}) => {
+        seen.saves.push(await request.json());
+        await running;
+        return ok(stored());
+      }),
+    );
+    const user = userEvent.setup();
+    renderWho();
+    await saveReady();
+
+    await user.click(save());
+    await waitFor(() => expect(seen.saves).toHaveLength(1));
+    expect(save()).toHaveAttribute('aria-disabled', 'true');
+    await user.click(save());
+    await user.keyboard('{Enter}');
+    finish();
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    expect(seen.saves).toHaveLength(1);
+  });
+
   it('sends nothing when Save is pressed with nothing to save', async () => {
     const seen = serve({reads: [stored()]});
     const user = userEvent.setup();
