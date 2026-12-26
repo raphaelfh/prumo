@@ -201,6 +201,19 @@ describe('SearchSection', () => {
     expect(screen.queryByText('The first 200 are listed.') !== null).toBe(cut);
   });
 
+  it.each([
+    ['clinicaltrials', 'register', 201, true, '201 records came back from ClinicalTrials.gov but could not be read'],
+    ['pubmed', 'database', 1, false, '1 record came back from PubMed but could not be read'],
+  ] as const)('lists the records of %s that could not be read', async (source, kind, count, cut, line) => {
+    const listed = Array.from({length: Math.min(count, 200)}, (_, index) => String(1000 + index));
+    serve(() => [row({source, kind, unreadable_count: count, unreadable: listed})]);
+    renderSearch();
+    await userEvent.click(await screen.findByRole('button', {name: 'Show the query'}));
+    expect(screen.getAllByText(line)).toHaveLength(2);
+    expect(screen.getByText(listed.join(', '))).toBeInTheDocument();
+    expect(screen.queryByText('The first 200 are listed.') !== null).toBe(cut);
+  });
+
   it('counts one record in the singular', async () => {
     serve(() => [row({source: 'pubmed', imported: 810, refused: 1, not_found_count: 1, not_found: ['111']})]);
     renderSearch();

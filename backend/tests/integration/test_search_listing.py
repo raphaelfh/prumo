@@ -477,7 +477,7 @@ async def test_ids_are_counted_only_for_a_search_run_here(session_factory: Facto
         async with session_factory() as session:
             counts = (await session.execute(_OUTSTANDING, {"project_id": pid})).tuples().all()
 
-        assert counts == [(here.search_id, 3, 2)]
+        assert counts == [(here.search_id, 3, 2, 0, None)]
 
 
 # ---- who sees what

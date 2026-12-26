@@ -334,7 +334,9 @@ async def test_data_that_changed_twice_saves_nothing(project: _Project) -> None:
     response = await project.run()
 
     assert _error(response)[:2] == (502, "EXTERNAL_SERVICE_ERROR")
-    assert response.json()["error"]["message"].endswith("Nothing was saved.")
+    error = response.json()["error"]
+    assert error["message"].endswith("Nothing was saved.")
+    assert error["details"]["reason"] == "data_changed"
     assert len(project.register.pages) == 2
     assert await project.rows() == (0, 0)
     project.delay.assert_not_called()
@@ -357,7 +359,9 @@ async def test_nothing_is_written_when_the_register_is_down(project: _Project, r
     response = await (project.run() if route == "run" else project.check())
 
     assert _error(response)[:2] == (502, "EXTERNAL_SERVICE_ERROR")
-    assert response.json()["error"]["message"].startswith("ClinicalTrials.gov: did not answer.")
+    error = response.json()["error"]
+    assert error["message"].startswith("ClinicalTrials.gov: did not answer.")
+    assert "reason" not in error["details"]
     assert await project.rows() == (0, 0)
     project.delay.assert_not_called()
 

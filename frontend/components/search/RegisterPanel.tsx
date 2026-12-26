@@ -234,7 +234,7 @@ function ConceptSearch(props: RegisterPanelProps & {strategy: BlocksStrategy}) {
               checked={picked.includes(concept.id)}
               onCheckedChange={(on) => toggle(concept.id, on === true)}
             />
-            <Label htmlFor={`${id}-${concept.id}`} className="min-w-0 font-normal">
+            <Label htmlFor={`${id}-${concept.id}`} className="min-w-0 font-normal leading-normal">
               {concept.name}
             </Label>
           </div>

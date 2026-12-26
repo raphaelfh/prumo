@@ -13104,7 +13104,7 @@ export interface components {
         SearchImportRead: {
             /**
              * Can Retry
-             * @description Whether the caller may import the rest again.
+             * @description Whether the caller may import the rest again, and it may still come.
              */
             can_retry: boolean;
             /**
@@ -13264,6 +13264,16 @@ export interface components {
              * @description Whether the strategy it ran still gives the same query; null for a search made without one, or when the saved strategy cannot be read.
              */
             strategy: ("current" | "earlier") | null;
+            /**
+             * Unreadable
+             * @description Their PMIDs or NCT numbers; the first 200.
+             */
+            unreadable: string[];
+            /**
+             * Unreadable Count
+             * @description Records of a search run in prumo that came back and could not be read.
+             */
+            unreadable_count: number;
             /** Withdrawn At */
             withdrawn_at: string | null;
             /** Withdrawn By Name */
@@ -19872,7 +19882,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description ClinicalTrials.gov did not answer, did not list every study, or changed its data twice */
+            /** @description ClinicalTrials.gov did not answer, did not list every study, or changed its data twice (details.reason is data_changed) */
             502: {
                 headers: {
                     [name: string]: unknown;

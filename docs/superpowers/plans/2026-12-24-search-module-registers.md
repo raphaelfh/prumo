@@ -146,7 +146,8 @@ class RegisterWordsRead(BaseModel): counts: list[RegisterWordCount]  # POST /wor
 | Text strategy; concept missing; nothing left in a concept; `"` or `\` in a term; too long; a character that cannot be sent | 422 `REGISTER_EXPRESSION_REFUSED` (new in `ApiErrorCode`) | `{reason, concept_id, term_index}`; `reason` is `text_strategy`, `unknown_concept`, `empty_concept`, `double_quote`, `backslash`, `too_long`, `unsendable` |
 | No saved strategy, or another version | 409 `STRATEGY_CHANGED` | as PubMed |
 | Above 9,999 | 422 `SEARCH_TOO_LARGE` | `{count, limit}` |
-| Service down, slow, malformed, changed twice | 502 `EXTERNAL_SERVICE_ERROR` | none |
+| Service down, slow or malformed | 502 `EXTERNAL_SERVICE_ERROR` | none of its own (`{service}`) |
+| Its data changed twice during the run | 502 `EXTERNAL_SERVICE_ERROR` | `{service, reason}`; `reason` is `data_changed` |
 | Queue down (run and retry) | 503 `SERVICE_UNAVAILABLE` | none |
 | A field only the server sets (`KnownKeysOnly`) | 422 `VALIDATION_ERROR` | no call, no quota, no row |
 | Every record of the search already asked for (retry) | 409 `CONFLICT`, as PubMed | none |

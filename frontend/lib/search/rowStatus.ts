@@ -20,6 +20,13 @@ export function notReturned(source: string, count: number): string {
     : fill(t('search', 'statusNotReturned'), {source, n: number(count)});
 }
 
+/** The line for the records that came back in a form prumo cannot read, in both places too. */
+export function notRead(source: string, count: number): string {
+  return count === 1
+    ? fill(t('search', 'statusUnreadableOne'), {source})
+    : fill(t('search', 'statusUnreadable'), {source, n: number(count)});
+}
+
 function statusText(row: SearchRow): string {
   const run = row.import_run;
   if (run?.status === 'pending') return t('search', 'statusQueued');
@@ -55,9 +62,9 @@ export function rowStatus(row: SearchRow): RowStatus {
       notes.push(fill(t('search', 'statusFileOpen'), {file: file.file_name ?? t('search', 'unnamedFile')}));
     }
   }
-  if (row.not_found_count > 0) {
-    notes.push(notReturned(searchSourceLabel(row.source, row.source_label), row.not_found_count));
-  }
+  const source = searchSourceLabel(row.source, row.source_label);
+  if (row.not_found_count > 0) notes.push(notReturned(source, row.not_found_count));
+  if (row.unreadable_count > 0) notes.push(notRead(source, row.unreadable_count));
   return {text: statusText(row), notes};
 }
 

@@ -131,7 +131,7 @@ async def count_register_words(
             "description": "Over 5 searches a minute, retries included"
         },
         status.HTTP_502_BAD_GATEWAY: {
-            "description": "ClinicalTrials.gov did not answer, did not list every study, or changed its data twice"
+            "description": "ClinicalTrials.gov did not answer, did not list every study, or changed its data twice (details.reason is data_changed)"
         },
         status.HTTP_503_SERVICE_UNAVAILABLE: {
             "description": "Task queue unavailable or a strategy saved by a newer version of prumo; nothing was saved"

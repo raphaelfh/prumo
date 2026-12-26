@@ -8,6 +8,7 @@ import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
 import {SearchTab} from '@/components/search/SearchTab';
 import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
+import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
 import {server} from '@/test/mocks/server';
 import type {PubmedCheckRead, SearchRow, SearchStarted} from '@/services/searchService';
@@ -45,6 +46,8 @@ export const searchRow = (over: Partial<SearchRow> = {}): SearchRow => ({
   register_run: null,
   not_found_count: 0,
   not_found: [],
+  unreadable_count: 0,
+  unreadable: [],
   created_at: '2026-12-01T10:00:00Z',
   created_by_name: 'Ana',
   corrected_at: null,
@@ -302,6 +305,7 @@ function Shell() {
 /** The history starts at `path`, after one entry outside the project; no draft is kept from before. */
 export function renderSearch(path: string = LIST_PATH) {
   clearAllStrategyDrafts();
+  usePubmedImportRuns.setState({refusedQueries: {}});
   window.history.replaceState(null, '', '/dashboard');
   window.history.pushState(null, '', path);
   const queryClient = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});

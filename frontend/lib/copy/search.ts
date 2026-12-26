@@ -48,6 +48,8 @@ export const search = {
     unnamedFile: 'A file',
     statusNotReturned: '{{source}} did not return {{n}} records',
     statusNotReturnedOne: '{{source}} did not return 1 record',
+    statusUnreadable: '{{n}} records came back from {{source}} but could not be read',
+    statusUnreadableOne: '1 record came back from {{source}} but could not be read',
     notReturnedFirst: 'The first {{n}} are listed.',
     withdrawnBy: 'Withdrawn by {{name}} on {{date}}',
     someone: 'someone',

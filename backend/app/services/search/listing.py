@@ -26,6 +26,7 @@ from sqlalchemy import (
     or_,
     select,
     true,
+    type_coerce,
     union_all,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, aggregate_order_by
@@ -51,11 +52,14 @@ from app.services.search.identified import PROOF_STATUSES
 from app.services.search.render.clinicaltrials import RegisterExpressionError, render_expression
 from app.services.search.strategy import StrategyUnreadableError, current_strategy
 
-_NOT_FOUND_SHOWN = 200
+_IDS_SHOWN = 200
 
 
-def _outstanding_statement() -> Select[tuple[UUID, int, int]]:
+def _outstanding_statement() -> Select[tuple[UUID, int, int, int, list[str] | None]]:
     """Per search run in prumo, how many ids it found and how many no run has an answer for.
+
+    Of the latter, how many came back in a form that could not be read, and the first of them:
+    asking for those again brings the same record.
 
     The two sets are stacked and grouped, never joined: just after a large import the planner
     still expects a handful of rows, and a join between them becomes a nested loop that does
@@ -74,12 +78,14 @@ def _outstanding_statement() -> Select[tuple[UUID, int, int]]:
             found_ids.c.record_id,
             true().label("asked"),
             false().label("answered"),
+            false().label("unreadable"),
         )
         .join(found_ids, true())
         .where(*run_here)
     )
-    answered = (
-        select(ArticleSyncRun.search_run_id, asked_id(), false(), true())
+    failed = ArticleSyncEvent.status == "failed"
+    came_back = (
+        select(ArticleSyncRun.search_run_id, asked_id(), false(), ~failed, failed)
         .select_from(search)
         .join(
             ArticleSyncRun,
@@ -87,22 +93,31 @@ def _outstanding_statement() -> Select[tuple[UUID, int, int]]:
             & (ArticleSyncRun.search_run_id == search.id),
         )
         .join(ArticleSyncEvent, ArticleSyncEvent.sync_run_id == ArticleSyncRun.id)
-        .where(*run_here, ArticleSyncEvent.status != "failed")
+        .where(*run_here, or_(~failed, ArticleSyncEvent.error_code == "PARSE_ERROR"))
     )
-    stacked = union_all(asked, answered).subquery("stacked")
+    stacked = union_all(asked, came_back).subquery("stacked")
     ids = (
         select(
             stacked.c.search_id,
+            stacked.c.record_id,
             func.bool_or(stacked.c.asked).label("asked"),
             func.bool_or(stacked.c.answered).label("answered"),
+            func.bool_or(stacked.c.unreadable).label("unreadable"),
         )
         .group_by(stacked.c.search_id, stacked.c.record_id)
         .subquery("ids")
     )
+    outstanding = (ids.c.asked, ~ids.c.answered)
+    unreadable = (*outstanding, ids.c.unreadable)
+    in_order = func.array_agg(
+        aggregate_order_by(ids.c.record_id, ids.c.record_id), type_=ARRAY(Text)
+    ).filter(*unreadable)
     return select(
         ids.c.search_id,
         func.count().filter(ids.c.asked).label("total"),
-        func.count().filter(ids.c.asked, ~ids.c.answered).label("outstanding"),
+        func.count().filter(*outstanding).label("outstanding"),
+        func.count().filter(*unreadable).label("unreadable"),
+        type_coerce(in_order, ARRAY(Text))[1:_IDS_SHOWN].label("unreadable_ids"),
     ).group_by(ids.c.search_id)
 
 
@@ -210,7 +225,7 @@ async def _not_found(db: AsyncSession, project_id: UUID) -> dict[UUID, tuple[int
         aggregate_order_by(missing.c.record_id, missing.c.first_at, missing.c.record_id),
         type_=ARRAY(Text),
     )
-    query = select(missing.c.search_id, func.count(), ordered[1:_NOT_FOUND_SHOWN]).group_by(
+    query = select(missing.c.search_id, func.count(), ordered[1:_IDS_SHOWN]).group_by(
         missing.c.search_id
     )
     return {search_id: (count, ids) for search_id, count, ids in await db.execute(query)}
@@ -242,7 +257,7 @@ def _register_run(detail: Mapping[str, Any]) -> RegisterRunRead:
 
 
 def _import_read(
-    run: ArticleSyncRun, total: int, outstanding: int, *, may_retry: bool
+    run: ArticleSyncRun, total: int, outstanding: int, unreadable: int, *, may_retry: bool
 ) -> SearchImportRead:
     status, error_code = run.status, run_error_code(run)
     if is_stale(run, datetime.now(UTC)):
@@ -254,7 +269,7 @@ def _import_read(
             "error_code": error_code,
             "done": total - outstanding,
             "total": total,
-            "can_retry": may_retry and status not in LIVE_RUN_STATUSES and outstanding > 0,
+            "can_retry": may_retry and status not in LIVE_RUN_STATUSES and outstanding > unreadable,
         }
     )
 
@@ -320,10 +335,8 @@ async def list_searches(
     run_here = [s.id for s in searches if s.query_origin == "run_here"]
     runs = await _latest_runs(db, project_id, run_here)
     counts = {
-        search_id: (total, outstanding)
-        for search_id, total, outstanding in await db.execute(
-            _OUTSTANDING, {"project_id": project_id}
-        )
+        search_id: tuple(read)
+        for search_id, *read in await db.execute(_OUTSTANDING, {"project_id": project_id})
     }
     people = {s.created_by for s in searches} | {s.withdrawn_by for s in searches if s.withdrawn_by}
     names = await profile_names(db, people)
@@ -333,10 +346,12 @@ async def list_searches(
         own_files = files.get(search.id, [])
         missing, pmids = not_found.get(search.id, (0, []))
         live = search.withdrawn_at is None
+        total, outstanding, unreadable, unreadable_ids = counts.get(search.id, (0, 0, 0, None))
         import_run = None
         if (run := runs.get(search.id)) is not None:
-            total, outstanding = counts.get(search.id, (0, 0))
-            import_run = _import_read(run, total, outstanding, may_retry=can_review and live)
+            import_run = _import_read(
+                run, total, outstanding, unreadable, may_retry=can_review and live
+            )
         detail = search.source_detail or {}
         rows.append(
             SearchRow.model_validate(
@@ -356,6 +371,8 @@ async def list_searches(
                     "import_run": import_run,
                     "not_found_count": missing,
                     "not_found": pmids,
+                    "unreadable_count": unreadable,
+                    "unreadable": unreadable_ids or [],
                     "created_by_name": names.get(search.created_by),
                     "corrected_at": corrected_at[search],
                     "withdrawn_by_name": names.get(search.withdrawn_by)

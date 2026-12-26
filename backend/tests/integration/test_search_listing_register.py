@@ -6,6 +6,7 @@ from datetime import date
 from typing import Any
 from uuid import UUID
 
+import pytest
 from sqlalchemy import update
 
 from app.models.search_run import SearchRun
@@ -174,3 +175,60 @@ async def test_a_register_row_says_when_the_strategy_changed(session_factory: Fa
         assert await told_after(_two_concepts("septic shock")) == "earlier"
         assert await told_after(_two_concepts()) == "earlier"
         assert await told_after(text_mode("sepsis[tiab]")) == "earlier"
+
+
+@pytest.mark.parametrize("source", ["pubmed", "clinicaltrials"])
+async def test_records_that_could_not_be_read_are_told_apart(
+    session_factory: Factory, source: str
+) -> None:
+    """Asking again brings the same record: it is offered only for what may still come."""
+    one, two, three = _STUDIES
+    asked = "pmid" if source == "pubmed" else "nct"
+    async with throwaway_project(session_factory) as pid:
+        async with writing(session_factory) as session:
+            sid = await add_search(session, pid, source)
+            await session.execute(
+                update(SearchRun)
+                .where(SearchRun.id == sid)
+                .values(query_origin="run_here", query_text="x", found_ids=list(_STUDIES))
+            )
+
+        async def told_after(**events: tuple[str, str | None]) -> tuple[int, list[str], int, bool]:
+            async with writing(session_factory) as session:
+                run = await add_run(session, pid, source, search=sid)
+                for nct, (status, code) in events.items():
+                    await add_event(
+                        session, run, None, status, nct, error_code=code, **{asked: nct}
+                    )
+            row = await only_search(session_factory, pid)
+            assert row.import_run is not None
+            return (
+                row.unreadable_count,
+                row.unreadable,
+                row.import_run.done,
+                row.import_run.can_retry,
+            )
+
+        unread, down = ("failed", "PARSE_ERROR"), ("failed", "REGISTER_UNAVAILABLE")
+        first = await told_after(**{one: ("inserted", None), two: unread, three: down})
+        assert first == (1, [two], 1, True)
+        # The second run asks for both again.
+        second = await told_after(**{two: down, three: ("not_found", None)})
+        assert second == (1, [two], 2, False)
+        # The source mended the record: it is no longer among them.
+        assert await told_after(**{two: ("inserted", None)}) == (0, [], 3, False)
+
+
+async def test_only_the_first_200_unreadable_ids_are_listed(session_factory: Factory) -> None:
+    ids = tuple(f"{n:03}" for n in range(201))
+    async with throwaway_project(session_factory) as pid:
+        here = await run_here(session_factory, pid, ids=ids)
+        async with writing(session_factory) as session:
+            for pmid in ids:
+                await add_event(
+                    session, here.run_id, None, "failed", pmid, pmid, error_code="PARSE_ERROR"
+                )
+
+        row = await only_search(session_factory, pid)
+
+        assert (row.unreadable_count, row.unreadable) == (201, list(ids[:200]))

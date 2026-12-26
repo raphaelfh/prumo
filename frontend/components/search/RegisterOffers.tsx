@@ -19,7 +19,7 @@ function Offer({name, help, children}: {name: string; help: string; children: Re
       )}
     >
       <span className={cn('font-medium', !isNarrow && 'w-40')}>{name}</span>
-      <span className="min-w-0 flex-1 text-muted-foreground">{help}</span>
+      <span className={cn('min-w-0 text-muted-foreground', isNarrow ? 'basis-full' : 'flex-1')}>{help}</span>
       {children}
     </li>
   );

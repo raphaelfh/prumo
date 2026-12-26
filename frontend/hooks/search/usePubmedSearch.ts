@@ -4,10 +4,14 @@
  * so a second press cannot make a second search.
  */
 import {useMutation, useQueryClient} from '@tanstack/react-query';
+import {useEffect, useRef} from 'react';
 
+import {toastRunEnded} from '@/hooks/search/useHeldRun';
 import {useSingleFlightMutation} from '@/hooks/shared/useSingleFlightMutation';
 import type {ErrorResult} from '@/lib/error-utils';
+import {t} from '@/lib/copy';
 import {invalidateScreening} from '@/lib/query-keys/screening';
+import {searchErrorMessage, type RunSource} from '@/lib/search/searchErrors';
 import {
   checkPubmedQuery,
   retrySearchImport,
@@ -30,27 +34,64 @@ export function useCheckPubmedQuery(projectId: string) {
   });
 }
 
-/** `onRefused` is told at once; the error itself shows once the list is read again. */
+interface SearchWriteEnds<TInput> {
+  /** Told at once; the error itself shows once the list is read again. */
+  onRefused?: (error: Error, input: TInput) => void;
+  /** Says how it ended once the component that sent it is gone. `why` names no word of the search. */
+  whenGone?: {source: RunSource; why: (error: Error) => string};
+}
+
+/** What lands after the person changed is dropped: it was the earlier one's. */
+const isStillTheirs = (signIn: unknown) => signIn === usePubmedImportRuns.getState().signIn;
+
 export function useSearchWrite<TInput>(
   projectId: string,
   write: (input: TInput) => Promise<ErrorResult<SearchStarted>>,
-  onRefused?: (error: Error, input: TInput) => void,
+  {onRefused, whenGone}: SearchWriteEnds<TInput> = {},
 ) {
   const queryClient = useQueryClient();
   const trackSearch = usePubmedImportRuns((state) => state.trackSearch);
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
   return useSingleFlightMutation<SearchStarted, TInput>({
+    onMutate: () => usePubmedImportRuns.getState().signIn,
     mutationFn: (input) => unwrap(write(input)),
     // At hook level, so it lands even if the panel or the row is gone by then.
-    onSuccess: ({sync_run_id, import_status}) => {
-      if (sync_run_id && import_status !== 'failed') trackSearch(projectId, sync_run_id);
+    onSuccess: ({sync_run_id, import_status}, _input, signIn) => {
+      if (isStillTheirs(signIn) && sync_run_id && import_status !== 'failed') trackSearch(projectId, sync_run_id);
     },
-    onError: onRefused,
-    onSettled: () => invalidateScreening(queryClient, projectId),
+    onError: (error, input, signIn) => {
+      if (isStillTheirs(signIn)) onRefused?.(error, input);
+    },
+    onSettled: async (started, error, _input, signIn) => {
+      const tell = () => {
+        if (!whenGone || !isStillTheirs(signIn)) return;
+        if (error) toastRunEnded(whenGone.source, whenGone.why(error));
+        else if (started?.import_status === 'failed') toastRunEnded(whenGone.source, t('search', 'savedNotStarted'));
+      };
+      const wasGone = gone.current;
+      if (wasGone) tell();
+      await invalidateScreening(queryClient, projectId);
+      // The screen says it only now: a person who left meanwhile did not read it.
+      if (!wasGone && gone.current) tell();
+    },
   });
 }
 
-export function useRunPubmedQuery(projectId: string) {
-  return useSearchWrite(projectId, (run: PubmedRun) => runPubmedQuery(projectId, run));
+/** `why`: the reason a run was refused, in the words the screen uses. */
+export function useRunPubmedQuery(
+  projectId: string,
+  {why = searchErrorMessage, onRefused}: {why?: (error: Error) => string} & Pick<SearchWriteEnds<PubmedRun>, 'onRefused'> = {},
+) {
+  return useSearchWrite(projectId, (run: PubmedRun) => runPubmedQuery(projectId, run), {
+    onRefused,
+    whenGone: {source: 'pubmed', why},
+  });
 }
 
 export function useRetrySearchImport(projectId: string) {

@@ -20,7 +20,7 @@ import {useTermCounts} from '@/hooks/search/useTermCounts';
 import type {OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur, focusedOpener, returnFocus} from '@/lib/dialogOpener';
-import {strategyReadMessage, strategySaveMessage} from '@/lib/search/searchErrors';
+import {runErrorMessage, splitAdvice, strategyReadMessage, strategySaveMessage} from '@/lib/search/searchErrors';
 import {newBlocksStrategy} from '@/lib/search/strategyDocument';
 import type {SearchStarted} from '@/services/searchService';
 
@@ -50,7 +50,9 @@ export function StrategyView(props: StrategyViewProps) {
   const bar = useRef<HTMLButtonElement>(null);
   const statusLine = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const run = useRunPubmedQuery(projectId);
+  const run = useRunPubmedQuery(projectId, {
+    why: (error) => runErrorMessage(error, splitAdvice(strategyDocument)),
+  });
 
   // Only the stored version is checked, counted and run: never a half-saved draft. A viewer asks nothing.
   const canAsk = page?.can_review === true;

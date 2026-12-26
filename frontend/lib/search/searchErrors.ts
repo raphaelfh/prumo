@@ -4,6 +4,22 @@ import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import type {StrategyDocument} from '@/lib/search/strategyDocument';
 
+export type RunSource = 'pubmed' | 'clinicaltrials';
+
+/** How a run ended, where nothing else says which one it was. */
+export function runEndedMessage(source: RunSource, reason: string): string {
+  // A function, so a `$` of a concept's name is not read as a pattern.
+  return t(source === 'pubmed' ? 'search' : 'register', 'runEnded').replace('{{message}}', () => reason);
+}
+
+/** What to do about a strategy that finds too much. */
+export function splitAdvice(document: StrategyDocument | null): string {
+  if (document?.mode !== 'blocks') return t('search', 'tooManySplit');
+  // A limit is how the block editor writes a range of dates: it takes no `[dp]`. One of dates
+  // already there is not offered again, so it is replaced.
+  return t('strategy', document.limits?.dates ? 'tooManySplitDated' : 'tooManySplitBlocks');
+}
+
 /** The strategy is no longer the version the request was about, whoever saved the newer one. */
 export const isStrategyChanged = (error: unknown): boolean =>
   error instanceof ApiError && error.code === 'STRATEGY_CHANGED';
@@ -93,12 +109,17 @@ export function registerTooManyMessage(count: number, limit: number): string {
   return fill(t('register', 'tooMany'), {count: count.toLocaleString('en-US'), limit: limit.toLocaleString('en-US')});
 }
 
+/** Whose words may be named: `unnamed` says the reason alone. */
+type NamedFrom = {document: StrategyDocument | null} | 'unnamed';
+
 /** A term the server refused, named from the draft: the answer points to it by place, never by text. */
-function refusedExpression({details}: ApiError, document: StrategyDocument | null): string {
+function refusedExpression({details}: ApiError, from: NamedFrom): string {
   const {reason, concept_id, term_index} = details ?? {};
   if (reason === 'too_long') return t('register', 'tooLong');
   if (reason === 'text_strategy') return t('register', 'needsConcepts');
   if (reason === 'unknown_concept') return t('register', 'changed');
+  if (from === 'unnamed') return t('register', reason === 'empty_concept' ? 'emptyConceptUnnamed' : 'badCharacterUnnamed');
+  const {document} = from;
   const concept = document?.mode === 'blocks' ? document.concepts.find((one) => one.id === concept_id) : undefined;
   if (reason === 'empty_concept') {
     // A function, so a `$` of the name is not read as a pattern.
@@ -113,7 +134,7 @@ function refusedExpression({details}: ApiError, document: StrategyDocument | nul
 /** `asked`: a check and a word count save nothing, so only a lost run may have saved the search. */
 export function registerErrorMessage(
   error: unknown,
-  draft: {document: StrategyDocument | null},
+  draft: NamedFrom,
   asked: 'check' | 'words' | 'run',
 ): string {
   if (isAnswerLost(error)) return asked === 'run' ? t('search', 'errLost') : t('register', 'notChecked');
@@ -127,11 +148,11 @@ export function registerErrorMessage(
     case 'SERVICE_UNAVAILABLE':
       return t('search', 'errUnavailable');
     case 'EXTERNAL_SERVICE_ERROR':
-      return t('register', 'errDown');
+      return t('register', error.details?.reason === 'data_changed' ? 'errDataChanged' : 'errDown');
     case 'STRATEGY_CHANGED':
       return t('register', 'changed');
     case 'REGISTER_EXPRESSION_REFUSED':
-      return refusedExpression(error, draft.document);
+      return refusedExpression(error, draft);
     case 'SEARCH_TOO_LARGE': {
       const {count, limit} = error.details ?? {};
       return `${registerTooManyMessage(Number(count), Number(limit))} ${t('register', 'tooManySplit')}`;

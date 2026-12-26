@@ -14,7 +14,7 @@ import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur} from '@/lib/dialogOpener';
-import {checkFailureMessage, isStrategyChanged, runErrorMessage} from '@/lib/search/searchErrors';
+import {checkFailureMessage, isStrategyChanged, runErrorMessage, splitAdvice} from '@/lib/search/searchErrors';
 import {runLabel} from '@/lib/search/sources';
 import {hasQuery} from '@/lib/search/strategyDocument';
 import type {SearchStarted} from '@/services/searchService';
@@ -41,12 +41,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
   const {document, saved} = draft;
   const {result, failed, checking} = check;
   const blocks = document?.mode === 'blocks';
-  // A limit is how the block editor writes a range of dates: it takes no `[dp]`. One of dates
-  // already there is not offered again, so it is replaced.
-  const dated = document?.mode === 'blocks' && Boolean(document.limits?.dates);
-  const split = blocks
-    ? t('strategy', dated ? 'tooManySplitDated' : 'tooManySplitBlocks')
-    : t('search', 'tooManySplit');
+  const split = splitAdvice(document);
   // The answer outlives the render that sent the run: it goes to the latest handler.
   const started = useRef(onStarted);
   useEffect(() => {

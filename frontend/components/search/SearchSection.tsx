@@ -27,10 +27,11 @@ import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
 import {importUnderWay} from '@/lib/search/rowStatus';
-import {registerErrorMessage, searchErrorMessage} from '@/lib/search/searchErrors';
+import {registerErrorMessage, runEndedMessage, searchErrorMessage} from '@/lib/search/searchErrors';
 import {emptyLogValues, logSearchSchema, logValuesOf, type LogSearchForm} from '@/lib/search/searchForm';
 import {searchSourceLabel, type ImportSearch} from '@/lib/search/sources';
 import type {SearchStarted, SearchRow} from '@/services/searchService';
+import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 
 /** What is in the paste box. `seed` is the text *Run again* put there; `load` remounts the panel. */
 const EMPTY_BOX = {text: '', seed: '', load: 0};
@@ -103,11 +104,16 @@ export function SearchSection(props: SearchSectionProps) {
   });
   const {isDirty} = useFormState({control: form.control});
   const root = useRef<HTMLDivElement>(null);
+  const refusedQuery = usePubmedImportRuns((state) => state.refusedQueries[projectId]);
+  const keepRefusedQuery = usePubmedImportRuns((state) => state.keepRefusedQuery);
+  const dropRefusedQuery = usePubmedImportRuns((state) => state.dropRefusedQuery);
   // Held here: a run must not go with its panel, or how it ended would be told to nobody.
-  const pasteRun = useRunPubmedQuery(projectId);
+  const pasteRun = useRunPubmedQuery(projectId, {onRefused: (_error, {query}) => keepRefusedQuery(projectId, query)});
   const registerRun = useRunRegister(projectId);
 
-  const pasteUnsaved = box.text.trim() !== '' && box.text !== box.seed;
+  // The text of a run under way was sent: closing its panel loses nothing.
+  const sentQuery = pasteRun.isPending ? pasteRun.variables.query : null;
+  const pasteUnsaved = box.text.trim() !== '' && box.text !== box.seed && box.text !== sentQuery;
   // Once a file made the search, nothing typed is left to lose.
   const logUnsaved = isDirty && log.saved === null;
   const unsaved = pasteUnsaved || logUnsaved;
@@ -128,10 +134,25 @@ export function SearchSection(props: SearchSectionProps) {
   // Unsaved text keeps its panel while the URL is away from it.
   const shown = logUnsaved ? 'log' : pasteUnsaved ? 'paste' : panel;
 
+  // As the paste panel opens, whatever opened it, its box gets back the text of a run under way or refused.
+  const [lastShown, setLastShown] = useState<string | null>(null);
+  if (shown !== lastShown) {
+    setLastShown(shown);
+    const queryBack = sentQuery ?? refusedQuery;
+    if (shown === 'paste' && box.text === '' && queryBack) setBox((current) => ({...current, text: queryBack}));
+  }
+  // From then on the text is the box's own. Not before the refusal shows: until then nothing asks about it.
+  const boxHasIt = shown === 'paste' && sentQuery === null && refusedQuery !== undefined && box.text === refusedQuery;
+  useEffect(() => {
+    if (boxHasIt) dropRefusedQuery(projectId);
+  }, [boxHasIt, dropRefusedQuery, projectId]);
+
   // A run's answer outlives the render that sent it, and may outlive its panel: it goes to the
   // latest handler, which moves neither the view nor a panel opened since.
   const runSaved = (from: 'paste' | 'register', run: SearchStarted) => {
     onStarted(run);
+    // A later query was saved: an earlier refused one is not offered again.
+    if (from === 'paste') dropRefusedQuery(projectId);
     if (shown === from) guard.done();
     else onFocus(null);
   };
@@ -146,16 +167,16 @@ export function SearchSection(props: SearchSectionProps) {
     {
       panel: 'paste',
       run: pasteRun,
-      told: t('search', 'runEnded'),
+      source: 'pubmed',
       why: (error: Error) => searchErrorMessage(error),
     },
     {
       panel: 'register',
       run: registerRun,
-      told: t('register', 'runEnded'),
+      source: 'clinicaltrials',
       why: (error: Error) => registerErrorMessage(error, sameStrategy ? draft : {document: null}, 'run'),
     },
-  ];
+  ] as const;
   // Another search is started or saved: what was told of an earlier run is over.
   const forgetEndedRuns = () => {
     for (const held of heldRuns) {
@@ -378,13 +399,12 @@ export function SearchSection(props: SearchSectionProps) {
         </>
       )}
       {heldRuns.map(
-        ({panel: from, run, told, why}) =>
+        ({panel: from, run, source, why}) =>
           run.error &&
           shown !== from && (
             <RunEndedAlert
               key={from}
-              // A function, so a `$` of a concept's name is not read as a pattern.
-              message={told.replace('{{message}}', () => why(run.error as Error))}
+              message={runEndedMessage(source, why(run.error))}
               onClose={() => {
                 // The button goes: the section takes the focus it held.
                 focusableUntilBlur(root.current)?.focus();

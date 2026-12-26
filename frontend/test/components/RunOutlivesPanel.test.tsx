@@ -147,10 +147,10 @@ async function pasteHeld(answer: () => Response = () => HttpResponse.json({ok: t
 }
 
 const noBox = () => waitFor(() => expect(screen.queryByRole('textbox', {name: 'PubMed query'})).toBeNull());
-/** The typed query is unsaved text, so closing asks first. */
+/** The text was sent with the run under way: closing asks nothing. */
 async function closePaste() {
   await press('Close');
-  await press('Leave without saving');
+  expect(screen.queryByRole('alertdialog')).toBeNull();
   await noBox();
 }
 const openPaste = () =>
@@ -167,6 +167,7 @@ describe('a pasted PubMed run whose panel was closed', () => {
     await openPaste();
     expect(button('Running...')).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('textbox', {name: 'PubMed query'})).toHaveAttribute('readonly');
+    expect(screen.getByRole('textbox', {name: 'PubMed query'})).toHaveValue('asthma');
     await userEvent.click(button('Running...'));
     saved();
     release();
@@ -186,16 +187,41 @@ describe('a pasted PubMed run whose panel was closed', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     release();
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    // The panel stays closed until it is opened, and then has the text back.
+    expect(screen.queryByRole('textbox', {name: 'PubMed query'})).toBeNull();
+    await userEvent.click(within(screen.getByRole('alert')).getByRole('button', {name: 'Close'}));
+    await openPaste();
+    expect(await screen.findByRole('textbox', {name: 'PubMed query'})).toHaveValue('asthma');
+    // It is unsaved again, and once dropped it does not come back.
+    await press('Close');
+    await press('Leave without saving');
+    await noBox();
+    await openPaste();
+    expect(await screen.findByRole('textbox', {name: 'PubMed query'})).toHaveValue('');
   });
 
-  it('is not told again after the panel already said it', async () => {
+  it('gives the text back after another panel was opened in between', async () => {
+    setUp();
+    const {release} = await pasteHeld(refused);
+    await openLog();
+    release();
+    await screen.findByRole('alert');
+    await openPaste();
+    expect(await screen.findByRole('textbox', {name: 'PubMed query'})).toHaveValue('asthma');
+  });
+
+  it('is not told again after the panel already said it, and its text asks once more', async () => {
     setUp();
     const {release} = await pasteHeld(refused);
     release();
     await screen.findByRole('alert');
     await waitFor(() => expect(button(/Run and import/)).toHaveAttribute('aria-disabled', 'false'));
-    await closePaste();
+    await press('Close');
+    await press('Leave without saving');
+    await noBox();
     expect(screen.queryByRole('alert')).toBeNull();
+    await openPaste();
+    expect(await screen.findByRole('textbox', {name: 'PubMed query'})).toHaveValue('');
   });
 });
 

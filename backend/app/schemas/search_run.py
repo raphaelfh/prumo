@@ -217,7 +217,9 @@ class SearchImportRead(BaseModel):
     error_code: ImportRunErrorCode | None
     done: int = Field(description="Records of the search that got an answer.")
     total: int = Field(description="Records the search found.")
-    can_retry: bool = Field(description="Whether the caller may import the rest again.")
+    can_retry: bool = Field(
+        description="Whether the caller may import the rest again, and it may still come."
+    )
 
 
 class RegisterRunRead(BaseModel):
@@ -252,6 +254,10 @@ class SearchRow(SearchRunRef):
     not_found: list[str] = Field(
         description="PMIDs or NCT numbers the source did not return; the first 200."
     )
+    unreadable_count: int = Field(
+        description="Records of a search run in prumo that came back and could not be read."
+    )
+    unreadable: list[str] = Field(description="Their PMIDs or NCT numbers; the first 200.")
     created_at: datetime
     created_by_name: str | None
     corrected_at: datetime | None

@@ -23233,7 +23233,7 @@
         "description": "The last import of a search run in prumo.",
         "properties": {
           "can_retry": {
-            "description": "Whether the caller may import the rest again.",
+            "description": "Whether the caller may import the rest again, and it may still come.",
             "title": "Can Retry",
             "type": "boolean"
           },
@@ -23650,6 +23650,19 @@
             "description": "Whether the strategy it ran still gives the same query; null for a search made without one, or when the saved strategy cannot be read.",
             "title": "Strategy"
           },
+          "unreadable": {
+            "description": "Their PMIDs or NCT numbers; the first 200.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unreadable",
+            "type": "array"
+          },
+          "unreadable_count": {
+            "description": "Records of a search run in prumo that came back and could not be read.",
+            "title": "Unreadable Count",
+            "type": "integer"
+          },
           "withdrawn_at": {
             "anyOf": [
               {
@@ -23695,6 +23708,8 @@
           "register_run",
           "not_found_count",
           "not_found",
+          "unreadable_count",
+          "unreadable",
           "created_at",
           "created_by_name",
           "corrected_at",
@@ -34467,7 +34482,7 @@
             "description": "Over 5 searches a minute, retries included"
           },
           "502": {
-            "description": "ClinicalTrials.gov did not answer, did not list every study, or changed its data twice"
+            "description": "ClinicalTrials.gov did not answer, did not list every study, or changed its data twice (details.reason is data_changed)"
           },
           "503": {
             "description": "Task queue unavailable or a strategy saved by a newer version of prumo; nothing was saved"

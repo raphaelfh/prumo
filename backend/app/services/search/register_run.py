@@ -146,7 +146,9 @@ async def _listed(client: ClinicalTrialsClient, expression: str) -> tuple[list[s
         if await client.version() == before:
             return list(ids), before
     raise ExternalServiceError(
-        _SERVICE, "changed its data while it was searched. Nothing was saved."
+        _SERVICE,
+        "changed its data while it was searched. Nothing was saved.",
+        details={"reason": "data_changed"},
     )
 
 

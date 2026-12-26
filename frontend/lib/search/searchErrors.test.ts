@@ -110,6 +110,26 @@ describe('registerErrorMessage', () => {
     expect(said(error(code, status))).toBe(message);
   });
 
+  it('tells data that changed during the search from a register that did not answer', () => {
+    expect(said(error('EXTERNAL_SERVICE_ERROR', 502, {service: 'ClinicalTrials.gov', reason: 'data_changed'}), 'run')).toBe(
+      'ClinicalTrials.gov changed its data during the search. Nothing was saved. Try again.',
+    );
+    expect(said(error('EXTERNAL_SERVICE_ERROR', 502, {service: 'ClinicalTrials.gov'}), 'run')).toContain('did not answer');
+  });
+
+  it('names no word and no concept when it is told outside the section', () => {
+    const outside = (failure: unknown) => registerErrorMessage(failure, 'unnamed', 'run');
+    expect(outside(refused('empty_concept'))).toBe(
+      'Nothing can be sent for one of the concepts you picked. Add a full word, or do not pick it.',
+    );
+    for (const reason of ['double_quote', 'backslash', 'unsendable']) {
+      expect(outside(refused(reason, 'c1', 0))).toBe(
+        'One of your words has a character that cannot be sent. Change it in Strategy.',
+      );
+    }
+    expect(outside(refused('too_long', null))).toBe(said(refused('too_long', null)));
+  });
+
   it('gives both numbers and the way to narrow', () => {
     expect(said(error('SEARCH_TOO_LARGE', 422, {count: 154074, limit: 9999}), 'run')).toBe(
       'ClinicalTrials.gov found 154,074 studies. One search can bring in 9,999. Pick one more concept, or use narrower words.',
