@@ -17,7 +17,7 @@ import {focusableUntilBlur} from '@/lib/dialogOpener';
 import {checkFailureMessage, isStrategyChanged, runErrorMessage} from '@/lib/search/searchErrors';
 import {runLabel} from '@/lib/search/sources';
 import {hasQuery} from '@/lib/search/strategyDocument';
-import type {PubmedSearchStarted} from '@/services/searchService';
+import type {SearchStarted} from '@/services/searchService';
 
 interface StrategyCheckPaneProps {
   projectId: string;
@@ -29,7 +29,7 @@ interface StrategyCheckPaneProps {
   canReview: boolean;
   /** Held by the view: a run must not go with the pane. */
   run: ReturnType<typeof useRunPubmedQuery>;
-  onStarted: (started: PubmedSearchStarted) => void;
+  onStarted: (started: SearchStarted) => void;
 }
 
 export function StrategyCheckPane(props: StrategyCheckPaneProps) {

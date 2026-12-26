@@ -146,10 +146,13 @@ Term = Annotated[
 ]
 
 
+ConceptId = Annotated[str, Field(pattern=r"^[a-z0-9-]{1,36}$")]
+
+
 class Concept(KnownKeysOnly):
     """One block of the strategy: its terms are alternatives of each other."""
 
-    id: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,36}$")]
+    id: ConceptId
     name: Label
     element: PicotsSlotKey | None = None
     terms: list[Term] = Field(max_length=100)

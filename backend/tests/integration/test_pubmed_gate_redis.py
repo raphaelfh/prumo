@@ -17,12 +17,14 @@ import redis
 from redis.asyncio import Redis
 
 from app.core.config import settings
+from app.services.clinicaltrials_client import GATE_INTERVAL_S, GATE_KEY
 from app.services.pubmed_client import (
     GATE_LOCK_KEY,
     MIN_REQUEST_INTERVAL_S,
     RedisIntervalGate,
 )
 from app.services.search.preview import web_pubmed_client
+from app.services.search.register_run import web_clinicaltrials_client
 
 
 @pytest.fixture(scope="module")
@@ -150,3 +152,40 @@ async def test_the_web_process_and_the_worker_share_one_gate(
 
     first, second = sorted(starts)
     assert second - first >= MIN_REQUEST_INTERVAL_S - 0.01, second - first
+
+
+async def test_the_web_client_of_the_register_uses_its_gate(redis_uri: str) -> None:
+    worker = Redis.from_url(redis_uri)
+    starts: list[float] = []
+
+    def answer(_request: httpx.Request) -> httpx.Response:
+        starts.append(time.monotonic())
+        return httpx.Response(200, json={"totalCount": 0, "studies": []})
+
+    async def work() -> None:
+        await RedisIntervalGate(worker, key=GATE_KEY, interval_s=GATE_INTERVAL_S).wait()
+        starts.append(time.monotonic())
+
+    try:
+        async with web_clinicaltrials_client() as client:
+            gate = client._gate
+            assert isinstance(gate, RedisIntervalGate)
+            assert (
+                (gate._key, gate._interval_s)
+                == (GATE_KEY, GATE_INTERVAL_S)
+                == (
+                    "clinicaltrials:request",
+                    1.5,
+                )
+            )
+            client._transport = httpx.MockTransport(answer)
+            await asyncio.gather(client.count('"asthma"'), work())
+        asked = time.monotonic()
+        await RedisIntervalGate(worker).wait()
+        pubmed_waited = time.monotonic() - asked
+    finally:
+        await worker.aclose()
+
+    first, second = sorted(starts)
+    assert second - first >= 1.5 - 0.01, second - first
+    assert pubmed_waited < 1.0, pubmed_waited

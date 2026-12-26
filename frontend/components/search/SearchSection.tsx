@@ -22,7 +22,7 @@ import {returnFocus} from '@/lib/dialogOpener';
 import {importUnderWay} from '@/lib/search/rowStatus';
 import {emptyLogValues, logSearchSchema, logValuesOf, type LogSearchForm} from '@/lib/search/searchForm';
 import {searchSourceLabel, type ImportSearch} from '@/lib/search/sources';
-import type {PubmedSearchStarted, SearchRow} from '@/services/searchService';
+import type {SearchStarted, SearchRow} from '@/services/searchService';
 
 /** What is in the paste box. `seed` is the text *Run again* put there; `load` remounts the panel. */
 const EMPTY_BOX = {text: '', seed: '', load: 0};
@@ -60,11 +60,11 @@ interface SearchSectionProps {
   /** The Sources view is on screen. Hidden, it keeps what is typed and leaves the header alone. */
   visible: boolean;
   /** The last search run from either view: said when its import did not start. */
-  saved: PubmedSearchStarted | null;
+  saved: SearchStarted | null;
   /** The search whose row takes the focus, once it is on screen. */
   toFocus: string | null;
   /** `null`: what was said of the last run is over. */
-  onStarted: (started: PubmedSearchStarted | null) => void;
+  onStarted: (started: SearchStarted | null) => void;
   onFocus: (searchId: string | null) => void;
   unsavedStrategy: boolean;
   strategySentOnLeave: boolean;

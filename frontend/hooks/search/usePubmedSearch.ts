@@ -14,7 +14,7 @@ import {
   runPubmedQuery,
   type PubmedCheckRead,
   type PubmedRun,
-  type PubmedSearchStarted,
+  type SearchStarted,
 } from '@/services/searchService';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 
@@ -30,10 +30,10 @@ export function useCheckPubmedQuery(projectId: string) {
   });
 }
 
-function useSearchWrite<TInput>(projectId: string, write: (input: TInput) => Promise<ErrorResult<PubmedSearchStarted>>) {
+function useSearchWrite<TInput>(projectId: string, write: (input: TInput) => Promise<ErrorResult<SearchStarted>>) {
   const queryClient = useQueryClient();
   const trackSearch = usePubmedImportRuns((state) => state.trackSearch);
-  return useSingleFlightMutation<PubmedSearchStarted, TInput>({
+  return useSingleFlightMutation<SearchStarted, TInput>({
     mutationFn: (input) => unwrap(write(input)),
     // At hook level, so it lands even if the panel or the row is gone by then.
     onSuccess: ({sync_run_id, import_status}) => {

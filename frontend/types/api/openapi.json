@@ -4064,54 +4064,6 @@
         "title": "ApiResponse[PubmedCheckRead]",
         "type": "object"
       },
-      "ApiResponse_PubmedSearchStarted_": {
-        "properties": {
-          "data": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PubmedSearchStarted"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Response data"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ErrorDetail"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Error details"
-          },
-          "ok": {
-            "description": "Whether the operation succeeded",
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "trace_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Trace identifier",
-            "title": "Trace Id"
-          }
-        },
-        "required": [
-          "ok"
-        ],
-        "title": "ApiResponse[PubmedSearchStarted]",
-        "type": "object"
-      },
       "ApiResponse_QualitySummaryRead_": {
         "properties": {
           "data": {
@@ -4206,6 +4158,54 @@
           "ok"
         ],
         "title": "ApiResponse[ReconciliationRead]",
+        "type": "object"
+      },
+      "ApiResponse_RegisterCheck_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegisterCheck"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[RegisterCheck]",
         "type": "object"
       },
       "ApiResponse_RepublishTemplateVersionResponse_": {
@@ -5262,6 +5262,54 @@
           "ok"
         ],
         "title": "ApiResponse[SearchRunRead]",
+        "type": "object"
+      },
+      "ApiResponse_SearchStarted_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchStarted"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[SearchStarted]",
         "type": "object"
       },
       "ApiResponse_SectionDeleteResponse_": {
@@ -18447,58 +18495,6 @@
         "title": "PubmedRunQuery",
         "type": "object"
       },
-      "PubmedSearchStarted": {
-        "description": "A saved PubMed search and the state of its import.",
-        "properties": {
-          "count": {
-            "description": "The records PubMed found; for a retry, those asked again.",
-            "title": "Count",
-            "type": "integer"
-          },
-          "import_status": {
-            "anyOf": [
-              {
-                "enum": [
-                  "pending",
-                  "failed"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "``failed``: saved, but not queued; null without a run.",
-            "title": "Import Status"
-          },
-          "search_id": {
-            "format": "uuid",
-            "title": "Search Id",
-            "type": "string"
-          },
-          "sync_run_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Null when there is nothing to import.",
-            "title": "Sync Run Id"
-          }
-        },
-        "required": [
-          "search_id",
-          "sync_run_id",
-          "count",
-          "import_status"
-        ],
-        "title": "PubmedSearchStarted",
-        "type": "object"
-      },
       "QualityCell": {
         "properties": {
           "label": {
@@ -18780,6 +18776,123 @@
         "title": "ReconciliationWrite",
         "type": "object"
       },
+      "RegisterCheck": {
+        "description": "What would be sent and how many studies it finds; nothing is saved.",
+        "properties": {
+          "as_phrase": {
+            "description": "Nearby-words terms, sent as a phrase.",
+            "items": {
+              "$ref": "#/components/schemas/RegisterWord"
+            },
+            "title": "As Phrase",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "expression": {
+            "title": "Expression",
+            "type": "string"
+          },
+          "left_out": {
+            "description": "Terms with *, which are not sent.",
+            "items": {
+              "$ref": "#/components/schemas/RegisterWord"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "words": {
+            "description": "Sent, in the order of the expression.",
+            "items": {
+              "$ref": "#/components/schemas/RegisterWord"
+            },
+            "title": "Words",
+            "type": "array"
+          }
+        },
+        "required": [
+          "expression",
+          "count",
+          "words",
+          "left_out",
+          "as_phrase"
+        ],
+        "title": "RegisterCheck",
+        "type": "object"
+      },
+      "RegisterPick": {
+        "additionalProperties": false,
+        "description": "Concepts of the saved strategy; their order does not matter.",
+        "properties": {
+          "concept_ids": {
+            "items": {
+              "pattern": "^[a-z0-9-]{1,36}$",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Concept Ids",
+            "type": "array"
+          },
+          "strategy_version": {
+            "description": "The saved strategy the concepts are of.",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Strategy Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "strategy_version",
+          "concept_ids"
+        ],
+        "title": "RegisterPick",
+        "type": "object"
+      },
+      "RegisterRunQuery": {
+        "additionalProperties": false,
+        "description": "The picked concepts to run now, and the day it is where the person runs them.",
+        "properties": {
+          "concept_ids": {
+            "items": {
+              "pattern": "^[a-z0-9-]{1,36}$",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Concept Ids",
+            "type": "array"
+          },
+          "searched_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person's own date, at most a day from the UTC date; the UTC date without it.",
+            "title": "Searched On"
+          },
+          "strategy_version": {
+            "description": "The saved strategy the concepts are of.",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Strategy Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "strategy_version",
+          "concept_ids"
+        ],
+        "title": "RegisterRunQuery",
+        "type": "object"
+      },
       "RegisterRunRead": {
         "description": "What a search run on ClinicalTrials.gov sent, and the data it read.",
         "properties": {
@@ -18815,6 +18928,25 @@
           "data_timestamp"
         ],
         "title": "RegisterRunRead",
+        "type": "object"
+      },
+      "RegisterWord": {
+        "description": "A term of a concept, as it is or would be sent.",
+        "properties": {
+          "concept_id": {
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "concept_id",
+          "text"
+        ],
+        "title": "RegisterWord",
         "type": "object"
       },
       "RepublishTemplateVersionRequest": {
@@ -23037,6 +23169,58 @@
           "searched_on"
         ],
         "title": "SearchRunRef",
+        "type": "object"
+      },
+      "SearchStarted": {
+        "description": "A saved search and the state of its import.",
+        "properties": {
+          "count": {
+            "description": "The records the source found; for a retry, those asked again.",
+            "title": "Count",
+            "type": "integer"
+          },
+          "import_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "``failed``: saved, but not queued; null without a run.",
+            "title": "Import Status"
+          },
+          "search_id": {
+            "format": "uuid",
+            "title": "Search Id",
+            "type": "string"
+          },
+          "sync_run_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when there is nothing to import.",
+            "title": "Sync Run Id"
+          }
+        },
+        "required": [
+          "search_id",
+          "sync_run_id",
+          "count",
+          "import_status"
+        ],
+        "title": "SearchStarted",
         "type": "object"
       },
       "SectionCreateRequest": {
@@ -33123,6 +33307,146 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/searches/clinicaltrials": {
+      "post": {
+        "description": "Run the picked concepts on ClinicalTrials.gov, save the search and import every study.",
+        "operationId": "run_register_query_api_v1_projects__project_id__searches_clinicaltrials_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRunQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_SearchStarted_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer role"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "409": {
+            "description": "No saved strategy, or not the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked"
+          },
+          "422": {
+            "description": "No concept or over ten, one listed twice, an unknown field, or an expression that cannot be sent (REGISTER_EXPRESSION_REFUSED); a date over a day from the UTC date; or more studies than one search can bring in (SEARCH_TOO_LARGE)"
+          },
+          "429": {
+            "description": "Over 5 searches a minute, retries included"
+          },
+          "502": {
+            "description": "ClinicalTrials.gov did not answer, did not list every study, or changed its data twice"
+          },
+          "503": {
+            "description": "Task queue unavailable or a strategy saved by a newer version of prumo; nothing was saved"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Run Register Query",
+        "tags": [
+          "searches"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/searches/clinicaltrials/check": {
+      "post": {
+        "description": "The expression of the picked concepts and how many studies it finds. Nothing is saved.",
+        "operationId": "check_register_search_api_v1_projects__project_id__searches_clinicaltrials_check_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterPick"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_RegisterCheck_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer role"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "409": {
+            "description": "No saved strategy, or not the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked"
+          },
+          "422": {
+            "description": "No concept or over ten, one listed twice, an unknown field, or an expression that cannot be sent (REGISTER_EXPRESSION_REFUSED)"
+          },
+          "429": {
+            "description": "Over 10 checks a minute"
+          },
+          "502": {
+            "description": "ClinicalTrials.gov did not answer, or answered with an error"
+          },
+          "503": {
+            "description": "A strategy saved by a newer version of prumo"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Check Register Search",
+        "tags": [
+          "searches"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/searches/pubmed": {
       "post": {
         "description": "Run the query on PubMed, save it as a search and import every record it found.",
@@ -33154,7 +33478,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_PubmedSearchStarted_"
+                  "$ref": "#/components/schemas/ApiResponse_SearchStarted_"
                 }
               }
             },
@@ -33359,7 +33683,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_PubmedSearchStarted_"
+                  "$ref": "#/components/schemas/ApiResponse_SearchStarted_"
                 }
               }
             },
@@ -33381,7 +33705,7 @@
             "description": "Over 5 searches a minute, retries included"
           },
           "503": {
-            "description": "NCBI_EMAIL unset or task queue unavailable; nothing was saved"
+            "description": "NCBI_EMAIL unset (a PubMed search) or task queue unavailable; nothing was saved"
           }
         },
         "security": [

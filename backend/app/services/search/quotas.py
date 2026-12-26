@@ -10,16 +10,19 @@ from app.core.error_handler import RateLimitError
 from app.utils.rate_limiter import hit_shared, retry_after
 
 CHECKS = parse("30/minute")
-#: Runs and their retries together.
+#: Runs of every source and their retries together.
 RUNS = parse("5/minute")
 #: MeSH headings looked up at NLM.
 LOOKUPS = parse("30/minute")
+#: Counts of an expression on ClinicalTrials.gov.
+REGISTER_CHECKS = parse("10/minute")
 #: ESearch calls that count a term or test known articles.
 TERM_COUNTS = parse("60/minute")
 
 _COUNTED = {
     "check": "PubMed checks",
-    "run": "PubMed searches",
+    "run": "searches",
+    "register_check": "ClinicalTrials.gov checks",
     "mesh": "MeSH lookups",
     "term": "PubMed term counts",
 }

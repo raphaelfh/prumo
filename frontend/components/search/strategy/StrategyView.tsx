@@ -22,7 +22,7 @@ import {t} from '@/lib/copy';
 import {focusableUntilBlur, focusedOpener, returnFocus} from '@/lib/dialogOpener';
 import {strategyReadMessage, strategySaveMessage} from '@/lib/search/searchErrors';
 import {newBlocksStrategy} from '@/lib/search/strategyDocument';
-import type {PubmedSearchStarted} from '@/services/searchService';
+import type {SearchStarted} from '@/services/searchService';
 
 interface StrategyViewProps {
   projectId: string;
@@ -30,7 +30,7 @@ interface StrategyViewProps {
   visible: boolean;
   onLogSearch: () => void;
   /** A run made a search of the project. */
-  onStarted: (started: PubmedSearchStarted) => void;
+  onStarted: (started: SearchStarted) => void;
   /** A box here holds a text that cannot be saved yet, or no longer does. */
   onUnfinished: OnUnfinished;
 }

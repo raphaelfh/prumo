@@ -11,7 +11,7 @@ import {SearchSection} from '@/components/search/SearchSection';
 import {StrategyView} from '@/components/search/strategy/StrategyView';
 import {useStrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
-import type {PubmedSearchStarted} from '@/services/searchService';
+import type {SearchStarted} from '@/services/searchService';
 
 export function SearchTab({projectId}: {projectId: string}) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -26,9 +26,9 @@ export function SearchTab({projectId}: {projectId: string}) {
   const [unfinished, setUnfinished] = useState(0);
   const onUnfinished = useCallback((change: 1 | -1) => setUnfinished((count) => count + change), []);
   // The last search run here: said when its import did not start, and focused.
-  const [saved, setSaved] = useState<PubmedSearchStarted | null>(null);
+  const [saved, setSaved] = useState<SearchStarted | null>(null);
   const [toFocus, setToFocus] = useState<string | null>(null);
-  const onStarted = (started: PubmedSearchStarted | null) => {
+  const onStarted = (started: SearchStarted | null) => {
     setSaved(started);
     if (started) setToFocus(started.search_id);
   };

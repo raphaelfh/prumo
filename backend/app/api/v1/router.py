@@ -44,6 +44,7 @@ from app.api.v1.endpoints import (
     pubmed_import,
     pubmed_searches,
     quality_summary,
+    register_searches,
     reporting_methods,
     screening,
     screening_ai,
@@ -221,6 +222,12 @@ api_router.include_router(
 
 api_router.include_router(
     pubmed_searches.router,
+    prefix="/projects",
+    tags=["searches"],
+)
+
+api_router.include_router(
+    register_searches.router,
     prefix="/projects",
     tags=["searches"],
 )

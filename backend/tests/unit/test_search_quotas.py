@@ -1,4 +1,4 @@
-"""The PubMed quotas are the person's, whatever token carries the request."""
+"""The search quotas are the person's, whatever token carries the request."""
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -16,7 +16,7 @@ from app.core.security import TokenPayload, get_current_user
 from app.main import app
 from app.services.pubmed_client import PubMedSearch
 from app.services.search import preview
-from app.services.search.quotas import CHECKS, RUNS, spend
+from app.services.search.quotas import CHECKS, REGISTER_CHECKS, RUNS, spend
 
 
 async def _allow(*_args: object) -> None:
@@ -88,8 +88,22 @@ def test_searches_have_a_quota_of_their_own() -> None:
         spend(RUNS, "run", person)
 
     assert RUNS.amount == 5
-    assert refused.value.message == "Too many PubMed searches. Try again in a minute."
+    assert refused.value.message == "Too many searches. Try again in a minute."
     assert refused.value.details is not None
     assert refused.value.details["retry_after"] >= 1
     spend(CHECKS, "check", person)
     spend(RUNS, "run", uuid4())
+
+
+def test_register_checks_have_a_quota_of_their_own() -> None:
+    person = uuid4()
+    for _ in range(REGISTER_CHECKS.amount):
+        spend(REGISTER_CHECKS, "register_check", person)
+
+    with pytest.raises(RateLimitError) as refused:
+        spend(REGISTER_CHECKS, "register_check", person)
+
+    assert REGISTER_CHECKS.amount == 10
+    assert refused.value.message == ("Too many ClinicalTrials.gov checks. Try again in a minute.")
+    spend(CHECKS, "check", person)
+    spend(RUNS, "run", person)

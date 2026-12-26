@@ -12,13 +12,13 @@ import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {isAnswerLost, searchErrorMessage} from '@/lib/search/searchErrors';
 import {MAX_QUERY_LENGTH, runLabel} from '@/lib/search/sources';
-import type {PubmedSearchStarted} from '@/services/searchService';
+import type {SearchStarted} from '@/services/searchService';
 
 interface PastePubmedPanelProps {
   projectId: string;
   text: string;
   onTextChange: (text: string) => void;
-  onSaved: (started: PubmedSearchStarted) => void;
+  onSaved: (started: SearchStarted) => void;
   onClose: () => void;
 }
 

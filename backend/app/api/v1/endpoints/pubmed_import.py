@@ -26,7 +26,7 @@ from app.services.queued_import_service import (
     ImportRunNotFoundError,
 )
 from app.utils.rate_limiter import limiter
-from app.worker.tasks.import_tasks import import_pubmed_task
+from app.worker.tasks.import_tasks import import_pubmed_task, import_register_task
 
 logger = get_logger(__name__)
 
@@ -34,25 +34,37 @@ router = APIRouter()
 
 
 async def enqueue_import(
-    db: DbSession, *, project_id: UUID, sync_run_id: UUID, pmids: list[str], trace_id: str | None
+    db: DbSession,
+    *,
+    project_id: UUID,
+    sync_run_id: UUID,
+    source: str,
+    ids: list[str],
+    trace_id: str | None,
 ) -> bool:
-    """Queue a committed run. False when it could not be: the run is then failed, committed.
+    """Queue a committed run on the task of its ``source``: PubMed or ClinicalTrials.gov.
 
+    False when it could not be: the run is then failed, committed.
     Raises only when the run could be neither queued nor failed.
     """
+    run: dict[str, str | None] = {
+        "project_id": str(project_id),
+        "sync_run_id": str(sync_run_id),
+        "trace_id": trace_id,
+    }
     try:
-        import_pubmed_task.delay(
-            project_id=str(project_id),
-            sync_run_id=str(sync_run_id),
-            pmids=pmids,
-            trace_id=trace_id,
-        )
+        if source == "clinicaltrials":
+            import_register_task.delay(**run, nct_ids=ids)
+        else:
+            import_pubmed_task.delay(**run, pmids=ids)
     except Exception as exc:
         logger.error(
-            "pubmed_import_enqueue_failed",
+            "import_enqueue_failed",
+            source=source,
             sync_run_id=str(sync_run_id),
             error_type=type(exc).__name__,
         )
+        # Failing a run is the same on every channel.
         await PubmedImportService(db).mark_failed(project_id=project_id, sync_run_id=sync_run_id)
         await db.commit()
         return False
@@ -88,7 +100,12 @@ async def import_pubmed(
     run_id = await service.start(project_id, user_sub, body.search)
     await db.commit()
     if not await enqueue_import(
-        db, project_id=project_id, sync_run_id=run_id, pmids=body.pmids, trace_id=trace_id
+        db,
+        project_id=project_id,
+        sync_run_id=run_id,
+        source="pubmed",
+        ids=body.pmids,
+        trace_id=trace_id,
     ):
         raise ImportQueueUnavailableError()
     started = PubmedImportStarted(kind="started", sync_run_id=run_id, status="pending")
