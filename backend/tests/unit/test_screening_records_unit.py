@@ -25,6 +25,7 @@ from app.services import screening_review_service as module
 from app.services.screening_assignment_states import AssignmentSnapshot
 from app.services.screening_outcome import AssignmentState, Outcome
 from app.services.screening_policy import PhasePolicy, PolicyChoice, ProjectPolicy
+from app.services.screening_record_rows import merge_phases, record_row
 from app.services.screening_settings import ScreeningRoles
 from app.utils.rate_limiter import limiter
 
@@ -325,12 +326,12 @@ def test_merge_phases_appends_a_full_text_row_without_a_title_abstract_row() -> 
     ta_row = _row(ART_A, "title_abstract")
     ft_orphan = _row(ART_B, "full_text")
 
-    merged = module._merge_phases([ta_row], [ft_orphan])
+    merged = merge_phases([ta_row], [ft_orphan])
 
     assert [(r.article_id, r.queue_rank) for r in merged] == [(ART_A, 0), (ART_B, 1)]
 
 
 def _row(article_id: UUID, phase: ScreeningPhase) -> ScreeningRecordRow:
-    return module._record_row(
+    return record_row(
         0, phase, _source(article_id), _snapshot(article_id), CALLER, ROLES, set(), set(), {}
     )

@@ -1,7 +1,8 @@
 """Blind title/abstract review: the records, one record, decisions and rulings.
 
 State is loaded and derived in ``screening_assignment_states``. Another reviewer's
-decision leaves this module only when ``reveals_peers`` allows it.
+decision leaves this module only when ``reveals_peers`` allows it, and
+``screening_record_rows`` only on a row the caller reads as ``conflict``.
 
 Answers are append-only: ``undo`` adds a withdrawal. A pair's answers are held for
 ``screening_outcome.HOLD``.
@@ -39,7 +40,6 @@ from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.repositories.screening_repository import (
     LastAnswer,
-    RecordSource,
     ScreeningRepository,
 )
 from app.schemas.common import ApiErrorCode
@@ -55,10 +55,6 @@ from app.schemas.screening import (
     ScreeningPhase,
     ScreeningRecordRow,
     ScreeningRecordsRead,
-    ScreeningRecordStatus,
-    ScreeningSecondLook,
-    ScreeningSecondLookAnswer,
-    ScreeningSecondLookReason,
     ScreeningUndo,
     ScreeningUndoable,
     ScreeningUndoResult,
@@ -84,10 +80,10 @@ from app.services.screening_outcome import (
     caller_status,
     is_exclude,
     is_include,
-    record_status,
     reveals_peers,
 )
 from app.services.screening_policy import ProjectPolicy, load_policy
+from app.services.screening_record_rows import merge_phases, record_row, status_for
 from app.services.screening_settings import ScreeningRoles, screening_roles
 
 
@@ -225,104 +221,6 @@ def _peer_read(decision: CurrentDecision, names: dict[UUID, str | None]) -> Peer
     )
 
 
-def _status_for(
-    snapshot: AssignmentSnapshot, viewer_id: UUID, roles: ScreeningRoles
-) -> ScreeningRecordStatus:
-    return record_status(
-        snapshot.state,
-        seated=snapshot.seats(viewer_id),
-        is_arbitrator=roles.can_arbitrate,
-        can_review=roles.can_review,
-    )
-
-
-def _second_look(
-    snapshot: AssignmentSnapshot, viewer_id: UUID, names: dict[UUID, str | None]
-) -> ScreeningSecondLook:
-    """Why a record the caller reads as ``conflict`` needs a second look, and its answers."""
-    given = {d.decision for d in snapshot.decisions}
-    why: ScreeningSecondLookReason = "people_differ"
-    if snapshot.copies_differ:
-        why = "copies_differ"
-    elif snapshot.ruling is not None or ("maybe" in given and "exclude" not in given):
-        why = "maybe"  # with no full-text step, a Maybe (a ruled one too) settles nothing
-    return ScreeningSecondLook(
-        why=why,
-        answers=[
-            ScreeningSecondLookAnswer(
-                reviewer_name=names.get(d.reviewer_id),
-                mine=d.reviewer_id == viewer_id,
-                decision=d.decision,
-            )
-            for d in snapshot.decisions
-        ],
-    )
-
-
-def _record_row(
-    rank: int,
-    phase: ScreeningPhase,
-    source: RecordSource,
-    snapshot: AssignmentSnapshot,
-    viewer_id: UUID,
-    roles: ScreeningRoles,
-    held: set[UUID],
-    selected: set[UUID],
-    names: dict[UUID, str | None],
-    ta: tuple[Outcome, int] | None = None,
-) -> ScreeningRecordRow:
-    """One records-list row; of another reviewer only the outcome leaves here, and their
-    answer and name on a row the caller reads as ``conflict``.
-
-    ``ta`` is a full-text row's title/abstract outcome and the number of answers that
-    decided it, else ``None``. ``held`` are the copies that wait outside the queue,
-    ``selected`` the records an external selection keeps out of it.
-    """
-    mine = next((d for d in snapshot.decisions if d.reviewer_id == viewer_id), None)
-    outcome = snapshot.state.outcome
-    ta_outcome, ta_reviewer_count = ta if ta is not None else (None, None)
-    status = _status_for(snapshot, viewer_id, roles)
-    return ScreeningRecordRow(
-        article_id=source.article_id,
-        assignment_id=source.assignment_id,
-        phase=phase,
-        queue_rank=rank,
-        title=source.title,
-        first_author=source.authors[0] if source.authors else None,
-        publication_year=source.publication_year,
-        journal_title=source.journal_title,
-        pmid=source.pmid,
-        doi=source.doi,
-        ingestion_source=source.ingestion_source,
-        has_pdf=source.has_pdf,
-        status=status,
-        my_decision=mine.decision if mine is not None else None,
-        my_exclusion_reason=mine.exclusion_reason if mine is not None else None,
-        outcome=outcome.decision if outcome is not None else None,
-        outcome_exclusion_reason=outcome.exclusion_reason if outcome is not None else None,
-        outcome_kind=outcome.kind if outcome is not None else None,
-        ta_outcome=ta_outcome.decision if ta_outcome is not None else None,
-        ta_outcome_kind=ta_outcome.kind if ta_outcome is not None else None,
-        ta_reviewer_count=ta_reviewer_count,
-        held_as_duplicate=status == "to_screen" and source.article_id in held,
-        selected_elsewhere=source.article_id in selected,
-        my_answered_at=mine.created_at if mine is not None else None,
-        second_look=_second_look(snapshot, viewer_id, names) if status == "conflict" else None,
-    )
-
-
-def _merge_phases(
-    title_abstract: list[ScreeningRecordRow], full_text: list[ScreeningRecordRow]
-) -> list[ScreeningRecordRow]:
-    """One row per article in title/abstract order, the full-text row replacing the
-    title/abstract one; ``queue_rank`` re-ranked to the merged position."""
-    by_article = {row.article_id: row for row in full_text}
-    # A full-text row with no title/abstract counterpart exists only through read skew.
-    merged = [by_article.pop(row.article_id, row) for row in title_abstract]
-    merged.extend(by_article.values())
-    return [row.model_copy(update={"queue_rank": rank}) for rank, row in enumerate(merged)]
-
-
 class ScreeningReviewService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
@@ -359,7 +257,7 @@ class ScreeningReviewService:
                 full_text_rows = await self._phase_rows(
                     project_id, viewer_id, FULL_TEXT, policy, roles, held
                 )
-                rows = _merge_phases(rows, full_text_rows)
+                rows = merge_phases(rows, full_text_rows)
             removed = await self.screening.removed_duplicate_ids(project_id=project_id)
         return ScreeningRecordsRead(
             undoable=(
@@ -405,7 +303,7 @@ class ScreeningReviewService:
         answered_by = {
             d.reviewer_id
             for snap in snapshots.values()
-            if _status_for(snap, viewer_id, roles) == "conflict"
+            if status_for(snap, viewer_id, roles) == "conflict"
             for d in snap.decisions
         }
         names = await profile_names(self.db, answered_by) if answered_by else {}
@@ -413,7 +311,7 @@ class ScreeningReviewService:
         if phase == FULL_TEXT:
             ta_outcomes = await self._title_abstract_outcomes(project_id, policy)
         return [
-            _record_row(
+            record_row(
                 rank,
                 phase,
                 source,
