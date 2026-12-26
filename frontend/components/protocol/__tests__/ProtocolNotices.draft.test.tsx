@@ -443,8 +443,8 @@ describe('another question', () => {
     expect(useStartTextStore.getState().sent.p1).toEqual(held);
   });
 
-  it.each(['STOPPED', 'INVALID_OUTPUT', 'DRAFT_FAILED'] as const)('a suggestion that ended %s speaks of no draft', async (error_code) => {
-    mountDraft({...written, state: {draft: aDraft({kind: 'suggest', status: 'failed', error_code, input_text: IDEA})}});
+  it.each(['STOPPED', 'INVALID_OUTPUT', 'DRAFT_FAILED', 'A_LATER_CODE'])('a suggestion that ended %s speaks of no draft', async (error_code) => {
+    mountDraft({...written, state: {draft: aDraft({kind: 'suggest', status: 'failed', error_code: error_code as never, input_text: IDEA})}});
     expect(await screen.findByText('The AI could not suggest other questions. Your text is kept. You can start over.')).toBeInTheDocument();
   });
 
