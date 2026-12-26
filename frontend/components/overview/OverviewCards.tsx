@@ -58,14 +58,17 @@ export function OverviewCards({data}: {data: ProjectOverviewRead}) {
         <Line>{count('referencesRemoved', references.removed_duplicates)}</Line>
       </Card>
       <Card title={t('overview', 'cardScreening')}>
-        {screening.title_abstract === null ? (
+        {!screening.configured || screening.title_abstract === null ? (
           <Line>{t('overview', 'screeningOff')}</Line>
         ) : (
           <OverviewPhaseGroups phaseLabel={t('overview', 'phaseTitleAbstract')} phase={screening.title_abstract}/>
         )}
       </Card>
       <Card title={t('overview', 'cardFullText')}>
-        {fullText.progress === null ? (
+        {/* Before a choice the server sends the default, which has a full-text step: nobody has turned it on or off. */}
+        {!screening.configured ? (
+          <Line>{t('overview', 'fullTextNotChosen')}</Line>
+        ) : fullText.progress === null ? (
           <Line>{t('overview', 'fullTextOff')}</Line>
         ) : (
           <>

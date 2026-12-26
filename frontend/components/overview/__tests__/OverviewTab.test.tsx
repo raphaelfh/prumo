@@ -112,7 +112,7 @@ describe('OverviewTab next action', () => {
   const LABELS: Record<NonNullable<ProjectOverviewRead['next_action']>['label_key'], string> = {
     import_references: 'Import references',
     plan_eligibility: 'Plan eligibility criteria',
-    set_up_screening: 'Set up screening',
+    set_up_screening: 'Start screening',
     screen_title_abstract: 'Screen titles and abstracts',
     screen_full_text: 'Screen full texts',
     resolve_conflicts: 'Open Second look',

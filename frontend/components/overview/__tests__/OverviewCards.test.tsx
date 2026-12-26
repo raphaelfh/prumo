@@ -76,11 +76,18 @@ describe('OverviewCards screening', () => {
     expect(screen.queryByRole('group', {name: /your work/})).toBeNull();
   });
 
-  it('says screening is not set up', () => {
-    renderCards({screening: {configured: false, title_abstract: null}});
+  it('before a choice the Overview does not say off', () => {
+    // The default policy has a full-text step, so the server already sends it as enabled.
+    renderCards({
+      screening: {configured: false, title_abstract: null},
+      full_text: {enabled: true, missing_pdfs: 0, progress: phaseFixture()},
+    });
 
-    expect(screen.getByText('Screening is not set up yet.')).toBeInTheDocument();
-    expect(screen.queryByRole('group', {name: /Title and abstract/})).toBeNull();
+    expect(screen.getByText('Screening has not started.')).toBeInTheDocument();
+    expect(screen.getByText('Nobody has chosen yet whether full texts are screened.')).toBeInTheDocument();
+    expect(screen.queryByText(/screening is off/i)).toBeNull();
+    expect(screen.queryByRole('group', {name: /Title and abstract|Full text/})).toBeNull();
+    expect(screen.queryByText('No PDFs are missing')).toBeNull();
   });
 
 });

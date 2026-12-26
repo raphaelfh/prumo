@@ -185,3 +185,17 @@ describe('buildFlow', () => {
     }
   });
 });
+
+describe('buildFlow before screening', () => {
+  it('PRISMA before screening names the articles as not screened in prumo', () => {
+    const before: PrismaCountsRead = {...FT_OFF, screening_began: false, other_removed: 7};
+    expect(text(before, 'removed')).toContain('Not screened in prumo: 7');
+    expect(text(before, 'removed')).not.toContain('Other reasons');
+    expect(buildFlow(before).alt.join(' ')).toContain('Not screened in prumo: 7');
+  });
+
+  it('without the field it reads as today', () => {
+    const {screening_began: _dropped, ...old} = BASE;
+    expect(text(old as PrismaCountsRead, 'removed')).toContain('Other reasons: 1');
+  });
+});

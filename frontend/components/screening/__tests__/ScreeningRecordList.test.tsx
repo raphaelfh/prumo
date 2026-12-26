@@ -449,12 +449,12 @@ describe('ScreeningRecordList', () => {
     expect(onOpenFullText).toHaveBeenCalledTimes(1);
   });
 
-  it('marks an arbitrated outcome on its status chip', () => {
+  it('an outcome the pair settled reads Agreed on its status chip', () => {
     renderList();
     const arbitrated = screen.getByRole('button', {name: R6.title}).closest('tr')!;
-    expect(within(arbitrated).getByText('Arbitrated')).toBeInTheDocument();
+    expect(within(arbitrated).getByText('Agreed')).toBeInTheDocument();
     const consensus = screen.getByRole('button', {name: R5.title}).closest('tr')!;
-    expect(within(consensus).queryByText('Arbitrated')).toBeNull();
+    expect(within(consensus).queryByText('Agreed')).toBeNull();
   });
 
   it('tints the active row and opens a row on click', async () => {

@@ -33,6 +33,7 @@ export const reporting = {
   lineTotal: 'Total: {{n}}',
   lineDuplicates: 'Duplicates: {{n}}',
   lineOther: 'Other reasons: {{n}}',
+  lineNotScreened: 'Not screened in prumo: {{n}}',
   lineNotFound: 'Not found: {{n}}',
   lineScreened: 'Screened: {{n}}',
   lineDecided: 'With an outcome: {{n}}',
