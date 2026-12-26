@@ -103,8 +103,9 @@ describe('useArticleScreeningStages', () => {
     expect(on.result.current.stageOf('a1')?.prefix).toBe('tabTitleAbstract');
   });
 
-  it('does not call records while screening is unconfigured', async () => {
-    const counts = serve({reviewer_count: null}, records([row('a1', 'included')]));
+  // Every article has an assignment from the start, so `enrolled` alone says nothing.
+  it('shows no chip in a project that does not screen', async () => {
+    const counts = serve({reviewer_count: null, enrolled: 2}, records([row('a1', 'to_screen')]));
     const hook = renderHook(() => useArticleScreeningStages('p1'), {wrapper: createQueryWrapper().wrapper});
     await waitFor(() => expect(counts.config).toBe(1));
     await act(async () => {

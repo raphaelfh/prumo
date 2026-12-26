@@ -118,6 +118,28 @@ describe('articleScreeningStage', () => {
     });
   });
 
+  it.each([
+    ['held', {held_as_duplicate: true}, {label: 'statusPossibleDuplicate', prefix: null}],
+    ['selected elsewhere', {selected_elsewhere: true}, {label: 'statusSelectedElsewhere', prefix: null}],
+    ['both', {held_as_duplicate: true, selected_elsewhere: true}, {label: 'statusPossibleDuplicate', prefix: null}],
+    ['neither', {}, {label: 'statusToScreen', prefix: 'tabTitleAbstract'}],
+  ] as const)('names a to-screen row that is %s', (_name, flags, expected) => {
+    expect(articleScreeningStage({...row('title_abstract', 'to_screen'), ...flags}, OFF)).toMatchObject(expected);
+  });
+
+  it.each([{held_as_duplicate: true}, {selected_elsewhere: true}])(
+    'gives a row kept out of the queue the neutral tone (%o)',
+    (flags) => {
+      const stage = articleScreeningStage({...row('title_abstract', 'to_screen'), ...flags}, OFF);
+      expect(stage?.tone).toBe('bg-muted text-foreground');
+    },
+  );
+
+  it('ignores a queue flag on a decided row', () => {
+    const decided = {...row('title_abstract', 'excluded'), held_as_duplicate: true, selected_elsewhere: true};
+    expect(articleScreeningStage(decided, OFF)).toMatchObject({label: 'statusExcluded', prefix: null});
+  });
+
   it('reuses the S1 chip tone for open statuses', () => {
     expect(articleScreeningStage(row('title_abstract', 'conflict'), OFF)?.tone).toBe('bg-warning/10 text-warning');
   });

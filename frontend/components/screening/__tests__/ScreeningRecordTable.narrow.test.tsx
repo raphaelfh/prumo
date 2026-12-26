@@ -3,7 +3,7 @@
  * as the table row does from `sm` up. jsdom has no layout, so this pins the
  * marker and its ring utility; the ring's look is design-review's job.
  */
-import {render} from '@testing-library/react';
+import {render, screen} from '@testing-library/react';
 import {describe, expect, it} from 'vitest';
 
 import {ScreeningRecordTable} from '@/components/screening/ScreeningRecordTable';
@@ -35,12 +35,16 @@ const row = (id: string, title: string): ScreeningRecordRow => ({
   title,
 });
 
-function renderCards(cursorArticleId: string | null) {
+function renderCards(
+  cursorArticleId: string | null,
+  rows = [row('a', 'Aspirin trial'), row('b', 'Statin cohort')],
+  isNarrow = true,
+) {
   return render(
     <ScreeningRecordTable
-      rows={[row('a', 'Aspirin trial'), row('b', 'Statin cohort')]}
+      rows={rows}
       scroller={null}
-      isNarrow
+      isNarrow={isNarrow}
       showMine={false}
       showReason={false}
       showPdf={false}
@@ -69,5 +73,13 @@ describe('ScreeningRecordTable — narrow card list', () => {
   it('marks no card without a cursor', () => {
     const {container} = renderCards(null);
     expect(container.querySelectorAll('[data-cursor]')).toHaveLength(0);
+  });
+
+  it.each([
+    ['cards', true],
+    ['the table', false],
+  ])('says in %s that a record is selected elsewhere', (_name, isNarrow) => {
+    renderCards(null, [{...row('a', 'Aspirin trial'), selected_elsewhere: true}], isNarrow);
+    expect(screen.getByText('Selected elsewhere')).toBeInTheDocument();
   });
 });

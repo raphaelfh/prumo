@@ -173,6 +173,12 @@ describe('AssignmentView', () => {
     expect(screen.queryByText('Outcome')).not.toBeInTheDocument();
   });
 
+  it('says that the record is selected elsewhere', async () => {
+    serveAssignment(assignment());
+    renderView({row: {...ROW, status: 'to_screen', selected_elsewhere: true}});
+    expect(await screen.findByText('Selected elsewhere')).toBeInTheDocument();
+  });
+
   it('shows the outcome and peers once decided', async () => {
     serveAssignment(
       assignment({

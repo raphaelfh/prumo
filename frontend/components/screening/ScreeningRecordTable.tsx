@@ -184,6 +184,7 @@ export function ScreeningRecordTable({
                   status={row.status}
                   arbitrated={row.outcome_kind === 'arbitrated'}
                   held={row.held_as_duplicate}
+                  selectedElsewhere={row.selected_elsewhere}
                 />
               </TableCell>
               {showReason && (
@@ -224,6 +225,7 @@ export function ScreeningRecordTable({
                     status={row.status}
                     arbitrated={row.outcome_kind === 'arbitrated'}
                     held={row.held_as_duplicate}
+                    selectedElsewhere={row.selected_elsewhere}
                   />
                   {row.publication_year != null && <span className="tabular-nums">{row.publication_year}</span>}
                   {row.journal_title && <span className="truncate">{row.journal_title}</span>}

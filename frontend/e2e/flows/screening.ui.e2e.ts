@@ -3,8 +3,9 @@
  * project (SCREENING_PROJECT_ID): the owner lands on Settings (first run),
  * picks two people at title/abstract and no full-text step, removes the exact-PMID
  * copy on the Duplicates sub-view by keyboard (S, U, S again) and enrolls
- * the four remaining records, Delta last; reviewer B includes all four by keyboard
- * (the panel auto-advances), takes the last answer back and gives it again;
+ * the four remaining records; reviewer B includes all four by keyboard, from the one after
+ * Delta in queue order so Delta comes last (the panel auto-advances), takes the last
+ * answer back and gives it again;
  * reviewer C decides by API, Delta last (agreeing on Alpha and Gamma, disagreeing
  * on Beta); reviewer B, one of the pair, opens Second look and records reviewer C's
  * answer on Beta. Alpha, Beta and Gamma are released by their authors' later answer;
@@ -126,8 +127,7 @@ test("screens as a pair, settles a second look and reads PRISMA", async ({ brows
 
   // 1. Owner: the first run lands on Settings; two people at title/abstract, no
   //    full-text step; merge the duplicate pair (Alpha is the oldest, so the
-  //    suggested keeper); then enroll the four remaining articles, Delta in a
-  //    later enrollment so it comes last in the queue.
+  //    suggested keeper); then enroll the four remaining articles.
   const ownerContext = await browser.newContext();
   const owner = await ownerContext.newPage();
   await loginViaUiAs(owner, OWNER_EMAIL, FIXTURE_PASSWORD);
@@ -161,18 +161,36 @@ test("screens as a pair, settles a second look and reads PRISMA", async ({ brows
   await expect(owner.getByRole("tab", { name: "To screen 4", exact: true })).toBeVisible();
   await expect(owner.getByRole("tab", { name: "All 4", exact: true })).toBeVisible();
 
-  // 2. Reviewer B: "Start screening" opens the first record; "1" includes it
-  //    and the panel advances; three more times, Delta last, nothing left.
+  // 2. Reviewer B: "Start screening" opens the first record of the queue. Its order is
+  //    md5 of the assignment id, new on every run, so B reads it and starts on the record
+  //    after Delta: "1" includes, the panel advances and wraps, and Delta is answered
+  //    last, so it is the one answer still held at the end of step 3.
+  const reviewerToken = await login(REVIEWER_B_EMAIL, FIXTURE_PASSWORD);
+  const { rows } = await apiGet<RecordsResponse>(
+    `/projects/${SCREENING_PROJECT_ID}/screening/records?phase=title_abstract`,
+    reviewerToken,
+  );
+  const queue = [...rows]
+    .sort((a, b) => a.queue_rank - b.queue_rank)
+    .map((row): string => SCREENING_ARTICLES.find((article) => article.id === row.article_id)!.title);
+  expect(queue).toHaveLength(4);
+  const fromAfterDelta = queue.indexOf(DELTA.title) + 1;
+  const order = [...queue.slice(fromAfterDelta), ...queue.slice(0, fromAfterDelta)];
   const reviewerContext = await browser.newContext();
   const reviewer = await reviewerContext.newPage();
   await loginViaUiAs(reviewer, REVIEWER_B_EMAIL, FIXTURE_PASSWORD);
   await reviewer.goto(SCREENING_URL);
   await reviewer.getByRole("button", { name: "Start screening" }).click();
-  const first = await openRecordTitle(reviewer);
+  expect(await openRecordTitle(reviewer)).toBe(queue[0]);
+  await reviewer.getByRole("button", { name: "Toggle the record panel" }).click();
+  await reviewer.getByRole("button", { name: order[0], exact: true }).click();
+  await expect(reviewer.getByRole("heading", { name: order[0], exact: true })).toBeVisible();
+  let current = order[0];
   await includeOpenRecord(reviewer);
-  let current = await openRecordTitle(reviewer, first);
+  current = await openRecordTitle(reviewer, current);
   await expect(reviewer.getByTestId("next-record-announcement")).toHaveText(`Next record: ${current}`);
-  for (let left = 2; left > 0; left--) {
+  for (const title of order.slice(1, -1)) {
+    expect(current).toBe(title);
     await includeOpenRecord(reviewer);
     current = await openRecordTitle(reviewer, current);
   }
@@ -186,7 +204,7 @@ test("screens as a pair, settles a second look and reads PRISMA", async ({ brows
   await expect(reviewer.getByRole("heading", { name: DELTA.title, exact: true })).toBeVisible();
   await includeOpenRecord(reviewer);
 
-  // 3. Reviewer C by API: agrees on Alpha and Gamma, disagrees on Beta.
+  // 3. Reviewer C by API: agrees on Alpha and Gamma, disagrees on Beta, Delta last.
   const reviewerCToken = await login(REVIEWER_C_EMAIL, FIXTURE_PASSWORD);
   const records = await apiGet<RecordsResponse>(
     `/projects/${SCREENING_PROJECT_ID}/screening/records?phase=title_abstract`,

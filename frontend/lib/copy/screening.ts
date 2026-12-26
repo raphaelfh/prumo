@@ -237,6 +237,7 @@ export const screening = {
   statusAll: 'All',
   statusToScreen: 'To screen',
   statusPossibleDuplicate: 'Possible duplicate',
+  statusSelectedElsewhere: 'Selected elsewhere',
   statusWaiting: 'Waiting for others',
   statusInReview: 'In review',
   statusIncluded: 'Included',

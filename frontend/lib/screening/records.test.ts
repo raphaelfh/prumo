@@ -375,6 +375,31 @@ describe('a possible duplicate', () => {
   });
 });
 
+describe('a record selected elsewhere', () => {
+  const selected = row({selected_elsewhere: true, queue_rank: 1});
+  const after = row({queue_rank: 2});
+  const rows = [selected, after];
+  const base = {search: '', filters: {}};
+
+  it('is left out of my queue, and stays in All', () => {
+    expect(inMyQueue(selected)).toBe(false);
+    expect(statusCounts(rows)).toMatchObject({all: 2, to_screen: 1});
+    expect(progress(rows)).toEqual({decided: 0, enrolled: 1, myLeft: 1});
+    expect(filterRecords(rows, {...base, status: 'to_screen'})).toEqual([after]);
+    expect(filterRecords(rows, {...base, status: 'all'})).toEqual(rows);
+    expect(nextToScreen(rows, null)).toBe(after);
+  });
+
+  it.each(['to_screen', 'in_review', 'waiting'] as const)(
+    'is no part of the progress total while %s',
+    (status) => {
+      const decided = [row({status: 'included'}), row({status: 'excluded'}), row({status: 'maybe'})];
+      const out = [row({selected_elsewhere: true, status}), row({selected_elsewhere: true})];
+      expect(progress([...decided, ...out])).toMatchObject({decided: 3, enrolled: 3});
+    },
+  );
+});
+
 describe('nextToScreen', () => {
   const r1 = row({status: 'to_screen', queue_rank: 1});
   const r2 = row({status: 'included', queue_rank: 2});

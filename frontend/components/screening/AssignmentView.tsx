@@ -311,6 +311,7 @@ export function AssignmentView({
               status={row.status}
               arbitrated={row.outcome_kind === 'arbitrated'}
               held={row.held_as_duplicate}
+              selectedElsewhere={row.selected_elsewhere}
             />
           </div>
           {withRail ? (

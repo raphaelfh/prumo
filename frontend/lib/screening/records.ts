@@ -36,9 +36,12 @@ export function statusViewsFor(phase: ScreeningPhase): readonly StatusView[] {
 /** Views whose tab disappears when nothing is in them. */
 export const HIDDEN_AT_ZERO: ReadonlySet<StatusView> = new Set<StatusView>(['conflict', 'not_enrolled']);
 
-/** Whether the record waits for my answer in the queue: a possible duplicate waits outside it, in All. */
+/**
+ * Whether the record waits for my answer in the queue: a possible duplicate and a record selected
+ * elsewhere wait outside it, in All.
+ */
 export function inMyQueue(row: Row): boolean {
-  return row.status === 'to_screen' && !row.held_as_duplicate;
+  return row.status === 'to_screen' && !row.held_as_duplicate && !row.selected_elsewhere;
 }
 
 function inView(row: Row, view: StatusView): boolean {
@@ -205,7 +208,8 @@ export function progress(rows: Row[]): {decided: number; enrolled: number; myLef
   let enrolled = 0;
   let myLeft = 0;
   for (const row of rows) {
-    if (row.assignment_id !== null) enrolled += 1;
+    // Nobody is asked about a record selected elsewhere: counted, the total would never be reached.
+    if (row.assignment_id !== null && !row.selected_elsewhere) enrolled += 1;
     if (DECIDED.has(row.status)) decided += 1;
     if (inMyQueue(row)) myLeft += 1;
   }

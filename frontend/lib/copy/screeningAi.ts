@@ -22,9 +22,9 @@ export const screeningAi = {
   runCancelling: 'Cancelling…',
   runConfirmTitle: 'Run the AI pre-screen?',
   runConfirmBody:
-    'The AI will read the title and abstract of up to {{n}} enrolled records against the protocol criteria. Records that already have a suggestion from this engine and protocol are skipped. Nothing is shown to reviewers until you turn suggestions on.',
+    'The AI will read the title and abstract of up to {{n}} enrolled records against the protocol criteria. Records already read with this engine and protocol, or selected elsewhere, are skipped. Nothing is shown to reviewers until you turn suggestions on.',
   runConfirmBodyOne:
-    'The AI will read the title and abstract of up to {{n}} enrolled record against the protocol criteria. Records that already have a suggestion from this engine and protocol are skipped. Nothing is shown to reviewers until you turn suggestions on.',
+    'The AI will read the title and abstract of up to {{n}} enrolled record against the protocol criteria. Records already read with this engine and protocol, or selected elsewhere, are skipped. Nothing is shown to reviewers until you turn suggestions on.',
   runConfirmAction: 'Start pre-screen',
   dialogCancel: 'Cancel',
   runEngine: '{{model}} ({{provider}}) · prompt {{name}} {{version}} · protocol revision {{revision}}',

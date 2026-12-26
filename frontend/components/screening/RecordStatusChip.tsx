@@ -1,7 +1,7 @@
 /**
  * A record's screening status as a small tinted chip; an arbitrated outcome
- * carries a muted "Arbitrated" suffix. A record held out of the queue reads
- * "Possible duplicate" in place of its status.
+ * carries a muted "Arbitrated" suffix. A record kept out of the queue reads why
+ * ("Possible duplicate", "Selected elsewhere") in place of To screen.
  */
 import {t} from '@/lib/copy';
 import type {screening} from '@/lib/copy/screening';
@@ -34,24 +34,36 @@ export const RECORD_STATUS_TONE: Record<RecordStatus, string> = {
   not_enrolled: 'border border-dashed border-border text-muted-foreground',
 };
 
+export const QUEUE_FLAG_TONE = 'bg-muted text-foreground';
+
+/** Why a To screen record is out of the queue. A possible duplicate wins: somebody must settle it. */
+export function queueFlagLabel(status: RecordStatus, held: boolean, selectedElsewhere: boolean): ScreeningCopyKey | null {
+  if (status !== 'to_screen') return null;
+  if (held) return 'statusPossibleDuplicate';
+  return selectedElsewhere ? 'statusSelectedElsewhere' : null;
+}
+
 export function RecordStatusChip({
   status,
   arbitrated = false,
   held = false,
+  selectedElsewhere = false,
 }: {
   status: RecordStatus;
   arbitrated?: boolean;
   held?: boolean;
+  selectedElsewhere?: boolean;
 }) {
+  const flag = queueFlagLabel(status, held, selectedElsewhere);
   return (
     <span
       className={cn(
         'inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-sm px-1.5 py-px text-[11px] font-medium leading-none',
-        held ? 'bg-muted text-foreground' : RECORD_STATUS_TONE[status],
+        flag ? QUEUE_FLAG_TONE : RECORD_STATUS_TONE[status],
       )}
     >
       <span className="truncate leading-[1.25]">
-        {t('screening', held ? 'statusPossibleDuplicate' : RECORD_STATUS_LABEL[status])}
+        {t('screening', flag ?? RECORD_STATUS_LABEL[status])}
       </span>
       {arbitrated && (
         <>
