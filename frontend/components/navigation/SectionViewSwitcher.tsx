@@ -111,7 +111,12 @@ export function SectionViewSwitcher() {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="center">
             {views.map(({ value, label }) => (
-              <DropdownMenuItem key={value} onSelect={() => select(value)} aria-current={active === value}>
+              <DropdownMenuItem
+                key={value}
+                onSelect={() => select(value)}
+                aria-current={active === value}
+                className="gap-1.5 [@media(pointer:coarse)]:min-h-11"
+              >
                 <ViewLabel label={label} count={countOf(value)} />
                 {active === value && <Check className="ml-auto h-4 w-4" aria-hidden="true" />}
               </DropdownMenuItem>

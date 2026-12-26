@@ -142,6 +142,8 @@ describe('SectionViewSwitcher', () => {
     await userEvent.click(screen.getByRole('button', { name: 'tabTitleAbstract' }));
     const item = await screen.findByRole('menuitem', { name: 'tabDuplicates 12' });
     expect(within(item).getByText('12')).not.toHaveClass(folded);
+    // A flex row drops the space between the two, and a finger needs 44 px.
+    expect(item).toHaveClass('gap-1.5', '[@media(pointer:coarse)]:min-h-11');
   });
 
   it.each([false, true])('shows no count at zero or when it cannot be read (failing: %s)', async (failing) => {
