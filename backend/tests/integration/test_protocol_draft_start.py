@@ -47,13 +47,15 @@ from app.services.protocol_page_service import read_protocol, restore_version
 from app.services.protocol_version_service import VersionActor, versioned_write
 from app.worker import queue_health
 from app.worker.queue_health import QueueUnavailableError
+from tests.fakes.recorded_llm import RecordedLlm
 from tests.integration.conftest import SEED
 from tests.integration.helpers.committed_project import (  # noqa: F401 - fixtures
     project_id,
     race,
     session_factory,
 )
-from tests.integration.helpers.protocol_drafted import drafted
+from tests.integration.helpers.protocol_drafted import REPLY, drafted, ran, started
+from tests.integration.helpers.protocol_marked import marked
 from tests.integration.helpers.screening_fixtures import set_policy
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -1427,7 +1429,9 @@ async def test_any_other_start_may_not(db_session: AsyncSession, how: str) -> No
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("kind", ["draft", "suggest"])
-@pytest.mark.parametrize("code", ["DRAFTED_AGAIN", "QUESTION_CHANGED", "SCREENING_BEGUN"])
+@pytest.mark.parametrize(
+    "code", ["DRAFTED_AGAIN", "QUESTION_CHANGED", "SCREENING_BEGUN", "PROTOCOL_FINAL"]
+)
 async def test_a_refused_start_stores_nothing_and_takes_no_use(
     db_session: AsyncSession, code: str, kind: str
 ) -> None:
@@ -1438,8 +1442,10 @@ async def test_a_refused_start_stores_nothing_and_takes_no_use(
         named = uuid4()
     elif code == "QUESTION_CHANGED":
         await _save_question(db_session, pid)
-    else:
+    elif code == "SCREENING_BEGUN":
         await set_policy(db_session, pid, title_abstract="one_person")
+    else:
+        await marked(db_session, pid)
     rows, uses = len(await _rows(db_session, pid)), await _uses_of(db_session)
 
     with pytest.raises(AppError) as refused:
@@ -1457,6 +1463,25 @@ async def test_a_refused_start_stores_nothing_and_takes_no_use(
     error = refused.value
     assert (error.code, error.status_code, error.details) == (code, 409, None)
     assert (len(await _rows(db_session, pid)), await _uses_of(db_session)) == (rows, uses)
+    if code == "PROTOCOL_FINAL":
+        assert error.message == "The protocol is marked as final."
+
+
+@pytest.mark.asyncio
+async def test_an_ordinary_draft_still_fills_empty_fields_when_final(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    await drafted(db_session, pid, reply={"review_title": "Mine"})
+    await marked(db_session, pid)
+
+    draft_id = await started(db_session, pid, again=None)
+    await ran(db_session, draft_id, RecordedLlm(draft=REPLY))
+
+    page = await read_protocol(db_session, pid, can_edit=True)
+    assert (page.document.review_title, page.document.condition_studied) == ("Mine", "Stroke")
+    assert page.marks is not None and page.marks.final is not None
+    assert "condition_studied" in page.marks.final.changed
 
 
 @pytest.mark.asyncio

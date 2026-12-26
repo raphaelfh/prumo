@@ -45,7 +45,8 @@ A manager may mark the protocol as final, later record amendments, or withdraw t
     designs are one field; registration details and the AI switch are not counted.
 - A caller that stores a result of `at="final"` keeps `final.version`, which is always
   exact: a saved version never changes.
-- "Final" blocks no module.
+- "Final" blocks no module. The protocol page's "Try another question" is refused while
+  the protocol is final.
 
 ## What `version` means on the live read
 

@@ -9866,7 +9866,7 @@ export interface components {
              */
             created_at: string;
             /** Error Code */
-            error_code: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "INVALID_OUTPUT" | "TIMEOUT" | "STOPPED" | "ACCESS_LOST" | "DRAFT_FAILED" | "DRAFTED_AGAIN" | "QUESTION_CHANGED" | "SCREENING_BEGUN" | "PROTOCOL_QUESTION_LIMIT") | null;
+            error_code: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "INVALID_OUTPUT" | "TIMEOUT" | "STOPPED" | "ACCESS_LOST" | "DRAFT_FAILED" | "DRAFTED_AGAIN" | "QUESTION_CHANGED" | "SCREENING_BEGUN" | "PROTOCOL_FINAL" | "PROTOCOL_QUESTION_LIMIT") | null;
             /** Filled */
             filled: string[];
             /**
@@ -17770,7 +17770,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), or ``again`` names a draft that cannot be reconsidered (DRAFTED_AGAIN, QUESTION_CHANGED, SCREENING_BEGUN) */
+            /** @description No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), or ``again`` names a draft that cannot be reconsidered (DRAFTED_AGAIN, QUESTION_CHANGED, SCREENING_BEGUN, PROTOCOL_FINAL) */
             409: {
                 headers: {
                     [name: string]: unknown;

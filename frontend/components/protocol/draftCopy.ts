@@ -24,6 +24,7 @@ const ENGINE = {
 const AGAIN = {
   QUESTION_CHANGED: 'failedQuestionChanged',
   SCREENING_BEGUN: 'failedScreeningBegun',
+  PROTOCOL_FINAL: 'failedFinal',
   DRAFTED_AGAIN: 'failedDraftedAgain',
   PROTOCOL_QUESTION_LIMIT: 'failedQuestionLimit',
 } as const;
@@ -38,9 +39,9 @@ const FAILURES = {
 } as const satisfies Record<Exclude<NonNullable<ProtocolDraft['error_code']>, keyof typeof AGAIN>, string>;
 
 function failureSentence(code: NonNullable<ProtocolDraft['error_code']>): string {
-  return code in AGAIN
-    ? t('protocolAgain', AGAIN[code as keyof typeof AGAIN])
-    : t('protocolStart', FAILURES[code as keyof typeof FAILURES]);
+  if (code in AGAIN) return t('protocolAgain', AGAIN[code as keyof typeof AGAIN]);
+  // A tab older than the server can be sent a code it does not know: it still says the draft failed.
+  return t('protocolStart', code in FAILURES ? FAILURES[code as keyof typeof FAILURES] : 'draftFailed');
 }
 
 /** How a suggestion failed. No draft was attempted, so it is not spoken of as one. */

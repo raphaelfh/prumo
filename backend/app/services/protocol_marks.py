@@ -58,6 +58,11 @@ async def standing(db: AsyncSession, project_id: UUID) -> Standing:
     return replace(result, marked=version.snapshot)
 
 
+async def is_final(db: AsyncSession, project_id: UUID) -> bool:
+    """Whether a mark is in force now. It reads the marks only, never the marked text."""
+    return standing_of(await ProtocolMarkRepository(db).marks(project_id), None).final is not None
+
+
 def changes_since(marked: Mapping[str, Any], live: Mapping[str, Any]) -> list[str]:
     """The fields that count whose text differs from the marked one, in registry order."""
     return [key for key in changed_keys(marked, live) if key not in _UNCOUNTED]

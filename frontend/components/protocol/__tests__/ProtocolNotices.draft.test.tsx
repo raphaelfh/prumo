@@ -344,12 +344,18 @@ describe('another question', () => {
     ['DRAFTED_AGAIN', 'The protocol was drafted again meanwhile, so nothing was replaced.'],
     ['QUESTION_CHANGED', 'The review question was changed meanwhile, so nothing was replaced.'],
     ['SCREENING_BEGUN', 'Screening has begun, so nothing was replaced.'],
+    ['PROTOCOL_FINAL', 'The protocol is marked as final, so nothing was replaced.'],
   ] as const)('a redraw that ended %s does not offer to start over', async (error_code, sentence) => {
     mountDraft({...written, state: {draft: aDraft({status: 'failed', error_code, replaces: true, kind: 'draft', input_text: IDEA})}});
     expect(await screen.findByText(`${sentence} Your text is kept.`)).toBeInTheDocument();
     // A draft can start: only the sentence leaves it out.
     expect(screen.getByRole('button', {name: 'Draft the empty fields'})).toBeInTheDocument();
     expect(screen.queryByText(/start over/)).toBeNull();
+  });
+
+  it('a code this page does not know still says that the draft failed', async () => {
+    mountDraft({...written, state: {draft: aDraft({status: 'failed', error_code: 'A_LATER_CODE' as never, replaces: true, kind: 'draft', input_text: IDEA})}});
+    expect(await screen.findByText('The AI could not draft this text. Your text is kept. You can start over.')).toBeInTheDocument();
   });
 
   it('a redraw that failed otherwise says why, and that I can start over', async () => {

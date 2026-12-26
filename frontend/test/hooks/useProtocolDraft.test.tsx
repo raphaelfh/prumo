@@ -496,6 +496,7 @@ describe('trying another question', () => {
     ['DRAFTED_AGAIN', 'The protocol was drafted again meanwhile, so nothing was replaced.'],
     ['QUESTION_CHANGED', 'The review question was changed meanwhile, so nothing was replaced.'],
     ['SCREENING_BEGUN', 'Screening has begun, so nothing was replaced.'],
+    ['PROTOCOL_FINAL', 'The protocol is marked as final, so nothing was replaced.'],
   ])('a refusal says its own reason, and reads the state again (%s)', async (code, sentence) => {
     const {fake, send} = await page((served) => (served.post = {status: 409, code}));
     const reads = fake.reads;

@@ -80,6 +80,7 @@ from tests.fakes.usage_sink import RecordingUsageSink
 from tests.integration.conftest import SEED
 from tests.integration.helpers import committed_project
 from tests.integration.helpers.protocol_drafted import drafted
+from tests.integration.helpers.protocol_marked import marked
 from tests.integration.helpers.protocol_versions import versions_of
 from tests.integration.helpers.screening_fixtures import (
     enroll_articles,
@@ -2439,6 +2440,50 @@ async def test_a_screening_that_begins_meanwhile_writes_nothing(
     draft_id = await _redraws(session_factory, project_id, during=begin)
 
     assert await _outcome(session_factory, draft_id) == ("failed", "SCREENING_BEGUN")
+    assert await _versions(session_factory, project_id) == before
+
+
+async def _marked_as_final(sessions: Sessions, pid: UUID) -> None:
+    async with sessions() as db:
+        await marked(db, pid)
+        await db.commit()
+
+
+async def test_marked_final_while_the_redraw_runs_writes_nothing(
+    session_factory: Sessions, project_id: UUID, uses: Uses
+) -> None:
+    await _idea_drafted(session_factory, project_id)
+    before = await _versions(session_factory, project_id)
+    draft_id = await _start(session_factory, project_id, deployment_key=True, may_replace=True)
+
+    async def mark(_call: Any) -> None:
+        await _marked_as_final(session_factory, project_id)
+
+    llm = RecordedLlm(draft=_NEW, during=mark)
+
+    await _run(session_factory, draft_id, llm, promised=True)
+
+    assert len(llm.calls) == 1
+    assert await _outcome(session_factory, draft_id) == ("failed", "PROTOCOL_FINAL")
+    assert await _versions(session_factory, project_id) == before
+    assert await uses(draft_id) == 1
+
+
+async def test_marked_final_before_the_call_makes_no_call(
+    session_factory: Sessions, project_id: UUID, uses: Uses
+) -> None:
+    await _idea_drafted(session_factory, project_id)
+    draft_id = await _start(session_factory, project_id, deployment_key=True, may_replace=True)
+    assert await uses(draft_id) == 1
+    await _marked_as_final(session_factory, project_id)
+    before = await _versions(session_factory, project_id)
+    llm = RecordedLlm(draft=_NEW)
+
+    await _run(session_factory, draft_id, llm, promised=True)
+
+    assert llm.calls == []
+    assert await _outcome(session_factory, draft_id) == ("failed", "PROTOCOL_FINAL")
+    assert await uses(draft_id) == 0
     assert await _versions(session_factory, project_id) == before
 
 

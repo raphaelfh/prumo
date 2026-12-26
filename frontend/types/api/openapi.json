@@ -16353,6 +16353,7 @@
                   "DRAFTED_AGAIN",
                   "QUESTION_CHANGED",
                   "SCREENING_BEGUN",
+                  "PROTOCOL_FINAL",
                   "PROTOCOL_QUESTION_LIMIT"
                 ],
                 "type": "string"
@@ -31612,7 +31613,7 @@
             "description": "The chosen question is not one the caller can draft from"
           },
           "409": {
-            "description": "No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), or ``again`` names a draft that cannot be reconsidered (DRAFTED_AGAIN, QUESTION_CHANGED, SCREENING_BEGUN)"
+            "description": "No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), or ``again`` names a draft that cannot be reconsidered (DRAFTED_AGAIN, QUESTION_CHANGED, SCREENING_BEGUN, PROTOCOL_FINAL)"
           },
           "422": {
             "description": "neither a text nor a choice, both, or an invalid one"
