@@ -35,10 +35,8 @@ def _read() -> ProjectOverviewRead:
             to_register=7,
         ),
         references=OverviewReferences(total=0, removed_duplicates=0),
-        screening=OverviewScreening(configured=False, not_enrolled=0, title_abstract=None),
-        full_text=OverviewFullText(
-            enabled=False, awaiting_send=0, missing_pdfs=None, progress=None
-        ),
+        screening=OverviewScreening(configured=False, title_abstract=None),
+        full_text=OverviewFullText(enabled=False, missing_pdfs=None, progress=None),
         extraction=stage,
         quality=stage,
         next_action=None,

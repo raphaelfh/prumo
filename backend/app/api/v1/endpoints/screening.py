@@ -1,4 +1,4 @@
-"""Title/abstract screening: project config, enrollment, the blind records, decisions, arbitration."""
+"""Title/abstract screening: project config, the blind records, decisions, arbitration."""
 
 from __future__ import annotations
 
@@ -21,8 +21,6 @@ from app.schemas.screening import (
     ScreeningAssignmentRead,
     ScreeningConfigRead,
     ScreeningDecisionCreate,
-    ScreeningEnrollRequest,
-    ScreeningEnrollResult,
     ScreeningPhase,
     ScreeningPolicyChange,
     ScreeningPolicyPreview,
@@ -32,8 +30,7 @@ from app.schemas.screening import (
     ScreeningUndo,
     ScreeningUndoResult,
 )
-from app.services.article_read_service import ArticleNotFoundError
-from app.services.screening_config_service import ProjectNotFoundError, ScreeningConfigService
+from app.services.screening_config_service import ScreeningConfigService
 from app.services.screening_policy_service import ScreeningPolicyService
 from app.services.screening_review_service import (
     AssignmentNotFoundError,
@@ -109,43 +106,6 @@ async def preview_screening_policy(
 ) -> ApiResponse[ScreeningPolicyPreview]:
     preview = await ScreeningPolicyService(db).preview(project_id, body)
     return ApiResponse.success(preview, trace_id=getattr(request.state, "trace_id", None))
-
-
-@router.post(
-    "/projects/{project_id}/screening/enroll",
-    responses={
-        404: {"description": "An article is not in this project"},
-        409: {
-            "description": "Full-text screening is not set up, or the protocol has no exclusion reasons"
-        },
-        422: {"description": "Article ids given when sending records to full text"},
-    },
-)
-@limiter.limit("10/minute")
-async def enroll_screening(
-    request: Request,
-    project_id: UUID,
-    db: DbSession,
-    body: ScreeningEnrollRequest | None = None,
-    user_sub: UUID = Depends(require_project_manager),
-) -> ApiResponse[ScreeningEnrollResult]:
-    try:
-        result = await ScreeningConfigService(db).enroll(
-            project_id,
-            user_sub,
-            body.article_ids if body else None,
-            body.phase if body else "title_abstract",
-        )
-    except ArticleNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Article not found"
-        ) from exc
-    except ProjectNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Project not found"
-        ) from exc
-    await db.commit()
-    return ApiResponse.success(result, trace_id=getattr(request.state, "trace_id", None))
 
 
 @router.get(

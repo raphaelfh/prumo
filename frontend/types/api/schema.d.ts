@@ -1828,23 +1828,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_id}/screening/enroll": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Enroll Screening */
-        post: operations["enroll_screening_api_v1_projects__project_id__screening_enroll_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/projects/{project_id}/screening/policy": {
         parameters: {
             query?: never;
@@ -5060,23 +5043,6 @@ export interface components {
              */
             trace_id?: string | null;
         };
-        /** ApiResponse[ScreeningEnrollResult] */
-        ApiResponse_ScreeningEnrollResult_: {
-            /** @description Response data */
-            data?: components["schemas"]["ScreeningEnrollResult"] | null;
-            /** @description Error details */
-            error?: components["schemas"]["ErrorDetail"] | null;
-            /**
-             * Ok
-             * @description Whether the operation succeeded
-             */
-            ok: boolean;
-            /**
-             * Trace Id
-             * @description Trace identifier
-             */
-            trace_id?: string | null;
-        };
         /** ApiResponse[ScreeningPolicyPreview] */
         ApiResponse_ScreeningPolicyPreview_: {
             /** @description Response data */
@@ -6006,7 +5972,7 @@ export interface components {
         ArticleScopeRead: {
             /**
              * Awaiting Full Text
-             * @description Reports whose title/abstract outcome is include or maybe and that are not yet in full text; 0 with full text off.
+             * @description Full-text records without an outcome; 0 with full text off.
              */
             awaiting_full_text: number;
             /**
@@ -6647,11 +6613,6 @@ export interface components {
          * @description What was written, and what is left of the group.
          */
         DuplicateAnswerResult: {
-            /**
-             * Enrolled Kept
-             * @description Kept records that entered title/abstract screening.
-             */
-            enrolled_kept: number;
             /**
              * Remaining
              * @description What is left of it, to ask next.
@@ -9024,11 +8985,6 @@ export interface components {
         };
         /** OverviewFullText */
         OverviewFullText: {
-            /**
-             * Awaiting Send
-             * @description Title/abstract includes and maybes not yet in full text.
-             */
-            awaiting_send: number;
             /** Enabled */
             enabled: boolean;
             /**
@@ -9051,7 +9007,7 @@ export interface components {
              * @description Copy key the client maps to a label.
              * @enum {string}
              */
-            label_key: "import_references" | "plan_eligibility" | "set_up_screening" | "enroll_references" | "screen_title_abstract" | "screen_full_text" | "resolve_conflicts" | "send_to_full_text" | "attach_missing_pdfs" | "set_up_extraction" | "open_included_reports";
+            label_key: "import_references" | "plan_eligibility" | "set_up_screening" | "screen_title_abstract" | "screen_full_text" | "resolve_conflicts" | "attach_missing_pdfs" | "set_up_extraction" | "open_included_reports";
         };
         /** OverviewPersonalWork */
         OverviewPersonalWork: {
@@ -9114,11 +9070,6 @@ export interface components {
         OverviewScreening: {
             /** Configured */
             configured: boolean;
-            /**
-             * Not Enrolled
-             * @description Live references not yet enrolled in title/abstract.
-             */
-            not_enrolled: number;
             /** @description Null while screening is not set up. */
             title_abstract: components["schemas"]["OverviewPhase"] | null;
         };
@@ -9564,7 +9515,7 @@ export interface components {
             invariant_violations: string[];
             /**
              * Not Yet Screened
-             * @description Records enrolled at title/abstract with neither, and not selected elsewhere; 0 until screening began.
+             * @description Records at title/abstract with neither, and not selected elsewhere; 0 until screening began.
              */
             not_yet_screened: number;
             /** Other Removed */
@@ -12506,12 +12457,8 @@ export interface components {
             exclusion_reasons: string[];
             /** Full Text Enrolled */
             full_text_enrolled: number;
-            /** Full Text Ready */
-            full_text_ready: number;
             /** Full Text Reviewer Count */
             full_text_reviewer_count: number | null;
-            /** Not Enrolled */
-            not_enrolled: number;
             /** Reviewer Capable */
             reviewer_capable: number;
             /** Reviewer Count */
@@ -12558,29 +12505,6 @@ export interface components {
             id: string;
             /** Rationale */
             rationale: string | null;
-        };
-        /**
-         * ScreeningEnrollRequest
-         * @description Articles to enroll; omit ``article_ids`` to enroll every article of the project.
-         *
-         *     ``full_text`` sends the include/maybe outcomes of title/abstract and takes no ids.
-         */
-        ScreeningEnrollRequest: {
-            /** Article Ids */
-            article_ids?: string[] | null;
-            /**
-             * Phase
-             * @default title_abstract
-             * @enum {string}
-             */
-            phase: "title_abstract" | "full_text";
-        };
-        /** ScreeningEnrollResult */
-        ScreeningEnrollResult: {
-            /** Already Enrolled */
-            already_enrolled: number;
-            /** Enrolled */
-            enrolled: number;
         };
         /** ScreeningOutcomeRead */
         ScreeningOutcomeRead: {
@@ -12685,10 +12609,9 @@ export interface components {
         };
         /**
          * ScreeningRecordRow
-         * @description One project article in a screening phase as the caller may see it.
+         * @description One record of a screening phase as the caller may see it.
          *
-         *     No abstract: the panel reads the assignment. ``assignment_id`` is ``None``
-         *     when the article is not enrolled; the ``outcome*`` fields are set only once
+         *     No abstract: the panel reads the assignment. The ``outcome*`` fields are set only once
          *     the record has an outcome; the ``ta_*`` fields are the title/abstract outcome
          *     of a full-text row. ``phase`` is the phase the row's status and decisions
          *     come from. ``queue_rank`` is the 0-based position in the returned list: the
@@ -12704,8 +12627,11 @@ export interface components {
              * Format: uuid
              */
             article_id: string;
-            /** Assignment Id */
-            assignment_id: string | null;
+            /**
+             * Assignment Id
+             * Format: uuid
+             */
+            assignment_id: string;
             /** Doi */
             doi: string | null;
             /** First Author */
@@ -12751,7 +12677,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "not_enrolled" | "to_screen" | "waiting" | "in_review" | "conflict" | "included" | "excluded" | "maybe" | "not_retrieved";
+            status: "to_screen" | "waiting" | "in_review" | "conflict" | "included" | "excluded" | "maybe" | "not_retrieved";
             /** Ta Outcome */
             ta_outcome: ("include" | "exclude" | "maybe" | "not_retrieved") | null;
             /** Ta Outcome Kind */
@@ -18859,53 +18785,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
-            };
-        };
-    };
-    enroll_screening_api_v1_projects__project_id__screening_enroll_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["ScreeningEnrollRequest"] | null;
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ScreeningEnrollResult_"];
-                };
-            };
-            /** @description An article is not in this project */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Full-text screening is not set up, or the protocol has no exclusion reasons */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Article ids given when sending records to full text */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };

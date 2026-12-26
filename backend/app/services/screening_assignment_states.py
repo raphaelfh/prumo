@@ -230,7 +230,7 @@ async def load_assignments(
     """What deriving the project's live ``phase`` assignments (or the given subset) needs:
     for full text, the same articles' title/abstract assignments too. A moved or deleted
     article's assignment is absent. ``every_phase`` (with ``full_text``) reads title/abstract
-    even when nothing was sent to full text.
+    even when no record is in full text.
     """
     repo = ScreeningRepository(db)
     merged = await load_merged_answers(db, project_id)

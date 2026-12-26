@@ -30,7 +30,7 @@ from sqlalchemy import (
     select,
     true,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, insert
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import QueryableAttribute, aliased
@@ -40,7 +40,6 @@ from app.models.article import Article, ArticleFile
 from app.models.external_selection import ExternalSelection
 from app.models.screening import (
     FULL_TEXT,
-    TITLE_ABSTRACT,
     ScreeningArbitration,
     ScreeningAssignment,
     ScreeningDecision,
@@ -162,10 +161,10 @@ class LastAnswer:
 
 @dataclass(frozen=True, slots=True)
 class RecordSource:
-    """One project article with its title/abstract assignment, if any (never the abstract)."""
+    """One record of a phase: its article and assignment (never the abstract)."""
 
     article_id: UUID
-    assignment_id: UUID | None
+    assignment_id: UUID
     title: str
     authors: list[str] | None
     publication_year: int | None
@@ -180,69 +179,9 @@ class ScreeningRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
-    async def enroll(
-        self,
-        *,
-        project_id: UUID,
-        enrolled_by: UUID | None,
-        article_ids: Sequence[UUID] | None,
-        phase: ScreeningPhase,
-    ) -> int:
-        """Insert one assignment per article, skipping the enrolled and removed duplicates
-        (explicit ``article_ids`` included); returns the rows inserted.
-
-        The id is generated per row by ``gen_random_uuid()``: the model's Python
-        default would render one id for every row of the INSERT ... SELECT.
-        """
-        source = select(
-            func.gen_random_uuid(),
-            Article.project_id,
-            Article.id,
-            literal(phase),
-            literal(enrolled_by, type_=PG_UUID(as_uuid=True)),
-        ).where(Article.project_id == project_id, ~removed_duplicate(Article))
-        if article_ids is not None:
-            source = source.where(Article.id.in_(article_ids))
-        stmt = (
-            insert(ScreeningAssignment)
-            .from_select(
-                ["id", "project_id", "article_id", "phase", "enrolled_by"],
-                source,
-                include_defaults=False,
-            )
-            .on_conflict_do_nothing(index_elements=["project_id", "article_id", "phase"])
-        )
-        result = await self.db.execute(stmt)
-        return int(result.rowcount)  # type: ignore[attr-defined]
-
     async def count_enrolled(self, *, project_id: UUID, phase: ScreeningPhase) -> int:
         live = live_assignments(project_id, phase).subquery()
         return int((await self.db.execute(select(func.count()).select_from(live))).scalar_one())
-
-    async def count_unenrolled(self, *, project_id: UUID) -> int:
-        """Articles waiting for enrolment: no title/abstract assignment, not a removed
-        duplicate, not selected outside prumo.
-
-        ``NOT IN`` a set read once, never a join, for the reason ``in_project`` gives.
-        """
-        enrolled = select(ScreeningAssignment.article_id).where(
-            ScreeningAssignment.project_id == project_id,
-            ScreeningAssignment.phase == TITLE_ABSTRACT,
-        )
-        selected = select(ExternalSelection.article_id).where(
-            ExternalSelection.project_id == project_id, ACTIVE_SELECTION
-        )
-        stmt = (
-            select(func.count())
-            .select_from(Article)
-            .where(
-                Article.project_id == project_id,
-                ~removed_duplicate(Article),
-                Article.id.notin_(enrolled),
-                Article.id.notin_(selected),
-            )
-        )
-        return int((await self.db.execute(stmt)).scalar_one())
 
     async def count_project_articles(self, *, project_id: UUID) -> int:
         stmt = select(func.count()).select_from(Article).where(Article.project_id == project_id)
@@ -291,12 +230,6 @@ class ScreeningRepository:
             .order_by(Article.id)
         )
         return list((await self.db.execute(stmt)).scalars().all())
-
-    async def assigned_article_ids(self, *, project_id: UUID, phase: ScreeningPhase) -> set[UUID]:
-        stmt = select(ScreeningAssignment.article_id).where(
-            ScreeningAssignment.project_id == project_id, ScreeningAssignment.phase == phase
-        )
-        return set((await self.db.execute(stmt)).scalars().all())
 
     async def live_assignment_ids_by_article(
         self,
@@ -506,49 +439,24 @@ class ScreeningRepository:
         return [(row[0], row[1]) for row in (await self.db.execute(stmt)).all()]
 
     async def record_rows(self, *, project_id: UUID, phase: ScreeningPhase) -> list[RecordSource]:
-        """The project's articles for ``phase`` in queue order, removed duplicates aside.
-
-        Title/abstract lists every article, enrolled first, then by creation;
-        full text lists only the articles with a live full-text assignment.
-
-        The assignments and the articles are never outer joined: with statistics that know
-        nothing of a new project, that pairs every article with every assignment.
-        """
-
-        def columns(article: type[Article] | AliasedClass[Article]) -> tuple[Any, ...]:
-            return (
-                article.title,
-                article.authors,
-                article.publication_year,
-                article.journal_title,
-                article.pmid,
-                article.doi,
-                article.ingestion_source,
-                has_main_pdf(article),
+        """The project's live ``phase`` records in queue order."""
+        stmt = (
+            live_assignments(project_id, phase)
+            .order_by(*QUEUE_ORDER, LIVE_ARTICLE.created_at, LIVE_ARTICLE.id)
+            .with_only_columns(
+                LIVE_ARTICLE.id,
+                ScreeningAssignment.id,
+                LIVE_ARTICLE.title,
+                LIVE_ARTICLE.authors,
+                LIVE_ARTICLE.publication_year,
+                LIVE_ARTICLE.journal_title,
+                LIVE_ARTICLE.pmid,
+                LIVE_ARTICLE.doi,
+                LIVE_ARTICLE.ingestion_source,
+                has_main_pdf(LIVE_ARTICLE),
             )
-
-        assigned = live_assignments(project_id, phase).order_by(
-            *QUEUE_ORDER, LIVE_ARTICLE.created_at, LIVE_ARTICLE.id
         )
-        if phase == FULL_TEXT:
-            stmt = assigned.with_only_columns(
-                LIVE_ARTICLE.id, ScreeningAssignment.id, *columns(LIVE_ARTICLE)
-            )
-            return [RecordSource(*row) for row in (await self.db.execute(stmt)).all()]
-        ids = assigned.with_only_columns(ScreeningAssignment.article_id, ScreeningAssignment.id)
-        by_article: dict[UUID, UUID] = dict((await self.db.execute(ids)).tuples().all())
-        articles = (
-            select(Article.id, *columns(Article))
-            .where(Article.project_id == project_id, ~removed_duplicate(Article))
-            .order_by(Article.created_at, Article.id)
-        )
-        sources = {
-            row[0]: RecordSource(row[0], by_article.get(row[0]), *row[1:])
-            for row in (await self.db.execute(articles)).all()
-        }
-        # The two reads are unlocked: an article gone from the second is not listed.
-        enrolled = [sources[article_id] for article_id in by_article if article_id in sources]
-        return enrolled + [row for row in sources.values() if row.assignment_id is None]
+        return [RecordSource(*row) for row in (await self.db.execute(stmt)).all()]
 
     async def full_text_identity_rows(
         self,

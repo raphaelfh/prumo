@@ -269,7 +269,7 @@ async def test_latest_ruling_is_the_last_committed_not_the_first_started(
 
 
 @contextlib.asynccontextmanager
-async def _sendable(factory: Factory) -> AsyncIterator[UUID]:
+async def _kept(factory: Factory) -> AsyncIterator[UUID]:
     """A committed project with two solo-included articles, full text on and protocol reasons set."""
     async with _screening(factory, reviewers=1, reviewer_count=1) as (project_id, (r,), first):
         async with factory() as s:
@@ -286,64 +286,6 @@ async def _sendable(factory: Factory) -> AsyncIterator[UUID]:
         await _decide(factory, first, r)
         await _decide(factory, second, r)
         yield project_id
-
-
-async def _send(factory: Factory, project_id: UUID):
-    async with factory() as s:
-        result = await ScreeningConfigService(s).enroll(project_id, MANAGER, None, "full_text")
-        await s.commit()
-        return result
-
-
-async def _full_text_rows(factory: Factory, project_id: UUID) -> int:
-    async with factory() as s:
-        stmt = (
-            select(func.count())
-            .select_from(ScreeningAssignment)
-            .where(
-                ScreeningAssignment.project_id == project_id,
-                ScreeningAssignment.phase == "full_text",
-            )
-        )
-        return int((await s.execute(stmt)).scalar_one())
-
-
-async def test_two_sends_enroll_once(session_factory: Factory) -> None:
-    """The project lock serializes sends: the second sees the first's rows and has nothing to send."""
-    async with _sendable(session_factory) as project_id:
-        first, second = await asyncio.gather(
-            _send(session_factory, project_id), _send(session_factory, project_id)
-        )
-
-        assert sorted((first.enrolled, second.enrolled)) == [0, 2]
-        assert first.already_enrolled == second.already_enrolled == 0
-        assert await _full_text_rows(session_factory, project_id) == 2
-
-
-async def test_full_text_enroll_and_config_serialize(session_factory: Factory) -> None:
-    """A send parked behind a config change that turns full text off is refused, not half-applied."""
-    async with _sendable(session_factory) as project_id:
-        locked = asyncio.Event()
-        saw_waiter: list[bool] = []
-
-        async def turn_off() -> None:
-            async with session_factory() as s1:
-                await _save(s1, project_id, "one_person", "none")
-                locked.set()
-                saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
-                await s1.commit()
-
-        async def send() -> None:
-            await locked.wait()
-            await _send(session_factory, project_id)
-
-        results = await asyncio.gather(turn_off(), send(), return_exceptions=True)
-
-        assert saw_waiter == [True]
-        assert results[0] is None
-        assert isinstance(results[1], ScreeningStateError)
-        assert results[1].code == "SCREENING_NOT_CONFIGURED"
-        assert await _full_text_rows(session_factory, project_id) == 0
 
 
 async def _save(s: AsyncSession, project_id: UUID, title_abstract: str, full_text: str) -> None:
@@ -492,8 +434,7 @@ async def test_a_title_abstract_change_and_a_full_text_answer_refuse_one_of_them
     session_factory: Factory, full_text_first: bool
 ) -> None:
     """Both hold the project FOR SHARE; the title/abstract assignment lock puts them in turn."""
-    async with _sendable(session_factory) as project_id:
-        await _send(session_factory, project_id)
+    async with _kept(session_factory) as project_id:
         async with session_factory() as s:
             repo = ScreeningRepository(s)
             ta_of = await repo.live_assignment_ids_by_article(

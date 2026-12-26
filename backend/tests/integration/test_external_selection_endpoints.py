@@ -59,7 +59,7 @@ async def _delete(client: AsyncClient, project_id: UUID, ids: list[UUID]):
 async def test_a_manager_selects_then_reads_the_provenance(db_session: AsyncSession) -> None:
     scope = await _scope_with_reviewer(db_session)
     async with client_as(str(MANAGER), db_session) as client:
-        put = await _put(client, scope.project_id, [scope.never_enrolled], selected_on="2026-03-12")
+        put = await _put(client, scope.project_id, [scope.unanswered], selected_on="2026-03-12")
         assert put.status_code == 200
         assert put.json()["data"] == {
             "selected": 1,
@@ -70,7 +70,7 @@ async def test_a_manager_selects_then_reads_the_provenance(db_session: AsyncSess
         got = await client.get(_url(scope.project_id))
     [item] = got.json()["data"]["items"]
     assert (item["article_id"], item["source"], item["selected_on"]) == (
-        str(scope.never_enrolled),
+        str(scope.unanswered),
         "Hand search",
         "2026-03-12",
     )
@@ -88,13 +88,13 @@ async def test_only_a_manager_may_write_or_preview(db_session: AsyncSession, rol
     # a member who is not a manager is refused (403); a non-member learns nothing (404)
     expected = 404 if role == "outsider" else 403
     async with client_as(str(MANAGER), db_session) as client:
-        await _put(client, scope.project_id, [scope.never_enrolled])
+        await _put(client, scope.project_id, [scope.unanswered])
     async with client_as(str(who), db_session) as client:
         put = await _put(client, scope.project_id, [scope.inclusion_a])
         preview = await client.post(
             _url(scope.project_id, "/preview"), json={"article_ids": [str(scope.inclusion_a)]}
         )
-        delete = await _delete(client, scope.project_id, [scope.never_enrolled])
+        delete = await _delete(client, scope.project_id, [scope.unanswered])
     assert (put.status_code, preview.status_code, delete.status_code) == (expected,) * 3
     assert await _row_count(db_session, scope.project_id) == 1  # nothing written, nothing removed
 
@@ -103,7 +103,7 @@ async def test_a_foreign_article_is_a_404_and_writes_nothing(db_session: AsyncSe
     scope = await _scope_with_reviewer(db_session)
     foreign = await make_screening_article(db_session, SEED.secondary_project, title="FOREIGN")
     async with client_as(str(MANAGER), db_session) as client:
-        put = await _put(client, scope.project_id, [scope.never_enrolled, foreign])
+        put = await _put(client, scope.project_id, [scope.unanswered, foreign])
         preview = await client.post(
             _url(scope.project_id, "/preview"), json={"article_ids": [str(foreign)]}
         )
@@ -128,7 +128,7 @@ async def test_a_foreign_article_is_a_404_and_writes_nothing(db_session: AsyncSe
 async def test_invalid_bodies_are_422(db_session: AsyncSession, fields: dict[str, object]) -> None:
     scope = await _scope_with_reviewer(db_session)
     async with client_as(str(MANAGER), db_session) as client:
-        response = await _put(client, scope.project_id, [scope.never_enrolled], **fields)
+        response = await _put(client, scope.project_id, [scope.unanswered], **fields)
     assert response.status_code == 422
     assert await _row_count(db_session, scope.project_id) == 0
 
@@ -143,7 +143,7 @@ async def test_an_empty_or_oversized_id_list_is_422(db_session: AsyncSession) ->
 
 async def test_the_preview_counts_what_the_write_will_do(db_session: AsyncSession) -> None:
     scope = await _scope_with_reviewer(db_session)
-    ids = [scope.never_enrolled, scope.full_text_exclusion, scope.removed_duplicate]
+    ids = [scope.unanswered, scope.full_text_exclusion, scope.removed_duplicate]
     async with client_as(str(MANAGER), db_session) as client:
         preview = await client.post(
             _url(scope.project_id, "/preview"),
@@ -165,7 +165,7 @@ async def test_a_manager_removes_many_in_one_call_and_a_repeat_is_404(
     db_session: AsyncSession,
 ) -> None:
     scope = await _scope_with_reviewer(db_session)
-    ids = [scope.never_enrolled, scope.inclusion_a, scope.full_text_exclusion]
+    ids = [scope.unanswered, scope.inclusion_a, scope.full_text_exclusion]
     async with client_as(str(MANAGER), db_session) as client:
         await _put(client, scope.project_id, ids)
         first = await _delete(client, scope.project_id, [*ids, ids[0]])
@@ -192,18 +192,16 @@ async def test_a_remove_with_a_foreign_unknown_or_unselected_id_is_404_and_remov
     )
     await db_session.flush()
     async with client_as(str(MANAGER), db_session) as client:
-        await _put(client, scope.project_id, [scope.never_enrolled])
-        foreign = await _delete(client, scope.project_id, [scope.never_enrolled, other_article])
-        unknown = await _delete(client, scope.project_id, [scope.never_enrolled, uuid4()])
-        unselected = await _delete(
-            client, scope.project_id, [scope.never_enrolled, scope.inclusion_a]
-        )
+        await _put(client, scope.project_id, [scope.unanswered])
+        foreign = await _delete(client, scope.project_id, [scope.unanswered, other_article])
+        unknown = await _delete(client, scope.project_id, [scope.unanswered, uuid4()])
+        unselected = await _delete(client, scope.project_id, [scope.unanswered, scope.inclusion_a])
     assert (foreign.status_code, unknown.status_code, unselected.status_code) == (404, 404, 404)
     assert foreign.json()["error"] == unknown.json()["error"] == unselected.json()["error"]
     assert await _row_count(db_session, SEED.secondary_project) == 1
     async with client_as(str(MANAGER), db_session) as client:
         got = await client.get(_url(scope.project_id))
-    assert [i["article_id"] for i in got.json()["data"]["items"]] == [str(scope.never_enrolled)]
+    assert [i["article_id"] for i in got.json()["data"]["items"]] == [str(scope.unanswered)]
 
 
 async def test_an_empty_or_oversized_remove_is_422(db_session: AsyncSession) -> None:
@@ -225,7 +223,7 @@ async def test_a_reviewer_reads_source_and_date_but_never_the_overlap_flag(
         await _put(
             client,
             scope.project_id,
-            [scope.never_enrolled, scope.full_text_exclusion],
+            [scope.unanswered, scope.full_text_exclusion],
             selected_on="2026-01-05",
         )
         manager_view = (await client.get(_url(scope.project_id))).json()["data"]

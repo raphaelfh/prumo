@@ -227,7 +227,6 @@ def _overview(
         "screening": screening,
         "full_text": {
             "enabled": False,
-            "awaiting_send": 0,
             "missing_pdfs": None,
             "progress": None,
         },
@@ -244,7 +243,6 @@ def _production_overview(roles: tuple[bool, bool, bool]) -> dict[str, Any]:
         total=12,
         screening={
             "configured": True,
-            "not_enrolled": 0,
             "title_abstract": {
                 "team": {"enrolled": 12, "decided": 2},
                 "personal": {"to_screen": 10, "conflicts_for_you": 0},
@@ -408,7 +406,7 @@ async def test_an_untouched_project_reads_the_same(db_session: AsyncSession) -> 
         roles=(True, True, True),
         protocol=(0, 0),
         total=3,
-        screening={"configured": False, "not_enrolled": 3, "title_abstract": None},
+        screening={"configured": False, "title_abstract": None},
         in_scope=0,
         action=("plan_eligibility", "?tab=protocol&section=eligibility"),
     )

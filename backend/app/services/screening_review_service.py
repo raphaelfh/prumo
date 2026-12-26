@@ -53,7 +53,6 @@ from app.schemas.screening import (
     ScreeningPhase,
     ScreeningRecordRow,
     ScreeningRecordsRead,
-    ScreeningRecordStatus,
     ScreeningUndo,
     ScreeningUndoable,
     ScreeningUndoResult,
@@ -79,7 +78,6 @@ from app.services.screening_outcome import (
     caller_status,
     is_exclude,
     is_include,
-    is_kept,
     record_status,
     reveals_peers,
 )
@@ -119,28 +117,6 @@ async def get_assignment_ref(db: AsyncSession, assignment_id: UUID) -> Screening
     return ScreeningAssignmentRef.model_validate(row, from_attributes=True)
 
 
-async def full_text_candidates(
-    db: AsyncSession, *, project_id: UUID, policy: ProjectPolicy
-) -> list[UUID]:
-    """Article ids kept at title/abstract that have no full-text assignment, in queue order."""
-    if not policy.configured:
-        return []
-    repo = ScreeningRepository(db)
-    snapshots = await assignment_states(
-        db, project_id=project_id, phase=TITLE_ABSTRACT, policy=policy
-    )
-    sendable = [
-        assignment_id for assignment_id, snapshot in snapshots.items() if is_kept(snapshot.state)
-    ]
-    if not sendable:
-        return []
-    sent = await repo.assigned_article_ids(project_id=project_id, phase=FULL_TEXT)
-    queue = await repo.assignments_with_articles(
-        project_id=project_id, phase=TITLE_ABSTRACT, assignment_ids=sendable
-    )
-    return [article.id for _, article in queue if article.id not in sent]
-
-
 @dataclass(frozen=True, slots=True)
 class ScopeResolution:
     """The included set and what the caller needs to explain it; outcomes only."""
@@ -163,8 +139,9 @@ async def included_article_ids(
     With a full-text step: the full-text outcome is ``include``. Without: the
     title/abstract outcome is. Never included: a removed duplicate or moved article
     (``assignment_states`` drops them), ``maybe``, pending, conflict, ``not_retrieved``,
-    a never-enrolled article, and a title/abstract include still awaiting full text.
-    A project with no choice resolves to no ids. Ids are sorted; no decision, reviewer
+    and a title/abstract include whose full-text record has no include yet.
+    A project with no choice resolves to no ids. ``awaiting_full_text`` counts the live
+    full-text records with no outcome (pending, held and conflict alike). Ids are sorted; no decision, reviewer
     or conflict leaves this function. The phases are read without a shared snapshot, so
     a transition committed between them can show for one fetch only.
     """
@@ -176,7 +153,7 @@ async def included_article_ids(
     )
     ids = tuple(sorted(included_among(snapshots)))
     awaiting = (
-        len(await full_text_candidates(db, project_id=project_id, policy=policy))
+        sum(snapshot.state.outcome is None for snapshot in snapshots.values())
         if policy.has_full_text
         else 0
     )
@@ -246,7 +223,7 @@ def _record_row(
     rank: int,
     phase: ScreeningPhase,
     source: RecordSource,
-    snapshot: AssignmentSnapshot | None,
+    snapshot: AssignmentSnapshot,
     viewer_id: UUID,
     roles: ScreeningRoles,
     held: set[UUID],
@@ -259,26 +236,18 @@ def _record_row(
     decided it, else ``None``. ``held`` are the copies that wait outside the queue,
     ``selected`` the records an external selection keeps out of it.
     """
-    mine = (
-        next((d for d in snapshot.decisions if d.reviewer_id == viewer_id), None)
-        if snapshot is not None
-        else None
-    )
-    outcome = snapshot.state.outcome if snapshot is not None else None
+    mine = next((d for d in snapshot.decisions if d.reviewer_id == viewer_id), None)
+    outcome = snapshot.state.outcome
     ta_outcome, ta_reviewer_count = ta if ta is not None else (None, None)
-    status: ScreeningRecordStatus = (
-        "not_enrolled"
-        if snapshot is None
-        else record_status(
-            snapshot.state,
-            seated=snapshot.seats(viewer_id),
-            is_arbitrator=roles.can_arbitrate,
-            can_review=roles.can_review,
-        )
+    status = record_status(
+        snapshot.state,
+        seated=snapshot.seats(viewer_id),
+        is_arbitrator=roles.can_arbitrate,
+        can_review=roles.can_review,
     )
     return ScreeningRecordRow(
         article_id=source.article_id,
-        assignment_id=source.assignment_id if snapshot is not None else None,
+        assignment_id=source.assignment_id,
         phase=phase,
         queue_rank=rank,
         title=source.title,
@@ -324,10 +293,10 @@ class ScreeningReviewService:
     async def records(
         self, project_id: UUID, viewer_id: UUID, phase: ScreeningPhase | None
     ) -> ScreeningRecordsRead:
-        """Every article of the project in ``phase``, in queue order, as ``viewer_id`` may see it.
+        """Every record of ``phase``, in queue order, as ``viewer_id`` may see it.
 
         Without ``phase``: the title/abstract rows, each replaced by the article's
-        full-text row once full text is on and the article is enrolled there,
+        full-text row once full text is on and the article has one,
         re-ranked, plus the removed duplicates' ids. Each row keeps its own
         phase's snapshot. The phase reads share no snapshot: a
         transition committed between them can show an overlap for one fetch;
@@ -382,17 +351,21 @@ class ScreeningReviewService:
             self.db, project_id=project_id, phase=phase, snapshots=snapshots
         )
         waiting = held_in_phase(held, {snap.article_id for snap in snapshots.values()} - selected)
-        sources = await self.screening.record_rows(project_id=project_id, phase=phase)
+        # The two reads are unlocked: a record with no snapshot is not listed.
+        sources = [
+            source
+            for source in await self.screening.record_rows(project_id=project_id, phase=phase)
+            if source.assignment_id in snapshots
+        ]
         ta_outcomes: dict[UUID, tuple[Outcome, int]] = {}
         if phase == FULL_TEXT:
-            sources = [source for source in sources if source.assignment_id in snapshots]
             ta_outcomes = await self._title_abstract_outcomes(project_id, policy)
         return [
             _record_row(
                 rank,
                 phase,
                 source,
-                snapshots.get(source.assignment_id) if source.assignment_id else None,
+                snapshots[source.assignment_id],
                 viewer_id,
                 roles,
                 waiting,

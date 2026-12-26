@@ -115,7 +115,7 @@ async def test_a_project_that_never_screened_reads_the_same_with_and_without_ass
                 for scope in ("included", "all", "external")
             },
             "prisma": (await prisma_counts(db, project_id)).model_dump(),
-            "overview": overview.model_dump(exclude={"screening": {"not_enrolled"}}),
+            "overview": overview.model_dump(),
             "protocol": (await read_protocol(db, project_id, can_edit=True)).model_dump(),
         }
 

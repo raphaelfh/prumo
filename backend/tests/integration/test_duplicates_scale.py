@@ -198,7 +198,6 @@ async def _fill_pairs(db: AsyncSession) -> UUID:
         ("latest_verdicts", _PAIRS),
         ("stored_pairs", _PAIRS),
         ("removed_into", _PAIRS),
-        ("enrolled_among", _PAIRS),
         ("live_article_ids", _ARTICLES - _PAIRS),
         ("flag_reads", _FLAGS),
         ("removals", _PAIRS),
@@ -255,11 +254,6 @@ async def _count(db: AsyncSession, project_id: UUID, read: str) -> int:
     if read == "live_article_ids":
         return len(await ScreeningRepository(db).live_article_ids(project_id=project_id))
     args: dict[str, Any] = {"project_id": project_id}
-    if read == "enrolled_among":
-        ids = await db.execute(
-            text("SELECT id FROM public.articles WHERE project_id = :p"), {"p": project_id}
-        )
-        args["article_ids"] = list(ids.scalars())
     return len(await getattr(DuplicateRepository(db), read)(**args))
 
 
@@ -290,8 +284,6 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "gained_work_since": lambda: repo.gained_work_since(
                 **whole, article_id=ids[0], since=datetime(2020, 1, 1, tzinfo=UTC)
             ),
-            "enrolled_among": lambda: repo.enrolled_among(**some),
-            "selected_among": lambda: repo.selected_among(**some),
             "removed_without_work": lambda: repo.removed_without_extraction_work(**some),
             "latest_verdicts": lambda: repo.latest_verdicts(**whole),
             "removed_into": lambda: repo.removed_into(**whole),
@@ -299,7 +291,6 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "removed_page": lambda: repo.removed_page(**whole, offset=0, limit=50),
             "stored_pairs": lambda: repo.stored_pairs(**whole),
             "count_enrolled": lambda: screening.count_enrolled(**first),
-            "count_unenrolled": lambda: screening.count_unenrolled(**whole),
             "count_removed": lambda: screening.count_removed(**whole),
             "live_article_ids": lambda: screening.live_article_ids(**whole),
             "live_assignments": lambda: screening.live_assignment_ids_by_article(**first),
@@ -327,7 +318,6 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "article_sources",
             "article_sources of some",
             "group_fields",
-            "enrolled_among",
             "removed_without_work",
         }
         found = {}

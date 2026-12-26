@@ -12,8 +12,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
-from app.models.screening import FULL_TEXT, ScreeningAssignment, ScreeningDecision
-from app.repositories.screening_repository import ScreeningRepository
+from app.models.screening import FULL_TEXT, ScreeningDecision
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.screening_fixtures import (
@@ -97,17 +96,8 @@ async def test_full_text_assignment_reads_by_id(db_session: AsyncSession) -> Non
     project_id = await make_project(db_session)
     reviewer = await add_member(db_session, project_id, "reviewer")
     article = await make_screening_article(db_session, project_id)
-    await ScreeningRepository(db_session).enroll(
-        project_id=project_id, enrolled_by=MANAGER, article_ids=[article], phase=FULL_TEXT
-    )
-    [assignment] = (
-        (
-            await db_session.execute(
-                select(ScreeningAssignment.id).where(ScreeningAssignment.project_id == project_id)
-            )
-        )
-        .scalars()
-        .all()
+    [assignment] = await enroll_articles(
+        db_session, project_id, [article], by=MANAGER, phase=FULL_TEXT
     )
 
     unkept = await _get(db_session, reviewer, _assignment_path(assignment))

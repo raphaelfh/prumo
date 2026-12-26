@@ -2,8 +2,7 @@
 
 Deliberately no pending or in-conflict count: the payload is served to every
 member, and a reviewer must not learn that a peer disagreed. The one exception
-is ``full_text_in_progress``, which merges pending and conflict (and records not
-yet sent) and is never split.
+is ``full_text_in_progress``, which merges pending and conflict and is never split.
 """
 
 from __future__ import annotations
@@ -63,7 +62,7 @@ class PrismaCountsRead(BaseModel):
     externally_selected_groups: list[PrismaExternalGroup]
     screened: int = Field(description="Title/abstract records with an answer or a ruling.")
     not_yet_screened: int = Field(
-        description="Records enrolled at title/abstract with neither, and not selected elsewhere; "
+        description="Records at title/abstract with neither, and not selected elsewhere; "
         "0 until screening began."
     )
     screened_decided: int = Field(

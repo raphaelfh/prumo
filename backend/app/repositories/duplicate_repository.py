@@ -60,7 +60,6 @@ from app.repositories.screening_repository import (
     any_of,
     counted_answer,
     has_main_pdf,
-    live_assignments,
     selected_elsewhere,
 )
 from app.schemas.duplicates import Work
@@ -491,28 +490,6 @@ class DuplicateRepository:
         )
         async with by_index(self.db):
             return set((await self.db.execute(stmt)).scalars().all())
-
-    async def enrolled_among(
-        self, *, project_id: UUID, article_ids: Sequence[UUID]
-    ) -> dict[UUID, UUID | None]:
-        """The given articles with a live title/abstract assignment, and who enrolled each."""
-        stmt = (
-            live_assignments(project_id, TITLE_ABSTRACT)
-            .where(ScreeningAssignment.article_id.in_(article_ids))
-            .with_only_columns(ScreeningAssignment.article_id, ScreeningAssignment.enrolled_by)
-        )
-        async with by_index(self.db):
-            rows = (await self.db.execute(stmt)).all()
-        return {row.article_id: row.enrolled_by for row in rows}
-
-    async def selected_among(self, *, project_id: UUID, article_ids: Sequence[UUID]) -> set[UUID]:
-        """The given project articles that are actively selected outside this review."""
-        stmt = select(Article.id).where(
-            Article.project_id == project_id,
-            Article.id.in_(article_ids),
-            selected_elsewhere(Article),
-        )
-        return set((await self.db.execute(stmt)).scalars())
 
     async def add_verdict(
         self,

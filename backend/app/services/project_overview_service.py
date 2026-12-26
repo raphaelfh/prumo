@@ -167,10 +167,7 @@ async def build_overview(
         policy=policy,
         held=held,
     )
-    not_enrolled = await repo.count_unenrolled(project_id=project_id)
-
     included = await included_article_ids(db, project_id, policy=policy)
-    awaiting_send = included.awaiting_full_text
     missing_pdfs = None
     if policy.has_full_text:
         missing_pdfs = await repo.count_full_text_without_main(
@@ -189,11 +186,8 @@ async def build_overview(
             can_arbitrate=roles.can_arbitrate,
             total_references=total,
             inclusion_criteria=protocol.inclusion_criteria,
-            exclusion_reasons=protocol.exclusion_reasons,
             screening_configured=policy.configured,
-            not_enrolled=not_enrolled,
             full_text_enabled=policy.has_full_text,
-            awaiting_send=awaiting_send,
             missing_pdfs=missing_pdfs or 0,
             to_screen_title_abstract=_to_screen(ta),
             to_screen_full_text=_to_screen(ft),
@@ -209,12 +203,9 @@ async def build_overview(
         can_arbitrate=roles.can_arbitrate,
         protocol=protocol,
         references=OverviewReferences(total=total, removed_duplicates=removed),
-        screening=OverviewScreening(
-            configured=policy.configured, not_enrolled=not_enrolled, title_abstract=ta
-        ),
+        screening=OverviewScreening(configured=policy.configured, title_abstract=ta),
         full_text=OverviewFullText(
             enabled=policy.has_full_text,
-            awaiting_send=awaiting_send,
             missing_pdfs=missing_pdfs,
             progress=ft,
         ),

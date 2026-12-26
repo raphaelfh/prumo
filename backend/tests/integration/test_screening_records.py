@@ -142,7 +142,7 @@ async def test_records_role_matrix(db_session: AsyncSession, query: str) -> None
             sx2,
             sy,
             "included",
-            "not_enrolled",
+            "in_review" if caller == v else "to_screen",
         ], caller
         assert all(set(row) == _WIRE_FIELDS for row in rows.values())
         assert (rows[str(w)]["outcome"], rows[str(w)]["outcome_kind"]) == ("include", "consensus")
@@ -155,14 +155,15 @@ async def test_records_role_matrix(db_session: AsyncSession, query: str) -> None
     assert _by_article(await _records(db, c, project_id, query))[str(x)]["my_decision"] is None
 
 
-async def test_records_counts_and_anti_join(db_session: AsyncSession) -> None:
+async def test_records_counts(db_session: AsyncSession) -> None:
     db = db_session
     project_id = await make_project(db)
     a, b, c = [await add_member(db, project_id, "reviewer") for _ in range(3)]
     await set_policy(db, project_id, title_abstract="two_people", full_text="two_people")
     enrolled = [await make_screening_article(db, project_id) for _ in range(7)]
     r1, r2, r3, r4, r5, r6, r7 = await enroll_articles(db, project_id, enrolled, by=MANAGER)
-    not_enrolled = {str(await make_screening_article(db, project_id)) for _ in range(2)}
+    for _ in range(2):  # nobody was asked to add these: the database did
+        await make_screening_article(db, project_id)
     await add_decision(db, r3, a, "include")
     await add_decision(db, r4, b, "include")
     await add_decision(db, r4, c, "exclude", reason="Not ML")
@@ -176,17 +177,14 @@ async def test_records_counts_and_anti_join(db_session: AsyncSession) -> None:
     rows = (await _records(db, a, project_id))["rows"]
 
     assert Counter(row["status"] for row in rows) == {
-        "to_screen": 2,
+        "to_screen": 4,
         "waiting": 1,
         "in_review": 1,
         "included": 1,
         "excluded": 1,
         "maybe": 1,
-        "not_enrolled": 2,
     }
-    assert {row["article_id"] for row in rows[7:]} == not_enrolled
-    assert all(row["assignment_id"] is None for row in rows[7:])
-    assert all(row["assignment_id"] is not None for row in rows[:7])
+    assert all(row["assignment_id"] is not None for row in rows)
     assert [row["queue_rank"] for row in rows] == list(range(9))
     excluded = next(row for row in rows if row["status"] == "excluded")
     assert (excluded["outcome"], excluded["outcome_exclusion_reason"]) == ("exclude", "Not ML")
@@ -310,8 +308,8 @@ async def test_moved_article_drops_out(db_session: AsyncSession) -> None:
 
     assert set(old_rows) == {str(stays)}
     assert new_row["article_id"] == str(moved)
-    assert new_row["status"] == "not_enrolled"
-    assert new_row["assignment_id"] is None
+    assert new_row["status"] == "to_screen"
+    assert new_row["assignment_id"] is not None
 
 
 async def test_records_carry_the_protocol_criteria(db_session: AsyncSession) -> None:
@@ -540,7 +538,7 @@ async def test_no_phase_role_matrix_full_text(db_session: AsyncSession) -> None:
         ), role
         assert (rows[str(n)]["phase"], rows[str(n)]["status"]) == (
             "title_abstract",
-            "not_enrolled",
+            "in_review" if role == "v" else "to_screen",
         ), role
         assert all(set(row) == _WIRE_FIELDS for row in rows.values())
 
@@ -671,44 +669,19 @@ async def test_a_full_text_report_is_held_too(db_session: AsyncSession) -> None:
     assert await _held(db, MANAGER, project_id, "?phase=full_text") == {copy}
 
 
-async def test_a_copy_is_asked_while_the_kept_record_is_not_enrolled(
+async def test_a_full_text_copy_is_asked_while_the_kept_record_is_not_in_full_text(
     db_session: AsyncSession,
 ) -> None:
-    """Else nobody would be asked about either record."""
-    db = db_session
-    project_id = await make_project(db)
-    await set_policy(db, project_id, title_abstract="two_people")
-    kept, copy = await _articles(db, project_id, 2)
-    await enroll_articles(db, project_id, [copy], by=MANAGER)
-    await _wait(db, project_id, (copy, kept))
+    """Excluded at title/abstract, with a full-text assignment left behind.
 
-    async def to_screen() -> int:
-        card = (await _overview(db, MANAGER, project_id)).screening.title_abstract
-        assert card is not None and card.personal is not None
-        return card.personal.to_screen
-
-    for query in ("", "?phase=title_abstract"):
-        assert await _held(db, MANAGER, project_id, query) == set()
-    assert await to_screen() == 1
-
-    await enroll_articles(db, project_id, [kept], by=MANAGER)
-    assert await _held(db, MANAGER, project_id) == {copy}
-    assert await to_screen() == 1
-
-
-@pytest.mark.parametrize("kept_ruling", ["exclude", "include"])
-async def test_a_full_text_copy_is_asked_while_the_kept_record_is_not_in_full_text(
-    db_session: AsyncSession, kept_ruling: str
-) -> None:
-    """Excluded at title/abstract (with a full-text assignment left behind), or never sent."""
+    Else nobody would be asked about either record.
+    """
     db = db_session
     project_id = await _ft_project(db, ta=1, ft=1)
     kept, copy = await _articles(db, project_id, 2)
     (ta,) = await enroll_articles(db, project_id, [kept], by=MANAGER)
-    reason = "Not ML" if kept_ruling == "exclude" else None
-    await add_ruling(db, ta, MANAGER, kept_ruling, reason=reason)
-    if kept_ruling == "exclude":
-        await enroll_articles(db, project_id, [kept], by=MANAGER, phase=FULL_TEXT)
+    await add_ruling(db, ta, MANAGER, "exclude", reason="Not ML")
+    await enroll_articles(db, project_id, [kept], by=MANAGER, phase=FULL_TEXT)
     await _ft_enroll(db, project_id, [copy])
     await _wait(db, project_id, (copy, kept))
 
