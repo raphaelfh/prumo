@@ -7,6 +7,8 @@ import {create} from 'zustand';
  *
  * A search's import is tracked apart, in `searchRuns`: a project may have
  * several in flight, and the dialog shows none of them.
+ *
+ * `refusedQueries` holds a pasted query whose run was refused, until its box has it again.
  */
 interface TrackedImport {
   runId: string;
@@ -15,6 +17,8 @@ interface TrackedImport {
 
 interface PubmedImportRunsStore {
   ownerId: string | null;
+  /** Grows with each change of person: what an earlier one asked for is not for this one. */
+  signIn: number;
   runs: Record<string, TrackedImport>;
   /** AuthContext's identity boundary: another account (or none) drops every tracked run. */
   adoptOwner: (ownerId: string | null) => void;
@@ -25,15 +29,22 @@ interface PubmedImportRunsStore {
   searchRuns: Record<string, readonly string[]>;
   trackSearch: (projectId: string, runId: string) => void;
   settleSearch: (projectId: string, runId: string) => void;
+  /** By project. */
+  refusedQueries: Record<string, string>;
+  keepRefusedQuery: (projectId: string, query: string) => void;
+  dropRefusedQuery: (projectId: string) => void;
 }
 
 /** Session memory only: a reload drops the tracking, never the import itself. */
 export const usePubmedImportRuns = create<PubmedImportRunsStore>((set, get) => ({
   ownerId: null,
+  signIn: 0,
   runs: {},
   searchRuns: {},
+  refusedQueries: {},
   adoptOwner: (ownerId) => {
-    if (get().ownerId !== ownerId) set({ownerId, runs: {}, searchRuns: {}});
+    const {ownerId: before, signIn} = get();
+    if (before !== ownerId) set({ownerId, signIn: signIn + 1, runs: {}, searchRuns: {}, refusedQueries: {}});
   },
   track: (projectId, runId) => set((state) => ({runs: {...state.runs, [projectId]: {runId, settled: false}}})),
   settle: (projectId, runId) =>
@@ -58,4 +69,12 @@ export const usePubmedImportRuns = create<PubmedImportRunsStore>((set, get) => (
         [projectId]: (state.searchRuns[projectId] ?? []).filter((id) => id !== runId),
       },
     })),
+  keepRefusedQuery: (projectId, query) =>
+    set((state) => ({refusedQueries: {...state.refusedQueries, [projectId]: query}})),
+  dropRefusedQuery: (projectId) =>
+    set((state) => {
+      const refusedQueries = {...state.refusedQueries};
+      delete refusedQueries[projectId];
+      return {refusedQueries};
+    }),
 }));

@@ -4,7 +4,7 @@ One file has one source. An import of a file that the project already has under 
 search joins that search, whatever source it names; one that names the first search of a
 file gives it to the file's earlier runs too. A withdrawn search is never joined.
 
-Lock order: the project's import lock (``PUBMED_IMPORT_LOCK``), the import's own run, the
+Lock order: the project's import lock (``IMPORT_LOCK``), the import's own run, the
 search row, the file's other runs, the articles' keys, their events. The callers take the
 first two (a correction imports nothing and has no run). Every writer of a search row, of a
 file's runs or of a strong record id holds the import lock, so past it they never meet; a

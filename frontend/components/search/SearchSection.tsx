@@ -1,7 +1,7 @@
 /** The Search section: every search of the project, with what it brought in, and the panels that add one. */
 import {zodResolver} from '@hookform/resolvers/zod';
 import {ClipboardPaste, NotebookPen} from 'lucide-react';
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {useForm, useFormState} from 'react-hook-form';
 import {useSearchParams} from 'react-router';
 
@@ -10,19 +10,28 @@ import {ErrorState} from '@/components/patterns/ErrorState';
 import {CorrectSearchDialog} from '@/components/search/CorrectSearchDialog';
 import {LogSearchPanel} from '@/components/search/LogSearchPanel';
 import {PastePubmedPanel} from '@/components/search/PastePubmedPanel';
+import {RegisterOffers} from '@/components/search/RegisterOffers';
+import {RegisterPanel} from '@/components/search/RegisterPanel';
+import {RunEndedAlert} from '@/components/search/RunEndedAlert';
 import {SearchList} from '@/components/search/SearchList';
 import {SearchListSkeleton} from '@/components/search/SearchListSkeleton';
 import {WithdrawSearchDialog} from '@/components/search/WithdrawSearchDialog';
 import {Button} from '@/components/ui/button';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
+import {forgetRun} from '@/hooks/search/useHeldRun';
 import {usePanelGuard} from '@/hooks/search/usePanelGuard';
+import {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
+import {useRunRegister} from '@/hooks/search/useRegisterSearch';
 import {useSearches} from '@/hooks/search/useSearches';
+import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {t} from '@/lib/copy';
-import {returnFocus} from '@/lib/dialogOpener';
+import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
 import {importUnderWay} from '@/lib/search/rowStatus';
+import {registerErrorMessage, runEndedMessage, searchErrorMessage} from '@/lib/search/searchErrors';
 import {emptyLogValues, logSearchSchema, logValuesOf, type LogSearchForm} from '@/lib/search/searchForm';
 import {searchSourceLabel, type ImportSearch} from '@/lib/search/sources';
-import type {PubmedSearchStarted, SearchRow} from '@/services/searchService';
+import type {SearchStarted, SearchRow} from '@/services/searchService';
+import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 
 /** What is in the paste box. `seed` is the text *Run again* put there; `load` remounts the panel. */
 const EMPTY_BOX = {text: '', seed: '', load: 0};
@@ -57,14 +66,16 @@ interface Change {
 
 interface SearchSectionProps {
   projectId: string;
+  /** The strategy, whose concepts the register panel searches. */
+  draft: StrategyDraft;
   /** The Sources view is on screen. Hidden, it keeps what is typed and leaves the header alone. */
   visible: boolean;
   /** The last search run from either view: said when its import did not start. */
-  saved: PubmedSearchStarted | null;
+  saved: SearchStarted | null;
   /** The search whose row takes the focus, once it is on screen. */
   toFocus: string | null;
   /** `null`: what was said of the last run is over. */
-  onStarted: (started: PubmedSearchStarted | null) => void;
+  onStarted: (started: SearchStarted | null) => void;
   onFocus: (searchId: string | null) => void;
   unsavedStrategy: boolean;
   strategySentOnLeave: boolean;
@@ -75,7 +86,7 @@ interface SearchSectionProps {
 }
 
 export function SearchSection(props: SearchSectionProps) {
-  const {projectId, visible, saved, toFocus, onStarted, onFocus} = props;
+  const {projectId, draft, visible, saved, toFocus, onStarted, onFocus} = props;
   const {unsavedStrategy, strategySentOnLeave, onAbandonStrategy, onBuild} = props;
   const {data, isError, dataUpdatedAt, refetch} = useSearches(projectId);
   const [searchParams] = useSearchParams();
@@ -93,8 +104,16 @@ export function SearchSection(props: SearchSectionProps) {
   });
   const {isDirty} = useFormState({control: form.control});
   const root = useRef<HTMLDivElement>(null);
+  const refusedQuery = usePubmedImportRuns((state) => state.refusedQueries[projectId]);
+  const keepRefusedQuery = usePubmedImportRuns((state) => state.keepRefusedQuery);
+  const dropRefusedQuery = usePubmedImportRuns((state) => state.dropRefusedQuery);
+  // Held here: a run must not go with its panel, or how it ended would be told to nobody.
+  const pasteRun = useRunPubmedQuery(projectId, {onRefused: (_error, {query}) => keepRefusedQuery(projectId, query)});
+  const registerRun = useRunRegister(projectId);
 
-  const pasteUnsaved = box.text.trim() !== '' && box.text !== box.seed;
+  // The text of a run under way was sent: closing its panel loses nothing.
+  const sentQuery = pasteRun.isPending ? pasteRun.variables.query : null;
+  const pasteUnsaved = box.text.trim() !== '' && box.text !== box.seed && box.text !== sentQuery;
   // Once a file made the search, nothing typed is left to lose.
   const logUnsaved = isDirty && log.saved === null;
   const unsaved = pasteUnsaved || logUnsaved;
@@ -104,6 +123,8 @@ export function SearchSection(props: SearchSectionProps) {
     alsoUnsaved: unsavedStrategy,
     sentOnLeave: strategySentOnLeave,
     abandonAlso: onAbandonStrategy,
+    // Always there for a person who may write.
+    fallbackFocus: () => root.current?.querySelector<HTMLElement>('[data-offer-register]') ?? null,
     discard: () => {
       setBox(({load}) => ({...EMPTY_BOX, load}));
       form.reset(emptyLogValues());
@@ -112,6 +133,62 @@ export function SearchSection(props: SearchSectionProps) {
   });
   // Unsaved text keeps its panel while the URL is away from it.
   const shown = logUnsaved ? 'log' : pasteUnsaved ? 'paste' : panel;
+
+  // As the paste panel opens, whatever opened it, or as the refusal arrives while it is open,
+  // its empty box gets back the text of a run under way or refused.
+  const [seen, setSeen] = useState<{shown: string | null; refusedQuery?: string}>({shown: null});
+  if (shown !== seen.shown || refusedQuery !== seen.refusedQuery) {
+    setSeen({shown, refusedQuery});
+    const queryBack = sentQuery ?? refusedQuery;
+    if (shown === 'paste' && box.text === '' && queryBack) setBox((current) => ({...current, text: queryBack}));
+  }
+  // From then on the text is the box's own. Not before the refusal shows: until then nothing asks about it.
+  const boxHasIt = shown === 'paste' && sentQuery === null && refusedQuery !== undefined && box.text === refusedQuery;
+  useEffect(() => {
+    if (boxHasIt) dropRefusedQuery(projectId);
+  }, [boxHasIt, dropRefusedQuery, projectId]);
+
+  // A run's answer outlives the render that sent it, and may outlive its panel: it goes to the
+  // latest handler, which moves neither the view nor a panel opened since.
+  const runSaved = (from: 'paste' | 'register', run: SearchStarted) => {
+    onStarted(run);
+    // A later query was saved: an earlier refused one is not offered again.
+    if (from === 'paste') dropRefusedQuery(projectId);
+    if (shown === from) guard.done();
+    else onFocus(null);
+  };
+  const latestRunSaved = useRef(runSaved);
+  useEffect(() => {
+    latestRunSaved.current = runSaved;
+  });
+  // The words of a refused strategy are named by place: of another version there is nothing to name.
+  const sameStrategy = !draft.unsaved && registerRun.variables?.strategy_version === draft.saved?.row_version;
+  // Each run with the panel that says how it ended while open.
+  const heldRuns = [
+    {
+      panel: 'paste',
+      run: pasteRun,
+      source: 'pubmed',
+      why: (error: Error) => searchErrorMessage(error),
+    },
+    {
+      panel: 'register',
+      run: registerRun,
+      source: 'clinicaltrials',
+      why: (error: Error) => registerErrorMessage(error, sameStrategy ? draft : {document: null}, 'run'),
+    },
+  ] as const;
+  // Another search is started or saved: what was told of an earlier run is over.
+  const forgetEndedRuns = () => {
+    for (const held of heldRuns) {
+      if (held.panel !== shown) forgetRun(held.run);
+    }
+  };
+  // A save from either view.
+  const forgetOnSave = useEffectEvent(forgetEndedRuns);
+  useEffect(() => {
+    if (saved) forgetOnSave();
+  }, [saved]);
 
   // Once the list shows that import under way, "did not start" is over for good.
   const savedRow = data?.searches.find((row) => row.id === saved?.search_id);
@@ -123,16 +200,31 @@ export function SearchSection(props: SearchSectionProps) {
   const canReview = data?.can_review ?? false;
   const openPaste = () => {
     onStarted(null);
+    forgetEndedRuns();
     guard.open('paste');
   };
   const runAgain = (query: string) => {
     onStarted(null);
+    forgetEndedRuns();
     guard.open('paste', () => setBox(({load}) => ({text: query, seed: query, load: load + 1})));
   };
 
+  const openRegister = () => {
+    onStarted(null);
+    forgetEndedRuns();
+    guard.open('register');
+  };
+
+  const openLogPanel = (prepare?: () => void) => {
+    forgetEndedRuns();
+    guard.open('log', prepare);
+  };
   // A saved panel has nothing to keep: opening again starts a new one.
-  const openLog = () => guard.open('log', log.saved ? () => {} : undefined);
-  const logAgain = (row: SearchRow) => guard.open('log', () => form.reset(logValuesOf(row)));
+  const openLog = () => openLogPanel(log.saved ? () => {} : undefined);
+  const logAgain = (row: SearchRow) => openLogPanel(() => form.reset(logValuesOf(row)));
+
+  const logIctrp = () =>
+    openLogPanel(() => form.reset({...emptyLogValues(), source: 'ictrp', kind: 'register'}));
 
   /** Opens the dialog for a search: the one of this log panel, or a row's. */
   const openFiles = (
@@ -209,10 +301,19 @@ export function SearchSection(props: SearchSectionProps) {
           projectId={projectId}
           text={box.text}
           onTextChange={(text) => setBox((current) => ({...current, text}))}
-          onSaved={(run) => {
-            onStarted(run);
-            guard.done();
-          }}
+          run={pasteRun}
+          onSaved={(run) => latestRunSaved.current('paste', run)}
+          onClose={guard.close}
+        />
+      )}
+      {canReview && shown === 'register' && (
+        <RegisterPanel
+          projectId={projectId}
+          draft={draft}
+          onBuild={onBuild}
+          onLogIctrp={logIctrp}
+          run={registerRun}
+          onStarted={(run) => latestRunSaved.current('register', run)}
           onClose={guard.close}
         />
       )}
@@ -226,11 +327,13 @@ export function SearchSection(props: SearchSectionProps) {
           // Until the list is read again the search of a lost answer is unknown.
           lost={log.lostAt === null ? null : dataUpdatedAt < log.lostAt ? 'reading' : 'read'}
           onLogged={(id) => {
+            forgetEndedRuns();
             onFocus(id);
             guard.done();
           }}
           onAddFile={(forSearch, opener) => openFiles(forSearch, log.saved?.id ?? null, true, opener)}
           onPaste={openPaste}
+          onSearchRegister={openRegister}
           onClose={() => {
             if (!log.saved) return guard.close();
             onFocus(log.saved.id);
@@ -253,6 +356,7 @@ export function SearchSection(props: SearchSectionProps) {
           }}
           onSearch={(search) => {
             if (!files.fromPanel) return;
+            forgetEndedRuns();
             const named = {
               id: search.id,
               source: search.source,
@@ -295,6 +399,21 @@ export function SearchSection(props: SearchSectionProps) {
           />
         </>
       )}
+      {heldRuns.map(
+        ({panel: from, run, source, why}) =>
+          run.error &&
+          shown !== from && (
+            <RunEndedAlert
+              key={from}
+              message={runEndedMessage(source, why(run.error))}
+              onClose={() => {
+                // The button goes: the section takes the focus it held.
+                focusableUntilBlur(root.current)?.focus();
+                forgetRun(run);
+              }}
+            />
+          ),
+      )}
       {saved?.import_status === 'failed' && (
         <p role="status" className="max-w-[36em] text-foreground">
           {t('search', 'savedNotStarted')}
@@ -312,7 +431,7 @@ export function SearchSection(props: SearchSectionProps) {
             </div>
           )}
           {!data.can_review && <p className="max-w-[36em] text-muted-foreground">{t('search', 'readOnly')}</p>}
-          {data.searches.length === 0 ? (
+          {data.searches.length === 0 && (
             <div className="max-w-[36em] py-6">
               <h2 className="font-medium text-foreground">{t('search', 'emptyTitle')}</h2>
               <p className="text-muted-foreground">{t('search', 'emptyBody')}</p>
@@ -330,20 +449,28 @@ export function SearchSection(props: SearchSectionProps) {
                 </div>
               )}
             </div>
-          ) : (
-            <SearchList
-              searches={data.searches}
-              actions={{
-                projectId,
-                onRunAgain: data.can_review ? runAgain : undefined,
-                onAddFile: data.can_review ? addFile : undefined,
-                onLogAgain: data.can_review ? logAgain : undefined,
-                onCorrect: (row) => openChange(row, 'correct'),
-                onWithdraw: (row) => openChange(row, 'withdraw'),
-                onRetry: () => onStarted(null),
-              }}
-            />
           )}
+          <SearchList
+            searches={data.searches}
+            actions={{
+              projectId,
+              onRunAgain: data.can_review ? runAgain : undefined,
+              onAddFile: data.can_review ? addFile : undefined,
+              onLogAgain: data.can_review ? logAgain : undefined,
+              onCorrect: (row) => openChange(row, 'correct'),
+              onWithdraw: (row) => openChange(row, 'withdraw'),
+              onRetry: () => onStarted(null),
+            }}
+            registerOffers={
+              data.can_review && (
+                <RegisterOffers
+                  showIctrp={!data.searches.some((row) => row.source === 'ictrp' && !row.withdrawn_at)}
+                  onSearch={openRegister}
+                  onLogIctrp={logIctrp}
+                />
+              )
+            }
+          />
         </>
       ) : isError ? (
         <ErrorState

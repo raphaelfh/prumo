@@ -293,7 +293,7 @@ describe('withdraw', () => {
 
     answer();
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
-    const item = screen.getByRole('listitem');
+    const item = within(screen.getByRole('region', {name: 'Databases'})).getByRole('listitem');
     expect(within(item).getByText('Embase').closest('s')).not.toBeNull();
     expect(screen.queryByRole('button', {name: 'More actions'})).not.toBeInTheDocument();
     await waitFor(() => expect(item).toHaveFocus());

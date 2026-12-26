@@ -1,5 +1,5 @@
 /** The searches in two groups, databases and registers, each newest first. */
-import {useId} from 'react';
+import {useId, type ReactNode} from 'react';
 
 import {SearchListRow, type RowActions} from '@/components/search/SearchListRow';
 import {SECTION_HEADING} from '@/components/ui/typography';
@@ -23,27 +23,38 @@ interface GroupProps {
   rows: SearchRow[];
   latest: Set<string>;
   actions: RowActions;
+  /** What the group offers to add, under its rows. */
+  offers?: ReactNode;
 }
 
-function Group({title, rows, latest, actions}: GroupProps) {
+function Group({title, rows, latest, actions, offers}: GroupProps) {
   const headingId = useId();
   const isNarrow = useIsNarrow();
-  if (rows.length === 0) return null;
+  if (rows.length === 0 && !offers) return null;
   return (
     <section aria-labelledby={headingId}>
       <h2 id={headingId} className={cn(SECTION_HEADING, 'mb-1')}>
         {title}
       </h2>
-      <ul className={isNarrow ? 'space-y-2' : 'divide-y divide-border/40'}>
-        {rows.map((row) => (
-          <SearchListRow key={row.id} row={row} isLatest={latest.has(row.id)} actions={actions} />
-        ))}
-      </ul>
+      {rows.length > 0 && (
+        <ul className={isNarrow ? 'space-y-2' : 'divide-y divide-border/40'}>
+          {rows.map((row) => (
+            <SearchListRow key={row.id} row={row} isLatest={latest.has(row.id)} actions={actions} />
+          ))}
+        </ul>
+      )}
+      {offers}
     </section>
   );
 }
 
-export function SearchList({searches, actions}: {searches: SearchRow[]; actions: RowActions}) {
+interface SearchListProps {
+  searches: SearchRow[];
+  actions: RowActions;
+  registerOffers: ReactNode;
+}
+
+export function SearchList({searches, actions, registerOffers}: SearchListProps) {
   // Stable: searches of one day keep the server's order, newest logged first.
   const newestFirst = [...searches].sort((a, b) => b.searched_on.localeCompare(a.searched_on));
   const latest = latestOfEachSource(newestFirst);
@@ -60,6 +71,7 @@ export function SearchList({searches, actions}: {searches: SearchRow[]; actions:
         rows={newestFirst.filter((row) => row.kind === 'register')}
         latest={latest}
         actions={actions}
+        offers={registerOffers}
       />
     </div>
   );

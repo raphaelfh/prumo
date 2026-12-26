@@ -18,7 +18,7 @@ from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
 from app.models.search_run import SearchRun
 from app.schemas.search_run import SearchCorrection, SearchRunRead
 from app.services.advisory_locks import take_advisory_xact_lock
-from app.services.pubmed_import_service import PUBMED_IMPORT_LOCK
+from app.services.queued_import_service import IMPORT_LOCK
 from app.services.search.identified import PROOF_STATUSES
 from app.services.search.runs import kind_of, owned_search_run, relabel_runs
 
@@ -30,7 +30,7 @@ MAX_CORRECTIONS = 200
 async def _locked_search(
     db: AsyncSession, *, project_id: UUID, search_run_id: UUID, user_id: UUID, is_manager: bool
 ) -> SearchRun:
-    await take_advisory_xact_lock(db, project_id, PUBMED_IMPORT_LOCK)
+    await take_advisory_xact_lock(db, project_id, IMPORT_LOCK)
     search = await owned_search_run(db, project_id, search_run_id, for_update=True)
     if not is_manager and search.created_by != user_id:
         raise AuthorizationError("Only the search's creator or a manager may change it")

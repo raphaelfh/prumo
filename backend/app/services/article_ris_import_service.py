@@ -58,7 +58,7 @@ from app.schemas.article_import import (
 from app.schemas.search_run import SearchRunRef
 from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.article_source_normalization import http_url
-from app.services.pubmed_import_service import PUBMED_IMPORT_LOCK
+from app.services.queued_import_service import IMPORT_LOCK
 from app.services.search.record_ids import (
     SeenRecords,
     has_another_number,
@@ -224,7 +224,7 @@ class ArticleRisImportService:
         self, project_id: UUID, requester_id: UUID, body: RisImportRequest
     ) -> RisImportResult:
         """Write the batch's records that are not written yet, in one transaction."""
-        await take_advisory_xact_lock(self.db, project_id, PUBMED_IMPORT_LOCK)
+        await take_advisory_xact_lock(self.db, project_id, IMPORT_LOCK)
         run = await self._run_of(project_id, requester_id, body)
         first, last = body.first_index, body.first_index + len(body.records) - 1
         if last >= run.total_received:

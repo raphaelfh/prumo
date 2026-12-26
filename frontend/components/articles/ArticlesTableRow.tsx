@@ -14,7 +14,7 @@ import {Checkbox} from "@/components/ui/checkbox";
 import {TableBody, TableCell, TableRow} from "@/components/ui/table";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {useRecordWindow, type RecordWindow} from "@/hooks/useRecordWindow";
-import {ARTICLES_DATA_COLUMN_DEFS, formatArticleListCell} from "@/lib/articlesListDisplay";
+import {ARTICLES_DATA_COLUMN_DEFS, formatArticleListCell, sourceChip} from "@/lib/articlesListDisplay";
 import {t} from "@/lib/copy";
 import {doiUrl} from "@/lib/doi";
 import {TABLE_CELL_CLASS} from "@/lib/table-constants";
@@ -128,7 +128,7 @@ function ArticlesTableRow({
                     className="block w-full min-w-0 rounded-sm text-left after:absolute after:inset-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                 >
                     <span
-                        className="line-clamp-1 text-[13px] leading-tight text-foreground font-medium group-hover:text-primary transition-colors">
+                        className="line-clamp-1 break-all text-[13px] leading-tight text-foreground font-medium group-hover:text-primary transition-colors">
                         {article.title ?? t('articles', 'listUntitled')}
                     </span>
                 </button>
@@ -189,8 +189,8 @@ function ArticlesTableRow({
                 <TableCell className={`${TABLE_CELL_CLASS} ${ARTICLE_COLUMN_CLASS.source}`}
                            style={getColumnStyle('source')}>
                     <div className="flex items-center gap-1">
-                        <Badge variant="outline" className="h-4 px-1 text-[10px] uppercase">
-                            {article.ingestion_source ?? "MANUAL"}
+                        <Badge variant="outline" className="h-4 px-1 text-[10px]">
+                            {sourceChip(article.ingestion_source)}
                         </Badge>
                         {article.sync_state && article.sync_state !== "active" && (
                             <Badge variant="secondary" className="h-4 px-1 text-[10px]">

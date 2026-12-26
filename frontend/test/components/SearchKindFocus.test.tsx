@@ -46,6 +46,7 @@ function Log() {
       onLogged={noop}
       onAddFile={noop}
       onPaste={noop}
+      onSearchRegister={noop}
       onClose={noop}
     />
   );

@@ -151,6 +151,15 @@ describe('the guide', () => {
     await userEvent.click(await screen.findByRole('button', {name: 'Leave without saving'}));
     expect(panelParam()).toBe('paste');
   });
+
+  it('the guide of ClinicalTrials.gov offers to search it here', async () => {
+    await open();
+    await chooseSource('ClinicalTrials.gov');
+    expect(inPanel().getByText('Search it here, with whole words only.')).toBeInTheDocument();
+    await userEvent.click(button('Search ClinicalTrials.gov'));
+    await userEvent.click(await screen.findByRole('button', {name: 'Leave without saving'}));
+    expect(panelParam()).toBe('register');
+  });
 });
 
 describe('the form', () => {
@@ -490,7 +499,7 @@ describe('the files of a logged search', () => {
     serveImport({joins: {...ref, id: 's1'}});
     serveSearches(() => [row]);
     renderSearch();
-    const item = await screen.findByRole('listitem');
+    const item = within(await screen.findByRole('region', {name: 'Databases'})).getByRole('listitem');
     const add = within(item).getByRole('button', {name: 'Add file'});
     await userEvent.click(add);
     await screen.findByRole('dialog');

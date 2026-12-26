@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {answerFor, answerNews, differingRows, isTicked, sameLabel, whyUnticked} from '@/lib/duplicates/groups';
+import {answerFor, answerNews, differingRows, isTicked, sameLabel, sourceLabel, whyUnticked} from '@/lib/duplicates/groups';
 import {groupCopy, group} from '@/test/helpers/duplicateGroups';
 
 const NONE = new Map<string, boolean>();
@@ -125,5 +125,11 @@ describe('answerNews', () => {
     expect(answerNews(2, group('k', ['a', 'b']))).toBe('2 removed. Next: Title k, 3 copies.');
     expect(answerNews(0, {...PAIR, more: 3})).toBe('Saved. Next: Title k, 5 copies.');
     expect(answerNews(1, undefined)).toBe('1 removed.');
+  });
+});
+
+describe('sourceLabel', () => {
+  it('names a study of the register, never Manual', () => {
+    expect(sourceLabel('clinicaltrials')).toBe('ClinicalTrials.gov');
   });
 });

@@ -8,6 +8,7 @@ import {ListRowCard, WindowSpacer} from "@/components/shared/list";
 import {Button} from "@/components/ui/button";
 import {Checkbox} from "@/components/ui/checkbox";
 import {useRecordWindow} from "@/hooks/useRecordWindow";
+import {sourceChip} from "@/lib/articlesListDisplay";
 import {t} from "@/lib/copy";
 import type {Article} from "@/types/article";
 import {ArticleRowMenu, type ArticleRowActions} from "./ArticleRowMenu";
@@ -54,7 +55,7 @@ export function ArticlesCardList({articles, scroller, selectedIds, actions}: Art
                                 subtitle={article.authors?.slice(0, 2).join(', ') || undefined}
                                 meta={
                                     <>
-                                        <span className="uppercase">{article.ingestion_source ?? "MANUAL"}</span>
+                                        <span>{sourceChip(article.ingestion_source)}</span>
                                         {article.publication_year != null && <span>{article.publication_year}</span>}
                                         {article.journal_title && <span className="italic">{article.journal_title}</span>}
                                         {article.sync_state && article.sync_state !== "active" && <span>{article.sync_state}</span>}

@@ -702,3 +702,51 @@ def test_import_pubmed_task_never_retries() -> None:
         import_pubmed_task.time_limit
         < celery_app.conf.broker_transport_options["visibility_timeout"]
     )
+
+
+def test_the_register_task_uses_the_register_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``RedisIntervalGate`` keeps PubMed's defaults, so each task has to say its own."""
+    import asyncio
+
+    import httpx
+
+    from app.core.config import settings
+    from app.services.clinicaltrials_client import GATE_INTERVAL_S, GATE_KEY, ClinicalTrialsClient
+    from app.services.pubmed_client import (
+        GATE_LOCK_KEY,
+        MIN_REQUEST_INTERVAL_S,
+        RedisIntervalGate,
+    )
+    from app.worker.tasks.import_tasks import import_pubmed_task, import_register_task
+
+    monkeypatch.setattr(settings, "NCBI_EMAIL", "dev@prumo.test")
+    session = _FakeAsyncSession()
+    register_cls, register = _fake_pubmed_service([])
+    pubmed_cls, pubmed = _fake_pubmed_service([])
+
+    with (
+        patch("app.services.register_import_service.RegisterImportService", new=register_cls),
+        patch("app.services.pubmed_import_service.PubmedImportService", new=pubmed_cls),
+        patch("app.worker._session.worker_session", new=_session_factory_returning(session)),
+    ):
+        kwargs = _pubmed_kwargs()
+        import_pubmed_task.apply(kwargs=kwargs).get(timeout=5)
+        del kwargs["pmids"]
+        kwargs["nct_ids"] = ["NCT00000001"]
+        import_register_task.apply(kwargs=kwargs).get(timeout=5)
+
+    pubmed_gate = pubmed.run_import.await_args.kwargs["client"]._gate
+    assert (pubmed_gate._key, pubmed_gate._interval_s) == (GATE_LOCK_KEY, MIN_REQUEST_INTERVAL_S)
+
+    client = register.run_import.await_args.kwargs["client"]
+    assert isinstance(client, ClinicalTrialsClient)
+    assert isinstance(client._gate, RedisIntervalGate)
+    # One request through it, with no network and no Redis: the gate it takes is the register's.
+    redis = MagicMock()
+    redis.lock.return_value.acquire = AsyncMock(return_value=True)
+    client._gate._redis = redis
+    client._transport = httpx.MockTransport(lambda _: httpx.Response(200, json={"studies": []}))
+    assert asyncio.run(client.studies(["NCT00000001"])) == {}
+    redis.lock.assert_called_once()
+    assert redis.lock.call_args.args == (GATE_KEY,)
+    assert redis.lock.call_args.kwargs["timeout"] == GATE_INTERVAL_S

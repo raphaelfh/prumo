@@ -1,13 +1,14 @@
 ---
 status: approved
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-26
 owner: '@raphaelfh'
 ---
 
 # Search module: from the question to traceable records
 
 > **Status:** Approved 2026-12-24 (owner), ceiling prod · sections 5 and 7 to 12 detailed after the approval by the spec gate, no change of scope · sections 5, 7, 8.2, 8.4, 8.8, 10 and 11 corrected on 2026-12-24, after the counting rule was run as a model · sections 4.1, 7, 8.4, 10 and 11 completed on 2026-12-25, after
-> the review of the `builder` plan
+> the review of the `builder` plan · sections 4.2, 5, 7, 8.5, 10 and 11 completed on 2026-12-26, after the review of the
+> `registers` plan
 
 ## 1. Intent
 
@@ -74,7 +75,8 @@ state offers *Build a search*, *Paste a PubMed query* and *Log a search I alread
 ### 4.2 Sources
 
 - **Runs here:** PubMed; ClinicalTrials.gov, with whole words only (it ignores `*` silently) and the concepts the user
-  picks. Above 9,999 PubMed records the run is refused with the way to split it.
+  picks. Above 9,999 records or studies the run is refused with the way to narrow it. The limits of the strategy (dates,
+  language, publication type, humans) are not sent to ClinicalTrials.gov, and the panel says so.
 - **You run it:** Embase.com, Cochrane CENTRAL, Scopus, Web of Science, LILACS/BVS, WHO ICTRP, Other. A card has the
   query with Copy, the steps, then date (today by default), the count the site showed, one or more files, and *Did you
   change the query?* If yes, the user pastes the final text. "500 of 812 imported" until complete.
@@ -98,8 +100,9 @@ strategy"). Phone: one column; uploads work, licensed exports are expected on a 
 ## 5. Records, counts, contracts
 
 - `search_runs` (new) is one search in one source. It builds on the existing run and event tables; there is no second
-  ledger. `article_sync_runs.source` keeps its meaning, the import **channel** (`pubmed`, `ris`, `zotero`), and never
-  holds a database name.
+  ledger. `article_sync_runs.source` keeps its meaning, the import **channel** (`pubmed`, `ris`, `zotero`,
+  `clinicaltrials`): how the records came in, not where they were searched. `clinicaltrials` is the channel of a run made in
+  prumo; a ClinicalTrials.gov file comes in by `ris`.
 - **Sources** (CHECK list): `pubmed`, `embase`, `central`, `scopus`, `wos`, `lilacs` (kind `database`); `ictrp`,
   `clinicaltrials` (kind `register`); `other` with a label, its kind picked by the user.
 - **Record ids.** Strong: PMID, NCT number, and the site's own number from the tag of §12. Weak: `zotero:<key>` and
@@ -110,6 +113,16 @@ strategy"). Phone: one column; uploads work, licensed exports are expected on a 
   source. The same check runs when an old run is given its search and when the source of a search is corrected.
 - **Same record.** An id or fingerprint hit counts as the same record only when PMID or DOI agrees, or when no PMID or DOI
   contradicts it and the normalised title equals the article's title or the title the source gave with that id.
+- **A register run** matches a study by its NCT number alone, held in source `clinicaltrials` by an article still in the
+  project (suffixes included, oldest first): the register gives one number to one study. Never by title or link. Every event
+  that has an article stores the number that was asked for (`nct`) and the key of the title the register gave
+  (`title_key`), so that a later file is compared with that title also after the article's title was edited.
+  `source_record_id` is the id the matched article already holds (`NCT...#2` stays `NCT...#2`), else the number: one article
+  never gets a second strong id from a run. A study that is not asked for again, because its article has every field, keeps
+  the title key stored before; without one it is asked for.
+- **The id an event answers** is the PMID on channel `pubmed` and the asked NCT number on channel `clinicaltrials`; other
+  channels have none. One expression gives it, for the retry, the progress, the records not returned and PRISMA. It is not
+  the record id, which can have a suffix.
 - **Seen before** = an article STILL in the project, found by the first of these that answers:
   1. **Position.** In a file the project already has (same hash, same number of records), the record at the same position is
      the same record, whatever search either run has.
@@ -134,13 +147,14 @@ src(e)    = the search's source (with its label, in lower case, when `other`), e
 rid(e)    = source_record_id, else the PMID in the payload of old PubMed events
             weak = none, `zotero:...` or `fp:...`; events are ordered by processed_at, id
 chan(a)   = lower(coalesce(a.ingestion_source, 'manual'))
-own(a)    = channel pubmed or zotero: the first live ev of a on that channel
+own(a)    = channel pubmed, zotero or clinicaltrials: the first live ev of a on that channel
             channel ris: the live event that created a (`inserted`), when its run is linked to a search
             none of these, and a run whose search is withdrawn CREATED a (`inserted`, `success`): the first live ev of
             a on any channel
 s(a)      = chan(a) when own(a) is empty, else src(own)
-origin(a) = (s(a), first live strong rid of a in s(a), or none). With own(a) empty only `pubmed` can have one: an article
-            from before the log, or moved here, that a file logged as PubMed matches
+origin(a) = (s(a), first live strong rid of a in s(a), or none). With own(a) empty only `pubmed` and `clinicaltrials`,
+            each both a channel and a source, can have one: an article from before the log, or moved here, that a file
+            logged under that source matches
 
 identified(s) = articles whose origin source is s
               + distinct live strong (s, rid) that are no article's origin
@@ -154,7 +168,8 @@ identified(s) = articles whose origin source is s
 So `identified_total` is never below the articles in the project and "duplicates removed" is never invented. Old projects
 keep their figures, pinned by tests, with one accepted correction: a PMID linked to two PubMed articles counts both.
 `reported_count` never enters. Groups without a search keep today's names and have no kind. "Records not found" leaves out
-the runs of a withdrawn search, like every other figure.
+the runs of a withdrawn search, like every other figure. It counts PMIDs only; the studies ClinicalTrials.gov did not return
+are listed on the row of their search.
 
 **Naming a source later.** A logged import of a file that an earlier run of the project brought in without a search (same
 hash) gives that run the same search. Naming the source later moves its articles to that source. The total changes only by
@@ -194,7 +209,8 @@ npm translator of Bond University is not used: we hold a structure, so there is 
   `ArticleSyncRunRepository.run_in_project` with the requester and the channel, which slice `ris` adds to its WHERE clause. Joining a search by its id refuses
   a withdrawn search, a search run in prumo and another source.
 - **What a client may say.** Request schemas forbid extra fields. `run_here`, `source_detail`, `strategy_snapshot`,
-  `created_by`, `withdrawn_*`, `corrections` and record ids are set by the server only.
+  `created_by`, `withdrawn_*`, `corrections` and record ids are set by the server only. A register check or run names
+  concepts and the version of the strategy; the expression, `query_text`, `query_origin` and `found_ids` are the server's too (422).
 - **Queries stay private.** PubMed by POST. ClinicalTrials.gov and MeSH accept only GET, so the `httpx` and `httpcore`
   loggers go to WARNING and errors of these calls log the exception type, never its text. Fixed hosts, no redirects. The
   UI says which service receives the query: a heading that is looked up goes to the U.S. National Library of Medicine, a
@@ -203,7 +219,9 @@ npm translator of Bond University is not used: we hold a structure, so there is 
 - **Budget.** One NCBI gate spaces the START of requests and is shared by searches, checks and imports. Quotas are per
   person, not per token, with `hit_shared`, inside the service, so `preview_search` is covered: 30 checks, 5 runs and 60
   term counts a minute. Every route also has its own `@limiter.limit`, above the person's quota. The web process and the
-  worker use the same gate; the web client is built in one place, which tests replace.
+  worker use the same gate; the web client is built in one place, which tests replace. ClinicalTrials.gov has a gate of its
+  own (another key, 1.5 s between starts), shared by the web process and the worker in the same way, and per person 10
+  checks and 30 words a minute; its runs share the 5 of PubMed runs and retries.
 - **Order of a route that calls out.** The role first, then what the call needs from the database, in one short session
   closed before the quota is spent and before any network call. A person without the role costs no call and no quota.
 - **Strategy document.** Every text of it refuses U+0000 with 422, and the body has a byte cap (413) applied before it is
@@ -345,10 +363,23 @@ of the one SQL expression.
 
 | Id | Requirement | Acceptance test |
 |---|---|---|
-| G1 | Whole words only: a word with `*` is not sent, and the user is told and offered the full words | renderer test |
+| G1 | Whole words only: a word with `*` is not sent, and the user is told and offered the full words | renderer test; panel test |
 | G2 | The user picks which concepts go; each word is checked alone and an unknown one is marked | service test on recorded answers |
-| G3 | One expression in `query.term`, `(a OR b) AND (c OR d)`; above 9,999 refused as in S4. The run stores the expression, the API version and the data date, and says that the register adds synonyms. A new worker job brings the studies in: official title (else brief), brief summary as abstract, first-posted year, study link, NCT number as record id; counted under registers | integration test with a stub; PRISMA shows registers apart from databases |
+| G3 | One expression in `query.term`, `(a OR b) AND (c OR d)`; above 9,999 refused as in S4. The run stores the expression, the API version and the data date, and says that the register adds synonyms. A new worker job brings the studies in: official title (else brief), brief summary as abstract, first-posted date, study link, record id as §5 says; counted under registers. A retry asks only for the numbers with no answer. A study left out of the request because its article was complete, and whose article is gone or no longer complete when the result is written, is never recorded as not found: a retry asks for it | integration test with a stub; PRISMA shows registers apart from databases; retry after a partial import with an article deleted; the counting cases below |
 | G4 | The screen says one register is not enough and points to WHO ICTRP | copy test |
+
+Counting cases of this slice, all under `clinicaltrials`:
+
+| State | Expected |
+|---|---|
+| The run; the article's title edited in prumo; a ClinicalTrials.gov file with the register's title and no link | 1 article, 1 identified |
+| The run (official title); a file with the same number, the brief title and no link | 2 articles, 2 identified: by the "Same record" rule of §5 neither known title agrees. With the link of the study it is the same article: 1 and 1 |
+| An article held as `NCT...#2`, matched by a run | 1 article, 1 identified |
+| Run R1 creates the article and is withdrawn; a logged Embase file matches it with no record id; run R2 finds it | `clinicaltrials` 1, total 1 |
+
+Code from before this slice does not know the channel. It would offer *Try again* on every register search, completed ones
+included, and queue NCT numbers as PMIDs. So worker and web are updated together, and after this slice the way out of a
+problem is a new version, not the old one. No false key is stored to please the old code.
 
 ### 8.6 `suggest`: terms from the user's own AI key (migration)
 
@@ -399,16 +430,16 @@ import asks for the duplicate check as in §5, and the check covers the whole pr
 
 | State | Strategy | Sources | Import from file |
 |---|---|---|---|
-| Loading | skeleton of blocks | skeleton of rows | progress "3,000 of 12,000" |
+| Loading | skeleton of blocks | skeleton of rows; the register panel shows one while the strategy is read, never "Build a search first" | progress "3,000 of 12,000" |
 | Empty | three ways in | "No search yet" and the ways in | drop area |
 | Error | "Could not load", retry; edits are kept | retry per row | which batch failed, "at least N are in", *Continue* |
-| Outside service down | "Not checked: PubMed did not answer", editing goes on | run refused, nothing written | not applicable |
+| Outside service down | "Not checked: PubMed did not answer", editing goes on | run refused, nothing written; the text names the service that was asked | not applicable |
 | Service not configured, queue down | not applicable | "Searching is not available now", nothing written | not applicable |
 | Saved, but the import could not be queued | a run started here goes to Sources, which says it | the row shows a failed import with *Try again*, and a line says that the search is saved; never "Nothing was saved" | not applicable |
-| Answer lost (timeout, no connection) | "Not saved" and *Try again*, edits kept; the person's own save is never shown as someone else's. For a run, as in Sources | "The search may have been saved", and the list is read again before a new try | "at least N are in", *Continue* |
+| Answer lost (timeout, no connection) | "Not saved" and *Try again*, edits kept; the person's own save is never shown as someone else's. For a run, as in Sources | "The search may have been saved", and the list is read again before a new try. A check saves nothing: its lost answer is only "Not checked" | "at least N are in", *Continue* |
 | Too many results, too many calls | count shown, *Run* closed with the reason | how to split; "Try again in a minute" | above 25,000 records or 150 MB: split the export |
 | Working | "Checking"; result marked outdated after an edit | queued, importing 1,200 of 4,310, stalled | sending |
-| Partial | terms not checked are marked | "500 of 812 imported"; records PubMed did not return are listed | refused records and unread lines listed |
+| Partial | terms not checked are marked | "500 of 812 imported"; records the service did not return are listed, under its name | refused records and unread lines listed |
 | Seen before | "Run with an earlier strategy" | last searched N months ago | "This file was imported on 12 Dec", and the search its records stay under |
 | Withdrawn | not applicable | row kept, struck, with who and when | not applicable |
 | Leaving with unsaved text | leaving the section asks first, also with a conflict not answered | Back and Close ask first | not applicable |
@@ -428,6 +459,9 @@ tell whether the search was saved: the person looks at the list, and withdraws a
 Nearby words need a phrase of two words or more without `*`. An unfinished item of the strategy is not saved until it is
 complete. Known articles are tested at the moment of the check, and the result is not kept.
 
+ClinicalTrials.gov reads whole words only and adds synonyms by itself. The limits of the strategy are not used there, and
+nearby words are searched as a phrase, with its synonyms too.
+
 What the counting rule cannot know, with the data the files carry:
 
 - One record by Zotero and by RIS in the same source, on two different articles (for example because PubMed already had
@@ -437,6 +471,7 @@ What the counting rule cannot know, with the data the files carry:
 - Records without a site's number, in different files, that land on one article count once.
 - A file without a search and another export of it with other bytes are two results.
 - Deleting an article also removes the matches it held.
+- A study brought in by a run and again by a file that has its brief title and no link counts twice, as two articles.
 - The record number of a CENTRAL export is not known (§12): until a tester sends a file, its records count by PMID or
   fingerprint.
 
