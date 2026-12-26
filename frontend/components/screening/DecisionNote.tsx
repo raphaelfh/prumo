@@ -22,8 +22,58 @@ type NoteValues = z.infer<typeof noteSchema>;
 
 export type DecisionNoteForm = UseFormReturn<NoteValues>;
 
-export function useDecisionNoteForm(): DecisionNoteForm {
-  return useForm<NoteValues>({resolver: zodResolver(noteSchema), defaultValues: {note: ''}});
+export function useDecisionNoteForm(note = ''): DecisionNoteForm {
+  return useForm<NoteValues>({resolver: zodResolver(noteSchema), defaultValues: {note}});
+}
+
+/** The field alone, for a caller that has its own button for it. */
+export function NoteField({
+  form,
+  disabled,
+  autoFocus,
+  onNote,
+  onTyping,
+}: {
+  form: DecisionNoteForm;
+  disabled?: boolean;
+  autoFocus: boolean;
+  onNote?: (note: string) => void;
+  /** Whether the field has the focus. */
+  onTyping?: (typing: boolean) => void;
+}) {
+  return (
+    <Form {...form}>
+      <form onSubmit={(event) => event.preventDefault()}>
+        <FormField
+          control={form.control}
+          name="note"
+          render={({field}) => (
+            <FormItem>
+              <FormLabel>{t('screening', 'noteLabel')}</FormLabel>
+              <FormControl>
+                <Textarea
+                  maxLength={NOTE_MAX}
+                  autoFocus={autoFocus}
+                  {...field}
+                  onChange={(event) => {
+                    field.onChange(event);
+                    onNote?.(event.target.value);
+                  }}
+                  onFocus={() => onTyping?.(true)}
+                  onBlur={() => {
+                    field.onBlur();
+                    onTyping?.(false);
+                  }}
+                  disabled={disabled}
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      </form>
+    </Form>
+  );
 }
 
 export function DecisionNote({form, disabled}: {form: DecisionNoteForm; disabled?: boolean}) {
@@ -43,23 +93,5 @@ export function DecisionNote({form, disabled}: {form: DecisionNoteForm; disabled
     );
   }
 
-  return (
-    <Form {...form}>
-      <form onSubmit={(event) => event.preventDefault()}>
-        <FormField
-          control={form.control}
-          name="note"
-          render={({field}) => (
-            <FormItem>
-              <FormLabel>{t('screening', 'noteLabel')}</FormLabel>
-              <FormControl>
-                <Textarea maxLength={NOTE_MAX} autoFocus {...field} disabled={disabled} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-      </form>
-    </Form>
-  );
+  return <NoteField form={form} disabled={disabled} autoFocus />;
 }

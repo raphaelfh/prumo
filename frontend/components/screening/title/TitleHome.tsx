@@ -244,7 +244,7 @@ function Home({projectId, config, rows, criteria, undoable, check, request, onSe
               )}
             </div>
           )}
-          <p role="status" className="text-[13px] text-foreground empty:hidden">
+          <p className="text-[13px] text-foreground empty:hidden">
             {refusal}
           </p>
         </div>

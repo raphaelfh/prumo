@@ -8,6 +8,7 @@ import {Link} from 'react-router';
 import {Button} from '@/components/ui/button';
 import {Skeleton} from '@/components/ui/skeleton';
 import {t} from '@/lib/copy';
+import {cn} from '@/lib/utils';
 import type {ScreeningAssignmentRead, ScreeningDecisionCreate} from '@/services/screeningService';
 
 import {RecordChips, RecordIdentifiers, RecordTerms} from './RecordMeta';
@@ -68,13 +69,24 @@ export function decisionLabel(decision: ScreeningDecisionCreate['decision']): st
   return t('screening', DECISION_LABEL[decision]);
 }
 
-/** A record's title. It takes the focus when the record is opened again. */
-export function RecordHeading({ref, children}: {ref?: Ref<HTMLHeadingElement>; children: ReactNode}) {
+/** A record's title. It takes the focus when the record is opened. `large` where it leads a screen of its own. */
+export function RecordHeading({
+  ref,
+  large = false,
+  children,
+}: {
+  ref?: Ref<HTMLHeadingElement>;
+  large?: boolean;
+  children: ReactNode;
+}) {
   return (
     <h2
       ref={ref}
       tabIndex={-1}
-      className="rounded-sm text-base font-semibold leading-snug text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+      className={cn(
+        'rounded-sm font-semibold leading-snug text-foreground focus-visible:outline-2 focus-visible:outline-ring',
+        large ? 'text-xl focus-visible:outline-offset-4' : 'text-base',
+      )}
     >
       {children}
     </h2>
