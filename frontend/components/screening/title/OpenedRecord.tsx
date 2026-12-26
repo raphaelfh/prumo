@@ -1,7 +1,8 @@
 /**
  * One record opened by its address: Look again, a record of All records, or settling one of Second
- * look. `recordMode` says what it offers. "Keep Exclude" writes nothing and goes back. Another answer
- * waits for its save, then goes back too, or in Second look on to the next record.
+ * look. `recordMode` says what it offers. "Keep Exclude" writes nothing and goes back, unless the note
+ * was changed. Another answer, or that note, waits for its save, then goes back too, or in Second look
+ * on to the next record.
  *
  * What was not stored stays on screen, with its note, why, and Retry, whether the queue still holds
  * it (`failed`) or gave it up (`tried`): only the person drops an answer. A record that is not in the
@@ -110,6 +111,8 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
   /** The note of the answer that stands. Of a ruling, the server shows none. */
   const kept = (mode?.is === 'change' && read?.my_decision?.rationale) || '';
   const note = (id && state.notes[id]) ?? kept;
+  /** Keep changes nothing: the note is as it was, or was typed for another answer, which is dropped. */
+  const onlyKeeps = note.trim() === kept.trim() || (unsaved !== undefined && unsaved !== keep);
 
   /** In Second look the record after this one, as listed now. */
   const looks = secondLookRows(records.data?.rows, fullText.data?.rows);
@@ -126,10 +129,9 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
       name: recordName(first_author, publication_year, title),
       rank: queue_rank,
     };
-    const keeps = decision === keep && here;
+    const keeps = decision === keep && onlyKeeps && here;
     const given = {
       decision,
-      // Kept as it stood: the note typed belongs to the answer that is dropped.
       note: keeps ? kept : note,
       aiSuggestionId: read.ai_suggestion?.id,
     };
@@ -199,7 +201,7 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
     keep,
     onAnswer: (decision) => {
       // With a change that failed, Keep takes it back: it may have arrived.
-      if (decision === keep && !here) back();
+      if (decision === keep && onlyKeeps && !here) back();
       else send(decision);
     },
     onRetry: retry,

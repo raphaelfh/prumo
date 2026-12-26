@@ -56,7 +56,10 @@ export function isStored(body: ScreeningDecisionCreate, {my_decision: mine}: Scr
 
 export function hasArrived(write: Write, read: ScreeningAssignmentRead): boolean {
   if (write.kind !== 'ruling') return isStored(write.body, read);
-  // A ruling is made to differ from what stood, so the same outcome is this one, or a colleague's.
+  const {seen_ruling_id: seen} = write.body;
+  // Settled again the same way with a note: the ruling that stood says nothing about this one.
+  if (!write.keeps && seen && read.ruling_id === seen) return false;
+  // Any other with the same outcome is this one, or a colleague's.
   return read.outcome?.kind === 'arbitrated' && read.outcome.decision === write.body.decision;
 }
 

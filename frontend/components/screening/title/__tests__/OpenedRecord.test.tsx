@@ -113,6 +113,36 @@ describe('OpenedRecord: look again', () => {
     expect(state.decisions[0]).toMatchObject({decision: 'include', rationale: 'Wrong dose after all', ai_suggestion_id: 's1'});
   });
 
+  it.each(['Enter', 'the button'])('Keep with the note corrected stores the note, given with %s', async (by) => {
+    const {state} = backend({1: {...CHANGEABLE, my_decision: mine('d1', 'exclude', 'Wrong dose')}});
+    state.refusals = [offline];
+    mount(ONE, 'all_records&article=art1');
+    const heading = await reading('Barros');
+    await userEvent.clear(noteField());
+    await userEvent.type(noteField(), 'Wrong population');
+    act(() => heading.focus());
+    if (by === 'Enter') key('Enter');
+    else await userEvent.click(button('Keep Exclude'));
+    // Not saved, it is still that note that Keep sends.
+    await screen.findByRole('button', {name: 'Retry'});
+    expect(state.decisions).toEqual([]);
+    await pause(370);
+    await userEvent.click(button('Keep Exclude'));
+    await waitFor(() => expect(address()).toBe('all_records'));
+    expect(state.decisions).toMatchObject([{decision: 'exclude', rationale: 'Wrong population'}]);
+  });
+
+  it('Keep with only spaces added to the note writes nothing', async () => {
+    const {state} = backend({1: {...CHANGEABLE, my_decision: mine('d1', 'exclude', 'Wrong dose')}});
+    mount(ONE, 'all_records&article=art1');
+    const heading = await reading('Barros');
+    await userEvent.type(noteField(), '  ');
+    act(() => heading.focus());
+    key('Enter');
+    await waitFor(() => expect(address()).toBe('all_records'));
+    expect(state.decisions).toEqual([]);
+  });
+
   it("one person's Maybe answered again is a decision, not a ruling, and can be undone and changed", async () => {
     const {state} = backend({
       1: {status: 'conflict', my_decision: mine('d1', 'maybe'), can_change: true, can_resolve: true},
@@ -259,6 +289,20 @@ describe('OpenedRecord: settling', () => {
     key('e');
     await waitFor(() => expect(address()).toBe('all_records'));
     expect(state.rulings).toMatchObject([{decision: 'exclude', ruled_on_decision_ids: ['d1', 'd2']}]);
+  });
+
+  it('Keep with a note is a ruling with that note, also when the first try is lost', async () => {
+    const {state} = backend({1: {...DIFFER, status: 'decided', ruling_id: 'r1', outcome: outcome('arbitrated', 'include', true)}});
+    state.refusals = [offline];
+    mount(TWO, 'all_records&article=art1');
+    const heading = await reading('Barros');
+    await userEvent.click(button('Note'));
+    await userEvent.type(noteField(), 'We talked');
+    act(() => heading.focus());
+    key('Enter');
+    await userEvent.click(await screen.findByRole('button', {name: 'Retry'}));
+    await waitFor(() => expect(address()).toBe('all_records'));
+    expect(state.rulings).toMatchObject([{decision: 'include', rationale: 'We talked', seen_ruling_id: 'r1'}]);
   });
 
   it('a stale 409 reloads and says so; the choice stays, and is sent on the new answers', async () => {
