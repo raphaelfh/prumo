@@ -12,8 +12,16 @@ vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
 import {fieldId, fieldLabel, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {protocolKeys} from '@/lib/query-keys/protocol';
-import {clearAllStartText, keepStartText, startTextOf, useDismissedDrafts} from '@/stores/protocolStartText';
-import {aDraft, draftState, previousDraftState} from '@/test/helpers/protocolDraft';
+import {
+  clearAllStartText,
+  keepStartText,
+  kindFor,
+  requestIdOf,
+  startTextOf,
+  useDismissedDrafts,
+  useStartTextStore,
+} from '@/stores/protocolStartText';
+import {aDraft, anAgain, draftState, previousDraftState} from '@/test/helpers/protocolDraft';
 
 import {mountDraft} from './draftPage';
 
@@ -370,11 +378,70 @@ describe('another question', () => {
     expect(screen.queryByText(RUNNING)).toBeNull();
   });
 
-  it('draws no running line for my own suggestion', async () => {
-    const {queryClient} = mountDraft({...written, state: {draft: aDraft({kind: 'suggest'})}});
+  it('draws no running line for my own suggestion while the panel says it', async () => {
+    const {queryClient} = mountDraft({...written, state: {draft: aDraft({kind: 'suggest'}), again: anAgain()}});
     await settled(queryClient);
     expect(screen.queryByText(SUGGESTING)).toBeNull();
     expect(screen.queryByText(RUNNING)).toBeNull();
+  });
+
+  it('says my suggestion runs once nothing is offered, since no panel does', async () => {
+    mountDraft({...written, state: {draft: aDraft({kind: 'suggest'})}});
+    expect(await screen.findByText(SUGGESTING)).toBeInTheDocument();
+  });
+
+  const GONE = 'Another question can no longer be tried, so the suggestions are gone. Your text is kept.';
+  /** A suggestion or a redraw of mine, whose request this browser still holds. */
+  const sentHere = (over: Parameters<typeof aDraft>[0]) => {
+    const kind = over?.kind === 'suggest' ? 'suggest' : 'draft';
+    const request_id = requestIdOf('p1', {text: IDEA, kind, choice: null, again: 'basis'});
+    return aDraft({...over, request_id});
+  };
+
+  it('a suggestion given back may be asked a question again, over a protocol still empty', async () => {
+    mountDraft({state: {draft: aDraft({kind: 'suggest', status: 'failed', error_code: 'TIMEOUT', input_text: IDEA})}});
+    await waitFor(() => expect(startTextOf('p1')).toBe(IDEA));
+    expect(kindFor('p1', IDEA)).toBe('ask');
+  });
+
+  it.each([
+    ['a suggestion', {kind: 'suggest', status: 'asked'}, GONE],
+    ['a redraw', {kind: 'draft', replaces: true, status: 'nothing'}, NOTHING],
+  ] as const)('%s whose idea the box holds says what happened once its text comes', async (_name, over, sentence) => {
+    keepStartText('p1', IDEA);
+    const draft = sentHere(over);
+    const {fake, reread, queryClient} = mountDraft({...written, state: {draft, again: anAgain()}});
+    await settled(queryClient);
+    fake.state = draftState({draft: {...draft, input_text: IDEA}});
+    await act(() => reread());
+    expect(await screen.findByText(sentence, {exact: false})).toBeInTheDocument();
+    // Read again, it is noted once.
+    const held = useStartTextStore.getState().sent.p1;
+    await act(() => reread());
+    expect(useStartTextStore.getState().sent.p1).toEqual(held);
+  });
+
+  it.each(['STOPPED', 'INVALID_OUTPUT', 'DRAFT_FAILED'] as const)('a suggestion that ended %s speaks of no draft', async (error_code) => {
+    mountDraft({...written, state: {draft: aDraft({kind: 'suggest', status: 'failed', error_code, input_text: IDEA})}});
+    expect(await screen.findByText('The AI could not suggest other questions. Your text is kept. You can start over.')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['untouched', IDEA, ''],
+    ['edited', `${IDEA} And dementia?`, `${IDEA} And dementia?`],
+  ])('the offer comes back: a returned text, %s', async (_name, typed, left) => {
+    const draft = aDraft({kind: 'suggest', status: 'asked', input_text: IDEA});
+    const {fake, reread} = mountDraft({...written, state: {draft}});
+    expect(await screen.findByText(GONE)).toBeInTheDocument();
+    act(() => keepStartText('p1', typed));
+    fake.state = draftState({draft: {...draft, input_text: null}, again: anAgain()});
+    await act(() => reread());
+    await waitFor(() => expect(screen.queryByText(GONE)).toBeNull());
+    expect(startTextOf('p1')).toBe(left);
+    // And once it ends again, the untouched text is back.
+    fake.state = draftState({draft});
+    await act(() => reread());
+    await waitFor(() => expect(startTextOf('p1')).toBe(typed));
   });
 
   const redrawn = (kept_fields: string[], over: Parameters<typeof aDraft>[0] = {}) =>
@@ -393,9 +460,12 @@ describe('another question', () => {
     }
   });
 
-  it('the kept fields are there after a remount, and gone after a save', async () => {
+  it('the kept fields come with every load of the page, and go after a save', async () => {
     const state = {draft: redrawn(['condition_studied'])};
-    mountDraft({...written, state}).unmount();
+    const first = mountDraft({...written, state});
+    await keptList();
+    first.unmount();
+    // A reload: nothing is held but what the server says.
     const {page, queryClient} = mountDraft({...written, state});
     await keptList();
     page.externalWrite({review_title: 'Saved'});

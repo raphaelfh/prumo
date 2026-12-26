@@ -4,7 +4,7 @@ import {flushSync} from 'react-dom';
 import {toast} from 'sonner';
 
 import {AskedQuestions} from '@/components/protocol/AskedQuestions';
-import {endedSentence, isEngineCode, OUTCOME_CLASS, refusalSentence} from '@/components/protocol/draftCopy';
+import {endedSentence, isEngineCode, OUTCOME_CLASS, refusalSentence, suggestionFailure} from '@/components/protocol/draftCopy';
 import {NoEngine} from '@/components/protocol/NoEngine';
 import {Button} from '@/components/ui/button';
 import {Label} from '@/components/ui/label';
@@ -102,7 +102,7 @@ function IdeaForm({projectId, state, again, start, failed, refused, onSuggest, o
   const ended =
     failed && !(engine && isEngineCode(failed.error_code)) && !(suggestFailed && limit)
       ? suggestFailed
-        ? t('protocolAgain', 'failed')
+        ? suggestionFailure(failed.error_code)
         : endedSentence(failed, !engine)
       : null;
   const said = refused ?? ended;

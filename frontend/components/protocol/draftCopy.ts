@@ -43,6 +43,14 @@ function failureSentence(code: NonNullable<ProtocolDraft['error_code']>): string
     : t('protocolStart', FAILURES[code as keyof typeof FAILURES]);
 }
 
+/** How a suggestion failed. No draft was attempted, so it is not spoken of as one. */
+export function suggestionFailure(code: ProtocolDraft['error_code']): string {
+  if (code === null || code === 'STOPPED' || code === 'INVALID_OUTPUT' || code === 'DRAFT_FAILED') {
+    return t('protocolAgain', 'failed');
+  }
+  return failureSentence(code);
+}
+
 const SKIPPED = [
   ['not_in_text', 'noticeSkippedNotInText'],
   ['too_long', 'noticeSkippedTooLong'],
@@ -92,7 +100,8 @@ export function endedSentence(draft: ProtocolDraft, canStart: boolean): string {
   if (draft.status === 'nothing') {
     return draft.replaces ? t('protocolAgain', 'nothingReplaced') : t('protocolStart', 'draftNothing');
   }
-  const failure = failureSentence(draft.error_code ?? 'DRAFT_FAILED');
+  const failure =
+    draft.kind === 'suggest' ? suggestionFailure(draft.error_code) : failureSentence(draft.error_code ?? 'DRAFT_FAILED');
   // Refused for what the protocol now is: starting over is not what is offered.
   const startOver = canStart && !REFUSED_AGAIN.some((code) => code === draft.error_code);
   return `${failure} ${t('protocolStart', startOver ? 'draftStartOver' : 'draftTextKept')}`;

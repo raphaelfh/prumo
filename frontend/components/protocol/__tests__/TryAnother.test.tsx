@@ -263,13 +263,19 @@ describe('try another question', () => {
 
   it('a failed suggestion says why, and own words are not asked again', async () => {
     const again = offer();
-    const {fake} = mount({state: {again, draft: suggestion({status: 'failed', error_code: 'TIMEOUT'})}});
+    const {fake} = mount({state: {again, draft: suggestion({status: 'failed', error_code: 'DRAFT_FAILED'})}});
     expect(await screen.findByText(FAILED)).toBeInTheDocument();
     expect(screen.getByText(OWN_NOTE)).toBeInTheDocument();
     expect(screen.getByRole('button', {name: AGAIN})).toBeInTheDocument();
     await press(OWN);
     await waitFor(() => expect(fake.posts).toHaveLength(1));
     expect(fake.posts).toEqual([{text: IDEA, request_id: expect.any(String), kind: 'draft', again: again.draft_id}]);
+  });
+
+  it('a suggestion that took too long says that', async () => {
+    mount({state: offered({}, {draft: suggestion({status: 'failed', error_code: 'TIMEOUT'})})});
+    expect(await screen.findByText('The AI took too long.')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: AGAIN})).toBeInTheDocument();
   });
 
   it('a refused suggestion says why, and can be asked again', async () => {

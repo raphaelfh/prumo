@@ -253,8 +253,8 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
 
   return (
     <>
-      {/* The panel under the review question says my own suggestion. */}
-      {running && !(draft?.kind === 'suggest' && draft.mine) && (
+      {/* While another question is offered, the panel under the review question says my own suggestion. */}
+      {running && !(draft?.kind === 'suggest' && draft.mine && data?.again) && (
         <RunningLine
           draft={draft}
           checkFailed={state.isError}

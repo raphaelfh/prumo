@@ -336,13 +336,23 @@ function settle(projectId: string, draft: ProtocolDraft): void {
   // The server has what was typed for another question.
   if (request?.again && startTextOf(againKey(projectId)) === request.text) clearStartText(againKey(projectId));
   // A suggestion's or a redraw's idea is in the panel while another question is offered, and its
-  // text comes in a later read once it is not. Until then the box's text is none of its business.
-  if ((draft.kind === 'suggest' || draft.replaces) && draft.input_text === null) return;
+  // text comes in a later read once it is not. Until then the box's text is none of its business,
+  // and a copy it gave back earlier, still untouched, is taken back.
+  const another = draft.kind === 'suggest' || draft.replaces;
+  if (another && draft.input_text === null) {
+    if (returned[projectId]?.draftId === draft.id && held === returned[projectId].text) {
+      useStartTextStore.setState({texts: withoutKey(texts, projectId), returned: withoutKey(returned, projectId)});
+      keepRequests(projectId, others.filter((other) => other.id !== draft.id));
+    }
+    return;
+  }
   if (draft.ask || !gaveNothing(draft)) {
     if (request && held === request.text) clearStartText(projectId);
     return;
   }
-  if (held !== undefined && held !== request?.text) return;
+  // Its request was let go of when it was first read, without the text: the box may still hold it.
+  const echo = another && held === draft.input_text && returned[projectId]?.draftId !== draft.id && !isDismissed(draft.id);
+  if (held !== undefined && held !== request?.text && !echo) return;
   if (held === undefined && isDismissed(draft.id)) return;
   const text = held ?? draft.input_text;
   if (text === null) return;
@@ -354,7 +364,7 @@ function settle(projectId: string, draft: ProtocolDraft): void {
   // same text asks under it too, so both make one run and each knows the other's.
   // A draft of a request made here is the last word on how its text is sent: no other kind stays beside it.
   const rest = request ? others.filter((other) => other.choice || other.again || other.text !== text) : others;
-  keepRequests(projectId, [...rest, {text, kind: draft.kind === 'ask' ? 'ask' : 'draft', choice: null, id: draft.id, givenBack: true}]);
+  keepRequests(projectId, [...rest, {text, kind: draft.kind === 'ask' || draft.kind === 'suggest' ? 'ask' : 'draft', choice: null, id: draft.id, givenBack: true}]);
 }
 
 /** The draft whose text is held, word for word as it came back, or ''. */
