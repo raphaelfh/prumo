@@ -197,12 +197,15 @@ async def protocol_facts(
             stale=state.stale,
             final=_final(current, state.snapshot),
         )
-    saved = await owned_protocol_version(db, project_id=project_id, number=at)
-    history = await ProtocolVersionRepository(db).facts(project_id)
-    final = None
-    if current.final is not None:
-        # ``changed_since`` is of the live text, not of the version read.
-        final = _final(current, (await live_state(db, project_id)).snapshot)
+    saved = current.row
+    if saved is None or saved.number != at:
+        saved = await owned_protocol_version(db, project_id=project_id, number=at)
+    if current.final is None:
+        history, final = await ProtocolVersionRepository(db).facts(project_id), None
+    else:
+        # ``changed_since`` is of the live text, not of the version read; its history serves both.
+        state = await live_state(db, project_id)
+        history, final = state.history, _final(current, state.snapshot)
     return facts_of(
         saved.snapshot,
         version=at,

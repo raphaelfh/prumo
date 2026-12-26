@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from httpx import AsyncClient, Response
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services import protocol_facts_service
@@ -403,3 +405,38 @@ async def test_a_reviewer_reads_the_final_version(db_session: AsyncSession) -> N
     assert response.status_code == 200, response.text
     assert response.json()["data"]["title"] == "A"
     assert refused.status_code == 403
+
+
+@contextmanager
+def _version_reads(db: AsyncSession) -> Iterator[list[str]]:
+    seen: list[str] = []
+
+    def record(_conn: Any, _cursor: Any, statement: str, *_rest: Any) -> None:
+        if "FROM public.protocol_versions" in statement:
+            seen.append(statement)
+
+    engine = db.bind.sync_engine  # type: ignore[union-attr]
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        yield seen
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("at", "reads"),
+    # The marked row, the latest one and the history; one more row for another number.
+    [(None, 3), ("final", 3), (2, 3), (1, 4)],
+)
+async def test_a_read_of_a_marked_protocol_reads_each_version_thing_once(
+    at: int | str | None, reads: int, db_session: AsyncSession
+) -> None:
+    pid = await make_project(db_session)
+    await _save(db_session, pid, {"review_title": "A"})
+    await _mark(db_session, pid, "final")
+
+    with _version_reads(db_session) as seen:
+        await protocol_facts_service.protocol_facts(db_session, pid, at=at)
+
+    assert len(seen) == reads, seen

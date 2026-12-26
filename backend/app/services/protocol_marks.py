@@ -15,6 +15,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.protocol_mark import ProtocolMark
+from app.models.protocol_version import ProtocolVersion
 from app.repositories.protocol_mark_repository import ProtocolMarkRepository
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
 from app.schemas.protocol import ProtocolVersionPage
@@ -31,12 +32,24 @@ _UNCOUNTED = frozenset(
 )
 
 
+def _amendment_numbers(marks: Sequence[ProtocolMark]) -> dict[int, int]:
+    """By mark number: an amendment counts from the last ``final`` before it."""
+    final, numbers = 0, {}
+    for mark in marks:
+        if mark.kind == "final":
+            final = mark.number
+        elif mark.kind == "amendment":
+            numbers[mark.number] = mark.number - final
+    return numbers
+
+
 @dataclass(frozen=True, slots=True)
 class Standing:
     last: ProtocolMark | None  # the newest mark of any kind
     final: ProtocolMark | None  # the mark in force; None when never marked or withdrawn
     amendment: int | None  # 1 for the first amendment; None for the first mark
     marked: Mapping[str, Any] | None  # the snapshot of ``final.version``
+    row: ProtocolVersion | None = None  # that version as ``standing`` read it
 
 
 def standing_of(marks: Sequence[ProtocolMark], marked: Mapping[str, Any] | None) -> Standing:
@@ -44,10 +57,7 @@ def standing_of(marks: Sequence[ProtocolMark], marked: Mapping[str, Any] | None)
     last = marks[-1] if marks else None
     if last is None or last.kind == "withdrawn":
         return Standing(last, None, None, None)
-    amendment = None
-    if last.kind == "amendment":
-        amendment = last.number - max(mark.number for mark in marks if mark.kind == "final")
-    return Standing(last, last, amendment, marked)
+    return Standing(last, last, _amendment_numbers(marks).get(last.number), marked)
 
 
 async def standing(db: AsyncSession, project_id: UUID) -> Standing:
@@ -55,7 +65,7 @@ async def standing(db: AsyncSession, project_id: UUID) -> Standing:
     if result.final is None:
         return result
     version = await owned_protocol_version(db, project_id=project_id, number=result.final.version)
-    return replace(result, marked=version.snapshot)
+    return replace(result, marked=version.snapshot, row=version)
 
 
 async def is_final(db: AsyncSession, project_id: UUID) -> bool:
@@ -66,17 +76,6 @@ async def is_final(db: AsyncSession, project_id: UUID) -> bool:
 def changes_since(marked: Mapping[str, Any], live: Mapping[str, Any]) -> list[str]:
     """The fields that count whose text differs from the marked one, in registry order."""
     return [key for key in changed_keys(marked, live) if key not in _UNCOUNTED]
-
-
-def _amendment_numbers(marks: Sequence[ProtocolMark]) -> dict[int, int]:
-    """By mark number: an amendment counts from the last ``final`` before it."""
-    final, numbers = 0, {}
-    for mark in marks:
-        if mark.kind == "final":
-            final = mark.number
-        elif mark.kind == "amendment":
-            numbers[mark.number] = mark.number - final
-    return numbers
 
 
 async def versions_with_marks(

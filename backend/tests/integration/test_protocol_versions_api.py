@@ -681,20 +681,22 @@ async def test_marks_come_with_the_versions_of_their_page(db_session: AsyncSessi
     await _edit(db_session, pid, {"review_title": "D"})  # 5
     await _mark(db_session, pid, "amendment")
 
-    first = await _page(db_session, pid, limit=3)
-    second = await _page(db_session, pid, limit=3, before=first["next_before"])
+    first = await _page(db_session, pid, limit=2)  # both amendments, not their ``final``
+    second = await _page(db_session, pid, limit=2, before=first["next_before"])
+    third = await _page(db_session, pid, limit=2, before=second["next_before"])
 
     def steps(page: dict[str, Any]) -> list[tuple[Any, ...]]:
         return [(m["number"], m["kind"], m["amendment"], m["version"]) for m in page["marks"]]
 
-    assert _numbers(first) == [5, 4, 3]
-    assert steps(first) == [
+    assert (_numbers(first), _numbers(second), _numbers(third)) == ([5, 4], [3, 2], [1])
+    assert steps(first) == [(4, "amendment", 1, 4), (5, "amendment", 2, 5)]
+    assert steps(second) == [
+        (1, "final", None, 2),
+        (2, "withdrawn", None, 2),
         (3, "final", None, 3),
-        (4, "amendment", 1, 4),
-        (5, "amendment", 2, 5),
     ]
-    assert steps(second) == [(1, "final", None, 2), (2, "withdrawn", None, 2)]
-    assert [m["reason"] for m in first["marks"]] == [None, "Why", None]
+    assert third["marks"] == []
+    assert [m["reason"] for m in first["marks"]] == ["Why", None]
     withdrawn = second["marks"][1]
     assert (withdrawn["open_fields"], withdrawn["screening_begun"]) == ([], False)
     assert "review_type" in second["marks"][0]["open_fields"]
