@@ -11,8 +11,10 @@ import docx
 import pytest
 from docx.document import Document
 from docx.enum.section import WD_ORIENT
+from docx.oxml.document import CT_Body
 from docx.oxml.ns import qn
 from docx.styles.styles import Styles
+from docx.text.paragraph import Paragraph
 
 from app.services.exports.protocol.docx_file import (
     Block,
@@ -175,6 +177,94 @@ def test_amendments_turn_the_page_and_the_next_heading_turns_it_back() -> None:
     assert len(ends) == 2
     assert texts.index("before") < ends[0] < texts.index("Amendments")
     assert texts.index("lead") < ends[1] < texts.index("Registration")
+
+
+_PARTS = [f"part {n}" for n in range(60_000)]
+
+
+def _read(paragraph: Paragraph) -> str:
+    """``paragraph.text`` for a run of many breaks, where python-docx's XPath union takes a
+    minute. ``str`` of a ``w:t`` or ``w:br`` element is the text it stands for."""
+    kept = (qn("w:t"), qn("w:br"))
+    return "".join(str(e) for e in paragraph._p.iter(*kept))
+
+
+@pytest.mark.parametrize(
+    ("block", "rest"),
+    [(Text("\n\n".join(_PARTS)), "\n\n"), (Bullets(tuple(_PARTS)), "\n")],
+    ids=["text", "list"],
+)
+def test_past_500_paragraphs_the_rest_shares_the_last(block: Text | Bullets, rest: str) -> None:
+    document = _open([block, Table(("A",), (((block,),),))])
+
+    for paragraphs in (
+        document.paragraphs[1:],
+        document.tables[0].rows[1].cells[0].paragraphs,
+    ):
+        texts = [_read(p) for p in paragraphs]
+        assert len(texts) == 500
+        assert texts == [*_PARTS[:499], rest.join(_PARTS[499:])]
+
+
+def test_the_order_of_blocks_holds_around_a_landscape_section() -> None:
+    document = _open(
+        [
+            Text("one"),
+            Table(("first",), ()),
+            Heading("Amendments", 1),
+            Bullets(("two",)),
+            Table(("second",), (), landscape=True),
+            Text("three"),
+            Heading("Registration", 1),
+            Text("four"),
+        ]
+    )
+
+    body = document.element.body
+    order = [
+        "".join(t.text or "" for t in child.iter(qn("w:t")))
+        for child in body
+        if child.tag != qn("w:sectPr")
+    ]
+    # An empty one is the paragraph that ends a section.
+    assert order == [
+        "A review",
+        "one",
+        "first",
+        "",
+        "Amendments",
+        "two",
+        "second",
+        "three",
+        "",
+        "Registration",
+        "four",
+    ]
+    assert body[-1].tag == qn("w:sectPr")
+
+
+def test_the_body_is_not_searched_once_per_paragraph(monkeypatch: pytest.MonkeyPatch) -> None:
+    """python-docx finds the body's ``w:sectPr`` by a scan of the body for each paragraph it
+    adds, which made a long text take a minute."""
+    searches: list[object] = []
+    real = CT_Body.first_child_found_in
+
+    def counted(self: CT_Body, *tags: str) -> object:
+        searches.append(tags)
+        return real(self, *tags)
+
+    monkeypatch.setattr(CT_Body, "first_child_found_in", counted)
+
+    def made(items: int) -> int:
+        searches.clear()
+        render(
+            "A review",
+            [Heading("H", 1), Bullets(("x",) * items), Text("a\n\n" * items)],
+            now=_NOW,
+        )
+        return len(searches)
+
+    assert made(1) == made(40)
 
 
 def test_the_styles_are_not_searched_once_per_bullet(monkeypatch: pytest.MonkeyPatch) -> None:

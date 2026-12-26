@@ -26,6 +26,9 @@ from docx.text.paragraph import Paragraph
 _ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ud800-\udfff\ufffe\uffff]")
 _BLANK_LINES = re.compile(r"\n(?:[ \t]*\n)+")
 _A4 = (Mm(210), Mm(297))
+#: Paragraphs one Text or one Bullets can make: no section of a protocol needs more, and a file
+#: of hundreds of thousands is a heavy one to make and to open.
+_MOST_PARAGRAPHS = 500
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,21 +73,29 @@ def clean(text: str) -> str:
     return _ILLEGAL.sub("", text.replace("\r\n", "\n").replace("\r", "\n"))
 
 
+def _capped(parts: Sequence[str], between: str) -> Sequence[str]:
+    """``parts``, with those past the most paragraphs joined into the last one."""
+    if len(parts) <= _MOST_PARAGRAPHS:
+        return parts
+    last = _MOST_PARAGRAPHS - 1
+    return [*parts[:last], between.join(parts[last:])]
+
+
 def _write_text(add: _Add, block: Text) -> None:
     """The label in bold, then a paragraph for each part that a blank line separates."""
     if block.label:
         paragraph = add(None)
         paragraph.add_run(clean(block.label)).bold = True
         paragraph.paragraph_format.keep_with_next = bool(block.text)
-    for part in _BLANK_LINES.split(clean(block.text).strip("\n")):
-        if part:
-            run = add(None).add_run(part)
-            if block.muted:
-                run.italic = True
+    parts = [part for part in _BLANK_LINES.split(clean(block.text).strip("\n")) if part]
+    for part in _capped(parts, "\n\n"):
+        run = add(None).add_run(part)
+        if block.muted:
+            run.italic = True
 
 
 def _write_bullets(add: _Add, block: Bullets, bullet: str) -> None:
-    for item in block.items:
+    for item in _capped(block.items, "\n"):
         add(bullet).add_run(clean(item))
 
 
@@ -93,6 +104,21 @@ def _styled(paragraph: Paragraph, style_id: str | None) -> Paragraph:
     if style_id:
         paragraph._p.style = style_id
     return paragraph
+
+
+def _body_adder(document: DocumentObject) -> _Add:
+    """Adds at the end of the body, right before the last section's ``w:sectPr``, which is
+    looked for once: ``document.add_paragraph`` scans the whole body for it each time, so a
+    long text took a minute. It is looked for again after a new section, though python-docx
+    keeps the same element as the last one."""
+    end = document.element.body.get_or_add_sectPr()
+
+    def add(style: str | None) -> Paragraph:
+        element = OxmlElement("w:p")
+        end.addprevious(element)
+        return _styled(Paragraph(element, document), style)
+
+    return add
 
 
 def _cell_adder(cell: _Cell) -> _Add:
@@ -160,9 +186,7 @@ def _new_document() -> DocumentObject:
 def render(title: str, blocks: Sequence[Block], *, now: datetime) -> bytes:
     document = _new_document()
 
-    def add(style: str | None) -> Paragraph:
-        return _styled(document.add_paragraph(), style)
-
+    add = _body_adder(document)
     bullet = document.styles[_BULLET].style_id
     add(document.styles[_TITLE].style_id).add_run(clean(title))
     landscape = False
@@ -171,7 +195,11 @@ def render(title: str, blocks: Sequence[Block], *, now: datetime) -> bytes:
             if block.level == 1 and _landscape_from(blocks, index) != landscape:
                 landscape = not landscape
                 _turn(document, landscape=landscape)
-            document.add_heading(clean(block.text), block.level)
+                add = _body_adder(document)
+            text = clean(block.text)
+            heading = add(document.styles[f"Heading {block.level}"].style_id)
+            if text:
+                heading.add_run(text)
         elif isinstance(block, Text):
             _write_text(add, block)
         elif isinstance(block, Bullets):
