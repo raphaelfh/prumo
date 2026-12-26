@@ -217,7 +217,7 @@ function Home({projectId, config, rows, criteria, undoable, check, request, onSe
             </p>
           )}
           {main && (
-            <Button type="button" className="mt-1 h-11 w-full gap-2 @[40rem]:h-10 @[40rem]:w-auto" onClick={main.run}>
+            <Button type="button" size="default" className="mt-1 w-full gap-2 @[40rem]:w-auto" onClick={main.run}>
               {main.label}
               <KbdBadge keys={['Enter']} className="border-primary-foreground/40 bg-transparent text-primary-foreground" />
             </Button>
