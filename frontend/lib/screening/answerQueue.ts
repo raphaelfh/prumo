@@ -156,7 +156,7 @@ export interface AnswerQueueState {
   given: {record: RecordRef; decision: Decision} | null;
   /** The open record gives its place up when what is on its way ends. */
   leaving: boolean;
-  /** The notes typed, by assignment id, each kept until its answer is stored. */
+  /** The notes typed, by assignment id, each kept until its answer is stored, and back when that is undone. */
   notes: Readonly<Record<string, string>>;
   failed: FailedAnswer | null;
   undoable: Undoable | null;
@@ -227,6 +227,8 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
   /** Records the list was read again for: one it goes on offering is not asked for in circles. */
   const askedFor = new Set<string>();
   let notes: Readonly<Record<string, string>> = {};
+  /** The note stored with each answer of mine that was read or sent, by decision id: Undo gives it back. */
+  const storedNotes = new Map<string, string>();
   let marks = 0;
   let readAt = deps.now();
   /** Something was written since the list was read. */
@@ -315,6 +317,10 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     go(following(open));
   };
 
+  const learnNote = ({my_decision: mine}: ScreeningAssignmentRead) => {
+    if (mine?.rationale) storedNotes.set(mine.id, mine.rationale);
+  };
+
   const setListed = (record: RecordRef, waits: boolean) => {
     const row = {...record, awaitsMe: waits, queued: waits};
     listed = listed.some(({id}) => id === record.id)
@@ -385,6 +391,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     const first = !started;
     started = true;
     behind = true;
+    learnNote(read);
     let undoes: Undoable | null | undefined;
     if (kept) undoes = undefined;
     else if (write.kind === 'ruling') {
@@ -577,6 +584,8 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       skipped.delete(undone.id);
       readable.add(undone.id);
       setListed(undone, true);
+      const note = storedNotes.get(decisionId);
+      if (note !== undefined && notes[undone.id] === undefined) notes = {...notes, [undone.id]: note};
       if (open && open.id !== undone.id) resume.push(open);
       go(undone);
       notice = {kind: 'undone', record: undone};
@@ -711,6 +720,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     },
     seen(read) {
       if (closed) return;
+      learnNote(read);
       if (read.status === 'awaiting_me') {
         readable.add(read.id);
         return;
@@ -738,6 +748,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       listed = [];
       resume = [];
       notes = {};
+      storedNotes.clear();
       loaded = false;
       listStale = false;
       open = null;

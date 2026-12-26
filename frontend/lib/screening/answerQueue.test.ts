@@ -248,7 +248,7 @@ describe('what the reading screen shows meanwhile', () => {
     void queue.undo();
     await pass(300);
     expect(queue.snapshot().open?.id).toBe('r1');
-    expect(queue.snapshot().notes).toEqual({r2: 'about r2'});
+    expect(queue.snapshot().notes).toEqual({r1: 'Small sample', r2: 'about r2'});
   });
 
   it('says when the open record is about to give its place: its own save, or an undo', async () => {
@@ -321,6 +321,32 @@ describe('undo', () => {
     await pass(2000);
     expect(server.log).toEqual(['r1:exclude', 'r1:undo']);
     expect(queue.snapshot().unsaved).toBe(false);
+  });
+
+  it('gives the note of the answer back, and the next answer carries what is there', async () => {
+    queue.keepNote('r1', 'Check dose');
+    press('include', {note: 'Check dose'});
+    await pass(400);
+    expect(queue.snapshot().notes).toEqual({});
+    void queue.undo();
+    await pass(400);
+    expect(open()).toBe('r1');
+    expect(queue.snapshot().notes).toEqual({r1: 'Check dose'});
+  });
+
+  it('gives back the note of an answer that was only read, and never over a newer one', async () => {
+    for (const newer of [undefined, 'Newer']) {
+      press('include', {note: 'Check dose'});
+      await pass(400);
+      const read = server.read('r1');
+      queue.close();
+      start(); // after a reload
+      queue.seen(read);
+      if (newer) queue.keepNote('r1', newer);
+      void queue.undo();
+      await pass(400);
+      expect(queue.snapshot().notes).toEqual({r1: newer ?? 'Check dose'});
+    }
   });
 
   it('U then I before the undo returns stores nothing on the next record', async () => {
