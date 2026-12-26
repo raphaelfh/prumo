@@ -20,6 +20,8 @@ REGISTER_CHECKS = parse("10/minute")
 REGISTER_WORDS = parse("30/minute")
 #: ESearch calls that count a term or test known articles.
 TERM_COUNTS = parse("60/minute")
+#: New requests for AI-suggested terms; each one is a model call.
+SUGGESTIONS = parse("5/minute")
 
 _COUNTED = {
     "check": "PubMed checks",
@@ -28,6 +30,7 @@ _COUNTED = {
     "register_words": "ClinicalTrials.gov word counts",
     "mesh": "MeSH lookups",
     "term": "PubMed term counts",
+    "suggest": "term suggestions",
 }
 
 

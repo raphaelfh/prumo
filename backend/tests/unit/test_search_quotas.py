@@ -21,6 +21,7 @@ from app.services.search.quotas import (
     REGISTER_CHECKS,
     REGISTER_WORDS,
     RUNS,
+    SUGGESTIONS,
     spend,
 )
 
@@ -128,3 +129,16 @@ def test_register_word_counts_have_a_quota_of_their_own() -> None:
         "Too many ClinicalTrials.gov word counts. Try again in a minute."
     )
     spend(REGISTER_CHECKS, "register_check", person)
+
+
+def test_term_suggestions_have_a_quota_of_their_own() -> None:
+    person = uuid4()
+    for _ in range(SUGGESTIONS.amount):
+        spend(SUGGESTIONS, "suggest", person)
+
+    with pytest.raises(RateLimitError) as refused:
+        spend(SUGGESTIONS, "suggest", person)
+
+    assert SUGGESTIONS.amount == 5
+    assert refused.value.message == "Too many term suggestions. Try again in a minute."
+    spend(RUNS, "run", person)
