@@ -12,9 +12,9 @@ import structlog
 from alembic.util import CommandError
 from celery import Celery
 from celery import _state as celery_process
+from celery.exceptions import WorkerShutdown
 from celery.signals import worker_init, worker_ready
 from celery.worker import WorkController
-from celery.worker import state as celery_state
 from sqlalchemy.exc import OperationalError, ProgrammingError
 
 from app.core import logging as core_logging
@@ -176,7 +176,6 @@ def test_a_waiting_worker_has_started_nothing_and_gives_no_sign_of_life(
     # The solo pool runs the set-up of a forked child in this process.
     monkeypatch.setattr(observability, "configure_observability", lambda **_: None)
     monkeypatch.setattr(core_logging, "configure_logging", lambda: None)
-    monkeypatch.setattr(celery_state, "should_stop", None)
     # The pool turns this on for the whole process; the patch puts it back.
     monkeypatch.setattr(celery_process, "_task_join_will_block", False)
 
@@ -190,11 +189,6 @@ def test_a_waiting_worker_has_started_nothing_and_gives_no_sign_of_life(
     def sleep(seconds: float) -> None:
         order.append("wait")
         world.sleep(seconds)
-
-    def consumer_started(_consumer: Any) -> None:
-        order.append("consumer")
-        # Celery's own switch: its loop ends at the next turn.
-        monkeypatch.setattr(celery_state, "should_stop", 0)
 
     monkeypatch.setattr(schema_gate, "read_schema_version", look)
     monkeypatch.setattr(
@@ -213,10 +207,13 @@ def test_a_waiting_worker_has_started_nothing_and_gives_no_sign_of_life(
 
         def on_consumer_ready(self, consumer: Any) -> None:
             worker_ready.send(sender=consumer)  # as the command-line worker does
-            consumer_started(consumer)
+            order.append("consumer")
+            # Ends the worker before its loop, which would first poll the empty queue for 2 s.
+            raise WorkerShutdown(0)
 
     app = Celery("gate", broker="memory://", backend="cache+memory://", set_as_current=False)
-    Worker(app=app, pool_cls="solo", concurrency=1).start()
+    # The timer thread sleeps this long at a time, and the worker's stop waits for it.
+    Worker(app=app, pool_cls="solo", concurrency=1, timer_precision=0.01).start()
 
     assert order[:6] == ["look", "wait", "look", "wait", "look", "blueprint"]
     assert "wait" not in order[6:]
