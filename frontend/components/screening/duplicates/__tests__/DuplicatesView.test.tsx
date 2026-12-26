@@ -168,12 +168,12 @@ describe('DuplicatesView: the copies', () => {
   });
 });
 
-describe('DuplicatesView: under 800, the Same button', () => {
-  it('keeps its whole name, and shows beside it what does not fit', async () => {
-    cover();
+describe('DuplicatesView: the Same button', () => {
+  it('keeps its whole name, and a narrow bar shows above it what does not fit', async () => {
     await start([THREE]);
-    expect(button('Same record: remove 1. 1 more to compare')).toHaveTextContent(/^Same record: remove 1S?$/);
-    expect(screen.getByText('1 more to compare')).toBeInTheDocument();
+    const same = within(button('Same record: remove 1. 1 more to compare'));
+    expect(same.getByText('. 1 more to compare')).toHaveClass('hidden', '@[36rem]/answers:inline');
+    expect(screen.getByText('1 more to compare')).toHaveClass('@[36rem]/answers:hidden');
   });
 });
 
@@ -341,6 +341,14 @@ describe('DuplicatesView: refusals', () => {
     expect(api.answers[1]).toEqual({...api.answers[0], confirmed: ['k1', 'a1']});
   });
 
+  it('counts every record it removes, not only the listed ones', async () => {
+    const {api} = await start([group('k4', ['b4', 'c4', 'd4'])]);
+    api.replies.push(needed([confirmCopy('b4', {selected: true})]));
+    press('s');
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByRole('button', {name: 'Same record: remove 3'})).toBeInTheDocument();
+  });
+
   it('Cancel saves nothing and keeps the group', async () => {
     const {api} = await start([PAIR]);
     api.replies.push(needed([confirmCopy('a1', {work: 'full_text'})]));
@@ -426,6 +434,7 @@ describe('DuplicatesView: states', () => {
     ['never', check({status: 'never', finished_at: null}, {requestFailed: true}), 'The duplicate check did not finish.', false],
     ['unreadable', check(null, {stopped: true}), 'Could not read the duplicate check.', false],
     ['done', check(), EMPTY, true],
+    ['of no records, not yet run', check({status: 'pending', finished_at: null, records: 0}), EMPTY, true],
   ])('with no groups and a check %s', async (_name, state, text, empty) => {
     const api = serve([]);
     show(state);
@@ -484,6 +493,10 @@ describe('DuplicatesView: ?', () => {
     press('?', {shiftKey: true});
     const panel = within(screen.getByRole('complementary'));
     expect(panel.getByText('Show the keys')).toBeInTheDocument();
+    // A key hint hides on touch; here the keys are the content.
+    const keys = [...screen.getByRole('complementary').querySelectorAll('dl kbd')];
+    expect(keys.map((key) => key.textContent)).toEqual(['S', 'D', '2', '9', 'U', 'J', 'K', '?']);
+    for (const key of keys) expect(key).not.toHaveClass('[@media(pointer:coarse)]:hidden');
     expect(screen.getByText('Answer keys wait while Keys is open. Esc closes it.')).toBeInTheDocument();
   });
 });

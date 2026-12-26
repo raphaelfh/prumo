@@ -12,6 +12,11 @@ const KEYS = [
   [['?'], 'keyShowKeys'],
 ] as const;
 
+/** A key hint hides on touch, but here the keys are what the view says. */
+const Key = ({name}: {name: string}) => (
+  <KbdBadge keys={[name]} className="[@media(pointer:coarse)]:inline-flex" />
+);
+
 export function DuplicateKeysView() {
   return (
     <dl className="flex flex-col gap-2 p-3 text-[13px]">
@@ -20,11 +25,11 @@ export function DuplicateKeysView() {
           <dt className="text-foreground">{t('duplicates', label)}</dt>
           <dd className="flex items-center gap-1 text-muted-foreground">
             <span className="sr-only">{last ? `${first} ${t('duplicates', 'keyTo')} ${last}` : first}</span>
-            <KbdBadge keys={[first]} />
+            <Key name={first} />
             {last && (
               <>
                 <span aria-hidden="true">{t('duplicates', 'keyTo')}</span>
-                <KbdBadge keys={[last]} />
+                <Key name={last} />
               </>
             )}
           </dd>

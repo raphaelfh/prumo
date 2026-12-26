@@ -2,7 +2,8 @@
  * The bar under the copies, outside their scroll: Different on the left, Same record on the
  * right, both neutral. Two lines keep their room for what the last answer did, with Undo, and
  * for a refusal or why the keys wait, so nothing moves: between the buttons where the bar is
- * wide, else above them. The buttons stand on the same bottom edge in both.
+ * wide, else above them. The buttons stand on the same bottom edge in both, and side by side:
+ * under 36rem the Same button says only how many go, and the line above how many are asked next.
  */
 import {Button} from '@/components/ui/button';
 import {KbdBadge} from '@/components/ui/kbd-badge';
@@ -12,7 +13,7 @@ import {cn} from '@/lib/utils';
 export interface AnswerButtons {
   differentLabel: string;
   sameLabel: string;
-  /** `sameLabel` in two parts: under 800px the button has room for the first only. */
+  /** `sameLabel` in two parts: a narrow bar has room for the first only. */
   sameParts: {label: string; more: string | null};
   /** False with nothing ticked. */
   canSame: boolean;
@@ -51,18 +52,28 @@ export function DuplicateAnswerBar({answers, busy, narrow, result, onUndo, note}
             )}
           </p>
           <p className="min-h-5 text-muted-foreground">
-            {note ?? (narrow && answers?.sameParts.more ? <span aria-hidden="true">{answers.sameParts.more}</span> : null)}
+            {note ??
+              (answers?.sameParts.more && (
+                <span aria-hidden="true" className="@[36rem]/answers:hidden">
+                  {answers.sameParts.more}
+                </span>
+              ))}
           </p>
         </div>
         {answers && (
           <Button
             variant="outline"
-            className={narrow ? 'min-w-0 grow' : 'shrink-0'}
+            className={cn('min-w-0', narrow && 'grow')}
             aria-label={answers.sameLabel}
             disabled={busy || !answers.canSame}
             onClick={answers.onSame}
           >
-            <span className="truncate">{narrow ? answers.sameParts.label : answers.sameLabel}</span>
+            <span className="truncate">
+              {answers.sameParts.label}
+              {answers.sameParts.more && (
+                <span className="hidden @[36rem]/answers:inline">{`. ${answers.sameParts.more}`}</span>
+              )}
+            </span>
             <KbdBadge keys={['S']} />
           </Button>
         )}

@@ -224,8 +224,8 @@ export function DuplicatesView({projectId, check}: {projectId: string; check: Du
 
   const read = check.status?.check;
   // Before that nobody knows: the check's own line says where it is.
-  const nothingToCompare =
-    total === 0 && read?.status === 'done' && !checkDue(read) && !check.requesting && !check.stopped;
+  const checked = read?.status === 'done' && !checkDue(read) && !check.requesting;
+  const nothingToCompare = total === 0 && !check.stopped && (checked || read?.records === 0);
 
   let body: ReactNode = null;
   if (group) {
@@ -327,6 +327,7 @@ export function DuplicatesView({projectId, check}: {projectId: string; check: Du
           open={confirm.open}
           needed={confirm.needed}
           keptId={confirm.body.kept_article_id}
+          removes={confirm.body.same.length}
           sending={busy}
           onConfirm={() =>
             send({...confirm.body, confirmed: confirm.needed.copies.map((copy) => copy.article_id)})

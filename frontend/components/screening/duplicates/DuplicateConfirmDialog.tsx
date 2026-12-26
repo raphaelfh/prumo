@@ -1,6 +1,7 @@
 /**
  * Asked by the server before an answer moves records that hold data: which records leave,
- * what they hold, and whether the kept one may leave the included list.
+ * what they hold, and whether the kept one may leave the included list. Only those are listed,
+ * so the button says how many go in all.
  */
 import {AppDialog} from '@/components/patterns/AppDialog';
 import {t} from '@/lib/copy';
@@ -29,12 +30,14 @@ interface Props {
   open: boolean;
   needed: DuplicateConfirmNeeded;
   keptId: string;
+  /** How many records the answer removes, listed or not. */
+  removes: number;
   sending: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }
 
-export function DuplicateConfirmDialog({open, needed, keptId, sending, onConfirm, onClose}: Props) {
+export function DuplicateConfirmDialog({open, needed, keptId, removes, sending, onConfirm, onClose}: Props) {
   const leaving = needed.copies.filter((copy) => copy.article_id !== keptId);
   const kept = needed.copies.find((copy) => copy.article_id === keptId);
   return (
@@ -46,7 +49,11 @@ export function DuplicateConfirmDialog({open, needed, keptId, sending, onConfirm
       title={t('duplicates', 'confirmTitle')}
       description={t('duplicates', 'confirmDescription')}
       size="sm"
-      confirmLabel={t('duplicates', 'sameRecord')}
+      confirmLabel={
+        removes > 1
+          ? t('duplicates', 'sameRecordRemove').replace('{{n}}', String(removes))
+          : t('duplicates', 'sameRecord')
+      }
       onConfirm={onConfirm}
       isLoading={sending}
     >

@@ -211,8 +211,19 @@ export function duplicatesTests() {
         const last = page.getByRole("checkbox", { name: "Same as the kept one, copy 5" });
         await last.focus();
         await expect(last).toBeInViewport({ ratio: 1 });
+        const region = page.getByRole("region", { name: "Copies to compare" });
+        // Scrolled to its last copies, the kept one still stands at the left edge, whole.
+        const keptIsFixed = async () => {
+          await region.evaluate((scroller) => scroller.scrollTo({ left: scroller.scrollWidth }));
+          const [scroller, kept] = [
+            (await region.boundingBox())!,
+            (await page.getByRole("group", { name: "Kept, Manual" }).boundingBox())!,
+          ];
+          expect(Math.abs(kept.x - scroller.x)).toBeLessThanOrEqual(1); // the region's border
+          return kept;
+        };
         if (width >= 800) {
-          const kept = (await page.getByRole("group", { name: "Kept, Manual" }).boundingBox())!;
+          const kept = await keptIsFixed();
           expect((await last.boundingBox())!.x).toBeGreaterThanOrEqual(kept.x + kept.width);
         }
 
@@ -227,7 +238,8 @@ export function duplicatesTests() {
           const after = await boxes();
           expect(after.map((box) => box.y)).toEqual(before.map((box) => box.y));
           expect(after[0].x).toBe(before[0].x);
-          const content = (await page.getByRole("region", { name: "Copies to compare" }).boundingBox())!;
+          await keptIsFixed();
+          const content = (await region.boundingBox())!;
           expect(content.width + 2 * 12).toBeGreaterThanOrEqual(480); // the page's padding is part of it
           await toggle.click();
         } else {

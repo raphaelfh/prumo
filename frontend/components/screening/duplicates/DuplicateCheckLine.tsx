@@ -1,7 +1,8 @@
 /**
  * One line for the project's duplicate check: how many records are being
  * checked, that it did not finish or cannot be read, with Retry. Nothing once it is
- * done. `DuplicateAnnouncer` says the same news, so the line is no live region.
+ * done, or with no records to check. `DuplicateAnnouncer` says the same news, so the line
+ * is no live region.
  */
 import {toast} from 'sonner';
 
@@ -14,7 +15,7 @@ import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
 
 export function DuplicateCheckLine({check, request}: {check: DuplicateCheckRead | undefined; request: DuplicateCheckRequest}) {
   if (request.stopped) return <Problem text={t('duplicates', 'checkUnreachable')} onRetry={request.retry} />;
-  if (!check) return null;
+  if (!check || check.records === 0) return null;
   if (checkOnItsWay(check) || request.requesting) {
     return (
       <p className="text-[13px] text-muted-foreground">

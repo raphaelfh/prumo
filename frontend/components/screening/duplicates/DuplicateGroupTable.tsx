@@ -125,6 +125,8 @@ export function DuplicateGroupTable({group, ticks, onTick, busy, narrow, myName}
           <div
             className="grid"
             style={{
+              // As wide as its columns: a fixed column goes no further than the edge of its grid.
+              minWidth: copies.length * COLUMN_PX,
               gridTemplateColumns: `repeat(${copies.length}, minmax(${COLUMN_PX}px, 1fr))`,
               gridTemplateRows: `auto repeat(${rows.length}, auto)`,
             }}
