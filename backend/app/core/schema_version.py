@@ -9,11 +9,10 @@ from pathlib import Path
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import create_engine
-from sqlalchemy.engine import URL, make_url
+from sqlalchemy import Connection, create_engine
 
 _BACKEND_DIR = Path(__file__).resolve().parents[2]
-#: A host that does not answer must not hold a boot, or a waiting worker's next look.
+#: A host that does not answer must not hold a boot.
 _CONNECT_TIMEOUT_S = 10
 
 
@@ -25,6 +24,16 @@ class SchemaVersion:
     unknown: frozenset[str]
 
 
+@dataclass(frozen=True)
+class ImageRevisions:
+    heads: frozenset[str]
+    known: frozenset[str]
+
+    def compare(self, current: frozenset[str]) -> SchemaVersion:
+        """These revisions against the ones a database is at: the one rule of web and worker."""
+        return SchemaVersion(pending=self.heads - current, unknown=current - self.known)
+
+
 def alembic_config() -> Config:
     config = Config(str(_BACKEND_DIR / "alembic.ini"))
     config.set_main_option("script_location", str(_BACKEND_DIR / "alembic").replace("%", "%%"))
@@ -32,35 +41,26 @@ def alembic_config() -> Config:
 
 
 @lru_cache(maxsize=1)
-def _image_script() -> ScriptDirectory:
-    return ScriptDirectory.from_config(alembic_config())
-
-
-def image_heads() -> frozenset[str]:
-    return frozenset(_image_script().get_heads())
-
-
-def _psycopg_url(database_url: str) -> URL:
-    """The URL for psycopg. asyncpg's ``ssl`` option is ``sslmode`` there, with the same values."""
-    url = make_url(database_url).set(drivername="postgresql+psycopg")
-    if "ssl" not in url.query:
-        return url
-    return url.set(query={"sslmode": url.query["ssl"], **url.query}).difference_update_query(
-        ["ssl"]
+def image_revisions() -> ImageRevisions:
+    script = ScriptDirectory.from_config(alembic_config())
+    return ImageRevisions(
+        heads=frozenset(script.get_heads()),
+        known=frozenset(revision.revision for revision in script.walk_revisions()),
     )
+
+
+def current_revisions(connection: Connection) -> frozenset[str]:
+    return frozenset(MigrationContext.configure(connection).get_current_heads())
 
 
 def read_schema_version(database_url: str) -> SchemaVersion:
-    """Read the database's revisions over a connection of its own, closed on return."""
-    heads = image_heads()
-    known = {script.revision for script in _image_script().walk_revisions()}
+    """Web's read, before its event loop serves: a psycopg connection, closed on return."""
     engine = create_engine(
-        _psycopg_url(database_url),
+        database_url.replace("postgresql://", "postgresql+psycopg://", 1),
         connect_args={"connect_timeout": _CONNECT_TIMEOUT_S},
     )
     try:
-        with engine.connect() as conn:
-            current = frozenset(MigrationContext.configure(conn).get_current_heads())
+        with engine.connect() as connection:
+            return image_revisions().compare(current_revisions(connection))
     finally:
         engine.dispose()
-    return SchemaVersion(pending=heads - current, unknown=current - known)

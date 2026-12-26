@@ -350,22 +350,23 @@ The worker does NOT run Alembic or the seed — its entrypoint replaces the
 
 One push starts web and worker separately, so a new worker can be up before web
 has migrated. Before it takes a job, the worker compares the revision in the
-database (read through its `DATABASE_URL`) with the Alembic head of its own image
-(`app/worker/schema_gate.py`):
+database with the Alembic head of its own image (`app/worker/schema_gate.py`). It
+reads over the engine its tasks use, so it connects exactly when a task can:
 
 | Database | Worker | Log event |
 | --- | --- | --- |
 | at the head | starts at once | none, or `worker_schema_ready` after a wait |
 | behind | looks again every 5 seconds, without a limit | `worker_schema_waiting` with `pending_revisions`, at the start and once a minute |
-| cannot be reached | the same | `worker_schema_waiting` with `error_type` |
+| connection fails for any reason (out of reach, wrong password, an option in `DATABASE_URL`, no answer in 10 seconds) | the same | `worker_schema_waiting` with `error_type` |
 | ahead (a revision this image does not know) | stops at once, exit code 1 | `worker_schema_ahead` with `unknown_revisions` |
-| cannot be read for another reason (the image, or an option in `DATABASE_URL`) | stops at once, exit code 1 | `worker_schema_unreadable` with `error_type` |
+| not looked at: the Alembic scripts of the image cannot be read | stops at once, exit code 1 | `worker_schema_unreadable` with `error_type` |
 
 While it waits, or after it stopped, jobs stay in Redis. It gives no sign of life,
 so `/health` says `worker_ready: false` once the sign of the previous worker
 expires (3 minutes). The container of a waiting worker stays up. A worker that goes on
-waiting means that `prumo-web` has not migrated: read web's deployment log, not
-the worker's. A worker that stopped on `worker_schema_ahead` needs the image of the
+waiting with `pending_revisions` means that `prumo-web` has not migrated: read web's
+deployment log, not the worker's. With `error_type`, the worker cannot connect: check
+its `DATABASE_URL`. A worker that stopped on `worker_schema_ahead` needs the image of the
 version that migrated. With `SUPABASE_ENV=local` the worker looks once, logs
 `worker_schema_not_ready_local` and starts, whatever it found: worktrees share the
 local database, and another branch may have moved it ahead.

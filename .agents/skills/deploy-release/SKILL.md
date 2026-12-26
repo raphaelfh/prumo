@@ -88,7 +88,8 @@ check-runs) proves reachability, not the build: push and
   build). The dashboard shows the same per application.
 - Worker: `/health.checks.worker_ready` is `true` while a worker consumes the
   queue; `false` 3 minutes after the deploy means it is down, or waits for web
-  to migrate (its log says `worker_schema_waiting`; `worker_schema_ahead` means
+  to migrate (its log says `worker_schema_waiting`; with `error_type` it cannot
+  connect to the database instead; `worker_schema_ahead` means
   it stopped, its image being older than the database). Both
   applications must run a version that knows the sign: rolling back only the
   worker refuses every protocol draft. Celery logs `celery@<host> ready.` once per process, so after

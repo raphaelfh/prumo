@@ -13,7 +13,7 @@ from sqlalchemy.engine import make_url
 
 from app import migrate
 from app.core.config import settings
-from app.core.schema_version import image_heads, read_schema_version
+from app.core.schema_version import image_revisions, read_schema_version
 from tests.integration.test_migration_roundtrip import _STUB_SQL, _run_alembic
 
 _SCRATCH = f"prumo_migrate_lock_test_{os.getpid()}"
@@ -46,7 +46,7 @@ async def test_a_held_table_is_waited_for_and_no_connection_is_left(
     )
     monkeypatch.setattr(settings, "DATABASE_URL", scratch_url)
     monkeypatch.setattr(settings, "DIRECT_DATABASE_URL", None)
-    assert read_schema_version(scratch_url).pending == image_heads()
+    assert read_schema_version(scratch_url).pending == image_revisions().heads
 
     holder = await asyncpg.connect(dsn=scratch_url)
     held = holder.transaction()
