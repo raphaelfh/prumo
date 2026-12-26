@@ -474,6 +474,70 @@ describe('ConceptList', () => {
     expect(box).toHaveAttribute('aria-invalid', 'false');
   });
 
+  /** Two texts that begin alike: cut with an ellipsis, they would read the same. */
+  const LONG = ['Ventricular Dysfunction, Left, with preserved ejection', 'Ventricular Dysfunction, Left, with reduced ejection'];
+  /** The whole text stands beside a short button, and the button still says which it picks. */
+  const beside = (text: string, name: string, short: string) => {
+    const shown = screen.getByText(text);
+    expect(shown.closest('button')).toBeNull();
+    expect(shown).toHaveClass('wrap-anywhere');
+    const button = screen.getByRole('button', {name});
+    expect(button).toHaveTextContent(new RegExp(`^${short}$`));
+    expect(shown.parentElement).toContainElement(button);
+    return button;
+  };
+
+  it('long headings are read whole, each beside its button', async () => {
+    serveMesh(LONG.map((heading, i) => ({descriptor: `D00000${i}`, heading})));
+    const api = start(blocks(['People', []]));
+    const people = await findConcept('People');
+    await userEvent.type(meshBox(people), 'ventricular{Enter}');
+    await people.findByRole('button', {name: `Add ${LONG[1]}`});
+    beside(LONG[1], `Add ${LONG[1]}`, 'Add');
+    await userEvent.click(beside(LONG[0], `Add ${LONG[0]}`, 'Add'));
+    await saved(api, [{terms: [{kind: 'mesh', heading: LONG[0]}]}]);
+  });
+
+  it('long synonyms are read whole, and the focus moves on as one is added', async () => {
+    serveMesh(undefined, LONG);
+    const api = start(blocks(['People', []]));
+    const people = await findConcept('People');
+    await userEvent.type(meshBox(people), 'heart failure{Enter}');
+    await userEvent.click(await people.findByRole('button', {name: 'Heart Failure'}));
+    await people.findByText('Synonyms from MeSH');
+    beside(LONG[1], `Add ${LONG[1]}`, 'Add');
+    await userEvent.click(beside(LONG[0], `Add ${LONG[0]}`, 'Add'));
+    await saved(api, [{terms: [HEART, word(LONG[0])]}]);
+    expect(people.getByRole('button', {name: `Add ${LONG[1]}`})).toHaveFocus();
+  });
+
+  it('long keywords and unused concept names are read whole', async () => {
+    const api = start(blocks(['People', []]), {
+      concepts: [{element: 'outcomes', name: LONG[1], description: '', suggested: false}],
+      keywords: [LONG[0]],
+    });
+    await findConcept('People');
+    await userEvent.click(beside(LONG[0], `Add ${LONG[0]} to a concept`, 'Add'));
+    await userEvent.click(screen.getByRole('menuitem', {name: 'People'}));
+    await saved(api, [{terms: [word(LONG[0])]}]);
+    await userEvent.click(beside(LONG[1], `Use ${LONG[1]}`, 'Use'));
+    await saved(api, [{name: 'People'}, {element: 'outcomes'}]);
+  });
+
+  it('a short one stays a button with its own words', async () => {
+    start(blocks(['People', []]), {concepts: PROPOSALS, keywords: ['sepsis']});
+    await findConcept('People');
+    expect(screen.getByRole('button', {name: 'Add sepsis to a concept'})).toHaveTextContent(/^sepsis$/);
+    expect(screen.getByRole('button', {name: 'Use Outcomes'})).toHaveTextContent(/^Use Outcomes$/);
+  });
+
+  it('a long concept name wraps in the menu of a keyword, which is drawn outside the view', async () => {
+    start(blocks([LONG[0], []]), {keywords: ['sepsis']});
+    await findConcept(LONG[0]);
+    await press('Add sepsis to a concept');
+    expect(screen.getByRole('menu')).toHaveClass('wrap-anywhere');
+  });
+
   const toasts = () => render(<Toaster />);
   afterEach(() => {
     toast.dismiss();

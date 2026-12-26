@@ -53,6 +53,11 @@ describe('StrategyView', () => {
     expect(screen.queryByTestId('strategy-skeleton')).toBeNull();
   });
 
+  it('a long text without spaces wraps inside the view', async () => {
+    start();
+    expect((await findBox()).closest('.\\@container\\/strategy')).toHaveClass('wrap-anywhere');
+  });
+
   it('nothing yet: Build a search starts blocks', async () => {
     const api = start(STRATEGY_PATH, null as never, {
       concepts: [{element: 'population', name: 'Population', description: '', suggested: true}],

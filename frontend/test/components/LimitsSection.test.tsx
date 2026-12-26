@@ -132,8 +132,8 @@ describe('LimitsSection', () => {
   });
 
   it.each([
-    [['From'], 'From: write the whole date, or clear it.'],
-    [['To'], 'To: write the whole date, or clear it.'],
+    [['From'], 'From: write a whole date that exists, or clear it.'],
+    [['To'], 'To: write a whole date that exists, or clear it.'],
   ])('a date typed in part marks its own box only: %s', async (partial, message) => {
     const api = start();
     const dialog = await openLimit('Publication dates');

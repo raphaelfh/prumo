@@ -83,6 +83,13 @@ describe('KnownArticles', () => {
     expect(api.puts[0].document).toMatchObject({known_articles: [{kind: 'doi', value: '10.1056/abc'}]});
   });
 
+  it('the status of an article goes under its identifier when the two do not fit', async () => {
+    start(withKnown('31452104'));
+    const value = await screen.findByText('31452104', {selector: 'li span'});
+    expect(value).toHaveClass('min-w-0', 'grow');
+    expect(value.parentElement).toHaveClass('flex-wrap', 'min-w-0');
+  });
+
   it('words stay in the box and are not sent', async () => {
     const {api} = start(blocksStrategy(word('asthma')));
     await userEvent.type(await box(), 'a trial{Enter}');

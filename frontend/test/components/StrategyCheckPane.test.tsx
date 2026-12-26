@@ -402,6 +402,34 @@ describe('StrategyCheckPane', () => {
     expect(screen.getByRole('alert')).not.toHaveTextContent('[dp]');
   });
 
+  const dated = (): StrategyDocument => {
+    const document = blocksStrategy(word('asthma')) as Extract<StrategyDocument, {mode: 'blocks'}>;
+    const dates = {from_date: '2000-01-01', to_date: null, reason: 'Since then'};
+    return {...document, limits: {languages: null, types: null, humans: null, dates}};
+  };
+  const REPLACE_DATES = 'Remove the limit of publication dates, add one with a shorter period, and run each period in turn.';
+
+  it('with a limit of dates in place, a count too large says to replace it', async () => {
+    start(dated(), (p) => (p.answer = () => checkRead({count: 23_713})));
+    expect(await screen.findByText(REPLACE_DATES)).toBeInTheDocument();
+    expect(run()).toHaveAccessibleDescription(new RegExp(REPLACE_DATES));
+    expect(screen.queryByText(/^Add a limit of publication dates/)).toBeNull();
+  });
+
+  it('with a limit of dates in place, a run refused as too large says the same', async () => {
+    start(dated());
+    server.use(
+      http.post(RUN_URL, () =>
+        HttpResponse.json(
+          {ok: false, error: {code: 'SEARCH_TOO_LARGE', message: 'x', details: {count: 10_000, limit: 9999}}},
+          {status: 422},
+        ),
+      ),
+    );
+    await userEvent.click(await findRun());
+    expect(await screen.findByRole('alert')).toHaveTextContent(REPLACE_DATES);
+  });
+
   it.each([403, 404])('a run refused with %i says why in the words of the server', async (status) => {
     start();
     server.use(
@@ -460,6 +488,14 @@ describe('StrategyCheckPane', () => {
     );
     return (width: number) => act(() => observers.forEach((report) => report(width)));
   }
+
+  it('in two columns the pane is never taller than the window, and scrolls by itself', async () => {
+    start();
+    expect(await screen.findByRole('complementary')).toHaveClass(
+      '@[56.25rem]/strategy:max-h-[calc(100dvh-4rem)]',
+      '@[56.25rem]/strategy:overflow-y-auto',
+    );
+  });
 
   it('in one column the pane comes first in the order of Tab, as it is drawn; in two, second', async () => {
     const size = sizeColumns();

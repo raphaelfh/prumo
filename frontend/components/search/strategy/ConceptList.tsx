@@ -5,6 +5,7 @@
 import {useEffect, useId, useRef, useState} from 'react';
 import {toast} from 'sonner';
 
+import {Choice} from '@/components/search/strategy/Choice';
 import {ConceptBlock, type ChangeBlocks} from '@/components/search/strategy/ConceptBlock';
 import {Button} from '@/components/ui/button';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
@@ -161,19 +162,30 @@ export function ConceptList(props: ConceptListProps) {
             <div className="grid gap-1">
               <p className="text-muted-foreground">{t('strategy', 'notUsed')}</p>
               <div className="flex flex-wrap gap-1">
-                {unused.map((proposal) => (
-                  <Button
-                    key={proposal.element}
-                    variant="ghost"
-                    size="sm"
-                    className="max-w-full"
-                    disabled={locked || full}
-                    aria-describedby={full ? fullId : undefined}
-                    onClick={() => add(proposal)}
-                  >
-                    <span className="truncate">{fill(t('strategy', 'use'), {name: proposal.name})}</span>
-                  </Button>
-                ))}
+                {unused.map((proposal) => {
+                  const name = fill(t('strategy', 'use'), {name: proposal.name});
+                  return (
+                    <Choice
+                      key={proposal.element}
+                      text={proposal.name}
+                      compact={name}
+                      short={t('strategy', 'useShort')}
+                      name={name}
+                    >
+                      {(face) => (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="max-w-full"
+                          disabled={locked || full}
+                          aria-describedby={full ? fullId : undefined}
+                          onClick={() => add(proposal)}
+                          {...face}
+                        />
+                      )}
+                    </Choice>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -181,36 +193,43 @@ export function ConceptList(props: ConceptListProps) {
             <div className="grid gap-1">
               <p className="text-muted-foreground">{t('strategy', 'keywords')}</p>
               <div className="flex flex-wrap gap-1">
-                {[...new Set(page.keywords)].map((keyword) => (
-                  <DropdownMenu key={keyword}>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="outline"
-                        size="xs"
-                        className="max-w-full"
-                        aria-label={fill(t('strategy', 'addKeywordTo'), {keyword})}
-                        disabled={locked || document.concepts.length === 0}
-                      >
-                        <span className="truncate">{keyword}</span>
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
-                      {document.concepts.map((concept) => (
-                        <DropdownMenuItem
-                          key={concept.id}
-                          className="flex-col items-start"
-                          disabled={concept.terms.length >= MAX_TERMS}
-                          onSelect={() => addKeyword(keyword, concept.id)}
-                        >
-                          {concept.name}
-                          {concept.terms.length >= MAX_TERMS && (
-                            <span className="text-xs">{fill(t('strategy', 'termsFull'), {n: MAX_TERMS})}</span>
-                          )}
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                ))}
+                {[...new Set(page.keywords)].map((keyword) => {
+                  const name = fill(t('strategy', 'addKeywordTo'), {keyword});
+                  return (
+                    <DropdownMenu key={keyword}>
+                      <Choice text={keyword} compact={keyword} short={t('strategy', 'add')} name={name}>
+                        {(face) => (
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              className="max-w-full"
+                              disabled={locked || document.concepts.length === 0}
+                              {...face}
+                              aria-label={name}
+                            />
+                          </DropdownMenuTrigger>
+                        )}
+                      </Choice>
+                      {/* Drawn outside the view: it does not inherit its wrapping. */}
+                      <DropdownMenuContent align="start" className="wrap-anywhere">
+                        {document.concepts.map((concept) => (
+                          <DropdownMenuItem
+                            key={concept.id}
+                            className="flex-col items-start"
+                            disabled={concept.terms.length >= MAX_TERMS}
+                            onSelect={() => addKeyword(keyword, concept.id)}
+                          >
+                            {concept.name}
+                            {concept.terms.length >= MAX_TERMS && (
+                              <span className="text-xs">{fill(t('strategy', 'termsFull'), {n: MAX_TERMS})}</span>
+                            )}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  );
+                })}
               </div>
               {refused && (
                 <p role="alert" className="text-destructive">

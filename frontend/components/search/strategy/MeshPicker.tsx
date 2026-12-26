@@ -3,6 +3,7 @@ import {Search} from 'lucide-react';
 import {useId, useRef, useState} from 'react';
 
 import {IconButton} from '@/components/patterns/IconButton';
+import {Choice} from '@/components/search/strategy/Choice';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {useFindHeadings, useMeshHeading} from '@/hooks/search/useMesh';
@@ -164,16 +165,24 @@ export function MeshPicker({projectId, disabled, reasonId, inputRef: boxRef, onP
         <ul className="flex flex-wrap gap-1">
           {headings.map((heading) => (
             <li key={heading} className="min-w-0 max-w-full">
-              <Button
-                variant="outline"
-                size="xs"
-                className="max-w-full"
-                disabled={disabled || pending}
-                onClick={() => pick(heading)}
-                onKeyDown={closeOnEscape}
+              <Choice
+                text={heading}
+                compact={heading}
+                short={t('strategy', 'add')}
+                name={fill(t('strategy', 'addSynonym'), {term: heading})}
               >
-                <span className="truncate">{heading}</span>
-              </Button>
+                {(face) => (
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    className="max-w-full"
+                    disabled={disabled || pending}
+                    onClick={() => pick(heading)}
+                    onKeyDown={closeOnEscape}
+                    {...face}
+                  />
+                )}
+              </Choice>
             </li>
           ))}
         </ul>

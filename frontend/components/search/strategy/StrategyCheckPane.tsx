@@ -41,8 +41,12 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
   const {document, saved} = draft;
   const {result, failed, checking} = check;
   const blocks = document?.mode === 'blocks';
-  // A limit is how the block editor writes a range of dates: it takes no `[dp]`.
-  const split = blocks ? t('strategy', 'tooManySplitBlocks') : t('search', 'tooManySplit');
+  // A limit is how the block editor writes a range of dates: it takes no `[dp]`. One of dates
+  // already there is not offered again, so it is replaced.
+  const dated = document?.mode === 'blocks' && Boolean(document.limits?.dates);
+  const split = blocks
+    ? t('strategy', dated ? 'tooManySplitDated' : 'tooManySplitBlocks')
+    : t('search', 'tooManySplit');
   // The answer outlives the render that sent the run: it goes to the latest handler.
   const started = useRef(onStarted);
   useEffect(() => {
