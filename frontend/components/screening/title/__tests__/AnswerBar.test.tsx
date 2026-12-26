@@ -32,6 +32,15 @@ describe('AnswerBar: the answers', () => {
     }
   });
 
+  it('a held Enter on a button is one press', () => {
+    show();
+    // The browser clicks a focused button at each repeat of Enter, unless the key is refused.
+    for (const name of ['Exclude', 'Undo']) {
+      expect(fireEvent.keyDown(button(name), {key: 'Enter'})).toBe(true);
+      expect(fireEvent.keyDown(button(name), {key: 'Enter', repeat: true})).toBe(false);
+    }
+  });
+
   it('Keep Exclude stands in the place of Exclude and has Enter', () => {
     show({answers: {onAnswer, keep: 'exclude'}});
     expect(names()).toEqual(['Keep Exclude↵', 'MaybeM', 'IncludeI']);
