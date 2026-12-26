@@ -47,6 +47,12 @@ const COUNT_FOLD = {
   buttonBesideBack: '@max-[27rem]/headerbar:sr-only',
 };
 
+/** Beside a way back, on touch, 384 px do not hold a long name: its short one shows, and it is read out. */
+const NAME_FOLD = {
+  label: '[@media(pointer:coarse)]:@max-[24.0625rem]/headerbar:sr-only',
+  short: 'hidden [@media(pointer:coarse)]:@max-[24.0625rem]/headerbar:inline',
+};
+
 /** What a record's address adds to its view's. The switch goes to the view itself. */
 const PLACE_PARAMS: Record<string, readonly string[]> = { screening: ['article', 'status', 'read'] };
 
@@ -89,7 +95,7 @@ export function SectionViewSwitcher() {
 
   const fold = FOLD[hasWideViews(section) ? 'wide' : 'usual'];
   const urlParam = views[0].urlParam;
-  const { value: active, label: activeLabel } = viewFromUrl(views, searchParams);
+  const { value: active, label: activeLabel, shortLabel } = viewFromUrl(views, searchParams);
 
   const select = (value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -135,10 +141,15 @@ export function SectionViewSwitcher() {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button size="xs" variant="outline" className="min-w-0 max-w-full gap-1.5">
+              {hasBack && shortLabel && (
+                <span aria-hidden="true" className={NAME_FOLD.short}>
+                  {shortLabel}
+                </span>
+              )}
               <ViewLabel
                 label={activeLabel}
                 count={countOf(active)}
-                labelClassName="truncate"
+                labelClassName={cn('truncate', hasBack && shortLabel && NAME_FOLD.label)}
                 countClassName={hasBack ? COUNT_FOLD.buttonBesideBack : COUNT_FOLD.button}
               />
               <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />

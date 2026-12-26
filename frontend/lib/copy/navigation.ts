@@ -85,6 +85,7 @@ export const navigation = {
     tabStrategy: 'Strategy',
     tabSources: 'Sources',
     tabTitleAbstract: 'Title & abstract',
+    tabTitleAbstractShort: 'Title',
     tabSecondLook: 'Second look',
     setup: 'Setup',
     sectionDescriptionExtraction: 'Extract structured data using standard templates',

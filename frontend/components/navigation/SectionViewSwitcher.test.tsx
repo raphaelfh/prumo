@@ -203,6 +203,12 @@ describe('SectionViewSwitcher', () => {
     renderAt('/projects/p1?tab=screening', <HeaderActionsProvider><Page /></HeaderActionsProvider>);
     const button = await screen.findByRole('button', { name: 'tabTitleAbstract 1,976' });
     expect(within(button).getByText('1,976')).toHaveClass('@max-[27rem]/headerbar:sr-only');
+    // Up to 384 on touch the long name is only read out and a short one stands in its place, never a cut one.
+    const narrow = (then: string) => `[@media(pointer:coarse)]:@max-[24.0625rem]/headerbar:${then}`;
+    expect(within(button).getByText('tabTitleAbstract')).toHaveClass(narrow('sr-only'));
+    const short = within(button).getByText('tabTitleAbstractShort');
+    expect(short).toHaveClass('hidden', narrow('inline'));
+    expect(short).toHaveAttribute('aria-hidden', 'true');
   });
 
   it.each([false, true])('shows no count at zero or when it cannot be read (failing: %s)', async (failing) => {

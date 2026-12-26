@@ -3,6 +3,8 @@ import { t } from '@/lib/copy';
 export interface SectionView {
   value: string;
   label: string;
+  /** Stands for a label too long for the menu button of a narrow bar. */
+  shortLabel?: string;
   urlParam: string;
   managerOnly?: boolean;
   /** The view shown when the URL names none (or an unknown one); else the first. */
@@ -28,7 +30,13 @@ const sectionViews: Record<string, SectionView[]> = {
   ],
   screening: [
     // All records and Calibration (`all_records`, `calibration`) belong to the default view, which stays the active one.
-    { value: 'title_abstract', label: t('navigation', 'tabTitleAbstract'), urlParam: 'screeningTab', isDefault: true },
+    {
+      value: 'title_abstract',
+      label: t('navigation', 'tabTitleAbstract'),
+      shortLabel: t('navigation', 'tabTitleAbstractShort'),
+      urlParam: 'screeningTab',
+      isDefault: true,
+    },
     { value: 'full_text', label: t('screening', 'tabFullText'), urlParam: 'screeningTab' },
     { value: 'duplicates', label: t('duplicates', 'tabDuplicates'), urlParam: 'screeningTab', managerOnly: true },
     { value: 'second_look', label: t('navigation', 'tabSecondLook'), urlParam: 'screeningTab' },
