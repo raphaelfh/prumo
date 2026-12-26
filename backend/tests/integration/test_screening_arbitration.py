@@ -555,6 +555,22 @@ async def test_a_ruling_without_criteria_takes_a_usual_reason(db_session: AsyncS
     assert ruled.json()["data"]["outcome"]["exclusion_reason"] == "Wrong comparator"
 
 
+async def test_a_usual_reason_already_given_can_still_be_agreed_on(
+    db_session: AsyncSession,
+) -> None:
+    """The protocol has reasons of its own by now, and this one is not among them."""
+    project_id, a, b, (a1,) = await _project(db_session)
+    await _keep(db_session, a1)
+    ft = await _with_full_text(db_session, project_id, a1)
+    d_a = await add_decision(db_session, ft, a, "include", created_at=JAN_1)
+    d_b = await add_decision(db_session, ft, b, "exclude", reason="Other", created_at=JAN_2)
+
+    ruled = await _rule(db_session, MANAGER, ft, [d_a, d_b], selected_decision_id=str(d_b))
+
+    assert ruled.status_code == 200, ruled.text
+    assert ruled.json()["data"]["outcome"]["exclusion_reason"] == "Other"
+
+
 async def _with_full_text(db: AsyncSession, project_id: UUID, ta_assignment: UUID) -> UUID:
     """Send the TA assignment's article to full text; returns the FT assignment."""
     article = (
