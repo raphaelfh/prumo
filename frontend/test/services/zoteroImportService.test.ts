@@ -10,14 +10,19 @@ vi.mock('@/integrations/supabase/client', () => {
 
 import {ZoteroImportService} from '@/services/zoteroImportService';
 import {t} from '@/lib/copy';
-import type {ImportProgress, ZoteroSyncStatus} from '@/types/zotero';
+import type {ImportOptions, ImportProgress, ZoteroSyncStatus} from '@/types/zotero';
 
-async function runImport(end: Partial<ZoteroSyncStatus>, itemResults = async (): Promise<unknown> => ({items: []})) {
+async function runImport(
+    end: Partial<ZoteroSyncStatus>,
+    itemResults = async (): Promise<unknown> => ({items: []}),
+    started: {searchRunId?: string | null} = {},
+    search?: ImportOptions['search'],
+) {
     const service = new ZoteroImportService();
     vi.spyOn(service as unknown as {
         callZoteroApi: (action: string) => Promise<unknown>
     }, 'callZoteroApi').mockImplementation(async (action) => {
-        if (action === 'sync-collection') return {syncRunId: 'run-1'};
+        if (action === 'sync-collection') return {syncRunId: 'run-1', ...started};
         if (action === 'sync-item-result') return itemResults();
         return {
             syncRunId: 'run-1',
@@ -35,8 +40,9 @@ async function runImport(end: Partial<ZoteroSyncStatus>, itemResults = async ():
         updateExisting: true,
         importTags: true,
         conflictResolution: 'update',
+        search,
     }, (p) => progress.push(p));
-    return {result, last: progress.at(-1)};
+    return {result, progress, last: progress.at(-1)};
 }
 
 describe('ZoteroImportService importFromCollection', () => {
@@ -67,6 +73,47 @@ describe('ZoteroImportService importFromCollection', () => {
         expect(last?.message).toBe(t('extraction', 'zoteroProgressError'));
         expect(last?.truncatedAt).toBe(1000);
         expect(result.truncatedAt).toBe(1000);
+    });
+});
+
+describe('ZoteroImportService and the last try of the worker', () => {
+    it('ends the wait of a run that failed on every try, with a message', async () => {
+        const {result, last} = await runImport({status: 'failed', errorCode: 'IMPORT_STALE'});
+
+        expect(last).toMatchObject({phase: 'error', message: 'The import stopped answering'});
+        expect(result.success).toBe(false);
+    });
+
+    it('keeps a message for a code it does not know', async () => {
+        const {last} = await runImport({status: 'failed', errorCode: 'LATER' as ZoteroSyncStatus['errorCode']});
+
+        expect(last?.message).toBe(t('extraction', 'zoteroProgressError'));
+    });
+});
+
+describe('ZoteroImportService and the search it sent', () => {
+    const search = {source: 'embase', searched_on: '2026-12-01'} as const;
+
+    it.each([
+        ['the answer names it', {searchRunId: 'search-1'}, search, undefined],
+        ['an older API leaves it out', {}, search, true],
+        ['the answer has none', {searchRunId: null}, search, true],
+        ['none was sent', {searchRunId: null}, undefined, undefined],
+    ])('%s', async (_name, answer, sent, notSaved) => {
+        const {result, progress} = await runImport({status: 'completed'}, undefined, answer, sent);
+
+        expect(result.searchNotSaved).toBe(notSaved);
+        expect(progress.map((p) => p.searchNotSaved)).toEqual(progress.map(() => notSaved));
+        expect(progress).not.toHaveLength(0);
+    });
+
+    it('still says it when a later call fails', async () => {
+        const {result, last} = await runImport({status: 'failed'}, async () => {
+            throw new Error('network down');
+        }, {}, search);
+
+        expect(last).toMatchObject({phase: 'error', searchNotSaved: true});
+        expect(result.searchNotSaved).toBe(true);
     });
 });
 

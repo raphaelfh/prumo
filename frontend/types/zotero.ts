@@ -81,6 +81,8 @@ export interface ImportProgress {
   };
   /** Items read before the collection was cut; unset when it was read whole. */
   truncatedAt?: number;
+  /** The import names a search that the API did not save. */
+  searchNotSaved?: true;
 }
 
 export interface ImportError {
@@ -104,6 +106,7 @@ export interface ImportResult {
   errors: ImportError[];
   duration: number;
   truncatedAt?: number;
+  searchNotSaved?: true;
 }
 
 interface ZoteroSyncCounts {
