@@ -15,8 +15,8 @@ import {isReadOnly, secondLookRows} from '@/lib/screening/records';
 import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
 
 import {LoadingState, Notice} from '../ScreeningParts';
-import {RecordGoneLine} from './RecordGone';
-import {RecordRows, UnsavedLine, useOpenRecord, type RecordColumn} from './RecordRows';
+import {ListFrame} from './ListFrame';
+import {RecordRows, useOpenRecord, type RecordColumn} from './RecordRows';
 import {AnswersGiven} from './SettleAnswers';
 
 type Look = NonNullable<ScreeningRecordRow['second_look']>;
@@ -135,11 +135,8 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2 p-2">
-      <RecordGoneLine className="shrink-0 text-[13px]" />
-      <UnsavedLine projectId={projectId} />
-      <h2 className="shrink-0 text-base font-semibold text-foreground">{t('screeningLists', 'secondLookTitle')}</h2>
+    <ListFrame projectId={projectId} title={t('screeningLists', 'secondLookTitle')}>
       {body()}
-    </div>
+    </ListFrame>
   );
 }

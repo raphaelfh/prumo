@@ -20,8 +20,8 @@ import {LoadingState, NoRecords, decisionLabel} from '../ScreeningParts';
 import {queueFlagLabel, RECORD_STATUS_LABEL} from '../RecordStatusChip';
 import {RecordBulkBar} from '../ScreeningRecordTable';
 import {AnswerMark} from './AnswerMark';
-import {RecordGoneLine} from './RecordGone';
-import {RecordRows, UnsavedLine, useOpenRecord, type RecordColumn} from './RecordRows';
+import {ListFrame} from './ListFrame';
+import {RecordRows, useOpenRecord, type RecordColumn} from './RecordRows';
 
 /** My answer; a viewer reads the outcome. Without one, why the record is where it is. */
 function Answered({row, viewer}: {row: ScreeningRecordRow; viewer: boolean}) {
@@ -85,12 +85,11 @@ export function AllRecords({projectId, config}: {projectId: string; config: Scre
   ];
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2 p-2">
-      <RecordGoneLine className="shrink-0 text-[13px]" />
-      <UnsavedLine projectId={projectId} />
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold text-foreground">{t('screeningLists', 'allRecordsTitle')}</h2>
-        {/* One field at every width: a narrower window keeps its focus and text. */}
+    <ListFrame
+      projectId={projectId}
+      title={t('screeningLists', 'allRecordsTitle')}
+      beside={
+        // One field at every width: a narrower window keeps its focus and text.
         <ListToolbarSearch
           ref={searchRef}
           placeholder={t('screening', 'listSearchPlaceholder')}
@@ -98,7 +97,8 @@ export function AllRecords({projectId, config}: {projectId: string; config: Scre
           onChange={setSearch}
           className="md:w-72 md:min-w-0 md:flex-none"
         />
-      </div>
+      }
+    >
       {/* A later read that fails leaves the list as it was. */}
       {records.isPending ? (
         <LoadingState />
@@ -153,6 +153,6 @@ export function AllRecords({projectId, config}: {projectId: string; config: Scre
           )}
         </>
       )}
-    </div>
+    </ListFrame>
   );
 }

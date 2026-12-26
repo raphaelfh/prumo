@@ -818,6 +818,49 @@ describe('OpenedRecord: a colleague settles the record differently meanwhile', (
   });
 });
 
+describe('The focus never falls to the body', () => {
+  it('All records opened from the home: its heading', async () => {
+    backend({1: CHANGEABLE});
+    mount(ONE, 'title_abstract');
+    await userEvent.click(await screen.findByRole('button', {name: /All records/}));
+    expect(address()).toBe('all_records');
+    expect(screen.getByRole('heading', {name: 'All records'})).toHaveFocus();
+  });
+
+  it('the last record of Second look is settled: its heading', async () => {
+    backend({1: DIFFER});
+    mount(TWO, 'second_look');
+    await userEvent.click(await screen.findByRole('button', {name: 'Barros title'}));
+    await reading('Barros');
+    key('i');
+    await screen.findByText('Nothing needs a second look.');
+    expect(screen.getByRole('heading', {name: 'Second look'})).toHaveFocus();
+  });
+
+  it('the focused row leaves the list: its heading', async () => {
+    const {patch} = backend({1: DIFFER, 2: DIFFER});
+    mount(TWO, 'second_look');
+    const row = await screen.findByRole('button', {name: 'Costa title'});
+    act(() => row.focus());
+    patch('a2', {status: 'decided', can_resolve: true, outcome: outcome('arbitrated', 'include')});
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(row).not.toBeInTheDocument());
+    expect(screen.getByRole('heading', {name: 'Second look'})).toHaveFocus();
+  });
+
+  it('…but one that nobody was in takes no focus', async () => {
+    const {patch} = backend({1: DIFFER, 2: DIFFER});
+    mount(TWO, 'second_look');
+    const row = await screen.findByRole('button', {name: 'Costa title'});
+    act(() => row.focus());
+    act(() => row.blur());
+    patch('a2', {status: 'decided', can_resolve: true, outcome: outcome('arbitrated', 'include')});
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(row).not.toBeInTheDocument());
+    expect(document.body).toHaveFocus();
+  });
+});
+
 describe('OpenedRecord: a record that is not there', () => {
   const GONE = 'That record is no longer here, or you may not open it.';
   const PLACES = [
