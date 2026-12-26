@@ -352,7 +352,6 @@ async def test_a_pair_is_settled(
     assert result == {
         "verdict_ids": [str(row.id)],
         "removed": removed,
-        "enrolled_kept": 0,
         "remaining": [],
     }
     assert await _groups(db, project_id) == []
@@ -524,22 +523,21 @@ async def test_a_group_that_changed_since_it_was_read_is_refused(db_session: Asy
     assert len(await _rows(db, project_id)) == 1
 
 
-async def test_a_copy_that_was_to_be_screened_enrolls_the_kept_one(
-    db_session: AsyncSession,
-) -> None:
+async def test_the_kept_record_is_already_in_screening(db_session: AsyncSession) -> None:
     db = db_session
     project_id, kept, copy = await _pair(db)
-    boss = await add_member(db, project_id, "manager")
-    await enroll_articles(db, project_id, [copy], by=boss)
+    assignments = (
+        select(ScreeningAssignment.article_id, ScreeningAssignment.id)
+        .where(ScreeningAssignment.project_id == project_id)
+        .order_by(ScreeningAssignment.article_id)
+    )
+    before = (await db.execute(assignments)).all()
+    assert {row.article_id for row in before} == {kept, copy}
 
     result = await _answer(db, project_id, same=[copy])
 
-    enrolled = select(ScreeningAssignment.enrolled_by).where(ScreeningAssignment.article_id == kept)
-    assert result["enrolled_kept"] == 1
-    assert (await db.execute(enrolled)).scalars().all() == [BOSS]
-    # The one thing Undo leaves behind.
-    _ok(await _undo(db, project_id, result["verdict_ids"]))
-    assert (await db.execute(enrolled)).scalars().all() == [BOSS]
+    assert "enrolled_kept" not in result
+    assert (await db.execute(assignments)).all() == before
 
 
 # --- what needs a yes -------------------------------------------------------------

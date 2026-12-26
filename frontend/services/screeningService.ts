@@ -15,9 +15,6 @@ export type ScreeningPolicyChange = components['schemas']['ScreeningPolicyChange
 export type ScreeningPolicyWrite = components['schemas']['ScreeningPolicyWrite'];
 export type ScreeningPolicyPreview = components['schemas']['ScreeningPolicyPreview'];
 export type ScreeningPhasePreview = components['schemas']['ScreeningPhasePreview'];
-/** `phase` defaults to `title_abstract` on the server. */
-export type ScreeningEnrollRequest = Partial<components['schemas']['ScreeningEnrollRequest']>;
-export type ScreeningEnrollResult = components['schemas']['ScreeningEnrollResult'];
 export type ScreeningAssignmentRead = components['schemas']['ScreeningAssignmentRead'];
 export type ScreeningAiSuggestionRead = components['schemas']['ScreeningAiSuggestionRead'];
 export type ScreeningCalibrationRead = components['schemas']['ScreeningCalibrationRead'];
@@ -78,21 +75,6 @@ export function setScreeningPolicy(
         body,
       }),
     'screeningService.setScreeningPolicy',
-  );
-}
-
-/** No `article_ids` enrolls every project article not yet enrolled. */
-export function enrollArticles(
-  projectId: string,
-  body: ScreeningEnrollRequest,
-): Promise<ErrorResult<ScreeningEnrollResult>> {
-  return toResult(
-    () =>
-      apiClient<ScreeningEnrollResult>(`/api/v1/projects/${projectId}/screening/enroll`, {
-        method: 'POST',
-        body,
-      }),
-    'screeningService.enrollArticles',
   );
 }
 

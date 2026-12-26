@@ -70,7 +70,6 @@ from app.services.protocol_version_service import (
     latest_version_number,
     versioned_write,
 )
-from app.services.screening_errors import ScreeningStateError
 from app.services.screening_policy_service import ScreeningPolicyService
 from app.services.screening_review_service import ScreeningReviewService
 from app.worker import queue_health
@@ -2525,22 +2524,12 @@ async def _a_first_answer(sessions: Sessions, pid: UUID) -> Callable[[], Awaitab
     return answer
 
 
-@pytest.mark.parametrize(
-    ("start", "refusal"),
-    [
-        (_a_stored_choice, None),
-        # No choice is stored, or the redraw would be refused: the answer is refused too,
-        # but only once it holds the project row it waits for here.
-        (_a_first_answer, ApiErrorCode.SCREENING_NOT_CONFIGURED),
-    ],
-    ids=["choice", "answer"],
-)
+@pytest.mark.parametrize("start", [_a_stored_choice, _a_first_answer], ids=["choice", "answer"])
 async def test_screening_waits_for_the_write(
     session_factory: Sessions,
     project_id: UUID,
     monkeypatch: pytest.MonkeyPatch,
     start: Other,
-    refusal: ApiErrorCode | None,
 ) -> None:
     await _idea_drafted(session_factory, project_id)
     other = await start(session_factory, project_id)
@@ -2565,12 +2554,7 @@ async def test_screening_waits_for_the_write(
     assert done_while_held == [False]
     assert await _outcome(session_factory, draft_id) == ("done", None)
     async with asyncio.timeout(10):
-        (ended,) = await asyncio.gather(*waiting, return_exceptions=True)
-    if refusal is None:
-        assert ended is None
-    else:
-        assert isinstance(ended, ScreeningStateError)
-        assert ended.code == refusal
+        assert await asyncio.gather(*waiting) == [None]
 
 
 async def test_a_mark_waits_for_the_write_and_is_refused(

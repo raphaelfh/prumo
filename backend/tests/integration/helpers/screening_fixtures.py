@@ -3,18 +3,20 @@
 Later screening suites extend this file. ``make_project`` lives in
 ``shared_fixtures.py``. Timestamp trap: ``db_session`` is one outer
 transaction, so a default ``enrolled_at`` (``now()``) ties; ``created_at`` is
-``clock_timestamp()`` and does not. A test that needs an order still seeds the
-earlier row with an explicit past ``enrolled_at`` / ``created_at``.
+``clock_timestamp()`` and does not. A test that needs "latest" still seeds the
+earlier row with an explicit past ``created_at``; the queue's order is ``queue_order``.
 """
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import func, text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article import Article
@@ -79,20 +81,32 @@ async def enroll_articles(
     enrolled_at: datetime | None = None,
     phase: str = TITLE_ABSTRACT,
 ) -> list[UUID]:
-    """ORM assignments in input order; ``None`` keeps the SQL default ``now()``."""
-    assignments = [
-        ScreeningAssignment(
-            project_id=project_id,
-            article_id=article_id,
-            phase=phase,
-            enrolled_by=by,
-            **({} if enrolled_at is None else {"enrolled_at": enrolled_at}),
-        )
-        for article_id in article_ids
-    ]
-    db.add_all(assignments)
-    await db.flush()
-    return [assignment.id for assignment in assignments]
+    """The articles' assignments, in input order: the ones the triggers made, else new.
+
+    ``by`` and ``enrolled_at`` replace what is stored; ``None`` is the SQL default ``now()``.
+    """
+    if not article_ids:
+        return []
+    values = {"project_id": project_id, "phase": phase, "enrolled_by": by}
+    if enrolled_at is not None:
+        values["enrolled_at"] = enrolled_at
+    stmt = insert(ScreeningAssignment).values([{**values, "article_id": a} for a in article_ids])
+    rows = await db.execute(
+        stmt.on_conflict_do_update(
+            constraint="uq_screening_assignments_article_phase",
+            set_={
+                "enrolled_by": stmt.excluded.enrolled_by,
+                "enrolled_at": stmt.excluded.enrolled_at,
+            },
+        ).returning(ScreeningAssignment.article_id, ScreeningAssignment.id)
+    )
+    ids = dict(rows.tuples().all())
+    return [ids[article_id] for article_id in article_ids]
+
+
+def queue_order(assignment_ids: Sequence[UUID]) -> list[UUID]:
+    """The ids as the queue lists them: by ``md5(assignment id)``."""
+    return sorted(assignment_ids, key=lambda i: hashlib.md5(str(i).encode()).hexdigest())
 
 
 async def add_decision(

@@ -6,9 +6,11 @@ decision leaves this module only when ``reveals_peers`` allows it.
 Answers are append-only: ``undo`` adds a withdrawal. A pair's answers are held for
 ``screening_outcome.HOLD``.
 
-Lock order is always project row (``FOR SHARE``), then the article's title/abstract
-assignment, then its full-text assignment (``FOR NO KEY UPDATE``): the share lock
-makes a change of who decides wait for an in-flight answer, and the assignment locks
+Lock order is always project row (``FOR SHARE``; ``FOR UPDATE`` for the first
+title/abstract answer, which stores the choice), then the article's key (``FOR KEY
+SHARE``), then its title/abstract assignment, then its full-text one (``FOR NO KEY
+UPDATE``): the share lock makes a change of who decides wait for an in-flight answer, the
+article is taken first because a deletion takes it before its rows, and the assignment locks
 serialize answers on one record, so ``may_join`` holds, a ruling sees the answers it
 rules on, and a title/abstract change sees a full-text answer.
 
@@ -32,7 +34,9 @@ from app.models.screening import (
     TITLE_ABSTRACT,
     ScreeningDecision,
 )
+from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.project_repository import ProjectRepository
+from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.repositories.screening_repository import (
     LastAnswer,
     RecordSource,
@@ -51,7 +55,6 @@ from app.schemas.screening import (
     ScreeningPhase,
     ScreeningRecordRow,
     ScreeningRecordsRead,
-    ScreeningRecordStatus,
     ScreeningUndo,
     ScreeningUndoable,
     ScreeningUndoResult,
@@ -59,7 +62,7 @@ from app.schemas.screening import (
 from app.services.duplicate_groups import held_in_phase
 from app.services.duplicate_read_service import held_copies
 from app.services.profile_names import profile_names
-from app.services.project_ai_context import load_exclusion_reasons, load_inclusion_criteria
+from app.services.project_ai_context import exclusion_reasons_for, load_inclusion_criteria
 from app.services.screening_ai_service import Caller, suggestion_to_record, visible_suggestion
 from app.services.screening_assignment_states import (
     AssignmentSnapshot,
@@ -68,15 +71,15 @@ from app.services.screening_assignment_states import (
     may_redecide,
     may_rule,
     may_undo,
+    selected_without_outcome,
 )
-from app.services.screening_errors import ScreeningStateError
+from app.services.screening_errors import ScreeningStateError, not_configured
 from app.services.screening_outcome import (
     CurrentDecision,
     Outcome,
     caller_status,
     is_exclude,
     is_include,
-    is_kept,
     record_status,
     reveals_peers,
 )
@@ -116,28 +119,6 @@ async def get_assignment_ref(db: AsyncSession, assignment_id: UUID) -> Screening
     return ScreeningAssignmentRef.model_validate(row, from_attributes=True)
 
 
-async def full_text_candidates(
-    db: AsyncSession, *, project_id: UUID, policy: ProjectPolicy
-) -> list[UUID]:
-    """Article ids kept at title/abstract that have no full-text assignment, in queue order."""
-    if not policy.configured:
-        return []
-    repo = ScreeningRepository(db)
-    snapshots = await assignment_states(
-        db, project_id=project_id, phase=TITLE_ABSTRACT, policy=policy
-    )
-    sendable = [
-        assignment_id for assignment_id, snapshot in snapshots.items() if is_kept(snapshot.state)
-    ]
-    if not sendable:
-        return []
-    sent = await repo.assigned_article_ids(project_id=project_id, phase=FULL_TEXT)
-    queue = await repo.assignments_with_articles(
-        project_id=project_id, phase=TITLE_ABSTRACT, assignment_ids=sendable
-    )
-    return [article.id for _, article in queue if article.id not in sent]
-
-
 @dataclass(frozen=True, slots=True)
 class ScopeResolution:
     """The included set and what the caller needs to explain it; outcomes only."""
@@ -160,8 +141,9 @@ async def included_article_ids(
     With a full-text step: the full-text outcome is ``include``. Without: the
     title/abstract outcome is. Never included: a removed duplicate or moved article
     (``assignment_states`` drops them), ``maybe``, pending, conflict, ``not_retrieved``,
-    a never-enrolled article, and a title/abstract include still awaiting full text.
-    A project with no choice resolves to no ids. Ids are sorted; no decision, reviewer
+    and a title/abstract include whose full-text record has no include yet.
+    A project with no choice resolves to no ids. ``awaiting_full_text`` counts the live
+    full-text records with no outcome (pending, held and conflict alike). Ids are sorted; no decision, reviewer
     or conflict leaves this function. The phases are read without a shared snapshot, so
     a transition committed between them can show for one fetch only.
     """
@@ -173,7 +155,7 @@ async def included_article_ids(
     )
     ids = tuple(sorted(included_among(snapshots)))
     awaiting = (
-        len(await full_text_candidates(db, project_id=project_id, policy=policy))
+        sum(snapshot.state.outcome is None for snapshot in snapshots.values())
         if policy.has_full_text
         else 0
     )
@@ -221,12 +203,6 @@ def _phase_advanced() -> ScreeningStateError:
     )
 
 
-def _not_configured() -> ScreeningStateError:
-    return ScreeningStateError(
-        ApiErrorCode.SCREENING_NOT_CONFIGURED, "Screening is not set up for this project."
-    )
-
-
 def _decision_read(decision: CurrentDecision) -> ScreeningDecisionRead:
     return ScreeningDecisionRead(
         id=decision.id,
@@ -249,37 +225,31 @@ def _record_row(
     rank: int,
     phase: ScreeningPhase,
     source: RecordSource,
-    snapshot: AssignmentSnapshot | None,
+    snapshot: AssignmentSnapshot,
     viewer_id: UUID,
     roles: ScreeningRoles,
     held: set[UUID],
+    selected: set[UUID],
     ta: tuple[Outcome, int] | None = None,
 ) -> ScreeningRecordRow:
     """One records-list row; nothing of another reviewer leaves here but the outcome.
 
     ``ta`` is a full-text row's title/abstract outcome and the number of answers that
-    decided it, else ``None``. ``held`` are the copies that wait outside the queue.
+    decided it, else ``None``. ``held`` are the copies that wait outside the queue,
+    ``selected`` the records an external selection keeps out of it.
     """
-    mine = (
-        next((d for d in snapshot.decisions if d.reviewer_id == viewer_id), None)
-        if snapshot is not None
-        else None
-    )
-    outcome = snapshot.state.outcome if snapshot is not None else None
+    mine = next((d for d in snapshot.decisions if d.reviewer_id == viewer_id), None)
+    outcome = snapshot.state.outcome
     ta_outcome, ta_reviewer_count = ta if ta is not None else (None, None)
-    status: ScreeningRecordStatus = (
-        "not_enrolled"
-        if snapshot is None
-        else record_status(
-            snapshot.state,
-            seated=snapshot.seats(viewer_id),
-            is_arbitrator=roles.can_arbitrate,
-            can_review=roles.can_review,
-        )
+    status = record_status(
+        snapshot.state,
+        seated=snapshot.seats(viewer_id),
+        is_arbitrator=roles.can_arbitrate,
+        can_review=roles.can_review,
     )
     return ScreeningRecordRow(
         article_id=source.article_id,
-        assignment_id=source.assignment_id if snapshot is not None else None,
+        assignment_id=source.assignment_id,
         phase=phase,
         queue_rank=rank,
         title=source.title,
@@ -300,6 +270,7 @@ def _record_row(
         ta_outcome_kind=ta_outcome.kind if ta_outcome is not None else None,
         ta_reviewer_count=ta_reviewer_count,
         held_as_duplicate=status == "to_screen" and source.article_id in held,
+        selected_elsewhere=source.article_id in selected,
     )
 
 
@@ -319,15 +290,16 @@ class ScreeningReviewService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
         self.projects = ProjectRepository(db)
+        self.policies = ScreeningPolicyRepository(db)
         self.screening = ScreeningRepository(db)
 
     async def records(
         self, project_id: UUID, viewer_id: UUID, phase: ScreeningPhase | None
     ) -> ScreeningRecordsRead:
-        """Every article of the project in ``phase``, in queue order, as ``viewer_id`` may see it.
+        """Every record of ``phase``, in queue order, as ``viewer_id`` may see it.
 
         Without ``phase``: the title/abstract rows, each replaced by the article's
-        full-text row once full text is on and the article is enrolled there,
+        full-text row once full text is on and the article has one,
         re-ranked, plus the removed duplicates' ids. Each row keeps its own
         phase's snapshot. The phase reads share no snapshot: a
         transition committed between them can show an overlap for one fetch;
@@ -336,7 +308,7 @@ class ScreeningReviewService:
         policy = await load_policy(self.db, project_id)
         reviewer_count = policy.phase(phase or TITLE_ABSTRACT).required
         if reviewer_count is None:
-            raise _not_configured()
+            raise not_configured()
         roles = await screening_roles(self.db, project_id, viewer_id)
         # Only who reviews has a queue.
         held = await held_copies(self.db, project_id) if roles.can_review else {}
@@ -360,7 +332,9 @@ class ScreeningReviewService:
             phase=phase,
             reviewer_count=reviewer_count,
             inclusion_criteria=await load_inclusion_criteria(self.db, project_id),
-            exclusion_reasons=await load_exclusion_reasons(self.db, project_id),
+            exclusion_reasons=await exclusion_reasons_for(
+                self.db, project_id, phase or TITLE_ABSTRACT
+            ),
             rows=rows,
             removed_duplicate_ids=removed,
         )
@@ -378,21 +352,29 @@ class ScreeningReviewService:
         snapshots = await assignment_states(
             self.db, project_id=project_id, phase=phase, policy=policy
         )
-        waiting = held_in_phase(held, {snap.article_id for snap in snapshots.values()})
-        sources = await self.screening.record_rows(project_id=project_id, phase=phase)
+        selected = await selected_without_outcome(
+            self.db, project_id=project_id, phase=phase, snapshots=snapshots
+        )
+        waiting = held_in_phase(held, {snap.article_id for snap in snapshots.values()} - selected)
+        # The two reads are unlocked: a record with no snapshot is not listed.
+        sources = [
+            source
+            for source in await self.screening.record_rows(project_id=project_id, phase=phase)
+            if source.assignment_id in snapshots
+        ]
         ta_outcomes: dict[UUID, tuple[Outcome, int]] = {}
         if phase == FULL_TEXT:
-            sources = [source for source in sources if source.assignment_id in snapshots]
             ta_outcomes = await self._title_abstract_outcomes(project_id, policy)
         return [
             _record_row(
                 rank,
                 phase,
                 source,
-                snapshots.get(source.assignment_id) if source.assignment_id else None,
+                snapshots[source.assignment_id],
                 viewer_id,
                 roles,
                 waiting,
+                selected,
                 ta_outcomes.get(source.article_id),
             )
             for rank, source in enumerate(sources)
@@ -419,12 +401,14 @@ class ScreeningReviewService:
         self, assignment_id: UUID, reviewer_id: UUID, body: ScreeningDecisionCreate
     ) -> ScreeningAssignmentRead:
         ref = await get_assignment_ref(self.db, assignment_id)
+        if ref.phase == TITLE_ABSTRACT:
+            await self._start_if_first(ref.project_id, reviewer_id)
         policy = await self._policy_for_write(ref.project_id, ref.phase)
         _check_decision_for_phase(ref.phase, body.decision, body.exclusion_reason)
         await self._lock(ref)
         snapshot = await self._snapshot(ref, policy)
         if body.exclusion_reason is not None and body.exclusion_reason not in (
-            await load_exclusion_reasons(self.db, ref.project_id)
+            await exclusion_reasons_for(self.db, ref.project_id, ref.phase)
         ):
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_UNKNOWN_EXCLUSION_REASON,
@@ -510,7 +494,7 @@ class ScreeningReviewService:
             decision, reason = body.decision, body.exclusion_reason
             _check_decision_for_phase(ref.phase, decision, reason)
             if reason is not None and reason not in (
-                await load_exclusion_reasons(self.db, ref.project_id)
+                await exclusion_reasons_for(self.db, ref.project_id, ref.phase)
             ):
                 raise ScreeningStateError(
                     ApiErrorCode.SCREENING_UNKNOWN_EXCLUSION_REASON,
@@ -628,17 +612,45 @@ class ScreeningReviewService:
             raise AssignmentNotFoundError
         return snapshots[ref.id]
 
+    async def _start_if_first(self, project_id: UUID, reviewer_id: UUID) -> None:
+        """With no choice stored, store the default, one person in both phases.
+
+        Call it before the share lock: two first answers that both held it would each wait
+        for the other here. A project with extraction or quality data is started by a manager.
+        """
+        if (await load_policy(self.db, project_id)).configured:
+            return
+        if await self.projects.lock_for_update(project_id) is None:  # deleted meanwhile
+            raise AssignmentNotFoundError
+        if (await load_policy(self.db, project_id)).configured:
+            return
+        if leaving := await self.policies.leaving_at_start(project_id=project_id):
+            raise ScreeningStateError(
+                ApiErrorCode.SCREENING_CONFIRM_NEEDED,
+                "This project already has extraction data. A manager starts screening in "
+                "Who decides.",
+                details={"affected": len(leaving)},
+            )
+        for phase in (TITLE_ABSTRACT, FULL_TEXT):
+            await self.policies.add(
+                project_id=project_id, phase=phase, decides="one_person", set_by=reviewer_id
+            )
+
     async def _policy_for_write(self, project_id: UUID, phase: ScreeningPhase) -> ProjectPolicy:
         """Lock the project row ``FOR SHARE``, then read who decides: read earlier, it could
         be a choice that a waiting change has just replaced."""
         await self.projects.settings_for_share(project_id)
         policy = await load_policy(self.db, project_id)
         if policy.phase(phase).required is None:
-            raise _not_configured()
+            raise not_configured()
         return policy
 
     async def _lock(self, ref: ScreeningAssignmentRef) -> None:
-        """The article's title/abstract assignment, then the written one (the lock order)."""
+        """The article's key, its title/abstract assignment, then the written one (the lock
+        order). A record deleted meanwhile is gone from every later read."""
+        await DuplicateRepository(self.db).lock_articles(
+            project_id=ref.project_id, article_ids=[ref.article_id]
+        )
         if ref.phase == FULL_TEXT:
             title_abstract = await self.screening.assignment_id_of(
                 project_id=ref.project_id, phase=TITLE_ABSTRACT, article_id=ref.article_id
@@ -724,7 +736,7 @@ class ScreeningReviewService:
                 else None
             ),
             peer_decisions=[_peer_read(d, names) for d in peers],
-            exclusion_reasons=await load_exclusion_reasons(self.db, project_id),
+            exclusion_reasons=await exclusion_reasons_for(self.db, project_id, ref.phase),
             ai_suggestion=ai_suggestion,
             can_change=may_write and may_redecide(snapshot, policy.phase(ref.phase), viewer_id),
             can_resolve=may_write

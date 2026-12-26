@@ -70,7 +70,7 @@ export const IDENTITY_PROJECT_ID = "e2e00001-0000-4000-8000-000000000003";
 export const IDENTITY_ARTICLE_ID = "f00dc63a-6b47-42c3-8a93-af69eb28a1c5";
 
 /** Dedicated project for the screening flow (`flows/screening.ui.e2e.ts`):
- * enrollment, blind decisions and arbitration are project-wide state, so the
+ * who decides, blind decisions and arbitration are project-wide state, so the
  * flow owns its project and `resetScreeningProject` wipes it before each run.
  * No template: screening needs none. */
 export const SCREENING_PROJECT_ID = "e2e00001-0000-4000-8000-000000000004";

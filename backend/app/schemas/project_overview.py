@@ -14,11 +14,9 @@ OverviewActionKey = Literal[
     "import_references",
     "plan_eligibility",
     "set_up_screening",
-    "enroll_references",
     "screen_title_abstract",
     "screen_full_text",
     "resolve_conflicts",
-    "send_to_full_text",
     "attach_missing_pdfs",
     "set_up_extraction",
     "open_included_reports",
@@ -50,7 +48,10 @@ class OverviewReferences(BaseModel):
 
 
 class OverviewTeamProgress(BaseModel):
-    enrolled: int = Field(description="Live records in the phase.")
+    enrolled: int = Field(
+        description="Live records in the phase; at title/abstract, not those selected outside "
+        "prumo that have no outcome."
+    )
     decided: int = Field(
         description="Records with an outcome; pending and conflict count as not decided."
     )
@@ -73,15 +74,11 @@ class OverviewPhase(BaseModel):
 
 class OverviewScreening(BaseModel):
     configured: bool
-    not_enrolled: int = Field(description="Live references not yet enrolled in title/abstract.")
     title_abstract: OverviewPhase | None = Field(description="Null while screening is not set up.")
 
 
 class OverviewFullText(BaseModel):
     enabled: bool
-    awaiting_send: int = Field(
-        description="Title/abstract includes and maybes not yet in full text."
-    )
     missing_pdfs: int | None = Field(
         description="Full-text reports without a MAIN file; null when off."
     )

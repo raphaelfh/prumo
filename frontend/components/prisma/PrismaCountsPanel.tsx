@@ -101,7 +101,10 @@ function screeningLines(counts: PrismaCountsRead): Line[] {
   ].filter((line) => line.count > 0);
   return [
     {id: 'screened', label: t('screening', 'prismaScreened'), count: counts.screened},
-    {id: 'not-yet-screened', label: t('screening', 'prismaNotYetScreened'), count: counts.not_yet_screened},
+    // An older server sends no such count.
+    ...(counts.not_yet_screened === undefined
+      ? []
+      : [{id: 'not-yet-screened', label: t('screening', 'prismaNotYetScreened'), count: counts.not_yet_screened}]),
     {id: 'excluded', label: t('screening', 'prismaExcluded'), count: counts.excluded},
     ...breakdown,
     {id: 'ta-included', label: t('screening', 'prismaTaIncluded'), count: counts.ta_included},
@@ -143,7 +146,7 @@ export function PrismaCountsPanel({projectId}: {projectId: string}) {
   }
 
   const counts = query.data;
-  if (counts.screened === 0 && counts.not_yet_screened === 0) {
+  if (counts.screened === 0 && !counts.not_yet_screened) {
     return (
       <Notice title={t('screening', 'prismaEmptyTitle')} body={t('screening', 'prismaEmptyBody')}>
         {counts.other_removed > 0 && (

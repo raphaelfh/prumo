@@ -12,8 +12,8 @@
  * cascade from articles, while their `study_reports` cascade from the study and from the article and
  * the overlap flags cascade from the articles (every FK of migration 0100 is ON DELETE CASCADE).
  * Clearing `settings` also resets the PRISMA reconciliation (`settings.reporting`). The articles come back with an
- * abstract, unenrolled, created one second apart in array order (Alpha oldest,
- * so the suggested keeper of its duplicate pair); the protocol lists exclusion
+ * abstract (the database puts each in title/abstract screening; nothing has begun), created one
+ * second apart in array order (Alpha oldest, so the suggested keeper of its duplicate pair); the protocol lists exclusion
  * reasons (full text needs them) and Alpha carries a MAIN PDF while Gamma has none.
  * CI has no Celery worker, so what a duplicate check would leave is written here: the
  * waiting pair (its old row went with the articles) and a `done` check on today's rules,

@@ -368,8 +368,8 @@ async def test_the_preview_of_a_large_project_loads_it_once(
     await db.execute(
         text(
             "INSERT INTO public.screening_assignments (id, project_id, article_id, phase)"
-            " SELECT gen_random_uuid(), a.project_id, a.id, p.phase FROM public.articles a,"
-            " (VALUES ('title_abstract'), ('full_text')) AS p(phase) WHERE a.project_id = :p"
+            " SELECT gen_random_uuid(), project_id, id, 'full_text' FROM public.articles"
+            " WHERE project_id = :p"
         ),
         {"p": project_id},
     )

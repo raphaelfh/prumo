@@ -66,8 +66,8 @@ const RUN = {
 
 const NO_RUN = {ai_visible: false, ai_visible_since: null, run: null};
 const WITH_RUN = {ai_visible: false, ai_visible_since: null, run: RUN};
-const MANAGER_REPORT = {prefix_size: 10, prefix_by_enrollment: [], keys: [KEY]};
-const MEMBER_REPORT = {prefix_size: null, prefix_by_enrollment: null, keys: [MEMBER_KEY]};
+const MANAGER_REPORT = {prefix_size: 10, keys: [KEY]};
+const MEMBER_REPORT = {prefix_size: null, keys: [MEMBER_KEY]};
 
 function renderStatement() {
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
@@ -82,7 +82,7 @@ describe('AiUseStatement', () => {
   it('says no AI pre-screening is recorded only after a successful read with no run', async () => {
     server.use(
       http.get(STATE_URL, () => ok(NO_RUN)),
-      http.get(CALIBRATION_URL, () => ok({prefix_size: 0, prefix_by_enrollment: [], keys: []})),
+      http.get(CALIBRATION_URL, () => ok({prefix_size: 0, keys: []})),
     );
     renderStatement();
     expect(await screen.findByText('No AI pre-screening is recorded.')).toBeInTheDocument();

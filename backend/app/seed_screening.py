@@ -44,7 +44,6 @@ from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.screening import ScreeningPolicyWrite
 from app.services.duplicate_rules import RULE_VERSION
 from app.services.project_delete_service import delete_project_row
-from app.services.screening_config_service import ScreeningConfigService
 from app.services.screening_policy_service import ScreeningPolicyService
 
 PROJECT_ID = uuid5(NAMESPACE_URL, "prumo:seed-screening")
@@ -63,7 +62,7 @@ SEED_PDF_BYTES = (
 )
 _ARTICLES_BUCKET = "articles"
 
-# (title, authors, journal, year); the first twelve are enrolled, the last two are not.
+# (title, authors, journal, year).
 _ARTICLES = (
     ("Early antibiotics in adult sepsis", ["Silva A", "Costa B"], "Critical Care", 2019),
     ("Fluid resuscitation volumes in septic shock", ["Moreau C"], "Intensive Care Med", 2020),
@@ -80,9 +79,8 @@ _ARTICLES = (
     ("Long-term outcomes after sepsis", ["Dubois P"], "BMJ", 2019),
     ("Cost of sepsis care in adults", ["Rossi Q", "Bianchi R"], "Health Econ", 2021),
 )
-_ENROLLED = 12
 _PDF_ARTICLE_INDEX = 11  # a full-text record
-# (title, authors, journal, year, pmid, doi), never enrolled: #15/#16 share a
+# (title, authors, journal, year, pmid, doi): #15/#16 share a
 # PMID (an open exact pair); #17/#18 share a DOI and title (#18 merged into #17).
 _DUPLICATE_ARTICLES = (
     (
@@ -254,12 +252,6 @@ async def build(db: AsyncSession, *, manager_id: UUID, reviewer_ids: tuple[UUID,
     )
     await db.flush()
     screening = ScreeningRepository(db)
-    await screening.enroll(
-        project_id=PROJECT_ID,
-        enrolled_by=manager_id,
-        article_ids=[a.id for a in articles[:_ENROLLED]],
-        phase=TITLE_ABSTRACT,
-    )
     await ScreeningPolicyService(db).set(
         PROJECT_ID,
         manager_id,
@@ -281,7 +273,7 @@ async def build(db: AsyncSession, *, manager_id: UUID, reviewer_ids: tuple[UUID,
         (2, r1, "exclude", "Not a primary study", None),  # consensus exclude
         (2, r2, "exclude", "Not a primary study", None),
         (3, r1, "include", None, None),  # one of two reviewers
-        (10, r1, "include", None, None),  # two more consensus includes, sent to full text below
+        (10, r1, "include", None, None),  # two more consensus includes, kept for full text
         (10, r2, "include", None, None),
         (11, r1, "include", None, None),
         (11, r2, "include", None, None),
@@ -289,7 +281,6 @@ async def build(db: AsyncSession, *, manager_id: UUID, reviewer_ids: tuple[UUID,
     for index, reviewer, decision, reason, rationale in decisions:
         db.add(_answer(assignment_of[articles[index].id], reviewer, decision, reason, rationale))
     await db.flush()
-    await ScreeningConfigService(db).enroll(PROJECT_ID, manager_id, None, FULL_TEXT)
     full_text_of = await screening.live_assignment_ids_by_article(
         project_id=PROJECT_ID, phase=FULL_TEXT
     )

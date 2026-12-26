@@ -68,7 +68,7 @@ describe('useAiState', () => {
       http.get(STATE_URL, () => HttpResponse.json({ok: true, data: {...STATE, run: {active}}})),
       http.get('*/api/v1/projects/:projectId/screening/calibration', () => {
         calls.calibration += 1;
-        return HttpResponse.json({ok: true, data: {prefix_size: 0, prefix_by_enrollment: [], keys: []}});
+        return HttpResponse.json({ok: true, data: {prefix_size: 0, keys: []}});
       }),
     );
     const client = new QueryClient({defaultOptions: {queries: {retry: false}}});

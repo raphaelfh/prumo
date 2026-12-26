@@ -1,7 +1,7 @@
 /**
  * The manager's AI pre-screen panel: what the latest run did (its four outcomes in
  * `BatchDetailsSheet`'s vocabulary), progress and Cancel while it runs, and Start behind a confirm
- * that states how many enrolled records it may cover. The server is the authority: it refuses a
+ * that states how many records it may cover. The server is the authority: it refuses a
  * start with its own 409 (running, no protocol, nothing to run, over the cap), worded here.
  */
 import {useState} from 'react';
@@ -75,7 +75,7 @@ export function AiRunPanel({
 }: {
   projectId: string;
   run: ScreeningAiRunRead | null;
-  /** Enrolled title/abstract records: the most a start can cover (records with a suggestion are skipped). */
+  /** Title/abstract records: the most a start can cover (records with a suggestion are skipped). */
   enrolled: number;
 }) {
   const start = useStartAiPrescreen(projectId);

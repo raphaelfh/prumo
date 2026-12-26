@@ -155,7 +155,6 @@ class DuplicateAnswerResult(BaseModel):
 
     verdict_ids: list[UUID] = Field(description="For Undo; empty when nothing new was said.")
     removed: int
-    enrolled_kept: int = Field(description="Kept records that entered title/abstract screening.")
     remaining: list[DuplicateGroupRead] = Field(description="What is left of it, to ask next.")
 
 

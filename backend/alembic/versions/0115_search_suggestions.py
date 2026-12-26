@@ -17,7 +17,7 @@ transaction and its locks last until it commits: from that DROP on, the ledger i
 reads and writes, scan included, and ``NOT VALID`` shortens nothing here. Count its rows
 before a deploy. ``projects`` and ``profiles`` can be read but not written meanwhile: the
 new foreign keys lock them (SHARE ROW EXCLUSIVE). A lock it cannot get in 10 seconds fails
-the upgrade and leaves 0113 as it was.
+the upgrade and leaves 0114 as it was.
 
 The downgrade deletes the ``suggest`` ledger rows BEFORE narrowing the CHECK, which would
 refuse them, then drops both tables. It loses every run, every decision and the record of
@@ -25,7 +25,7 @@ the usage of those calls. Ledger rows of every other kind stay, and so do the te
 people added to their strategies.
 
 Revision ID: 0115_search_suggestions
-Revises: 0113_protocol_marks
+Revises: 0114_screening_entry
 Create Date: 2026-12-26
 """
 
@@ -36,7 +36,7 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from alembic import op
 
 revision = "0115_search_suggestions"
-down_revision = "0113_protocol_marks"
+down_revision = "0114_screening_entry"
 branch_labels = None
 depends_on = None
 

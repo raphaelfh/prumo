@@ -36,6 +36,7 @@ const ROWS: ScreeningRecordRow[] = Array.from({length: COUNT}, (_, index) => ({
   first_author: 'Smith J',
   has_pdf: false,
   held_as_duplicate: false,
+  selected_elsewhere: false,
   ingestion_source: 'pubmed',
   journal_title: 'Lancet',
   my_decision: null,
@@ -59,11 +60,9 @@ const CONFIG: ScreeningConfigRead = {
   can_review: true,
   enrolled: COUNT,
   exclusion_reasons: [],
-  not_enrolled: 0,
   reviewer_capable: 2,
   reviewer_count: 2,
   full_text_reviewer_count: null,
-  full_text_ready: 0,
   full_text_enrolled: 0,
 };
 

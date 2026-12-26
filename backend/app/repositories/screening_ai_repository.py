@@ -21,7 +21,12 @@ from app.models.article import Article
 from app.models.project import Project
 from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment
 from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
-from app.repositories.screening_repository import LIVE_ARTICLE, QUEUE_ORDER, live_assignments
+from app.repositories.screening_repository import (
+    LIVE_ARTICLE,
+    QUEUE_ORDER,
+    live_assignments,
+    selected_elsewhere,
+)
 from app.schemas.screening_ai import RunKey
 
 
@@ -44,7 +49,6 @@ class QueueEntry:
     assignment_id: UUID
     article_id: UUID
     title: str
-    enrolled_at: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,7 +230,7 @@ class ScreeningAiRepository:
     async def eligible_assignment_ids(self, project_id: UUID, key: RunKey) -> list[UUID]:
         """Live title/abstract assignments with no ``ok`` suggestion under ``key``, in queue
         order: a failed or ``no_abstract`` row is retried, and the queue's early records are
-        suggested first."""
+        suggested first. A record selected outside prumo is in nobody's queue, so none is read."""
         done = (
             select(ScreeningAiSuggestion.assignment_id)
             .join(ScreeningAiRun, ScreeningAiRun.id == ScreeningAiSuggestion.run_id)
@@ -243,21 +247,22 @@ class ScreeningAiRepository:
         stmt = (
             live_assignments(project_id, TITLE_ABSTRACT)
             .with_only_columns(ScreeningAssignment.id)
-            .where(ScreeningAssignment.id.not_in(done))
+            .where(ScreeningAssignment.id.not_in(done), ~selected_elsewhere(LIVE_ARTICLE))
             .order_by(*QUEUE_ORDER)
         )
         return list((await self.db.execute(stmt)).scalars())
 
     async def queue(self, project_id: UUID) -> list[QueueEntry]:
-        """The live title/abstract assignments in queue order, with their article titles."""
+        """The live title/abstract assignments in queue order, with their article titles; not
+        those selected outside prumo, whose missing answer would cut the blind prefix short."""
         stmt = (
             live_assignments(project_id, TITLE_ABSTRACT)
             .with_only_columns(
                 ScreeningAssignment.id,
                 LIVE_ARTICLE.id,
                 LIVE_ARTICLE.title,
-                ScreeningAssignment.enrolled_at,
             )
+            .where(~selected_elsewhere(LIVE_ARTICLE))
             .order_by(*QUEUE_ORDER)
         )
         return [QueueEntry(*row) for row in (await self.db.execute(stmt)).all()]

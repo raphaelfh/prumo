@@ -544,13 +544,11 @@ async def _many_copies(db: AsyncSession) -> UUID:
     world = await _world(db)
     ids = {"p": world.project_id, "one": world.one, "boss": BOSS}
     for statement in (
-        "CREATE TEMP TABLE many ON COMMIT DROP AS SELECT n, gen_random_uuid() AS article, "
-        "gen_random_uuid() AS assignment FROM generate_series(1, 10000) n",
+        "CREATE TEMP TABLE many ON COMMIT DROP AS SELECT n, gen_random_uuid() AS article "
+        "FROM generate_series(1, 10000) n",
         "INSERT INTO articles (id, project_id, title) SELECT article, :p, 'T' || n FROM many",
-        "INSERT INTO screening_assignments (id, project_id, article_id, phase, enrolled_by) "
-        "SELECT assignment, :p, article, 'title_abstract', :boss FROM many",
         "INSERT INTO screening_decisions (assignment_id, reviewer_id, decision) "
-        "SELECT assignment, :one, 'include' FROM many",
+        "SELECT id, :one, 'include' FROM screening_assignments WHERE project_id = :p",
         "INSERT INTO article_duplicate_verdicts "
         "(project_id, article_id, kept_article_id, verdict, basis, decided_by) "
         "SELECT :p, c.article, k.article, 'duplicate', 'manual', :boss "

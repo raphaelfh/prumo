@@ -170,6 +170,14 @@ describe('buildMethodsText', () => {
     expect(text(undefined)).not.toContain('copies'); // an older server
   });
 
+  it('says only how many duplicates were removed when an older server sends no more', () => {
+    const {duplicates_by_rule, duplicates_by_person, duplicate_rule_version, ...older} = FACTS;
+    const line = buildMethodsText(older as MethodsFacts, NO_AI, null)
+      .split('\n')
+      .find((each) => each.startsWith('Deduplication'));
+    expect(line).toBe('Deduplication: 2 duplicates were removed (DOI: 1, matched at import: 1).');
+  });
+
   it('says nothing of a phase whose figures are all zero', () => {
     const none = {decided_by_one: 0, decided_by_two: 0, waiting: 0, settled_by_pair: 0, settled_by_other: 0,
       settled_after_merge: 0, choice_changes: []};

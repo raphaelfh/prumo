@@ -23,11 +23,9 @@ function config(overrides: Partial<ConfigRead> = {}): ConfigRead {
     can_review: true,
     enrolled: 0,
     exclusion_reasons: [],
-    not_enrolled: 4,
     reviewer_capable: 2,
     reviewer_count: null,
     full_text_reviewer_count: null,
-    full_text_ready: 0,
     full_text_enrolled: 0,
     ...overrides,
   };

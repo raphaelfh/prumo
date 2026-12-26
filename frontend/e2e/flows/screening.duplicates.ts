@@ -130,12 +130,13 @@ export function duplicatesTests() {
         expected_title_abstract_id: null,
         expected_full_text_id: null,
       });
-      await send("POST", "enroll", { article_ids: [ALPHA.id, ALPHA_DUPLICATE.id] });
 
       const { context, page } = await openDuplicates(browser, 1440, 900);
       await page.goto(`${SCREENING_URL}&screeningTab=title_abstract&status=all`);
       await expect(page.getByRole("row").filter({ hasText: ALPHA_DUPLICATE.title })).toContainText("Possible duplicate");
-      await page.getByRole("tab", { name: "To screen 1", exact: true }).click();
+      // All five articles are in screening; only the copy waits outside the queue.
+      await expect(page.getByRole("tab", { name: "All 5", exact: true })).toBeVisible();
+      await page.getByRole("tab", { name: "To screen 4", exact: true }).click();
       await expect(page.getByRole("button", { name: ALPHA_DUPLICATE.title, exact: true })).toHaveCount(0);
       await expect(page.getByRole("button", { name: ALPHA.title, exact: true })).toBeVisible();
 
@@ -144,7 +145,7 @@ export function duplicatesTests() {
         `/projects/${SCREENING_PROJECT_ID}/screening/records?phase=title_abstract`,
         ownerToken,
       );
-      await decideByApi(ownerToken, records.rows.find((r) => r.article_id === ALPHA.id)!.assignment_id!, "include");
+      await decideByApi(ownerToken, records.rows.find((r) => r.article_id === ALPHA.id)!.assignment_id, "include");
       await seedCopySelected();
       await page.goto(DUPLICATES_URL);
       await expect(groupHeading(page, 1, 1)).toBeVisible();

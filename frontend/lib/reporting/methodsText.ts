@@ -94,6 +94,8 @@ function dedupLine(facts: MethodsFacts): string {
     .map((b) => fill(t('reporting', 'mBasis'), {basis: basisLabel(b.basis), n: b.count}))
     .join(', ');
   const line = fill(t('reporting', removed === 1 ? 'mDedupOne' : 'mDedup'), {n: removed, bases});
+  // An older server sends neither figure: say no more than it knows.
+  if (facts.duplicates_by_person === undefined) return line;
   // No version: no rule removed anything.
   if (facts.duplicate_rule_version === null) {
     const m = facts.duplicates_by_person;

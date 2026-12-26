@@ -43,9 +43,7 @@ const config = (reviewerCount: number | null) => ({
   enrolled: 1,
   exclusion_reasons: [],
   full_text_enrolled: 0,
-  full_text_ready: 0,
   full_text_reviewer_count: null,
-  not_enrolled: 1,
   reviewer_capable: 1,
   reviewer_count: reviewerCount,
 });
@@ -97,7 +95,7 @@ describe('ArticlesList screening column', () => {
             phase: null,
             removed_duplicate_ids: [],
             reviewer_count: 1,
-            rows: [row(A1, 'not_enrolled'), row(A2, 'to_screen')],
+            rows: [row(A1, 'excluded'), row(A2, 'to_screen')],
           },
         }),
       ),
@@ -105,7 +103,7 @@ describe('ArticlesList screening column', () => {
     renderList();
 
     expect(screen.getByRole('columnheader', {name: /Screening/})).toBeInTheDocument();
-    expect(await within(rowOf('First paper')).findByText('Not enrolled')).toBeInTheDocument();
+    expect(await within(rowOf('First paper')).findByText('Excluded')).toBeInTheDocument();
     expect(await within(rowOf('Second paper')).findByText('Title/abstract · To screen')).toBeInTheDocument();
   });
 
@@ -123,7 +121,7 @@ describe('ArticlesList screening column', () => {
     expect(screen.getByRole('columnheader', {name: /Screening/})).toBeInTheDocument();
     expect(await screen.findByText('First paper')).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 50));
-    expect(screen.queryByText('Not enrolled')).not.toBeInTheDocument();
+    expect(screen.queryByText('To screen')).not.toBeInTheDocument();
     expect(records).not.toHaveBeenCalled();
   });
 
@@ -139,7 +137,7 @@ describe('ArticlesList screening column', () => {
 
     expect(await screen.findByText('First paper')).toBeInTheDocument();
     await new Promise((r) => setTimeout(r, 100));
-    expect(screen.queryByText('Not enrolled')).not.toBeInTheDocument();
+    expect(screen.queryByText('To screen')).not.toBeInTheDocument();
     expect(toast.error).not.toHaveBeenCalled();
   });
 
@@ -155,15 +153,15 @@ describe('ArticlesList screening column', () => {
             phase: null,
             removed_duplicate_ids: [],
             reviewer_count: 1,
-            rows: [row(A1, 'not_enrolled')],
+            rows: [row(A1, 'excluded')],
           },
         }),
       ),
     );
     renderList();
 
-    expect(await within(rowOf('First paper')).findByText('Not enrolled')).toBeInTheDocument();
-    expect(within(rowOf('Third paper')).queryByText(/Not enrolled|To screen|Duplicate/)).not.toBeInTheDocument();
+    expect(await within(rowOf('First paper')).findByText('Excluded')).toBeInTheDocument();
+    expect(within(rowOf('Third paper')).queryByText(/Excluded|To screen|Duplicate/)).not.toBeInTheDocument();
   });
 
   it('the column can be hidden from Display properties', async () => {

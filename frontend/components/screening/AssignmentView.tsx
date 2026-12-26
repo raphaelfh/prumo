@@ -1,5 +1,5 @@
 /**
- * The record panel's body for an enrolled record: the assignment read decides
+ * The record panel's body for a record: the assignment read decides
  * what the caller may do. A reviewer the record awaits answers here, and so does
  * one who may change their answer (`can_change`, drawn with the recorded-choice
  * ring); somebody who may record what was agreed (`can_resolve`) gets the ruling
@@ -311,6 +311,7 @@ export function AssignmentView({
               status={row.status}
               arbitrated={row.outcome_kind === 'arbitrated'}
               held={row.held_as_duplicate}
+              selectedElsewhere={row.selected_elsewhere}
             />
           </div>
           {withRail ? (

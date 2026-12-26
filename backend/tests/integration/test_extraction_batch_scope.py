@@ -64,9 +64,7 @@ async def test_an_id_that_left_the_scope_is_refused_and_named(db_session: AsyncS
 
 async def test_without_scope_create_is_unchanged(db_session: AsyncSession) -> None:
     scope, tpl = await _world(db_session)
-    await ExtractionBatchService(db_session).create(
-        OWNER, _request(scope, tpl, [scope.never_enrolled])
-    )
+    await ExtractionBatchService(db_session).create(OWNER, _request(scope, tpl, [scope.unanswered]))
     assert await _batch_rows(db_session, scope.project_id) == 1
 
 
@@ -86,10 +84,10 @@ async def test_external_scope_batch_covers_the_selection(db_session: AsyncSessio
         db_session,
         scope.project_id,
         OWNER,
-        ExternalSelectionWrite(article_ids=[scope.never_enrolled], source="Registry"),
+        ExternalSelectionWrite(article_ids=[scope.unanswered], source="Registry"),
     )
     batch_id = await ExtractionBatchService(db_session).create(
-        OWNER, _request(scope, tpl, [scope.never_enrolled], scope="external")
+        OWNER, _request(scope, tpl, [scope.unanswered], scope="external")
     )
     assert batch_id is not None and await _batch_rows(db_session, scope.project_id) == 1
     # an in-project report outside the selection is refused and named

@@ -15,3 +15,9 @@ class ScreeningStateError(AppError):
         self, code: ApiErrorCode, message: str, details: dict[str, Any] | None = None
     ) -> None:
         super().__init__(code=code.value, message=message, status_code=409, details=details)
+
+
+def not_configured() -> ScreeningStateError:
+    return ScreeningStateError(
+        ApiErrorCode.SCREENING_NOT_CONFIGURED, "Screening is not set up for this project."
+    )

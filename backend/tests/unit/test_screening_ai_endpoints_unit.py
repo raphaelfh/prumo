@@ -144,7 +144,7 @@ async def test_visibility_on_a_missing_project_is_a_404(monkeypatch: pytest.Monk
 async def test_calibration_passes_the_manager_flag_to_the_service(
     monkeypatch: pytest.MonkeyPatch, manager: bool
 ) -> None:
-    report = ScreeningCalibrationRead(prefix_size=None, prefix_by_enrollment=None, keys=[])
+    report = ScreeningCalibrationRead(prefix_size=None, keys=[])
     service = MagicMock()
     service.read = AsyncMock(return_value=report)
     monkeypatch.setattr(ep, "ScreeningCalibrationService", lambda _db: service)

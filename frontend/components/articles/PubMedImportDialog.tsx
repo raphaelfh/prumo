@@ -4,8 +4,7 @@
  * tracked per project (`usePubmedImportRuns`); the project view's tracker
  * reloads the articles when it ends, and reopening this dialog shows it. The
  * import names its search (PubMed, today, unless changed). Any
- * project member may import; whether the new articles then need a manager to
- * enroll them is the last line of the result.
+ * project member may import.
  */
 import {Loader2} from 'lucide-react';
 import {useId, useState, type ChangeEvent, type DragEvent} from 'react';
@@ -22,7 +21,6 @@ import {
   useStartPubmedImport,
   useTrackedImportRunId,
 } from '@/hooks/articles/usePubmedImport';
-import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {screeningErrorMessage} from '@/lib/screening/errors';
@@ -138,10 +136,9 @@ const FAILED_KEY = {
   IMPORT_TIME_LIMIT: 'importFailedTimeLimit',
 } as const satisfies Record<NonNullable<ImportRunRead['error_code']>, string>;
 
-function RunProgress({run, error, canManage, total, onStopFollowing}: {
+function RunProgress({run, error, total, onStopFollowing}: {
   run: ImportRunRead | undefined;
   error: unknown;
-  canManage: boolean;
   total: number;
   onStopFollowing: () => void;
 }) {
@@ -175,9 +172,6 @@ function RunProgress({run, error, canManage, total, onStopFollowing}: {
         {run.fetch_failed > 0 && (
           <p className="text-muted-foreground">{fill(t('pubmedImport', 'importFetchFailed'), {n: run.fetch_failed})}</p>
         )}
-        <p className="text-muted-foreground">
-          {t('pubmedImport', canManage ? 'importNextStepManager' : 'importNextStepMember')}
-        </p>
       </div>
     );
   }
@@ -196,7 +190,6 @@ export function PubMedImportDialog({
   onCloseAutoFocus,
   projectId,
 }: PubMedImportDialogProps) {
-  const {isManager: canManage} = useProjectMemberRole(projectId);
   const [tab, setTab] = useState<InputTab>('csv');
   const [text, setText] = useState('');
   const [csv, setCsv] = useState<{name: string; result: PmidParseResult} | null>(null);
@@ -307,7 +300,6 @@ export function PubMedImportDialog({
         <RunProgress
           run={run.data}
           error={run.error}
-          canManage={canManage}
           total={counts?.distinct ?? 0}
           onStopFollowing={stopFollowing}
         />

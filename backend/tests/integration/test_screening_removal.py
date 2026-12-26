@@ -97,7 +97,7 @@ async def test_removed_record_leaves_the_records_read(db_session: AsyncSession) 
 
     after = await _rows_by_article(db_session, project_id)
     assert set(after) == {str(a), str(d)}
-    assert after[str(d)]["status"] == "not_enrolled"
+    assert after[str(d)]["status"] == "to_screen"
 
 
 async def test_assignment_read_404_on_removed(db_session: AsyncSession) -> None:
@@ -136,21 +136,6 @@ async def test_assignment_read_404_on_removed(db_session: AsyncSession) -> None:
     assert (read.status_code, decide.status_code, arbitrate.status_code) == (404, 404, 404)
 
 
-async def test_enroll_skips_removed(db_session: AsyncSession) -> None:
-    project_id, a, b, c = await _abc(db_session)
-    await _verdict(db_session, project_id, b, a, "duplicate")
-    service = ScreeningConfigService(db_session)
-
-    explicit = await service.enroll(project_id, MANAGER, [b, a])
-    assert (explicit.enrolled, explicit.already_enrolled) == (1, 0)
-
-    every = await service.enroll(project_id, MANAGER, None)
-    assert (every.enrolled, every.already_enrolled) == (1, 1)  # C new, A already
-    rows = await _rows_by_article(db_session, project_id)
-    assert set(rows) == {str(a), str(c)}
-    assert all(row["assignment_id"] for row in rows.values())
-
-
 async def test_restore_restores_the_assignment(db_session: AsyncSession) -> None:
     project_id, a, b, _c = await _abc(db_session)
     r1 = await add_member(db_session, project_id, "reviewer")
@@ -166,30 +151,29 @@ async def test_restore_restores_the_assignment(db_session: AsyncSession) -> None
     assert row["status"] == "included"
 
 
-async def test_config_not_enrolled_excludes_removed(db_session: AsyncSession) -> None:
+async def test_config_enrolled_excludes_removed(db_session: AsyncSession) -> None:
     project_id, a, _b, c = await _abc(db_session)
-    await enroll_articles(db_session, project_id, [a], by=MANAGER)
     await _verdict(db_session, project_id, c, a, "duplicate")
 
     config = await ScreeningConfigService(db_session).read(project_id, MANAGER)
 
-    assert (config.enrolled, config.not_enrolled) == (1, 1)  # B only
+    assert config.enrolled == 2  # A and B
 
 
 async def test_prisma_before_and_after_a_merge(db_session: AsyncSession) -> None:
     project_id, a, b, _c = await _abc(db_session)
     await enroll_articles(db_session, project_id, [a, b], by=MANAGER)
     before = await prisma_counts(db_session, project_id)
-    assert (before.identified_total, before.duplicates_removed, before.other_removed) == (3, 0, 1)
-    assert before.not_yet_screened == 2
+    assert (before.identified_total, before.duplicates_removed, before.other_removed) == (3, 0, 0)
+    assert before.not_yet_screened == 3
 
     await _verdict(db_session, project_id, b, a, "duplicate")
 
     after = await prisma_counts(db_session, project_id)
     assert after.identified_total == 3
     assert after.duplicates_removed == 1
-    assert after.other_removed == 1
-    assert after.not_yet_screened == 1
+    assert after.other_removed == 0
+    assert after.not_yet_screened == 2
     assert (
         after.identified_total
         == after.duplicates_removed + after.other_removed + after.not_yet_screened

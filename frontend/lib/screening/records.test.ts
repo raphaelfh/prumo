@@ -34,6 +34,7 @@ function row(overrides: Partial<Row> = {}): Row {
     first_author: null,
     has_pdf: false,
     held_as_duplicate: false,
+    selected_elsewhere: false,
     ingestion_source: null,
     journal_title: null,
     my_decision: null,
@@ -61,8 +62,6 @@ const COUNTS_FIXTURE: Row[] = [
   row({status: 'included'}),
   row({status: 'excluded'}),
   row({status: 'maybe'}),
-  row({status: 'not_enrolled', assignment_id: null}),
-  row({status: 'not_enrolled', assignment_id: null}),
 ];
 
 function zeroCounts(): Record<StatusView, number> {
@@ -75,27 +74,26 @@ const REVIEWER = {can_manage: false, can_review: true, can_arbitrate: false};
 const VIEWER = {can_manage: false, can_review: false, can_arbitrate: false};
 
 describe('statusViewsFor / HIDDEN_AT_ZERO', () => {
-  it('lists the title/abstract views in display order and hides only conflict and not_enrolled at zero', () => {
+  it('lists the title/abstract views in display order and hides only conflict at zero', () => {
     expect(statusViewsFor('title_abstract')).toEqual([
-      'all', 'to_screen', 'waiting', 'in_review', 'conflict', 'included', 'excluded', 'maybe', 'not_enrolled',
+      'all', 'to_screen', 'waiting', 'in_review', 'conflict', 'included', 'excluded', 'maybe',
     ]);
-    expect([...HIDDEN_AT_ZERO].sort()).toEqual(['conflict', 'not_enrolled']);
+    expect([...HIDDEN_AT_ZERO].sort()).toEqual(['conflict']);
   });
 
-  it('lists the full-text views: not_retrieved, no maybe, no not_enrolled', () => {
+  it('lists the full-text views: not_retrieved, no maybe', () => {
     const views = statusViewsFor('full_text');
     expect(views).toEqual([
       'all', 'to_screen', 'waiting', 'in_review', 'conflict', 'included', 'excluded', 'not_retrieved',
     ]);
     expect(views).not.toContain('maybe');
-    expect(views).not.toContain('not_enrolled');
   });
 });
 
 describe('statusCounts', () => {
   it('counts each status and all', () => {
     expect(statusCounts(COUNTS_FIXTURE)).toEqual({
-      all: 9,
+      all: 7,
       to_screen: 2,
       waiting: 1,
       in_review: 1,
@@ -104,7 +102,6 @@ describe('statusCounts', () => {
       excluded: 1,
       maybe: 1,
       not_retrieved: 0,
-      not_enrolled: 2,
     });
   });
 });
@@ -115,14 +112,12 @@ describe('visibleStatusViews', () => {
     const views = visibleStatusViews('title_abstract', counts);
     expect(views).not.toContain('conflict');
     expect(views).toContain('maybe');
-    expect(views).toContain('not_enrolled');
   });
 
-  it('omits a zero not_enrolled and keeps a non-zero conflict', () => {
+  it('keeps a non-zero conflict', () => {
     const counts = {...zeroCounts(), conflict: 1};
     const views = visibleStatusViews('title_abstract', counts);
     expect(views).toContain('conflict');
-    expect(views).not.toContain('not_enrolled');
     expect(views[0]).toBe('all');
   });
 
@@ -130,7 +125,6 @@ describe('visibleStatusViews', () => {
     const counts = zeroCounts();
     const views = visibleStatusViews('title_abstract', counts, 'conflict');
     expect(views).toContain('conflict');
-    expect(views).not.toContain('not_enrolled');
     expect(views.indexOf('conflict')).toBe(statusViewsFor('title_abstract').indexOf('conflict'));
   });
 });
@@ -310,7 +304,6 @@ describe('sortRecords', () => {
 
   it('status follows the workflow order with ties by queue_rank', () => {
     const all = [
-      row({status: 'not_enrolled', queue_rank: 10}),
       row({status: 'excluded', queue_rank: 11}),
       row({status: 'included', queue_rank: 12}),
       row({status: 'maybe', queue_rank: 13}),
@@ -329,7 +322,6 @@ describe('sortRecords', () => {
       ['maybe', 13],
       ['included', 12],
       ['excluded', 11],
-      ['not_enrolled', 10],
     ]);
   });
 
@@ -341,7 +333,7 @@ describe('sortRecords', () => {
 });
 
 describe('progress', () => {
-  it('counts enrolled, decided and my to-screen rows', () => {
+  it('counts records, decided and my to-screen rows', () => {
     expect(progress(COUNTS_FIXTURE)).toEqual({decided: 3, enrolled: 7, myLeft: 2});
   });
 });
@@ -372,6 +364,31 @@ describe('a possible duplicate', () => {
     const {held_as_duplicate: _unsaid, ...old} = after;
     expect(inMyQueue(old as Row)).toBe(true);
   });
+});
+
+describe('a record selected elsewhere', () => {
+  const selected = row({selected_elsewhere: true, queue_rank: 1});
+  const after = row({queue_rank: 2});
+  const rows = [selected, after];
+  const base = {search: '', filters: {}};
+
+  it('is left out of my queue, and stays in All', () => {
+    expect(inMyQueue(selected)).toBe(false);
+    expect(statusCounts(rows)).toMatchObject({all: 2, to_screen: 1});
+    expect(progress(rows)).toEqual({decided: 0, enrolled: 1, myLeft: 1});
+    expect(filterRecords(rows, {...base, status: 'to_screen'})).toEqual([after]);
+    expect(filterRecords(rows, {...base, status: 'all'})).toEqual(rows);
+    expect(nextToScreen(rows, null)).toBe(after);
+  });
+
+  it.each(['to_screen', 'in_review', 'waiting'] as const)(
+    'is no part of the progress total while %s',
+    (status) => {
+      const decided = [row({status: 'included'}), row({status: 'excluded'}), row({status: 'maybe'})];
+      const out = [row({selected_elsewhere: true, status}), row({selected_elsewhere: true})];
+      expect(progress([...decided, ...out])).toMatchObject({decided: 3, enrolled: 3});
+    },
+  );
 });
 
 describe('nextToScreen', () => {
@@ -418,19 +435,19 @@ describe('recordsToCsv', () => {
   it('writes a header, quotes per RFC 4180, null as empty, CRLF lines', () => {
     const r = row({
       article_id: 'x1',
-      assignment_id: null,
+      assignment_id: 'as1',
       queue_rank: 1,
       title: 'Sepsis, "early" care',
       first_author: 'Line\nbreak',
       publication_year: 2020,
       has_pdf: true,
-      status: 'not_enrolled',
+      status: 'to_screen',
     });
     const lines = recordsToCsv([r]).split('\r\n');
     expect(lines[0]).toBe(RECORD_CSV_COLUMNS.join(','));
     expect(lines).toHaveLength(2);
     expect(lines[1]).toBe(
-      'x1,,1,"Sepsis, ""early"" care","Line\nbreak",2020,,,,,true,not_enrolled,,,,,,,,',
+      'x1,as1,1,"Sepsis, ""early"" care","Line\nbreak",2020,,,,,true,to_screen,,,,,,,,',
     );
   });
 

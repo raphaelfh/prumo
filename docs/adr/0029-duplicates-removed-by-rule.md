@@ -1,6 +1,6 @@
 ---
 status: accepted
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-26
 owner: '@raphaelfh'
 adr_number: '0029'
 ---
@@ -52,11 +52,13 @@ A removal writes a verdict. It deletes nothing and merges no fields: the record,
 - A pair a person has called different, or has reopened with Undo or Restore. Nothing is removed from the whole group of certain copies that holds such a pair.
 - A pair whose latest verdict is already duplicate or different.
 
-A record of the first two kinds is also the one kept. A copy goes only when it matches the kept record directly. When only the copy was enrolled in screening, the check enrols the kept record, unless that record is in an active external selection.
+A record of the first two kinds is also the one kept. A copy goes only when it matches the kept record directly. Every article is in screening, so nothing is enrolled: the kept record already has its own assignment.
 
 ### Which record is kept
 
 The first difference decides: extraction data, then a full-text answer or ruling, then a title and abstract answer, then any other protection of the list above, then a PDF, an abstract, a PMID or DOI, and last the oldest record. The rules and the groups use the same order.
+
+An answer, an undo and a ruling take the article's key before any screening assignment, as the check takes the keys of the articles it writes about (`DuplicateRepository.lock_articles`). A deletion takes the article first and its assignments by cascade, so the two never deadlock.
 
 ### How a person answers
 
@@ -66,7 +68,7 @@ Removing a copy that has work is not refused; it asks first. The answer comes ba
 
 ### How to undo and restore
 
-- **Undo**, right after an answer or a Restore, puts back the ruling that stood before, and where there was none writes `cleared`, so the pair waits again. A removal by a rule comes back as the rule's. The new row carries the date and the name of whoever pressed Undo, and an enrolment the answer added to the kept record stays.
+- **Undo**, right after an answer or a Restore, puts back the ruling that stood before, and where there was none writes `cleared`, so the pair waits again. A removal by a rule comes back as the rule's. The new row carries the date and the name of whoever pressed Undo.
 - **Restore** is in **Duplicates**, in the **Removed** panel, for a removal by a rule or by a person. It writes `distinct`: the record comes back and stays apart from the one it was removed for. The next check does not remove it again.
 
 Every step appends a verdict; no row is edited or deleted.

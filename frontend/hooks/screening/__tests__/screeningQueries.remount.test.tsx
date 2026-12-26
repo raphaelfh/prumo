@@ -2,7 +2,7 @@
  * Every screening/PRISMA read refetches on remount. Writes made elsewhere (a
  * co-reviewer's decision, another session's import) never reach this cache,
  * so under the app's 5-minute staleTime a remount would otherwise keep
- * stale enroll and PRISMA numbers. One row per screening `useQuery`.
+ * stale record and PRISMA numbers. One row per screening `useQuery`.
  */
 import {renderHook, waitFor} from '@testing-library/react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
