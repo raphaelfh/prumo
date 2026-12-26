@@ -270,6 +270,15 @@ describe('TitleRecord: reading and answering', () => {
     expect(address()).toBe('?tab=screening&screeningTab=title_abstract');
   });
 
+  it('the text keeps its left edge when the panel narrows the record: its padding follows the window', async () => {
+    backend();
+    mount();
+    await reading('Barros');
+    const padded = screen.getByRole('article').parentElement as HTMLElement;
+    expect(padded).toHaveClass('p-4', 'min-[50rem]:p-6');
+    expect(padded.className).not.toMatch(/@\[[^\]]+\]\/record:p/);
+  });
+
   it('I stores include and shows the next record, focus on its title', async () => {
     const state = backend();
     mount();

@@ -268,7 +268,7 @@ interface ReadingProps {
 function Reading({read, headingRef, children}: ReadingProps) {
   const {article, ai_suggestion: suggestion} = read;
   return (
-    <div className="grid gap-x-10 gap-y-6 p-4 @[35rem]/record:p-6 @[50rem]/record:grid-cols-[minmax(0,36rem)_10rem]">
+    <div className="grid gap-x-10 gap-y-6 p-4 min-[50rem]:p-6 @[50rem]/record:grid-cols-[minmax(0,36rem)_10rem]">
       <article className="flex min-w-0 max-w-[36rem] flex-col gap-4 text-base wrap-anywhere">
         <RecordHeading ref={headingRef} large>
           {article.title}
