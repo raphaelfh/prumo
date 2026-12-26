@@ -16,6 +16,7 @@ import { createTraceId, loadE2EEnv } from "../_fixtures/env";
 import { createProject, made, removeMade, uniqueName } from "../_fixtures/new-project";
 import { arrowDownTo } from "../_fixtures/keyboard";
 import { expectFitsPhone, settled } from "../_fixtures/phone";
+import { saveOnPage } from "../_fixtures/protocol-final";
 import { adminSelect, adminUpdate } from "../_fixtures/supabase-admin";
 
 type State = components["schemas"]["ProtocolDraftState"];
@@ -90,13 +91,6 @@ async function tabTo(page: Page, target: Locator, key: "Tab" | "Shift+Tab" = "Ta
   await expect(target, `${key} never reached it`).toBeFocused();
 }
 
-async function save(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Save changes" });
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(dialog).toBeHidden();
-}
-
 /** A scoping review's page: the three elements it uses in view, the other three under "More details". */
 async function expectScopingDocument(page: Page): Promise<void> {
   for (const label of ["Population", "Concept", "Context"]) await expect(page.getByLabel(label, { exact: true })).toBeVisible();
@@ -147,7 +141,7 @@ async function frameStates(page: Page, label: string, look: (state: string, root
 
   await page.getByLabel("Condition", { exact: true }).fill(LONG_CONDITION);
   for (const keyword of LONG_KEYWORDS) await addKeyword(page, keyword);
-  await save(page);
+  await saveOnPage(page);
   await expect(outside(page, /^OSF, for "heart failure a/)).toBeVisible();
   await look("long terms, scoping");
 
@@ -395,7 +389,7 @@ test.describe("Review frames", () => {
     await page.keyboard.press("Escape");
 
     await page.getByLabel("Title", { exact: true }).fill("Saved by hand");
-    await save(page);
+    await saveOnPage(page);
     await expect(page.getByText(/^Saved as v\d+$/)).toBeVisible();
     await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Saved by hand");
     await nothingNew();

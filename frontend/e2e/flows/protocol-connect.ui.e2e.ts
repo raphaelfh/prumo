@@ -13,11 +13,11 @@ import { createHash, randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
-import { loginViaUi, loginViaUiAs } from "../_fixtures/auth";
+import { loginViaUi } from "../_fixtures/auth";
 import { loadE2EEnv } from "../_fixtures/env";
-import { FIXTURE_PASSWORD, REVIEWER_B_EMAIL } from "../_fixtures/fixture-ids";
+import { REVIEWER_B_EMAIL } from "../_fixtures/fixture-ids";
 import { createProject, made, removeMade, uniqueName } from "../_fixtures/new-project";
-import { adminInsert } from "../_fixtures/supabase-admin";
+import { saveOnPage, windowOf } from "../_fixtures/protocol-final";
 import { barFaults, setBarWidth, settled } from "../_fixtures/top-bar";
 
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -343,10 +343,7 @@ test.describe("Connect AI agent", () => {
     await setBarWidth(page, 1600);
     await startDocument(page);
     // Saved once, so that a reload still has a document; then edited, so that Save is in the bar.
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    const saving = page.getByRole("dialog", { name: "Save changes" });
-    await saving.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(saving).toBeHidden();
+    await saveOnPage(page);
     await page.getByLabel("Title", { exact: true }).fill("Unsaved title");
     const inDocument = { manager: true, total: true, versions: true, documentItems: true };
     for (const width of widths) {
@@ -382,13 +379,7 @@ test.describe("Connect AI agent", () => {
     for (const width of [390, 600, 740, 768, 1120, 1440]) await checkBar(finger, width, { name: "touch", ...inDocument });
 
     // A reviewer of the same project: Versions from 24rem as for a manager, no Connect.
-    const me = await reviewerId();
-    await adminInsert("project_members", [{ project_id: projectId, user_id: me, role: "reviewer" }]);
-    const context = await browser.newContext({ baseURL: loadE2EEnv().frontendUrl, viewport: { width: 1600, height: 800 } });
-    made.windows.add(context);
-    const reader = await context.newPage();
-    await loginViaUiAs(reader, REVIEWER_B_EMAIL, FIXTURE_PASSWORD);
-    await openProtocol(reader, projectId);
+    const { page: reader } = await windowOf(browser, projectId, REVIEWER_B_EMAIL, "reviewer");
     await expect(reader.getByText("Only project managers can edit the protocol.")).toBeVisible();
     for (const width of [383, 384, 740]) await checkBar(reader, width, { name: "reviewer", manager: false, total: true, versions: true, documentItems: true });
   });
@@ -492,14 +483,3 @@ test.describe("Connect AI agent", () => {
     ).toBeVisible({ timeout: 30_000 });
   });
 });
-
-async function reviewerId(): Promise<string> {
-  const env = loadE2EEnv();
-  const response = await fetch(`${env.supabaseUrl}/auth/v1/token?grant_type=password`, {
-    method: "POST",
-    headers: { apikey: env.supabaseAnonKey!, "Content-Type": "application/json" },
-    body: JSON.stringify({ email: REVIEWER_B_EMAIL, password: FIXTURE_PASSWORD }),
-  });
-  if (!response.ok) throw new Error(`login(${REVIEWER_B_EMAIL}) failed: ${response.status}`);
-  return ((await response.json()) as { user: { id: string } }).user.id;
-}

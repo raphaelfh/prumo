@@ -1,4 +1,4 @@
-/** The final mark of a protocol, for the flows: the real routes behind the page, and windows of other people. */
+/** The protocol page on the real API, for the flows: the final mark and the versions as stored, windows of other people, and Save. */
 import { expect, type Browser, type Locator, type Page } from "@playwright/test";
 
 import type { components } from "../../types/api/schema";
@@ -6,7 +6,7 @@ import { authHeaders } from "./api";
 import { loginViaUi, loginViaUiAs } from "./auth";
 import { type Fields, onlyThisMachine, saveFields } from "./draft-route";
 import { createTraceId, loadE2EEnv } from "./env";
-import { FIXTURE_PASSWORD } from "./fixture-ids";
+import { FIXTURE_PASSWORD, OWNER_EMAIL } from "./fixture-ids";
 import { createProject, made, uniqueName } from "./new-project";
 import { touchPage } from "./phone";
 import { adminInsert } from "./supabase-admin";
@@ -63,16 +63,18 @@ export async function savedProject(page: Page, label: string, fields: Fields): P
   return seat;
 }
 
-/** Another person's own window on the project, a member from now on. */
-export async function windowOf(browser: Browser, projectId: string, email: string, role: "manager" | "reviewer"): Promise<Seat> {
+/** A new window on the project's protocol, nothing shared: its owner's, or another person's, who with a `role` is a member from now on. */
+export async function windowOf(browser: Browser, projectId: string, email = OWNER_EMAIL, role?: "manager" | "reviewer"): Promise<Seat> {
   const context = await browser.newContext({ baseURL: loadE2EEnv().frontendUrl });
   made.windows.add(context);
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
   await onlyThisMachine(page);
   const token = await loginViaUiAs(page, email, FIXTURE_PASSWORD);
-  const userId = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()).sub as string;
-  await adminInsert("project_members", [{ project_id: projectId, user_id: userId, role }]);
+  if (role) {
+    const userId = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()).sub as string;
+    await adminInsert("project_members", [{ project_id: projectId, user_id: userId, role }]);
+  }
   const seat = { page, token, projectId };
   await openProtocolOf(seat);
   return seat;
@@ -83,12 +85,18 @@ export async function touchProject(browser: Browser, size: [width: number, heigh
   return savedProject(await touchPage(browser, ...size), label, fields);
 }
 
-/** The bar's Save asks for a note; its dialog saves. */
+/** The bar's Save asks for a note; its dialog sends the save, which a clash may refuse. */
+export async function sendSave(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Save changes" });
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
+/** The same, stored: nothing is left to save. */
 export async function saveOnPage(page: Page): Promise<void> {
-  const button = page.getByRole("button", { name: "Save", exact: true });
-  await button.click();
-  await page.getByRole("dialog", { name: "Save changes" }).getByRole("button", { name: "Save", exact: true }).click();
-  await expect(button).toHaveCount(0);
+  await sendSave(page);
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
 }
 
 export const more = (page: Page): Locator => page.getByRole("button", { name: "More actions" });

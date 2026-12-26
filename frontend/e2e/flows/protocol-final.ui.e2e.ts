@@ -1,7 +1,8 @@
 /**
  * The final mark in a real browser, on the real API and database: marking with open fields, recording
  * an amendment, withdrawing, two managers at once, a field that clashes while an amendment is being
- * recorded, a reviewer, the previous API, where the focus goes, the bar at every width, and a phone.
+ * recorded, a reviewer, the previous API, a final protocol emptied by a restore, where the focus goes,
+ * the changes scrolled by keyboard, the bar at every width, by mouse and by touch, and a phone.
  * Only the previous API and the longest label are answered here. Every test makes its own project.
  *
  * Runs in `local-ui`.
@@ -27,9 +28,9 @@ import {
   violations,
 } from "../_fixtures/draft-route";
 import { REVIEWER_B_EMAIL, REVIEWER_C_EMAIL } from "../_fixtures/fixture-ids";
-import { createProject, removeMade, uniqueName } from "../_fixtures/new-project";
+import { createProject, made, removeMade, uniqueName } from "../_fixtures/new-project";
 import { loginViaUi } from "../_fixtures/auth";
-import { expectFitsPhone, settled } from "../_fixtures/phone";
+import { expectFitsPhone, settled, touchPage } from "../_fixtures/phone";
 import {
   beginScreening,
   choose,
@@ -75,6 +76,8 @@ const title = (page: Page): Locator => page.getByLabel("Title", { exact: true })
 const clash = (page: Page): Locator => page.getByRole("group", { name: /^Someone else changed these fields/ });
 const loadLatest = (page: Page): Locator => clash(page).getByRole("button", { name: "Load latest" });
 const keepMine = (page: Page): Locator => clash(page).getByRole("button", { name: "Keep mine" });
+/** What the amend dialog opens on, and what a keyboard scrolls. */
+const changesRegion = (page: Page): Locator => amendDialog(page).getByRole("region", { name: protocolFinal.changesSinceLabel });
 const menuItems = (page: Page): Locator => page.getByRole("menuitem");
 /** "Final · v2 · Dec 26, 2026": the date as the page writes dates. */
 const finalLabel = (version: number, since = ""): RegExp => new RegExp(`^Final · v${version} · [A-Z][a-z]{2} \\d{1,2}, \\d{4}${since}$`);
@@ -344,12 +347,20 @@ test.describe("The final mark", () => {
     });
   }
 
-  for (const [where, width] of [["the bar", 1280], ["More actions", 360]] as const) {
-    test(`the focus after each way out of the three dialogs, opened from ${where}`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 800 });
+  for (const [where, width, touch] of [
+    ["the bar", 1280, false],
+    ["More actions", 360, false],
+    // Versions is in the bar here, and what opens the dialogs is not.
+    ["More actions, by touch", 414, true],
+  ] as const) {
+    test(`the focus after each way out of the three dialogs, opened from ${where} at ${width}px`, async ({ browser }) => {
+      const page = touch ? await touchPage(browser, width, 800) : await browser.newPage({ viewport: { width, height: 800 } });
+      made.windows.add(page.context());
       const seat = await savedProject(page, "final focus", BASE);
       const folded = width < 480;
       const opener = (button: Locator) => (folded ? more(page) : button);
+      // Once it is done the button it came from is gone, and so is its item.
+      const done = width < 384 ? more(page) : versionsButton(page);
       const waysBack = async (action: string, dialog: Locator, back: Locator) => {
         const leave: [string, () => Promise<void>][] = [
           ["Escape", () => page.keyboard.press("Escape")],
@@ -375,8 +386,7 @@ test.describe("The final mark", () => {
       await choose(page, protocolFinal.markButton);
       await confirmMark(page).click();
       await expect(markDialog(page)).toHaveCount(0);
-      // The button it came from is gone.
-      await expect(opener(versionsButton(page))).toBeFocused();
+      await expect(done).toBeFocused();
 
       await waysBack(protocolFinal.withdrawButton, withdraw, more(page));
       await choose(page, protocolFinal.withdrawButton);
@@ -392,7 +402,7 @@ test.describe("The final mark", () => {
       await reason(page).fill("Agreed.");
       await reason(page).press("ControlOrMeta+Enter");
       await expect(amendDialog(page)).toHaveCount(0);
-      await expect(opener(versionsButton(page))).toBeFocused();
+      await expect(done).toBeFocused();
       expect((await stored(seat)).marks!.final!.amendment).toBe(1);
     });
   }
@@ -429,6 +439,86 @@ test.describe("The final mark", () => {
     });
   }
 
+  test("by keyboard alone at 740x360, with more changes than the window holds: the list scrolls, then the reason and the footer", async ({ page }) => {
+    await page.setViewportSize({ width: 740, height: 360 });
+    const seat = await savedProject(page, "final scroll", BASE);
+    await mark(seat, "final");
+    // Short enough to show whole: a "Show more" would be one more stop on the way to the reason.
+    const texts = ["review_title", "condition_studied", "review_rationale", "review_context", "search_strategy", "protocol_metadata.review_question", "protocol_metadata.screening_plan", "protocol_metadata.rob_plan"];
+    await saveFields(page, seat.token, seat.projectId, Object.fromEntries(texts.map((key) => [key, `Another text for ${key}.`])));
+    await openProtocolOf(seat);
+
+    await tabTo(page, amendButton(page));
+    await page.keyboard.press("Enter");
+    await expect(changes(page).locator(":scope > li")).toHaveCount(texts.length);
+    await expect(changesRegion(page)).toBeFocused();
+    expect(await changes(page).evaluate((list) => list.getBoundingClientRect().height), "a list longer than the window").toBeGreaterThan(360);
+    const listTop = () => changes(page).evaluate((list) => Math.round(list.getBoundingClientRect().top));
+    /** One key, and how far the list went up once it stands still. */
+    const press = async (key: string): Promise<number> => {
+      const from = await listTop();
+      await page.keyboard.press(key);
+      await expect.poll(async () => (await listTop()) !== from, { message: `${key} moves the list` }).toBe(true);
+      let last = NaN;
+      await expect.poll(async () => { const before = last; last = await listTop(); return last === before; }).toBe(true);
+      return from - last;
+    };
+    const line = await press("ArrowDown");
+    expect(line).toBeGreaterThan(0);
+    expect(await press("PageDown"), "a page is more than a line").toBeGreaterThan(line);
+    expect(await press("ArrowUp")).toBeLessThan(0);
+    await expect(changesRegion(page)).toBeFocused();
+
+    await page.keyboard.press("Tab");
+    await expect(reason(page)).toBeFocused();
+    await expectReachable(reason(page), "the reason");
+    await page.keyboard.type("Agreed.");
+    for (const button of [cancel(amendDialog(page)), confirmAmend(page)]) {
+      await page.keyboard.press("Tab");
+      await expect(button).toBeFocused();
+      await expectReachable(button, "the footer");
+    }
+    await page.keyboard.press("Enter");
+    await expect(amendDialog(page)).toHaveCount(0);
+    expect((await storedVersions(seat)).marks!.at(-1)!.reason).toBe("Agreed.");
+  });
+
+  test("a final protocol emptied by a restore: the start box says it is final, and it can be withdrawn there", async ({ page }) => {
+    const seat = await savedProject(page, "final emptied", BASE);
+    await mark(seat, "final");
+    await openProtocolOf(seat);
+    await versionsButton(page).click();
+    // The starting point: every version before the first save is empty.
+    await versionsDialog(page).getByRole("list", { name: "Versions" }).getByRole("listitem").last().getByRole("button").first().click();
+    await versionsDialog(page).getByRole("button", { name: "Restore v1", exact: true }).click();
+    await page.getByRole("dialog", { name: "Restore v1" }).getByRole("button", { name: "Restore v1", exact: true }).click();
+    await expect.poll(async () => (await stored(seat)).is_empty).toBe(true);
+    await page.reload();
+
+    await expect(box(page)).toBeVisible({ timeout: 30_000 });
+    const { changed } = (await stored(seat)).marks!.final!;
+    expect(changed.length).toBeGreaterThan(1);
+    await expect(label(page)).toHaveText(finalLabel(SAVED, ` · ${changed.length} changes since`));
+    await expect(label(page)).toBeVisible();
+    await expect(amendButton(page)).toBeEnabled();
+    for (const scheme of ["light", "dark"] as const) {
+      await setTheme(page, scheme);
+      expect(await violations(page, PAGE), scheme).toEqual([]);
+    }
+    expect(await barFaults(page, { section: "Protocol" })).toEqual([]);
+    expect(await menuOf(page), "no text to copy or export").toEqual([protocolFinal.withdrawButton]);
+
+    await choose(page, protocolFinal.withdrawButton);
+    await confirmWithdraw(page).click();
+    await expect(withdrawDialog(page)).toHaveCount(0);
+    await expect(label(page)).toHaveCount(0);
+    await expect(amendButton(page)).toHaveCount(0);
+    await expect(box(page)).toBeVisible();
+    // Nothing is left for More actions to hold.
+    await expect(more(page)).toBeHidden();
+    await expect(versionsButton(page)).toBeFocused();
+  });
+
   /** The states of the header, one after the other on one project, the page opened again in each. */
   const STATES: [name: string, text: RegExp | null, step: (seat: Seat) => Promise<unknown>][] = [
     ["not final", null, async () => undefined],
@@ -446,6 +536,7 @@ test.describe("The final mark", () => {
 
   test("the header in its four states at 1024, 1280 and 1440, the sidebar open", async ({ page }) => {
     const seat = await savedProject(page, "final header", BASE);
+    page.on("dialog", (dialog) => void dialog.accept());
     for (const [name, text, step] of STATES) {
       await step(seat);
       await page.setViewportSize({ width: 1440, height: 800 });
@@ -456,15 +547,36 @@ test.describe("The final mark", () => {
         await settled(page);
         const bar = await page.locator("header").evaluate((header) => header.getBoundingClientRect().width);
         expect(bar, `${where}: the sidebar is open`).toBeLessThan(width - 200);
-        expect(await barFaults(page), where).toEqual([]);
+        expect(await barFaults(page, { section: "Protocol" }), where).toEqual([]);
         const words = text !== null && width > 1024;
         await expect(label(page), where).toBeVisible({ visible: words });
         if (text && words) await expect(label(page), where).toHaveText(text);
         const listed = (await menuOf(page)).filter((item) => /^(Final|Amendment) /.test(item));
         expect(listed.map((item) => text!.test(item)), `${where}: the label is in the menu when the bar has no room`).toEqual(text && !words ? [true] : []);
       }
+      await title(page).fill("Unsaved title");
+      for (const width of [1024, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expect(page.getByRole("button", { name: "Save", exact: true })).toBeVisible();
+        expect(await barFaults(page, { section: "Protocol" }), `${name} at ${width}, unsaved`).toEqual([]);
+      }
     }
   });
+
+  /** The bar at each width with something to save, which is when it is fullest. */
+  async function sweep(seat: Seat, widths: number[], name: string, labelled: boolean): Promise<void> {
+    const { page } = seat;
+    await openProtocolOf(seat);
+    await title(page).fill("Unsaved title");
+    for (const width of widths) {
+      const where = `${name}, a bar of ${width}px`;
+      await setBarWidth(page, width);
+      await expect(label(page), where).toBeVisible({ visible: labelled && width >= 988 });
+      await expect(page.getByRole("button", { name: "Save", exact: true }), where).toBeVisible();
+      // The page's name is whole; a project's long name beside it, from 800, may be cut.
+      expect(await barFaults(page, width < 400 ? {} : { section: "Protocol" }), where).toEqual([]);
+    }
+  }
 
   test("the bar holds everything from 320 to 1600", async ({ page }) => {
     test.setTimeout(300_000);
@@ -473,22 +585,9 @@ test.describe("The final mark", () => {
     const widths = [383, 384, 479, 480, 599, 600, 739, 740, 899, 900, 987, 988, 991, 992, 1119, 1120, 1343, 1344];
     for (let width = 320; width <= 1600; width += 40) widths.push(width);
     widths.sort((one, next) => next - one);
-    const sweep = async (name: string, labelled: boolean) => {
-      await openProtocolOf(seat);
-      // Save is in the bar only with something to save: the fullest bar.
-      await title(page).fill("Unsaved title");
-      for (const width of widths) {
-        const where = `${name}, a bar of ${width}px`;
-        await setBarWidth(page, width);
-        await expect(label(page), where).toBeVisible({ visible: labelled && width >= 988 });
-        await expect(page.getByRole("button", { name: "Save", exact: true }), where).toBeVisible();
-        // From 400 to 740 only the page's name is in the breadcrumb, and it is whole.
-        expect(await barFaults(page, { wholeCrumbs: width >= 400 && width < 740 }), where).toEqual([]);
-      }
-    };
     for (const [name, text, step] of STATES) {
       await step(seat);
-      await sweep(name, text !== null);
+      await sweep(seat, widths, name, text !== null);
     }
     // The longest it gets: many versions, many changes.
     await page.route(/\/api\/v1\/projects\/[0-9a-f-]{36}\/protocol$/, async (route) => {
@@ -500,8 +599,36 @@ test.describe("The final mark", () => {
     });
     await openProtocolOf(seat);
     await expect(label(page)).toHaveText("Amendment 12 · v100 · 12 changes since");
-    await sweep("the longest label", true);
+    await sweep(seat, widths, "the longest label", true);
   });
+
+  /** All that the protocol asks for but two: the review type, and the plan for risk of bias. */
+  const NEARLY: Fields = {
+    ...BASE,
+    review_keywords: ["one", "two", "three"],
+    "study_design.types": ["Randomised trials"],
+    ...Object.fromEntries(["population", "index_models", "outcomes"].map((slot) => [`picots.${slot}.description`, "Described."])),
+    review_rationale: "Written.",
+    search_strategy: "Written.",
+    ...Object.fromEntries(["screening_plan", "data_extraction_plan", "data_synthesis_strategy"].map((key) => [`protocol_metadata.${key}`, "Written."])),
+    "protocol_metadata.databases": ["PubMed"],
+  };
+
+  for (const [left, fields] of [["2 left", NEARLY], ["13 left", BASE]] as const) {
+    test(`the bar by touch, whose buttons are larger, with ${left}`, async ({ browser }) => {
+      const seat = await touchProject(browser, [1280, 800], "final touch bar", fields);
+      const { page } = seat;
+      page.on("dialog", (dialog) => void dialog.accept());
+      expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches), "a coarse pointer").toBe(true);
+      for (const [name, text, step] of STATES) {
+        await step(seat);
+        await sweep(seat, [1120, 988, 740, 739, 600], name, text !== null);
+        // At the narrowest of them, so at all.
+        await expect(page.locator("#protocol-missing-total")).toHaveText(left);
+        await expect(page.locator("#protocol-missing-total")).toBeVisible();
+      }
+    });
+  }
 
   test("a phone in light and dark: the header, the three dialogs and the versions fit, 44px targets, axe", async ({ browser }) => {
     test.setTimeout(180_000);
