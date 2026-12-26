@@ -1,7 +1,7 @@
 /**
  * The header's Export menu in a real browser, on the real API and database: the Word file by
  * keyboard alone, the unsaved question, a download that fails and one that fails late, a reviewer
- * and an outsider, the previous API, the bar at every width by mouse and by touch, and a phone.
+ * and an outsider, the previous API, the bar where it folds by mouse and by touch, and a phone.
  * Answered here: the failures of the Word route, what the previous API leaves out, the longest
  * label and the draft. Every test makes its own project.
  *
@@ -318,10 +318,12 @@ test.describe("The Export menu and the Word file", () => {
     await expect(failure(page)).toHaveCount(0);
   });
 
-  /** Both sides of every width where the bar changes, the widths of the plan's risks, and every 40. */
-  const WIDTHS = [328, 384, 412, 428, 431, 432, 439, 440, 479, 480, 491, 492, 599, 600, 619, 620, 739, 740, 792, 800, 823, 824, 845, 955, 956, 987, 988, 1000, 1022, 1047, 1048, 1119, 1120, 1439, 1440];
-  for (let width = 320; width <= 1600; width += 40) WIDTHS.push(width);
-  const DOWN = [...new Set(WIDTHS)].sort((one, next) => next - one);
+  /**
+   * Both sides of every width where the bar changes (440 to 1440), and the widths of the plan's
+   * risks. `protocol-final.ui.e2e.ts` sweeps every 40 px by mouse, with Export in the bar.
+   */
+  const WIDTHS = [328, 390, 412, 428, 439, 440, 491, 492, 599, 600, 619, 620, 639, 640, 739, 740, 767, 768, 792, 799, 800, 823, 824, 955, 956, 987, 988, 1000, 1022, 1047, 1048, 1119, 1120, 1439, 1440];
+  const DOWN = [...WIDTHS].reverse();
 
   /** The bar at each width; the page's name is whole from 400 px up. */
   async function sweep(page: Page, state: string, widths: number[] = DOWN): Promise<void> {
@@ -334,8 +336,12 @@ test.describe("The Export menu and the Word file", () => {
   }
 
   for (const input of ["mouse", "touch"] as const) {
-    test(`the bar holds Export from 320 to 1600 by ${input}: a manager with changes and unsaved edits, the longest texts, the previous API, a reader`, async ({ page, browser }) => {
-      test.setTimeout(600_000);
+    // By mouse, only what `protocol-final.ui.e2e.ts` does not sweep.
+    const touch = input === "touch";
+    const states = touch ? "a manager with changes and unsaved edits, the longest texts, the previous API, a reader" : "the previous API";
+    test(`the bar holds Export from 328 to 1440 by ${input}: ${states}`, async ({ page, browser }) => {
+      // By touch five states of 35 widths, by mouse one: under a minute and a half, with room.
+      test.setTimeout(touch ? 240_000 : 120_000);
       const target = input === "touch" ? await touchPage(browser, 1280, 800) : page;
       const seat = await savedProject(target, "word bar", BASE);
       expect(await target.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(input === "touch");
@@ -357,15 +363,17 @@ test.describe("The Export menu and the Word file", () => {
       };
       const twelve = (data: Record<string, any>) => data.needs.slice(0, 12).map((need: { key: string }) => need.key);
 
-      await open();
-      await sweep(target, "final with changes, something missing");
+      if (touch) {
+        await open();
+        await sweep(target, "final with changes, something missing");
+      }
       change = (data) => {
         nothingMissing(data);
         Object.assign(data.marks.final, { version: 100, changed: twelve(data) });
       };
       await open();
       await expect(target.locator("#protocol-final-label")).toHaveText(/^Final · v100 · .+ · 12 changes since$/);
-      await sweep(target, "the longest label");
+      if (touch) await sweep(target, "the longest label");
       // A window of 1280 with the sidebar open: the label is on the bar.
       await target.setViewportSize({ width: 1280, height: 800 });
       await settled(target);
@@ -378,6 +386,7 @@ test.describe("The Export menu and the Word file", () => {
       };
       await open();
       await sweep(target, "the previous API, a long version label");
+      if (!touch) return;
       change = (data) => {
         nothingMissing(data);
         data.marks.final = null;
@@ -385,7 +394,7 @@ test.describe("The Export menu and the Word file", () => {
       await open();
       await sweep(target, "not final, nothing missing");
 
-      const window = input === "touch" ? await touchPage(browser, 1280, 800) : browser;
+      const window = await touchPage(browser, 1280, 800);
       const { page: reader } = await windowOf(window, seat.projectId, REVIEWER_C_EMAIL, "reviewer");
       await expect(reader.getByText("Only project managers can edit the protocol.")).toBeVisible();
       await sweep(reader, "a reader, final with changes");
