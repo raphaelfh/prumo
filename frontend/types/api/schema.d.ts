@@ -9362,7 +9362,7 @@ export interface components {
              */
             created_at: string;
             /** Error Code */
-            error_code: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "INVALID_OUTPUT" | "TIMEOUT" | "STOPPED" | "ACCESS_LOST" | "DRAFT_FAILED") | null;
+            error_code: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "INVALID_OUTPUT" | "TIMEOUT" | "STOPPED" | "ACCESS_LOST" | "DRAFT_FAILED" | "DRAFTED_AGAIN" | "QUESTION_CHANGED" | "SCREENING_BEGUN") | null;
             /** Filled */
             filled: string[];
             /**

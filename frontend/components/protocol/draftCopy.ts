@@ -20,6 +20,13 @@ const ENGINE = {
   LLM_ENDPOINT_UNAVAILABLE: 'draftConnectionUnavailable',
 } as const satisfies Record<Exclude<NonNullable<EngineBlock['engine_problem']>, 'PROTOCOL_DRAFT_LIMIT'>, string>;
 
+/** Why a redraw wrote nothing. */
+const AGAIN = {
+  QUESTION_CHANGED: 'failedQuestionChanged',
+  SCREENING_BEGUN: 'failedScreeningBegun',
+  DRAFTED_AGAIN: 'failedDraftedAgain',
+} as const;
+
 const FAILURES = {
   ...ENGINE,
   TIMEOUT: 'draftTimeout',
@@ -27,7 +34,13 @@ const FAILURES = {
   ACCESS_LOST: 'draftAccessLost',
   INVALID_OUTPUT: 'draftFailed',
   DRAFT_FAILED: 'draftFailed',
-} as const satisfies Record<NonNullable<ProtocolDraft['error_code']>, string>;
+} as const satisfies Record<Exclude<NonNullable<ProtocolDraft['error_code']>, keyof typeof AGAIN>, string>;
+
+function failureSentence(code: NonNullable<ProtocolDraft['error_code']>): string {
+  return code in AGAIN
+    ? t('protocolAgain', AGAIN[code as keyof typeof AGAIN])
+    : t('protocolStart', FAILURES[code as keyof typeof FAILURES]);
+}
 
 const SKIPPED = [
   ['not_in_text', 'noticeSkippedNotInText'],
@@ -70,7 +83,7 @@ export function endedSentence(draft: ProtocolDraft, canStart: boolean): string {
   // Asked, and nothing left to choose from: a save ended the questions.
   if (draft.status === 'asked') return t('protocolAsk', 'ended');
   if (draft.status === 'nothing') return t('protocolStart', 'draftNothing');
-  const failure = t('protocolStart', FAILURES[draft.error_code ?? 'DRAFT_FAILED']);
+  const failure = failureSentence(draft.error_code ?? 'DRAFT_FAILED');
   return `${failure} ${t('protocolStart', canStart ? 'draftStartOver' : 'draftTextKept')}`;
 }
 

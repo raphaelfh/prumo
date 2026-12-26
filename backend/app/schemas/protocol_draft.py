@@ -31,6 +31,9 @@ DraftErrorCode = Literal[
     "STOPPED",
     "ACCESS_LOST",
     "DRAFT_FAILED",
+    "DRAFTED_AGAIN",
+    "QUESTION_CHANGED",
+    "SCREENING_BEGUN",
 ]
 DraftKind = Literal["ask", "draft", "suggest"]
 UseKind = Literal["draft", "question"]

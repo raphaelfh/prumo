@@ -38,6 +38,7 @@ from app.services.protocol_fields import (
 )
 from app.services.protocol_history import (
     ai_marked_fields,
+    field_is_empty,
     protocol_is_empty,
     review_type_chosen,
 )
@@ -128,7 +129,7 @@ async def read_protocol(db: AsyncSession, project_id: UUID, *, can_edit: bool) -
         revision=project.protocol_revision,
         can_edit=can_edit,
         is_empty=protocol_is_empty(values, state.history),
-        ai_fields=ai_marked_fields(state.history, state.stale),
+        ai_fields=_marked_text(state, values),
         labels=labels,
         preview=review_question_of(project).text,
         needs=protocol_needs(values, type_chosen=type_chosen),
@@ -136,6 +137,16 @@ async def read_protocol(db: AsyncSession, project_id: UUID, *, can_edit: bool) -
         more_slots=waiting_slots(project.review_type),
         screening_began_at=await screening_began_at(db, project_id),
     )
+
+
+def _marked_text(state: LiveState, values: Mapping[str, ProtocolFieldValue]) -> list[str]:
+    """The AI's fields that hold something: one a redraw emptied has nothing to mark."""
+    marked = set(ai_marked_fields(state.history, state.stale))
+    return [
+        field.key
+        for field in PROTOCOL_FIELDS
+        if field.key in marked and not field_is_empty(field, values[field.key], was_set=True)
+    ]
 
 
 async def confirm_review_type(

@@ -6,8 +6,10 @@ asks which question is meant (``protocol_draft_question``). A vague idea ends th
 ``asked``, unless the protocol got text meanwhile; in every other case the run goes on to
 the draft. The version, the filled fields and the draft's result are one transaction,
 under the project row lock every protocol writer takes: only a field that is empty there,
-and that nobody changed since the start, is written. A process that dies after the claim
-leaves an open draft, which reads as stopped at its deadline; nobody runs it again.
+and that nobody changed since the start, is written. A draft that may replace also writes
+over idea text (``protocol_draft_again.redraw``), and only while that is still offered,
+asked before its call and again under the lock. A process that dies after the claim leaves
+an open draft, which reads as stopped at its deadline; nobody runs it again.
 
 No transaction is open during a model call. The locks are always the project row, then
 the draft's or the person's.
@@ -51,6 +53,7 @@ from app.services.extraction_errors import classify_extraction_error
 from app.services.llm_connection_service import KeyScope
 from app.services.llm_engine_service import viewer_is_manager
 from app.services.project_protocol import write_project_columns
+from app.services.protocol_draft_again import Basis, again_basis, redraw
 from app.services.protocol_draft_fields import (
     DraftSource,
     SkippedField,
@@ -126,6 +129,7 @@ class _Request:
     seen_version: int  # the latest protocol version at the start
     kind: DraftKind
     chosen: Mapping[str, str] | None  # the candidate the draft was started from
+    may_replace: bool  # it was started to draw idea text again
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,6 +187,7 @@ async def run_protocol_draft(
         seen_version=draft.seen_version,
         kind=cast("DraftKind", draft.kind),
         chosen=draft.choice["candidate"] if draft.choice else None,
+        may_replace=draft.may_replace,
     )
     trace = _Trace()
     try:
@@ -195,9 +200,11 @@ async def run_protocol_draft(
             db, request, trace, engine, llm=llm, sink=sink, seconds=seconds_left()
         )
         values, skipped = accepted_values(request.source, request.text, output)
+        replied = set(values)  # before the choice adds its own two
         if request.chosen is not None and values:
             values, skipped = _as_chosen(request.chosen, values, skipped)
-        filled = await _write(db, request, trace, values, skipped)
+            replied -= _chosen_fields(request.chosen).keys()
+        filled = await _write(db, request, trace, values, skipped, replied)
         await db.commit()
     except Exception as error:
         code, error_type = _code_of(error, trace), type(error).__name__
@@ -254,6 +261,15 @@ async def _engine(db: AsyncSession, request: _Request, model_for: ModelFor) -> _
 async def _still_manager(db: AsyncSession, request: _Request) -> None:
     if not await viewer_is_manager(db, request.project_id, request.user_id):
         raise _GivenUpError("ACCESS_LOST")
+
+
+async def _offered(db: AsyncSession, request: _Request) -> Basis:
+    """What a draft that may replace draws again from, or gives up with why not."""
+    # No draft is named: no other idea draft can write while this one is open.
+    basis = await again_basis(db, request.project_id, user_id=request.user_id, draft_id=None)
+    if isinstance(basis, str):
+        raise _GivenUpError(basis)
+    return basis
 
 
 async def _protocol_is_empty(db: AsyncSession, project_id: UUID) -> bool:
@@ -359,6 +375,8 @@ async def _draft(
 ) -> BaseModel:
     """The draft's model call, in the ``seconds`` left, with no transaction open."""
     await _still_manager(db, request)  # again: a question may have taken a while
+    if request.may_replace:
+        await _offered(db, request)  # a redraw that cannot be written costs no call
     await db.commit()
     if seconds <= 0:
         raise _GivenUpError("TIMEOUT")
@@ -383,16 +401,20 @@ async def _draft(
     return output
 
 
+def _chosen_fields(chosen: Mapping[str, str]) -> dict[str, ProtocolFieldValue]:
+    return {
+        "protocol_metadata.review_question": chosen["question"],
+        "review_type": chosen["review_type"],
+    }
+
+
 def _as_chosen(
     chosen: Mapping[str, str],
     values: Mapping[str, ProtocolFieldValue],
     skipped: list[SkippedField],
 ) -> tuple[dict[str, ProtocolFieldValue], list[SkippedField]]:
     """What the person chose stands, word for word, whatever the reply says of it."""
-    theirs = {
-        "protocol_metadata.review_question": chosen["question"],
-        "review_type": chosen["review_type"],
-    }
+    theirs = _chosen_fields(chosen)
     return {**values, **theirs}, [item for item in skipped if item.key not in theirs]
 
 
@@ -402,23 +424,32 @@ async def _write(
     trace: _Trace,
     values: Mapping[str, ProtocolFieldValue],
     skipped: list[SkippedField],
+    replied: set[str],
 ) -> list[str]:
-    """Write what is still empty and close the draft; the caller commits both at once."""
+    """Write what is still empty, and for a redraw what it replaces, and close the draft;
+    the caller commits both at once."""
     drafts = ProtocolDraftRepository(db)
 
-    async def write() -> list[str]:
+    async def write() -> tuple[list[str], list[str] | None]:
         if await drafts.lock_open(request.draft_id) is None:
             raise _GivenUpError("STOPPED")
         await _still_manager(db, request)
-        state = await live_state(db, request.project_id)
+        basis = await _offered(db, request) if request.may_replace else None
+        state = basis.state if basis else await live_state(db, request.project_id)
         edits = _still_empty(state, values, request.seen_version)
+        filled, kept = list(edits), None
+        if basis:
+            change = redraw(
+                basis, values, edits, replied=replied, seen_version=request.seen_version
+            )
+            edits, filled, kept = change.edits, change.filled, change.kept
         if edits:
             await write_project_columns(
                 db, state.project, columns=merged_columns(state.snapshot, edits)
             )
-        return list(edits)
+        return filled, kept
 
-    filled = await versioned_write(
+    filled, kept = await versioned_write(
         db,
         request.project_id,
         actor=VersionActor(user_id=request.user_id, origin="ai_draft"),
@@ -432,7 +463,11 @@ async def _write(
         seen_version=await latest_version_number(db, request.project_id) or 0,
         filled=filled,
         # Also the values a colleague's text kept out.
-        result={"values": dict(values), "skipped": [asdict(item) for item in skipped]},
+        result={
+            "values": dict(values),
+            "skipped": [asdict(item) for item in skipped],
+            **({} if kept is None else {"kept": kept}),
+        },
         snapshot=trace.snapshot(trace.usage),
     )
     return filled

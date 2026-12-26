@@ -15432,7 +15432,10 @@
                   "TIMEOUT",
                   "STOPPED",
                   "ACCESS_LOST",
-                  "DRAFT_FAILED"
+                  "DRAFT_FAILED",
+                  "DRAFTED_AGAIN",
+                  "QUESTION_CHANGED",
+                  "SCREENING_BEGUN"
                 ],
                 "type": "string"
               },
