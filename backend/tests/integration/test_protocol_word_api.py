@@ -23,6 +23,8 @@ from app.core.error_handler import AppError
 from app.core.security import TokenPayload, get_current_user
 from app.llm.observability import instrument_api
 from app.main import app, create_app
+from app.models.protocol_mark import ProtocolMark
+from app.repositories.protocol_mark_repository import ProtocolMarkRepository
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
 from app.schemas.project_details import ProjectDetailsExpected as E
 from app.schemas.project_details import ProjectDetailsFields as F
@@ -219,6 +221,79 @@ async def test_the_service_itself(state: str, db_session: AsyncSession) -> None:
     assert word.title == "A title"
     assert word.filename == f"protocol-v{word.version}.docx"
     assert _of(word)[0] == "A title"
+
+
+def _date_the_marks(monkeypatch: pytest.MonkeyPatch, *days: int) -> None:
+    """Give each new mark a day of December 2026: one transaction has one ``now()``."""
+    add, coming = ProtocolMarkRepository.add, iter(days)
+
+    async def dated(self: ProtocolMarkRepository, mark: ProtocolMark) -> None:
+        mark.created_at = datetime(2026, 12, next(coming), 12, tzinfo=UTC)
+        await add(self, mark)
+
+    monkeypatch.setattr(ProtocolMarkRepository, "add", dated)
+
+
+async def _mark(db: AsyncSession, pid: UUID, kind: str, last: int | None) -> int:
+    """Mark the live text; the version it is at."""
+    base = (await live_state(db, pid)).base_version
+    body = ProtocolMarkRequest(kind=kind, base_version=base, last_mark=last)
+    await mark_protocol(db, pid, author_id=SEED.primary_profile, body=body)
+    return base
+
+
+@pytest.mark.asyncio
+async def test_the_status_of_an_amended_protocol(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _date_the_marks(monkeypatch, 1, 5)
+    pid = await make_project(db_session)
+    await _set_title(db_session, pid, None, "First")
+    final = await _mark(db_session, pid, "final", None)
+    await _set_title(db_session, pid, "First", "Second")
+    amended = await _mark(db_session, pid, "amendment", 1)
+    await _set_title(db_session, pid, "Second", "Third")
+
+    word = await protocol_word(db_session, pid, now=_NOW)
+
+    assert final != amended
+    assert _of(word)[1] == (
+        f"Final since 1 December 2026 (version {final}). "
+        f"Amendment 1 on 5 December 2026 (version {amended}). "
+        "Changed since then and not recorded as an amendment: Title."
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_status_of_a_protocol_marked_again_after_a_withdrawal(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _date_the_marks(monkeypatch, 1, 2, 3)
+    pid = await make_project(db_session)
+    await _set_title(db_session, pid, None, "First")
+    first = await _mark(db_session, pid, "final", None)
+    await _mark(db_session, pid, "withdrawn", 1)
+    await _set_title(db_session, pid, "First", "Second")
+    again = await _mark(db_session, pid, "final", 2)
+
+    word = await protocol_word(db_session, pid, now=_NOW)
+
+    assert first != again
+    assert _of(word)[1] == f"Final since 3 December 2026 (version {again})."
+
+
+@pytest.mark.asyncio
+async def test_text_with_no_saved_version(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    await db_session.execute(
+        text("UPDATE public.projects SET review_title = 'Stored' WHERE id = :pid"),
+        {"pid": str(pid)},
+    )
+
+    word = await protocol_word(db_session, pid, now=_NOW)
+
+    assert (word.filename, word.version) == ("protocol.docx", None)
+    assert _of(word)[:2] == ["Stored", "Draft with no saved version. Not marked as final."]
 
 
 _MARKER = "zz-word-marker"

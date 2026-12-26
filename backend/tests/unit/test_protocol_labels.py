@@ -19,31 +19,34 @@ def _copy(name: str) -> dict[str, str]:
     return dict(_PAIR.findall((_FRONTEND / "lib" / "copy" / name).read_text()))
 
 
-def _camel(name: str) -> str:
-    head, *rest = name.split("_")
-    return head + "".join(part.title() for part in rest)
-
-
-def _copy_key(key: str) -> str:
-    special = {
-        "eligibility_criteria.notes": "criteriaNotesLabel",
-        "study_design.notes": "designNotesLabel",
-    }
-    return special.get(key, f"{_camel(key.split('.')[-1])}Label")
+def _page_keys() -> dict[str, str]:
+    """Each field's copy key, as the page's registry has it: the third argument of ``field``."""
+    registry = (_FRONTEND / "lib" / "protocol" / "fields.ts").read_text()
+    return dict(
+        re.findall(
+            r"""^  '?([\w.]+)'?: field\(\s*'\w+',\s*'\w+',\s*'(\w+)'""", registry, re.MULTILINE
+        )
+    )
 
 
 def test_every_label_is_the_pages_own() -> None:
     fields = _copy("protocolFields.ts")
     page = _copy("protocol.ts")
+    keys = _page_keys()
+    assert set(keys) == {f.key for f in PROTOCOL_FIELDS}
 
     named = [f.key for f in PROTOCOL_FIELDS if not f.key.startswith("picots.")]
     named = [key for key in named if key != "picots_enabled"]
     assert set(labels.FIELD_LABELS) == set(named)
     for key in named:
-        assert labels.FIELD_LABELS[key] == fields[_copy_key(key)], key
-    assert fields["descriptionLabel"] == labels.DESCRIPTION
-    assert fields["inclusionLabel"] == labels.INCLUDE
-    assert fields["exclusionLabel"] == labels.EXCLUDE
+        assert labels.FIELD_LABELS[key] == fields[keys[key]], key
+    for leaf, ours in (
+        ("description", labels.DESCRIPTION),
+        ("inclusion", labels.INCLUDE),
+        ("exclusion", labels.EXCLUDE),
+    ):
+        for key in (k for k in keys if k.startswith("picots.") and k.endswith(leaf)):
+            assert fields[keys[key]] == ours, key
     assert page["generalCriteria"] == labels.GENERAL_CRITERIA
 
     types = dict(

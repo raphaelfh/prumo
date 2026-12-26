@@ -14,6 +14,7 @@ import pytest
 from app.models.protocol_mark import ProtocolMark
 from app.services.exports.protocol.docx_file import Block, Bullets, Heading, Table, Text
 from app.services.protocol_fields import PROTOCOL_FIELDS, field_values
+from app.services.protocol_labels import FIELD_LABELS
 from app.services.protocol_marks import Standing
 from app.services.protocol_page_service import page_labels
 from app.services.protocol_word_content import WordInputs, document_title, word_blocks
@@ -119,12 +120,37 @@ _SECTIONS_1_TO_7 = [
 ]
 
 
-@pytest.mark.parametrize("key", _SECTIONS_1_TO_7)
-def test_an_empty_protocol_field_says_so(key: str) -> None:
-    empty = _all(word_blocks(_inputs()))
-    filled = _all(word_blocks(_inputs(values={key: _filled()[key]}, type_chosen=True)))
+#: Where a key prints in the eligibility table: its row, and Description, Include or Exclude.
+_CELLS = {
+    **{
+        f"picots.{slot}.{leaf}": (row, column)
+        for slot, row in page_labels("interventional").items()
+        for column, leaf in enumerate(("description", "inclusion", "exclusion"))
+    },
+    "eligibility_criteria.inclusion": ("General criteria", 1),
+    "eligibility_criteria.exclusion": ("General criteria", 2),
+    "study_design.types": ("Study designs", 1),
+}
 
-    assert empty.count("Not yet decided") > filled.count("Not yet decided")
+
+@pytest.mark.parametrize("key", [k for k in _SECTIONS_1_TO_7 if k != "review_type"])
+def test_an_empty_protocol_field_says_so(key: str) -> None:
+    blocks = word_blocks(_inputs())
+
+    if key in _CELLS:
+        row, column = _CELLS[key]
+        assert _rows(blocks)[row][column] == _GAP
+    else:
+        label = FIELD_LABELS[key]
+        assert _labelled(blocks).get(label) == Text("Not yet decided", label=label, muted=True)
+
+
+def test_an_empty_review_type_says_so() -> None:
+    blocks = word_blocks(_inputs(values={"review_type": None}, type_chosen=True))
+
+    assert _labelled(blocks)["Review type"] == Text(
+        "Not yet decided", label="Review type", muted=True
+    )
 
 
 def test_an_empty_registration_field_is_left_out() -> None:
@@ -148,6 +174,9 @@ def test_an_empty_registration_field_is_left_out() -> None:
     assert "Funding" not in labelled
 
 
+_GAP = ["Not yet decided"]
+
+
 def _rows(blocks: list[Block]) -> dict[str, list[list[str]]]:
     table = next(b for b in blocks if isinstance(b, Table))
     assert table.header == ("Element", "Description", "Include", "Exclude")
@@ -159,7 +188,6 @@ def _rows(blocks: list[Block]) -> dict[str, list[list[str]]]:
     return rows
 
 
-_GAP = ["Not yet decided"]
 _ALWAYS = ["General criteria", "Study designs"]
 
 
