@@ -260,8 +260,10 @@ test("screens as a pair, settles a second look and reads PRISMA", async ({ brows
   await loginViaUiAs(ftReviewer, REVIEWER_B_EMAIL, FIXTURE_PASSWORD);
   await ftReviewer.goto(FULL_TEXT_URL);
   await ftReviewer.getByRole("button", { name: "Start screening" }).click();
+  let answered: string | undefined;
   for (let report = 0; report < 2; report++) {
-    const title = await openRecordTitle(ftReviewer);
+    const title = await openRecordTitle(ftReviewer, answered);
+    answered = title;
     expect([ALPHA.title, GAMMA.title]).toContain(title);
     if (title === ALPHA.title) {
       await expect(ftReviewer.locator("canvas").first()).toBeVisible({ timeout: 30_000 });
