@@ -149,14 +149,31 @@ describe('recording an amendment', () => {
     expect(confirmRecord()).toBeEnabled();
   });
 
-  it('takes 2,000 characters, with the counter; Cmd+Enter records', async () => {
+  const TOO_LONG = 'Shorten the reason to 2,000 characters.';
+  const HINT = 'Optional. Left empty, it reads "Reason not given".';
+
+  it('keeps every character over 2,000, says so and records nothing; one fewer is recorded', async () => {
     const {fake} = await mountAmendable();
     const inside = await openAmend();
     expect(inside.getByText('0 / 2000')).toBeInTheDocument();
     await userEvent.click(reasonField());
-    await userEvent.paste('x'.repeat(2001));
-    expect(reasonField()).toHaveValue('x'.repeat(2000));
-    expect(inside.getByText('2000 / 2000')).toBeInTheDocument();
+    await userEvent.paste('x'.repeat(2000));
+    expect(confirmRecord()).toBeEnabled();
+    expect(reasonField()).not.toHaveAttribute('aria-invalid');
+    await userEvent.keyboard('y');
+    expect(reasonField()).toHaveValue('x'.repeat(2000) + 'y');
+    expect(inside.getByText('2001 / 2000')).toHaveClass('text-destructive');
+    expect(inside.getByRole('alert')).toHaveTextContent(TOO_LONG);
+    expect(reasonField()).toHaveAttribute('aria-invalid', 'true');
+    expect(reasonField()).toHaveAccessibleDescription(TOO_LONG);
+    expect(inside.queryByText(HINT)).toBeNull();
+    expect(confirmRecord()).toBeDisabled();
+    await userEvent.keyboard('{Meta>}{Enter}{/Meta}');
+    expect(markBodies(fake)).toEqual([]);
+    await userEvent.keyboard('{Backspace}');
+    expect(inside.queryByRole('alert')).toBeNull();
+    expect(reasonField()).toHaveAccessibleDescription(HINT);
+    expect(inside.getByText('2000 / 2000')).not.toHaveClass('text-destructive');
     await userEvent.keyboard('{Meta>}{Enter}{/Meta}');
     await closed();
     expect(fake.marks()).toEqual(['final', 'amendment']);
@@ -282,6 +299,45 @@ describe('recording an amendment', () => {
     expect(reasonField()).toHaveValue('');
   });
 
+  /** A reason typed, then the dialog gives way to a title to choose. */
+  async function closedByAClash() {
+    const view = await mountAmendable();
+    await userEvent.type(screen.getByLabelText('Title'), ' mine');
+    await openAmend();
+    await userEvent.type(reasonField(), 'Kept words');
+    view.fake.externalWrite({review_title: 'theirs'});
+    await recordNow();
+    await closed();
+    return view;
+  }
+  const loadLatest = async () => {
+    await userEvent.click(screen.getByRole('button', {name: 'Load latest'}));
+    await waitFor(() => expect(screen.queryByRole('button', {name: 'Load latest'})).toBeNull());
+  };
+  const later = (fake: Fake) => fake.externalWrite({review_rationale: 'A later change'});
+
+  it.each<[string, (fake: Fake) => void, (fake: Fake) => void, string]>([
+    ['only the text moved', () => {}, () => {}, 'Kept words'],
+    ['a colleague amended', (fake) => fake.externalMark('amendment'), later, ''],
+    // With the later change already there, something is amendable the whole time.
+    ['a colleague amended and the text moved again', (fake) => (fake.externalMark('amendment'), later(fake)), () => {}, ''],
+    [
+      'a colleague withdrew the mark and marked again',
+      (fake) => (fake.externalMark('withdrawn'), fake.externalMark('final'), later(fake)),
+      () => {},
+      '',
+    ],
+    ['the marked text was put back', (fake) => fake.externalWrite({review_title: sampleValue('review_title')}), later, ''],
+  ])('after a clash close, %s', async (_what, meanwhile, afterwards, expected) => {
+    const {fake, reread} = await closedByAClash();
+    meanwhile(fake);
+    await loadLatest();
+    afterwards(fake);
+    await reread();
+    await openAmend();
+    expect(reasonField()).toHaveValue(expected);
+  });
+
   it('recorded, the next one starts empty', async () => {
     const {fake, reread} = await mountAmendable();
     await openAmend();
@@ -331,16 +387,17 @@ describe('recording an amendment', () => {
     expect(markBodies(fake)).toEqual([]);
   });
 
-  it('takes 2,000 characters beyond the basic plane, and not 2,001', async () => {
-    const {fake} = await mountAmendable();
+  it('counts in code points: 2,000 beyond the basic plane fit, 2,001 do not', async () => {
+    await mountAmendable();
     const inside = await openAmend();
     await userEvent.click(reasonField());
-    await userEvent.paste('😀'.repeat(2001));
-    expect(reasonField()).toHaveValue('😀'.repeat(2000));
+    await userEvent.paste('😀'.repeat(2000));
     expect(inside.getByText('2000 / 2000')).toBeInTheDocument();
-    await recordNow();
-    await closed();
-    expect(markBodies(fake)).toEqual([{kind: 'amendment', reason: '😀'.repeat(2000), base_version: 4, last_mark: 1}]);
+    expect(confirmRecord()).toBeEnabled();
+    await userEvent.paste('😀');
+    expect(reasonField()).toHaveValue('😀'.repeat(2001));
+    expect(inside.getByText('2001 / 2000')).toBeInTheDocument();
+    expect(confirmRecord()).toBeDisabled();
   });
 
   it('is off while a field waits for a choice', async () => {

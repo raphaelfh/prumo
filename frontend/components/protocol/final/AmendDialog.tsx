@@ -12,7 +12,8 @@ import {useProtocolVersion} from '@/hooks/protocol/useProtocolVersions';
 import {t} from '@/lib/copy';
 import {diffDocuments} from '@/lib/protocol/changes';
 import {fillCopy} from '@/lib/protocol/fillCopy';
-import {REASON_LIMIT, withinReasonLimit} from '@/lib/protocol/rules';
+import {REASON_LIMIT} from '@/lib/protocol/rules';
+import {cn} from '@/lib/utils';
 
 interface AmendFormProps {
   doc: ProtocolDocumentApi;
@@ -35,9 +36,13 @@ function AmendForm({doc, onClose, unsaved, reason, onReasonChange}: AmendFormPro
   // An older tab may not know a field the server counts: nobody records what the page cannot show.
   const complete = changes !== null && final!.changed.every((key) => changes.some((change) => change.key === key));
 
+  // Counted in code points, as the server counts it. What was typed or pasted is never cut.
+  const length = [...reason].length;
+  const tooLong = length > REASON_LIMIT;
+
   const record = async () => {
     // Nobody records what they have not seen.
-    if (!complete) return;
+    if (!complete || tooLong) return;
     // What this list is drawn from: a read that lands meanwhile makes the server refuse.
     const outcome = await doc.mark(
       {kind: 'amendment', reason: reason.trim() ? reason : null},
@@ -96,8 +101,9 @@ function AmendForm({doc, onClose, unsaved, reason, onReasonChange}: AmendFormPro
           // Low enough to leave the list and the footer in the sheet of a phone.
           className="max-h-24"
           aria-describedby="protocol-amend-reason-hint"
+          aria-invalid={tooLong || undefined}
           value={reason}
-          onChange={(event) => onReasonChange(withinReasonLimit(reason, event.target.value))}
+          onChange={(event) => onReasonChange(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();
@@ -106,8 +112,19 @@ function AmendForm({doc, onClose, unsaved, reason, onReasonChange}: AmendFormPro
           }}
         />
         <div className="flex items-start justify-between gap-3 text-[11px] text-muted-foreground">
-          <p id="protocol-amend-reason-hint">{t('protocolFinal', 'reasonOptional')}</p>
-          <p className="shrink-0 tabular-nums">{fillCopy(t('protocol', 'previewCounter'), {n: [...reason].length, max: REASON_LIMIT})}</p>
+          {/* Two elements, so that the alert is a new one and is announced. */}
+          {tooLong ? (
+            <p key="long" id="protocol-amend-reason-hint" role="alert" className="text-destructive">
+              {t('protocolFinal', 'reasonTooLong')}
+            </p>
+          ) : (
+            <p key="optional" id="protocol-amend-reason-hint">
+              {t('protocolFinal', 'reasonOptional')}
+            </p>
+          )}
+          <p className={cn('shrink-0 tabular-nums', tooLong && 'text-destructive')}>
+            {fillCopy(t('protocol', 'previewCounter'), {n: length, max: REASON_LIMIT})}
+          </p>
         </div>
       </div>
       <DialogFooter>
@@ -115,7 +132,7 @@ function AmendForm({doc, onClose, unsaved, reason, onReasonChange}: AmendFormPro
           {t('common', 'cancel')}
         </Button>
         {/* `aria-disabled` keeps the focus here while it saves; a second press is answered `busy`. */}
-        <Button type="button" size="sm" disabled={!complete} aria-disabled={doc.saving || undefined} onClick={() => void record()}>
+        <Button type="button" size="sm" disabled={!complete || tooLong} aria-disabled={doc.saving || undefined} onClick={() => void record()}>
           {t('protocolFinal', 'amendButton')}
         </Button>
       </DialogFooter>

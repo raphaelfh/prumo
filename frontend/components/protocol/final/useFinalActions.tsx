@@ -48,8 +48,9 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
   const [open, setOpen] = useState<'mark' | 'amend' | 'withdraw' | null>(null);
   // The field asked for in the dialog: the focus moves there once the dialog has closed.
   const goingTo = useRef<ProtocolFieldKey | null>(null);
-  // The amendment's reason, kept only when a field to choose takes its dialog away.
-  const [reason, setReason] = useState('');
+  // The amendment's reason and the last mark on screen as it was typed. It outlives its dialog only
+  // when a field to choose takes that away.
+  const [draft, setDraft] = useState<{reason: string; last: number | null} | null>(null);
   const off = doc.saving || clashing;
   const markable = Boolean(marks && !marks.final && canEdit && !empty);
   const amendable = Boolean(canEdit && marks?.final && marks.final.changed.length > 0);
@@ -58,10 +59,9 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
   const gone = (open === 'mark' && !markable) || (open === 'amend' && !amendable) || (open === 'withdraw' && !withdrawable);
   // A field waiting for a choice is answered on the page: nothing is amended until then.
   const toChoose = open === 'amend' && clashing && !doc.saving;
-  if (gone || toChoose) {
-    setOpen(null);
-    if (open === 'amend' && !clashing) setReason('');
-  }
+  if (gone || toChoose) setOpen(null);
+  // After another mark, or with nothing left to amend, it would be the reason of other changes.
+  if (draft && (!amendable || (open !== 'amend' && draft.last !== (marks?.last ?? null)))) setDraft(null);
 
   const foldable: Foldable[] = [];
   const menu: HeaderAction[] = [];
@@ -130,7 +130,7 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
   const close = () => setOpen(null);
   /** Cancel, Escape, X or recorded. */
   const closeAmend = () => {
-    setReason('');
+    setDraft(null);
     close();
   };
   /** After the mark or the amend dialog: their button may be gone, or off. */
@@ -164,8 +164,8 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
         open={open === 'amend'}
         onClose={closeAmend}
         unsaved={unsaved}
-        reason={reason}
-        onReasonChange={setReason}
+        reason={draft?.reason ?? ''}
+        onReasonChange={(reason) => setDraft({reason, last: marks?.last ?? null})}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           focusAfterDialog();

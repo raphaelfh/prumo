@@ -37,7 +37,7 @@ const CLAMP_AT = 200;
 
 export function Clamped({text, className}: {text: string; className?: string}) {
   const [open, setOpen] = useState(false);
-  const long = text.length > CLAMP_AT;
+  const long = text.length > CLAMP_AT || text.split('\n').length > 3;
   return (
     <span className="min-w-0">
       <span className={cn(className, long && !open && 'line-clamp-3')}>{text}</span>

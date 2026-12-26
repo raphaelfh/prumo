@@ -31,6 +31,7 @@ export const protocolFinal = {
     amendFixed: 'An amendment cannot be changed or withdrawn later.',
     reason: 'Why did the plan change?',
     reasonOptional: 'Optional. Left empty, it reads "Reason not given".',
+    reasonTooLong: 'Shorten the reason to 2,000 characters.',
     compareFailed: 'The earlier text could not be loaded.',
     incomplete: 'This page cannot show every change. Reload it before you record.',
     amendDone: 'The amendment is recorded.',

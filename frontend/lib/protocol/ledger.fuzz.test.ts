@@ -170,7 +170,7 @@ function run(seed: number): {bad: string[]; log: string[]} {
       log.push('load');
       flight = {kind: 'load', asked: structuredClone(edits()), waiting: ledger.clashes.map((clash) => clash.key)};
       for (const clash of ledger.clashes) delete typed[clash.key];
-    } else if (op === 'restore' && !flight && Object.keys(edits()).length === 0) {
+    } else if (op === 'restore' && !flight && (Object.keys(edits()).length === 0 || ledger.clashes.length > 0)) {
       log.push('restore');
       flight = {kind: 'restore', asked: {}, base: ledger.read.base_version};
     } else if (op === 'mark' && !flight) {
@@ -392,7 +392,7 @@ function runMoves(seed: number): {bad: string[]; log: string[]} {
   };
 
   for (let step = 0; step < STEPS && bad.length === 0; step += 1) {
-    const op = pick(['move', 'move', 'move', 'coll-move', 'coll-move', 'remove', 'save', 'save', 'server', 'server', 'answer', 'answer', 'keep', 'load', 'get', 'discard']);
+    const op = pick(['move', 'move', 'move', 'coll-move', 'coll-move', 'remove', 'save', 'save', 'server', 'server', 'answer', 'answer', 'keep', 'load', 'get', 'discard', 'mark']);
     // Removals are rare: a removed criterion is no longer watched.
     if (op === 'remove' && rand() < 0.7) continue;
     log.push(op);
@@ -420,6 +420,9 @@ function runMoves(seed: number): {bad: string[]; log: string[]} {
       if (refused) transmit();
     } else if (op === 'load' && !flight && ledger.clashes.length > 0) {
       flight = {kind: 'load', asked: structuredClone(edits()), waiting: ledger.clashes.map((clash) => clash.key)};
+    } else if (op === 'mark' && !flight) {
+      // Recorded or refused, a mark lands a read and sends no text.
+      flight = {kind: 'mark', base: ledger.read.base_version};
     } else if (op === 'discard' && !flight) {
       ledger = adopt({...ledger, clashes: [], kept: [], refused: null}, cache, {});
       form = structuredClone(ledger.read.document);
@@ -427,7 +430,7 @@ function runMoves(seed: number): {bad: string[]; log: string[]} {
       const fresh = read();
       if (fresh.base_version >= cache.base_version) cache = fresh;
     } else if (op === 'server' && flight && !flight.result) {
-      if (flight.kind === 'load') flight.result = {read: read()};
+      if (flight.kind === 'load' || flight.kind === 'mark') flight.result = {read: read()};
       else if (flight.kind === 'save') {
         const {writes, clashes} = merge(flight.body, LISTS, snapshots, live);
         if (clashes.length > 0) flight.result = {clashes};
@@ -447,7 +450,9 @@ function runMoves(seed: number): {bad: string[]; log: string[]} {
         const settled =
           done.kind === 'save'
             ? settle(ledger, edits(done.sent), result.read, done.sent)
-            : rebase(ledger, edits(), result.read, {asked: (done as {asked: Edits}).asked});
+            : done.kind === 'mark'
+              ? settle(ledger, edits(), result.read, {})
+              : rebase(ledger, edits(), result.read, {asked: (done as {asked: Edits}).asked});
         ledger = settled.ledger;
         form = settled.values;
       }
