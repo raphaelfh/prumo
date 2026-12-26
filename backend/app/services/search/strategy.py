@@ -7,7 +7,7 @@ only through ``protocol_facts``, and nothing here writes it.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 from uuid import UUID
 
@@ -72,6 +72,8 @@ class CurrentStrategy:
     query_text: str
     version: int
     mode: Literal["blocks", "text"]
+    #: What the query is printed from, for a source that prints its own. Not part of equality.
+    document: StrategyDocument | None = field(default=None, compare=False, repr=False)
 
 
 async def _row(db: AsyncSession, project_id: UUID) -> SearchStrategy | None:
@@ -190,7 +192,9 @@ async def current_strategy(db: AsyncSession, project_id: UUID) -> CurrentStrateg
     query_text = render_query(document)
     if not query_text:
         return None
-    return CurrentStrategy(query_text=query_text, version=row.row_version, mode=document.mode)
+    return CurrentStrategy(
+        query_text=query_text, version=row.row_version, mode=document.mode, document=document
+    )
 
 
 async def strategy_at(db: AsyncSession, project_id: UUID, version: int) -> StrategyDocument:

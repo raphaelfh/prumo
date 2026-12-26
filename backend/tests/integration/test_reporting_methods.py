@@ -657,3 +657,20 @@ async def test_only_a_live_search_of_this_project_that_brought_nothing_is_named(
     assert body["data"]["searches_without_records"] == [
         _without("other", "2026-01-02", label="Grey", reported_count=2, reason="Not found")
     ]
+
+
+async def test_methods_counts_the_register_as_a_source(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    article = await make_screening_article(db, project_id, ingestion_source="clinicaltrials")
+    search = await add_search(db, project_id, "clinicaltrials", searched_on=date(2026, 3, 5))
+    run = await add_run(db, project_id, "clinicaltrials", search=search)
+    await add_event(db, run, article, "inserted", "NCT00000001", nct="NCT00000001")
+
+    _, body = await _facts(db, project_id)
+
+    [register] = body["data"]["sources"]
+    assert (register["source"], register["count"], register["kind"]) == (
+        "clinicaltrials", 1, "register",
+    )  # fmt: skip
+    assert register["first_searched_on"] == "2026-03-05"

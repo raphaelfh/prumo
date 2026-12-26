@@ -11108,6 +11108,26 @@ export interface components {
             reconciled: boolean;
         };
         /**
+         * RegisterRunRead
+         * @description What a search run on ClinicalTrials.gov sent, and the data it read.
+         */
+        RegisterRunRead: {
+            /** Api Version */
+            api_version: string;
+            /**
+             * Concepts
+             * @description Names of the picked concepts.
+             */
+            concepts: string[];
+            /** Data Timestamp */
+            data_timestamp: string;
+            /**
+             * Left Out
+             * @description Terms with * that were not sent.
+             */
+            left_out: string[];
+        };
+        /**
          * RepublishTemplateVersionRequest
          * @description What the Publish button submits (B-9b2b).
          *
@@ -12656,7 +12676,7 @@ export interface components {
             limits_note: string | null;
             /**
              * Not Found
-             * @description PMIDs PubMed did not return; the first 200.
+             * @description PMIDs or NCT numbers the source did not return; the first 200.
              */
             not_found: string[];
             /** Not Found Count */
@@ -12676,6 +12696,8 @@ export interface components {
             reading: string | null;
             /** Refused */
             refused: number;
+            /** @description Only for a search run on ClinicalTrials.gov. */
+            register_run: components["schemas"]["RegisterRunRead"] | null;
             /** Reported Count */
             reported_count: number | null;
             /**

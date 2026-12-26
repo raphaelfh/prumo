@@ -98,8 +98,14 @@ async def add_event(
     status: str,
     rid: str | None = None,
     pmid: str | None = None,
+    nct: str | None = None,
 ) -> None:
-    """One event of ``run``, later than every event added before it."""
+    """One event of ``run``, later than every event added before it.
+
+    ``pmid`` and ``nct`` are the id asked for, as a PubMed or a register import keeps it.
+    """
+    asked = {"pmid": pmid, "nct": nct}
+    payload = {key: value for key, value in asked.items() if value is not None}
     await db.execute(
         text(
             "INSERT INTO public.article_sync_events (id, project_id, sync_run_id, article_id,"
@@ -112,7 +118,7 @@ async def add_event(
             "article": article,
             "status": status,
             "rid": rid,
-            "payload": None if pmid is None else json.dumps({"pmid": pmid}),
+            "payload": json.dumps(payload) if payload else None,
             "at": datetime.now(UTC),
         },
     )

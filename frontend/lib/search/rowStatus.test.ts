@@ -21,6 +21,7 @@ const row = (over: Partial<SearchRow> = {}): SearchRow => ({
   refused: 0,
   files: [],
   import_run: null,
+  register_run: null,
   not_found_count: 0,
   not_found: [],
   created_at: '2026-12-01T10:00:00Z',

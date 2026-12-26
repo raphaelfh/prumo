@@ -220,6 +220,15 @@ class SearchImportRead(BaseModel):
     can_retry: bool = Field(description="Whether the caller may import the rest again.")
 
 
+class RegisterRunRead(BaseModel):
+    """What a search run on ClinicalTrials.gov sent, and the data it read."""
+
+    concepts: list[str] = Field(description="Names of the picked concepts.")
+    left_out: list[str] = Field(description="Terms with * that were not sent.")
+    api_version: str
+    data_timestamp: str
+
+
 class SearchRow(SearchRunRef):
     """A search in the list, with what it brought in."""
 
@@ -236,8 +245,13 @@ class SearchRow(SearchRunRef):
     refused: int
     files: list[SearchFileRead]
     import_run: SearchImportRead | None = Field(description="Only for a search run in prumo.")
+    register_run: RegisterRunRead | None = Field(
+        description="Only for a search run on ClinicalTrials.gov."
+    )
     not_found_count: int
-    not_found: list[str] = Field(description="PMIDs PubMed did not return; the first 200.")
+    not_found: list[str] = Field(
+        description="PMIDs or NCT numbers the source did not return; the first 200."
+    )
     created_at: datetime
     created_by_name: str | None
     corrected_at: datetime | None

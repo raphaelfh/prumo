@@ -18780,6 +18780,43 @@
         "title": "ReconciliationWrite",
         "type": "object"
       },
+      "RegisterRunRead": {
+        "description": "What a search run on ClinicalTrials.gov sent, and the data it read.",
+        "properties": {
+          "api_version": {
+            "title": "Api Version",
+            "type": "string"
+          },
+          "concepts": {
+            "description": "Names of the picked concepts.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Concepts",
+            "type": "array"
+          },
+          "data_timestamp": {
+            "title": "Data Timestamp",
+            "type": "string"
+          },
+          "left_out": {
+            "description": "Terms with * that were not sent.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Left Out",
+            "type": "array"
+          }
+        },
+        "required": [
+          "concepts",
+          "left_out",
+          "api_version",
+          "data_timestamp"
+        ],
+        "title": "RegisterRunRead",
+        "type": "object"
+      },
       "RepublishTemplateVersionRequest": {
         "description": "What the Publish button submits (B-9b2b).\n\nA REQUIRED body even though every field is optional, matching\n``DiscardDraftRequest``: the endpoint is the untrusted surface, and an\noptional body would let a bodyless POST skip the whole contract. With\nthe fields defaulted, a bodyless POST is a 422 rather than a silent\nunchecked publish.",
         "properties": {
@@ -22593,7 +22630,7 @@
             "title": "Limits Note"
           },
           "not_found": {
-            "description": "PMIDs PubMed did not return; the first 200.",
+            "description": "PMIDs or NCT numbers the source did not return; the first 200.",
             "items": {
               "type": "string"
             },
@@ -22662,6 +22699,17 @@
           "refused": {
             "title": "Refused",
             "type": "integer"
+          },
+          "register_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegisterRunRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for a search run on ClinicalTrials.gov."
           },
           "reported_count": {
             "anyOf": [
@@ -22770,6 +22818,7 @@
           "refused",
           "files",
           "import_run",
+          "register_run",
           "not_found_count",
           "not_found",
           "created_at",

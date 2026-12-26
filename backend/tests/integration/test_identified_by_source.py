@@ -8,7 +8,7 @@ total is never below the project's articles.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import date
 from typing import Any
@@ -18,10 +18,22 @@ import pytest
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.repositories.article_repository import ArticleSyncRunRepository
 from app.schemas.prisma import PrismaSourceCount
+from app.schemas.search_run import ImportSearch
+from app.services.clinicaltrials_client import Study
 from app.services.prisma_service import prisma_counts
+from app.services.register_import_service import RegisterImportService
 from app.services.reporting_methods_service import methods_facts
 from app.services.search.identified import identified_by_source
+from tests.integration.conftest import SEED
+from tests.integration.helpers.ris_import import (
+    OTHER_SHA,
+    SHA,
+    Factory,
+    import_file,
+    ris_record,
+)
 from tests.integration.helpers.screening_fixtures import make_screening_article, move_article
 from tests.integration.helpers.search_events import (
     add_event,
@@ -29,7 +41,7 @@ from tests.integration.helpers.search_events import (
     add_search,
     withdraw_search,
 )
-from tests.integration.helpers.shared_fixtures import make_project
+from tests.integration.helpers.shared_fixtures import make_project, throwaway_project
 
 #: ``prisma_counts`` on a project with no choice of who decides.
 PRISMA_STATEMENTS = 11
@@ -417,6 +429,219 @@ async def test_methods_sources_are_the_prisma_rows(db_session: AsyncSession) -> 
 
     assert [s.source for s in facts.sources] == ["embase", "manual"]
     assert facts.sources == facts.counts.identified
+
+
+# ----------------------------- the register channel -----------------------------
+
+NCT = "NCT00000001"
+STUDY_URL = f"https://clinicaltrials.gov/study/{NCT}"
+OFFICIAL = "A Randomized Trial of the Official Title"
+
+
+async def _register(db: AsyncSession, project_id: UUID) -> UUID:
+    return await make_screening_article(db, project_id, ingestion_source="clinicaltrials")
+
+
+async def _register_run(db: AsyncSession, project_id: UUID, article: UUID, status: str) -> UUID:
+    """A register search whose import found ``article`` under ``NCT``: the search."""
+    search, run = await _logged_run(db, project_id, "clinicaltrials", "clinicaltrials")
+    await add_event(db, run, article, status, NCT, nct=NCT)
+    return search
+
+
+class _Register:
+    """A ClinicalTrials.gov that answers with the studies it holds."""
+
+    def __init__(self, studies: Sequence[Study]) -> None:
+        self._held = {study.nct: study for study in studies}
+
+    async def studies(self, ids: Sequence[str]) -> dict[str, Study]:
+        return {nct: self._held[nct] for nct in ids if nct in self._held}
+
+
+async def _import_register(factory: Factory, project_id: UUID, title: str = OFFICIAL) -> UUID:
+    """The real register import of ``NCT``, under a new search: its run."""
+    study = Study(nct=NCT, title=title, summary="What it studies.", first_posted="2020-02-21")
+    async with factory() as session:
+        search = await add_search(session, project_id, "clinicaltrials", query="heart")
+        run = await ArticleSyncRunRepository(session).create_run(
+            project_id=project_id,
+            requested_by_user_id=SEED.primary_profile,
+            source="clinicaltrials",
+            source_collection_key=None,
+            search_run_id=search,
+        )
+        await RegisterImportService(session).run_import(
+            project_id=project_id, sync_run_id=run.id, ids=[NCT], client=_Register([study])
+        )
+        await session.commit()
+    return run.id
+
+
+async def _import_register_file(
+    factory: Factory, project_id: UUID, *titles: str, url: str | None = None, sha: str = SHA
+) -> None:
+    """The real RIS import of a ClinicalTrials.gov file: one row of ``NCT`` per title."""
+    tags = {"SF": ["ClinicalTrials.gov"], "AN": [NCT]}
+    search = ImportSearch.model_validate(
+        {"source": "clinicaltrials", "searched_on": date(2026, 3, 1)}
+    )
+    records = [ris_record(title, tags=tags, url_landing=url) for title in titles]
+    [result] = await import_file(factory, project_id, records, sha=sha, search=search)
+    assert not result.failed
+
+
+async def _register_counts(factory: Factory, project_id: UUID, *, articles: int) -> dict[str, int]:
+    async with factory() as session:
+        return await _counts(session, project_id, articles=articles)
+
+
+async def _change_articles(factory: Factory, project_id: UUID, statement: str) -> None:
+    async with factory() as session:
+        await session.execute(text(statement), {"p": project_id})
+        await session.commit()
+
+
+async def _channels(factory: Factory, project_id: UUID) -> list[str]:
+    query = text("SELECT ingestion_source FROM public.articles WHERE project_id = :p")
+    async with factory() as session:
+        return list((await session.scalars(query, {"p": project_id})).all())
+
+
+async def test_register_run_only(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    await _register_run(db_session, pid, await _register(db_session, pid), "inserted")
+
+    [row] = await _rows(db_session, pid, articles=1)
+
+    assert (row.source, row.count, row.kind) == ("clinicaltrials", 1, "register")
+
+
+async def test_register_a_paper_from_pubmed_and_its_study(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    _, pubmed = await _logged_run(db_session, pid, "pubmed", "pubmed")
+    await add_event(db_session, pubmed, await _pubmed(db_session, pid), "inserted", "11", "11")
+    await _register_run(db_session, pid, await _register(db_session, pid), "inserted")
+
+    assert await _counts(db_session, pid, articles=2) == {"pubmed": 1, "clinicaltrials": 1}
+
+
+async def test_register_ris_file_then_the_run(session_factory: Factory) -> None:
+    async with throwaway_project(session_factory) as pid:
+        await _import_register_file(session_factory, pid, OFFICIAL)
+        await _import_register(session_factory, pid)
+
+        counts = await _register_counts(session_factory, pid, articles=1)
+        assert counts == {"clinicaltrials": 1}
+        assert await _channels(session_factory, pid) == ["RIS"]
+
+
+async def test_register_the_run_then_a_ris_file(session_factory: Factory) -> None:
+    async with throwaway_project(session_factory) as pid:
+        await _import_register(session_factory, pid)
+        await _import_register_file(session_factory, pid, OFFICIAL)
+
+        counts = await _register_counts(session_factory, pid, articles=1)
+        assert counts == {"clinicaltrials": 1}
+        assert await _channels(session_factory, pid) == ["clinicaltrials"]
+
+
+async def test_register_withdrawn_run_held_by_a_ris_search(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    article = await _register(db_session, pid)
+    search = await _register_run(db_session, pid, article, "inserted")
+    _, file = await _logged_run(db_session, pid, "clinicaltrials")
+    await add_event(db_session, file, article, "skipped", NCT)
+    await withdraw_search(db_session, search)
+
+    assert await _counts(db_session, pid, articles=1) == {"clinicaltrials": 1}
+
+
+async def test_register_two_runs_the_first_withdrawn(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    article = await _register(db_session, pid)
+    first = await _register_run(db_session, pid, article, "inserted")
+    await _register_run(db_session, pid, article, "unchanged")
+    await withdraw_search(db_session, first)
+
+    assert await _counts(db_session, pid, articles=1) == {"clinicaltrials": 1}
+
+
+async def test_register_article_moved_or_deleted(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    other = await make_project(db_session)
+    kept, moved, deleted = [await _register(db_session, pid) for _ in range(3)]
+    _, run = await _logged_run(db_session, pid, "clinicaltrials", "clinicaltrials")
+    for n, article in enumerate((kept, moved, deleted)):
+        nct = f"NCT0000001{n}"
+        await add_event(db_session, run, article, "inserted", nct, nct=nct)
+    await move_article(db_session, moved, to_project=other)
+    await db_session.execute(text("DELETE FROM public.articles WHERE id = :a"), {"a": deleted})
+
+    assert await _counts(db_session, pid, articles=1) == {"clinicaltrials": 1}
+
+
+async def test_register_withdrawn_run_then_another_source_then_register(
+    db_session: AsyncSession,
+) -> None:
+    """The register's own channel names the origin, not the first search that holds it."""
+    pid = await make_project(db_session)
+    article = await _register(db_session, pid)
+    first = await _register_run(db_session, pid, article, "inserted")
+    await withdraw_search(db_session, first)
+    _, embase = await _logged_run(db_session, pid, "embase")
+    await add_event(db_session, embase, article, "skipped", rid=None)
+    await _register_run(db_session, pid, article, "unchanged")
+
+    assert await _counts(db_session, pid, articles=1) == {"clinicaltrials": 1}
+
+
+async def test_register_title_edited_then_a_file(session_factory: Factory) -> None:
+    async with throwaway_project(session_factory) as pid:
+        await _import_register(session_factory, pid)
+        await _change_articles(
+            session_factory,
+            pid,
+            "UPDATE public.articles SET title = 'Renamed here' WHERE project_id = :p",
+        )
+        await _import_register_file(session_factory, pid, OFFICIAL)
+
+        counts = await _register_counts(session_factory, pid, articles=1)
+        assert counts == {"clinicaltrials": 1}
+
+
+@pytest.mark.parametrize(("url", "articles"), [(None, 2), (STUDY_URL, 1)], ids=["no-link", "link"])
+async def test_register_then_a_file_with_the_brief_title(
+    session_factory: Factory, url: str | None, articles: int
+) -> None:
+    """Without the link neither title is equal, so the file's row is another record."""
+    async with throwaway_project(session_factory) as pid:
+        await _import_register(session_factory, pid)
+        await _import_register_file(session_factory, pid, "Brief title", url=url)
+
+        counts = await _register_counts(session_factory, pid, articles=articles)
+        assert counts == {"clinicaltrials": articles}
+
+
+async def test_register_article_held_with_a_suffix(session_factory: Factory) -> None:
+    async with throwaway_project(session_factory) as pid:
+        await _import_register_file(
+            session_factory, pid, "First title", "Second title", sha=OTHER_SHA
+        )
+        await _change_articles(
+            session_factory,
+            pid,
+            "DELETE FROM public.articles WHERE project_id = :p AND title = 'First title'",
+        )
+        run = await _import_register(session_factory, pid, "Second title")
+
+        held = text(
+            "SELECT source_record_id FROM public.article_sync_events WHERE sync_run_id = :r"
+        )
+        async with session_factory() as session:
+            assert (await session.scalars(held, {"r": run})).all() == [f"{NCT}#2"]
+        counts = await _register_counts(session_factory, pid, articles=1)
+        assert counts == {"clinicaltrials": 1}
 
 
 # ----------------------------- cost of the read -----------------------------
