@@ -4,6 +4,7 @@ import {useEffect, useEffectEvent, useId, useRef} from 'react';
 
 import {PubmedCheckResult} from '@/components/search/PubmedCheckResult';
 import {PubmedCredit} from '@/components/search/PubmedCredit';
+import {KnownArticles} from '@/components/search/strategy/KnownArticles';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {SECTION_HEADING} from '@/components/ui/typography';
@@ -13,17 +14,12 @@ import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
-import {isAnswerLost, searchErrorMessage} from '@/lib/search/searchErrors';
+import {checkFailureMessage, searchErrorMessage} from '@/lib/search/searchErrors';
 import {runLabel} from '@/lib/search/sources';
 import type {PubmedSearchStarted} from '@/services/searchService';
 
-/** A check saves nothing: an unanswered one is only not checked. */
-function checkFailure(error: Error): string {
-  const unanswered = isAnswerLost(error) || (error instanceof ApiError && error.code === 'EXTERNAL_SERVICE_ERROR');
-  return unanswered ? t('strategy', 'notChecked') : searchErrorMessage(error);
-}
-
 interface StrategyCheckPaneProps {
+  projectId: string;
   draft: StrategyDraft;
   check: StrategyCheck;
   /** The saved query being asked about; `null`: nothing to ask. */
@@ -36,7 +32,7 @@ interface StrategyCheckPaneProps {
 }
 
 export function StrategyCheckPane(props: StrategyCheckPaneProps) {
-  const {draft, check, queryText, counts, canReview, run, onStarted} = props;
+  const {projectId, draft, check, queryText, counts, canReview, run, onStarted} = props;
   const titleId = useId();
   const reasonId = useId();
   const {saved} = draft;
@@ -100,7 +96,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
       {failed && (
         <div className="flex flex-wrap items-center gap-x-2">
           <p role="status" className="text-foreground">
-            {checkFailure(failed)}
+            {checkFailureMessage(failed)}
           </p>
           <Button variant="ghost" size="xs" onClick={check.checkAgain}>
             {t('strategy', 'checkAgain')}
@@ -153,6 +149,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
           )}
         </div>
       )}
+      <KnownArticles projectId={projectId} draft={draft} canReview={canReview} />
       {canReview && (
         <>
           <p className="text-muted-foreground">{t('search', 'sentToPubmed')}</p>

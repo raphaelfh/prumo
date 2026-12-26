@@ -10,6 +10,7 @@ export type MeshHeadingRead = components['schemas']['MeshHeadingRead'];
 type StrategySave = components['schemas']['StrategySave'];
 type TermCountsRead = components['schemas']['TermCountsRead'];
 export type TermCount = components['schemas']['TermCount'];
+export type KnownArticlesRead = components['schemas']['KnownArticlesRead'];
 type Term = components['schemas']['TermCountsRequest']['terms'][number];
 
 const url = (projectId: string) => `/api/v1/projects/${projectId}/search-strategy`;
@@ -46,5 +47,17 @@ export function readMeshHeading(projectId: string, heading: string): Promise<Err
   return toResult(
     () => apiClient<MeshHeadingRead>(`${url(projectId)}/mesh/heading`, {method: 'POST', body: {heading}}),
     'strategyService.readMeshHeading',
+  );
+}
+
+/** Which known articles of the saved strategy its query finds. */
+export function checkKnownArticles(projectId: string, strategyVersion: number): Promise<ErrorResult<KnownArticlesRead>> {
+  return toResult(
+    () =>
+      apiClient<KnownArticlesRead>(`${url(projectId)}/known-articles`, {
+        method: 'POST',
+        body: {strategy_version: strategyVersion},
+      }),
+    'strategyService.checkKnownArticles',
   );
 }

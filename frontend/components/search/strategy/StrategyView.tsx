@@ -3,6 +3,8 @@ import {useRef, useState} from 'react';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {ConceptList} from '@/components/search/strategy/ConceptList';
+import {LimitsSection} from '@/components/search/strategy/LimitsSection';
+import {ReusedSources} from '@/components/search/strategy/ReusedSources';
 import {StrategyCheckPane} from '@/components/search/strategy/StrategyCheckPane';
 import {StartOverDialog} from '@/components/search/strategy/StartOverDialog';
 import {StrategyConflictDialog} from '@/components/search/strategy/StrategyConflictDialog';
@@ -140,7 +142,7 @@ export function StrategyView({projectId, draft, visible, onLogSearch, onStarted}
                 : undefined
             }
           >
-            <div className="min-w-0">
+            <div className="min-w-0 space-y-4">
               {strategyDocument?.mode === 'blocks' ? (
                 <ConceptList
                   key={revision}
@@ -165,9 +167,28 @@ export function StrategyView({projectId, draft, visible, onLogSearch, onStarted}
                   />
                 )
               )}
+              {strategyDocument?.mode === 'blocks' && (
+                <LimitsSection
+                  key={`limits-${revision}`}
+                  document={strategyDocument}
+                  canReview={canReview}
+                  locked={conflict !== null}
+                  onEdit={draft.edit}
+                />
+              )}
+              {strategyDocument && (
+                <ReusedSources
+                  key={`reused-${revision}`}
+                  document={strategyDocument}
+                  canReview={canReview}
+                  locked={conflict !== null}
+                  onEdit={draft.edit}
+                />
+              )}
             </div>
             {strategyDocument && (
               <StrategyCheckPane
+                projectId={projectId}
                 draft={draft}
                 check={check}
                 run={run}

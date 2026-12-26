@@ -35,6 +35,12 @@ export function searchErrorMessage(error: unknown): string {
   return error.status === 409 ? error.message : t('search', 'errGeneric');
 }
 
+/** A check saves nothing: an unanswered one is only not checked. */
+export function checkFailureMessage(error: unknown, otherwise = searchErrorMessage): string {
+  const unanswered = isAnswerLost(error) || (error instanceof ApiError && error.code === 'EXTERNAL_SERVICE_ERROR');
+  return unanswered ? t('strategy', 'notChecked') : otherwise(error);
+}
+
 export function tooLargeMessage(count: number, limit: number): string {
   return fill(t('search', 'tooMany'), {count: count.toLocaleString('en-US'), limit: limit.toLocaleString('en-US')});
 }
