@@ -8,10 +8,11 @@
  * line holds: 40px, two lines of a message. So why an answer was not saved, which can be longer,
  * stands above the bar, where it takes room from the text and moves no button.
  */
-import {useId, type KeyboardEvent, type ReactNode, type Ref} from 'react';
+import {useId, type ReactNode, type Ref} from 'react';
 
 import {Button} from '@/components/ui/button';
 import {KbdBadge} from '@/components/ui/kbd-badge';
+import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
 import {useSingleKeys} from '@/lib/singleKeys';
 import {cn} from '@/lib/utils';
@@ -96,6 +97,7 @@ function Answers({
             key={answer}
             type="button"
             aria-describedby={failed ? notSavedId : undefined}
+            onKeyDown={refuseHeldEnter}
             onClick={() => onAnswer(answer)}
             className={cn(
               'inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-1 text-[13px] font-medium text-foreground transition-colors duration-75 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
@@ -151,11 +153,6 @@ function NotSaved({
   );
 }
 
-/** The browser clicks a focused button again and again while Enter is held: one press is one click. */
-function refuseHeldEnter(event: KeyboardEvent) {
-  if (event.key === 'Enter' && event.repeat) event.preventDefault();
-}
-
 export function AnswerBar({answers, note, onCriteria, notSaved, refusal, waits, saving, children}: AnswerBarProps) {
   const notSavedId = useId();
   const message = refusal ?? waits ?? (saving ? t('screeningRead', 'saving') : null);
@@ -170,10 +167,7 @@ export function AnswerBar({answers, note, onCriteria, notSaved, refusal, waits, 
           {notSaved.reason}
         </p>
       )}
-      <div
-        className="@container/answerbar shrink-0 border-t border-border/40 bg-background"
-        onKeyDown={refuseHeldEnter}
-      >
+      <div className="@container/answerbar shrink-0 border-t border-border/40 bg-background">
         {/* The padding is inside: a container is measured without its own. */}
         <div className="flex flex-wrap items-center gap-2 p-3 @[50rem]/answerbar:flex-nowrap">
           <div className="flex h-10 w-full min-w-0 items-center text-[13px] text-foreground @[50rem]/answerbar:order-3 @[50rem]/answerbar:w-auto @[50rem]/answerbar:flex-1 @[50rem]/answerbar:justify-end">

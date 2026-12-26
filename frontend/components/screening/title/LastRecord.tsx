@@ -3,6 +3,7 @@
  * draws; the answer bar and the home both use it. The name is cut first, the rest never.
  */
 import {Button} from '@/components/ui/button';
+import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
 import {decisionLabel} from '../ScreeningParts';
 import {AnswerMark, type Answer} from './AnswerMark';
@@ -31,7 +32,7 @@ export function LastRecord({record, answer, onLookAgain, onUndo}: LastRecordProp
         {t('screeningRead', 'lookAgain')}
       </Button>
       {onUndo ? (
-        <Button type="button" variant="ghost" size="xs" className="shrink-0" onClick={onUndo}>
+        <Button type="button" variant="ghost" size="xs" className="shrink-0" onKeyDown={refuseHeldEnter} onClick={onUndo}>
           {t('screeningRead', 'undo')}
         </Button>
       ) : null}

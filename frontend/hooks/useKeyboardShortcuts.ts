@@ -2,7 +2,7 @@
  * Generic keyboard shortcut hook with input/dialog guards.
  * See docs/superpowers/design-system/sidebar-and-panels.md §7.
  */
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent} from 'react';
 import {modifierKey} from '@/lib/platform';
 import {isSingleKey, singleKeysOn} from '@/lib/singleKeys';
 
@@ -74,6 +74,11 @@ export function isTypingTarget(e: KeyboardEvent): boolean {
 
 function isControlTarget(e: KeyboardEvent): boolean {
   return e.composedPath().some((target) => target instanceof HTMLElement && target.matches('button, a[href]'));
+}
+
+/** For a button that must act once per press: the browser clicks a focused button at each repeat of a held Enter. */
+export function refuseHeldEnter(event: ReactKeyboardEvent): void {
+  if (event.key === 'Enter' && event.repeat) event.preventDefault();
 }
 
 const OPEN_OVERLAY_SELECTOR =
