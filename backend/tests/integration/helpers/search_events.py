@@ -71,7 +71,7 @@ async def withdraw_search(db: AsyncSession, search_id: UUID) -> None:
 async def add_run(
     db: AsyncSession, project_id: UUID, channel: str, *, search: UUID | None = None
 ) -> UUID:
-    """An import run on ``channel`` (pubmed, ris, zotero), linked to ``search`` when given."""
+    """An import run on ``channel``, linked to ``search`` when given."""
     run_id = uuid4()
     await db.execute(
         text(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import Any
@@ -42,6 +43,7 @@ class RegisterStub:
         self.timestamps: list[str] = ["2026-12-22T10:00:05"]  # one per version asked, then the last
         self.broken: Callable[[httpx.Request], Response] | None = None
         self.during: Callable[[], Any] | None = None
+        self.stalls: str | None = None  # a search of this word is not answered
         self.absent: set[str] = set()
         self.fails: set[str] = set()
         self.requests: list[httpx.Request] = []
@@ -59,6 +61,8 @@ class RegisterStub:
         if self.broken is not None:
             return self.broken(request)
         params = request.url.params
+        if self.stalls is not None and self.stalls in params.get("query.term", ""):
+            await asyncio.sleep(30)
         if request.url.path.endswith("/version"):
             stamp = self.timestamps.pop(0) if len(self.timestamps) > 1 else self.timestamps[0]
             return Response(200, json={"apiVersion": "2.0.5", "dataTimestamp": stamp})

@@ -5,7 +5,6 @@ The role is read in a session of its own, so every project here is committed.
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from datetime import date
@@ -180,24 +179,14 @@ async def test_the_deadline_of_a_batch_holds(
     assert register_words._ASKING_S == 25
     monkeypatch.setattr(register_words, "_ASKING_S", 0.2)
     register = RegisterStub()
-
-    async def answer(request: httpx.Request) -> httpx.Response:
-        if "two" in request.url.params["query.term"]:
-            await asyncio.sleep(30)
-        return await register.answer(request)
-
-    @asynccontextmanager
-    async def opener() -> AsyncIterator[object]:
-        client = register.client()
-        client._transport = httpx.MockTransport(answer)
-        yield client
+    register.stalls = "two"
 
     async with _reviewer(session_factory) as (pid, user):
         words = ["one", "two", "three"]
-        counts = await _count(session_factory, pid, user, words, opener, memory_cache())  # type: ignore[arg-type]
+        counts = await _count(session_factory, pid, user, words, register.open, memory_cache())
 
     assert _states(counts) == [("counted", 3), ("not_counted", None), ("not_counted", None)]
-    assert _asked(register) == ['"one"']
+    assert _asked(register) == ['"one"', '"two"']
 
 
 async def test_no_transaction_is_open_while_the_register_answers(
