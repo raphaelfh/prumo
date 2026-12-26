@@ -17,6 +17,7 @@ import logfire
 import pytest
 from structlog.testing import capture_logs
 
+from app.services import clinicaltrials_client
 from app.services.clinicaltrials_client import (
     ClinicalTrialsClient,
     DataVersion,
@@ -152,6 +153,34 @@ async def test_the_version() -> None:
     assert [_sent(request)[3:] for request in seen] == [("/api/v2/version", {})]
 
 
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"apiVersion": "2" * 33},
+        {"apiVersion": ""},
+        {"apiVersion": "2.0\x00"},
+        {"dataTimestamp": "not a date"},
+        {"dataTimestamp": "2026-02-30T10:00:05"},
+        {"dataTimestamp": "2026-12-22T10:00:05\x00"},
+        {"dataTimestamp": "2026-12-22T" + "1" * 5_000},
+    ],
+    ids=["long", "blank", "nul", "no-date", "no-such-day", "nul-after-the-date", "long-time"],
+)
+async def test_a_version_prumo_could_not_keep_is_a_failure(changed: dict[str, str]) -> None:
+    body = {"apiVersion": "2.0.5", "dataTimestamp": "2026-12-22T10:00:05", **changed}
+
+    with pytest.raises(RegisterFetchError, match="shape"):
+        await _client(lambda _r: httpx.Response(200, json=body)).version()
+
+
+async def test_a_version_with_only_a_date_is_read() -> None:
+    body = {"apiVersion": "3.0b1", "dataTimestamp": "2026-12-22"}
+
+    version = await _client(lambda _r: httpx.Response(200, json=body)).version()
+
+    assert version == DataVersion(api_version="3.0b1", data_timestamp="2026-12-22")
+
+
 async def test_paging_stops_at_the_total() -> None:
     seen: list[httpx.Request] = []
     client = _client(_answers(_fixture("record.json")), seen)
@@ -260,6 +289,72 @@ async def test_the_answers_written_by_hand() -> None:
     assert set(await only("new_number.json", "NCT00000003")) == {"NCT00000004"}
 
 
+def _entry(number: int, date: Any = "2020-02-21", **named: Any) -> dict[str, Any]:
+    return {
+        "protocolSection": {
+            "identificationModule": {"nctId": _nct(number), "briefTitle": "A title", **named},
+            "statusModule": {"studyFirstPostDateStruct": {"date": date}},
+            "descriptionModule": {"briefSummary": "A summary."},
+        }
+    }
+
+
+def _good(number: int) -> Study:
+    return Study(_nct(number), "A title", "A summary.", "2020-02-21")
+
+
+async def _two(odd: Any) -> dict[str, Study]:
+    """What ``odd`` and a good study, the second asked for, are read as."""
+    answer = httpx.Response(200, json={"studies": [odd, _entry(2)]})
+    return await _client(lambda _r: answer).studies([_nct(1), _nct(2)])
+
+
+@pytest.mark.parametrize(
+    "date",
+    ["2020", "2020-99-00", "2020-13", "2020-00", "2020-02-30", "0000-01-01", "20200221", "", 2020],
+)
+async def test_a_date_it_cannot_read_is_no_date(date: Any) -> None:
+    assert await _two(_entry(1, date)) == {
+        _nct(1): Study(_nct(1), "A title", "A summary.", None),
+        _nct(2): _good(2),
+    }
+
+
+async def test_a_nul_is_taken_out_of_the_text() -> None:
+    """Postgres stores none, and the refusal would stop the whole import."""
+    odd = _entry(1, briefTitle="a\x00b", officialTitle="\x00")
+    odd["protocolSection"]["descriptionModule"]["briefSummary"] = "\x00c\x00 d"
+
+    assert await _two(odd) == {
+        _nct(1): Study(_nct(1), "ab", "c d", "2020-02-21"),
+        _nct(2): _good(2),
+    }
+
+
+@pytest.mark.parametrize(
+    "odd",
+    [
+        _entry(1, briefTitle=5),
+        # Its number cannot be read either: the one that did not come back is not "not found".
+        _entry(1, nctId="zz-marker-word"),
+        {},
+        None,
+    ],
+    ids=["title", "number", "empty", "null"],
+)
+async def test_a_study_it_cannot_read_fails_alone(odd: Any) -> None:
+    assert await _two(odd) == {_nct(1): Study(_nct(1), None, None, None), _nct(2): _good(2)}
+
+
+async def test_a_batch_with_no_readable_number_is_a_failure() -> None:
+    answer = httpx.Response(200, json={"studies": [{}, {"nctId": _MARKER}]})
+
+    with pytest.raises(RegisterFetchError, match="shape") as failed:
+        await _client(lambda _r: answer).studies([_nct(1), _nct(2)])
+
+    assert failed.value.__context__ is None
+
+
 @pytest.mark.parametrize(
     "content",
     [
@@ -339,6 +434,28 @@ async def test_the_total_deadline_holds() -> None:
     assert failed.value.__context__ is None
 
 
+async def test_a_body_that_drips_ends_at_the_time_of_one_attempt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every part comes in time; the whole does not."""
+    assert clinicaltrials_client._ATTEMPT_TIMEOUT_S == 10
+    monkeypatch.setattr(clinicaltrials_client, "_ATTEMPT_TIMEOUT_S", 0.1)
+
+    async def drip() -> AsyncIterator[bytes]:
+        while True:
+            yield b" "
+            await asyncio.sleep(0.01)
+
+    seen: list[httpx.Request] = []
+    client = _client(lambda _r: httpx.Response(200, content=drip()), seen)
+
+    async with asyncio.timeout(5):
+        with pytest.raises(RegisterFetchError, match="TimeoutError"):
+            await client.count('"x"')
+
+    assert len(seen) == 2
+
+
 def _failing(error: type[httpx.TransportError]) -> Answer:
     def answer(request: httpx.Request) -> httpx.Response:
         raise error(f"failed: {request.url}", request=request)
@@ -354,12 +471,26 @@ def _failing(error: type[httpx.TransportError]) -> Answer:
         (_answers(b"", 503), 2),
         (_failing(httpx.ReadTimeout), 2),
         (_failing(httpx.ConnectError), 2),
+        (_failing(httpx.RemoteProtocolError), 2),
+        (_failing(httpx.LocalProtocolError), 1),
         (_answers(_fixture("unbalanced.txt"), 400), 1),
         (_answers(_fixture("badtoken.txt"), 400), 1),
         (_answers(b"", 404), 1),
         (_answers(b"", 414), 1),
     ],
-    ids=["429", "500", "503", "timeout", "network", "400", "bad-token", "404", "414"],
+    ids=[
+        "429",
+        "500",
+        "503",
+        "timeout",
+        "network",
+        "closed",
+        "protocol",
+        "400",
+        "bad-token",
+        "404",
+        "414",
+    ],
 )
 async def test_429_and_5xx_are_retried_and_400_is_not(answer: Answer, attempts: int) -> None:
     seen: list[httpx.Request] = []
@@ -389,6 +520,35 @@ async def test_a_retry_that_is_answered_is_an_answer() -> None:
 
     assert await client.count('"x"') == 0
     assert waits == [1.0, 2.0]
+
+
+@pytest.mark.parametrize(
+    ("status", "header", "waited"),
+    [
+        (429, "7", 7.0),
+        (503, "7", 7.0),
+        (429, "3600", 30.0),
+        (429, "0", 1.0),
+        (429, "Wed, 21 Oct 2026 07:28:00 GMT", 1.0),
+        (429, "\u00b2", 1.0),
+    ],
+    ids=["429", "503", "capped", "zero", "date", "not-a-number"],
+)
+async def test_the_wait_the_service_asks_for_is_kept(
+    status: int, header: str, waited: float
+) -> None:
+    waits: list[float] = []
+
+    async def record(seconds: float) -> None:
+        waits.append(seconds)
+
+    refusal = httpx.Response(status, headers=[(b"Retry-After", header.encode("latin-1"))])
+    client = _client(
+        _in_turn(refusal, httpx.Response(200, content=_fixture("unknown.json"))), sleep=record
+    )
+
+    assert await client.count('"x"') == 0
+    assert waits == [waited]
 
 
 async def test_a_busy_gate_is_retried_and_sends_nothing() -> None:

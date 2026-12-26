@@ -105,9 +105,8 @@ async def started_answer(
             # Not queued, and its row still says ``pending``. The search is saved, so the
             # answer says that; the run reads as failed once it is stale.
             logger.error(
-                "pubmed_import_not_marked_failed"
-                if saved.source == "pubmed"
-                else "register_import_not_marked_failed",
+                "import_not_marked_failed",
+                source=saved.source,
                 sync_run_id=str(saved.sync_run_id),
                 error_type=type(exc).__name__,
             )

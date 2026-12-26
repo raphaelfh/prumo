@@ -17,7 +17,7 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 from celery.exceptions import SoftTimeLimitExceeded
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from structlog.testing import capture_logs
 
@@ -274,6 +274,36 @@ async def test_an_id_not_returned_is_not_found(db_session: AsyncSession) -> None
     )
 
 
+async def test_an_odd_study_does_not_cost_its_neighbour(db_session: AsyncSession) -> None:
+    def entry(nct: str, title: Any, posted: str) -> dict[str, Any]:
+        return {
+            "protocolSection": {
+                "identificationModule": {"nctId": nct, "briefTitle": title},
+                "statusModule": {"studyFirstPostDateStruct": {"date": posted}},
+            }
+        }
+
+    body = {
+        "studies": [entry(ONE, "a\x00b", "2020-99-00"), entry(TWO, 5, ""), entry(THREE, "c", "")]
+    }
+    client = ClinicalTrialsClient(
+        _NoGate(), transport=httpx.MockTransport(lambda _: httpx.Response(200, json=body))
+    )
+    pid = await make_project(db_session)
+    run_id = await _run(db_session, pid)
+
+    assert await _import(db_session, pid, run_id, [ONE, TWO, THREE], client) == "completed"
+
+    events = await _events(db_session, run_id)
+    assert {nct: (e.status, e.error_code) for nct, e in events.items()} == {
+        ONE: ("inserted", None),
+        TWO: ("failed", "PARSE_ERROR"),
+        THREE: ("inserted", None),
+    }
+    first, _ = await _articles(db_session, pid)
+    assert (first.title, first.publication_year, first.publication_month) == ("ab", None, None)
+
+
 async def test_the_same_number_is_the_same_record(db_session: AsyncSession) -> None:
     pid = await make_project(db_session)
     first = await _search(db_session, pid)
@@ -413,26 +443,34 @@ async def test_a_complete_article_is_not_asked_for(db_session: AsyncSession) -> 
     assert {e.status for e in (await _events(db_session, run_id)).values()} == {"unchanged"}
 
 
-async def test_an_article_deleted_during_the_fetch_is_not_a_study_not_found(
-    db_session: AsyncSession,
+@pytest.mark.parametrize("change", ["deleted", "emptied", "moved"])
+async def test_an_article_changed_during_the_fetch_is_not_a_study_not_found(
+    db_session: AsyncSession, change: str
 ) -> None:
-    pid = await make_project(db_session)
+    """The number left out of the request gets no event, so it can be asked for again."""
+    pid, elsewhere = await make_project(db_session), await make_project(db_session)
     complete = await _article(db_session, pid, **_complete(ONE))
     await _holds(db_session, pid, complete, ONE, key=title_key("Given"))
     incomplete = await _article(db_session, pid)
     await _holds(db_session, pid, incomplete, THREE)
+    both = [complete.id, incomplete.id]
 
-    async def remove() -> None:
-        await db_session.execute(delete(Article).where(Article.project_id == pid))
+    async def happen() -> None:
+        if change == "deleted":
+            await db_session.execute(delete(Article).where(Article.id.in_(both)))
+            return
+        fields = {"abstract": None} if change == "emptied" else {"project_id": elsewhere}
+        await db_session.execute(update(Article).where(Article.id.in_(both)).values(fields))
 
-    stub = _Stub(_study(TWO), _study(THREE), during=remove)
+    stub = _Stub(_study(TWO), _study(THREE), during=happen)
     run_id = await _run(db_session, pid)
 
     assert await _import(db_session, pid, run_id, [ONE, TWO, THREE], stub) == "completed"
 
     assert stub.asked == [[TWO, THREE]]
     events = await _events(db_session, run_id)
-    assert {nct: e.status for nct, e in events.items()} == {TWO: "inserted", THREE: "inserted"}
+    third = "updated" if change == "emptied" else "inserted"
+    assert {nct: e.status for nct, e in events.items()} == {TWO: "inserted", THREE: third}
     assert await _answered(db_session, run_id) == {TWO, THREE}
 
 
@@ -614,8 +652,10 @@ async def test_the_log_holds_counts_only(db_session: AsyncSession) -> None:
         "register_import.fetch_failed",
         "register_import.unavailable",
     ]
+    assert [log.get("failed_batches") for log in logs] == [None, None, 3]
+    allowed = {"event", "log_level", "sync_run_id", "count", "failed_batches", "error_type"}
     for log in logs:
-        assert set(log) <= {"event", "log_level", "sync_run_id", "count", "error_type"}
+        assert set(log) <= allowed
         assert log["error_type"] == "RegisterFetchError"
 
 

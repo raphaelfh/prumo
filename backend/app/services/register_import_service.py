@@ -211,6 +211,6 @@ class RegisterImportService(QueuedImportService[ClinicalTrialsClient, Study, Reg
         logger.error(
             "register_import.unavailable",
             sync_run_id=str(sync_run_id),
-            count=failed_batches,
+            failed_batches=failed_batches,
             error_type=type(exc).__name__,
         )

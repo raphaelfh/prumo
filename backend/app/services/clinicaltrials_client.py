@@ -12,15 +12,17 @@ Every request passes through a gate; the app passes a ``RedisIntervalGate`` with
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Annotated, TypeVar
+from datetime import date
+from typing import Annotated, Any, TypeVar
 from urllib.parse import quote, urlencode
 
 import httpx
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import AfterValidator, AliasPath, BaseModel, BeforeValidator, Field, ValidationError
 
-from app.services.pubmed_client import GateBusyError, RequestGate, Sleep
+from app.services.pubmed_client import MAX_RETRY_AFTER_S, GateBusyError, RequestGate, Sleep
 
 GATE_KEY = "clinicaltrials:request"
 GATE_INTERVAL_S = 1.5  # the official rate is unknown; this is 40 a minute
@@ -35,6 +37,7 @@ _MAX_ANSWER_BYTES = 5_000_000
 _ATTEMPT_TIMEOUT_S = 10.0
 _FIRST_BACKOFF_S = 1.0
 _STUDY_FIELDS = "NCTId,BriefTitle,OfficialTitle,BriefSummary,StudyFirstPostDate"
+_UNREADABLE = "ClinicalTrials.gov answered in a shape prumo cannot read"
 
 
 class RegisterFetchError(Exception):
@@ -57,19 +60,38 @@ class IdPage:
 @dataclass(frozen=True)
 class Study:
     nct: str
-    title: str | None  # the official one, else the brief one
+    title: str | None  # the official one, else the brief one; none if it cannot be read
     summary: str | None
     first_posted: str | None  # ``YYYY-MM-DD``, or ``YYYY-MM``
 
 
+def _day_or_none(value: Any) -> str | None:
+    """A real ``YYYY-MM-DD`` or ``YYYY-MM``. Any other value is no date: the rest still counts."""
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}(-[0-9]{2})?", value):
+        return None
+    try:
+        date.fromisoformat(value if len(value) == 10 else f"{value}-01")
+    except ValueError:
+        return None
+    return value
+
+
+def _starts_with_a_day(value: str) -> str:
+    date.fromisoformat(value[:10])
+    return value
+
+
+_Nct = Annotated[str, Field(pattern=r"^NCT[0-9]{8}$")]
+
+
 class _Identification(BaseModel):
-    nct: str = Field(alias="nctId", pattern=r"^NCT[0-9]{8}$")
+    nct: _Nct = Field(alias="nctId")
     brief: str | None = Field(default=None, alias="briefTitle")
     official: str | None = Field(default=None, alias="officialTitle")
 
 
 class _Date(BaseModel):
-    date: str | None = Field(default=None, pattern=r"^[0-9]{4}(-[0-9]{2}){1,2}$")
+    date: Annotated[str | None, BeforeValidator(_day_or_none)] = None
 
 
 class _Status(BaseModel):
@@ -99,9 +121,25 @@ class _Counted(_Studies):
     total: Annotated[int, Field(ge=0, alias="totalCount")]
 
 
+class _Batch(BaseModel):
+    studies: list[Any]  # each read on its own
+
+
+class _Numbered(BaseModel):
+    """A study of which only the number can be read."""
+
+    nct: _Nct = Field(
+        validation_alias=AliasPath("protocolSection", "identificationModule", "nctId")
+    )
+
+
 class _Version(BaseModel):
-    api_version: str = Field(alias="apiVersion")
-    data_timestamp: str = Field(alias="dataTimestamp")
+    """Both are saved with the search, and the day is shown."""
+
+    api_version: str = Field(alias="apiVersion", pattern=r"^[0-9A-Za-z.]{1,32}$")
+    data_timestamp: Annotated[str, AfterValidator(_starts_with_a_day)] = Field(
+        alias="dataTimestamp", pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}([T ][0-9:.Z+-]{1,24})?$"
+    )
 
 
 _Answer = TypeVar("_Answer", bound=BaseModel)
@@ -150,15 +188,26 @@ class ClinicalTrialsClient:
         return DataVersion(answer.api_version, answer.data_timestamp)
 
     async def studies(self, ids: Sequence[str]) -> dict[str, Study]:
-        """One batch by the number each study answers with; an id unknown there is absent."""
+        """One batch by the number each study answers with; an id unknown there is absent.
+
+        A study that cannot be read has no title. If its number cannot be read either, that
+        goes for every id that did not come back: any of them may be that study.
+        """
         if not ids:
             return {}
         if len(ids) > IDS_PER_FETCH:
             raise ValueError(f"A batch is limited to {IDS_PER_FETCH} ids")
         # Without ``pageSize`` the service answers 10.
         params = {"filter.ids": ",".join(ids), "pageSize": str(len(ids)), "fields": _STUDY_FIELDS}
-        answer = await self._get(_STUDIES, params, _Studies)
-        return {study.nct: study for study in map(_study, answer.studies)}
+        answer = await self._get(_STUDIES, params, _Batch)
+        read = [_study(raw) for raw in answer.studies]
+        found = {study.nct: study for study in read if study is not None}
+        if None in read:
+            if not found:
+                raise RegisterFetchError(_UNREADABLE)
+            for nct in ids:
+                found.setdefault(nct, _untold(nct))
+        return found
 
     async def _get(self, path: str, params: dict[str, str], shape: type[_Answer]) -> _Answer:
         """One gated GET, answered 200 in the expected shape.
@@ -184,36 +233,47 @@ class ClinicalTrialsClient:
             return shape.model_validate_json(content)
         except ValidationError:
             pass
-        raise RegisterFetchError("ClinicalTrials.gov answered in a shape prumo cannot read")
+        raise RegisterFetchError(_UNREADABLE)
 
     async def _attempts(self, path: str, params: dict[str, str]) -> bytes:
-        """429, 5xx, timeouts, network errors and a busy gate are tried again; no other."""
+        """429, 5xx, timeouts, network errors and a busy gate are tried again; no other.
+
+        The wait is the one the service asks for, capped, else the backoff.
+        """
         backoff = _FIRST_BACKOFF_S
         for attempt in range(1, self._max_attempts + 1):
-            retry = True
+            retry, asked_wait = True, None
             try:
                 await self._gate.wait()
                 # httpx's timeout restarts with every part received; this one does not.
                 async with asyncio.timeout(_ATTEMPT_TIMEOUT_S):
-                    status_code, content = await self._read(path, params)
+                    status_code, content, asked_wait = await self._read(path, params)
                 if content is not None:
                     return content
                 failure = f"answered {status_code}"
                 retry = status_code == 429 or status_code >= 500
             except GateBusyError:
                 failure = "throttle gate busy"
-            except (httpx.TimeoutException, httpx.NetworkError, TimeoutError) as exc:
+            except (
+                httpx.TimeoutException,
+                httpx.NetworkError,
+                httpx.RemoteProtocolError,  # closed with no answer
+                TimeoutError,
+            ) as exc:
                 failure = f"request failed: {type(exc).__name__}"
             except httpx.HTTPError as exc:
                 failure, retry = f"request failed: {type(exc).__name__}", False
             if not retry or attempt == self._max_attempts:
                 break
-            await self._sleep(backoff)
+            await self._sleep(asked_wait or backoff)
             backoff *= 2
         raise RegisterFetchError(f"ClinicalTrials.gov {failure}")
 
-    async def _read(self, path: str, params: dict[str, str]) -> tuple[int, bytes | None]:
-        """The status, and the body of a 200, read no further than ``_MAX_ANSWER_BYTES``."""
+    async def _read(
+        self, path: str, params: dict[str, str]
+    ) -> tuple[int, bytes | None, float | None]:
+        """The status, with the body of a 200, read no further than ``_MAX_ANSWER_BYTES``,
+        or with the wait that any other asks for."""
         async with (
             httpx.AsyncClient(
                 base_url=_HOST,
@@ -226,7 +286,7 @@ class ClinicalTrialsClient:
             client.stream("GET", path, params=params) as response,
         ):
             if response.status_code != 200:
-                return response.status_code, None
+                return response.status_code, None, _retry_after_s(response)
             if response.headers.get("Content-Encoding", "identity") != "identity":
                 raise RegisterFetchError("ClinicalTrials.gov answered compressed")
             content = bytearray()
@@ -234,7 +294,13 @@ class ClinicalTrialsClient:
                 content += part
                 if len(content) > _MAX_ANSWER_BYTES:
                     raise RegisterFetchError("ClinicalTrials.gov answer is too long")
-            return response.status_code, bytes(content)
+            return response.status_code, bytes(content), None
+
+
+def _retry_after_s(response: httpx.Response) -> float | None:
+    """The ``Retry-After`` header in its seconds form, capped; None otherwise."""
+    value = response.headers.get("Retry-After", "").strip()
+    return min(float(value), MAX_RETRY_AFTER_S) if re.fullmatch("[0-9]+", value) else None
 
 
 def _search(expression: str, *, page_size: int) -> dict[str, str]:
@@ -250,12 +316,28 @@ def _ids(page: _Studies) -> tuple[str, ...]:
     return tuple(entry.protocol.identification.nct for entry in page.studies)
 
 
-def _study(entry: _Entry) -> Study:
-    protocol = entry.protocol
+def _text(value: str | None) -> str | None:
+    """``value`` without U+0000, which Postgres refuses; None when nothing is left."""
+    return (value or "").replace("\x00", "").strip() or None
+
+
+def _untold(nct: str) -> Study:
+    return Study(nct, title=None, summary=None, first_posted=None)
+
+
+def _study(raw: Any) -> Study | None:
+    """One study; without a title if only its number can be read, None if not even that."""
+    try:
+        protocol = _Entry.model_validate(raw).protocol
+    except ValidationError:
+        try:
+            return _untold(_Numbered.model_validate(raw).nct)
+        except ValidationError:
+            return None
     named = protocol.identification
     return Study(
         nct=named.nct,
-        title=(named.official or "").strip() or (named.brief or "").strip() or None,
-        summary=(protocol.description.summary or "").strip() or None,
+        title=_text(named.official) or _text(named.brief),
+        summary=_text(protocol.description.summary),
         first_posted=protocol.status.first_posted.date,
     )

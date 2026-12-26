@@ -26,7 +26,9 @@ from app.schemas.search_strategy import (
 #: The percent-encoded form; the service refuses an address above about 8,000 characters.
 _MAX_ENCODED_CHARS = 6_500
 _STRAIGHT_APOSTROPHE = str.maketrans("’‘ʼ", "'''")  # a curly one finds nothing
-_DOUBLE_QUOTES = '"“”'
+# Straight, curly, low, reversed, double prime and full width: the service may fold any to
+# a straight one, which ends the phrase.
+_DOUBLE_QUOTES = '"“”\u201e\u201f\u2033\uff02'
 
 Reason = Literal[
     "text_strategy",

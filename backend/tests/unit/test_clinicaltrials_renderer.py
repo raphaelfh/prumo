@@ -137,7 +137,16 @@ def test_no_concept_is_never_an_empty_expression() -> None:
 
 @pytest.mark.parametrize(
     ("character", "reason"),
-    [('"', "double_quote"), ("“", "double_quote"), ("”", "double_quote"), ("\\", "backslash")],
+    [
+        ('"', "double_quote"),
+        ("“", "double_quote"),
+        ("”", "double_quote"),
+        ("\uff02", "double_quote"),
+        ("\u201e", "double_quote"),
+        ("\u201f", "double_quote"),
+        ("\u2033", "double_quote"),
+        ("\\", "backslash"),
+    ],
 )
 def test_a_double_quote_or_a_backslash_is_refused_with_its_place(
     character: str, reason: str

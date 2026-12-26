@@ -715,9 +715,10 @@ async def test_a_run_that_cannot_be_failed_is_still_a_saved_search(
     data = response.json()["data"]
     assert (response.status_code, data["import_status"]) == (202, "failed")
     assert data["search_id"] == str((await project.searches())[0].id)
-    [told] = [log for log in logs if log["event"] == "pubmed_import_not_marked_failed"]
-    assert (told["log_level"], told["sync_run_id"], told["error_type"]) == (
+    [told] = [log for log in logs if log["event"] == "import_not_marked_failed"]
+    assert (told["log_level"], told["source"], told["sync_run_id"], told["error_type"]) == (
         "error",
+        "pubmed",
         data["sync_run_id"],
         "OSError",
     )

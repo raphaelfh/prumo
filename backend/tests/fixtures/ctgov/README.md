@@ -22,5 +22,7 @@ The service was not seen answering any of these; their shape is assumed.
 - `no_title.json`: a study with no title at all.
 - `month_date.json`: a first-posted date with only month and year.
 - `new_number.json`: an old number (`NCT00000003`) answered under a new one.
-- Written inside the tests: 429, 5xx, a redirect, a body above the cap, a last page after several
-  full ones, a changed `/version`, curly double quotes.
+- Written inside the tests: 429, 5xx, a `Retry-After` header, a redirect, a body above the cap, a
+  body that drips, a connection closed with no answer, a last page after several full ones, a
+  changed `/version`, a `/version` prumo could not keep, a date that is none, U+0000 in a text, a
+  study that cannot be read, curly and other double quotes.

@@ -52,6 +52,7 @@ from tests.integration.helpers.shared_fixtures import throwaway_project
 from tests.unit.helpers.log_privacy import assert_sent_nowhere, span_exporter
 
 _MARKER = "zz-marker-term"
+_MONDAY, _TUESDAY, _WEDNESDAY, _THURSDAY = (f"2026-12-{day}T10:00:05" for day in range(21, 25))
 
 
 def _concept(concept_id: str, name: str, *terms: tuple[str, str]) -> dict[str, Any]:
@@ -299,12 +300,12 @@ async def test_ten_thousand_is_refused_and_writes_nothing(project: _Project) -> 
 
 
 async def test_data_that_changed_once_is_searched_again(project: _Project) -> None:
-    project.register.timestamps = ["monday", "tuesday", "tuesday"]
+    project.register.timestamps = [_MONDAY, _TUESDAY, _TUESDAY]
 
     assert (await project.run()).status_code == 202
 
     (search,) = await project.searches()
-    assert search.source_detail["data_timestamp"] == "tuesday"
+    assert search.source_detail["data_timestamp"] == _TUESDAY
     assert len(project.register.pages) == 2
 
 
@@ -312,7 +313,7 @@ async def test_ids_that_stop_adding_up_with_new_data_are_searched_again(
     project: _Project,
 ) -> None:
     project.register.total = 4
-    project.register.timestamps = ["monday", "tuesday", "tuesday"]
+    project.register.timestamps = [_MONDAY, _TUESDAY, _TUESDAY]
 
     async def answer(request: httpx.Request) -> Response:
         response = await RegisterStub.answer(project.register, request)
@@ -328,13 +329,23 @@ async def test_ids_that_stop_adding_up_with_new_data_are_searched_again(
 
 
 async def test_data_that_changed_twice_saves_nothing(project: _Project) -> None:
-    project.register.timestamps = ["monday", "tuesday", "wednesday", "thursday"]
+    project.register.timestamps = [_MONDAY, _TUESDAY, _WEDNESDAY, _THURSDAY]
 
     response = await project.run()
 
     assert _error(response)[:2] == (502, "EXTERNAL_SERVICE_ERROR")
     assert response.json()["error"]["message"].endswith("Nothing was saved.")
     assert len(project.register.pages) == 2
+    assert await project.rows() == (0, 0)
+    project.delay.assert_not_called()
+
+
+async def test_a_data_version_that_cannot_be_kept_saves_nothing(project: _Project) -> None:
+    project.register.timestamps = ["not a date\x00"]
+
+    response = await project.run()
+
+    assert _error(response)[:2] == (502, "EXTERNAL_SERVICE_ERROR")
     assert await project.rows() == (0, 0)
     project.delay.assert_not_called()
 
