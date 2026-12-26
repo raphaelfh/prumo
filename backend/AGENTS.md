@@ -85,7 +85,7 @@ guard that drifted or was never made.
 - **An article in the project's review scope** →
   `screening_review_service.included_article_ids` (the ONE included-set rule,
   built on `screening_assignment_states.assignment_states`, which returns a full-text
-  assignment only while the record is kept at title/abstract;
+  assignment only while the project has a full-text step and the record is kept at title/abstract;
   `article_scope_service.resolve_scope` wraps it for `GET /projects/{id}/articles/scope`). Extraction, Quality, AI batches
   and export ask it for "is this article in scope" — never re-derive the rule
   from `assignment_states`, a client-supplied id list or `articleStage.ts`.
@@ -114,6 +114,11 @@ guard that drifted or was never made.
   (`ScreeningReviewService.decide`). "Screening has begun" is
   `screening_policy.screening_began_at`; an answer that counts is
   `screening_repository.counted_answer`.
+- **Assignments are created by the database** (the `enter_title_abstract` and `enter_full_text`
+  triggers); never insert one.
+- **Who may start screening** where articles already have extraction or quality data
+  (`ScreeningPolicyRepository.leaving_at_start`): a manager, in Who decides, who confirms the count.
+  A first answer there is refused.
 - **Changing what was answered** → `screening_assignment_states.may_undo`, `may_redecide`
   and `may_rule` are the only change rules; `may_join` says who may still add an answer.
   `held` is decided only in `screening_outcome.derive_state`. Undo compares the client's
