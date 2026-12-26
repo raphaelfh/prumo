@@ -2368,17 +2368,7 @@ async def test_a_question_changed_and_put_back_writes_nothing(
     meanwhile: list[dict[str, Any]] = []
 
     async def change_and_restore(_call: Any) -> None:
-        number = before[-1]["number"]
-        await _a_question_saved_at(session_factory, project_id, number)
-        async with session_factory() as db:
-            await restore_version(
-                db,
-                project_id,
-                number=number,
-                user_id=_COLLEAGUE,
-                base_version=(await read_protocol(db, project_id, can_edit=True)).base_version,
-            )
-            await db.commit()
+        await _question_put_back(session_factory, project_id, before[-1]["number"])
         meanwhile.extend((await _versions(session_factory, project_id))[len(before) :])
 
     llm = RecordedLlm(draft=_NEW, during=change_and_restore)
@@ -2394,6 +2384,45 @@ async def test_a_question_changed_and_put_back_writes_nothing(
 
 async def _a_question_saved_at(sessions: Sessions, pid: UUID, base: int) -> None:
     await _save(sessions, pid, base, {"protocol_metadata": {"review_question": "Mine?"}})
+
+
+async def _question_put_back(sessions: Sessions, pid: UUID, number: int) -> None:
+    """The question of version ``number`` is changed, then that version restored."""
+    await _a_question_saved_at(sessions, pid, number)
+    async with sessions() as db:
+        base = (await read_protocol(db, pid, can_edit=True)).base_version
+        await restore_version(db, pid, number=number, user_id=_COLLEAGUE, base_version=base)
+        await db.commit()
+
+
+async def test_a_question_put_back_before_the_start_is_drawn_again(
+    session_factory: Sessions, project_id: UUID
+) -> None:
+    """Only a change since the start stops a redraw."""
+    await _idea_drafted(session_factory, project_id)
+    number = (await _versions(session_factory, project_id))[-1]["number"]
+    await _question_put_back(session_factory, project_id, number)
+
+    draft_id = await _redraws(session_factory, project_id)
+
+    assert await _outcome(session_factory, draft_id) == ("done", None)
+
+
+async def test_a_question_put_back_while_the_redraw_waits_costs_no_call(
+    session_factory: Sessions, project_id: UUID, uses: Uses
+) -> None:
+    await _idea_drafted(session_factory, project_id)
+    number = (await _versions(session_factory, project_id))[-1]["number"]
+    draft_id = await _start(session_factory, project_id, deployment_key=True, may_replace=True)
+    assert await uses(draft_id) == 1
+    await _question_put_back(session_factory, project_id, number)
+    llm = RecordedLlm(draft=_NEW)
+
+    await _run(session_factory, draft_id, llm, promised=True)
+
+    assert llm.calls == []
+    assert await uses(draft_id) == 0
+    assert await _outcome(session_factory, draft_id) == ("failed", "QUESTION_CHANGED")
 
 
 async def test_a_screening_that_begins_meanwhile_writes_nothing(
