@@ -1,8 +1,9 @@
 /** The protocol body and its notices over the real hooks, the fake protocol server and the fake draft routes. */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {fireEvent, render, screen} from '@testing-library/react';
+import {act, fireEvent, render, screen} from '@testing-library/react';
 import {StrictMode, useState, type ReactNode} from 'react';
 import {MemoryRouter, useLocation, useNavigationType} from 'react-router';
+import {vi} from 'vitest';
 
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
 import {ProtocolBody} from '@/components/protocol/ProtocolBody';
@@ -99,3 +100,15 @@ export const closingAsks = () => {
   window.dispatchEvent(event);
   return event.defaultPrevented;
 };
+
+export const HOUR = 3_600_000;
+
+/** Time runs as usual, and `pass` makes it jump: no test has to be quicker than a deadline. */
+export async function onAMovableClock(run: (pass: (ms: number) => Promise<void>) => Promise<void>): Promise<void> {
+  vi.useFakeTimers({shouldAdvanceTime: true});
+  try {
+    await run((ms) => act(async () => void (await vi.advanceTimersByTimeAsync(ms))));
+  } finally {
+    vi.useRealTimers();
+  }
+}

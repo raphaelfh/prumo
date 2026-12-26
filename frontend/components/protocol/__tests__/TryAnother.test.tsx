@@ -17,7 +17,7 @@ import {anyStartText, clearAllStartText, keepStartText, startTextOf, useDismisse
 import {aDraft, anAgain, draftState, previousDraftState} from '@/test/helpers/protocolDraft';
 import {server} from '@/test/mocks/server';
 
-import {mountDraft} from './draftPage';
+import {HOUR, mountDraft, onAMovableClock} from './draftPage';
 
 beforeEach(() => {
   clearAllStartText();
@@ -301,12 +301,15 @@ describe('try another question', () => {
 
   it('no question left: asks again once the time has come, without a reload', async () => {
     const again = offer();
-    const soon = new Date(Date.now() + 300).toISOString();
-    const {fake} = mount({state: {again: {...again, questions_until: soon}}});
-    await open();
-    expect(screen.queryByRole('button', {name: SUGGEST})).toBeNull();
-    fake.state = draftState({again});
-    await waitFor(() => expect(screen.getByRole('button', {name: SUGGEST})).toBeInTheDocument(), {timeout: 3000});
+    const inAnHour = new Date(Date.now() + HOUR).toISOString();
+    await onAMovableClock(async (pass) => {
+      const {fake} = mount({state: {again: {...again, questions_until: inAnHour}}});
+      await open();
+      expect(screen.queryByRole('button', {name: SUGGEST})).toBeNull();
+      fake.state = draftState({again});
+      await pass(HOUR + 1000);
+      expect(await screen.findByRole('button', {name: SUGGEST})).toBeInTheDocument();
+    });
   });
 
   it('a suggestion refused for the question limit says the time once', async () => {
