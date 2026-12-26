@@ -149,8 +149,46 @@ describe('AllRecords', () => {
     await user.keyboard('jx');
     expect(document.activeElement).toBe(opener('Alpha trial'));
     expect(screen.getByRole('checkbox', {name: 'Select Alpha trial'})).not.toBeChecked();
+    await user.keyboard(' ');
+    expect(screen.getByRole('checkbox', {name: 'Select Alpha trial'})).toBeChecked();
     await user.keyboard('{ArrowDown}{Enter}');
     expect(address().get('article')).toBe('art2');
+  });
+
+  it('Space checks and unchecks the focused row, once per press, and opens nothing', async () => {
+    const user = userEvent.setup();
+    serveLists([ALPHA, BETA]);
+    show();
+    await screen.findByRole('table');
+    opener('Beta cohort').focus();
+    const box = screen.getByRole('checkbox', {name: 'Select Beta cohort'});
+    await user.keyboard('{ >3/}');
+    expect(box).toBeChecked();
+    expect(opener('Beta cohort')).toHaveFocus();
+    await user.keyboard(' ');
+    expect(box).not.toBeChecked();
+    expect(address().get('article')).toBeNull();
+    // Other places keep their own Space.
+    await user.type(screen.getByPlaceholderText('Search records…'), 'a b');
+    expect(screen.getByPlaceholderText('Search records…')).toHaveValue('a b');
+  });
+
+  it('the search text is there again after a record was opened, and gone when the list is opened anew', async () => {
+    const user = userEvent.setup();
+    serveLists([ALPHA, BETA]);
+    const {unmount} = show();
+    await screen.findByRole('table');
+    await user.type(screen.getByPlaceholderText('Search records…'), 'beta');
+    await user.click(opener('Beta cohort'));
+    await user.click(screen.getByRole('button', {name: 'Back to the list'}));
+    expect(screen.getByPlaceholderText('Search records…')).toHaveValue('beta');
+    await waitFor(() => expect(opener('Beta cohort')).toHaveFocus());
+    expect(screen.queryByRole('button', {name: 'Alpha trial'})).toBeNull();
+    unmount();
+
+    show();
+    await screen.findByRole('table');
+    expect(screen.getByPlaceholderText('Search records…')).toHaveValue('');
   });
 
   it('a letter after G runs no list key', async () => {

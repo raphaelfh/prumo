@@ -3,7 +3,7 @@
  * outcome), row checks and CSV export. A record opens with a history step.
  */
 import {Search} from 'lucide-react';
-import {useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {EmptyListState, ListCount, ListToolbarSearch} from '@/components/shared/list';
@@ -43,12 +43,22 @@ function Answered({row, viewer}: {row: ScreeningRecordRow; viewer: boolean}) {
 const source = (row: ScreeningRecordRow) =>
   row.ingestion_source ? prismaSourceLabel(row.ingestion_source) : null;
 
+/** The search text a record was opened with, by project, until the list shows again. */
+const searchedFor = new Map<string, string>();
+
 export function AllRecords({projectId, config}: {projectId: string; config: ScreeningConfigRead}) {
   const records = useScreeningRecords(projectId, 'title_abstract', true);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => searchedFor.get(projectId) ?? '');
+  useEffect(() => {
+    searchedFor.delete(projectId);
+  }, [projectId]);
   const [checkedIds, setCheckedIds] = useState<ReadonlySet<string>>(() => new Set());
   const searchRef = useRef<HTMLInputElement>(null);
-  const open = useOpenRecord(projectId, 'all_records');
+  const openRecord = useOpenRecord(projectId, 'all_records');
+  const open = (row: ScreeningRecordRow) => {
+    searchedFor.set(projectId, search);
+    openRecord(row);
+  };
   const viewer = isReadOnly(config);
 
   const rows = records.data?.rows ?? [];

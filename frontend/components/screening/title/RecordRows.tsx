@@ -1,6 +1,6 @@
 /**
  * The rows of All records and Second look: a table, and a card per record on a phone. The list is
- * one tab stop: arrows and J / K move, Enter opens, `x` checks. Coming back from a record gives
+ * one tab stop: arrows and J / K move, Enter opens, Space or `x` checks. Coming back from a record gives
  * its row the focus. Above 100 rows only a window of them mounts. Also the line both lists show
  * while an answer is not saved, or when one was refused.
  */
@@ -181,9 +181,14 @@ export function RecordRows({memory, rows, subtitle, columns, card, checks, onOpe
     ],
   });
 
-  // The arrows move from a row only: elsewhere they scroll the page.
-  const onKeyDown = (event: KeyboardEvent) => {
+  // The arrows and Space act from a row only: elsewhere they scroll the page.
+  const onKeyDown = (event: KeyboardEvent, row: ScreeningRecordRow) => {
     if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    if (event.key === ' ' && checks) {
+      event.preventDefault();
+      if (!event.repeat) check(row, false);
+      return;
+    }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     event.preventDefault();
     move(event.key === 'ArrowDown' ? 1 : -1);
@@ -210,7 +215,9 @@ export function RecordRows({memory, rows, subtitle, columns, card, checks, onOpe
       tabIndex={index === stop ? 0 : -1}
       onFocus={() => setCursor(row.assignment_id)}
       onClick={() => onOpen(row)}
-      onKeyDown={onKeyDown}
+      onKeyDown={(event) => onKeyDown(event, row)}
+      // A button is pressed when Space is let go: here it has checked the row.
+      onKeyUp={(event) => event.key === ' ' && checks && event.preventDefault()}
       className={cn(OPEN_CLASS, className)}
     >
       {row.title}

@@ -22,6 +22,7 @@ describe('KeysView', () => {
       'Look again at the last record: B',
       'Next record, no answer: J',
       'Previous record, no answer: K',
+      'Check or uncheck a row of All records: Space',
       'The main button: Enter',
       'Leave this view, then go back: Esc',
       'Show the keys: ?',
@@ -32,16 +33,20 @@ describe('KeysView', () => {
     render(<KeysView />);
     const single = screen.getByRole('switch', {name: 'Single-key shortcuts'});
     expect(single).toBeChecked();
-    expect(single).toHaveAccessibleDescription('Off, only Enter, Esc, the arrows and keys with ⌘ or Ctrl work. Saved in this browser.');
+    expect(single).toHaveAccessibleDescription('Off, only Enter, Space, Esc, the arrows and keys with ⌘ or Ctrl work. Saved in this browser.');
 
     await userEvent.click(single);
     expect(single).not.toBeChecked();
     expect(singleKeysOn()).toBe(false);
     expect(localStorage.getItem('prumo:single-keys')).toBe('off');
-    expect(rows()).toEqual(['The main button: Enter', 'Leave this view, then go back: Esc']);
+    expect(rows()).toEqual([
+      'Check or uncheck a row of All records: Space',
+      'The main button: Enter',
+      'Leave this view, then go back: Esc',
+    ]);
 
     await userEvent.click(single);
     expect(singleKeysOn()).toBe(true);
-    expect(rows()).toHaveLength(10);
+    expect(rows()).toHaveLength(11);
   });
 });

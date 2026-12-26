@@ -44,9 +44,10 @@ export const screeningRead = {
   keyLookAgain: 'Look again at the last record',
   keyNext: 'Next record, no answer',
   keyPrevious: 'Previous record, no answer',
+  keyCheck: 'Check or uncheck a row of All records',
   keyEnter: 'The main button',
   keyEsc: 'Leave this view, then go back',
   keyShowKeys: 'Show the keys',
   singleKeys: 'Single-key shortcuts',
-  singleKeysAbout: 'Off, only Enter, Esc, the arrows and keys with ⌘ or Ctrl work. Saved in this browser.',
+  singleKeysAbout: 'Off, only Enter, Space, Esc, the arrows and keys with ⌘ or Ctrl work. Saved in this browser.',
 } as const;

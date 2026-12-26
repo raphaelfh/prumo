@@ -15,6 +15,7 @@ const KEYS = [
   ['B', 'keyLookAgain'],
   ['J', 'keyNext'],
   ['K', 'keyPrevious'],
+  ['Space', 'keyCheck'],
   ['Enter', 'keyEnter'],
   ['Esc', 'keyEsc'],
   ['?', 'keyShowKeys'],
