@@ -1,12 +1,13 @@
 ---
 status: approved
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-25
 owner: '@raphaelfh'
 ---
 
 # Search module: from the question to traceable records
 
-> **Status:** Approved 2026-12-24 (owner), ceiling prod · sections 5 and 7 to 12 detailed after the approval by the spec gate, no change of scope · sections 5, 7, 8.2, 8.4, 8.8, 10 and 11 corrected on 2026-12-24, after the counting rule was run as a model
+> **Status:** Approved 2026-12-24 (owner), ceiling prod · sections 5 and 7 to 12 detailed after the approval by the spec gate, no change of scope · sections 5, 7, 8.2, 8.4, 8.8, 10 and 11 corrected on 2026-12-24, after the counting rule was run as a model · sections 4.1, 7, 8.4, 10 and 11 completed on 2026-12-25, after
+> the review of the `builder` plan
 
 ## 1. Intent
 
@@ -53,14 +54,20 @@ state offers *Build a search*, *Paste a PubMed query* and *Log a search I alread
 
 - Concept blocks: OR inside, AND between. The protocol gives the concept NAMES (population, index model, ...) and its
   keywords; its sentences are never turned into terms. With an empty protocol the user names the concepts.
-- A term is a MeSH heading (exact lookup), a title/abstract word, or nearby words (`[tiab:~0]`). Synonyms come from
+- A term is a MeSH heading (exact lookup), a title/abstract word, or nearby words (`[tiab:~0]`). Nearby words can be
+  chosen for any phrase of two words or more without `*`, when it is added and later on its row. Synonyms come from
   MeSH entry terms, with no AI and no key.
 - Check: ONE whole-query PubMed call per edit, plus local rules for what PubMed does not report: fewer than 4 letters
   before `*`, quotes, brackets and operators inside a term. A phrase PubMed would skip is labelled "Not in PubMed's
-  phrase index" with *Match nearby words* and *Remove*. Counts per term load progressively and are cached for the day.
+  phrase index" with *Remove* and, only when nearby words are possible for it, *Match nearby words*. Counts per term
+  load progressively and are cached for the day.
 - Known articles (PMID or DOI), optional: first check that the article is in PubMed, then found or missed, and which
   concept misses it. Without them the report says "not tested".
 - Limits are off; each one needs a one-line reason, printed in the report.
+- Edits are saved by themselves. Only what is complete is saved: an unfinished item (an empty name, half a date, a term
+  being typed) stays in its editor and does not hold back the rest.
+- *Build a search* opens this view. It starts a new document only when the project has none; a saved strategy is replaced
+  only through *Start over*, which asks first.
 - *Suggest terms* (AI, optional): candidate terms only, never ticked, each checked in PubMed or MeSH, accepted one by
   one, with a generation snapshot. The user's own key (§9).
 
@@ -190,11 +197,17 @@ npm translator of Bond University is not used: we hold a structure, so there is 
   `created_by`, `withdrawn_*`, `corrections` and record ids are set by the server only.
 - **Queries stay private.** PubMed by POST. ClinicalTrials.gov and MeSH accept only GET, so the `httpx` and `httpcore`
   loggers go to WARNING and errors of these calls log the exception type, never its text. Fixed hosts, no redirects. The
-  UI says which service receives the query.
+  UI says which service receives the query: a heading that is looked up goes to the U.S. National Library of Medicine, a
+  word to PubMed. No text of a query, a term or a known article is in a log, a span, an error or
+  a cache key; tests with a marker cover the term counts, the known articles and the day cache too.
 - **Budget.** One NCBI gate spaces the START of requests and is shared by searches, checks and imports. Quotas are per
   person, not per token, with `hit_shared`, inside the service, so `preview_search` is covered: 30 checks, 5 runs and 60
   term counts a minute. Every route also has its own `@limiter.limit`, above the person's quota. The web process and the
   worker use the same gate; the web client is built in one place, which tests replace.
+- **Order of a route that calls out.** The role first, then what the call needs from the database, in one short session
+  closed before the quota is spent and before any network call. A person without the role costs no call and no quota.
+- **Strategy document.** Every text of it refuses U+0000 with 422, and the body has a byte cap (413) applied before it is
+  parsed.
 - **Transactions.** `preview_search` never commits, flushes or rolls back its caller's session. Import run before search
   row, always: the lock order of slice `runs` holds for a retry too.
 - **Files.** The browser refuses above 25,000 records or 150 MB; the API bounds the bytes of a batch before parsing it.
@@ -315,14 +328,14 @@ of the one SQL expression.
 | Id | Requirement | Acceptance test |
 |---|---|---|
 | B1 | Concepts proposed from the population and index model elements, the others one click away and off; the protocol's keywords are a pool the user adds to a concept; no protocol text becomes a term on its own | service test with full, partial and empty protocol facts |
-| B2 | Terms: MeSH heading (with or without narrower headings), title/abstract word, nearby words | golden tests of the PubMed renderer, brackets around every group |
+| B2 | Terms: MeSH heading (with or without narrower headings), title/abstract word, nearby words. Nearby words can be chosen for any phrase of two words or more without `*`, when adding it and on its row | golden tests of the PubMed renderer, full literal strings, brackets around every group; component tests, one word and `*` refused with the reason |
 | B3 | MeSH search and exact check on NLM's public service; synonyms from the entry terms | client tests on recorded answers; a made-up heading is refused |
 | B4 | One whole-query check per edit, 800 ms after the last change; counts per term load after it and are cached for the day | hook test: ten quick edits make one call |
-| B5 | A phrase outside PubMed's index is labelled so, with *Match nearby words* and *Remove* | component test |
-| B6 | Known articles: in PubMed or not, found or missed, and by which concept | service test: found, missed by one concept, not in PubMed, not tested |
-| B7 | Two people editing: the second save gets a conflict and sees the other version, no silent loss | API test on `row_version`; UI test |
+| B5 | A phrase outside PubMed's index is labelled so, with *Remove*, and *Match nearby words* when the phrase can be one | component test, with one word and with `*` |
+| B6 | Known articles: in PubMed or not, found or missed, and by which concept. The whole query stands in its own brackets before the ids are added to it. The result is not stored; what `report` needs of it is decided in that slice | service test: found, missed by one concept, not in PubMed, not tested; the text sent for a pasted query with OR at the top level and for one with the humans limit; roles, with no call and no quota spent |
+| B7 | Two people editing: the second save gets a conflict and sees the other version, no silent loss. A person's own save whose answer was lost is not a conflict, also after further edits. An older read never replaces a newer version on screen | API test on `row_version` and on the body of the 409; UI tests: conflict, lost answer, older read |
 | B8 | Limits: publication dates, language, publication type, humans. Each needs a reason; both are printed in the query and in the report | API and renderer tests |
-| B9 | The run keeps a snapshot of the strategy; "Run with an earlier strategy" when it changed | service test |
+| B9 | The run keeps a snapshot of the strategy; "Run with an earlier strategy" when the query it gives changed. The list says so right after the save, after *Use theirs* and after a conflict, with no reload. A run started here appears in Sources as a pasted one does: its row takes the focus | service test; UI test through both views: run, edit, save, look at Sources |
 | B10 | Reused strategy or published filter: a note with its reference | round trip test |
 | B11 | `current_strategy(project_id)` for the protocol session: the query text and its version, for both modes | contract test |
 | B12 | Table and roles as in §7 | RLS test as U8; a viewer reads and cannot save |
@@ -391,17 +404,17 @@ import asks for the duplicate check as in §5, and the check covers the whole pr
 | Error | "Could not load", retry; edits are kept | retry per row | which batch failed, "at least N are in", *Continue* |
 | Outside service down | "Not checked: PubMed did not answer", editing goes on | run refused, nothing written | not applicable |
 | Service not configured, queue down | not applicable | "Searching is not available now", nothing written | not applicable |
-| Saved, but the import could not be queued | not applicable | the row shows a failed import with *Try again*, and a line says that the search is saved; never "Nothing was saved" | not applicable |
-| Answer lost (timeout, no connection) | not applicable | "The search may have been saved", and the list is read again before a new try | "at least N are in", *Continue* |
+| Saved, but the import could not be queued | a run started here goes to Sources, which says it | the row shows a failed import with *Try again*, and a line says that the search is saved; never "Nothing was saved" | not applicable |
+| Answer lost (timeout, no connection) | "Not saved" and *Try again*, edits kept; the person's own save is never shown as someone else's. For a run, as in Sources | "The search may have been saved", and the list is read again before a new try | "at least N are in", *Continue* |
 | Too many results, too many calls | count shown, *Run* closed with the reason | how to split; "Try again in a minute" | above 25,000 records or 150 MB: split the export |
 | Working | "Checking"; result marked outdated after an edit | queued, importing 1,200 of 4,310, stalled | sending |
 | Partial | terms not checked are marked | "500 of 812 imported"; records PubMed did not return are listed | refused records and unread lines listed |
 | Seen before | "Run with an earlier strategy" | last searched N months ago | "This file was imported on 12 Dec", and the search its records stay under |
 | Withdrawn | not applicable | row kept, struck, with who and when | not applicable |
-| Leaving with unsaved text | not applicable | Back and Close ask first | not applicable |
+| Leaving with unsaved text | leaving the section asks first, also with a conflict not answered | Back and Close ask first | not applicable |
 | No permission | read-only, no write button, one line saying why | same: no *Paste*, *Log*, *Run again*, *Try again*, *Add file*, *Correct* or *Withdraw* | the button is disabled with the reason |
 | Not found, not a member | the section's existing not-found page | same | same |
-| Conflict | the other person's version, *Use theirs* or *Copy mine* | not applicable | not applicable |
+| Conflict | the other person's version, *Use theirs* or *Copy mine*. Closed without a choice: nothing is saved, and a bar stays with a button that opens it again | not applicable | not applicable |
 
 *Suggest terms*: no key, waiting, failed with retry, nothing to suggest, candidates. *Report*: loading, empty ("No search
 logged yet"), error, ready.
@@ -411,6 +424,9 @@ logged yet"), error, ready.
 9,999 records per PubMed or register search; 25,000 records and 150 MB per file; the quotas of §7; PubMed's phrase index
 is not the whole of PubMed; counts change every day, so the date is part of the result. When an answer is lost, prumo cannot
 tell whether the search was saved: the person looks at the list, and withdraws a search that was logged twice.
+
+Nearby words need a phrase of two words or more without `*`. An unfinished item of the strategy is not saved until it is
+complete. Known articles are tested at the moment of the check, and the result is not kept.
 
 What the counting rule cannot know, with the data the files carry:
 

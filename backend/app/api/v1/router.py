@@ -48,6 +48,7 @@ from app.api.v1.endpoints import (
     screening,
     screening_ai,
     search_runs,
+    search_strategies,
     section_extraction,
     studies,
     template_catalogue,
@@ -226,6 +227,12 @@ api_router.include_router(
 
 api_router.include_router(
     search_runs.router,
+    prefix="/projects",
+    tags=["searches"],
+)
+
+api_router.include_router(
+    search_strategies.router,
     prefix="/projects",
     tags=["searches"],
 )

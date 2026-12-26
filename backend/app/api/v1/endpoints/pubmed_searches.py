@@ -127,6 +127,9 @@ async def _started(
         status.HTTP_404_NOT_FOUND: {
             "description": "Not a member of the project, or no such project"
         },
+        status.HTTP_409_CONFLICT: {
+            "description": "The saved strategy is not the version sent, or the query is not its text (STRATEGY_CHANGED); PubMed was not asked"
+        },
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
             "description": "A blank query, one over 50,000 characters or with NUL, a date over a day from the UTC date, an unknown field, or more records than one search can bring in (SEARCH_TOO_LARGE)"
         },
@@ -137,7 +140,7 @@ async def _started(
             "description": "PubMed did not answer, answered with an error, or did not list every record"
         },
         status.HTTP_503_SERVICE_UNAVAILABLE: {
-            "description": "NCBI_EMAIL unset or task queue unavailable; nothing was saved"
+            "description": "NCBI_EMAIL unset, task queue unavailable or a strategy saved by a newer version of prumo; nothing was saved"
         },
     },
 )
@@ -157,6 +160,7 @@ async def run_pubmed_query(
         user_id=user_sub,
         query=body.query_text,
         searched_on=body.searched_on,
+        strategy_version=body.strategy_version,
         open_client=open_client,
     )
     return await _started(db, request, project_id, saved)

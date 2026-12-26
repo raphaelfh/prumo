@@ -32,14 +32,20 @@ _WEB_DEADLINE_S = 30
 OpenPubMed = Callable[[], AbstractAsyncContextManager[PubMedClient]]
 
 
+async def may_search(db: AsyncSession, project_id: UUID, user_id: UUID) -> bool:
+    """Whether the person holds a reviewer role: may write a search and spend its quotas."""
+    params = {"pid": str(project_id), "uid": str(user_id)}
+    reviewer = await db.execute(text("SELECT public.is_project_reviewer(:pid, :uid)"), params)
+    return bool(reviewer.scalar_one())
+
+
 async def ensure_can_search(db: AsyncSession, project_id: UUID, user_id: UUID) -> None:
     """404 for who is not a member (or no such project), then 403 without a reviewer role."""
     params = {"pid": str(project_id), "uid": str(user_id)}
     member = await db.execute(text("SELECT public.is_project_member(:pid, :uid)"), params)
     if not member.scalar_one():
         raise NotFoundError(resource="project", message="Project not found")
-    reviewer = await db.execute(text("SELECT public.is_project_reviewer(:pid, :uid)"), params)
-    if not reviewer.scalar_one():
+    if not await may_search(db, project_id, user_id):
         raise AuthorizationError("Reviewer role required")
 
 

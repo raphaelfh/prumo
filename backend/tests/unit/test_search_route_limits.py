@@ -1,7 +1,7 @@
 """Every route of the search module has a rate limit of its own."""
 
-from app.api.v1.endpoints import pubmed_searches, search_runs
-from app.services.search.quotas import CHECKS, RUNS
+from app.api.v1.endpoints import pubmed_searches, search_runs, search_strategies
+from app.services.search.quotas import CHECKS, LOOKUPS, RUNS
 from app.utils.rate_limiter import limiter
 
 
@@ -10,7 +10,11 @@ def _name(endpoint) -> str:  # type: ignore[no-untyped-def]
 
 
 def test_every_search_route_has_a_limit() -> None:
-    routes = [*search_runs.router.routes, *pubmed_searches.router.routes]
+    routes = [
+        *search_runs.router.routes,
+        *pubmed_searches.router.routes,
+        *search_strategies.router.routes,
+    ]
     assert routes
     unlimited = [
         route.path  # type: ignore[attr-defined]
@@ -29,3 +33,9 @@ def test_the_run_limits_are_above_the_quota() -> None:
     for endpoint in (pubmed_searches.run_pubmed_query, pubmed_searches.retry_pubmed_import):
         (limit,) = limiter._route_limits[_name(endpoint)]
         assert limit.limit.amount == 30 > RUNS.amount
+
+
+def test_the_lookup_limits_are_above_the_quota() -> None:
+    for endpoint in (search_strategies.search_mesh_headings, search_strategies.read_mesh_heading):
+        (limit,) = limiter._route_limits[_name(endpoint)]
+        assert limit.limit.amount == 60 > LOOKUPS.amount

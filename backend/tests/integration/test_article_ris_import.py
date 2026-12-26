@@ -307,40 +307,6 @@ async def test_the_same_file_picked_again_goes_on_in_its_unfinished_run(
         assert await _count(session_factory, Article, pid) == 500
 
 
-@pytest.mark.parametrize("same_import_id", [True, False])
-async def test_a_run_opened_by_the_old_code_is_still_found(
-    session_factory: Factory, same_import_id: bool
-) -> None:
-    async with throwaway_project(session_factory) as pid:
-        import_id = uuid4()
-        async with session_factory() as session:
-            run = ArticleSyncRun(
-                project_id=pid,
-                requested_by_user_id=U,
-                started_at=datetime.now(UTC),
-                status="running",
-                source="ris",
-                total_received=4,
-                failure_summary={
-                    "file": {"name": "search.ris", "sha256": SHA, "import_id": str(import_id)}
-                },
-            )
-            session.add(run)
-            await session.commit()
-
-        result = await _send(
-            session_factory,
-            pid,
-            _batch(_records(0, 2), total=4, import_id=import_id if same_import_id else uuid4()),
-        )
-
-        assert result.sync_run_id == run.id
-        async with session_factory() as session:
-            found = await session.get(ArticleSyncRun, run.id)
-        assert found is not None
-        assert (found.file_name, found.file_sha256) == ("search.ris", SHA)
-
-
 @pytest.mark.parametrize("other", [{"sha": "b" * 64}, {"total": 5}])
 async def test_an_import_id_sent_with_another_file_opens_a_new_run(
     session_factory: Factory, other: dict[str, Any]

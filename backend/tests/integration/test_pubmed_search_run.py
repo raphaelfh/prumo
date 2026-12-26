@@ -21,7 +21,6 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 from httpx import Response
-from limits import RateLimitItem
 from sqlalchemy import event, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from structlog.testing import capture_logs
@@ -30,7 +29,7 @@ from app.api.deps.pubmed import pubmed_opener
 from app.api.v1.endpoints import pubmed_import
 from app.core.config import settings
 from app.core.deps import get_db
-from app.core.error_handler import ConflictError, RateLimitError
+from app.core.error_handler import ConflictError
 from app.main import app
 from app.models.article import Article
 from app.models.article_author import ArticleSyncRun
@@ -52,8 +51,8 @@ from app.services.search.quotas import CHECKS, RUNS, spend
 from app.worker import queue_health
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.ris_import import Factory, count_rows, run_sql
-from tests.integration.helpers.screening_fixtures import add_member
 from tests.integration.helpers.search_events import add_search, withdraw_search
+from tests.integration.helpers.search_quota import committed_member, units_left
 from tests.integration.helpers.shared_fixtures import fixture_client, throwaway_project
 
 _MARKER = "zz-marker-query"
@@ -99,7 +98,7 @@ class _Project:
     token: str = field(default_factory=lambda: uuid4().hex)
 
     async def member(self, role: str = "reviewer") -> UUID:
-        return await _member(self.factory, self.pid, role)
+        return await committed_member(self.factory, self.pid, role)
 
     async def request(
         self,
@@ -178,13 +177,6 @@ class _Project:
         )
 
 
-async def _member(factory: Factory, project_id: UUID, role: str) -> UUID:
-    async with factory() as session:
-        user_id = await add_member(session, project_id, role)
-        await session.commit()
-    return user_id
-
-
 def _efetch(*, fails: Any = (), absent: Any = ()) -> Callable[[httpx.Request], Response]:
     """Answer the records asked for; a batch with an id of ``fails`` is a 500."""
 
@@ -208,16 +200,6 @@ def _error(response: Response) -> tuple[int, str, str]:
     return response.status_code, error["code"], error["message"]
 
 
-def _left(quota: RateLimitItem, name: str, user_id: UUID) -> int:
-    """How much of the quota the person still has; spends it all."""
-    for spent in range(quota.amount + 1):
-        try:
-            spend(quota, name, user_id)
-        except RateLimitError:
-            return spent
-    raise AssertionError("no quota")
-
-
 @pytest.fixture
 def delay(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     """Email configured, queue up, every enqueue recorded."""
@@ -233,7 +215,7 @@ async def project(session_factory: Factory, delay: MagicMock) -> AsyncIterator[_
     pubmed = _PubMed()
     app.dependency_overrides[pubmed_opener] = lambda: pubmed.open
     async with throwaway_project(session_factory) as pid:
-        user = await _member(session_factory, pid, "reviewer")
+        user = await committed_member(session_factory, pid, "reviewer")
         yield _Project(session_factory, pid, user, pubmed, delay)
 
 
@@ -794,7 +776,7 @@ async def test_runs_and_retries_share_one_quota(project: _Project) -> None:
     assert (len(project.pubmed.calls), project.delay.call_count) == (calls, queued)
     checked = await project.request("POST", "pubmed/check", {"query_text": "asthma"})
     assert checked.status_code == 200
-    assert _left(CHECKS, "check", project.user) == CHECKS.amount - 1
+    assert units_left(CHECKS, "check", project.user) == CHECKS.amount - 1
     assert (await project.run(user=await project.member())).status_code == 202
 
 
@@ -826,7 +808,7 @@ async def test_a_refused_person_costs_nothing(
     assert len(project.pubmed.calls) == calls
     assert await project.rows() == before
     project.delay.assert_not_called()
-    assert _left(RUNS, "run", person) == RUNS.amount
+    assert units_left(RUNS, "run", person) == RUNS.amount
 
 
 async def test_another_reviewer_may_retry(project: _Project) -> None:

@@ -536,6 +536,13 @@
       ],
       "public": []
     },
+    "search_strategies": {
+      "anon": [],
+      "authenticated": [
+        "SELECT"
+      ],
+      "public": []
+    },
     "studies": {
       "anon": [],
       "authenticated": [

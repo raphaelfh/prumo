@@ -46,6 +46,7 @@ import {searchGuide} from './searchGuide';
 import {protocolFrames} from './protocolFrames';
 import {protocolAsk} from './protocolAsk';
 import {protocolTexts} from './protocolTexts';
+import {strategy} from './strategy';
 import {protocolAgain} from './protocolAgain';
 
 export {
@@ -103,6 +104,7 @@ const copy = {
     protocolFrames,
     protocolAsk,
     protocolTexts,
+    strategy,
     protocolAgain,
 } as const;
 

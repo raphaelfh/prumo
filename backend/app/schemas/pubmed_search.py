@@ -30,6 +30,11 @@ class PubmedRunQuery(PubmedQuery):
         default=None,
         description="The person's own date, at most a day from the UTC date; the UTC date without it.",
     )
+    strategy_version: int | None = Field(
+        default=None,
+        ge=1,
+        description="The version of the saved strategy this query is the text of.",
+    )
 
 
 class QueryWarning(BaseModel):

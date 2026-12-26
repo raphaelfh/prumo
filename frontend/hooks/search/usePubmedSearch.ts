@@ -13,6 +13,7 @@ import {
   retrySearchImport,
   runPubmedQuery,
   type PubmedCheckRead,
+  type PubmedRun,
   type PubmedSearchStarted,
 } from '@/services/searchService';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
@@ -29,10 +30,10 @@ export function useCheckPubmedQuery(projectId: string) {
   });
 }
 
-function useSearchWrite(projectId: string, write: (input: string) => Promise<ErrorResult<PubmedSearchStarted>>) {
+function useSearchWrite<TInput>(projectId: string, write: (input: TInput) => Promise<ErrorResult<PubmedSearchStarted>>) {
   const queryClient = useQueryClient();
   const trackSearch = usePubmedImportRuns((state) => state.trackSearch);
-  return useSingleFlightMutation<PubmedSearchStarted, string>({
+  return useSingleFlightMutation<PubmedSearchStarted, TInput>({
     mutationFn: (input) => unwrap(write(input)),
     // At hook level, so it lands even if the panel or the row is gone by then.
     onSuccess: ({sync_run_id, import_status}) => {
@@ -43,9 +44,9 @@ function useSearchWrite(projectId: string, write: (input: string) => Promise<Err
 }
 
 export function useRunPubmedQuery(projectId: string) {
-  return useSearchWrite(projectId, (query) => runPubmedQuery(projectId, query));
+  return useSearchWrite(projectId, (run: PubmedRun) => runPubmedQuery(projectId, run));
 }
 
 export function useRetrySearchImport(projectId: string) {
-  return useSearchWrite(projectId, (searchId) => retrySearchImport(projectId, searchId));
+  return useSearchWrite(projectId, (searchId: string) => retrySearchImport(projectId, searchId));
 }

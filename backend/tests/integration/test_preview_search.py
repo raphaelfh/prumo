@@ -26,7 +26,6 @@ from app.core.config import settings
 from app.core.error_handler import (
     AuthorizationError,
     NotFoundError,
-    RateLimitError,
 )
 from app.main import app
 from app.models.article_author import ArticleSyncRun
@@ -39,12 +38,15 @@ from app.services.pubmed_client import (
 )
 from app.services.pubmed_import_service import NcbiEmailMissingError
 from app.services.search.preview import preview_search, web_pubmed_client
-from app.services.search.quotas import CHECKS, spend
+from app.services.search.quotas import CHECKS
 from tests.integration.conftest import SEED
-from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.ris_import import Factory, count_rows
-from tests.integration.helpers.screening_fixtures import add_member
 from tests.integration.helpers.search_events import add_search
+from tests.integration.helpers.search_quota import (
+    committed_member,
+    member_client,
+    units_left,
+)
 from tests.integration.helpers.shared_fixtures import throwaway_project
 
 _URL = "/api/v1/projects/{}/searches/pubmed/check"
@@ -74,14 +76,6 @@ class _Stub:
         yield self
 
 
-async def _member(factory: Factory, project_id: UUID, role: str = "reviewer") -> UUID:
-    """A person of their own, so no test spends another's quota."""
-    async with factory() as session:
-        user_id = await add_member(session, project_id, role)
-        await session.commit()
-    return user_id
-
-
 async def _preview(
     factory: Factory,
     project_id: UUID,
@@ -103,19 +97,9 @@ async def _preview(
         )
 
 
-def _left(user_id: UUID) -> int:
-    """How many checks the person still has; spends them all."""
-    for spent in range(CHECKS.amount + 1):
-        try:
-            spend(CHECKS, "check", user_id)
-        except RateLimitError:
-            return spent
-    raise AssertionError("no quota")
-
-
 async def test_each_source_answers_alone(session_factory: Factory) -> None:
     async with throwaway_project(session_factory) as pid:
-        user = await _member(session_factory, pid)
+        user = await committed_member(session_factory, pid)
 
         previews = await _preview(session_factory, pid, user, _Stub(), sources=["pubmed", "embase"])
 
@@ -142,20 +126,20 @@ async def test_each_source_answers_alone(session_factory: Factory) -> None:
 
 async def test_a_source_that_does_not_answer_costs_nothing(session_factory: Factory) -> None:
     async with throwaway_project(session_factory) as pid:
-        user = await _member(session_factory, pid)
+        user = await committed_member(session_factory, pid)
         stub = _Stub()
 
         (preview,) = await _preview(session_factory, pid, user, stub, sources=["embase"])
 
     assert preview.status == "not_available"
     assert stub.calls == []
-    assert _left(user) == CHECKS.amount
+    assert units_left(CHECKS, "check", user) == CHECKS.amount
 
 
 @pytest.mark.parametrize("limit", [0, 5])
 async def test_limit_bounds_the_ids_not_the_count(session_factory: Factory, limit: int) -> None:
     async with throwaway_project(session_factory) as pid:
-        user = await _member(session_factory, pid)
+        user = await committed_member(session_factory, pid)
         stub = _Stub()
 
         (preview,) = await _preview(session_factory, pid, user, stub, limit=limit)
@@ -182,7 +166,7 @@ async def test_it_leaves_the_callers_session_alone(session_factory: Factory) -> 
         )
 
     async with throwaway_project(session_factory) as pid:
-        user = await _member(session_factory, pid)
+        user = await committed_member(session_factory, pid)
         before = await counts(pid)
         async with session_factory() as caller:
             row = await add_search(caller, pid, "embase")
@@ -212,7 +196,7 @@ async def test_no_connection_waits_on_pubmed(session_factory: Factory) -> None:
     seen: list[tuple[bool, int]] = []
 
     async with throwaway_project(session_factory) as pid:
-        user = await _member(session_factory, pid)
+        user = await committed_member(session_factory, pid)
         async with session_factory() as caller:
             stub = _Stub(during=lambda: seen.append((caller.in_transaction(), pool.checkedout())))
             await preview_search(
@@ -230,14 +214,14 @@ async def test_no_connection_waits_on_pubmed(session_factory: Factory) -> None:
 
 async def test_a_viewer_is_refused(session_factory: Factory) -> None:
     async with throwaway_project(session_factory) as pid:
-        viewer = await _member(session_factory, pid, "viewer")
+        viewer = await committed_member(session_factory, pid, "viewer")
         stub = _Stub()
 
         with pytest.raises(AuthorizationError, match="Reviewer role required"):
             await _preview(session_factory, pid, viewer, stub)
 
     assert stub.calls == []
-    assert _left(viewer) == CHECKS.amount
+    assert units_left(CHECKS, "check", viewer) == CHECKS.amount
 
 
 async def test_a_non_member_is_told_there_is_no_project(session_factory: Factory) -> None:
@@ -249,12 +233,12 @@ async def test_a_non_member_is_told_there_is_no_project(session_factory: Factory
             await _preview(session_factory, pid, outsider, stub)
 
     assert stub.calls == []
-    assert _left(outsider) == CHECKS.amount
+    assert units_left(CHECKS, "check", outsider) == CHECKS.amount
 
 
 async def test_pubmed_down_is_said_for_its_source(session_factory: Factory) -> None:
     async with throwaway_project(session_factory) as pid:
-        user = await _member(session_factory, pid)
+        user = await committed_member(session_factory, pid)
 
         pubmed, embase = await _preview(
             session_factory, pid, user, _Stub(fails=True), sources=["pubmed", "embase"]
@@ -267,14 +251,14 @@ async def test_pubmed_down_is_said_for_its_source(session_factory: Factory) -> N
 
 async def test_a_repeated_source_costs_one_check(session_factory: Factory) -> None:
     async with throwaway_project(session_factory) as pid:
-        user = await _member(session_factory, pid)
+        user = await committed_member(session_factory, pid)
         stub = _Stub()
 
         previews = await _preview(session_factory, pid, user, stub, sources=["pubmed", "pubmed"])
 
     assert [preview.source for preview in previews] == ["pubmed"]
     assert len(stub.calls) == 1
-    assert _left(user) == CHECKS.amount - 1
+    assert units_left(CHECKS, "check", user) == CHECKS.amount - 1
 
 
 async def test_without_ncbi_email_it_is_503(
@@ -282,13 +266,13 @@ async def test_without_ncbi_email_it_is_503(
 ) -> None:
     monkeypatch.setattr(settings, "NCBI_EMAIL", None)
     async with throwaway_project(session_factory) as pid:
-        user = await _member(session_factory, pid)
+        user = await committed_member(session_factory, pid)
 
         with pytest.raises(NcbiEmailMissingError):
             async with session_factory() as session:
                 await preview_search(session, "asthma", ["pubmed"], 0, project_id=pid, user_id=user)
 
-    assert _left(user) == CHECKS.amount
+    assert units_left(CHECKS, "check", user) == CHECKS.amount
 
 
 # =================== the web process ===================
@@ -353,11 +337,8 @@ def _answer_with(fixture: str | None) -> None:
 
 @asynccontextmanager
 async def _api(factory: Factory, role: str | None = "reviewer") -> AsyncIterator[_Api]:
-    async with throwaway_project(factory) as pid:
-        user = uuid4() if role is None else await _member(factory, pid, role)
-        async with factory() as session, client_as(str(user), session) as client:
-            client.headers["Authorization"] = f"Bearer {uuid4().hex}"
-            yield _Api(client, pid)
+    async with member_client(factory, role) as (client, pid, _user):
+        yield _Api(client, pid)
 
 
 @pytest_asyncio.fixture(autouse=True)

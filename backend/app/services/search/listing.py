@@ -3,7 +3,9 @@
 A fixed number of statements whatever the number of searches, and the columns that can be
 large and are not shown (``found_ids``, ``corrections``, ``strategy_snapshot``) are not
 loaded. Nothing is written: a run that stalled reads as failed and is failed by its retry.
-The caller has checked that the person is a member, and says what their role allows.
+A search run with the saved strategy is told apart by its query alone; the document it
+kept is never loaded. The caller has checked that the person is a member, and says what
+their role allows.
 """
 
 from __future__ import annotations
@@ -11,6 +13,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Collection
 from datetime import UTC, datetime
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import Text, exists, func, or_, select, text
@@ -20,7 +23,6 @@ from sqlalchemy.orm import defer
 
 from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
 from app.models.search_run import SearchRun
-from app.repositories.article_repository import RUN_FILE_NAME, RUN_FILE_SHA256
 from app.schemas.reporting_methods import MethodsSearchWithoutRecords
 from app.schemas.search_run import (
     SearchFileRead,
@@ -31,6 +33,7 @@ from app.schemas.search_run import (
 from app.services.profile_names import profile_names
 from app.services.pubmed_import_service import LIVE_RUN_STATUSES, is_stale, run_error_code
 from app.services.search.identified import PROOF_STATUSES
+from app.services.search.strategy import StrategyUnreadableError, current_strategy
 
 _NOT_FOUND_SHOWN = 200
 
@@ -68,12 +71,12 @@ async def _files(db: AsyncSession, project_id: UUID) -> dict[UUID, list[SearchFi
 
     A file is read from its run with the most rows read, the newest on a tie.
     """
-    file = (ArticleSyncRun.search_run_id, RUN_FILE_SHA256)
+    file = (ArticleSyncRun.search_run_id, ArticleSyncRun.file_sha256)
     imported = ArticleSyncRun.persisted + ArticleSyncRun.updated + ArticleSyncRun.skipped
     query = (
         select(
             ArticleSyncRun.search_run_id,
-            RUN_FILE_NAME,
+            ArticleSyncRun.file_name,
             imported,
             ArticleSyncRun.failed,
             ArticleSyncRun.status,
@@ -83,7 +86,7 @@ async def _files(db: AsyncSession, project_id: UUID) -> dict[UUID, list[SearchFi
         .where(
             ArticleSyncRun.project_id == project_id,
             ArticleSyncRun.search_run_id.is_not(None),
-            RUN_FILE_SHA256.is_not(None),
+            ArticleSyncRun.file_sha256.is_not(None),
         )
         .distinct(*file)
         .order_by(
@@ -122,7 +125,7 @@ async def _records_without_a_file(db: AsyncSession, project_id: UUID) -> dict[UU
         .where(
             ArticleSyncRun.project_id == project_id,
             ArticleSyncRun.search_run_id.is_not(None),
-            RUN_FILE_SHA256.is_(None),
+            ArticleSyncRun.file_sha256.is_(None),
             ArticleSyncEvent.status.in_(PROOF_STATUSES),
         )
         .group_by(ArticleSyncRun.search_run_id)
@@ -196,6 +199,24 @@ def _import_read(
     )
 
 
+StrategyState = Literal["current", "earlier"]
+
+
+async def _strategy_states(
+    db: AsyncSession, project_id: UUID, ran: Collection[SearchRun]
+) -> dict[UUID, StrategyState]:
+    """Whether the saved strategy still gives the query of each search that ran it.
+
+    Empty when the stored strategy cannot be read: that must not close the list.
+    """
+    try:
+        current = await current_strategy(db, project_id)
+    except StrategyUnreadableError:
+        return {}
+    query = None if current is None else current.query_text
+    return {s.id: "current" if s.query_text == query else "earlier" for s in ran}
+
+
 async def list_searches(
     db: AsyncSession, *, project_id: UUID, user_id: UUID, can_review: bool, is_manager: bool
 ) -> SearchListRead:
@@ -203,14 +224,19 @@ async def list_searches(
     unread = (SearchRun.found_ids, SearchRun.corrections, SearchRun.strategy_snapshot)
     listed = (
         await db.execute(
-            select(SearchRun, SearchRun.corrections[-1]["at"].astext)
+            select(
+                SearchRun,
+                SearchRun.corrections[-1]["at"].astext,
+                SearchRun.strategy_snapshot.is_not(None),
+            )
             .options(*(defer(column, raiseload=True) for column in unread))
             .where(SearchRun.project_id == project_id)
             .order_by(SearchRun.created_at.desc(), SearchRun.id)
         )
-    ).tuples()
-    corrected_at = dict(listed.all())
-    searches = list(corrected_at)
+    ).all()
+    searches = [search for search, _, _ in listed]
+    corrected_at = {search: at for search, at, _ in listed}
+    states = await _strategy_states(db, project_id, [s for s, _, ran in listed if ran])
     files = await _files(db, project_id)
     records = await _records_without_a_file(db, project_id)
     not_found = await _not_found(db, project_id)
@@ -256,6 +282,7 @@ async def list_searches(
                     "withdrawn_by_name": names.get(search.withdrawn_by)
                     if search.withdrawn_by
                     else None,
+                    "strategy": states.get(search.id),
                     "can_change": can_review
                     and live
                     and (is_manager or search.created_by == user_id),
