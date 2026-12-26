@@ -11,12 +11,13 @@ import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
 import {recordName} from '@/lib/screening/answerQueue';
 import {screeningErrorMessage} from '@/lib/screening/errors';
-import {isReadOnly, sortRecords} from '@/lib/screening/records';
-import type {ScreeningConfigRead, ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
+import {isReadOnly, secondLookRows} from '@/lib/screening/records';
+import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
 
-import {LoadingState, Notice, decisionLabel} from '../ScreeningParts';
-import {AnswerMark} from './AnswerMark';
+import {LoadingState, Notice} from '../ScreeningParts';
+import {RecordGoneLine} from './RecordGone';
 import {RecordRows, UnsavedLine, useOpenRecord, type RecordColumn} from './RecordRows';
+import {AnswersGiven} from './SettleAnswers';
 
 type Look = NonNullable<ScreeningRecordRow['second_look']>;
 
@@ -38,21 +39,6 @@ function why({why: reason, answers}: Look): string {
     .replace('{{second}}', () => second);
 }
 
-function Answers({look}: {look: Look}) {
-  return (
-    <span className="flex flex-wrap gap-x-3 gap-y-0.5">
-      {look.answers.map(({mine, reviewer_name, decision}, index) => (
-        <span key={index} className="flex items-center gap-1 text-foreground">
-          {decision !== 'not_retrieved' && <AnswerMark answer={decision} />}
-          {t('screeningLists', 'answerOf')
-            .replace('{{name}}', () => (mine ? t('screeningLists', 'you') : nameOf(reviewer_name)))
-            .replace('{{answer}}', () => decisionLabel(decision))}
-        </span>
-      ))}
-    </span>
-  );
-}
-
 /** "Barros 2022", and which phase when it is not this one. */
 function about(row: ScreeningRecordRow): string {
   const name = row.first_author
@@ -63,9 +49,6 @@ function about(row: ScreeningRecordRow): string {
     .join(' · ');
 }
 
-const conflicts = (read: ScreeningRecordsRead | undefined) =>
-  sortRecords(read?.rows.filter((row) => row.status === 'conflict') ?? [], 'queue', 'asc');
-
 export function SecondLook({projectId, config}: {projectId: string; config: ScreeningConfigRead}) {
   const viewer = isReadOnly(config);
   const hasFullText = config.full_text_reviewer_count !== null;
@@ -74,7 +57,7 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
   const reads = hasFullText ? [title, fullText] : [title];
   // A later read that fails leaves the list as it was.
   const failed = reads.find((read) => read.isError && read.data === undefined);
-  const rows = [...conflicts(title.data), ...(hasFullText ? conflicts(fullText.data) : [])];
+  const rows = secondLookRows(title.data?.rows, hasFullText ? fullText.data?.rows : undefined);
 
   const openRecord = useOpenRecord(projectId, 'second_look');
   const open = (row: ScreeningRecordRow) => openRecord(row, row.phase === 'full_text' ? 'full_text' : 'second_look');
@@ -95,7 +78,7 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
     {
       header: t('screeningLists', 'columnAnswers'),
       className: 'w-[28%]',
-      cell: (row) => row.second_look && <Answers look={row.second_look} />,
+      cell: (row) => row.second_look && <AnswersGiven answers={row.second_look.answers} />,
     },
   ];
 
@@ -139,7 +122,7 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
                 {row.second_look && (
                   <>
                     <span className="text-foreground">{why(row.second_look)}</span>
-                    <Answers look={row.second_look} />
+                    <AnswersGiven answers={row.second_look.answers} />
                   </>
                 )}
               </span>
@@ -153,6 +136,7 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 p-2">
+      <RecordGoneLine className="shrink-0 text-[13px]" />
       <UnsavedLine projectId={projectId} />
       <h2 className="shrink-0 text-base font-semibold text-foreground">{t('screeningLists', 'secondLookTitle')}</h2>
       {body()}

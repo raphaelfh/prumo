@@ -11,8 +11,11 @@ import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
 import {t} from '@/lib/copy';
 import {noticeText} from '@/lib/screening/notices';
 
+import {useRecordGone} from './RecordGone';
+
 export function Announcer({projectId}: {projectId: string}) {
   const {queue, state} = useAnswerQueue(projectId);
+  const gone = useRecordGone();
   const [said, setSaid] = useState({id: 0, text: ''});
 
   useEffect(() => {
@@ -29,6 +32,7 @@ export function Announcer({projectId}: {projectId: string}) {
     // Not atomic: the list that could not be read stands beside a refusal, and neither is read twice.
     <div role="status" aria-atomic="false" className="sr-only">
       {said.text && <p key={said.id}>{said.text}</p>}
+      {gone && <p>{t('screeningRead', 'recordGone')}</p>}
       {state.listStale && <p>{t('screeningRead', 'listNotRead')}</p>}
     </div>,
     document.body,

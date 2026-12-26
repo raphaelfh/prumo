@@ -22,7 +22,6 @@ export const screeningLists = {
   whyCopiesDiffer: 'A removed copy was answered differently',
   unnamed: 'another reviewer',
   you: 'You',
-  answerOf: '{{name}}: {{answer}}',
   secondLookEmpty: 'Nothing needs a second look.',
   secondLookViewer: 'People who screen see here what needs a second look.',
 } as const;

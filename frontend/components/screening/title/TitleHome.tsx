@@ -41,6 +41,7 @@ import {HomeRows} from './HomeRows';
 import {LastAnswers} from './LastAnswers';
 import {LastRecord} from './LastRecord';
 import {NothingLeft} from './NothingLeft';
+import {RecordGoneLine} from './RecordGone';
 
 const COUNT = new Intl.NumberFormat('en-US');
 /** While a colleague's answer is awaited. */
@@ -74,7 +75,14 @@ export function TitleHome({projectId, config, check, request, onSetup, onMethods
     return <ErrorState message={t('screeningHome', 'loadError')} onRetry={() => void records.refetch()} />;
   }
   const {rows, inclusion_criteria: inclusion, undoable} = records.data;
-  if (rows.length === 0) return <NoRecords canImport={!viewer} />;
+  if (rows.length === 0) {
+    return (
+      <>
+        <RecordGoneLine className="px-4 pt-4 text-[13px]" />
+        <NoRecords canImport={!viewer} />
+      </>
+    );
+  }
   return (
     <Home
       projectId={projectId}
@@ -184,6 +192,7 @@ function Home({projectId, config, rows, criteria, undoable, check, request, onSe
 
   return (
     <div className="@container p-4 sm:p-6">
+      <RecordGoneLine className="mb-4 text-[13px]" />
       <div
         data-testid="home-grid"
         className="grid grid-cols-1 gap-x-10 gap-y-8 @[40rem]:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] @[60rem]:gap-x-16"

@@ -20,6 +20,7 @@ import {LoadingState, NoRecords, decisionLabel} from '../ScreeningParts';
 import {queueFlagLabel, RECORD_STATUS_LABEL} from '../RecordStatusChip';
 import {RecordBulkBar} from '../ScreeningRecordTable';
 import {AnswerMark} from './AnswerMark';
+import {RecordGoneLine} from './RecordGone';
 import {RecordRows, UnsavedLine, useOpenRecord, type RecordColumn} from './RecordRows';
 
 /** My answer; a viewer reads the outcome. Without one, why the record is where it is. */
@@ -85,6 +86,7 @@ export function AllRecords({projectId, config}: {projectId: string; config: Scre
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 p-2">
+      <RecordGoneLine className="shrink-0 text-[13px]" />
       <UnsavedLine projectId={projectId} />
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-foreground">{t('screeningLists', 'allRecordsTitle')}</h2>

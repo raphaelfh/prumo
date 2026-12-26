@@ -200,6 +200,13 @@ export function sortRecords(rows: Row[], field: RecordSortField, direction: 'asc
   );
 }
 
+/** What needs a second look, in both phases, title/abstract first and each in the queue's order. */
+export function secondLookRows(titleAbstract: Row[] = [], fullText: Row[] = []): Row[] {
+  return [titleAbstract, fullText].flatMap((rows) =>
+    sortRecords(rows.filter((row) => row.status === 'conflict'), 'queue', 'asc'),
+  );
+}
+
 const DECIDED: ReadonlySet<RecordStatus> = new Set<RecordStatus>(['included', 'excluded', 'maybe', 'not_retrieved']);
 
 export function progress(rows: Row[]): {decided: number; enrolled: number; myLeft: number} {

@@ -196,6 +196,8 @@ function Screens({cfg}: {cfg: ScreeningConfigRead}) {
         <TitleRecord
           projectId="p1"
           config={cfg}
+          view="queue"
+          record={null}
           views={[{id: 'setup', label: 'Setup', icon: SlidersHorizontal, content: <p>Who decides here</p>}]}
         />
       ) : params.get('article') ? null : (

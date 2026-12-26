@@ -37,7 +37,7 @@ export interface AnswerBarProps {
   notSaved?: {
     /** The record it is about, when that is not the open one. */
     record?: string;
-    reason?: string;
+    reason?: ReactNode;
     /** Left out when the answer has to be given again. */
     onRetry?: () => void;
     retryRef?: Ref<HTMLButtonElement>;
@@ -163,9 +163,9 @@ export function AnswerBar({answers, note, onCriteria, notSaved, refusal, waits, 
   return (
     <>
       {notSaved?.reason && (
-        <p className="shrink-0 border-t border-border/40 bg-background px-3 py-2 text-[13px] text-foreground">
+        <div className="flex shrink-0 flex-col gap-1 border-t border-border/40 bg-background px-3 py-2 text-[13px] text-foreground">
           {notSaved.reason}
-        </p>
+        </div>
       )}
       <div className="@container/answerbar shrink-0 border-t border-border/40 bg-background">
         {/* The padding is inside: a container is measured without its own. */}

@@ -36,7 +36,11 @@ const opened = new Map<string, string>();
 /** Opens a record with a history step, so that the browser's Back returns to the list. */
 export function useOpenRecord(projectId: string, list: 'all_records' | 'second_look') {
   const [, setSearchParams] = useSearchParams();
-  return (row: ScreeningRecordRow, view: 'all_records' | 'second_look' | 'full_text' = list) => {
+  return (
+    row: ScreeningRecordRow,
+    view: 'all_records' | 'second_look' | 'full_text' = list,
+    options?: {replace: boolean},
+  ) => {
     opened.set(`${projectId}:${list}`, row.assignment_id);
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -45,7 +49,7 @@ export function useOpenRecord(projectId: string, list: 'all_records' | 'second_l
       next.delete('status');
       next.delete('read');
       return next;
-    });
+    }, options);
   };
 }
 

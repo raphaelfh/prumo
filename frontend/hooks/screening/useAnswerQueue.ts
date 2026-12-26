@@ -27,6 +27,7 @@ import {
   type RecordChange,
 } from '@/lib/screening/answerQueue';
 import {answerErrorMessage} from '@/lib/screening/errors';
+import {recordStatus} from '@/lib/screening/recordMode';
 import {inMyQueue} from '@/lib/screening/records';
 import {
   fetchAssignment,
@@ -50,18 +51,9 @@ async function unwrap<T>(call: Promise<ErrorResult<T>>): Promise<T> {
 
 const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
 
-const DECIDED = {include: 'included', exclude: 'excluded', maybe: 'maybe', not_retrieved: 'not_retrieved'} as const;
-
-function rowStatus({status, outcome, my_decision}: ScreeningAssignmentRead): ScreeningRecordRow['status'] {
-  if (status === 'decided' && outcome) return DECIDED[outcome.decision];
-  if (status === 'awaiting_me') return 'to_screen';
-  if (status === 'conflict') return 'conflict';
-  return my_decision ? 'waiting' : 'in_review';
-}
-
 /** The list row as `read` has the record. */
 function rowOf(row: ScreeningRecordRow, read: ScreeningAssignmentRead): ScreeningRecordRow {
-  const status = rowStatus(read);
+  const status = recordStatus(read);
   return {
     ...row,
     status,

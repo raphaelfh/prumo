@@ -12,7 +12,8 @@ interface LastRecordProps {
   /** The record's short name, such as "Barros 2022". */
   record: string;
   answer: Answer;
-  onLookAgain: () => void;
+  /** Left out on the record itself. */
+  onLookAgain?: () => void;
   /** Left out when the answer cannot be taken back. */
   onUndo?: () => void;
 }
@@ -28,9 +29,11 @@ export function LastRecord({record, answer, onLookAgain, onUndo}: LastRecordProp
           {t('screeningRead', 'lastAnswer').replace('{{answer}}', decisionLabel(answer))}
         </span>
       </p>
-      <Button type="button" variant="ghost" size="xs" className="shrink-0" onClick={onLookAgain}>
-        {t('screeningRead', 'lookAgain')}
-      </Button>
+      {onLookAgain ? (
+        <Button type="button" variant="ghost" size="xs" className="shrink-0" onClick={onLookAgain}>
+          {t('screeningRead', 'lookAgain')}
+        </Button>
+      ) : null}
       {onUndo ? (
         <Button type="button" variant="ghost" size="xs" className="shrink-0" onKeyDown={refuseHeldEnter} onClick={onUndo}>
           {t('screeningRead', 'undo')}
