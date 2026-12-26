@@ -91,7 +91,7 @@ def _cell_adder(cell: _Cell) -> _Add:
 
     def add(style: str | None) -> Paragraph:
         nonlocal used
-        paragraph = cell.add_paragraph() if used else cell.paragraphs[0]
+        paragraph: Paragraph = cell.add_paragraph() if used else cell.paragraphs[0]
         used = True
         if style:
             paragraph.style = style
