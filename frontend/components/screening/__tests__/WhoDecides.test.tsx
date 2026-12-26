@@ -116,6 +116,7 @@ describe('WhoDecides', () => {
           expected_title_abstract_id: null,
           expected_full_text_id: null,
           confirmed_affected: null,
+          mark_selected: false,
         },
       ]),
     );

@@ -12602,6 +12602,12 @@ export interface components {
              */
             full_text: "one_person" | "two_people" | "none";
             /**
+             * Mark Selected
+             * @description First save only: also select the affected articles outside prumo.
+             * @default false
+             */
+            mark_selected: boolean;
+            /**
              * Title Abstract
              * @enum {string}
              */
@@ -18843,7 +18849,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_ScreeningPolicyRead_"];
                 };
             };
-            /** @description The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with extraction data may move and confirmed_affected differs (SCREENING_CONFIRM_NEEDED, with the count in details) */
+            /** @description The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with extraction or quality data may move and confirmed_affected differs (SCREENING_CONFIRM_NEEDED, with the count in details) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -21608,7 +21614,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Screening not set up, the caller already decided (final in dual review; a solo reviewer may decide again until the record is arbitrated), the record has all its reviewers, the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED) */
+            /** @description Screening not set up at full text, a first answer in a project that already has extraction or quality data (SCREENING_CONFIRM_NEEDED, with the count in details; a manager starts it), the caller already decided (final in dual review; a solo reviewer may decide again until the record is arbitrated), the record has all its reviewers, the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED) */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -73,9 +73,10 @@ INCLUDE = ScreeningDecisionCreate(decision="include")
 
 @contextlib.asynccontextmanager
 async def _screening(
-    factory: Factory, *, reviewers: int, reviewer_count: int = 2
+    factory: Factory, *, reviewers: int, reviewer_count: int | None = 2
 ) -> AsyncIterator[tuple[UUID, list[UUID], UUID]]:
-    """A committed project with ``reviewer_count``, ``reviewers`` reviewers and one enrolled article.
+    """A committed project with ``reviewer_count`` (``None``: no choice stored), ``reviewers``
+    reviewers and one enrolled article.
 
     Yields (project, reviewer ids, assignment id); the users are deleted after the project.
     """
@@ -88,9 +89,9 @@ async def _screening(
                 )
                 article = await make_screening_article(s, project_id)
                 (assignment,) = await enroll_articles(s, project_id, [article], by=MANAGER)
-                await set_policy(
-                    s, project_id, title_abstract={1: "one_person", 2: "two_people"}[reviewer_count]
-                )
+                if reviewer_count is not None:
+                    decides = {1: "one_person", 2: "two_people"}[reviewer_count]
+                    await set_policy(s, project_id, title_abstract=decides)
                 await s.commit()
             yield project_id, users, assignment
     finally:
@@ -378,6 +379,71 @@ async def test_a_choice_and_an_answer_take_turns(
 
         expected = "decided" if answer_first else "pending"
         assert await _state(session_factory, project_id, assignment) == expected
+
+
+async def _choices(factory: Factory, project_id: UUID) -> tuple[list[str], list[str]]:
+    """Every choice stored for title/abstract and for full text, oldest first."""
+    async with factory() as s:
+        policy = await load_policy(s, project_id)
+    title_abstract, full_text = policy.title_abstract.history, policy.full_text.history
+    return [c.decides for c in title_abstract], [c.decides for c in full_text]
+
+
+async def test_two_first_answers_at_once_store_one_choice(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both read that there is no choice before either locks the project. One that already held
+    it for share would deadlock here."""
+    both_read = asyncio.Barrier(2)
+    lock = ProjectRepository.lock_for_update
+
+    async def lock_once_both_read(self: ProjectRepository, project_id: UUID) -> Project | None:
+        await both_read.wait()
+        return await lock(self, project_id)
+
+    async with _screening(session_factory, reviewers=2, reviewer_count=None) as (
+        project_id,
+        (a, b),
+        first,
+    ):
+        async with session_factory() as s:
+            article = await make_screening_article(s, project_id)
+            [second] = await enroll_articles(s, project_id, [article], by=MANAGER)
+            await s.commit()
+        monkeypatch.setattr(ProjectRepository, "lock_for_update", lock_once_both_read)
+
+        async with asyncio.timeout(20):
+            await asyncio.gather(
+                _decide(session_factory, first, a), _decide(session_factory, second, b)
+            )
+
+        assert await _choices(session_factory, project_id) == (["one_person"], ["one_person"])
+        for assignment in (first, second):
+            assert await _state(session_factory, project_id, assignment) == "decided"
+
+
+@pytest.mark.parametrize("answer_first", [True, False])
+async def test_a_first_answer_and_a_first_save_take_turns(
+    session_factory: Factory, answer_first: bool
+) -> None:
+    async with _screening(session_factory, reviewers=1, reviewer_count=None) as (
+        project_id,
+        (reviewer,),
+        assignment,
+    ):
+        answer, save = _answer(assignment, reviewer), _choose(project_id, "two_people")
+        steps = (answer, save) if answer_first else (save, answer)
+        refused = await _in_turn(session_factory, *steps)
+
+        if answer_first:
+            assert isinstance(refused, ScreeningStateError)
+            assert refused.code == "SCREENING_POLICY_CHANGED"
+            assert await _choices(session_factory, project_id) == (["one_person"], ["one_person"])
+            assert await _state(session_factory, project_id, assignment) == "decided"
+        else:
+            assert refused is None
+            assert await _choices(session_factory, project_id) == (["two_people"], ["none"])
+            assert await _state(session_factory, project_id, assignment) == "pending"
 
 
 async def test_an_answer_that_waits_for_a_choice_is_judged_by_it(

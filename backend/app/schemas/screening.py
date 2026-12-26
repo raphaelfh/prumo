@@ -61,6 +61,10 @@ class ScreeningPolicyWrite(ScreeningPolicyChange):
     expected_title_abstract_id: UUID | None
     expected_full_text_id: UUID | None
     confirmed_affected: int | None = None
+    mark_selected: bool = Field(
+        default=False,
+        description="First save only: also select the affected articles outside prumo.",
+    )
 
 
 class ScreeningPhaseChoice(BaseModel):

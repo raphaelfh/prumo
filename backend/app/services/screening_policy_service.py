@@ -6,11 +6,13 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.error_handler import ValidationError
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.project_repository import ProjectMemberRepository, ProjectRepository
 from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.common import ApiErrorCode
+from app.schemas.external_selection import MAX_SELECTION_IDS, ExternalSelectionWrite
 from app.schemas.screening import (
     Decides,
     ScreeningPhase,
@@ -21,6 +23,7 @@ from app.schemas.screening import (
     ScreeningPolicyRead,
     ScreeningPolicyWrite,
 )
+from app.services.external_selection_service import select_articles
 from app.services.screening_assignment_states import load_assignments
 from app.services.screening_errors import ScreeningStateError
 from app.services.screening_policy import REQUIRED, PhasePolicy, ProjectPolicy, load_policy
@@ -29,6 +32,7 @@ from app.services.screening_review_service import included_among
 _PHASES: tuple[ScreeningPhase, ...] = (TITLE_ABSTRACT, FULL_TEXT)
 _WAITING = ("pending", "held")
 _TITLES_SHOWN = 50
+_MARK_SOURCE = "Chosen before screening in prumo"
 
 
 def _choice(policy: PhasePolicy) -> ScreeningPhaseChoice | None:
@@ -58,7 +62,8 @@ class ScreeningPolicyService:
         """What saving ``change`` over ``policy`` would do, derived as the save would be.
 
         No figure or title depends on what a colleague answered: a record that stops waiting
-        counts, and is listed, whatever its answers say.
+        counts, and is listed, whatever its answers say. The first save starts screening: it
+        moves the articles that already have data, whatever is chosen.
         """
         after = policy.changed(change, await self.screening.clock())
         loaded = await load_assignments(
@@ -85,13 +90,17 @@ class ScreeningPolicyService:
                 reopen=len(decided - still),
                 stop_waiting=len(stop_waiting[phase]),
             )
-        moving = included_among(states_before[policy.gives_included]) ^ included_among(
-            states_after[after.gives_included]
-        )
-        moving |= stop_waiting[after.gives_included]
-        titles = await self.policies.titles_with_extraction(
-            project_id=project_id, article_ids=list(moving)
-        )
+        if policy.configured:
+            moving = included_among(states_before[policy.gives_included]) ^ included_among(
+                states_after[after.gives_included]
+            )
+            moving |= stop_waiting[after.gives_included]
+            titles = await self.policies.titles_with_extraction(
+                project_id=project_id, article_ids=list(moving)
+            )
+        else:
+            leaving = await self.policies.leaving_at_start(project_id=project_id)
+            titles = [title for _, title in leaving]
         return ScreeningPolicyPreview(
             title_abstract=phases[TITLE_ABSTRACT],
             full_text=phases[FULL_TEXT],
@@ -112,7 +121,8 @@ class ScreeningPolicyService:
         self, project_id: UUID, user_id: UUID, body: ScreeningPolicyWrite
     ) -> ScreeningPolicyRead:
         """One row for each phase that changes. The project row is held ``FOR UPDATE``, so
-        no answer is in flight and a second save sees this one's rows."""
+        no answer is in flight and a second save sees this one's rows. The first save may
+        also select outside prumo the articles that leave the scope."""
         await self.projects.lock_for_update(project_id)
         policy = await load_policy(self.db, project_id)
         seen = (body.expected_title_abstract_id, body.expected_full_text_id)
@@ -120,6 +130,11 @@ class ScreeningPolicyService:
         if seen != tuple(choice.id if choice else None for choice in current):
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_POLICY_CHANGED, "Who decides changed since you opened it."
+            )
+        if body.mark_selected and policy.configured:
+            raise ValidationError(
+                "Articles are marked as selected only when screening starts.",
+                field="mark_selected",
             )
         wanted: dict[ScreeningPhase, Decides] = {
             TITLE_ABSTRACT: body.title_abstract,
@@ -154,4 +169,17 @@ class ScreeningPolicyService:
             await self.policies.add(
                 project_id=project_id, phase=phase, decides=decides, set_by=user_id
             )
+        if body.mark_selected:
+            await self._mark_selected(project_id, user_id)
         return await self.read(project_id)
+
+    async def _mark_selected(self, project_id: UUID, user_id: UUID) -> None:
+        """Select the articles that leave: the ones just confirmed, as nothing can start work
+        on another while the project is held."""
+        leaving = await self.policies.leaving_at_start(project_id=project_id)
+        ids = [article_id for article_id, _ in leaving]
+        for start in range(0, len(ids), MAX_SELECTION_IDS):
+            body = ExternalSelectionWrite(
+                article_ids=ids[start : start + MAX_SELECTION_IDS], source=_MARK_SOURCE
+            )
+            await select_articles(self.db, project_id, user_id, body)

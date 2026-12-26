@@ -12,17 +12,23 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article import Article
-from app.models.screening import ScreeningAssignment
+from app.models.extraction import TemplateKind
+from app.models.screening import ScreeningAssignment, ScreeningDecision
 from app.repositories.screening_ai_repository import ScreeningAiRepository
 from app.schemas.article_file_match import FileMatchItem
 from app.schemas.external_selection import ExternalSelectionWrite
 from app.schemas.llm_target import LlmTarget
 from app.schemas.project_overview import OverviewPhase
-from app.schemas.screening import ScreeningArbitrationCreate, ScreeningDecisionCreate
+from app.schemas.screening import (
+    ScreeningArbitrationCreate,
+    ScreeningDecisionCreate,
+    ScreeningUndo,
+)
 from app.schemas.screening_ai import RunKey
 from app.services import external_selection_service as selection
 from app.services.article_file_match_service import ArticleFileMatchService
 from app.services.article_scope_service import resolve_scope
+from app.services.hitl_session_service import HITLSessionService
 from app.services.prisma_service import prisma_counts
 from app.services.project_overview_service import build_overview
 from app.services.protocol_page_service import read_protocol
@@ -33,9 +39,11 @@ from app.services.screening_errors import ScreeningStateError
 from app.services.screening_outcome import is_kept
 from app.services.screening_policy import load_policy
 from app.services.screening_review_service import AssignmentNotFoundError, ScreeningReviewService
+from app.services.template_versioning import clone_template
 from tests.integration.conftest import SEED, clone_charms
 from tests.integration.fixtures.review_scope import build_review_scope, turn_full_text_off
 from tests.integration.helpers.export_fixtures import make_run
+from tests.integration.helpers.qa_fixtures import GLOBAL_PROBAST_ID
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
@@ -49,6 +57,7 @@ from tests.integration.helpers.shared_fixtures import make_project
 from tests.integration.test_duplicate_answers import _answer as _settle
 from tests.integration.test_duplicate_answers import _articles, _restore, _wait
 from tests.integration.test_screening_policy import _body, _call_as, _path, _save
+from tests.integration.test_screening_policy import _rows as _choices
 
 MANAGER = SEED.primary_profile
 KEY = RunKey(provider="openai", model="gpt-4o-mini", prompt_version="v1", protocol_revision=1)
@@ -460,3 +469,166 @@ async def test_restore_brings_a_removed_copy_back_to_the_queue(db_session: Async
 
     assert set(await _rows(db, project_id, MANAGER)) == {kept, copy}
     assert await _to_screen(db, project_id, MANAGER) == 2
+
+
+# --- starting: the first save in Who decides, or the first answer ------------------------------
+
+
+async def _with_data(db: AsyncSession) -> tuple[UUID, dict[str, UUID]]:
+    """A project that never screened. Two articles have data and would leave: ``Extracted``, and
+    ``Appraised`` with quality data only. ``Selected`` and ``Removed`` have data too."""
+    project_id = await make_project(db)
+    article = {
+        title: await make_screening_article(db, project_id, title=title)
+        for title in ("Extracted", "Appraised", "Selected", "Removed", "Plain")
+    }
+    template = (await clone_charms(db, project_id, MANAGER)).project_template_id
+    for title in ("Extracted", "Selected", "Removed"):
+        await make_run(
+            db,
+            project_id=project_id,
+            article_id=article[title],
+            template_id=template,
+            profile_id=MANAGER,
+        )
+    quality = await clone_template(
+        db,
+        project_id=project_id,
+        global_template_id=GLOBAL_PROBAST_ID,
+        user_id=MANAGER,
+        kind=TemplateKind.QUALITY_ASSESSMENT,
+    )
+    await HITLSessionService(db).open_or_resume(
+        kind=TemplateKind.QUALITY_ASSESSMENT,
+        project_id=project_id,
+        article_id=article["Appraised"],
+        user_id=MANAGER,
+        project_template_id=quality.project_template_id,
+    )
+    await _select(db, project_id, article["Selected"])
+    await remove_duplicate(db, project_id, article["Removed"], article["Plain"])
+    return project_id, article
+
+
+async def _in_scope(db: AsyncSession, project_id: UUID, scope: Any) -> set[UUID]:
+    return set((await resolve_scope(db, project_id, scope)).ids)
+
+
+@pytest.mark.parametrize("mark", [False, True])
+async def test_the_first_save_asks_about_the_articles_with_data(
+    db_session: AsyncSession, mark: bool
+) -> None:
+    db = db_session
+    project_id, article = await _with_data(db)
+    change = {"title_abstract": "one_person", "full_text": "none"}
+    preview = await _call_as(db, MANAGER, "POST", _path(project_id) + "/preview", change)
+    assert preview.json()["data"] == {
+        "title_abstract": {"decided_stay": 0, "reopen": 0, "stop_waiting": 0},
+        "full_text": {"decided_stay": 0, "reopen": 0, "stop_waiting": 0},
+        "affected": 2,
+        "affected_titles": ["Appraised", "Extracted"],
+    }
+
+    async def put(confirmed: int | None) -> Any:
+        body = _body() | {"confirmed_affected": confirmed, "mark_selected": mark}
+        return await _call_as(db, MANAGER, "PUT", _path(project_id), body)
+
+    for confirmed in (None, 3):
+        refused = await put(confirmed)
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["error"]["code"] == "SCREENING_CONFIRM_NEEDED"
+        assert refused.json()["error"]["details"] == {"affected": 2}
+        assert await _choices(db, project_id) == []
+        assert await _in_scope(db, project_id, "external") == {article["Selected"]}
+    assert (await put(2)).status_code == 200
+
+    marked = {article["Extracted"], article["Appraised"]} if mark else set()
+    outside = {article["Selected"]} | marked
+    assert len(await _choices(db, project_id)) == 2
+    assert await _in_scope(db, project_id, "included") == set()
+    assert await _in_scope(db, project_id, "external") == outside
+    groups = (await prisma_counts(db, project_id)).externally_selected_groups
+    chosen_before = [
+        (g.selected_on, g.count) for g in groups if g.source == "Chosen before screening in prumo"
+    ]
+    assert chosen_before == ([(None, 2)] if mark else [])
+    rows = await _rows(db, project_id, MANAGER)
+    assert {a for a, row in rows.items() if row.selected_elsewhere} == outside
+    assert await _to_screen(db, project_id, MANAGER) == (1 if mark else 3)
+
+    await _decide(db, project_id, article["Plain"], MANAGER, "include")
+    assert await _in_scope(db, project_id, "included") == {article["Plain"]}
+    assert await _in_scope(db, project_id, "external") == outside
+    overview = await build_overview(db, project_id=project_id, user_id=MANAGER)
+    assert (overview.extraction.in_scope, overview.quality.in_scope) == (1, 1)
+
+
+async def _post_answer(db: AsyncSession, user: UUID, assignment: UUID) -> Any:
+    path = f"/api/v1/screening/assignments/{assignment}/decisions"
+    return await _call_as(db, user, "POST", path, {"decision": "include"})
+
+
+async def test_the_first_answer_stores_one_person(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    reviewer = await add_member(db, project_id, "reviewer")
+    article = await make_screening_article(db, project_id)
+    [assignment] = await enroll_articles(db, project_id, [article], by=MANAGER)
+
+    answered = await _post_answer(db, reviewer, assignment)
+
+    assert answered.status_code == 200, answered.text
+    assert answered.json()["data"]["status"] == "decided"
+    assert await _choices(db, project_id) == [
+        ("title_abstract", "one_person", reviewer),
+        ("full_text", "one_person", reviewer),
+    ]
+    # The next answer finds the choice.
+    again = await make_screening_article(db, project_id)
+    await _decide(db, project_id, again, MANAGER, "exclude")
+    assert len(await _choices(db, project_id)) == 2
+
+
+async def test_a_first_answer_in_a_project_with_data_is_refused(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id, article = await _with_data(db)
+    [assignment] = await enroll_articles(db, project_id, [article["Plain"]], by=MANAGER)
+
+    refused = await _post_answer(db, MANAGER, assignment)
+
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["error"] == {
+        "code": "SCREENING_CONFIRM_NEEDED",
+        "message": "This project already has extraction data. A manager starts screening in "
+        "Who decides.",
+        "details": {"affected": 2},
+    }
+    assert await _choices(db, project_id) == []
+    answers = select(func.count()).where(ScreeningDecision.assignment_id == assignment)
+    assert (await db.execute(answers)).scalar_one() == 0
+
+
+@pytest.mark.parametrize("write", ["undo", "arbitrate", "full_text_answer"])
+async def test_only_a_title_abstract_answer_starts_screening(
+    db_session: AsyncSession, write: str
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    article = await make_screening_article(db, project_id)
+    [assignment] = await enroll_articles(db, project_id, [article], by=MANAGER)
+    answer = await add_decision(db, assignment, MANAGER, "include")
+    [report] = await enroll_articles(db, project_id, [article], by=MANAGER, phase="full_text")
+    service = ScreeningReviewService(db)
+    ruling = ScreeningArbitrationCreate(decision="exclude", ruled_on_decision_ids=[answer])
+    undo = ScreeningUndo(phase="title_abstract", decision_id=answer)
+
+    with pytest.raises(ScreeningStateError) as refused:
+        if write == "undo":
+            await service.undo(project_id, MANAGER, undo)
+        elif write == "arbitrate":
+            await service.arbitrate(assignment, MANAGER, ruling)
+        else:
+            await service.decide(report, MANAGER, ScreeningDecisionCreate(decision="include"))
+
+    assert refused.value.code == "SCREENING_NOT_CONFIGURED"
+    assert await _choices(db, project_id) == []

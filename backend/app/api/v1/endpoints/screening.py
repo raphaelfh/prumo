@@ -76,7 +76,7 @@ async def get_screening_policy(
                 "The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer "
                 "than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already "
                 "has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with "
-                "extraction data may move and confirmed_affected differs "
+                "extraction or quality data may move and confirmed_affected differs "
                 "(SCREENING_CONFIRM_NEEDED, with the count in details)"
             )
         },
@@ -193,7 +193,9 @@ async def get_screening_assignment(
         404: {"description": "Assignment not found, or its article left the project"},
         409: {
             "description": (
-                "Screening not set up, the caller already decided (final in dual review; "
+                "Screening not set up at full text, a first answer in a project that already has "
+                "extraction or quality data (SCREENING_CONFIRM_NEEDED, with the count in "
+                "details; a manager starts it), the caller already decided (final in dual review; "
                 "a solo reviewer may decide again until the record is arbitrated), the record "
                 "has all its reviewers, the exclusion reason is not one this phase offers, the "
                 "decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), "

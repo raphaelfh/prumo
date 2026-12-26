@@ -309,6 +309,7 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "ai_queue": lambda: ai.queue(project_id),
             "first_answer_at": lambda: policies.first_answer_at(**whole),
             "full_text_work": lambda: policies.has_full_text_work(**whole),
+            "leaving_at_start": lambda: policies.leaving_at_start(**whole),
             "external_ids": lambda: external_selection_service.active_ids(db, project_id),
             "external_groups": lambda: external_selection_service.unanswered_groups(db, project_id),
         }
@@ -318,6 +319,7 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "article_sources",
             "article_sources of some",
             "group_fields",
+            "leaving_at_start",
             "removed_without_work",
         }
         found = {}

@@ -80,7 +80,7 @@ async def _decide(
 
 
 async def _project(
-    db: AsyncSession, *, rc: int | None, reviewers: int = 0, articles: int = 1
+    db: AsyncSession, *, rc: int, reviewers: int = 0, articles: int = 1
 ) -> tuple[UUID, list[UUID], list[UUID], list[UUID]]:
     """A project with the protocol's reasons, ``reviewers`` reviewers and ``articles`` enrolled.
 
@@ -94,8 +94,7 @@ async def _project(
     members = [await add_member(db, project_id, "reviewer") for _ in range(reviewers)]
     article_ids = [await make_screening_article(db, project_id) for _ in range(articles)]
     assignment_ids = await enroll_articles(db, project_id, article_ids, by=MANAGER)
-    if rc is not None:
-        await set_policy(db, project_id, title_abstract={1: "one_person", 2: "two_people"}[rc])
+    await set_policy(db, project_id, title_abstract={1: "one_person", 2: "two_people"}[rc])
     return project_id, members, article_ids, assignment_ids
 
 
@@ -388,14 +387,6 @@ async def test_reason_on_include_is_422(db_session: AsyncSession) -> None:
     response = await _decide(db_session, reviewer, assignment, "include", "Not ML")
 
     assert response.status_code == 422
-
-
-async def test_unconfigured_project(db_session: AsyncSession) -> None:
-    _, (reviewer,), _, (assignment,) = await _project(db_session, rc=None, reviewers=1)
-
-    decided = await _decide(db_session, reviewer, assignment, "include")
-    assert decided.status_code == 409
-    assert _error_code(decided) == "SCREENING_NOT_CONFIGURED"
 
 
 async def test_deleted_article_assignment_is_404(db_session: AsyncSession) -> None:

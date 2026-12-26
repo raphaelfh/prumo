@@ -6,7 +6,8 @@ decision leaves this module only when ``reveals_peers`` allows it.
 Answers are append-only: ``undo`` adds a withdrawal. A pair's answers are held for
 ``screening_outcome.HOLD``.
 
-Lock order is always project row (``FOR SHARE``), then the article's key (``FOR KEY
+Lock order is always project row (``FOR SHARE``; ``FOR UPDATE`` for the first
+title/abstract answer, which stores the choice), then the article's key (``FOR KEY
 SHARE``), then its title/abstract assignment, then its full-text one (``FOR NO KEY
 UPDATE``): the share lock makes a change of who decides wait for an in-flight answer, the
 article is taken first because a deletion takes it before its rows, and the assignment locks
@@ -35,6 +36,7 @@ from app.models.screening import (
 )
 from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.project_repository import ProjectRepository
+from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.repositories.screening_repository import (
     LastAnswer,
     RecordSource,
@@ -288,6 +290,7 @@ class ScreeningReviewService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
         self.projects = ProjectRepository(db)
+        self.policies = ScreeningPolicyRepository(db)
         self.screening = ScreeningRepository(db)
 
     async def records(
@@ -398,6 +401,8 @@ class ScreeningReviewService:
         self, assignment_id: UUID, reviewer_id: UUID, body: ScreeningDecisionCreate
     ) -> ScreeningAssignmentRead:
         ref = await get_assignment_ref(self.db, assignment_id)
+        if ref.phase == TITLE_ABSTRACT:
+            await self._start_if_first(ref.project_id, reviewer_id)
         policy = await self._policy_for_write(ref.project_id, ref.phase)
         _check_decision_for_phase(ref.phase, body.decision, body.exclusion_reason)
         await self._lock(ref)
@@ -606,6 +611,29 @@ class ScreeningReviewService:
         if ref.id not in snapshots:
             raise AssignmentNotFoundError
         return snapshots[ref.id]
+
+    async def _start_if_first(self, project_id: UUID, reviewer_id: UUID) -> None:
+        """With no choice stored, store the default, one person in both phases.
+
+        Call it before the share lock: two first answers that both held it would each wait
+        for the other here. A project with extraction or quality data is started by a manager.
+        """
+        if (await load_policy(self.db, project_id)).configured:
+            return
+        await self.projects.lock_for_update(project_id)
+        if (await load_policy(self.db, project_id)).configured:
+            return
+        if leaving := await self.policies.leaving_at_start(project_id=project_id):
+            raise ScreeningStateError(
+                ApiErrorCode.SCREENING_CONFIRM_NEEDED,
+                "This project already has extraction data. A manager starts screening in "
+                "Who decides.",
+                details={"affected": len(leaving)},
+            )
+        for phase in (TITLE_ABSTRACT, FULL_TEXT):
+            await self.policies.add(
+                project_id=project_id, phase=phase, decides="one_person", set_by=reviewer_id
+            )
 
     async def _policy_for_write(self, project_id: UUID, phase: ScreeningPhase) -> ProjectPolicy:
         """Lock the project row ``FOR SHARE``, then read who decides: read earlier, it could

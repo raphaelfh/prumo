@@ -219,6 +219,7 @@ function PolicyForm({projectId, read}: {projectId: string; read: ScreeningPolicy
         expected_title_abstract_id: read.title_abstract?.id ?? null,
         expected_full_text_id: read.full_text?.id ?? null,
         confirmed_affected: confirmedAffected,
+        mark_selected: false,
       },
       {
         onSuccess: () => {

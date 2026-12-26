@@ -110,7 +110,8 @@ guard that drifted or was never made.
   asks it; never re-derive it. Blind review: a record a manager can still
   re-decide must not have shown them the AI verdict.
 - **Who decides** is read through `screening_policy.load_policy` and written only by
-  `ScreeningPolicyService.set`. "Screening has begun" is
+  `ScreeningPolicyService.set` and, for the default, by the first title/abstract answer
+  (`ScreeningReviewService.decide`). "Screening has begun" is
   `screening_policy.screening_began_at`; an answer that counts is
   `screening_repository.counted_answer`.
 - **Changing what was answered** → `screening_assignment_states.may_undo`, `may_redecide`
@@ -124,7 +125,8 @@ guard that drifted or was never made.
 - **Screening lock order:** project row, then the article's key
   (`DuplicateRepository.lock_articles`), then the title/abstract assignment, then the
   full-text one. Answer, undo, ruling and extraction creation take the project
-  `FOR SHARE` (`settings_for_share`), setting a choice `FOR UPDATE`; never upgrade in one
+  `FOR SHARE` (`settings_for_share`), setting a choice and the first answer, which stores
+  one, `FOR UPDATE`; never upgrade in one
   transaction. Read the policy after the share lock returns.
 - **Extraction work starts** through `article_read_service.hold_for_extraction`, before
   any other lock (ADR 0029).
