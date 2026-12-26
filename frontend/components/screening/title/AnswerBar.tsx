@@ -14,7 +14,6 @@ import {Button} from '@/components/ui/button';
 import {KbdBadge} from '@/components/ui/kbd-badge';
 import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
-import {useSingleKeys} from '@/lib/singleKeys';
 import {cn} from '@/lib/utils';
 
 import {decisionLabel} from '../ScreeningParts';
@@ -81,7 +80,6 @@ function Answers({
   answers: NonNullable<AnswerBarProps['answers']>;
   notSavedId: string;
 }) {
-  const singleKeys = useSingleKeys();
   return (
     <div
       role="group"
@@ -92,7 +90,7 @@ function Answers({
         const kept = answer === keep;
         const failed = answer === unsaved;
         // Enter works also while single keys are off.
-        const hint = kept ? '↵' : singleKeys ? letter : null;
+        const hint = kept ? '↵' : letter;
         const label = decisionLabel(answer);
         return (
           <button
@@ -113,14 +111,12 @@ function Answers({
           >
             <AnswerMark answer={answer} />
             {kept ? t('screeningRead', 'keepAnswer').replace('{{answer}}', label) : label}
-            {hint && (
-              <span className="hidden @[35rem]/answerbar:contents">
-                <KbdBadge
-                  keys={[hint]}
-                  className={cn('text-foreground', kept && 'min-w-0 border-0 bg-transparent px-0')}
-                />
-              </span>
-            )}
+            <span className="hidden @[35rem]/answerbar:contents">
+              <KbdBadge
+                keys={[hint]}
+                className={cn('text-foreground', kept && 'min-w-0 border-0 bg-transparent px-0')}
+              />
+            </span>
           </button>
         );
       })}

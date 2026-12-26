@@ -45,3 +45,9 @@ export function useSingleKeys(): boolean {
 export function isSingleKey(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey'>): boolean {
   return e.key.length === 1 && e.key !== ' ' && !e.metaKey && !e.ctrlKey && !e.altKey;
 }
+
+/** Whether a hint with these keys still says the truth: no while single keys are off and every key is one. */
+export function useKeysWork(keys: readonly string[]): boolean {
+  const on = useSingleKeys();
+  return on || !keys.every((key) => /^[\x21-\x7e]$/.test(key));
+}

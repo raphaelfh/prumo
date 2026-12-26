@@ -2,11 +2,12 @@
  * DecisionButtons: the recorded-choice ring on a solo record, re-decide with
  * another value, and the keyboard through the full-text keymap.
  */
-import {fireEvent, render, screen} from '@testing-library/react';
+import {act, fireEvent, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {describe, expect, it, vi} from 'vitest';
 
 import {DecisionButtons} from '@/components/screening/DecisionButtons';
+import {setSingleKeys} from '@/lib/singleKeys';
 import type {ScreeningDecisionCreate} from '@/services/screeningService';
 import {passKeyGuard} from '@/test/helpers/keyGuard';
 
@@ -126,5 +127,17 @@ describe('DecisionButtons', () => {
     await user.click(screen.getByRole('button', {name: /decisionExclude/}));
     await user.click(await screen.findByRole('button', {name: /Wrong population/}));
     expect(onDecide).not.toHaveBeenCalled();
+  });
+
+  it('says nothing of its keys while single keys are off', () => {
+    setSingleKeys(false);
+    renderButtons();
+    const include = screen.getByRole('button', {name: /decisionInclude/});
+    expect(include).not.toHaveAttribute('aria-keyshortcuts');
+    expect(include).toHaveTextContent(/^decisionInclude$/);
+    expect(screen.queryByText('keyboardHintFullText')).toBeNull();
+    act(() => setSingleKeys(true));
+    expect(include).toHaveAttribute('aria-keyshortcuts', '1');
+    expect(screen.getByText('keyboardHintFullText')).toBeInTheDocument();
   });
 });

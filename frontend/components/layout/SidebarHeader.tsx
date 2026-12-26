@@ -20,6 +20,7 @@ import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {useProjectsList} from '@/hooks/useProjectsList';
 import {useCreateProject} from '@/hooks/useCreateProject';
 import {projectInitial} from '@/lib/projectName';
+import {useSingleKeys} from '@/lib/singleKeys';
 import {AddProjectDialog} from '@/components/project/AddProjectDialog';
 import {t} from '@/lib/copy';
 
@@ -34,6 +35,7 @@ interface SidebarHeaderProps {
 export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, onOpenChange, pinnedToggle}) => {
   const {projects, loading, isError, retry, switchProject} = useProjectsList();
   const navigate = useGuardedNavigate();
+  const singleKeys = useSingleKeys();
   const [showAddDialog, setShowAddDialog] = useState(false);
   const switcher = useRef<HTMLButtonElement>(null);
   const {create, isCreating} = useCreateProject(() => setShowAddDialog(false));
@@ -45,7 +47,7 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, 
           <button
             ref={switcher}
             type="button"
-            aria-keyshortcuts="G S"
+            aria-keyshortcuts={singleKeys ? 'G S' : undefined}
             className={cn(ROW_BASE, 'h-8 w-full justify-start gap-2 px-2 transition-colors group')}
           >
             <div className="h-5 w-5 rounded bg-primary/10 flex items-center justify-center shrink-0 border border-primary/15">

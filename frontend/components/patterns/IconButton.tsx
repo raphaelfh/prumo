@@ -4,6 +4,7 @@ import {Button, type ButtonProps} from '@/components/ui/button';
 import {KbdBadge, type KbdKey} from '@/components/ui/kbd-badge';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
 import {ariaKeyShortcuts} from '@/lib/platform';
+import {useKeysWork} from '@/lib/singleKeys';
 import {cn} from '@/lib/utils';
 
 interface IconButtonProps extends Omit<ButtonProps, 'size' | 'children' | 'aria-label' | 'asChild'> {
@@ -35,6 +36,7 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
     {label, icon, shortcut, shortcutVariant = 'chord', size = 'icon', tooltip, hint, side, variant = 'ghost', className, disabled, ...props},
     ref,
   ) => {
+    const keysWork = useKeysWork(shortcut ?? []);
     const button = (
       <Button
         ref={ref}
@@ -43,7 +45,7 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(
         size={size}
         disabled={disabled}
         aria-label={label}
-        aria-keyshortcuts={shortcut ? ariaKeyShortcuts(shortcut) : undefined}
+        aria-keyshortcuts={shortcut && keysWork ? ariaKeyShortcuts(shortcut) : undefined}
         className={cn('shrink-0 text-muted-foreground hover:text-foreground', className)}
         {...props}
       >

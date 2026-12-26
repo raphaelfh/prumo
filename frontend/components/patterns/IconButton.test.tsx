@@ -1,10 +1,11 @@
 import type {ReactElement} from 'react';
-import {render, screen} from '@testing-library/react';
+import {act, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {describe, expect, it, vi} from 'vitest';
 
 import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
 import {TooltipProvider} from '@/components/ui/tooltip';
+import {setSingleKeys} from '@/lib/singleKeys';
 
 import {IconButton} from './IconButton';
 
@@ -33,6 +34,14 @@ describe('IconButton', () => {
     await userEvent.hover(button);
     expect(screen.getByRole('tooltip')).toHaveTextContent('Toggle sidebar');
     expect(document.querySelector('kbd')).toHaveTextContent('CtrlB');
+  });
+
+  it('announces no single key while they are off', () => {
+    setSingleKeys(false);
+    renderNow(<IconButton label="Filter" icon={<Glyph />} shortcut={['F']} />);
+    expect(screen.getByRole('button')).not.toHaveAttribute('aria-keyshortcuts');
+    act(() => setSingleKeys(true));
+    expect(screen.getByRole('button')).toHaveAttribute('aria-keyshortcuts', 'F');
   });
 
   it('lets the tooltip differ from the accessible name and adds a hint line', async () => {

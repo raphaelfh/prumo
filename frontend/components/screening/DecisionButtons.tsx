@@ -21,6 +21,7 @@ import {useKeyGuard} from '@/hooks/screening/useKeyGuard';
 import {isDialogOpen} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
 import {screeningKeyAction} from '@/lib/screening/keymap';
+import {useSingleKeys} from '@/lib/singleKeys';
 import {cn} from '@/lib/utils';
 import type {ScreeningDecisionCreate} from '@/services/screeningService';
 
@@ -51,6 +52,7 @@ export function DecisionButtons({
   const [reasonsOpen, setReasonsOpen] = useState(false);
   const reasonsList = useRef<HTMLOListElement>(null);
   const ignoresKey = useKeyGuard();
+  const singleKeys = useSingleKeys();
 
   const decide = (decision: Decision) => {
     // An exclusion needs a reason: the list opens first, even over a
@@ -103,7 +105,7 @@ export function DecisionButtons({
               key={decision}
               size="default"
               variant={isRecorded ? 'outline' : variant}
-              aria-keyshortcuts={key}
+              aria-keyshortcuts={singleKeys ? key : undefined}
               aria-pressed={recorded ? isRecorded : undefined}
               className={cn(isRecorded && 'text-success ring-1 ring-success hover:text-success')}
               disabled={disabled}
@@ -128,9 +130,11 @@ export function DecisionButtons({
           {t('screening', 'reportNotRetrieved')}
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground [@media(pointer:coarse)]:hidden">
-        {t('screening', 'keyboardHintFullText')}
-      </p>
+      {singleKeys && (
+        <p className="text-xs text-muted-foreground [@media(pointer:coarse)]:hidden">
+          {t('screening', 'keyboardHintFullText')}
+        </p>
+      )}
       <AppDialog
         open={reasonsOpen}
         onOpenChange={setReasonsOpen}

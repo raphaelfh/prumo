@@ -5,10 +5,13 @@
  * - `chord`    → keys joined inside one chip (e.g. `⌘B`, `⌘⇧Q`) — pressed simultaneously.
  * - `sequence` → keys rendered as separate chips with a small gap (e.g. `[G] [S]`) —
  *                pressed one after the other. Mirrors Linear/Plane conventions.
+ *
+ * Nothing is drawn for a single key while the person has those off (`lib/singleKeys.ts`).
  */
 import React from 'react';
 import {cn} from '@/lib/utils';
 import {modifierLabel} from '@/lib/platform';
+import {useKeysWork} from '@/lib/singleKeys';
 
 export type KbdKey = 'mod' | string;
 
@@ -25,6 +28,7 @@ const chipClasses =
   '[@media(pointer:coarse)]:hidden';
 
 export const KbdBadge: React.FC<KbdBadgeProps> = ({keys, variant = 'chord', className}) => {
+  if (!useKeysWork(keys)) return null;
   const rendered = keys.map((k) => (k === 'mod' ? modifierLabel() : k));
 
   if (variant === 'sequence') {
