@@ -25,8 +25,10 @@ from app.models.external_selection import ExternalSelection
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT, ScreeningAssignment, ScreeningDecision
 from app.models.study import Study, StudyOverlapFlag, StudyReport
 from app.repositories.duplicate_repository import DuplicateRepository
+from app.repositories.screening_ai_repository import ScreeningAiRepository
 from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.repositories.screening_repository import ScreeningRepository
+from app.schemas.screening_ai import RunKey
 from app.services import external_selection_service, reporting_methods_service, study_service
 from app.services.duplicate_rules import find_pairs
 from app.services.screening_outcome import HOLD
@@ -87,6 +89,7 @@ async def test_find_pairs_at_10k(db_session: AsyncSession) -> None:
 _PAIRS = _ARTICLES // 2
 _FLAGS = 1_000
 _STUDIES = 300
+_RUN_KEY = RunKey(provider="openai", model="gpt-4o-mini", prompt_version="v1", protocol_revision=1)
 
 
 async def _fill_pairs(db: AsyncSession) -> UUID:
@@ -204,6 +207,8 @@ async def _fill_pairs(db: AsyncSession) -> UUID:
         ("records_full_text", _PAIRS),
         ("study_reads", _STUDIES),
         ("external_ids", _PAIRS),
+        ("ai_selection", 0),
+        ("ai_queue", 0),
         ("hidden_primary", 1),
     ],
 )
@@ -244,6 +249,10 @@ async def _count(db: AsyncSession, project_id: UUID, read: str) -> int:
         return int(await study_service._hidden_primary(db, project_id, study_id) is not None)
     if read == "external_ids":
         return len(await external_selection_service.active_ids(db, project_id))
+    if read == "ai_selection":
+        return len(await ScreeningAiRepository(db).eligible_assignment_ids(project_id, _RUN_KEY))
+    if read == "ai_queue":
+        return len(await ScreeningAiRepository(db).queue(project_id))
     if read == "live_article_ids":
         return len(await ScreeningRepository(db).live_article_ids(project_id=project_id))
     args: dict[str, Any] = {"project_id": project_id}
@@ -271,6 +280,7 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
         )
         repo, screening = DuplicateRepository(db), ScreeningRepository(db)
         policies, whole = ScreeningPolicyRepository(db), {"project_id": project_id}
+        ai = ScreeningAiRepository(db)
         some = {**whole, "article_ids": ids}
         first = {**whole, "phase": TITLE_ABSTRACT}
         reads: dict[str, Callable[[], Awaitable[Any]]] = {
@@ -304,6 +314,9 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "missing_pdfs": lambda: screening.count_full_text_without_main(
                 **whole, assignment_ids=ids
             ),
+            "selected_elsewhere_ids": lambda: screening.selected_elsewhere_ids(**whole),
+            "ai_selection": lambda: ai.eligible_assignment_ids(project_id, _RUN_KEY),
+            "ai_queue": lambda: ai.queue(project_id),
             "first_answer_at": lambda: policies.first_answer_at(**whole),
             "full_text_work": lambda: policies.has_full_text_work(**whole),
             "external_ids": lambda: external_selection_service.active_ids(db, project_id),
