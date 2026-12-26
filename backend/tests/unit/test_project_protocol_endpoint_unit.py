@@ -6,12 +6,14 @@ end is ``test_protocol_page_read``.
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from structlog.testing import capture_logs
 
 from app.api.v1.endpoints import project_protocol as pp
 from app.core.error_handler import AppError
@@ -30,8 +32,10 @@ from app.schemas.protocol import (
 )
 from app.schemas.protocol_facts import ProtocolCriteriaWrite
 from app.schemas.protocol_mark import ProtocolMarkRequest
+from app.services.exports.protocol.docx_file import Text
 from app.services.protocol_facts_service import facts_of
 from app.services.protocol_page_service import ProtocolConflictError
+from app.services.protocol_word_service import WordFile
 
 #: The handlers without ``@limiter.limit``'s wrapper, which refuses a non-starlette request.
 _handler = pp.read_project_protocol.__wrapped__
@@ -348,3 +352,61 @@ async def test_a_refused_mark_is_not_committed(collaborators: SimpleNamespace) -
 
     assert raised.value is refusal
     collaborators.db.commit.assert_not_awaited()
+
+
+_word_handler = pp.download_protocol_word.__wrapped__
+_MARKER = "zz-word-marker"
+
+
+def _word(version: int | None) -> WordFile:
+    name = "protocol.docx" if version is None else f"protocol-v{version}.docx"
+    blocks = (Text(_MARKER, label="Population"),)
+    return WordFile(title=_MARKER, blocks=blocks, filename=name, version=version)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("version", "name"), [(14, "protocol-v14.docx"), (None, "protocol.docx")])
+async def test_the_word_route_commits_before_it_renders(
+    version: int | None, name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[str] = []
+    db = SimpleNamespace(commit=AsyncMock(side_effect=lambda: calls.append("commit")))
+    read = AsyncMock(return_value=_word(version))
+    monkeypatch.setattr(pp, "protocol_word", read)
+
+    def fake_render(*_args: object, **_kwargs: object) -> bytes:
+        calls.append("render")
+        return b"bytes"
+
+    monkeypatch.setattr(pp, "render", fake_render)
+    project_id = uuid4()
+
+    response = await _word_handler(project_id, SimpleNamespace(), db)
+
+    assert calls == ["commit", "render"]
+    assert read.await_args.args == (db, project_id)
+    assert response.body == b"bytes"
+    assert response.media_type == (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["content-disposition"] == f'attachment; filename="{name}"'
+
+
+@pytest.mark.asyncio
+async def test_nothing_of_the_text_is_logged_or_traced(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setattr(pp, "protocol_word", AsyncMock(return_value=_word(3)))
+    db = SimpleNamespace(commit=AsyncMock())
+    project_id = uuid4()
+
+    with capture_logs() as logs:
+        response = await _word_handler(project_id, SimpleNamespace(), db)
+
+    [line] = [entry for entry in logs if entry["event"] == "protocol_word_made"]
+    assert set(line) == {"event", "log_level", "project_id", "version", "bytes", "ms"}
+    assert (line["project_id"], line["version"]) == (str(project_id), 3)
+    assert line["bytes"] == len(response.body)
+    assert _MARKER not in repr(logs) + caplog.text + repr(response.headers)

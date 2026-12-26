@@ -1,0 +1,176 @@
+"""Blocks to bytes: each test opens the file again, as a reader would."""
+
+from __future__ import annotations
+
+import io
+import zipfile
+from datetime import UTC, datetime
+from xml.etree import ElementTree
+
+import docx
+import pytest
+from docx.document import Document
+from docx.enum.section import WD_ORIENT
+from docx.oxml.ns import qn
+
+from app.services.exports.protocol.docx_file import (
+    Block,
+    Bullets,
+    Heading,
+    Table,
+    Text,
+    render,
+)
+
+_NOW = datetime(2027, 1, 10, 12, 0, tzinfo=UTC)
+
+
+def _open(blocks: list[Block], title: str = "A review") -> Document:
+    return docx.Document(io.BytesIO(render(title, blocks, now=_NOW)))
+
+
+def _all_text(document: Document) -> str:
+    return "\n".join(p.text for p in document.paragraphs)
+
+
+def test_headings_paragraphs_bullets_and_tables_come_back() -> None:
+    table = Table(
+        header=("Element", "Include"),
+        rows=(((Text("", label="Population"),), (Bullets(("adults", "older")),)),),
+    )
+    document = _open(
+        [
+            Heading("Rationale", 1),
+            Heading("Sub", 2),
+            Text("why", label="Rationale"),
+            Text("Not yet decided", muted=True),
+            Bullets(("one", "two")),
+            table,
+        ]
+    )
+
+    styles = [(p.style.name, p.text) for p in document.paragraphs]
+    assert styles[0] == ("Title", "A review")
+    assert ("Heading 1", "Rationale") in styles
+    assert ("Heading 2", "Sub") in styles
+    assert ("List Bullet", "one") in styles
+    muted = next(p for p in document.paragraphs if p.text == "Not yet decided")
+    assert muted.runs[0].italic
+    label = next(
+        p for p in document.paragraphs if p.text == "Rationale" and p.style.name == "Normal"
+    )
+    assert label.runs[0].bold
+    rows = document.tables[0].rows
+    assert [c.text for c in rows[0].cells] == ["Element", "Include"]
+    assert rows[0]._tr.trPr.find(qn("w:tblHeader")) is not None
+    assert rows[0].cells[0].paragraphs[0].runs[0].bold
+    assert rows[1].cells[0].text == "Population"
+    assert [p.text for p in rows[1].cells[1].paragraphs] == ["adults", "older"]
+    assert {p.style.name for p in rows[1].cells[1].paragraphs} == {"List Bullet"}
+
+
+def test_a_blank_line_is_a_paragraph_and_a_break_is_a_break() -> None:
+    document = _open([Text("a\r\nb\r\n\r\nc")])
+
+    body = document.paragraphs[1:]
+    assert [p.text for p in body] == ["a\nb", "c"]
+    assert len(body[0]._p.findall(".//" + qn("w:br"))) == 1
+    assert body[1]._p.findall(".//" + qn("w:br")) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        ("a\x00b", "ab"),
+        ("a\x0bb\x1bc", "abc"),
+        ("a￾￿b", "ab"),
+        ("a\ud800b", "ab"),
+        ("]]>", "]]>"),
+        ("<w:p/>", "<w:p/>"),
+        ("&amp; **bold** # no", "&amp; **bold** # no"),
+        ('{ HYPERLINK "http://x" }', '{ HYPERLINK "http://x" }'),
+        ("x" * 6000, "x" * 6000),
+    ],
+    ids=["nul", "controls", "nonchars", "surrogate", "cdata", "xml", "markdown", "field", "long"],
+)
+def test_hostile_text_is_only_text(text: str, kept: str) -> None:
+    blocks: list[Block] = [
+        Text(text, label=text),
+        Bullets((text,)),
+        Heading(text, 1),
+        Table(header=(text,), rows=(((Text(text),),),)),
+    ]
+    data = render(text, blocks, now=_NOW)
+    document = docx.Document(io.BytesIO(data))
+
+    assert [p.text for p in document.paragraphs] == [kept] * 5
+    assert [c.text for row in document.tables[0].rows for c in row.cells] == [kept, kept]
+    body = zipfile.ZipFile(io.BytesIO(data)).read("word/document.xml").decode()
+    for forbidden in ("w:hyperlink", "w:instrText", "w:fldSimple", "w:fldChar"):
+        assert f"<{forbidden}" not in body
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["مراجعة‏ منهجية‎؜", "系统评价", "व्यवस्थित समीक्षा", "🧪 👩‍⚕️"],
+    ids=["arabic", "chinese", "devanagari", "emoji"],
+)
+def test_other_scripts_are_kept(text: str) -> None:
+    document = _open([Text(text)])
+
+    assert document.paragraphs[1].text == text
+    assert document.paragraphs[1]._p.findall(".//" + qn("w:bidi")) == []
+
+
+def test_every_part_of_the_file_is_well_formed() -> None:
+    data = render("t", [Text("a\x00]]>")], now=_NOW)
+    archive = zipfile.ZipFile(io.BytesIO(data))
+
+    assert archive.testzip() is None
+    parts = [n for n in archive.namelist() if n.endswith((".xml", ".rels"))]
+    assert parts
+    for name in parts:
+        ElementTree.fromstring(archive.read(name))
+
+
+def test_the_files_properties_say_nothing_of_the_library() -> None:
+    data = render("t" * 300, [], now=_NOW)
+    properties = docx.Document(io.BytesIO(data)).core_properties
+
+    assert (properties.author, properties.comments, properties.last_modified_by) == ("", "", "")
+    assert properties.title == "t" * 255
+    assert properties.created == _NOW == properties.modified
+    assert b"python-docx" not in zipfile.ZipFile(io.BytesIO(data)).read("docProps/core.xml")
+
+
+def test_amendments_turn_the_page_and_the_next_heading_turns_it_back() -> None:
+    document = _open(
+        [
+            Heading("Use of AI", 1),
+            Text("before"),
+            Heading("Amendments", 1),
+            Text("lead"),
+            Table(header=("No.",), rows=(), landscape=True),
+            Heading("Registration", 1),
+            Text("after"),
+        ]
+    )
+
+    assert [s.orientation for s in document.sections] == [
+        WD_ORIENT.PORTRAIT,
+        WD_ORIENT.LANDSCAPE,
+        WD_ORIENT.PORTRAIT,
+    ]
+    first, wide, _ = document.sections
+    assert first.page_width < first.page_height
+    assert wide.page_width == first.page_height
+    assert round(first.page_width.mm) == 210
+    # Each break closes the section before the heading that turns the page.
+    paragraphs = document.paragraphs
+    texts = [p.text for p in paragraphs]
+    ends = [
+        i for i, p in enumerate(paragraphs) if p._p.pPr is not None and p._p.pPr.sectPr is not None
+    ]
+    assert len(ends) == 2
+    assert texts.index("before") < ends[0] < texts.index("Amendments")
+    assert texts.index("lead") < ends[1] < texts.index("Registration")

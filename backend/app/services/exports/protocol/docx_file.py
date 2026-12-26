@@ -1,0 +1,179 @@
+"""Blocks to Word bytes. The only importer of ``docx``.
+
+Every string goes through :func:`clean` on its way in, so no caller can forget it, and
+nothing here writes raw XML from text: the library escapes what it is given.
+"""
+
+from __future__ import annotations
+
+import io
+import re
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Literal
+
+from docx import Document
+from docx.document import Document as DocumentObject
+from docx.enum.section import WD_ORIENT, WD_SECTION
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Mm, RGBColor
+from docx.table import _Cell
+from docx.text.paragraph import Paragraph
+
+#: What XML 1.0 cannot hold, and the other control characters; tab and line break stay.
+_ILLEGAL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ud800-\udfff\ufffe\uffff]")
+_BLANK_LINES = re.compile(r"\n(?:[ \t]*\n)+")
+_A4 = (Mm(210), Mm(297))
+
+
+@dataclass(frozen=True, slots=True)
+class Heading:
+    text: str
+    level: Literal[1, 2]
+
+
+@dataclass(frozen=True, slots=True)
+class Text:
+    text: str
+    label: str | None = None
+    muted: bool = False  # italics
+
+
+@dataclass(frozen=True, slots=True)
+class Bullets:
+    items: tuple[str, ...]
+
+
+Cell = tuple[Text | Bullets, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Table:
+    header: tuple[str, ...]
+    rows: tuple[tuple[Cell, ...], ...]
+    landscape: bool = False
+
+
+Block = Heading | Text | Bullets | Table
+
+#: Adds the next paragraph, with a style, where a block is being written.
+_Add = Callable[[str | None], Paragraph]
+
+
+def clean(text: str) -> str:
+    """``text`` with one kind of line break and nothing XML cannot hold."""
+    return _ILLEGAL.sub("", text.replace("\r\n", "\n").replace("\r", "\n"))
+
+
+def _write_text(add: _Add, block: Text) -> None:
+    """The label in bold, then a paragraph for each part that a blank line separates."""
+    if block.label:
+        paragraph = add(None)
+        paragraph.add_run(clean(block.label)).bold = True
+        paragraph.paragraph_format.keep_with_next = bool(block.text)
+    for part in _BLANK_LINES.split(clean(block.text).strip("\n")):
+        if part:
+            run = add(None).add_run(part)
+            if block.muted:
+                run.italic = True
+
+
+def _write_bullets(add: _Add, block: Bullets) -> None:
+    for item in block.items:
+        add("List Bullet").add_run(clean(item))
+
+
+def _cell_adder(cell: _Cell) -> _Add:
+    """A cell is born with one paragraph, which the first write takes."""
+    used = False
+
+    def add(style: str | None) -> Paragraph:
+        nonlocal used
+        paragraph = cell.add_paragraph() if used else cell.paragraphs[0]
+        used = True
+        if style:
+            paragraph.style = style
+        return paragraph
+
+    return add
+
+
+def _write_table(document: DocumentObject, block: Table) -> None:
+    table = document.add_table(rows=1, cols=len(block.header))
+    table.style = "Table Grid"
+    first = table.rows[0]
+    for cell, title in zip(first.cells, block.header, strict=True):
+        cell.paragraphs[0].add_run(clean(title)).bold = True
+    repeat = OxmlElement("w:tblHeader")
+    first._tr.get_or_add_trPr().append(repeat)
+    for row in block.rows:
+        for cell, parts in zip(table.add_row().cells, row, strict=True):
+            add = _cell_adder(cell)
+            for part in parts:
+                if isinstance(part, Bullets):
+                    _write_bullets(add, part)
+                else:
+                    _write_text(add, part)
+
+
+def _landscape_from(blocks: Sequence[Block], start: int) -> bool:
+    """Whether the heading at ``start`` opens a part that holds a landscape table."""
+    for block in blocks[start + 1 :]:
+        if isinstance(block, Heading) and block.level == 1:
+            break
+        if isinstance(block, Table) and block.landscape:
+            return True
+    return False
+
+
+def _turn(document: DocumentObject, *, landscape: bool) -> None:
+    section = document.add_section(WD_SECTION.NEW_PAGE)
+    section.orientation = WD_ORIENT.LANDSCAPE if landscape else WD_ORIENT.PORTRAIT
+    width, height = _A4
+    section.page_width, section.page_height = (height, width) if landscape else (width, height)
+
+
+def _new_document() -> DocumentObject:
+    """A4, with the title and headings black."""
+    document = Document()
+    section = document.sections[0]
+    section.page_width, section.page_height = _A4
+    for name in ("Title", "Heading 1", "Heading 2"):
+        document.styles[name].font.color.rgb = RGBColor(0, 0, 0)
+    # The template's title carries a coloured rule under it.
+    title = document.styles["Title"].element.get_or_add_pPr()
+    for border in title.findall(qn("w:pBdr")):
+        title.remove(border)
+    return document
+
+
+def render(title: str, blocks: Sequence[Block], *, now: datetime) -> bytes:
+    document = _new_document()
+
+    def add(style: str | None) -> Paragraph:
+        return document.add_paragraph(style=style)
+
+    add("Title").add_run(clean(title))
+    landscape = False
+    for index, block in enumerate(blocks):
+        if isinstance(block, Heading):
+            if block.level == 1 and _landscape_from(blocks, index) != landscape:
+                landscape = not landscape
+                _turn(document, landscape=landscape)
+            document.add_heading(clean(block.text), block.level)
+        elif isinstance(block, Text):
+            _write_text(add, block)
+        elif isinstance(block, Bullets):
+            _write_bullets(add, block)
+        else:
+            _write_table(document, block)
+
+    properties = document.core_properties
+    properties.title = clean(title)[:255]
+    properties.author = properties.comments = properties.last_modified_by = ""
+    properties.created = properties.modified = now
+    output = io.BytesIO()
+    document.save(output)
+    return output.getvalue()
