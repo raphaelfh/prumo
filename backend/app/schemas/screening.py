@@ -249,6 +249,10 @@ class ScreeningOutcomeRead(BaseModel):
     decision: ScreeningDecisionValue
     exclusion_reason: str | None
     reasons_differ: bool
+    settled_by_me: bool = Field(
+        default=False,
+        description="The caller recorded what was agreed; false when somebody else did, or nobody.",
+    )
 
 
 class ScreeningAssignmentRead(BaseModel):

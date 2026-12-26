@@ -135,6 +135,7 @@ async def test_solo_outcome(db_session: AsyncSession) -> None:
         "decision": "exclude",
         "exclusion_reason": "Not ML",
         "reasons_differ": False,
+        "settled_by_me": False,
     }
     assert data["my_decision"]["decision"] == "exclude"
     assert data["exclusion_reasons"] == REASONS
@@ -270,6 +271,7 @@ async def test_solo_re_decide_appends_and_changes_the_outcome(db_session: AsyncS
         "decision": "exclude",
         "exclusion_reason": "Not ML",
         "reasons_differ": False,
+        "settled_by_me": False,
     }
     rows = await _rows_of(db_session, assignment, r)
     assert [(row[1], row[2]) for row in rows] == [("include", None), ("exclude", "Not ML")]

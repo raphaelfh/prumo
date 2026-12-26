@@ -22543,6 +22543,12 @@
           "reasons_differ": {
             "title": "Reasons Differ",
             "type": "boolean"
+          },
+          "settled_by_me": {
+            "default": false,
+            "description": "The caller recorded what was agreed; false when somebody else did, or nobody.",
+            "title": "Settled By Me",
+            "type": "boolean"
           }
         },
         "required": [

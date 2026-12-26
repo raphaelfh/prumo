@@ -786,6 +786,8 @@ class ScreeningReviewService:
                     decision=outcome.decision,
                     exclusion_reason=outcome.exclusion_reason,
                     reasons_differ=outcome.reasons_differ,
+                    settled_by_me=snapshot.ruling is not None
+                    and snapshot.ruling.decided_by == viewer_id,
                 )
                 if outcome is not None
                 else None

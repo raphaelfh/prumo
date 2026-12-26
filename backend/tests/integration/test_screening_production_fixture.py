@@ -326,6 +326,7 @@ def _assignment(n: int, *, mine: bool) -> dict[str, Any]:
             "decision": decision,
             "exclusion_reason": reason,
             "reasons_differ": False,
+            "settled_by_me": False,
         }
         if decision
         else None,

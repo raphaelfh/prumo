@@ -12897,6 +12897,12 @@ export interface components {
             kind: "solo" | "consensus" | "arbitrated";
             /** Reasons Differ */
             reasons_differ: boolean;
+            /**
+             * Settled By Me
+             * @description The caller recorded what was agreed; false when somebody else did, or nobody.
+             * @default false
+             */
+            settled_by_me: boolean;
         };
         /** ScreeningPhaseChoice */
         ScreeningPhaseChoice: {

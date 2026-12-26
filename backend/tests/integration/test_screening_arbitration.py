@@ -213,6 +213,7 @@ async def test_rule_by_selecting_a_decision(db_session: AsyncSession) -> None:
         "decision": "exclude",
         "exclusion_reason": "Not ML",
         "reasons_differ": False,
+        "settled_by_me": True,
     }
     ruling = (
         await db_session.execute(
@@ -225,6 +226,22 @@ async def test_rule_by_selecting_a_decision(db_session: AsyncSession) -> None:
         "data"
     ]
     assert [p["id"] for p in a_view["peer_decisions"]] == [str(d_b)]
+
+
+async def test_settled_by_me_is_the_author_of_the_ruling_that_stands(
+    db_session: AsyncSession,
+) -> None:
+    _, a, b, (a1,) = await _project(db_session)
+    ids = list(await _conflict(db_session, a1, a, b))
+
+    async def settled_by_me(caller: UUID) -> bool:
+        read = await _request(db_session, caller, "GET", _assignment_path(a1))
+        return read.json()["data"]["outcome"]["settled_by_me"]
+
+    assert (await _rule(db_session, a, a1, ids, decision="include")).status_code == 200
+    assert [await settled_by_me(who) for who in (a, b, MANAGER)] == [True, False, False]
+    assert (await _rule(db_session, b, a1, ids, decision="include")).status_code == 200
+    assert [await settled_by_me(who) for who in (a, b, MANAGER)] == [False, True, False]
 
 
 async def test_rule_by_override(db_session: AsyncSession) -> None:
