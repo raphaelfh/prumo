@@ -189,7 +189,13 @@ guard that drifted or was never made.
   `search/render/pubmed.py`.
 - **"Somebody chose this value"** → `protocol_history.was_chosen`; a stored
   `interventional` or `other` alone does not say so. Confirming a stored type is
-  `protocol_version_service.record_review_type`, the only version without a change.
+  `protocol_version_service.record_review_type`, a version with no text changed. A mark
+  (`record_state`) also writes one with no save behind it: the starting point, or an outside
+  change.
+- **Whether a protocol is final, and what changed since** → `protocol_marks.standing` and
+  `changes_since`; never re-derived. Marks are written only by `protocol_mark_service`, and
+  a trigger (migration 0113) refuses to change or delete one. Their kinds are enumerated in
+  `schemas/protocol_mark.ProtocolMarkKind` and the `kind` check of `models/protocol_mark.py`.
 - **A protocol draft** is started only through `protocol_draft_service.start_draft`
   and run only by `protocol_draft_runner`; its engine, and whose key it runs on, is
   `protocol_draft_engine.draft_engine` (ADR 0028), never the kickoff gate below; which fields it may fill is

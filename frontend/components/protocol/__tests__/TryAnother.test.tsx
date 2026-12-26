@@ -9,6 +9,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
+import {toast} from 'sonner';
 
 import {fieldId} from '@/lib/protocol/fields';
 import {protocolKeys} from '@/lib/query-keys/protocol';
@@ -17,7 +18,7 @@ import {anyStartText, clearAllStartText, keepStartText, startTextOf, useDismisse
 import {aDraft, anAgain, draftState, previousDraftState} from '@/test/helpers/protocolDraft';
 import {server} from '@/test/mocks/server';
 
-import {mountDraft} from './draftPage';
+import {HOUR, mountDraft, onAMovableClock} from './draftPage';
 
 beforeEach(() => {
   clearAllStartText();
@@ -301,12 +302,15 @@ describe('try another question', () => {
 
   it('no question left: asks again once the time has come, without a reload', async () => {
     const again = offer();
-    const soon = new Date(Date.now() + 300).toISOString();
-    const {fake} = mount({state: {again: {...again, questions_until: soon}}});
-    await open();
-    expect(screen.queryByRole('button', {name: SUGGEST})).toBeNull();
-    fake.state = draftState({again});
-    await waitFor(() => expect(screen.getByRole('button', {name: SUGGEST})).toBeInTheDocument(), {timeout: 3000});
+    const inAnHour = new Date(Date.now() + HOUR).toISOString();
+    await onAMovableClock(async (pass) => {
+      const {fake} = mount({state: {again: {...again, questions_until: inAnHour}}});
+      await open();
+      expect(screen.queryByRole('button', {name: SUGGEST})).toBeNull();
+      fake.state = draftState({again});
+      await pass(HOUR + 1000);
+      expect(await screen.findByRole('button', {name: SUGGEST})).toBeInTheDocument();
+    });
   });
 
   it('a suggestion refused for the question limit says the time once', async () => {
@@ -388,6 +392,36 @@ describe('try another question', () => {
     await waitFor(() => expect(reason).toHaveFocus());
     noLink();
     expect(screen.queryByRole('heading', {name: TITLE})).toBeNull();
+  });
+
+  it('marked final: the link and an open panel go; withdrawn: the link comes back', async () => {
+    const state = offered();
+    const {page, fake} = mount({state});
+    await open();
+    expect(screen.getByText(LEAD)).toBeInTheDocument();
+    // The server's own rule: nothing is offered on a final protocol.
+    page.duringSave(() => (fake.state = draftState({})));
+    await press('mark final');
+    await waitFor(noLink);
+    expect(screen.queryByText(LEAD)).toBeNull();
+    page.duringSave(() => (fake.state = draftState(state)));
+    await press('mark withdrawn');
+    expect(await link()).toBeInTheDocument();
+  });
+
+  it('refused because a colleague marked it: the link goes', async () => {
+    const {page, fake} = mount();
+    await link();
+    page.externalMark('final');
+    page.duringSave(() => (fake.state = draftState({})));
+    await press('mark final');
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Someone changed the protocol or its mark meanwhile, so nothing was recorded. The page now shows the latest.',
+      ),
+    );
+    await waitFor(noLink);
+    expect(page.marks()).toEqual(['final']);
   });
 
   it.each(['form', 'waiting', 'questions', 'failed'] as const)('a remount draws the same: %s', async (name) => {

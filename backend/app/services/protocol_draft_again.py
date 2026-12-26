@@ -21,11 +21,12 @@ from app.schemas.protocol import ProtocolFieldValue
 from app.services.protocol_draft_fields import drafted_fields
 from app.services.protocol_fields import canonical_value, field_values
 from app.services.protocol_history import changed_since, field_is_empty, last_writes
+from app.services.protocol_marks import is_final
 from app.services.protocol_page_service import LiveState, live_state
 from app.services.screening_policy import screening_began_at
 
 #: Why it is not offered. Each is also the code of the refusal a client reads.
-RefusedAgain = Literal["DRAFTED_AGAIN", "QUESTION_CHANGED", "SCREENING_BEGUN"]
+RefusedAgain = Literal["DRAFTED_AGAIN", "QUESTION_CHANGED", "SCREENING_BEGUN", "PROTOCOL_FINAL"]
 _QUESTION = "protocol_metadata.review_question"
 
 
@@ -102,6 +103,8 @@ async def again_basis(
         return "DRAFTED_AGAIN"
     if await screening_began_at(db, project_id) is not None:
         return "SCREENING_BEGUN"
+    if await is_final(db, project_id):
+        return "PROTOCOL_FINAL"
     last = drafts[0]
     state = await live_state(db, project_id)
     written = {draft.version for draft in drafts}

@@ -17065,6 +17065,7 @@
                   "DRAFTED_AGAIN",
                   "QUESTION_CHANGED",
                   "SCREENING_BEGUN",
+                  "PROTOCOL_FINAL",
                   "PROTOCOL_QUESTION_LIMIT"
                 ],
                 "type": "string"
@@ -17501,9 +17502,15 @@
             "type": "array"
           },
           "final": {
-            "description": "Always null: a protocol cannot be marked as final yet.",
-            "title": "Final",
-            "type": "null"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolFinal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What is final now, also when an older version is read; null when the protocol was never marked or the mark was withdrawn."
           },
           "general": {
             "$ref": "#/components/schemas/ProtocolGeneralCriteria"
@@ -17789,6 +17796,96 @@
         "title": "ProtocolFieldsWrite",
         "type": "object"
       },
+      "ProtocolFinal": {
+        "description": "The protocol's mark in force, whichever version the facts were read from.",
+        "properties": {
+          "amendment": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "1 for the first amendment; null for the first mark.",
+            "title": "Amendment"
+          },
+          "changed_since": {
+            "description": "How many fields of the live text differ from the marked one; registration details and the AI switch are left out.",
+            "title": "Changed Since",
+            "type": "integer"
+          },
+          "date": {
+            "description": "When that mark was made.",
+            "format": "date-time",
+            "title": "Date",
+            "type": "string"
+          },
+          "version": {
+            "description": "The version marked, by the mark or its newest amendment; it never changes.",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "date",
+          "amendment",
+          "changed_since"
+        ],
+        "title": "ProtocolFinal",
+        "type": "object"
+      },
+      "ProtocolFinalMark": {
+        "description": "The mark in force.",
+        "properties": {
+          "amendment": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "1 for the first amendment; null for the first mark.",
+            "title": "Amendment"
+          },
+          "changed": {
+            "description": "Fields whose text differs from the marked one, in document order; registration details and the AI switch are left out.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Changed",
+            "type": "array"
+          },
+          "date": {
+            "format": "date-time",
+            "title": "Date",
+            "type": "string"
+          },
+          "screening_begun": {
+            "description": "Whether screening had begun when it was marked.",
+            "title": "Screening Begun",
+            "type": "boolean"
+          },
+          "version": {
+            "description": "The version marked, by the mark or its newest amendment.",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "date",
+          "amendment",
+          "changed",
+          "screening_begun"
+        ],
+        "title": "ProtocolFinalMark",
+        "type": "object"
+      },
       "ProtocolGeneralCriteria": {
         "description": "The criteria that belong to no element.",
         "properties": {
@@ -17827,6 +17924,196 @@
           "notes"
         ],
         "title": "ProtocolGeneralCriteria",
+        "type": "object"
+      },
+      "ProtocolMarkRead": {
+        "description": "One step on the marks, as the versions list shows it.",
+        "properties": {
+          "amendment": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "1 for the first amendment; null for other kinds.",
+            "title": "Amendment"
+          },
+          "author_is_member": {
+            "description": "The author is still a member of the project.",
+            "title": "Author Is Member",
+            "type": "boolean"
+          },
+          "author_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The author's name; kept after they left.",
+            "title": "Author Name"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "final",
+              "amendment",
+              "withdrawn"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "number": {
+            "description": "Counts every mark of the project, from 1.",
+            "title": "Number",
+            "type": "integer"
+          },
+          "open_fields": {
+            "description": "Needed fields still short at that moment, registration included.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Open Fields",
+            "type": "array"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "screening_begun": {
+            "description": "Whether screening had begun when it was made.",
+            "title": "Screening Begun",
+            "type": "boolean"
+          },
+          "version": {
+            "description": "The version marked; for a withdrawal, that of the mark taken back.",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number",
+          "kind",
+          "amendment",
+          "version",
+          "reason",
+          "author_name",
+          "author_is_member",
+          "screening_begun",
+          "open_fields",
+          "created_at"
+        ],
+        "title": "ProtocolMarkRead",
+        "type": "object"
+      },
+      "ProtocolMarkRequest": {
+        "additionalProperties": false,
+        "description": "One step on the marks, with what the caller saw when asking for it.",
+        "properties": {
+          "base_version": {
+            "description": "The ``base_version`` of the read the step was chosen from.",
+            "minimum": 1.0,
+            "title": "Base Version",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "final",
+              "amendment",
+              "withdrawn"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_mark": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "``marks.last`` of that read; null when it had none.",
+            "title": "Last Mark"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why, for an amendment only; blank is no reason.",
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "kind",
+          "base_version",
+          "last_mark"
+        ],
+        "title": "ProtocolMarkRequest",
+        "type": "object"
+      },
+      "ProtocolMarks": {
+        "description": "Where the marks of a protocol stand.",
+        "properties": {
+          "can_withdraw": {
+            "description": "The mark can be taken back: no amendment and screening has not begun. About the project, not the caller; see also ``can_edit``.",
+            "title": "Can Withdraw",
+            "type": "boolean"
+          },
+          "final": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolFinalMark"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when never marked, or when the mark was withdrawn."
+          },
+          "last": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest mark: send it back as ``last_mark``.",
+            "title": "Last"
+          }
+        },
+        "required": [
+          "last",
+          "final",
+          "can_withdraw"
+        ],
+        "title": "ProtocolMarks",
         "type": "object"
       },
       "ProtocolMetadata": {
@@ -18342,6 +18629,17 @@
             "title": "Labels",
             "type": "object"
           },
+          "marks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolMarks"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the protocol stands: final or not."
+          },
           "more_slots": {
             "description": "Slots that wait behind More details for this review type.",
             "items": {
@@ -18665,6 +18963,14 @@
               "$ref": "#/components/schemas/ProtocolVersionRead"
             },
             "title": "Items",
+            "type": "array"
+          },
+          "marks": {
+            "description": "The marks on the versions of this page, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/ProtocolMarkRead"
+            },
+            "title": "Marks",
             "type": "array"
           },
           "next_before": {
@@ -32665,7 +32971,7 @@
             "description": "The chosen question is not one the caller can draft from"
           },
           "409": {
-            "description": "No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), or ``again`` names a draft that cannot be reconsidered (DRAFTED_AGAIN, QUESTION_CHANGED, SCREENING_BEGUN)"
+            "description": "No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), or ``again`` names a draft that cannot be reconsidered (DRAFTED_AGAIN, QUESTION_CHANGED, SCREENING_BEGUN, PROTOCOL_FINAL)"
           },
           "422": {
             "description": "neither a text nor a choice, both, or an invalid one"
@@ -32690,7 +32996,7 @@
     },
     "/api/v1/projects/{project_id}/protocol/facts": {
       "get": {
-        "description": "What the protocol says, live or at one saved version.",
+        "description": "What the protocol says: live, at one saved version, or as marked final.",
         "operationId": "read_protocol_facts_api_v1_projects__project_id__protocol_facts_get",
         "parameters": [
           {
@@ -32704,7 +33010,7 @@
             }
           },
           {
-            "description": "A saved version; the live text when left out.",
+            "description": "A saved version, or ``final`` for the one marked; the live text when left out.",
             "in": "query",
             "name": "version",
             "required": false,
@@ -32716,10 +33022,14 @@
                   "type": "integer"
                 },
                 {
+                  "const": "final",
+                  "type": "string"
+                },
+                {
                   "type": "null"
                 }
               ],
-              "description": "A saved version; the live text when left out.",
+              "description": "A saved version, or ``final`` for the one marked; the live text when left out.",
               "title": "Version"
             }
           }
@@ -32739,10 +33049,10 @@
             "description": "Not a member of the project, or no such project"
           },
           "404": {
-            "description": "No such version in this project"
+            "description": "No such version in this project, or ``final`` with nothing final"
           },
           "422": {
-            "description": "version out of range"
+            "description": "version is neither a number in range nor ``final``"
           }
         },
         "security": [
@@ -32751,6 +33061,64 @@
           }
         ],
         "summary": "Read Protocol Facts",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/protocol/marks": {
+      "post": {
+        "description": "Mark the protocol as final, record an amendment, or withdraw the mark.",
+        "operationId": "mark_project_protocol_api_v1_projects__project_id__protocol_marks_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProtocolMarkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProtocolRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a manager of the project, or no such project"
+          },
+          "409": {
+            "description": "Refused: the protocol or its marks changed since the caller read them (PROTOCOL_CHANGED), the step is not possible now (PROTOCOL_MARK_NOT_POSSIBLE), or a withdrawal after screening began (SCREENING_BEGUN)"
+          },
+          "422": {
+            "description": "An unknown key or kind, a reason without an amendment, over 2,000 characters, or a NUL character"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Mark Project Protocol",
         "tags": [
           "projects"
         ]
@@ -32813,7 +33181,7 @@
     },
     "/api/v1/projects/{project_id}/protocol/versions": {
       "get": {
-        "description": "The versions of the protocol, newest first: who, how, what fields, and when.",
+        "description": "The versions of the protocol, newest first: who, how, what fields, and when; and\nthe marks on them.",
         "operationId": "list_protocol_versions_api_v1_projects__project_id__protocol_versions_get",
         "parameters": [
           {

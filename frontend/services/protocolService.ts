@@ -15,6 +15,7 @@ import type {components} from '@/types/api/schema';
 
 export type ProtocolVersionPage = components['schemas']['ProtocolVersionPage'];
 export type ProtocolVersionDetail = components['schemas']['ProtocolVersionDetail'];
+export type ProtocolMarkRequest = components['schemas']['ProtocolMarkRequest'];
 
 const base = (projectId: string): string => `/api/v1/projects/${projectId}/protocol`;
 
@@ -67,6 +68,20 @@ export function restoreProtocolVersion(
     'protocolService.restoreProtocolVersion',
     savedByAnother,
   );
+}
+
+/** Marks the protocol as final, records an amendment or takes the mark back, naming what the person saw. */
+export function markProtocol(projectId: string, body: ProtocolMarkRequest): Promise<ErrorResult<ProtocolRead>> {
+  return toResult(
+    () => apiClient<ProtocolRead>(`${base(projectId)}/marks`, {method: 'POST', body}),
+    'protocolService.markProtocol',
+    (error) => conflictOf(error) !== null,
+  );
+}
+
+/** The code of a write refused with a 409, or null for any other outcome. */
+export function conflictOf(error: Error): string | null {
+  return error instanceof ApiError && error.status === 409 ? error.code : null;
 }
 
 /** The clashes of a save refused with 409 `FIELD_CLASH`, or null for any other outcome. */

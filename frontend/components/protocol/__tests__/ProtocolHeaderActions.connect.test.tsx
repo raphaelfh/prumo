@@ -162,16 +162,19 @@ describe('ProtocolHeaderActions: Connect AI agent', () => {
     expect(await openMenu()).toEqual(['Copy for PROSPERO', 'Export .md']);
   });
 
-  it('folded, the menu reads: missing total, Connect, Versions, Copy, Export', async () => {
+  it('folded, the menu reads: missing total, Connect, Mark as final, Versions, Copy, Export', async () => {
     foldBar();
     await mount();
-    expect(await openMenu()).toEqual(['5 left', CONNECT, 'Versions v3', 'Copy for PROSPERO', 'Export .md']);
+    expect(await openMenu()).toEqual(['5 left', CONNECT, 'Mark as final', 'Versions v3', 'Copy for PROSPERO', 'Export .md']);
   });
 
   const versionsButton = () => slot().getByRole('button', {name: 'Versions v3'});
 
+  /** No marks, so nothing of the final mark takes room in the bar. */
+  const unmarked = (): ProtocolRead => ({...fiveLeft(), marks: undefined});
+
   it('Connect and Versions are buttons from 384, with words from 740', async () => {
-    await mount();
+    await mount({read: unmarked()});
     for (const [button, words] of [[connectButton(), CONNECT], [versionsButton(), 'Versions v3']] as const) {
       expect(button).toHaveClass('hidden', '@[24rem]/headerbar:inline-flex');
       expect(within(button).getByText(words)).toHaveClass('sr-only', '@[46.25rem]/headerbar:not-sr-only');
@@ -190,7 +193,7 @@ describe('ProtocolHeaderActions: Connect AI agent', () => {
   });
 
   it('Save has its word from 740 and keeps its name under that', async () => {
-    await mount();
+    await mount({read: unmarked()});
     fireEvent.change(await screen.findByLabelText('Title'), {target: {value: 'Unsaved title'}});
     const save = slot().getByRole('button', {name: 'Save'});
     expect(save).toHaveAttribute('title', 'Save');

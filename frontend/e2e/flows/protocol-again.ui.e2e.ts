@@ -33,6 +33,7 @@ import {
 } from "../_fixtures/draft-route";
 import { createProject, removeMade, uniqueName } from "../_fixtures/new-project";
 import { expectFitsPhone, pastTheEdges, settled, touchPage } from "../_fixtures/phone";
+import { saveOnPage } from "../_fixtures/protocol-final";
 
 const IDEA = "telehealth diabetes";
 const NEW_IDEA = "telehealth for adults with type 2 diabetes in rural areas";
@@ -81,14 +82,7 @@ const said = (page: Page, text: string): Locator => page.getByRole("status").fil
 const question = (page: Page): Locator => page.getByLabel("Review question", { exact: true });
 const title = (page: Page): Locator => page.getByLabel("Title", { exact: true });
 const condition = (page: Page): Locator => page.getByLabel("Condition", { exact: true });
-const saveButton = (page: Page): Locator => page.getByRole("button", { name: "Save", exact: true });
 const copyIt = (page: Page): Locator => page.getByRole("button", { name: "Copy it" });
-/** The bar's Save asks for a note; its dialog saves. */
-async function save(page: Page): Promise<void> {
-  await saveButton(page).click();
-  await page.getByRole("dialog", { name: "Save changes" }).getByRole("button", { name: "Save", exact: true }).click();
-  await expect(saveButton(page)).toHaveCount(0);
-}
 /** As when the person comes back to the tab: the page reads the draft again. */
 const comeBack = (page: Page): Promise<boolean> => page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 
@@ -244,7 +238,7 @@ test.describe("Try another question", () => {
     await expect(page.getByText("The draft is in. Save or discard your edits to see it.")).toBeVisible();
     await expect(title(page)).toHaveValue("Typed while it ran");
     await expect(title(page)).toBeFocused();
-    await save(page);
+    await saveOnPage(page);
     await expect(question(page)).toHaveValue(CANDIDATES[1].question);
     await expect(title(page)).toHaveValue("Typed while it ran");
     await page.reload();
@@ -268,7 +262,7 @@ test.describe("Try another question", () => {
     await expect(page.locator("#protocol-protocol_metadata-review_question")).toHaveAccessibleDescription(/AI/);
     await expect(link(page)).toHaveCount(0);
     await title(page).fill("Saved against the previous API");
-    await save(page);
+    await saveOnPage(page);
     await page.reload();
     await expect(title(page)).toHaveValue("Saved against the previous API", { timeout: 30_000 });
     await expect(link(page)).toHaveCount(0);

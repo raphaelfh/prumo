@@ -13,7 +13,7 @@ from pydantic import ValidationError
 
 from app.models.project import Project
 from app.repositories.protocol_version_repository import VersionFacts
-from app.schemas.protocol_facts import ProtocolFacts
+from app.schemas.protocol_facts import ProtocolFacts, ProtocolFinal
 from app.services.project_ai_context import (
     labels_for,
     protocol_exclusion_reasons,
@@ -319,6 +319,20 @@ def test_a_chosen_type_names_the_elements():
     assert (by_value.review_type, by_value.elements[0].label) == ("diagnostic", "Index test")
     assert by_history.review_type == "interventional"
     assert outside_versions.review_type == "other"
+
+
+def test_final_is_null_until_marked_and_then_as_given():
+    given = ProtocolFinal(
+        version=3, date=datetime(2026, 12, 24, tzinfo=UTC), amendment=1, changed_since=2
+    )
+
+    plain = facts_of({}, version=None, revision=1, history=[])
+    marked = facts_of({}, version=None, revision=1, history=[], final=given)
+
+    assert plain.final is None
+    assert marked.final == given
+    with pytest.raises(ValidationError):
+        given.version = 4
 
 
 def test_facts_are_frozen():

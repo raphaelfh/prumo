@@ -24,6 +24,7 @@ const ENGINE = {
 const AGAIN = {
   QUESTION_CHANGED: 'failedQuestionChanged',
   SCREENING_BEGUN: 'failedScreeningBegun',
+  PROTOCOL_FINAL: 'failedFinal',
   DRAFTED_AGAIN: 'failedDraftedAgain',
   PROTOCOL_QUESTION_LIMIT: 'failedQuestionLimit',
 } as const;
@@ -37,18 +38,20 @@ const FAILURES = {
   DRAFT_FAILED: 'draftFailed',
 } as const satisfies Record<Exclude<NonNullable<ProtocolDraft['error_code']>, keyof typeof AGAIN>, string>;
 
-function failureSentence(code: NonNullable<ProtocolDraft['error_code']>): string {
-  return code in AGAIN
-    ? t('protocolAgain', AGAIN[code as keyof typeof AGAIN])
-    : t('protocolStart', FAILURES[code as keyof typeof FAILURES]);
+/** A tab older than the server can be sent a code it does not know: null. */
+function knownFailure(code: NonNullable<ProtocolDraft['error_code']>): string | null {
+  if (code in AGAIN) return t('protocolAgain', AGAIN[code as keyof typeof AGAIN]);
+  return code in FAILURES ? t('protocolStart', FAILURES[code as keyof typeof FAILURES]) : null;
 }
+
+const failureSentence = (code: NonNullable<ProtocolDraft['error_code']>): string => knownFailure(code) ?? t('protocolStart', 'draftFailed');
 
 /** How a suggestion failed. No draft was attempted, so it is not spoken of as one. */
 export function suggestionFailure(code: ProtocolDraft['error_code']): string {
   if (code === null || code === 'STOPPED' || code === 'INVALID_OUTPUT' || code === 'DRAFT_FAILED') {
     return t('protocolAgain', 'failed');
   }
-  return failureSentence(code);
+  return knownFailure(code) ?? t('protocolAgain', 'failed');
 }
 
 const SKIPPED = [

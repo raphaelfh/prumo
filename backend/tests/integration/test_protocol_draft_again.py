@@ -40,6 +40,7 @@ from tests.integration.helpers.protocol_drafted import (
     ran,
     started,
 )
+from tests.integration.helpers.protocol_marked import marked
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
@@ -217,6 +218,25 @@ async def _answer_without_a_choice(db: AsyncSession, pid: UUID) -> dict[str, Any
     return {}
 
 
+async def _marked_final(db: AsyncSession, pid: UUID) -> dict[str, Any]:
+    await drafted(db, pid)
+    await marked(db, pid)
+    return {}
+
+
+async def _amended(db: AsyncSession, pid: UUID) -> dict[str, Any]:
+    await _marked_final(db, pid)
+    await _save(db, pid, {"condition_studied": "Aphasia"})
+    await marked(db, pid, "amendment")
+    return {}
+
+
+async def _final_and_screening_begun(db: AsyncSession, pid: UUID) -> dict[str, Any]:
+    await _marked_final(db, pid)
+    await set_policy(db, pid, title_abstract="one_person")
+    return {}
+
+
 _NOT_OFFERED = [
     (_not_the_author, "DRAFTED_AGAIN"),
     (_no_draft, "DRAFTED_AGAIN"),
@@ -232,6 +252,9 @@ _NOT_OFFERED = [
     (_question_put_back_outside, "QUESTION_CHANGED"),
     (_choice_stored, "SCREENING_BEGUN"),
     (_answer_without_a_choice, "SCREENING_BEGUN"),
+    (_marked_final, "PROTOCOL_FINAL"),
+    (_amended, "PROTOCOL_FINAL"),
+    (_final_and_screening_begun, "SCREENING_BEGUN"),
 ]
 
 
@@ -241,6 +264,16 @@ async def test_not_offered(db_session: AsyncSession, change: Any, code: str) -> 
     asked = await change(db_session, pid)
 
     assert await _basis(db_session, pid, **asked) == code
+
+
+async def test_a_withdrawal_brings_the_offer_back(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    await _marked_final(db_session, pid)
+    assert await _basis(db_session, pid) == "PROTOCOL_FINAL"
+
+    await marked(db_session, pid, "withdrawn")
+
+    assert isinstance(await _basis(db_session, pid), Basis)
 
 
 async def test_a_record_only_enrolled_leaves_the_offer(db_session: AsyncSession) -> None:

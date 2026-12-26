@@ -23,11 +23,11 @@ export async function setBarWidth(page: Page, target: number): Promise<void> {
  * What is wrong with the bar as painted: it scrolls, a control leaves it, a control's text is cut,
  * two controls cover each other, or a pinned toggle covers something of the bar or of the sidebar's
  * first row. A long project name may be cut, except where `wholeCrumbs` asks for every crumb whole
- * (a phone, where only the section is painted).
+ * (a phone, where only the section is painted). `section` is the name that must be there and whole.
  */
-export async function barFaults(page: Page, { wholeCrumbs = false }: { wholeCrumbs?: boolean } = {}): Promise<string[]> {
+export async function barFaults(page: Page, { wholeCrumbs = false, section }: { wholeCrumbs?: boolean; section?: string } = {}): Promise<string[]> {
   await settled(page);
-  return page.evaluate((whole) => {
+  return page.evaluate(({ whole, name }) => {
     const header = document.querySelector("header")!;
     const bar = header.getBoundingClientRect();
     const painted = (element: Element) => {
@@ -65,6 +65,14 @@ export async function barFaults(page: Page, { wholeCrumbs = false }: { wholeCrum
         if (!control.contains(crumb) && !crumb.contains(control) && meet(crumb, control)) faults.push(`crumb "${crumb.textContent}" under ${nameOf(control)}`);
       }
     }
+    if (name !== undefined) {
+      const crumb = crumbs.find((element) => element.textContent === name);
+      const words = document.createRange();
+      if (crumb) words.selectNodeContents(crumb);
+      // Not by scrollWidth, which is rounded: a tenth of a pixel too little already paints an ellipsis.
+      const missing = crumb ? words.getBoundingClientRect().width - crumb.getBoundingClientRect().width : Infinity;
+      if (missing > 0.05) faults.push(`the section "${name}" is cut by ${missing.toFixed(1)}px`);
+    }
     const row = [...document.querySelectorAll("#sidebar button, #sidebar a, #sidebar h2, #sidebar span")].filter(
       (element) => painted(element) && element.getBoundingClientRect().top < 48,
     );
@@ -73,5 +81,5 @@ export async function barFaults(page: Page, { wholeCrumbs = false }: { wholeCrum
       for (const element of [...controls, ...crumbs, ...row]) if (meet(pin, element)) faults.push(`${nameOf(pin)} over ${nameOf(element)}`);
     }
     return [...new Set(faults)];
-  }, wholeCrumbs);
+  }, { whole: wholeCrumbs, name: section });
 }

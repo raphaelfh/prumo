@@ -7,6 +7,10 @@
  * without the user being asked. A save always carries the base of `ledger.read`, which is
  * the read the surviving edits were last answered against (ADR 0027, brief of Task 3).
  *
+ * A clash that waits for a choice is answered by the choice only: Keep mine, Load latest, Discard, or
+ * the colleague's text becoming mine. A landing that did not send its field leaves it waiting, though
+ * the read it lands may already hold their text.
+ *
  * A second rule, for criteria: a move edits two lists, and each is answered on its own. When a
  * newer read replaces the list the form showed a criterion in (theirs taken, or a list holding no
  * edit), the removal from the other list must not be saved alone, which would delete it from both.
@@ -184,7 +188,8 @@ function carry(ledger: Ledger, edits: Edits, read: ProtocolRead, {sent, asked}: 
       sent && key in sent
         ? (sent[key] as FieldValue)
         : (ledger.kept.find((entry) => entry.key === key)?.current ?? readValue(ledger.read.document, key));
-    if (again || !sameValue(seen, now, key)) clashes.push({key, current: now});
+    const unanswered = waiting.has(key) && !(sent && key in sent);
+    if (again || unanswered || !sameValue(seen, now, key)) clashes.push({key, current: now});
   }
   const {edited, putBack} = bringHome(survivors, applyEdits(ledger.read.document, edits), read);
   return {
@@ -195,7 +200,7 @@ function carry(ledger: Ledger, edits: Edits, read: ProtocolRead, {sent, asked}: 
   };
 }
 
-/** After a save or restore answered with `read`: `sent` is what that request carried. */
+/** A read landing that is no choice of theirs: after a write (`sent` is what it carried) or a refused one. */
 export function settle(ledger: Ledger, edits: Edits, read: ProtocolRead, sent: Edits) {
   return carry(ledger, edits, read, {sent});
 }

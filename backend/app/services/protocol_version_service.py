@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import NotFoundError
+from app.models.project import Project
 from app.models.protocol_version import ProtocolVersion
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
@@ -120,6 +121,18 @@ async def _keep_the_state_before(
     return number
 
 
+async def record_state(
+    db: AsyncSession, project: Project, latest: ProtocolVersion | None, live: dict[str, Any]
+) -> int:
+    """Record the starting point or an outside change alone, through ``_keep_the_state_before``.
+
+    The caller holds the project lock. Returns the number the history ends at.
+    """
+    return await _keep_the_state_before(
+        ProtocolVersionRepository(db), project.id, latest, live, project.protocol_revision
+    )
+
+
 async def versioned_write(
     db: AsyncSession,
     project_id: UUID,
@@ -195,9 +208,7 @@ async def _reads(
     authors = {v.author_id for v in versions if v.author_id is not None}
     names = await profile_names(db, authors) if authors else {}
     members = (
-        await ProtocolVersionRepository(db).authors_in_project(project_id, authors)
-        if authors
-        else set()
+        await ProtocolVersionRepository(db).members_among(project_id, authors) if authors else set()
     )
     return [
         ProtocolVersionRead(

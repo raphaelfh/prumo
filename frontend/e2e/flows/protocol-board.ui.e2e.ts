@@ -10,12 +10,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 
-import { loginViaUi, loginViaUiAs } from "../_fixtures/auth";
+import { loginViaUi } from "../_fixtures/auth";
 import { loadE2EEnv } from "../_fixtures/env";
-import { FIXTURE_PASSWORD, OWNER_EMAIL, REVIEWER_B_EMAIL } from "../_fixtures/fixture-ids";
+import { REVIEWER_B_EMAIL } from "../_fixtures/fixture-ids";
 import { arrowDownTo } from "../_fixtures/keyboard";
 import { createProject, made, removeMade, uniqueName } from "../_fixtures/new-project";
-import { adminInsert } from "../_fixtures/supabase-admin";
+import { saveOnPage, sendSave, windowOf } from "../_fixtures/protocol-final";
 import { barFaults, setBarWidth, settled } from "../_fixtures/top-bar";
 
 /** The default review type's name for the outcomes element. */
@@ -46,12 +46,6 @@ async function openSaveDialog(page: Page): Promise<Locator> {
   return saveDialog(page);
 }
 
-async function save(page: Page): Promise<void> {
-  const dialog = await openSaveDialog(page);
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(dialog).toBeHidden();
-}
-
 /** Types one criterion into an add row, in the document or on the board (the buttons share a name). */
 async function addCriterion(page: Page, side: "include" | "exclude", owner: string, text: string): Promise<void> {
   await page.getByRole("button", { name: `Add ${side} criterion for ${owner}` }).click();
@@ -74,7 +68,7 @@ async function savedProtocol(
   await page.getByRole("button", { name: "Fill it in myself" }).click();
   await page.getByLabel("Title", { exact: true }).fill("Base title");
   for (const [side, owner, text] of criteria) await addCriterion(page, side, owner, text);
-  await save(page);
+  await saveOnPage(page);
   return projectId;
 }
 
@@ -83,23 +77,10 @@ async function openBoard(page: Page, projectId: string): Promise<void> {
   await expect(column(page, "Population")).toBeVisible();
 }
 
-async function userIdOf(email: string): Promise<string> {
-  const env = loadE2EEnv();
-  const response = await fetch(`${env.supabaseUrl}/auth/v1/token?grant_type=password`, {
-    method: "POST",
-    headers: { apikey: env.supabaseAnonKey!, "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password: FIXTURE_PASSWORD }),
-  });
-  if (!response.ok) throw new Error(`login(${email}) failed: ${response.status}`);
-  return ((await response.json()) as { user: { id: string } }).user.id;
-}
-
-/** A fresh window of a person, signed in on the project's board: a new context, nothing shared. */
-async function freshWindow(browser: Browser, projectId: string, email = OWNER_EMAIL): Promise<Page> {
-  const context = await browser.newContext({ baseURL: loadE2EEnv().frontendUrl, viewport: { width: 1600, height: 900 } });
-  made.windows.add(context);
-  const page = await context.newPage();
-  await loginViaUiAs(page, email, FIXTURE_PASSWORD);
+/** A new window on the project's board: the owner's, or a reviewer's. */
+async function boardWindow(browser: Browser, projectId: string, reviewer?: string): Promise<Page> {
+  const { page } = await windowOf(browser, projectId, reviewer, reviewer ? "reviewer" : undefined);
+  await page.setViewportSize({ width: 1600, height: 900 });
   await openBoard(page, projectId);
   return page;
 }
@@ -260,11 +241,11 @@ test.describe("Criteria board", () => {
       ["include", "Population", "Third"],
     ]);
     await openBoard(page, projectId);
-    const other = await freshWindow(browser, projectId);
+    const other = await boardWindow(browser, projectId);
 
     await carry(page, criterion(page, "Population: Include 2"), column(page, OUTCOMES));
     await other.getByRole("button", { name: "Remove item 1 from Population: Include" }).click();
-    await save(other);
+    await saveOnPage(other);
     // The page reads again when the network comes back; nothing is edited, so it takes what it reads.
     // (Coming back to the tab reads too, but dnd-kit drops the drag on that.)
     await page.evaluate(() => {
@@ -320,18 +301,18 @@ test.describe("Criteria board", () => {
     await loginViaUi(page);
     const projectId = await savedProtocol(page, "clash", [["include", "Population", "Adults"]]);
     await openBoard(page, projectId);
-    const other = await freshWindow(browser, projectId);
+    const other = await boardWindow(browser, projectId);
     await expect(criterion(other, "Population: Include 1")).toHaveValue("Adults");
 
     await addCriterion(page, "include", OUTCOMES, "Mortality");
-    await save(page);
+    await saveOnPage(page);
 
     await moveButton(other, "Population: Include 1").click();
     await other.getByRole("menuitem", { name: OUTCOMES, exact: true }).click();
     await expect(criterion(other, `${OUTCOMES}: Include 1`)).toHaveValue("Adults");
     // A pointer's move stays in the column it worked in: no row took the place, so the side's Add.
     await expect(other.getByRole("button", { name: "Add include criterion for Population" })).toBeFocused();
-    await (await openSaveDialog(other)).getByRole("button", { name: "Save", exact: true }).click();
+    await sendSave(other);
     const notice = other.getByRole("group", { name: /^Someone else changed these fields/ });
     await expect(notice).toContainText(`${OUTCOMES}: Include`);
     await notice.getByRole("button", { name: "Load latest" }).click();
@@ -341,7 +322,7 @@ test.describe("Criteria board", () => {
     await expect(criterion(other, `${OUTCOMES}: Include 2`)).toHaveCount(0);
     await expect(other.getByRole("button", { name: "Save", exact: true }), "something is left unsaved").toHaveCount(0);
 
-    const reader = await freshWindow(browser, projectId);
+    const reader = await boardWindow(browser, projectId);
     await expect(criterion(reader, "Population: Include 1")).toHaveValue("Adults");
     await expect(criterion(reader, `${OUTCOMES}: Include 1`)).toHaveValue("Mortality");
   });
@@ -469,9 +450,7 @@ test.describe("Criteria board", () => {
   test("read by a member who is not a manager", async ({ page, browser }) => {
     await loginViaUi(page);
     const projectId = await savedProtocol(page, "reader", [["include", "Population", "Adults"]]);
-    const reviewerId = await userIdOf(REVIEWER_B_EMAIL);
-    await adminInsert("project_members", [{ project_id: projectId, user_id: reviewerId, role: "reviewer" }]);
-    const reader = await freshWindow(browser, projectId, REVIEWER_B_EMAIL);
+    const reader = await boardWindow(browser, projectId, REVIEWER_B_EMAIL);
     await expect(reader.getByText("Only project managers can edit the protocol.")).toBeVisible();
     await expect(criterion(reader, "Population: Include 1")).toHaveValue("Adults");
     await expect(criterion(reader, "Population: Include 1")).toHaveAttribute("readonly", "");

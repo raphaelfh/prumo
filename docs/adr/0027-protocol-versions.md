@@ -1,6 +1,6 @@
 ---
 status: accepted
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-26
 owner: '@raphaelfh'
 adr_number: '0027'
 ---
@@ -9,6 +9,7 @@ adr_number: '0027'
 
 > **Status:** Accepted · Date: 2026-12-22 · Deciders: @raphaelfh
 > **Supersedes:** N/A · **Superseded by:** N/A
+> **Amended:** 2026-12-26, see "Amendment: final is a mark on a version"
 
 ## Context and Problem Statement
 
@@ -54,6 +55,18 @@ Chosen option: **D**. `protocol_versions` holds the whole protocol (the raw colu
 - Bad — An `external` version is dated when prumo noticed the change, so a change made outside before screening began may be counted after it.
 - Bad — Rolling the release back needs a downgrade of 0105, which drops the table and with it every version.
 - Neutral — The replica role and `TRUNCATE` bypass the trigger, as they do for the tables guarded by migration 0081.
+
+## Amendment: final is a mark on a version (2026-12-26)
+
+A manager may mark the protocol as final, record amendments to it and withdraw the mark (migration 0113, `protocol_marks`).
+
+- **A mark, not an approval step.** It points at a version and stops nothing except "Try another question". Saves, restores, AI drafts and agent writes go on.
+- **Marks are insert-only**, held by a trigger like the versions'. A withdrawal is a new mark.
+- **Changes since are computed** from the marked version and the live text, never stored. Registration fields and the AI switch are not counted.
+- **An amendment covers every counted change since the last mark**, none can be left out, and it cannot be withdrawn. A withdrawal is possible only while there is no amendment and before screening began.
+- **`?version=final`** reads the version of the latest mark that stands; a protocol with none answers 404.
+- **A mark can write a version without a save:** the starting point of a protocol with none, or an outside change not yet recorded.
+- Bad — Rolling back past 0113 drops the table: the marks are lost, the versions stay.
 
 ## Pros and Cons of the Options
 

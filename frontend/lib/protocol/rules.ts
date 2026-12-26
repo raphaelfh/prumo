@@ -22,6 +22,9 @@ import {fillCopy} from '@/lib/protocol/fillCopy';
 /** The most a save note holds. */
 export const NOTE_LIMIT = 500;
 
+/** The reason of an amendment holds this much, as the API declares. */
+export const REASON_LIMIT = 2000;
+
 /** What reaches the AI of the review question: where the backend's renderer cuts it (`MAX_REVIEW_CONTEXT_CHARS`). */
 export const AI_CONTEXT_LIMIT = 4000;
 

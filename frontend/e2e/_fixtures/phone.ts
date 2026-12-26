@@ -11,8 +11,8 @@ export { settled };
  * Nothing scrolls sideways, the project view's scroller included, and every visible button's,
  * link's, option's and menu item's hit box under these roots, the transparent `::after` box of
  * ui/touch.ts included, is 44px both ways. The page scrolls inside its own `main`, so the document
- * never gets wider: no `main` may be wider than its own box, nor may a list or a menu, which are
- * portalled and clipped. The board's columns scroll sideways in their own container on purpose,
+ * never gets wider: no `main` may be wider than its own box, nor may a list, a menu or a dialog and
+ * its parts, which are portalled and clipped. The board's columns scroll sideways in their own container on purpose,
  * which is neither. The start box scrolls inside the project view: a flow on it says `views` is 2.
  */
 export async function expectFitsPhone(page: Page, where: string, roots: string[], views = 1): Promise<void> {
@@ -35,7 +35,7 @@ export async function expectFitsPhone(page: Page, where: string, roots: string[]
     const measured = [...document.querySelectorAll(scopes.join(","))];
     // The project view's own scroller, which holds the board too.
     const view = [...document.querySelectorAll("div.flex-col > div.flex-1.overflow-y-auto")];
-    const overflowing = [...view, ...document.querySelectorAll("main, [role='listbox'], [role='menu']")]
+    const overflowing = [...view, ...document.querySelectorAll("main, [role='listbox'], [role='menu'], :is([role='dialog'], [role='alertdialog']), :is([role='dialog'], [role='alertdialog']) > div")]
       .filter((root) => root.scrollWidth > root.clientWidth)
       .map((root) => `${root.tagName}: ${root.scrollWidth} > ${root.clientWidth}`);
     return { small, overflowing, views: view.length, roots: measured.length, wider: document.documentElement.scrollWidth - window.innerWidth };

@@ -363,6 +363,12 @@ UPDATE public.protocol_drafts SET error_code = 'STOPPED' WHERE error_code IN ('D
 Open `suggest` rows need nothing: the previous worker ends one `failed` and writes
 nothing.
 
+**Rolling back past the final mark** (migration 0113) takes one schema step, and **the
+marks are lost**; the protocol versions stay. Stop web and worker, run
+`alembic downgrade 0112_search_strategies` with the **new** image, then start the previous
+one. Nothing may write a draft or a mark meanwhile. The step also rewrites drafts that
+failed with `PROTOCOL_FINAL` to `STOPPED`, which the previous image can read.
+
 ## Backups
 
 The Supabase free plan has no downloadable backups, so the Coolify service

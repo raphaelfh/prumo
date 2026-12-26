@@ -24,6 +24,7 @@ from app.schemas.project_protocol import (
     ProtocolMetadata,
     StudyDesign,
 )
+from app.schemas.protocol_mark import ProtocolMarkRead, ProtocolMarks
 
 ProtocolSection = Literal["question", "eligibility", "searches", "methods", "registration"]
 ProtocolFieldKind = Literal["text", "list", "choice", "bool", "stage", "switch"]
@@ -163,6 +164,10 @@ class ProtocolRead(BaseModel):
     more_slots: list[PicotsSlotKey] = Field(
         description="Slots that wait behind More details for this review type."
     )
+    # Always sent; the default only makes it optional in the generated type, for an older API.
+    marks: ProtocolMarks | None = Field(
+        default_factory=lambda: None, description="Where the protocol stands: final or not."
+    )
 
 
 class ProtocolTypeConfirm(BaseModel):
@@ -284,6 +289,10 @@ class ProtocolVersionPage(BaseModel):
     screening_began_at: datetime | None = Field(
         description="The first choice of who decides or the first screening answer, "
         "the earlier; null before."
+    )
+    marks: list[ProtocolMarkRead] = Field(
+        default_factory=list,
+        description="The marks on the versions of this page, oldest first.",
     )
 
 

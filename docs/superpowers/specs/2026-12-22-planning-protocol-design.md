@@ -308,6 +308,9 @@ name, and is the same in the document and the board **[call]**.
 
 Everyone on the project reads versions. Managers save and restore.
 
+Since 2026-12-26 a manager can also mark a version as final and record later changes as
+amendments ([protocol ideation design](2026-12-24-protocol-ideation-design.md), 4.7).
+
 ### 6.8 Connect my Claude
 
 A button in the protocol header opens a dialog:

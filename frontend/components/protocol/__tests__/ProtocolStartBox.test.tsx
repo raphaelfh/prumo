@@ -15,7 +15,7 @@ import {clearAllStartText, keepStartText, startTextOf, useDismissedDrafts} from 
 import {aDraft, draftState} from '@/test/helpers/protocolDraft';
 import {server} from '@/test/mocks/server';
 
-import {box, closingAsks, draftButton, fillButton, mountDraft, typeIn} from './draftPage';
+import {box, closingAsks, draftButton, fillButton, HOUR, mountDraft, onAMovableClock, typeIn} from './draftPage';
 
 beforeEach(() => {
   clearAllStartText();
@@ -350,10 +350,14 @@ describe('the start box: today\'s drafts are used', () => {
   });
 
   it('asks again once the time has come, without a reload', async () => {
-    const {fake} = mountDraft({state: {...limited, limit_until: new Date(Date.now() + 300).toISOString()}});
-    await screen.findByText(/^You have used today's AI drafts./);
-    fake.state = draftState();
-    await waitFor(() => expect(draftButton()).toBeInTheDocument(), {timeout: 3000});
+    const inAnHour = new Date(Date.now() + HOUR).toISOString();
+    await onAMovableClock(async (pass) => {
+      const {fake} = mountDraft({state: {...limited, limit_until: inAnHour}});
+      await screen.findByText(/^You have used today's AI drafts./);
+      fake.state = draftState();
+      await pass(HOUR + 1000);
+      await waitFor(() => expect(draftButton()).toBeInTheDocument());
+    });
   });
 });
 

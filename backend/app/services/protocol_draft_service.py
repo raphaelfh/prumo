@@ -108,6 +108,7 @@ _REFUSED_AGAIN: Mapping[RefusedAgain, str] = {
     "DRAFTED_AGAIN": "The protocol was drafted again since.",
     "QUESTION_CHANGED": "The review question changed since the draft.",
     "SCREENING_BEGUN": "Screening has begun.",
+    "PROTOCOL_FINAL": "The protocol is marked as final.",
 }
 
 

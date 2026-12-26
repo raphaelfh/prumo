@@ -60,15 +60,20 @@ export const LONG_CANDIDATES: Candidate[] = CANDIDATES.map((candidate, index) =>
   assumes: `that ${LONG_WORD} was measured.`,
 }));
 
+/** Nothing leaves this machine: no AI model, no outside site. */
+export async function onlyThisMachine(page: Page): Promise<void> {
+  made.routed.add(page);
+  await page.route(/^https?:\/\/(?!(127\.0\.0\.1|localhost)[:/])/, (route) => route.abort());
+}
+
 /**
  * The draft route of one page, answered from `state`, which a test changes as the run goes on. A
  * start is recorded and answered as the server does: its draft running, under its request id, or the
- * refusal that `refuse` holds for the next one.
+ * refusal that `refuse` holds for the next one. With `marks` false the page's reads answer as the
+ * API did before the final mark: no `marks` key.
  */
-export async function draftRoute(page: Page, { asks = false } = {}) {
-  made.routed.add(page);
-  // Nothing leaves this machine: no AI model, no outside site.
-  await page.route(/^https?:\/\/(?!(127\.0\.0\.1|localhost)[:/])/, (route) => route.abort());
+export async function draftRoute(page: Page, { asks = false, marks = true } = {}) {
+  await onlyThisMachine(page);
   const server = {
     state: { ...(asks ? { asks } : {}), engine_problem: null, engine: null, limit_until: null, draft: null, kept: null } as State,
     /** The idea of the latest start that sent a text: what a later state gives back. */
@@ -184,8 +189,17 @@ export async function draftRoute(page: Page, { asks = false } = {}) {
       const marked = Object.entries(server.written).filter(([key, value]) => valueAt(body.data.document, key) === value);
       body.data.ai_fields = [...new Set([...body.data.ai_fields, ...marked.map(([key]) => key)])];
     }
+    if (!marks && body.data) delete body.data.marks;
     await route.fulfill({ response, json: body });
   });
+  if (!marks) {
+    await page.route(/\/api\/v1\/projects\/[0-9a-f-]{36}\/protocol\/versions(\?|$)/, async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      if (body.data) delete body.data.marks;
+      await route.fulfill({ response, json: body });
+    });
+  }
   return server;
 }
 
@@ -248,14 +262,14 @@ export async function openProtocol(page: Page): Promise<void> {
   await expect(page).toHaveURL(/tab=protocol/);
 }
 
-/** Press Tab until the target has focus: the way a keyboard user gets there. */
-export async function tabTo(page: Page, target: Locator): Promise<void> {
+/** Press Tab (or Shift+Tab) until the target has focus: the way a keyboard user gets there. */
+export async function tabTo(page: Page, target: Locator, key: "Tab" | "Shift+Tab" = "Tab"): Promise<void> {
   await expect(target).toBeEnabled();
   for (let presses = 0; presses < 80; presses++) {
     if (await target.evaluate((element) => element === document.activeElement)) return;
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(key);
   }
-  await expect(target, "Tab never reached it").toBeFocused();
+  await expect(target, `${key} never reached it`).toBeFocused();
 }
 
 export const box = (page: Page): Locator => page.getByLabel("Your question or idea");
@@ -267,6 +281,8 @@ const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 /** The page's own surface; the rail around it is the shell's. */
 export const PAGE = ["main", "header"];
 export const DIALOG = ["[role='dialog']"];
+export const ALERT = ["[role='alertdialog']"];
+export const MENU = ["[role='menu']"];
 export const LIST = ["[role='listbox']"];
 
 /** What axe finds under these roots, as readable lines. */

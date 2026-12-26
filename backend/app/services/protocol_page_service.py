@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -23,6 +24,7 @@ from app.schemas.protocol import (
     ProtocolRefusalCode,
     ProtocolRefusalDetails,
 )
+from app.schemas.protocol_mark import ProtocolFinalMark, ProtocolMarks
 from app.services.project_ai_context import labels_for, review_question_of
 from app.services.project_protocol import write_project_columns
 from app.services.protocol_fields import (
@@ -42,6 +44,7 @@ from app.services.protocol_history import (
     protocol_is_empty,
     review_type_chosen,
 )
+from app.services.protocol_marks import Standing, changes_since, standing
 from app.services.protocol_needs import protocol_needs, waiting_slots
 from app.services.protocol_version_service import (
     VersionActor,
@@ -111,7 +114,29 @@ async def live_state(db: AsyncSession, project_id: UUID) -> LiveState:
     return LiveState(project, snapshot, latest, history, stale, base_version)
 
 
+def _marks_read(
+    current: Standing, live: Mapping[str, Any], began: datetime | None
+) -> ProtocolMarks:
+    mark, final = current.final, None
+    if mark is not None and current.marked is not None:
+        final = ProtocolFinalMark(
+            version=mark.version,
+            date=mark.created_at,
+            amendment=current.amendment,
+            changed=changes_since(current.marked, live),
+            screening_begun=mark.screening_begun,
+        )
+    return ProtocolMarks(
+        last=current.last.number if current.last else None,
+        final=final,
+        can_withdraw=mark is not None and current.amendment is None and began is None,
+    )
+
+
 async def read_protocol(db: AsyncSession, project_id: UUID, *, can_edit: bool) -> ProtocolRead:
+    # The marks first: one that lands between the two reads is then missing for one read,
+    # and never paired with an older text.
+    current = await standing(db, project_id)
     state = await live_state(db, project_id)
     project = state.project
     values = field_values(state.snapshot)
@@ -122,6 +147,7 @@ async def read_protocol(db: AsyncSession, project_id: UUID, *, can_edit: bool) -
     if project.review_type == "diagnostic":
         # Here only: ``labels_for`` also feeds the AI text, the facts and MCP answers.
         labels["condition_studied"] = "Target condition"
+    began = await screening_began_at(db, project_id)
     return ProtocolRead(
         document=document_of(state.snapshot),
         version=state.latest.number if state.latest else None,
@@ -135,7 +161,8 @@ async def read_protocol(db: AsyncSession, project_id: UUID, *, can_edit: bool) -
         needs=protocol_needs(values, type_chosen=type_chosen),
         review_type_chosen=type_chosen,
         more_slots=waiting_slots(project.review_type),
-        screening_began_at=await screening_began_at(db, project_id),
+        screening_began_at=began,
+        marks=_marks_read(current, state.snapshot, began),
     )
 
 

@@ -8,6 +8,7 @@ A text nobody wrote is null, a list nobody filled is empty.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -59,6 +60,20 @@ class ProtocolSearchDates(_Fact):
     end: str | None = Field(description="From ``protocol_metadata.search_date_to``.")
 
 
+class ProtocolFinal(_Fact):
+    """The protocol's mark in force, whichever version the facts were read from."""
+
+    version: int = Field(
+        description="The version marked, by the mark or its newest amendment; it never changes."
+    )
+    date: datetime = Field(description="When that mark was made.")
+    amendment: int | None = Field(description="1 for the first amendment; null for the first mark.")
+    changed_since: int = Field(
+        description="How many fields of the live text differ from the marked one; "
+        "registration details and the AI switch are left out."
+    )
+
+
 class ProtocolFacts(_Fact):
     """What the protocol says, live or at one saved version."""
 
@@ -71,8 +86,10 @@ class ProtocolFacts(_Fact):
         description="The counter that moves with the elements, the general criteria, the study "
         "designs, the review type and the switch that sends them to the AI."
     )
-    final: None = Field(
-        default=None, description="Always null: a protocol cannot be marked as final yet."
+    final: ProtocolFinal | None = Field(
+        default=None,
+        description="What is final now, also when an older version is read; null when the "
+        "protocol was never marked or the mark was withdrawn.",
     )
     review_type: str | None = Field(
         description="From ``review_type``; null while nobody chose it, whatever is stored."

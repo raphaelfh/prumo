@@ -98,7 +98,7 @@ export function useProtocolDraft(projectId: string, enabled: boolean): UseQueryR
 }
 
 /** Why a start that reconsiders a draft is refused. */
-export const REFUSED_AGAIN = ['DRAFTED_AGAIN', 'QUESTION_CHANGED', 'SCREENING_BEGUN'] as const;
+export const REFUSED_AGAIN = ['DRAFTED_AGAIN', 'QUESTION_CHANGED', 'SCREENING_BEGUN', 'PROTOCOL_FINAL'] as const;
 
 type Refusal =
   | 'tooMany'
