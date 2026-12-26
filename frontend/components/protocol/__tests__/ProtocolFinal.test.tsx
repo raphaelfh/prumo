@@ -487,7 +487,7 @@ describe('the final mark in the header', () => {
   it('folds and unfolds with the bar, offered once', async () => {
     const label = 'Final · v3 · Dec 24, 2026';
     const {fake, reread} = await mount();
-    expect(slot().getByRole('button', {name: MARK})).toHaveClass('hidden', '@[30rem]/headerbar:inline-flex');
+    expect(slot().getByRole('button', {name: MARK})).toHaveClass('hidden', '@[30.75rem]/headerbar:inline-flex');
     await openMenu();
     expect(screen.queryByRole('menuitem', {name: MARK})).toBeNull();
     await closeMenu();
@@ -511,22 +511,22 @@ describe('the final mark in the header', () => {
   it('beside Mark as final, the words come later', async () => {
     await mount();
     await userEvent.type(screen.getByLabelText('Title'), ' mine');
-    wordsFrom('56.25rem', shared);
-    wordsFrom('62rem', [MARK]);
+    wordsFrom('59.75rem', shared);
+    wordsFrom('65.5rem', [MARK]);
     wordsFrom('46.25rem', ['Save']);
   });
 
   it('beside the final label, they come later still', async () => {
     await mountMarked();
     await userEvent.type(screen.getByLabelText('Title'), ' mine');
-    wordsFrom('84rem', shared);
+    wordsFrom('90rem', shared);
     // The primary action keeps its word in every state.
     wordsFrom('46.25rem', ['Save']);
   });
 
   it('who cannot edit has less in the bar, so the word comes sooner', async () => {
     await mountMarked({read: (stored) => ({...stored, can_edit: false})});
-    wordsFrom('56.25rem', [/^Versions/]);
+    wordsFrom('59.75rem', [/^Versions/]);
   });
 
   it('never says approved, validated or locked', () => {

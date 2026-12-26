@@ -41,6 +41,8 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
   dialogs: ReactNode;
   /** Where Connect and Versions get their words, given what this adds beside them. */
   fold: Fold;
+  /** Where Export gets its word. */
+  exportFold: Fold;
 } {
   const {marks, can_edit: canEdit, is_empty: empty} = doc.ledger.read;
   const clashing = useProtocolFact(doc, openClashKeys) !== '';
@@ -66,6 +68,7 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
   const foldable: Foldable[] = [];
   const menu: HeaderAction[] = [];
   let fold: Fold = FOLD.alone;
+  let exportFold: Fold = FOLD.besideMark;
   // The previous API sends no marks: nothing is announced. On the start box only a final protocol,
   // one whose text was emptied, has anything to say.
   if (marks && (marks.final || !starting)) {
@@ -73,10 +76,12 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
       const label = labelOf(marks.final);
       // Who cannot edit has no Connect, Record or Save: everything fits much sooner.
       fold = canEdit ? FOLD.besideFinal : FOLD.besideMark;
+      exportFold = fold;
       foldable.push({
         action: {id: 'final', label, icon: Flag, onSelect: () => {}},
         buttonId: FINAL_LABEL_ID,
         inert: true,
+        from: 61.75,
         button: (
           // One line, from 988px of bar: under that the longest label does not fit, and it is in the menu.
           <span
@@ -99,6 +104,7 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
         foldable.push({
           action,
           buttonId: MARK_BUTTON_ID,
+          from: 30.75,
           button: <LabelledButton key={MARK_BUTTON_ID} id={MARK_BUTTON_ID} action={action} fold={FOLD.record} drawn={DRAWN.mark} variant="outline" />,
         });
       }
@@ -111,9 +117,11 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
         disabled: off,
       };
       fold = FOLD.besideMark;
+      exportFold = FOLD.mark;
       foldable.push({
         action,
         buttonId: MARK_BUTTON_ID,
+        from: 30.75,
         button: <LabelledButton key={MARK_BUTTON_ID} id={MARK_BUTTON_ID} action={action} fold={FOLD.mark} drawn={DRAWN.mark} variant="outline" />,
       });
     }
@@ -179,12 +187,12 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
         onClose={close}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          // Opened from More actions, which a withdrawal on the start box can take away.
+          // Opened from More actions, which a withdrawal can leave with nothing and so not drawn.
           focusMoreControl();
         }}
       />
     </>
   );
 
-  return {foldable, menu, dialogs, fold};
+  return {foldable, menu, dialogs, fold, exportFold};
 }

@@ -47,7 +47,7 @@ describe('ProtocolPage by review type', () => {
     const user = userEvent.setup();
     mount({review_type: type});
     await screen.findByLabelText('Title');
-    await user.click(slot().getByRole('button', {name: 'More actions'}));
+    await user.click(slot().getByRole('button', {name: 'Export'}));
     await user.click(await screen.findByRole('menuitem', {name: 'Copy for PROSPERO'}));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(said));
   });

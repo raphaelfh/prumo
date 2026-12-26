@@ -288,7 +288,7 @@ test.describe("Starting texts", () => {
     await field(page, "Planned use of AI").fill(AI_USE);
     await saveOnPage(page);
 
-    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("button", { name: "Export", exact: true }).click();
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Export .md" }).click()]);
     expect(await readFile(await download.path(), "utf8")).toContain(`### Planned use of AI\n\n${AI_USE}`);
 

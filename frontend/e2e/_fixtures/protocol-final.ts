@@ -63,12 +63,18 @@ export async function savedProject(page: Page, label: string, fields: Fields): P
   return seat;
 }
 
-/** A new window on the project's protocol, nothing shared: its owner's, or another person's, who with a `role` is a member from now on. */
-export async function windowOf(browser: Browser, projectId: string, email = OWNER_EMAIL, role?: "manager" | "reviewer"): Promise<Seat> {
-  const context = await browser.newContext({ baseURL: loadE2EEnv().frontendUrl });
-  made.windows.add(context);
-  const page = await context.newPage();
-  page.setDefaultTimeout(10_000);
+/**
+ * A new window on the project's protocol, nothing shared: its owner's, or another person's, who with
+ * a `role` is a member from now on. A `browser` page of the test's own (a touch one) is used as is.
+ */
+export async function windowOf(at: Browser | Page, projectId: string, email = OWNER_EMAIL, role?: "manager" | "reviewer"): Promise<Seat> {
+  let page: Page;
+  if ("newContext" in at) {
+    const context = await at.newContext({ baseURL: loadE2EEnv().frontendUrl });
+    made.windows.add(context);
+    page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+  } else page = at;
   await onlyThisMachine(page);
   const token = await loginViaUiAs(page, email, FIXTURE_PASSWORD);
   if (role) {

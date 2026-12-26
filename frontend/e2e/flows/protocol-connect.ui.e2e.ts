@@ -199,9 +199,9 @@ function longName(): string {
 function drawn(width: number, { manager, total }: { manager: boolean; total: boolean }) {
   return {
     total: total && width >= 600,
-    connect: manager && width >= 384,
-    mark: width >= 480,
-    versions: width >= 384,
+    connect: manager && width >= 440,
+    mark: width >= 492,
+    versions: width >= 440,
   };
 }
 
@@ -229,7 +229,8 @@ async function checkBar(
   await expectNoSidewaysScroll(page, where);
 
   const expected = controls.filter(([shown, offered]) => offered && !shown).map(([, , , item]) => item);
-  if (state.documentItems) expected.push(/^Copy for PROSPERO$/, /^Export \.md$/);
+  // A document has its Export button at every width, outside More actions.
+  await expect(header.getByRole("button", { name: "Export", exact: true }), where).toBeVisible({ visible: state.documentItems });
   const more = header.getByRole("button", { name: "More actions" });
   if (expected.length === 0) {
     await expect(more, `${where}: an empty menu`).toHaveCount(0);
@@ -335,7 +336,7 @@ test.describe("Connect AI agent", () => {
     const projectId = await createProject(page, longName());
     await openProtocol(page, projectId);
 
-    const widths = [360, 383, 384, 599, 600, 739, 740, 799, 800, 1088, 1440, 1600];
+    const widths = [360, 439, 440, 491, 492, 599, 600, 739, 740, 799, 800, 823, 824, 1088, 1440, 1600];
     for (const width of widths) {
       await checkBar(page, width, { name: "start box", manager: true, total: false, versions: false, documentItems: false });
     }
@@ -378,10 +379,10 @@ test.describe("Connect AI agent", () => {
     await finger.getByLabel("Title", { exact: true }).fill("Unsaved title");
     for (const width of [390, 600, 740, 768, 1120, 1440]) await checkBar(finger, width, { name: "touch", ...inDocument });
 
-    // A reviewer of the same project: Versions from 24rem as for a manager, no Connect.
+    // A reviewer of the same project: Versions from 27.5rem as for a manager, no Connect.
     const { page: reader } = await windowOf(browser, projectId, REVIEWER_B_EMAIL, "reviewer");
     await expect(reader.getByText("Only project managers can edit the protocol.")).toBeVisible();
-    for (const width of [383, 384, 740]) await checkBar(reader, width, { name: "reviewer", manager: false, total: true, versions: true, documentItems: true });
+    for (const width of [439, 440, 740]) await checkBar(reader, width, { name: "reviewer", manager: false, total: true, versions: true, documentItems: true });
   });
 
   test("a phone: the menu opens it, no sideways scroll, 44px targets", async ({ browser }) => {

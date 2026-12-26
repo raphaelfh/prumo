@@ -133,6 +133,15 @@ def _marks_read(
     )
 
 
+def page_labels(review_type: str | None) -> dict[str, str]:
+    """The names the page and the Word file give the elements of this review type."""
+    labels = labels_for(review_type)
+    if review_type == "diagnostic":
+        # Here only: ``labels_for`` also feeds the AI text, the facts and MCP answers.
+        labels["condition_studied"] = "Target condition"
+    return labels
+
+
 async def read_protocol(db: AsyncSession, project_id: UUID, *, can_edit: bool) -> ProtocolRead:
     # The marks first: one that lands between the two reads is then missing for one read,
     # and never paired with an older text.
@@ -143,18 +152,17 @@ async def read_protocol(db: AsyncSession, project_id: UUID, *, can_edit: bool) -
     type_chosen = review_type_chosen(
         values["review_type"], history=state.history, stale=state.stale
     )
-    labels = labels_for(project.review_type)
-    if project.review_type == "diagnostic":
-        # Here only: ``labels_for`` also feeds the AI text, the facts and MCP answers.
-        labels["condition_studied"] = "Target condition"
+    labels = page_labels(project.review_type)
     began = await screening_began_at(db, project_id)
+    empty = protocol_is_empty(values, state.history)  # the Word route's rule for its 409
     return ProtocolRead(
         document=document_of(state.snapshot),
         version=state.latest.number if state.latest else None,
         base_version=state.base_version,
         revision=project.protocol_revision,
         can_edit=can_edit,
-        is_empty=protocol_is_empty(values, state.history),
+        is_empty=empty,
+        word=not empty,
         ai_fields=_marked_text(state, values),
         labels=labels,
         preview=review_question_of(project).text,
