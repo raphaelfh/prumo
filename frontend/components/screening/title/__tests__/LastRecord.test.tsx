@@ -24,4 +24,18 @@ describe('LastRecord', () => {
 
     expect(onUndo).toHaveBeenCalledOnce();
   });
+
+  // jsdom has no layout: these pin the class contract.
+  it('stays on one line in the bar; with wrap both buttons go under the name together', () => {
+    const props = {record: 'Barros 2022', answer: 'include', onLookAgain: () => {}, onUndo: () => {}} as const;
+    const {container, rerender} = render(<LastRecord {...props} />);
+    expect(container.firstChild).not.toHaveClass('flex-wrap');
+
+    rerender(<LastRecord {...props} wrap />);
+
+    expect(container.firstChild).toHaveClass('flex-wrap');
+    const buttons = screen.getByRole('button', {name: 'Undo'}).parentElement;
+    expect(buttons).toContainElement(screen.getByRole('button', {name: 'Look again'}));
+    expect(buttons).toHaveClass('shrink-0');
+  });
 });

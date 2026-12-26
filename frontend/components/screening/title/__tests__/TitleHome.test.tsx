@@ -288,6 +288,8 @@ describe('TitleHome', () => {
     const grid = container.querySelector('[data-testid="home-grid"]') as HTMLElement;
     expect(grid.className).toContain('@[40rem]:grid-cols-');
     expect(grid.parentElement?.className).toContain('@container');
+    // Full width on a phone only, not in a content column beside the open panel.
+    expect(screen.getByRole('button', {name: /^Start/})).toHaveClass('w-full', '@[28rem]:w-auto');
   });
 
   it.each([
@@ -321,7 +323,8 @@ describe('TitleHome', () => {
     await heading('1 screened.');
     expect(screen.getByText('Barros 2022.')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Look again'})).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Undo'})).toBeInTheDocument();
+    // The home has the room: the line folds before the name is cut.
+    expect(screen.getByRole('button', {name: 'Undo'}).parentElement?.parentElement).toHaveClass('flex-wrap');
   });
 
   it('opens the queue on the record Undo took back', async () => {

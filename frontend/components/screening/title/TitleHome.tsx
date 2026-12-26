@@ -231,7 +231,7 @@ function Home({projectId, config, rows, criteria, undoable, check, request, onSe
             </p>
           )}
           {main && (
-            <Button type="button" size="default" className="mt-1 w-full gap-2 @[40rem]:w-auto" onClick={main.run}>
+            <Button type="button" size="default" className="mt-1 w-full gap-2 @[28rem]:w-auto" onClick={main.run}>
               {main.label}
               <KbdBadge keys={['Enter']} className="border-primary-foreground/40 bg-transparent text-primary-foreground" />
             </Button>
@@ -249,6 +249,7 @@ function Home({projectId, config, rows, criteria, undoable, check, request, onSe
               ) : (
                 last && (
                   <LastRecord
+                    wrap
                     record={last.name}
                     answer={last.answer}
                     onLookAgain={() => lookAgain(last.articleId)}
