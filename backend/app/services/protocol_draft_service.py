@@ -21,6 +21,7 @@ and never one that ended with questions.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
@@ -55,6 +56,7 @@ from app.schemas.protocol_draft import (
 from app.services.llm_connection_service import ConnectionUnavailableError, MissingCredentialError
 from app.services.llm_engine_service import EngineRetiredError
 from app.services.profile_names import profile_names
+from app.services.protocol_draft_again import RefusedAgain, again_basis
 from app.services.protocol_draft_engine import DraftEngine, draft_engine
 from app.services.protocol_draft_fields import source_of
 from app.services.protocol_draft_uses import limit_of, locked_full_until
@@ -83,6 +85,17 @@ def _limit_reached(until: datetime) -> AppError:
         status_code=429,
         details={"limit_until": until.isoformat()},
     )
+
+
+_REFUSED_AGAIN: Mapping[RefusedAgain, str] = {
+    "DRAFTED_AGAIN": "The protocol was drafted again since.",
+    "QUESTION_CHANGED": "The review question changed since the draft.",
+    "SCREENING_BEGUN": "Screening has begun.",
+}
+
+
+def _not_offered(why: RefusedAgain) -> AppError:
+    return AppError(code=ApiErrorCode(why), message=_REFUSED_AGAIN[why], status_code=409)
 
 
 def _questions_gone() -> NotFoundError:
@@ -114,10 +127,12 @@ async def start_draft(
     engine: DraftEngine,
     kind: Literal["ask", "draft"] = "draft",
     choice: ProtocolDraftChoice | None = None,
+    again: UUID | None = None,
 ) -> UUID | None:
     """One open draft for the project, to be queued (flush only). It takes ``text``, already
     cleaned, or ``choice``: then it drafts from the idea that was asked and the question
-    chosen from it.
+    chosen from it. ``again``: the idea draft it reconsiders; it starts only while that is
+    offered (``again_basis``), and may then replace idea text.
 
     The same request again makes no other: it answers with its draft while that one still
     waits for a worker, as its message may be lost, and with ``None`` once a worker took it
@@ -131,7 +146,11 @@ async def start_draft(
     if made is not None:
         waits = made.draft.claimed_at is None and made.draft.outcome is None and not made.expired
         return made.draft.id if waits else None
-    # After the repeat: its answer never depends on the choice still being there.
+    # After the repeat: its answer never depends on the offer or the choice still being there.
+    if again is not None:
+        basis = await again_basis(db, project_id, user_id=user_id, draft_id=again)
+        if isinstance(basis, str):
+            raise _not_offered(basis)
     stored_choice = None
     if choice is not None:
         asked = await owned_asked_draft(db, project_id, choice.draft_id, user_id=user_id)
@@ -180,6 +199,7 @@ async def start_draft(
             queue_seconds=QUEUE_SECONDS,
             kind=kind,
             choice=stored_choice,
+            may_replace=again is not None,
         )
     except DBAPIError as error:
         # The database's error quotes the row, text included: it goes no further.

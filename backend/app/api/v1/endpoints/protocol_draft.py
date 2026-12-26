@@ -39,7 +39,9 @@ _FORBIDDEN = "Not a manager of the project, or no such project"
         },
         status.HTTP_409_CONFLICT: {
             "description": "No usable engine (MISSING_API_KEY, ENGINE_RETIRED, "
-            "LLM_ENDPOINT_UNAVAILABLE), or a draft is already running (PROTOCOL_DRAFT_ACTIVE)"
+            "LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), "
+            "or ``again`` names a draft that cannot be drawn again (DRAFTED_AGAIN, "
+            "QUESTION_CHANGED, SCREENING_BEGUN)"
         },
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
             "description": "neither a text nor a choice, both, or an invalid one"
@@ -81,6 +83,7 @@ async def start_protocol_draft(
             engine=engine,
             kind=body.kind,
             choice=body.choice,
+            again=body.again,
         )
     except QueueUnavailableError:
         return queue_unavailable_response(str(trace_id))

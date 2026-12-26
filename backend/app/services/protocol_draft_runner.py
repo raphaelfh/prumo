@@ -67,7 +67,12 @@ from app.services.protocol_draft_question import (
 )
 from app.services.protocol_draft_uses import locked_full_until
 from app.services.protocol_fields import PROTOCOL_FIELDS, field_values, merged_columns
-from app.services.protocol_history import field_is_empty, protocol_is_empty, was_chosen
+from app.services.protocol_history import (
+    changed_since,
+    field_is_empty,
+    protocol_is_empty,
+    was_chosen,
+)
 from app.services.protocol_page_service import LiveState, live_state
 from app.services.protocol_version_service import (
     VersionActor,
@@ -444,12 +449,7 @@ def _still_empty(
     A choice is empty only while nothing says somebody chose its value (``was_chosen``).
     """
     current = field_values(state.snapshot)
-    meanwhile = {
-        key
-        for version in state.history
-        if version.number > seen_version
-        for key in version.changed_fields
-    }.union(state.stale)
+    meanwhile = changed_since(state.history, seen_version).union(state.stale)
     edits: dict[str, ProtocolFieldValue] = {}
     for field in PROTOCOL_FIELDS:
         stored = current[field.key]

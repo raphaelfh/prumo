@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any, TypeVar, cast
 from uuid import UUID
 
@@ -58,6 +58,17 @@ class AskedDraft:
     input_text: str
     seen_version: int
     candidates: list[ProtocolDraftCandidate]
+
+
+@dataclass(frozen=True, slots=True)
+class IdeaDraft:
+    """A draft of an idea that wrote a version."""
+
+    id: UUID
+    created_by: UUID
+    created_at: datetime
+    version: int  # seen_version: the version it wrote
+    question: str | None  # the review question it proposed
 
 
 _S = TypeVar("_S", bound=Select[Any] | Update)
@@ -158,6 +169,25 @@ class ProtocolDraftRepository:
             candidates=[ProtocolDraftCandidate.model_validate(item) for item in row[2]],
         )
 
+    async def idea_drafts(self, project_id: UUID) -> list[IdeaDraft]:
+        """The project's drafts of an idea that ended ``done``, newest first."""
+        statement = (
+            select(
+                ProtocolDraft.id,
+                ProtocolDraft.created_by,
+                ProtocolDraft.created_at,
+                ProtocolDraft.seen_version,
+                ProtocolDraft.result["values"]["protocol_metadata.review_question"].astext,
+            )
+            .where(
+                ProtocolDraft.project_id == project_id,
+                ProtocolDraft.source == "idea",
+                ProtocolDraft.outcome == "done",
+            )
+            .order_by(ProtocolDraft.created_at.desc())
+        )
+        return [IdeaDraft(*row) for row in await self.db.execute(statement)]
+
     async def add(
         self,
         *,
@@ -173,6 +203,7 @@ class ProtocolDraftRepository:
         queue_seconds: int,
         kind: DraftKind,
         choice: dict[str, Any] | None,
+        may_replace: bool,
     ) -> ProtocolDraft:
         draft = ProtocolDraft(
             project_id=project_id,
@@ -186,6 +217,7 @@ class ProtocolDraftRepository:
             seen_version=seen_version,
             kind=kind,
             choice=choice,
+            may_replace=may_replace,
             deadline=func.clock_timestamp() + timedelta(seconds=queue_seconds),
         )
         self.db.add(draft)

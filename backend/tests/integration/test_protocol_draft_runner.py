@@ -137,6 +137,7 @@ async def _start(
             deployment_key=deployment_key,
             kind=kind,
             choice=choice,
+            may_replace=False,
             seen_version=await latest_version_number(db, pid) or 0,
             queue_seconds=300,
         )

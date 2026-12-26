@@ -15587,6 +15587,19 @@
         "additionalProperties": false,
         "description": "What to draft from: a text (a question, an idea or a protocol), or the question\nchosen from those an earlier idea was asked. Exactly one of the two.\n\n``request_id`` is made by the client, one per text or choice: a repeated start with the\nsame id answers with the draft it already made and never runs another.",
         "properties": {
+          "again": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The caller's own idea draft this start reconsiders: the new draft may replace text idea drafts wrote. Not with ``ask``, nor with a text as long as a protocol.",
+            "title": "Again"
+          },
           "choice": {
             "anyOf": [
               {
@@ -29924,7 +29937,7 @@
             "description": "The chosen question is not one the caller can draft from"
           },
           "409": {
-            "description": "No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), or a draft is already running (PROTOCOL_DRAFT_ACTIVE)"
+            "description": "No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), or ``again`` names a draft that cannot be drawn again (DRAFTED_AGAIN, QUESTION_CHANGED, SCREENING_BEGUN)"
           },
           "422": {
             "description": "neither a text nor a choice, both, or an invalid one"

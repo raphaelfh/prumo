@@ -52,6 +52,8 @@ from tests.integration.helpers.committed_project import (  # noqa: F401 - fixtur
     race,
     session_factory,
 )
+from tests.integration.helpers.protocol_drafted import drafted
+from tests.integration.helpers.screening_fixtures import set_policy
 from tests.integration.helpers.shared_fixtures import make_project
 
 _ENGINE = DraftEngine(LlmTarget(provider="openai", model="gpt-test"), deployment_key=False)
@@ -1360,3 +1362,153 @@ async def test_nothing_else_is_reading(db_session: AsyncSession, case: str) -> N
     read = await _read(db_session, pid)
 
     assert read is not None and (read.kind, read.reading) == (kind, False)
+
+
+async def _uses_of(db: AsyncSession, user: UUID = _USER) -> int:
+    count = text("SELECT count(*) FROM public.protocol_draft_uses WHERE user_id = :u")
+    return int(await db.scalar(count, {"u": str(user)}))
+
+
+async def _save_question(db: AsyncSession, pid: UUID) -> None:
+    project = await ProjectRepository(db).get_fresh(pid)
+    assert project is not None
+    metadata = {**project.protocol_metadata, "review_question": "Another question?"}
+
+    async def write() -> None:
+        locked = await ProjectRepository(db).lock_for_update(pid)
+        assert locked is not None
+        await write_project_columns(db, locked, columns={"protocol_metadata": metadata})
+
+    await versioned_write(db, pid, actor=VersionActor(user_id=_USER), write=write)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("how", ["text", "choice"])
+async def test_a_start_that_names_the_draft_may_replace(db_session: AsyncSession, how: str) -> None:
+    pid = await make_project(db_session)
+    before = await drafted(db_session, pid)
+
+    if how == "text":
+        draft_id = await _ask(db_session, pid, uuid4(), "my own words", again=before)
+    else:
+        # Questions asked since: they write nothing, so the offer stands.
+        asked_id = await _asked(db_session, pid)
+        draft_id = await service.start_draft(
+            db_session,
+            pid,
+            user_id=_USER,
+            request_id=uuid4(),
+            text=None,
+            engine=_ENGINE,
+            choice=ProtocolDraftChoice(draft_id=asked_id, index=1),
+            again=before,
+        )
+
+    rows = await _rows(db_session, pid)
+    assert (rows[-1]["id"], rows[-1]["may_replace"], rows[-1]["kind"]) == (draft_id, True, "draft")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("how", ["text", "choice", "ask"])
+async def test_any_other_start_may_not(db_session: AsyncSession, how: str) -> None:
+    pid = await make_project(db_session)
+    await drafted(db_session, pid)
+
+    if how == "choice":
+        draft_id = await _choose(db_session, pid, await _asked(db_session, pid))
+    else:
+        kind = "ask" if how == "ask" else "draft"
+        draft_id = await _ask(db_session, pid, uuid4(), "my own words", kind=kind)
+
+    rows = await _rows(db_session, pid)
+    assert (rows[-1]["id"], rows[-1]["may_replace"]) == (draft_id, False)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("code", ["DRAFTED_AGAIN", "QUESTION_CHANGED", "SCREENING_BEGUN"])
+async def test_a_refused_start_stores_nothing_and_takes_no_use(
+    db_session: AsyncSession, code: str
+) -> None:
+    pid = await make_project(db_session)
+    before = await drafted(db_session, pid)
+    named = before
+    if code == "DRAFTED_AGAIN":
+        named = uuid4()
+    elif code == "QUESTION_CHANGED":
+        await _save_question(db_session, pid)
+    else:
+        await set_policy(db_session, pid, title_abstract="one_person")
+    rows, uses = len(await _rows(db_session, pid)), await _uses_of(db_session)
+
+    with pytest.raises(AppError) as refused:
+        await service.start_draft(
+            db_session,
+            pid,
+            user_id=_USER,
+            request_id=uuid4(),
+            text="my own words",
+            engine=replace(_ENGINE, deployment_key=True),
+            again=named,
+        )
+
+    error = refused.value
+    assert (error.code, error.status_code, error.details) == (code, 409, None)
+    assert (len(await _rows(db_session, pid)), await _uses_of(db_session)) == (rows, uses)
+
+
+@pytest.mark.asyncio
+async def test_the_offer_is_looked_at_before_the_choice(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    await drafted(db_session, pid)
+
+    with pytest.raises(AppError) as refused:
+        await service.start_draft(
+            db_session,
+            pid,
+            user_id=_USER,
+            request_id=uuid4(),
+            text=None,
+            engine=_ENGINE,
+            choice=ProtocolDraftChoice(draft_id=uuid4(), index=0),
+            again=uuid4(),
+        )
+
+    assert refused.value.code == "DRAFTED_AGAIN"
+
+
+@pytest.mark.asyncio
+async def test_the_same_request_again_answers_even_when_the_offer_is_gone(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    before, request_id = await drafted(db_session, pid), uuid4()
+    draft_id = await _ask(db_session, pid, request_id, "my own words", again=before)
+    await set_policy(db_session, pid, title_abstract="one_person")
+
+    assert await _ask(db_session, pid, request_id, "my own words", again=before) == draft_id
+
+
+@pytest.mark.asyncio
+async def test_an_older_draft_named_by_a_second_tab_is_refused(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    first = await drafted(db_session, pid)
+    await _clear_title(db_session, pid)  # so the second draft has something to write
+    second = await drafted(db_session, pid)
+    assert second != first
+
+    with pytest.raises(AppError) as refused:
+        await _ask(db_session, pid, uuid4(), "my own words", again=first)
+
+    assert refused.value.code == "DRAFTED_AGAIN"
+    assert await _ask(db_session, pid, uuid4(), "my own words", again=second) is not None
+
+
+async def _clear_title(db: AsyncSession, pid: UUID) -> None:
+    async def write() -> None:
+        project = await ProjectRepository(db).lock_for_update(pid)
+        assert project is not None
+        await write_project_columns(db, project, columns={"review_title": ""})
+
+    await versioned_write(db, pid, actor=VersionActor(user_id=_USER), write=write)

@@ -35,6 +35,7 @@ from tests.fakes.recorded_llm import RecordedLlm
 from tests.fakes.usage_sink import RecordingUsageSink
 from tests.integration.conftest import SEED
 from tests.integration.helpers import engine_setup
+from tests.integration.helpers.protocol_drafted import drafted
 from tests.integration.helpers.screening_fixtures import add_member
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -619,3 +620,71 @@ async def test_an_outsider_gets_403_and_no_text(
 
     assert response.status_code == 403
     assert _holds_no_marker(response)
+
+
+async def _post_again(
+    db: AsyncSession,
+    pid: UUID,
+    again: UUID,
+    body: str = _QUESTION,
+    *,
+    profile: UUID = SEED.primary_profile,
+    **more: Any,
+) -> Response:
+    sent = {**_body(body), "again": str(again), **more}
+    return await _request(db, "POST", f"{pid}/protocol/draft", profile=profile, json=sent)
+
+
+@pytest.mark.usefixtures("engine_ready")
+async def test_again_is_refused_with_its_code(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
+) -> None:
+    await drafted(db_session, project_id)
+    stored = await _stored(db_session, project_id)
+
+    response = await _post_again(db_session, project_id, uuid4())
+
+    assert response.status_code == 409, response.text
+    error = response.json()["error"]
+    assert (error["code"], error.get("details")) == ("DRAFTED_AGAIN", None)
+    assert _MARKER not in response.text
+    assert (await _stored(db_session, project_id), kicked) == (stored, [])
+
+
+@pytest.mark.usefixtures("engine_ready")
+async def test_again_takes_no_ask_and_no_long_text(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
+) -> None:
+    before = await drafted(db_session, project_id)
+
+    asking = await _post_again(db_session, project_id, before, kind="ask")
+    long = await _post_again(db_session, project_id, before, _MARKER.ljust(1_000, "x"))
+
+    for response in (asking, long):
+        assert response.status_code == 422, response.text
+        assert _MARKER not in response.text
+    assert kicked == []
+
+    short = await _post_again(db_session, project_id, before, _MARKER.ljust(999, "x"))
+
+    assert short.status_code == 202, short.text
+    assert len(kicked) == 1
+
+
+@pytest.mark.parametrize("role", ["reviewer", "outsider"])
+@pytest.mark.usefixtures("engine_ready")
+async def test_again_is_for_managers(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID], role: str
+) -> None:
+    before = await drafted(db_session, project_id)
+    stored = await _stored(db_session, project_id)
+    user = (
+        SEED.outsider_profile
+        if role == "outsider"
+        else await add_member(db_session, project_id, role)
+    )
+
+    response = await _post_again(db_session, project_id, before, profile=user)
+
+    assert response.status_code == 403
+    assert (await _stored(db_session, project_id), kicked) == (stored, [])

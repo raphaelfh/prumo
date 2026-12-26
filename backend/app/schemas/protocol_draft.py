@@ -18,6 +18,8 @@ from pydantic import (
 from app.schemas.project_details import ReviewTypeValue
 
 DRAFT_MAX_CHARS = 60_000
+#: A text this long is a pasted protocol; a shorter one is an idea.
+PROTOCOL_MIN_CHARS = 1_000
 CANDIDATE_KEYWORDS = 8
 
 DraftErrorCode = Literal[
@@ -111,6 +113,12 @@ class ProtocolDraftStart(BaseModel):
         "instead of a draft. Left out: ``draft``.",
     )
     choice: ProtocolDraftChoice | None = None
+    again: UUID | None = Field(
+        default_factory=lambda: None,
+        description="The caller's own idea draft this start reconsiders: the new draft may "
+        "replace text idea drafts wrote. Not with ``ask``, nor with a text as long as a "
+        "protocol.",
+    )
 
     @model_validator(mode="after")
     def _one_source(self) -> ProtocolDraftStart:
@@ -118,6 +126,11 @@ class ProtocolDraftStart(BaseModel):
             raise ValueError("Send either a text or a choice.")
         if self.choice is not None and self.kind != "draft":
             raise ValueError("A choice is always drafted.")
+        if self.again is not None:
+            if self.kind == "ask":
+                raise ValueError("Drafting again never asks.")
+            if self.text is not None and len(self.text) >= PROTOCOL_MIN_CHARS:
+                raise ValueError("Drafting again takes an idea, not a protocol.")
         return self
 
 

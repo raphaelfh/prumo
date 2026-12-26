@@ -9426,6 +9426,11 @@ export interface components {
          *     same id answers with the draft it already made and never runs another.
          */
         ProtocolDraftStart: {
+            /**
+             * Again
+             * @description The caller's own idea draft this start reconsiders: the new draft may replace text idea drafts wrote. Not with ``ask``, nor with a text as long as a protocol.
+             */
+            again?: string | null;
             choice?: components["schemas"]["ProtocolDraftChoice"] | null;
             /**
              * Kind
@@ -16929,7 +16934,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), or a draft is already running (PROTOCOL_DRAFT_ACTIVE) */
+            /** @description No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), or ``again`` names a draft that cannot be drawn again (DRAFTED_AGAIN, QUESTION_CHANGED, SCREENING_BEGUN) */
             409: {
                 headers: {
                     [name: string]: unknown;
