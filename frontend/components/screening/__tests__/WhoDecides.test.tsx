@@ -90,7 +90,7 @@ function renderWho() {
 const group = (name: string) => screen.findByRole('radiogroup', {name});
 const radio = async (groupName: string, name: string) => within(await group(groupName)).getByRole('radio', {name});
 const save = () => screen.getByRole('button', {name: 'Save'});
-const saveReady = () => waitFor(() => expect(save()).toBeEnabled());
+const saveReady = () => waitFor(() => expect(save()).toHaveAttribute('aria-disabled', 'false'));
 
 beforeEach(() => {
   vi.mocked(toast.success).mockClear();
@@ -130,7 +130,7 @@ describe('WhoDecides', () => {
 
     expect(await radio(TA, TWO)).toBeChecked();
     expect(await radio(FT, TWO)).toBeChecked();
-    expect(save()).toBeDisabled();
+    expect(save()).toHaveAttribute('aria-disabled', 'true');
     expect(seen.previews).toEqual([]);
   });
 
@@ -256,7 +256,7 @@ describe('WhoDecides', () => {
     await user.click(await radio(TA, ONE));
 
     expect(await screen.findByText('Checking what would change…')).toBeInTheDocument();
-    expect(save()).toBeDisabled();
+    expect(save()).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('offers a retry when the preview fails, and saves once it works', async () => {
@@ -268,7 +268,7 @@ describe('WhoDecides', () => {
 
     await user.click(await radio(TA, ONE));
     expect(await screen.findByText('Could not check what would change.')).toBeInTheDocument();
-    expect(save()).toBeDisabled();
+    expect(save()).toHaveAttribute('aria-disabled', 'true');
 
     failed = false;
     await user.click(screen.getByRole('button', {name: 'Try again'}));
@@ -440,6 +440,35 @@ describe('WhoDecides', () => {
     await user.keyboard('{Enter}');
 
     await waitFor(() => expect(seen.saves).toEqual([expect.objectContaining({mark_selected: false})]));
+  });
+
+  it('keeps focus on Save after the question is confirmed', async () => {
+    serve({reads: [NONE_STORED, stored()], result: preview({affected: 1, affected_titles: ['Alpha trial']})});
+    const user = userEvent.setup();
+    renderWho();
+
+    const dialog = await openStart(user);
+    within(dialog).getByRole('button', {name: 'Save'}).focus();
+    await user.keyboard('{Enter}');
+
+    const chosen = await radio(TA, TWO);
+    await waitFor(() => expect(chosen).toBeChecked());
+    expect(save()).toHaveFocus();
+    // A browser drops the focus of a natively disabled button; jsdom does not.
+    expect(save()).toBeEnabled();
+  });
+
+  it('sends nothing when Save is pressed with nothing to save', async () => {
+    const seen = serve({reads: [stored()]});
+    const user = userEvent.setup();
+    renderWho();
+
+    await group(TA);
+    save().focus();
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(seen.previews).toEqual([]);
+    expect(seen.saves).toEqual([]);
   });
 
   it('reloads the choices on a stale save and keeps the selection', async () => {

@@ -261,7 +261,7 @@ function PolicyForm({projectId, read}: {projectId: string; read: ScreeningPolicy
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (!current) return;
+    if (!current || save.isPending) return;
     if (current.affected > 0) setConfirming(true);
     else send(null);
   };
@@ -295,7 +295,8 @@ function PolicyForm({projectId, read}: {projectId: string; read: ScreeningPolicy
         {current && <PreviewLines preview={current} />}
       </div>
       <SettingsActions flush>
-        <Button type="submit" size="sm" disabled={!current || save.isPending}>
+        {/* Not the native `disabled`: the closed question returns focus here, while the save runs. */}
+        <Button type="submit" size="sm" aria-disabled={!current || save.isPending}>
           {t('screening', 'configureSave')}
         </Button>
       </SettingsActions>
