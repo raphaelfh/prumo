@@ -26,6 +26,8 @@ export function aDraft(over: Partial<ProtocolDraft> = {}): ProtocolDraft {
     kind: 'ask',
     reading: false,
     ask: null,
+    replaces: false,
+    kept_fields: [],
     ...over,
   };
 }
@@ -37,19 +39,20 @@ export const draftState = (over: Partial<ProtocolDraftState> = {}): ProtocolDraf
   limit_until: null,
   draft: null,
   kept: null,
+  again: null,
   ...over,
 });
 
 /** A draft as the previous API sends it. */
 function previousDraft(draft: ProtocolDraft | null): ProtocolDraft | null {
   if (!draft) return null;
-  const {kind: _kind, reading: _reading, ask: _ask, ...rest} = draft;
+  const {kind: _kind, reading: _reading, ask: _ask, replaces: _replaces, kept_fields: _kept, ...rest} = draft;
   return rest;
 }
 
 /** The state of the previous API: no key of the questions. */
 export function previousDraftState(over: Partial<ProtocolDraftState> = {}): ProtocolDraftState {
-  const {asks: _asks, ...state} = draftState(over);
+  const {asks: _asks, again: _again, ...state} = draftState(over);
   return {...state, draft: previousDraft(state.draft), kept: previousDraft(state.kept)};
 }
 

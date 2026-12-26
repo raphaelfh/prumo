@@ -10,8 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.llm.prompts import protocol_draft as prompt
 from app.repositories.protocol_draft_repository import ProtocolDraftRepository
+from app.schemas.llm_target import LlmTarget
+from app.schemas.protocol_draft import DraftKind, ProtocolDraftChoice
+from app.services.protocol_draft_engine import DraftEngine
 from app.services.protocol_draft_fields import source_of
 from app.services.protocol_draft_runner import run_protocol_draft
+from app.services.protocol_draft_service import start_draft
 from app.services.protocol_version_service import latest_version_number
 from tests.fakes.recorded_llm import RecordedLlm
 from tests.fakes.usage_sink import RecordingUsageSink
@@ -69,15 +73,45 @@ async def drafted(
     )
     draft_id = draft.id
     await db.commit()
+    await ran(db, draft_id, RecordedLlm(draft=reply))
+    return draft_id
+
+
+async def ran(db: AsyncSession, draft_id: UUID, llm: Any, *, key_scope: str = "user_byok") -> None:
+    """The waiting draft, run by the real runner with ``llm``."""
 
     async def model_for(*_args: Any, **_kwargs: Any) -> Any:
-        return TestModel(), "user_byok"
+        return TestModel(), key_scope
 
-    await run_protocol_draft(
+    await run_protocol_draft(db, draft_id, llm=llm, sink=RecordingUsageSink(), model_for=model_for)
+
+
+async def started(
+    db: AsyncSession,
+    project_id: UUID,
+    *,
+    again: UUID | None,
+    body: str | None = IDEA,
+    kind: DraftKind = "draft",
+    choice: tuple[UUID, int] | None = None,
+    user: UUID = SEED.primary_profile,
+    deployment_key: bool = False,
+) -> UUID:
+    """A draft started as the endpoint starts it, waiting. ``choice``: (draft, index), and
+    no ``body``. The caller makes the worker look alive."""
+    draft_id = await start_draft(
         db,
-        draft_id,
-        llm=RecordedLlm(draft=reply),
-        sink=RecordingUsageSink(),
-        model_for=model_for,
+        project_id,
+        user_id=user,
+        request_id=uuid4(),
+        text=None if choice else body,
+        engine=DraftEngine(
+            LlmTarget(provider="openai", model="gpt-test"), deployment_key=deployment_key
+        ),
+        kind=kind,
+        choice=ProtocolDraftChoice(draft_id=choice[0], index=choice[1]) if choice else None,
+        again=again,
     )
+    await db.commit()
+    assert draft_id is not None
     return draft_id

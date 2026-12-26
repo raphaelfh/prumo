@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from typing import Any, TypeVar, cast
 from uuid import UUID
 
-from sqlalchemy import Select, Update, func, select, update
+from sqlalchemy import Select, Update, func, or_, select, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
@@ -48,6 +48,7 @@ class LatestDraft:
     skipped: list[dict[str, str]]
     unasked: bool  # the question step has stored nothing
     chosen_from: UUID | None  # the asked draft it was chosen from
+    kept: list[str]  # the fields a redraw left because a person wrote them
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +59,7 @@ class AskedDraft:
     input_text: str
     seen_version: int
     candidates: list[ProtocolDraftCandidate]
+    kind: DraftKind  # ``suggest``: suggestions; else the questions a vague idea was asked
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,6 +108,7 @@ class ProtocolDraftRepository:
                 ProtocolDraft.result["skipped"],
                 ProtocolDraft.question.is_(None),
                 ProtocolDraft.choice["draft_id"].astext,
+                ProtocolDraft.result["kept"],
             )
             .options(
                 *(
@@ -140,6 +143,7 @@ class ProtocolDraftRepository:
             skipped=row[3] or [],
             unasked=row[4],
             chosen_from=None if row[5] is None else UUID(row[5]),
+            kept=row[6] or [],
         )
 
     async def input_text(self, project_id: UUID, draft_id: UUID) -> str:
@@ -155,6 +159,7 @@ class ProtocolDraftRepository:
                 ProtocolDraft.input_text,
                 ProtocolDraft.seen_version,
                 ProtocolDraft.question["candidates"],
+                ProtocolDraft.kind,
             ),
             project_id,
             draft_id,
@@ -167,7 +172,57 @@ class ProtocolDraftRepository:
             input_text=row[0],
             seen_version=row[1],
             candidates=[ProtocolDraftCandidate.model_validate(item) for item in row[2]],
+            kind=cast("DraftKind", row[3]),
         )
+
+    async def suggested(
+        self, project_id: UUID, *, created_by: UUID, after: datetime
+    ) -> AskedDraft | None:
+        """``created_by``'s newest suggestion of the project made after ``after``."""
+        statement = (
+            select(
+                ProtocolDraft.id,
+                ProtocolDraft.input_text,
+                ProtocolDraft.seen_version,
+                ProtocolDraft.question["candidates"],
+            )
+            .where(
+                ProtocolDraft.project_id == project_id,
+                ProtocolDraft.created_by == created_by,
+                ProtocolDraft.kind == "suggest",
+                ProtocolDraft.outcome == "asked",
+                ProtocolDraft.created_at > after,
+            )
+            .order_by(ProtocolDraft.created_at.desc())
+            .limit(1)
+        )
+        row = (await self.db.execute(statement)).first()
+        if row is None:
+            return None
+        return AskedDraft(
+            id=row[0],
+            input_text=row[1],
+            seen_version=row[2],
+            candidates=[ProtocolDraftCandidate.model_validate(item) for item in row[3]],
+            kind="suggest",
+        )
+
+    async def idea_again(self, project_id: UUID, *, created_by: UUID, basis: IdeaDraft) -> str:
+        """The idea ``created_by`` last used on ``basis``, their own draft: the text of their
+        newest suggestion or redraw since, else of ``basis`` itself."""
+        statement = (
+            select(ProtocolDraft.input_text)
+            .where(
+                ProtocolDraft.project_id == project_id,
+                ProtocolDraft.created_by == created_by,
+                ProtocolDraft.created_at >= basis.created_at,
+                # A suggestion's row may replace too (``start_draft``).
+                or_(ProtocolDraft.id == basis.id, ProtocolDraft.may_replace),
+            )
+            .order_by(ProtocolDraft.created_at.desc())
+            .limit(1)
+        )
+        return (await self.db.execute(statement)).scalar_one()
 
     async def idea_drafts(self, project_id: UUID) -> list[IdeaDraft]:
         """The project's drafts of an idea that ended ``done``, newest first."""

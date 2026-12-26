@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -9,24 +10,35 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.repositories.project_repository import ProjectRepository
+from app.schemas.llm_target import LlmTarget
 from app.schemas.protocol import ProtocolFieldsWrite
+from app.schemas.protocol_draft import ProtocolDraftState
+from app.services import protocol_draft_service, protocol_draft_uses
 from app.services.project_protocol import write_project_columns
 from app.services.protocol_draft_again import Basis, again_basis
+from app.services.protocol_draft_engine import DraftEngine
+from app.services.protocol_draft_service import draft_state
 from app.services.protocol_page_service import read_protocol, restore_version, save_protocol
 from app.services.protocol_version_service import (
     VersionActor,
     latest_version_number,
     versioned_write,
 )
+from app.worker import queue_health
+from tests.fakes.recorded_llm import RecordedLlm
 from tests.integration.conftest import SEED
 from tests.integration.helpers.protocol_drafted import (
     FILLED,
+    IDEA,
     PASTED,
     QUESTION,
     QUESTION_KEY,
     REPLY,
     drafted,
+    ran,
+    started,
 )
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
@@ -205,25 +217,25 @@ async def _answer_without_a_choice(db: AsyncSession, pid: UUID) -> dict[str, Any
     return {}
 
 
-@pytest.mark.parametrize(
-    ("change", "code"),
-    [
-        (_not_the_author, "DRAFTED_AGAIN"),
-        (_no_draft, "DRAFTED_AGAIN"),
-        (_only_pasted, "DRAFTED_AGAIN"),
-        (_older_id, "DRAFTED_AGAIN"),
-        (_unknown_id, "DRAFTED_AGAIN"),
-        (_question_saved, "QUESTION_CHANGED"),
-        (_question_saved_by_colleague, "QUESTION_CHANGED"),
-        (_question_saved_by_agent, "QUESTION_CHANGED"),
-        (_question_changed_outside, "QUESTION_CHANGED"),
-        (_question_retyped, "QUESTION_CHANGED"),
-        (_question_put_back_by_agent, "QUESTION_CHANGED"),
-        (_question_put_back_outside, "QUESTION_CHANGED"),
-        (_choice_stored, "SCREENING_BEGUN"),
-        (_answer_without_a_choice, "SCREENING_BEGUN"),
-    ],
-)
+_NOT_OFFERED = [
+    (_not_the_author, "DRAFTED_AGAIN"),
+    (_no_draft, "DRAFTED_AGAIN"),
+    (_only_pasted, "DRAFTED_AGAIN"),
+    (_older_id, "DRAFTED_AGAIN"),
+    (_unknown_id, "DRAFTED_AGAIN"),
+    (_question_saved, "QUESTION_CHANGED"),
+    (_question_saved_by_colleague, "QUESTION_CHANGED"),
+    (_question_saved_by_agent, "QUESTION_CHANGED"),
+    (_question_changed_outside, "QUESTION_CHANGED"),
+    (_question_retyped, "QUESTION_CHANGED"),
+    (_question_put_back_by_agent, "QUESTION_CHANGED"),
+    (_question_put_back_outside, "QUESTION_CHANGED"),
+    (_choice_stored, "SCREENING_BEGUN"),
+    (_answer_without_a_choice, "SCREENING_BEGUN"),
+]
+
+
+@pytest.mark.parametrize(("change", "code"), _NOT_OFFERED)
 async def test_not_offered(db_session: AsyncSession, change: Any, code: str) -> None:
     pid = await make_project(db_session)
     asked = await change(db_session, pid)
@@ -419,3 +431,393 @@ async def test_only_a_draft_that_wrote_counts(db_session: AsyncSession) -> None:
 
     assert isinstance(basis, Basis)
     assert basis.draft.id == draft_id
+
+
+# --- What the state read says of it ---
+
+_SUGGEST_TEXT = "SUGGEST-TEXT: does walking help after a stroke?"
+_REDRAW_TEXT = "REDRAW-TEXT: does walking help after a stroke?"
+
+
+def _candidate(question: str) -> dict[str, Any]:
+    return {
+        "question": question,
+        "review_type": "interventional",
+        "choose_if": "whether walking helps",
+        "assumes": "That you want to test an action.",
+        "condition": "Stroke",
+        "keywords": ["walking"],
+    }
+
+
+_FIRST = "Does walking speed up gait after a stroke?"
+_SECOND = "How is walking measured after a stroke?"
+
+
+def _offering(*questions: str) -> RecordedLlm:
+    candidates = [_candidate(question) for question in questions or (_FIRST, _SECOND)]
+    return RecordedLlm(question={"answerable": False, "candidates": candidates})
+
+
+#: A redraw's reply that changes something.
+_REDRAWN = {**REPLY, "review_title": "Gait after stroke: a systematic review"}
+
+
+class _Broken:
+    async def __call__(self, **_kwargs: Any) -> Any:
+        raise RuntimeError("the provider failed")
+
+
+@pytest.fixture
+def alive(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(queue_health, "is_worker_alive", lambda: True)
+
+
+def _engine_of_the_state(monkeypatch: pytest.MonkeyPatch, *, deployment_key: bool) -> None:
+    async def engine(*_args: Any, **_kwargs: Any) -> DraftEngine:
+        target = LlmTarget(provider="openai", model="gpt-test")
+        return DraftEngine(target, deployment_key=deployment_key)
+
+    monkeypatch.setattr(protocol_draft_service, "draft_engine", engine)
+
+
+async def _state(db: AsyncSession, pid: UUID, user: UUID = _AUTHOR) -> ProtocolDraftState:
+    return await draft_state(db, pid, user_id=user)
+
+
+async def _suggested(
+    db: AsyncSession,
+    pid: UUID,
+    basis: UUID,
+    *,
+    body: str = _SUGGEST_TEXT,
+    llm: Any = None,
+    **more: Any,
+) -> UUID:
+    draft_id = await started(db, pid, again=basis, body=body, kind="suggest", **more)
+    await ran(db, draft_id, llm or _offering())
+    return draft_id
+
+
+async def _redrawn(
+    db: AsyncSession,
+    pid: UUID,
+    basis: UUID,
+    *,
+    llm: Any = None,
+    body: str = _REDRAW_TEXT,
+    **more: Any,
+) -> UUID:
+    draft_id = await started(db, pid, again=basis, body=body, **more)
+    await ran(db, draft_id, llm or RecordedLlm(draft=_REDRAWN))
+    return draft_id
+
+
+async def _outcome(db: AsyncSession, draft_id: UUID) -> str:
+    return await db.scalar(
+        text("SELECT outcome FROM public.protocol_drafts WHERE id = :id"), {"id": str(draft_id)}
+    )
+
+
+def _questions(state: ProtocolDraftState) -> tuple[UUID, list[str]]:
+    assert state.again is not None and state.again.ask is not None
+    return state.again.ask.draft_id, [item.question for item in state.again.ask.candidates]
+
+
+async def test_the_state_offers_it_with_the_kept_idea(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    basis = await drafted(db_session, pid)
+
+    state = await _state(db_session, pid)
+
+    assert state.again is not None and state.draft is not None
+    assert state.again.model_dump() == {
+        "draft_id": basis,
+        "version": await _latest(db_session, pid),
+        "idea": IDEA,
+        "ask": None,
+        "questions_until": None,
+    }
+    assert (state.draft.replaces, state.draft.kept_fields) == (False, [])
+
+
+@pytest.mark.parametrize(
+    ("change", "code"),
+    # A start names a draft and the state read takes the last one, so no id cases.
+    [case for case in _NOT_OFFERED if case[0] not in (_older_id, _unknown_id)],
+)
+async def test_each_reason_not_to_offer_reads_null(
+    db_session: AsyncSession, change: Any, code: str
+) -> None:
+    del code  # the read gives no reason
+    pid = await make_project(db_session)
+    asked = await change(db_session, pid)
+
+    state = await _state(db_session, pid, asked.get("user", _AUTHOR))
+
+    assert state.again is None
+
+
+@pytest.mark.usefixtures("alive")
+async def test_it_stays_while_my_suggestion_runs_and_goes_while_a_draft_does(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    basis = await drafted(db_session, pid)
+    colleague = await _manager(db_session, pid)
+
+    suggestion = await started(db_session, pid, again=basis, kind="suggest")
+    mine = await _state(db_session, pid)
+    theirs = await _state(db_session, pid, colleague)
+
+    assert mine.draft is not None and (mine.draft.status, mine.draft.kind) == (
+        "running",
+        "suggest",
+    )
+    assert mine.again is not None and mine.again.draft_id == basis
+    assert (mine.draft.replaces, theirs.again) == (False, None)
+
+    await ran(db_session, suggestion, _offering())
+    await started(db_session, pid, again=basis)
+    redrawing = await _state(db_session, pid)
+    seen = await _state(db_session, pid, colleague)
+
+    assert redrawing.again is None
+    assert redrawing.draft is not None and seen.draft is not None
+    assert (redrawing.draft.replaces, seen.draft.replaces) == (True, True)
+
+
+@pytest.mark.usefixtures("alive")
+async def test_it_goes_while_a_colleagues_draft_runs(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    await drafted(db_session, pid)
+    colleague = await _manager(db_session, pid)
+    await started(db_session, pid, again=None, user=colleague, kind="draft")
+
+    assert (await _state(db_session, pid)).again is None
+
+
+@pytest.mark.usefixtures("alive")
+async def test_suggestions_are_in_again_only(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    basis = await drafted(db_session, pid)
+    colleague = await _manager(db_session, pid)
+    suggestion = await _suggested(db_session, pid, basis)
+
+    state = await _state(db_session, pid)
+
+    assert _questions(state) == (suggestion, [_FIRST, _SECOND])
+    assert state.again is not None and state.again.ask is not None
+    assert state.again.ask.version == await _latest(db_session, pid)
+    assert state.again.idea == _SUGGEST_TEXT
+    assert state.draft is not None
+    assert (state.draft.kind, state.draft.ask, state.draft.input_text) == ("suggest", None, None)
+
+    failed = await started(db_session, pid, again=None, user=colleague, body=PASTED)
+    await ran(db_session, failed, _Broken())
+    state = await _state(db_session, pid)
+
+    assert state.kept is not None and state.kept.id == suggestion
+    assert (state.kept.ask, state.kept.input_text) == (None, None)
+    assert _questions(state) == (suggestion, [_FIRST, _SECOND])
+
+
+@pytest.mark.usefixtures("alive")
+async def test_a_save_of_another_field_keeps_the_suggestions(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    basis = await drafted(db_session, pid)
+    suggestion = await _suggested(db_session, pid, basis)
+
+    await _save(db_session, pid, {"review_title": "My own title"})
+    state = await _state(db_session, pid)
+
+    assert _questions(state) == (suggestion, [_FIRST, _SECOND])
+    assert state.again is not None
+    assert (state.again.idea, state.again.version) == (
+        _SUGGEST_TEXT,
+        await _latest(db_session, pid),
+    )
+
+
+@pytest.mark.usefixtures("alive")
+async def test_a_failed_redraw_brings_the_same_suggestions_back(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    basis = await drafted(db_session, pid)
+    suggestion = await _suggested(db_session, pid, basis)
+
+    redraw = await _redrawn(
+        db_session, pid, basis, llm=_Broken(), body=None, choice=(suggestion, 1)
+    )
+    state = await _state(db_session, pid)
+
+    assert await _outcome(db_session, redraw) == "failed"
+    assert _questions(state) == (suggestion, [_FIRST, _SECOND])
+    assert state.draft is not None
+    assert (state.draft.id, state.draft.replaces) == (redraw, True)
+    assert (state.draft.ask, state.draft.input_text) == (None, None)
+
+    later = await _suggested(db_session, pid, basis, body="A later text", llm=_offering())
+    failed = await _suggested(db_session, pid, basis, body="The last text", llm=_Broken())
+    state = await _state(db_session, pid)
+
+    assert await _outcome(db_session, failed) == "failed"
+    assert _questions(state) == (later, [_FIRST, _SECOND])
+    assert state.again is not None and state.again.idea == "The last text"
+
+
+@pytest.mark.usefixtures("alive")
+async def test_a_done_redraw_ends_them(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    basis = await drafted(db_session, pid)
+    await _suggested(db_session, pid, basis)
+
+    redraw = await _redrawn(db_session, pid, basis)
+    state = await _state(db_session, pid)
+
+    assert await _outcome(db_session, redraw) == "done"
+    assert state.again is not None
+    assert (state.again.draft_id, state.again.ask, state.again.idea) == (redraw, None, _REDRAW_TEXT)
+    assert state.draft is not None and state.draft.replaces
+
+
+async def _asked_suggestion(db: AsyncSession, pid: UUID, basis: UUID) -> str:
+    await _suggested(db, pid, basis)
+    return _SUGGEST_TEXT
+
+
+async def _failed_redraw(db: AsyncSession, pid: UUID, basis: UUID) -> str:
+    await _redrawn(db, pid, basis, llm=_Broken())
+    return _REDRAW_TEXT
+
+
+async def _empty_redraw(db: AsyncSession, pid: UUID, basis: UUID) -> str:
+    redraw = await _redrawn(db, pid, basis, llm=RecordedLlm(draft={}))
+    assert await _outcome(db, redraw) == "nothing"
+    return _REDRAW_TEXT
+
+
+@pytest.mark.parametrize("end", [_asked_suggestion, _failed_redraw, _empty_redraw])
+@pytest.mark.usefixtures("alive")
+async def test_an_unused_text_comes_back_when_the_offer_ends(
+    db_session: AsyncSession, end: Any
+) -> None:
+    pid = await make_project(db_session)
+    basis = await drafted(db_session, pid)
+    typed = await end(db_session, pid, basis)
+
+    offered = await _state(db_session, pid)
+
+    assert offered.again is not None and offered.again.idea == typed
+    assert offered.draft is not None and offered.draft.input_text is None
+
+    await _save(db_session, pid, {"protocol_metadata": {"review_question": _OTHER_QUESTION}})
+    ended = await _state(db_session, pid)
+
+    assert ended.again is None
+    assert ended.draft is not None and ended.draft.input_text == typed
+
+    await db_session.execute(
+        text(
+            "UPDATE public.protocol_drafts SET deadline = clock_timestamp() - interval '8 days' "
+            "WHERE project_id = :p"
+        ),
+        {"p": str(pid)},
+    )
+    late = await _state(db_session, pid)
+
+    assert (late.draft, late.kept) == (None, None)
+
+
+@pytest.mark.usefixtures("alive")
+async def test_no_question_left_says_until_when(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(protocol_draft_uses, "QUESTION_DAILY_LIMIT", 1)
+    monkeypatch.setattr(settings, "PROTOCOL_DRAFT_DAILY_LIMIT", 10)
+    await db_session.execute(
+        text("DELETE FROM public.protocol_draft_uses WHERE user_id = :u"), {"u": str(_AUTHOR)}
+    )
+    _engine_of_the_state(monkeypatch, deployment_key=True)
+    pid = await make_project(db_session)
+    basis = await drafted(db_session, pid)
+    before = await _state(db_session, pid)
+
+    suggestion = await started(db_session, pid, again=basis, kind="suggest", deployment_key=True)
+    await ran(db_session, suggestion, _offering(), key_scope="global_service")
+    full = await _state(db_session, pid)
+    _engine_of_the_state(monkeypatch, deployment_key=False)
+    own = await _state(db_session, pid)
+
+    used = await db_session.scalar(
+        text(
+            "SELECT created_at FROM public.protocol_draft_uses "
+            "WHERE draft_id = :d AND kind = 'question'"
+        ),
+        {"d": str(suggestion)},
+    )
+    assert before.again is not None and before.again.questions_until is None
+    assert full.again is not None and full.again.questions_until == used + timedelta(hours=24)
+    assert own.again is not None and own.again.questions_until is None
+
+
+@pytest.mark.usefixtures("alive")
+async def test_kept_fields_survive_a_reload_until_the_next_save(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    basis = await drafted(db_session, pid)
+    await _save(db_session, pid, {"condition_studied": "Aphasia"})
+    redraw = await _redrawn(db_session, pid, basis)
+
+    first, reloaded = await _state(db_session, pid), await _state(db_session, pid)
+
+    for state in (first, reloaded):
+        assert state.draft is not None
+        assert (state.draft.id, state.draft.status) == (redraw, "done")
+        assert state.draft.kept_fields == ["condition_studied"]
+
+    await _save(db_session, pid, {"review_title": "My own title"})
+
+    assert (await _state(db_session, pid)).draft is None
+
+
+@pytest.mark.usefixtures("alive")
+async def test_a_redraw_that_changed_nothing_names_no_kept_field(
+    db_session: AsyncSession,
+) -> None:
+    """The fields it would keep are stored all the same; the page is not told of them."""
+    pid = await make_project(db_session)
+    basis = await drafted(db_session, pid)
+    await _save(db_session, pid, {"condition_studied": "Aphasia"})
+    redraw = await _redrawn(
+        db_session, pid, basis, llm=RecordedLlm(draft={"condition_studied": "Stroke"})
+    )
+
+    state = await _state(db_session, pid)
+
+    stored = await db_session.scalar(
+        text("SELECT result->'kept' FROM public.protocol_drafts WHERE id = :id"),
+        {"id": str(redraw)},
+    )
+    assert stored == ["condition_studied"]
+    assert state.draft is not None
+    assert (state.draft.status, state.draft.kept_fields) == ("nothing", [])
+
+
+@pytest.mark.usefixtures("alive")
+async def test_another_projects_suggestions_are_not_mine_here(db_session: AsyncSession) -> None:
+    mine, other = await make_project(db_session), await make_project(db_session)
+    mine_basis = await drafted(db_session, mine)
+    suggestion = await _suggested(db_session, mine, mine_basis)
+    other_basis = await drafted(db_session, other)
+
+    await _suggested(
+        db_session,
+        other,
+        other_basis,
+        body="Another project's text",
+        llm=_offering("Another project's question?", "Its second question?"),
+    )
+    state = await _state(db_session, mine)
+
+    assert state.again is not None
+    assert (state.again.draft_id, state.again.idea) == (mine_basis, _SUGGEST_TEXT)
+    assert _questions(state) == (suggestion, [_FIRST, _SECOND])

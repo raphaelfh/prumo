@@ -159,6 +159,19 @@ class ProtocolDraftAsk(BaseModel):
     version: int = Field(description="The protocol version they were made at; 0: none.")
 
 
+class ProtocolDraftAgain(BaseModel):
+    """What the caller may reconsider: only for the author of the last idea draft."""
+
+    draft_id: UUID = Field(description="What a start sends as ``again``.")
+    version: int = Field(description="The protocol version this was read at.")
+    idea: str = Field(description="The idea as the caller last used it.")
+    ask: ProtocolDraftAsk | None = Field(description="The newest suggestions; null: none.")
+    questions_until: datetime | None = Field(
+        description="No question use is left on the deployment's key until then; null: one "
+        "is, or the key is the caller's own or the project's."
+    )
+
+
 class ProtocolDraftRead(BaseModel):
     """One AI draft of the protocol, as one caller sees it."""
 
@@ -181,11 +194,25 @@ class ProtocolDraftRead(BaseModel):
     version: int | None
     filled: list[str]
     skipped: list[ProtocolDraftSkipped]
-    input_text: str | None
+    input_text: str | None = Field(
+        description="The caller's own unused text. Null for a suggestion or a redraw while "
+        "``again`` is set: the idea is there."
+    )
     ask: ProtocolDraftAsk | None = Field(
         default_factory=lambda: None,
         description="The caller's own questions, while nothing was saved since they were "
-        "made; also on a draft chosen from them that gave back nothing.",
+        "made; also on a draft chosen from them that gave back nothing. Never suggestions: "
+        "those are in ``again``.",
+    )
+    replaces: bool = Field(
+        default_factory=lambda: False,
+        description="It draws again from another question, and may replace text idea drafts "
+        "wrote. False for a suggestion.",
+    )
+    kept_fields: list[str] = Field(
+        default_factory=list,
+        description="On the caller's own redraw that wrote: the fields it left because a "
+        "person wrote them. Empty for anybody else.",
     )
 
 
@@ -221,4 +248,9 @@ class ProtocolDraftState(BaseModel):
         description="The caller's own draft that gave back nothing, with its text, "
         "when another person's draft is the latest. In the answer to a start: the draft of "
         "that request, when it is not ``draft``."
+    )
+    again: ProtocolDraftAgain | None = Field(
+        default_factory=lambda: None,
+        description="Set while the caller may try another question; null while a draft runs, "
+        "their own suggestion aside.",
     )

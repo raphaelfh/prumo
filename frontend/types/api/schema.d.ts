@@ -9276,6 +9276,35 @@ export interface components {
             study_design?: components["schemas"]["StudyDesignRead"];
         };
         /**
+         * ProtocolDraftAgain
+         * @description What the caller may reconsider: only for the author of the last idea draft.
+         */
+        ProtocolDraftAgain: {
+            /** @description The newest suggestions; null: none. */
+            ask: components["schemas"]["ProtocolDraftAsk"] | null;
+            /**
+             * Draft Id
+             * Format: uuid
+             * @description What a start sends as ``again``.
+             */
+            draft_id: string;
+            /**
+             * Idea
+             * @description The idea as the caller last used it.
+             */
+            idea: string;
+            /**
+             * Questions Until
+             * @description No question use is left on the deployment's key until then; null: one is, or the key is the caller's own or the project's.
+             */
+            questions_until: string | null;
+            /**
+             * Version
+             * @description The protocol version this was read at.
+             */
+            version: number;
+        };
+        /**
          * ProtocolDraftAsk
          * @description The questions an idea was asked, for its author to choose from.
          */
@@ -9353,7 +9382,7 @@ export interface components {
          * @description One AI draft of the protocol, as one caller sees it.
          */
         ProtocolDraftRead: {
-            /** @description The caller's own questions, while nothing was saved since they were made; also on a draft chosen from them that gave back nothing. */
+            /** @description The caller's own questions, while nothing was saved since they were made; also on a draft chosen from them that gave back nothing. Never suggestions: those are in ``again``. */
             ask?: components["schemas"]["ProtocolDraftAsk"] | null;
             /** Author Name */
             author_name: string | null;
@@ -9371,8 +9400,16 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Input Text */
+            /**
+             * Input Text
+             * @description The caller's own unused text. Null for a suggestion or a redraw while ``again`` is set: the idea is there.
+             */
             input_text: string | null;
+            /**
+             * Kept Fields
+             * @description On the caller's own redraw that wrote: the fields it left because a person wrote them. Empty for anybody else.
+             */
+            kept_fields?: string[];
             /**
              * Kind
              * @enum {string}
@@ -9385,6 +9422,11 @@ export interface components {
              * @description The caller's own draft is still deciding whether to ask which question is meant. False for anybody else's.
              */
             reading?: boolean;
+            /**
+             * Replaces
+             * @description It draws again from another question, and may replace text idea drafts wrote. False for a suggestion.
+             */
+            replaces?: boolean;
             /**
              * Request Id
              * @description The id its author sent; null for anybody else.
@@ -9452,6 +9494,8 @@ export interface components {
          * @description Whether the caller can start a draft, the latest one, and their own unused text.
          */
         ProtocolDraftState: {
+            /** @description Set while the caller may try another question; null while a draft runs, their own suggestion aside. */
+            again?: components["schemas"]["ProtocolDraftAgain"] | null;
             /**
              * Asks
              * @description This API can ask which question is meant: a start may send ``kind`` and ``choice``. Always true.

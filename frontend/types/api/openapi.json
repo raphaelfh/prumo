@@ -15246,6 +15246,60 @@
         "title": "ProtocolDocument",
         "type": "object"
       },
+      "ProtocolDraftAgain": {
+        "description": "What the caller may reconsider: only for the author of the last idea draft.",
+        "properties": {
+          "ask": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolDraftAsk"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest suggestions; null: none."
+          },
+          "draft_id": {
+            "description": "What a start sends as ``again``.",
+            "format": "uuid",
+            "title": "Draft Id",
+            "type": "string"
+          },
+          "idea": {
+            "description": "The idea as the caller last used it.",
+            "title": "Idea",
+            "type": "string"
+          },
+          "questions_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "No question use is left on the deployment's key until then; null: one is, or the key is the caller's own or the project's.",
+            "title": "Questions Until"
+          },
+          "version": {
+            "description": "The protocol version this was read at.",
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "draft_id",
+          "version",
+          "idea",
+          "ask",
+          "questions_until"
+        ],
+        "title": "ProtocolDraftAgain",
+        "type": "object"
+      },
       "ProtocolDraftAsk": {
         "description": "The questions an idea was asked, for its author to choose from.",
         "properties": {
@@ -15403,7 +15457,7 @@
                 "type": "null"
               }
             ],
-            "description": "The caller's own questions, while nothing was saved since they were made; also on a draft chosen from them that gave back nothing."
+            "description": "The caller's own questions, while nothing was saved since they were made; also on a draft chosen from them that gave back nothing. Never suggestions: those are in ``again``."
           },
           "author_name": {
             "anyOf": [
@@ -15467,7 +15521,16 @@
                 "type": "null"
               }
             ],
+            "description": "The caller's own unused text. Null for a suggestion or a redraw while ``again`` is set: the idea is there.",
             "title": "Input Text"
+          },
+          "kept_fields": {
+            "description": "On the caller's own redraw that wrote: the fields it left because a person wrote them. Empty for anybody else.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Kept Fields",
+            "type": "array"
           },
           "kind": {
             "enum": [
@@ -15485,6 +15548,11 @@
           "reading": {
             "description": "The caller's own draft is still deciding whether to ask which question is meant. False for anybody else's.",
             "title": "Reading",
+            "type": "boolean"
+          },
+          "replaces": {
+            "description": "It draws again from another question, and may replace text idea drafts wrote. False for a suggestion.",
+            "title": "Replaces",
             "type": "boolean"
           },
           "request_id": {
@@ -15652,6 +15720,17 @@
       "ProtocolDraftState": {
         "description": "Whether the caller can start a draft, the latest one, and their own unused text.",
         "properties": {
+          "again": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolDraftAgain"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set while the caller may try another question; null while a draft runs, their own suggestion aside."
+          },
           "asks": {
             "description": "This API can ask which question is meant: a start may send ``kind`` and ``choice``. Always true.",
             "title": "Asks",

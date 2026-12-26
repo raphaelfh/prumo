@@ -35,7 +35,7 @@ from tests.fakes.recorded_llm import RecordedLlm
 from tests.fakes.usage_sink import RecordingUsageSink
 from tests.integration.conftest import SEED
 from tests.integration.helpers import engine_setup
-from tests.integration.helpers.protocol_drafted import drafted
+from tests.integration.helpers.protocol_drafted import drafted, ran
 from tests.integration.helpers.screening_fixtures import add_member
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -714,3 +714,97 @@ async def test_a_suggestion_needs_the_draft_it_reconsiders(
     assert started.status_code == 202, started.text
     assert started.json()["data"]["draft"]["kind"] == "suggest"
     assert len(kicked) == 1
+
+
+_IDEA_MARKER = "IDEA-MARKER-4d2e"
+_OFFERED = {
+    "answerable": False,
+    "candidates": [
+        {**_CANDIDATE, "question": f"{_CANDIDATE_MARKER} Does walking speed up gait?"},
+        {**_CANDIDATE, "question": f"{_CANDIDATE_MARKER} How is gait measured?"},
+    ],
+}
+
+
+async def _suggestion(
+    db: AsyncSession, pid: UUID, kicked: list[UUID], basis: UUID, reply: dict[str, Any]
+) -> None:
+    """The primary manager's suggestion from a marked idea, run with ``reply``."""
+    body = f"{_IDEA_MARKER} walking after stroke"
+    response = await _post_again(db, pid, basis, body, kind="suggest")
+    assert response.status_code == 202, response.text
+    await ran(db, kicked[-1], RecordedLlm(question=reply))
+
+
+@pytest.mark.parametrize(
+    ("reply", "status"),
+    [(_OFFERED, "asked"), ({"answerable": True}, "failed")],
+    ids=["asked", "failed"],
+)
+@pytest.mark.usefixtures("engine_ready")
+async def test_an_ended_suggestion_is_no_news_to_a_colleague(
+    db_session: AsyncSession,
+    project_id: UUID,
+    kicked: list[UUID],
+    reply: dict[str, Any],
+    status: str,
+) -> None:
+    other = await add_member(db_session, project_id, "manager")
+    basis = await drafted(db_session, project_id)
+    await _suggestion(db_session, project_id, kicked, basis, reply)
+
+    mine = (await _get(db_session, project_id)).json()["data"]
+    theirs = (await _get(db_session, project_id, profile=other)).json()["data"]
+
+    assert (mine["draft"]["kind"], mine["draft"]["status"]) == ("suggest", status)
+    assert (theirs["draft"], theirs["kept"], theirs["again"]) == (None, None, None)
+
+
+@pytest.mark.usefixtures("engine_ready")
+async def test_a_colleague_reads_no_idea_no_question_no_kept_field(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
+) -> None:
+    other = await add_member(db_session, project_id, "manager")
+    basis = await drafted(db_session, project_id)
+    await db_session.execute(
+        text("UPDATE public.projects SET condition_studied = 'Aphasia' WHERE id = :p"),
+        {"p": str(project_id)},
+    )
+    base = (await _request(db_session, "GET", f"{project_id}/protocol")).json()["data"]
+    saved = await _request(
+        db_session,
+        "PATCH",
+        f"{project_id}/protocol",
+        json={"base_version": base["base_version"], "fields": {"condition_studied": "Ataxia"}},
+    )
+    assert saved.status_code == 200, saved.text
+
+    async def theirs() -> dict[str, Any]:
+        response = await _get(db_session, project_id, profile=other)
+        assert _IDEA_MARKER not in response.text and _holds_no_marker(response)
+        assert response.json()["data"]["again"] is None
+        return response.json()["data"]
+
+    body = f"{_IDEA_MARKER} walking after stroke"
+    started = await _post_again(db_session, project_id, basis, body, kind="suggest")
+    assert started.status_code == 202, started.text
+    running = (await theirs())["draft"]
+    assert (running["kind"], running["input_text"], running["ask"]) == ("suggest", None, None)
+    await ran(db_session, kicked[-1], RecordedLlm(question=_OFFERED))
+    mine = await _get(db_session, project_id)
+    assert _IDEA_MARKER in mine.text and _CANDIDATE_MARKER in mine.text
+    await theirs()
+
+    redraw = await _post_again(db_session, project_id, basis, body)
+    assert redraw.status_code == 202, redraw.text
+    await theirs()
+    await ran(db_session, kicked[-1], RecordedLlm(draft={"review_title": "Gait after stroke"}))
+
+    own = (await _get(db_session, project_id)).json()["data"]["draft"]
+    seen = (await theirs())["draft"]
+    assert (own["status"], own["replaces"], own["kept_fields"]) == (
+        "done",
+        True,
+        ["condition_studied"],
+    )
+    assert (seen["status"], seen["replaces"], seen["kept_fields"]) == ("done", True, [])
