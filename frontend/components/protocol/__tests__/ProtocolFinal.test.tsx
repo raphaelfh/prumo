@@ -113,7 +113,7 @@ describe('the final mark in the header', () => {
       expect(slot().getByText('Amendment 1 · v4')).toBeInTheDocument();
       await waitFor(() => expect(versions()).toHaveFocus());
       // The label is all that is left to fold.
-      expect(more()).toHaveClass('@[61.75rem]/headerbar:hidden');
+      expect(more()).toHaveClass('@[67.75rem]/headerbar:hidden');
     });
 
     it('withdrawn there: nothing final is left, and the focus stays in the bar', async () => {
@@ -494,7 +494,7 @@ describe('the final mark in the header', () => {
     fake.externalMark('final');
     await reread();
     // One line, from the width where the whole bar holds it.
-    expect(slot().getByText(label)).toHaveClass('hidden', 'whitespace-nowrap', '@[61.75rem]/headerbar:inline');
+    expect(slot().getByText(label)).toHaveClass('hidden', 'whitespace-nowrap', '@[67.75rem]/headerbar:inline');
     expect(slot().getByText(label)).not.toHaveAttribute('role');
     expect(slot().getByText(label)).not.toHaveAttribute('aria-live');
     await openMenu();
@@ -511,22 +511,22 @@ describe('the final mark in the header', () => {
   it('beside Mark as final, the words come later', async () => {
     await mount();
     await userEvent.type(screen.getByLabelText('Title'), ' mine');
-    wordsFrom('56.25rem', shared);
-    wordsFrom('62rem', [MARK]);
+    wordsFrom('59.75rem', shared);
+    wordsFrom('65.5rem', [MARK]);
     wordsFrom('46.25rem', ['Save']);
   });
 
   it('beside the final label, they come later still', async () => {
     await mountMarked();
     await userEvent.type(screen.getByLabelText('Title'), ' mine');
-    wordsFrom('84rem', shared);
+    wordsFrom('90rem', shared);
     // The primary action keeps its word in every state.
     wordsFrom('46.25rem', ['Save']);
   });
 
   it('who cannot edit has less in the bar, so the word comes sooner', async () => {
     await mountMarked({read: (stored) => ({...stored, can_edit: false})});
-    wordsFrom('56.25rem', [/^Versions/]);
+    wordsFrom('59.75rem', [/^Versions/]);
   });
 
   it('never says approved, validated or locked', () => {

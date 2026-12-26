@@ -77,12 +77,13 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
         action: {id: 'final', label, icon: Flag, onSelect: () => {}},
         buttonId: FINAL_LABEL_ID,
         inert: true,
+        from: 67.75,
         button: (
-          // One line, from 988px of bar: under that the longest label does not fit, and it is in the menu.
+          // One line, from 1084px of bar: under that the longest label does not fit, and it is in the menu.
           <span
             key={FINAL_LABEL_ID}
             id={FINAL_LABEL_ID}
-            className="hidden whitespace-nowrap px-2 text-[13px] text-muted-foreground @[61.75rem]/headerbar:inline">
+            className="hidden whitespace-nowrap px-2 text-[13px] text-muted-foreground @[67.75rem]/headerbar:inline">
             {label}
           </span>
         ),
@@ -99,6 +100,7 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
         foldable.push({
           action,
           buttonId: MARK_BUTTON_ID,
+          from: 30,
           button: <LabelledButton key={MARK_BUTTON_ID} id={MARK_BUTTON_ID} action={action} fold={FOLD.record} drawn={DRAWN.mark} variant="outline" />,
         });
       }
@@ -114,6 +116,7 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
       foldable.push({
         action,
         buttonId: MARK_BUTTON_ID,
+        from: 30,
         button: <LabelledButton key={MARK_BUTTON_ID} id={MARK_BUTTON_ID} action={action} fold={FOLD.mark} drawn={DRAWN.mark} variant="outline" />,
       });
     }
@@ -179,7 +182,7 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
         onClose={close}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          // Opened from More actions, which a withdrawal on the start box can take away.
+          // Opened from More actions, which a withdrawal can leave with nothing and so not drawn.
           focusMoreControl();
         }}
       />

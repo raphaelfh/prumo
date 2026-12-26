@@ -11223,6 +11223,11 @@ export interface components {
              * @description The latest saved version, or null before any.
              */
             version: number | null;
+            /**
+             * Word
+             * @description Whether this API can make the Word file of the saved protocol now.
+             */
+            word?: boolean;
         };
         /**
          * ProtocolRefusalCode

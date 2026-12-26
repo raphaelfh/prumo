@@ -90,6 +90,20 @@ async def test_a_new_project_reads_as_empty(db_session: AsyncSession) -> None:
 
 
 @pytest.mark.asyncio
+async def test_word_is_announced_when_the_saved_protocol_is_not_empty(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    reviewer = await add_member(db_session, pid, "reviewer")
+    assert (await _read(db_session, pid))["word"] is False
+
+    await _set_title(db_session, pid, None, "A")
+
+    assert (await _read(db_session, pid))["word"] is True
+    assert (await _read(db_session, pid, reviewer))["word"] is True
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("role", ["reviewer", "consensus", "viewer"])
 async def test_every_member_reads_and_cannot_edit(role: str, db_session: AsyncSession) -> None:
     pid = await make_project(db_session)

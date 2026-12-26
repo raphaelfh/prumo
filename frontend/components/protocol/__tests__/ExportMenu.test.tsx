@@ -1,0 +1,296 @@
+/**
+ * The Export menu of the protocol header: what it holds, the Word download with its question,
+ * progress and failure, and what More actions keeps once Copy and Export have left it.
+ */
+import {act, screen, waitFor, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {http, HttpResponse} from 'msw';
+import {beforeEach, describe, expect, it, onTestFinished, vi} from 'vitest';
+
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {auth: {getSession: vi.fn(async () => ({data: {session: {access_token: 'test-token'}}}))}},
+}));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
+vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
+vi.mock('@/lib/download', () => ({triggerDownload: vi.fn()}));
+
+import {toast} from 'sonner';
+
+import {triggerDownload} from '@/lib/download';
+import type {ProtocolRead} from '@/lib/protocol/fields';
+import {previousRead, protocolReadWith} from '@/test/helpers/protocolFixtures';
+import {closed, hideFolded, mount, mountMarked, ROUTE, slot, versions, written} from '@/test/helpers/protocolPage';
+import {server} from '@/test/mocks/server';
+
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+const exportButton = () => slot().getByRole('button', {name: 'Export'});
+const more = () => slot().getByRole('button', {name: 'More actions'});
+const names = () => screen.getAllByRole('menuitem').map((item) => item.textContent);
+const openExport = async () => {
+  await userEvent.click(exportButton());
+  await screen.findByRole('menu');
+};
+const choose = async (name: string) => {
+  await openExport();
+  await userEvent.click(screen.getByRole('menuitem', {name}));
+};
+const alert = () => screen.getByRole('alertdialog');
+const findAlert = () => screen.findByRole('alertdialog');
+/** Past the focus moves that a closing menu or dialog runs on a timeout. */
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+const type = (label: string, value: string) => userEvent.type(screen.getByLabelText(label), value);
+const downloads = () => vi.mocked(triggerDownload).mock.calls;
+
+const file = () =>
+  new HttpResponse(new Uint8Array([80, 75, 3, 4]), {
+    headers: {'Content-Type': DOCX, 'Content-Disposition': 'attachment; filename="protocol-v3.docx"'},
+  });
+const refusal = (status: number, code: string) =>
+  HttpResponse.json({ok: false, error: {code, message: 'server says boom'}}, {status});
+
+/** The Word route. Returns how many times it has been asked. */
+function word(answer: () => Response | Promise<Response> = file) {
+  let calls = 0;
+  server.use(
+    http.get(`${ROUTE}/word`, () => {
+      calls += 1;
+      return answer();
+    }),
+  );
+  return () => calls;
+}
+
+beforeEach(() => vi.clearAllMocks());
+
+describe('the Export menu', () => {
+  it('holds Word, Copy for PROSPERO and Export .md, in that order', async () => {
+    hideFolded();
+    const user = userEvent.setup();
+    await mount();
+    await type('Title', ' typed');
+    await openExport();
+    expect(names()).toEqual(['Download Word', 'Copy for PROSPERO', 'Export .md']);
+    await user.keyboard('{Escape}');
+    await user.click(more());
+    await screen.findByRole('menu');
+    expect(screen.queryByRole('menuitem', {name: /PROSPERO|\.md|Word/})).toBeNull();
+    await user.keyboard('{Escape}');
+
+    await choose('Copy for PROSPERO');
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('PROSPERO protocol copied to clipboard'));
+    expect(await navigator.clipboard.readText()).toContain('typed');
+
+    await choose('Export .md');
+    const [blob, filename] = downloads()[0];
+    expect(filename).toBe('heart-study-prospero-protocol.md');
+    expect(await blob.text()).toContain('typed');
+    expect(toast.success).toHaveBeenCalledWith('PROSPERO protocol exported');
+  });
+
+  it.each([
+    ['Heart study', 'heart-study-protocol-v3.docx'],
+    ['心脏研究', 'protocol-v3.docx'],
+  ])('downloads the file with the project in its name: %s', async (projectName, expected) => {
+    word();
+    await mount({projectName});
+    await choose('Download Word');
+    await waitFor(() => expect(downloads()).toHaveLength(1));
+    expect(downloads()[0][1]).toBe(expected);
+    expect(downloads()[0][0].size).toBe(4);
+    expect(toast.success).toHaveBeenCalledWith('Word file downloaded');
+  });
+
+  it('unsaved edits: says so first; Cancel asks for nothing; going on downloads', async () => {
+    const calls = word();
+    await mount();
+    await type('Title', ' typed');
+    await choose('Download Word');
+    expect(within(await findAlert()).getByText('You have unsaved edits')).toBeInTheDocument();
+    expect(alert()).toHaveTextContent(
+      'The Word file holds the saved protocol. Your unsaved edits will not be in it. To include them, save first.',
+    );
+    await waitFor(() => expect(within(alert()).getByRole('button', {name: 'Cancel'})).toHaveFocus());
+    await userEvent.click(within(alert()).getByRole('button', {name: 'Cancel'}));
+    await closed();
+    await settle();
+    expect(calls()).toBe(0);
+
+    await choose('Download Word');
+    await userEvent.click(within(await findAlert()).getByRole('button', {name: 'Download the saved text'}));
+    await waitFor(() => expect(downloads()).toHaveLength(1));
+    expect(calls()).toBe(1);
+    await closed();
+    await waitFor(() => expect(exportButton()).toHaveFocus());
+  });
+
+  it('while preparing: said aloud, the item is off, one request for two presses', async () => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const calls = word(async () => {
+      await held;
+      return file();
+    });
+    await mount();
+    expect(exportButton().querySelector('svg')).not.toHaveClass('animate-spin');
+    await choose('Download Word');
+    expect(await slot().findByText('Preparing the Word file')).toHaveAttribute('role', 'status');
+    expect(exportButton().querySelector('svg')).toHaveClass('animate-spin');
+    await openExport();
+    const item = screen.getByRole('menuitem', {name: 'Download Word'});
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(item);
+    await userEvent.keyboard('{Escape}');
+    // The rest of the page works.
+    await type('Title', ' meanwhile');
+    release();
+    await waitFor(() => expect(downloads()).toHaveLength(1));
+    expect(calls()).toBe(1);
+    expect(slot().queryByText('Preparing the Word file')).toBeNull();
+  });
+
+  it.each([
+    ['500', () => refusal(500, 'INTERNAL_ERROR')],
+    ['no network', () => HttpResponse.error()],
+    ['429', () => refusal(429, 'RATE_LIMITED')],
+    ['404 from an API rolled back', () => refusal(404, 'NOT_FOUND')],
+  ])('failed (%s): a dialog with Try again, and trying again works', async (_name, answer) => {
+    word(answer);
+    await mount();
+    await choose('Download Word');
+    const dialog = await findAlert();
+    expect(dialog).toHaveTextContent('The Word file was not made');
+    expect(dialog).toHaveTextContent('Your protocol has not changed. Try again in a moment.');
+    expect(dialog).not.toHaveTextContent('server says boom');
+    expect(downloads()).toHaveLength(0);
+
+    const calls = word();
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Try again'}));
+    await waitFor(() => expect(downloads()).toHaveLength(1));
+    expect(calls()).toBe(1);
+    await closed();
+  });
+
+  it('gives up after 60 seconds', async () => {
+    // `AbortSignal.timeout` runs on a native timer: this one is on the faked clock.
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), ms);
+      return controller.signal;
+    });
+    onTestFinished(() => timeout.mockRestore());
+    word(() => new Promise<Response>(() => {}));
+    await mount();
+    vi.useFakeTimers({shouldAdvanceTime: true});
+    onTestFinished(() => void vi.useRealTimers());
+    await openExport();
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Download Word'}), {delay: null});
+    await act(() => vi.advanceTimersByTimeAsync(59_000));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(await findAlert()).toHaveTextContent('The Word file was not made');
+    expect(timeout).toHaveBeenCalledWith(60_000);
+  });
+
+  it('the saved protocol is empty by now: says so', async () => {
+    word(() => refusal(409, 'PROTOCOL_EMPTY'));
+    await mount();
+    await choose('Download Word');
+    const dialog = await findAlert();
+    expect(dialog).toHaveTextContent('The saved protocol has no text yet.');
+    expect(dialog).not.toHaveTextContent('server says boom');
+  });
+
+  it.each([
+    ['the previous API', (stored: ProtocolRead) => previousRead(stored)],
+    ['nothing saved yet', (stored: ProtocolRead) => ({...stored, word: false})],
+  ])('%s: two items, no Word', async (_name, read) => {
+    await mount({read});
+    await openExport();
+    expect(names()).toEqual(['Copy for PROSPERO', 'Export .md']);
+  });
+
+  it('a reader gets the same menu', async () => {
+    await mount({read: (stored) => ({...stored, can_edit: false})});
+    await openExport();
+    expect(names()).toEqual(['Download Word', 'Copy for PROSPERO', 'Export .md']);
+  });
+
+  it('the start box has no Export', async () => {
+    await mount({values: {}, read: (stored) => ({...stored, is_empty: true, word: false}), waitFor: null});
+    await screen.findByRole('button', {name: 'Fill it in myself'});
+    expect(slot().queryByRole('button', {name: 'Export'})).toBeNull();
+  });
+
+  it('is an icon that gets its word from 740, and is drawn at every width', async () => {
+    await mount();
+    expect(exportButton()).toHaveAttribute('title', 'Export');
+    expect(exportButton()).toHaveAttribute('aria-label', 'Export');
+    expect(exportButton()).not.toHaveClass('hidden');
+    expect(within(exportButton()).getByText('Export')).toHaveClass('sr-only', '@[46.25rem]/headerbar:not-sr-only');
+    expect(exportButton().querySelector('svg')).toHaveClass('@[46.25rem]/headerbar:mr-1.5');
+  });
+
+  it.each([
+    ['dialog of unsaved edits, by Escape', true, async () => void (await userEvent.keyboard('{Escape}'))],
+    ['dialog of a failure, by Close', false, async () => void (await userEvent.click(within(alert()).getByRole('button', {name: 'Close'})))],
+  ])('the focus goes back to Export when the dialog closes: %s', async (_name, unsaved, close) => {
+    word(() => refusal(500, 'INTERNAL_ERROR'));
+    await mount();
+    if (unsaved) await type('Title', ' typed');
+    await choose('Download Word');
+    await findAlert();
+    await close();
+    await closed();
+    await waitFor(() => expect(exportButton()).toHaveFocus());
+  });
+});
+
+describe('More actions without Copy and Export', () => {
+  const GONE = 'headerbar:hidden';
+  const nothingMissing = (stored: ProtocolRead) => stored;
+
+  it.each([
+    ['something is missing', '@[37.5rem]/headerbar:hidden', {values: protocolValues(5), read: nothingMissing}],
+    ['only Mark as final is left to fold', '@[30rem]/headerbar:hidden', {read: nothingMissing}],
+    ['the previous API', '@[24rem]/headerbar:hidden', {read: (stored: ProtocolRead) => previousRead(stored)}],
+    ['a reader', '@[24rem]/headerbar:hidden', {read: (stored: ProtocolRead) => ({...stored, can_edit: false})}],
+  ])('goes when it would be empty: %s', async (_name, gone, options) => {
+    await mount(options);
+    expect(more()).toHaveClass(gone);
+  });
+
+  it('goes once the final label is drawn, when the mark cannot be withdrawn', async () => {
+    await mountMarked({read: (stored) => ({...stored, marks: stored.marks && {...stored.marks, can_withdraw: false}})});
+    expect(more()).toHaveClass('@[67.75rem]/headerbar:hidden');
+  });
+
+  it('stays with Withdraw', async () => {
+    await mountMarked();
+    expect(more().className).not.toContain(GONE);
+    await userEvent.click(more());
+    await screen.findByRole('menu');
+    expect(names()).toEqual(['Withdraw final mark']);
+  });
+
+  it('after Withdraw the focus is on a control the bar draws', async () => {
+    // The bar at a width where a More actions with nothing in it is not drawn.
+    const style = document.createElement('style');
+    style.textContent = `[class*="${GONE}"] { display: none; }`;
+    document.head.append(style);
+    onTestFinished(() => style.remove());
+    await mountMarked();
+    await userEvent.click(more());
+    await userEvent.click(await screen.findByRole('menuitem', {name: 'Withdraw final mark'}));
+    await userEvent.click(within(await findAlert()).getByRole('button', {name: 'Withdraw'}));
+    await closed();
+    await waitFor(() => expect(versions()).toHaveFocus());
+    expect(document.body).not.toHaveFocus();
+  });
+});
+
+/** Every needed field written but the first `open`. */
+function protocolValues(open: number) {
+  const first = protocolReadWith({}).needs.slice(0, open).map((need) => need.key);
+  return written((need) => first.includes(need.key));
+}

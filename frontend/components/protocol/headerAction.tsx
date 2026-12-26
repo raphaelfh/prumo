@@ -23,7 +23,17 @@ export interface Foldable {
   button: ReactNode;
   /** An item that only informs: muted, and choosing it does nothing. */
   inert?: boolean;
+  /** The bar width, in rem, from which the control is drawn: a key of `MENU_GONE`. */
+  from: keyof typeof MENU_GONE;
 }
+
+/** The class that takes More actions away once every control folded into it is drawn, by the widest. */
+export const MENU_GONE = {
+  24: '@[24rem]/headerbar:hidden',
+  30: '@[30rem]/headerbar:hidden',
+  37.5: '@[37.5rem]/headerbar:hidden',
+  67.75: '@[67.75rem]/headerbar:hidden',
+};
 
 /** The bar width from which a button shows its words; under it, the icon alone, named by `title`. */
 export interface Fold {
@@ -35,18 +45,23 @@ export interface Fold {
  * The thresholds of the bar (container `headerbar`, the top bar's own width): each is where the
  * whole bar, breadcrumb included, still fits on one line with those words. Written out in full, as
  * Tailwind reads them from the source.
+ *
+ * Each sum has Export in it. It is an icon at every width (36px and its gap, 42px) and has its word
+ * from 740px (96px with the gap): where More actions goes as Export arrives, the bar is 54px wider,
+ * where it stays with Withdraw, 96px. That was added to each threshold above 740px (the final mark's
+ * label included), so what fitted before Export fits with it.
  */
 export const FOLD = {
-  /** 740px: Connect and Versions with nothing of the final mark beside them; Save in every state. */
+  /** 740px: Connect and Versions with nothing of the final mark beside them; Save and Export in every state. */
   alone: {words: 'sr-only @[46.25rem]/headerbar:not-sr-only', icon: '@[46.25rem]/headerbar:mr-1.5'},
-  /** 900px: Connect and Versions beside Mark as final, or beside the final mark's label for who cannot edit. */
-  besideMark: {words: 'sr-only @[56.25rem]/headerbar:not-sr-only', icon: '@[56.25rem]/headerbar:mr-1.5'},
-  /** 992px: Mark as final. */
-  mark: {words: 'sr-only @[62rem]/headerbar:not-sr-only', icon: '@[62rem]/headerbar:mr-1.5'},
-  /** 1120px: Record amendment. */
-  record: {words: 'sr-only @[70rem]/headerbar:not-sr-only', icon: '@[70rem]/headerbar:mr-1.5'},
-  /** 1344px: Connect and Versions beside the final mark's label, for who can edit. */
-  besideFinal: {words: 'sr-only @[84rem]/headerbar:not-sr-only', icon: '@[84rem]/headerbar:mr-1.5'},
+  /** 956px: Connect and Versions beside Mark as final, or beside the final mark's label for who cannot edit. */
+  besideMark: {words: 'sr-only @[59.75rem]/headerbar:not-sr-only', icon: '@[59.75rem]/headerbar:mr-1.5'},
+  /** 1048px: Mark as final. */
+  mark: {words: 'sr-only @[65.5rem]/headerbar:not-sr-only', icon: '@[65.5rem]/headerbar:mr-1.5'},
+  /** 1216px: Record amendment. */
+  record: {words: 'sr-only @[76rem]/headerbar:not-sr-only', icon: '@[76rem]/headerbar:mr-1.5'},
+  /** 1440px: Connect and Versions beside the final mark's label, for who can edit. */
+  besideFinal: {words: 'sr-only @[90rem]/headerbar:not-sr-only', icon: '@[90rem]/headerbar:mr-1.5'},
 } satisfies Record<string, Fold>;
 
 /** The bar width from which a button is drawn at all; under it, it is an item of More actions. */

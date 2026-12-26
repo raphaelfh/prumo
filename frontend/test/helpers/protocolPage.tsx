@@ -41,7 +41,8 @@ export async function mount({
   values = written(),
   read,
   waitFor: label = 'Title',
-}: {values?: Values; read?: (stored: ProtocolRead) => ProtocolRead; waitFor?: string | null} = {}) {
+  projectName = 'Heart study',
+}: {values?: Values; read?: (stored: ProtocolRead) => ProtocolRead; waitFor?: string | null; projectName?: string} = {}) {
   const fake = createProtocolServer(values);
   server.use(...fake.handlers, fake.versionRead);
   if (read) server.use(http.get(ROUTE, () => HttpResponse.json({ok: true, data: read(fake.read())})));
@@ -51,7 +52,7 @@ export async function mount({
       <MemoryRouter initialEntries={['/projects/p1?tab=protocol']}>
         <HeaderActionsProvider>
           <Slot />
-          <ProtocolPage projectId="p1" projectName="Heart study" />
+          <ProtocolPage projectId="p1" projectName={projectName} />
         </HeaderActionsProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -82,7 +83,7 @@ export const versions = () => slot().getByRole('button', {name: /^Versions/});
 
 export const openMenu = async () => {
   await userEvent.click(more());
-  await screen.findByRole('menuitem', {name: 'Copy for PROSPERO'});
+  await screen.findByRole('menu');
 };
 
 export const markButton = () => slot().queryByRole('button', {name: MARK});

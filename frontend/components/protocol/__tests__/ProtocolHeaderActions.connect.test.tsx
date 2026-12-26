@@ -159,13 +159,15 @@ describe('ProtocolHeaderActions: Connect AI agent', () => {
   it('is offered once: not in the menu while the button is drawn', async () => {
     await mount();
     expect(connectButton()).toBeInTheDocument();
-    expect(await openMenu()).toEqual(['Copy for PROSPERO', 'Export .md']);
+    await userEvent.click(more());
+    await screen.findByRole('menu');
+    expect(screen.queryByRole('menuitem')).toBeNull();
   });
 
-  it('folded, the menu reads: missing total, Connect, Mark as final, Versions, Copy, Export', async () => {
+  it('folded, the menu reads: missing total, Connect, Mark as final, Versions', async () => {
     foldBar();
     await mount();
-    expect(await openMenu()).toEqual(['5 left', CONNECT, 'Mark as final', 'Versions v3', 'Copy for PROSPERO', 'Export .md']);
+    expect(await openMenu()).toEqual(['5 left', CONNECT, 'Mark as final', 'Versions v3']);
   });
 
   const versionsButton = () => slot().getByRole('button', {name: 'Versions v3'});

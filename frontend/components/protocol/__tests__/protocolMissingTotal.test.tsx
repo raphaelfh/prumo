@@ -98,7 +98,7 @@ describe('ProtocolPage: the missing total on a narrow bar', () => {
     await mount(readWithLeft(5));
     expect(slot().getByRole('button', {name: '5 left'})).toHaveClass('hidden', '@[37.5rem]/headerbar:inline-flex');
     await openMenu();
-    await screen.findByRole('menuitem', {name: 'Copy for PROSPERO'});
+    await screen.findByRole('menu');
     expect(screen.queryByRole('menuitem', {name: '5 left'})).toBeNull();
   });
 
@@ -117,7 +117,7 @@ describe('ProtocolPage: the missing total on a narrow bar', () => {
     hideFolded();
     await mount(readWithLeft(0));
     await openMenu();
-    await screen.findByRole('menuitem', {name: 'Copy for PROSPERO'});
+    await screen.findByRole('menu');
     expect(screen.queryByRole('menuitem', {name: /left|Nothing missing/})).toBeNull();
   });
 });
@@ -132,7 +132,7 @@ describe.each([
     expect(slot().getByText('Nothing missing')).toBeInTheDocument();
     expect(slot().queryByRole('button', {name: /left|register/})).toBeNull();
     await openMenu();
-    await screen.findByRole('menuitem', {name: 'Copy for PROSPERO'});
+    await screen.findByRole('menu');
     expect(screen.queryByRole('menuitem', {name: /left|register/})).toBeNull();
   });
 

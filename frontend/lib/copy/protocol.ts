@@ -126,11 +126,6 @@ export const protocol = {
     restored: 'Restored v{{n}} as a new version',
 
     // Header actions
-    copyProspero: 'Copy for PROSPERO',
-    exportProspero: 'Export .md',
-    copiedSuccess: 'PROSPERO protocol copied to clipboard',
-    copiedError: 'Could not copy protocol',
-    exportedSuccess: 'PROSPERO protocol exported',
 
     // Review stages and statuses
     stagePilot: 'Pilot work (searching, testing forms)',

@@ -1,11 +1,11 @@
-import {Check, Copy, Download, History, ListTodo, MoreHorizontal, Plug, Save} from 'lucide-react';
+import {Check, History, ListTodo, MoreHorizontal, Plug, Save} from 'lucide-react';
 import {useRef, useState} from 'react';
 import {useSearchParams} from 'react-router';
-import {toast} from 'sonner';
 
 import {ConnectAgentDialog} from '@/components/protocol/ConnectAgentDialog';
+import {ExportMenu} from '@/components/protocol/export/ExportMenu';
 import {useFinalActions} from '@/components/protocol/final/useFinalActions';
-import {FOLD, LabelledButton, type Foldable, type HeaderAction} from '@/components/protocol/headerAction';
+import {FOLD, LabelledButton, MENU_GONE, type Foldable, type HeaderAction} from '@/components/protocol/headerAction';
 import {SaveDialog} from '@/components/protocol/SaveDialog';
 import {VersionsDialog} from '@/components/protocol/VersionsDialog';
 import {Button} from '@/components/ui/button';
@@ -26,12 +26,10 @@ import {isDirty, isStarting, openClashKeys, useProtocolFact} from '@/hooks/proto
 import {useMyOAuthConnections} from '@/hooks/user/useOAuthConnections';
 import {t} from '@/lib/copy';
 import {isShown} from '@/lib/isShown';
-import {applyEdits, isFieldKey, isToRegister, openNeeds, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {isFieldKey, isToRegister, openNeeds, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
-import {waitingSlots} from '@/lib/protocol/frames';
 import {editsIn} from '@/lib/protocol/ledger';
 import {connectionAccess} from '@/lib/mcp/agentConnection';
-import {prosperoMarkdown, protocolFilename} from '@/lib/protocol/prosperoMarkdown';
 import {cn} from '@/lib/utils';
 
 const SAVE_BUTTON_ID = 'protocol-save-button';
@@ -43,11 +41,13 @@ const focusSave = () => document.getElementById(SAVE_BUTTON_ID)?.focus();
  * Where the bar folds (container `headerbar`, the top bar's own width). Connect AI agent and
  * Versions are buttons from 24rem (384px), Mark as final and Record amendment from 30rem (480px), and
  * items of More actions below that (`DRAWN`). Connect and Versions have words
- * from where the whole bar fits (`FOLD`, by what the final mark adds), Save from 46.25rem in every
- * state; below, the icon stays and `title` holds the words. The missing
- * total is a button from 37.5rem (600px) and the menu's first item below; "Nothing missing", the
- * wider of the two, is drawn from 38.75rem (620px). Copy and Export are in the menu at every width. Tailwind needs the
- * class names written out in full, so these widths are repeated below: change them together.
+ * from where the whole bar fits (`FOLD`, by what the final mark adds), Save and Export from 46.25rem in
+ * every state; below, the icon stays and `title` holds the words. Export is drawn at every width. The
+ * missing total is a button from 37.5rem (600px) and the menu's first item below; "Nothing missing",
+ * the wider of the two, is drawn from 38.75rem (620px). The final mark's label is drawn from 67.75rem (1084px).
+ * More actions goes once it would be empty: it holds Withdraw at every width, else what is still
+ * folded, so it goes from the width of the last of those (`MENU_GONE`). Tailwind needs the class names
+ * written out in full, so these widths are repeated below: change them together.
  */
 
 const ITEM = 'text-[13px] [@media(pointer:coarse)]:min-h-11';
@@ -55,8 +55,8 @@ const ITEM = 'text-[13px] [@media(pointer:coarse)]:min-h-11';
 /**
  * The page's actions in the top bar slot, and the dialogs they open. Left to right: what is
  * missing, Connect AI agent (who can edit), the final mark's label and Mark as final or Record amendment, Versions, the
- * More actions menu (what the bar has no room for, then Copy for PROSPERO, Export and Withdraw
- * final mark), Save while there are unsaved edits.
+ * Export menu (not on the start box), the More actions menu (what the bar has no room for, then
+ * Withdraw final mark), Save while there are unsaved edits.
  */
 export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocumentApi; projectName: string}) {
   const {can_edit: canEdit, version} = doc.ledger.read;
@@ -96,28 +96,6 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
   const [folded, setFolded] = useState<string[]>([]);
   const choseMissing = useRef(false);
 
-  /** The text as it is on screen: the loaded document with what is typed on top. */
-  const documentOnScreen = () => applyEdits(doc.ledger.read.document, editsIn(doc.form.getValues(), doc.ledger));
-  const textOnScreen = () => prosperoMarkdown(documentOnScreen(), doc.ledger.read.labels, projectName, waitingSlots(doc.ledger.read));
-
-  const copy = async () => {
-    const copied = documentOnScreen().review_type === 'scoping' ? t('protocolFrames', 'copiedScoping') : t('protocol', 'copiedSuccess');
-    try {
-      await navigator.clipboard.writeText(textOnScreen());
-      toast.success(copied);
-    } catch {
-      toast.error(t('protocol', 'copiedError'));
-    }
-  };
-  const exportFile = () => {
-    const url = URL.createObjectURL(new Blob([textOnScreen()], {type: 'text/markdown;charset=utf-8'}));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = protocolFilename(projectName);
-    link.click();
-    URL.revokeObjectURL(url);
-    toast.success(t('protocol', 'exportedSuccess'));
-  };
   const goToFirstMissing = () => {
     const first = openNeeds(editsIn(doc.form.getValues(), doc.ledger), doc.ledger.read).find(
       (need) => !isToRegister(need) && isFieldKey(need.key),
@@ -162,6 +140,7 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
             action: missing,
             buttonId: MISSING_TOTAL_ID,
             inert: !canEdit,
+            from: 37.5 as const,
             button: canEdit ? (
               <Button key={MISSING_TOTAL_ID} id={MISSING_TOTAL_ID} variant="ghost" size="sm" className="hidden @[37.5rem]/headerbar:inline-flex" onClick={goToFirstMissing}>
                 {total}
@@ -179,13 +158,14 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
           {
             action: connect,
             buttonId: CONNECT_BUTTON_ID,
+            from: 24 as const,
             button: <LabelledButton key={CONNECT_BUTTON_ID} action={connect} id={CONNECT_BUTTON_ID} fold={final.fold} />,
           },
         ]
       : []),
     ...final.foldable,
     ...(hasVersions
-      ? [{action: versions, buttonId: VERSIONS_BUTTON_ID, button: <LabelledButton key={VERSIONS_BUTTON_ID} action={versions} id={VERSIONS_BUTTON_ID} fold={final.fold} />}]
+      ? [{action: versions, buttonId: VERSIONS_BUTTON_ID, from: 24 as const, button: <LabelledButton key={VERSIONS_BUTTON_ID} action={versions} id={VERSIONS_BUTTON_ID} fold={final.fold} />}]
       : []),
   ];
   const measureFolded = (open: boolean) => {
@@ -199,19 +179,9 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
         }),
     );
   };
-  const menu: HeaderAction[] = [
-    // On the start box there is no text to copy or export.
-    ...(starting
-      ? []
-      : [
-          {id: 'copy', label: t('protocol', 'copyProspero'), icon: Copy, onSelect: () => void copy()},
-          {id: 'export', label: t('protocol', 'exportProspero'), icon: Download, onSelect: exportFile},
-        ]),
-    ...final.menu,
-  ];
-  // With nothing of its own, More actions goes once what it holds is drawn: the final label is the last.
+  // With nothing of its own to hold, More actions goes once everything folded into it is drawn.
   const emptyMenuFrom =
-    menu.length > 0 ? null : final.foldable.length > 0 ? '@[61.75rem]/headerbar:hidden' : '@[24rem]/headerbar:hidden';
+    final.menu.length > 0 ? null : MENU_GONE[Math.max(...foldable.map(({from}) => from)) as keyof typeof MENU_GONE];
 
   useSetHeaderActions(
     <div className="flex items-center gap-1.5">
@@ -219,6 +189,7 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
         <span className="hidden whitespace-nowrap px-2 text-[13px] text-muted-foreground @[38.75rem]/headerbar:inline">{total}</span>
       )}
       {foldable.map(({button}) => button)}
+      {!starting && <ExportMenu doc={doc} projectName={projectName} />}
       <DropdownMenu onOpenChange={measureFolded}>
         <DropdownMenuTrigger asChild>
           <Button
@@ -239,7 +210,7 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
             event.preventDefault();
             goToFirstMissing();
           }}>
-          {[...foldable.filter(({buttonId}) => folded.includes(buttonId)), ...menu.map((action) => ({action, inert: false}))].map(
+          {[...foldable.filter(({buttonId}) => folded.includes(buttonId)), ...final.menu.map((action) => ({action, inert: false}))].map(
             ({action: {id, label, icon: Icon, onSelect, disabled}, inert}) => (
               // An inert item all the same: a label is skipped by the arrow keys.
               <DropdownMenuItem

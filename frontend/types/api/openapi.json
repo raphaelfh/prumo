@@ -18617,6 +18617,11 @@
             ],
             "description": "The latest saved version, or null before any.",
             "title": "Version"
+          },
+          "word": {
+            "description": "Whether this API can make the Word file of the saved protocol now.",
+            "title": "Word",
+            "type": "boolean"
           }
         },
         "required": [

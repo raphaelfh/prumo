@@ -154,13 +154,15 @@ async def read_protocol(db: AsyncSession, project_id: UUID, *, can_edit: bool) -
     )
     labels = page_labels(project.review_type)
     began = await screening_began_at(db, project_id)
+    empty = protocol_is_empty(values, state.history)  # the Word route's rule for its 409
     return ProtocolRead(
         document=document_of(state.snapshot),
         version=state.latest.number if state.latest else None,
         base_version=state.base_version,
         revision=project.protocol_revision,
         can_edit=can_edit,
-        is_empty=protocol_is_empty(values, state.history),
+        is_empty=empty,
+        word=not empty,
         ai_fields=_marked_text(state, values),
         labels=labels,
         preview=review_question_of(project).text,

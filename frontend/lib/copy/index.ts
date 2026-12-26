@@ -50,6 +50,7 @@ import {protocolTexts} from './protocolTexts';
 import {strategy} from './strategy';
 import {protocolAgain} from './protocolAgain';
 import {protocolFinal} from './protocolFinal';
+import {protocolExport} from './protocolExport';
 
 export {
     common,
@@ -110,6 +111,7 @@ const copy = {
     strategy,
     protocolAgain,
     protocolFinal,
+    protocolExport,
 } as const;
 
 export type CopyNamespace = keyof typeof copy;
