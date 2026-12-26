@@ -1,0 +1,40 @@
+/**
+ * The last record a person answered: its name, their answer, Look again and Undo. It only
+ * draws; the answer bar and the home both use it. The name is cut first, the rest never.
+ */
+import {Button} from '@/components/ui/button';
+import {t} from '@/lib/copy';
+import {decisionLabel} from '../ScreeningParts';
+import {AnswerMark, type Answer} from './AnswerMark';
+
+interface LastRecordProps {
+  /** The record's short name, such as "Barros 2022". */
+  record: string;
+  answer: Answer;
+  onLookAgain: () => void;
+  /** Left out when the answer cannot be taken back. */
+  onUndo?: () => void;
+}
+
+export function LastRecord({record, answer, onLookAgain, onUndo}: LastRecordProps) {
+  return (
+    <div className="flex min-w-0 items-center gap-2 text-[13px]">
+      <p className="flex min-w-0 items-center gap-1">
+        <span className="sr-only">{t('screeningRead', 'lastRecord')} </span>
+        <span className="truncate">{record}.</span>{' '}
+        <span className="flex shrink-0 items-center gap-1">
+          <AnswerMark answer={answer} />
+          {t('screeningRead', 'lastAnswer').replace('{{answer}}', decisionLabel(answer))}
+        </span>
+      </p>
+      <Button type="button" variant="ghost" size="xs" className="shrink-0" onClick={onLookAgain}>
+        {t('screeningRead', 'lookAgain')}
+      </Button>
+      {onUndo ? (
+        <Button type="button" variant="ghost" size="xs" className="shrink-0" onClick={onUndo}>
+          {t('screeningRead', 'undo')}
+        </Button>
+      ) : null}
+    </div>
+  );
+}

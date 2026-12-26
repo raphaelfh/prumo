@@ -366,4 +366,26 @@ describe('ResizablePanel options', () => {
     expect(aside().style.width).toBe('');
     expect(screen.getByTestId('content')).toBe(content);
   });
+
+  it('with reduced motion the panel has its full width in its first frame', () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: query === '(prefers-reduced-motion: reduce)',
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    );
+    const panel = (collapsed: boolean) => (
+      <ResizablePanel id="test-panel" defaultWidth={280} minWidth={240} maxWidth={400} snapCollapseAt={200} side="right" collapsed={collapsed}>
+        <div data-testid="content">child</div>
+      </ResizablePanel>
+    );
+    const {rerender} = render(panel(true));
+
+    rerender(panel(false));
+
+    expect(screen.getByTestId('content').closest('aside')!.style.width).toBe('280px');
+  });
 });

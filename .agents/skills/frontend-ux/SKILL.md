@@ -145,6 +145,11 @@ shown on a coarse pointer.
    shows the success ring (`ring-1 ring-success bg-success/10 text-success`,
    usually with a small `Check`) — never just a shade — plus, where the input
    itself looks blank, an explicit "recorded" hint so the state is unambiguous.
+   **Screening answers are the exception:** Exclude, Maybe and Include show the
+   recorded state in their own hue (`answer-*` tokens), with a 16% tint and a
+   2px border. Icon (`components/screening/title/AnswerMark`: X, ?, check) and
+   fixed place say it too, the word stays `text-foreground`, and rows are never
+   tinted.
 6. **Selection is not focus — they never share a vocabulary.** Focus owns the
    outline (`outline-2 outline-ring`); selection owns a tint plus a weight or
    color shift (`bg-muted/60` on the row, `font-medium text-foreground` on its

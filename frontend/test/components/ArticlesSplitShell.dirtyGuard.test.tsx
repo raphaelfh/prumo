@@ -155,7 +155,7 @@ describe('ArticlesSplitShell dirty guard', () => {
         expect(onSelectArticle).toHaveBeenCalledWith('a1');
     });
 
-    it('asks before collapsing from the header toggle when the panel reported dirty', async () => {
+    it('asks before collapsing from the panel toggle when the panel reported dirty', async () => {
         renderShell();
 
         await userEvent.click(screen.getByRole('button', {name: 'make dirty'}));
