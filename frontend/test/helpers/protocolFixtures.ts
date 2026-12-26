@@ -286,6 +286,7 @@ interface StoredMark {
   reason: string | null;
   date: string;
   screening_begun: boolean;
+  author: string;
   /** The text of the version marked. */
   text: Flat;
 }
@@ -374,7 +375,7 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1', optio
 
   const route = `*/api/v1/projects/${projectId}/protocol`;
   /** `mark_protocol`, by its rule and in its order; the answer is a refusal code, or null when it is done. */
-  const mark = (body: {kind: StoredMark['kind']; base_version: number; last_mark: number | null; reason?: string | null}) => {
+  const mark = (body: {kind: StoredMark['kind']; base_version: number; last_mark: number | null; reason?: string | null}, author = 'u1') => {
     const reason = body.reason?.trim() ? body.reason : null;
     const {last, final, amendment} = standing();
     const base = latest + (stale ? 1 : 0);
@@ -382,6 +383,7 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1', optio
       last !== null &&
       last.number === (body.last_mark ?? 0) + 1 &&
       last.kind === body.kind &&
+      last.author === author &&
       last.reason === reason &&
       (body.kind === 'withdrawn' || last.version === body.base_version);
     if (repeated) return null;
@@ -403,6 +405,7 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1', optio
       reason,
       date: MARKED_AT,
       screening_begun: !withdrawal && screeningBegan !== null,
+      author,
       text: structuredClone(live),
     });
     return null;
@@ -511,7 +514,7 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1', optio
     marks: () => marks.map(({kind}) => kind),
     /** A colleague's step on the marks, from what is stored now. */
     externalMark: (kind: StoredMark['kind'], reason: string | null = null) => {
-      const refused = mark({kind, reason, base_version: latest + (stale ? 1 : 0), last_mark: marks.at(-1)?.number ?? null});
+      const refused = mark({kind, reason, base_version: latest + (stale ? 1 : 0), last_mark: marks.at(-1)?.number ?? null}, 'colleague');
       if (refused) throw new Error(refused);
     },
     beginScreening: () => {

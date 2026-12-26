@@ -5,7 +5,7 @@ import {useRef, useState, type ReactNode} from 'react';
 import {MarkFinalDialog} from '@/components/protocol/final/MarkFinalDialog';
 import {WithdrawDialog} from '@/components/protocol/final/WithdrawDialog';
 import {FOLD, LabelledButton, type Fold, type Foldable, type HeaderAction} from '@/components/protocol/headerAction';
-import {focusMarkControl, MARK_BUTTON_ID, MORE_BUTTON_ID} from '@/hooks/protocol/headerFocus';
+import {CLASH_FIRST_BUTTON_ID, focusMarkControl, MARK_BUTTON_ID, MORE_BUTTON_ID} from '@/hooks/protocol/headerFocus';
 import type {useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {isStarting, openClashKeys, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
@@ -48,6 +48,10 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
   // The field asked for in the dialog: the focus moves there once the dialog has closed.
   const goingTo = useRef<ProtocolFieldKey | null>(null);
   const off = doc.saving || clashing;
+  const markable = Boolean(marks && !marks.final && canEdit && !empty);
+  const withdrawable = Boolean(canEdit && marks?.can_withdraw);
+  // A newer read can take away what an open dialog asks about: it closes, and cannot come back by itself.
+  if ((open === 'mark' && !markable) || (open === 'withdraw' && !withdrawable)) setOpen(null);
 
   const foldable: Foldable[] = [];
   const menu: HeaderAction[] = [];
@@ -72,7 +76,7 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
           </span>
         ),
       });
-    } else if (canEdit && !empty) {
+    } else if (markable) {
       const action: HeaderAction = {
         id: 'mark',
         label: t('protocolFinal', 'markButton'),
@@ -87,7 +91,7 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
         button: <LabelledButton key={MARK_BUTTON_ID} id={MARK_BUTTON_ID} action={action} fold={FOLD.mark} variant="outline" />,
       });
     }
-    if (canEdit && marks.can_withdraw) {
+    if (withdrawable) {
       menu.push({
         id: 'withdraw',
         label: t('protocolFinal', 'withdrawButton'),
@@ -114,7 +118,10 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
           event.preventDefault();
           const key = goingTo.current;
           goingTo.current = null;
+          // A refusal can leave a clash, which turns Mark off: the choice it asks for takes the focus, as after Save.
+          const clash = document.getElementById(CLASH_FIRST_BUTTON_ID);
           if (key) goTo(key);
+          else if (clash) clash.focus();
           else focusMarkControl();
         }}
       />

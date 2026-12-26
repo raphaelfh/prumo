@@ -24,7 +24,13 @@ function OpenFields({needs, labels, onGoToField}: RowsProps) {
         return (
           <li key={key} className="flex items-center justify-between gap-3 [@media(pointer:coarse)]:min-h-11">
             <span className="min-w-0 break-words text-foreground">{fieldLabel(key, labels)}</span>
-            <Button type="button" variant="ghost" size="sm" className="shrink-0" onClick={() => onGoToField(key)}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="shrink-0"
+              aria-label={`${t('protocolFinal', 'goToField')} ${fieldLabel(key, labels)}`}
+              onClick={() => onGoToField(key)}>
               {t('protocolFinal', 'goToField')}
             </Button>
           </li>

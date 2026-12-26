@@ -13,11 +13,11 @@ export const START_HEADING_ID = 'protocol-start-heading';
 /** The line that says a draft runs: where the focus goes when a redraw takes its button away. */
 export const RUNNING_LINE_ID = 'protocol-running-line';
 
-/** Focus the first of these controls that the bar draws. */
+/** Focus the first of these controls that the bar draws and that is on: `focus()` does nothing on one that is off. */
 function focusFirstShown(ids: string[]): void {
   for (const id of ids) {
     const element = document.getElementById(id);
-    if (element && isShown(element)) {
+    if (element && isShown(element) && !element.matches(':disabled')) {
       element.focus();
       return;
     }

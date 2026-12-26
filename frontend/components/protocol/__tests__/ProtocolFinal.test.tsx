@@ -31,6 +31,7 @@ const slot = () => within(screen.getByTestId('slot'));
 
 type Values = NonNullable<Parameters<typeof createProtocolServer>[0]>;
 type Need = ProtocolRead['needs'][number];
+type Fake = ReturnType<typeof createProtocolServer>;
 
 /** Every needed field written but those `open` picks. */
 function written(open: (need: Need) => boolean = () => false): Values {
@@ -187,7 +188,9 @@ describe('the final mark in the header', () => {
   it('Go to field closes the dialog and the field has the focus', async () => {
     await mount({values: twoOpen()});
     const inside = within(await openMark());
-    await userEvent.click(inside.getAllByRole('button', {name: 'Go to field'})[1]);
+    // Each row's button says which field it goes to.
+    expect(inside.getByRole('button', {name: 'Go to field Rationale'})).toBeInTheDocument();
+    await userEvent.click(inside.getByRole('button', {name: 'Go to field Search strategy'}));
     await closed();
     await settle();
     expect(document.activeElement?.id).toBe(fieldId('search_strategy'));
@@ -243,6 +246,99 @@ describe('the final mark in the header', () => {
     await userEvent.keyboard('{Escape}');
     await closed();
     await waitFor(() => expect(more()).toHaveFocus());
+  });
+
+  it('refused over an unsaved edit of the same field: focus goes to the choice the clash asks for', async () => {
+    const {fake} = await mount();
+    await userEvent.type(screen.getByLabelText('Title'), ' mine');
+    await openMark();
+    fake.externalWrite({review_title: 'theirs'});
+    await confirm();
+    await closed();
+    await settle();
+    expect(screen.getByRole('button', {name: 'Load latest'})).toHaveFocus();
+    expect(markButton()).toBeDisabled();
+  });
+
+  it.each(['Escape', 'Cancel'])('closed by %s while the mark is on its way: Mark is off, so focus goes to Versions', async (how) => {
+    const {fake} = await mount();
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.post(`${ROUTE}/marks`, async () => {
+        await held;
+        return HttpResponse.json({ok: true, data: fake.read()});
+      }),
+    );
+    await openMark();
+    await confirm();
+    if (how === 'Escape') await userEvent.keyboard('{Escape}');
+    else await userEvent.click(within(dialog()).getByRole('button', {name: 'Cancel'}));
+    await closed();
+    await waitFor(() => expect(versions()).toHaveFocus());
+    await act(async () => release());
+  });
+
+  /** The dialog is gone by itself, nothing is said, and the focus is where it goes after any close. */
+  const closedByTheRead = async (focused: () => HTMLElement) => {
+    await closed();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+    await waitFor(() => expect(focused()).toHaveFocus());
+  };
+
+  it('a colleague marks it under the open mark dialog: it closes, and does not come back', async () => {
+    const {fake, reread} = await mount();
+    await openMark();
+    fake.externalMark('final');
+    await reread();
+    await closedByTheRead(versions);
+    fake.externalMark('withdrawn');
+    await reread();
+    expect(markButton()).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('the answer of my own mark was lost: the read that shows it closes the dialog', async () => {
+    const {fake, reread} = await mount();
+    await openMark();
+    fake.loseNextMarkAnswer();
+    await confirm();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not record this. Try again.'));
+    vi.mocked(toast.error).mockClear();
+    await reread();
+    await closedByTheRead(versions);
+  });
+
+  it.each([
+    ['may no longer edit', (stored: ProtocolRead): ProtocolRead => ({...stored, can_edit: false})],
+    ['the protocol was emptied', (stored: ProtocolRead): ProtocolRead => ({...stored, is_empty: true})],
+  ])('under the open mark dialog, %s: it closes', async (_why, change) => {
+    const {fake, reread} = await mount();
+    await openMark();
+    server.use(http.get(ROUTE, () => HttpResponse.json({ok: true, data: change(fake.read())})));
+    await reread();
+    await closed();
+  });
+
+  it.each([
+    ['a colleague amends', (fake: Fake) => (fake.externalWrite({review_title: 'Amended'}), fake.externalMark('amendment'))],
+    ['a colleague withdraws', (fake: Fake) => fake.externalMark('withdrawn')],
+    ['screening begins', (fake: Fake) => fake.beginScreening()],
+  ])('under the open withdraw dialog, %s: it closes', async (_why, happen) => {
+    const {fake, reread} = await mountMarked();
+    await openWithdraw();
+    happen(fake);
+    await reread();
+    await closedByTheRead(more);
+  });
+
+  it('under the open withdraw dialog, the member may no longer edit: it closes', async () => {
+    const {fake, reread} = await mountMarked();
+    await openWithdraw();
+    server.use(http.get(ROUTE, () => HttpResponse.json({ok: true, data: {...fake.read(), can_edit: false}})));
+    await reread();
+    await closed();
   });
 
   it('a member who cannot edit sees the label and no button, in the bar and folded', async () => {

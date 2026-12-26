@@ -218,6 +218,8 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
   const fetchFresh = async (): Promise<ProtocolRead | null> => {
     const result = await forThisAccount(fetchProtocol(projectId));
     if (!result.ok || result.data.base_version < latest.current.read.base_version) return null;
+    // A background read asked before this one can answer after it, with the same base and an older mark.
+    await forThisAccount(queryClient.cancelQueries({queryKey: documentKey}));
     return keepNewest(result.data);
   };
 
@@ -357,7 +359,11 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
         return 'failed';
       }
       readDraftAgain();
-      const loaded = await reload(asked);
+      // A reload that rejects is one that failed: the refusal stands.
+      const loaded = await reload(asked).catch((error: unknown) => {
+        if (error instanceof AccountChanged) throw error;
+        return false;
+      });
       toast.error(loaded ? markRefusal(code) : t('protocolFinal', 'reloadFailed'));
       return 'refused';
     });

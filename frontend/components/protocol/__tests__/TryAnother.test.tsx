@@ -9,6 +9,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
+import {toast} from 'sonner';
 
 import {fieldId} from '@/lib/protocol/fields';
 import {protocolKeys} from '@/lib/query-keys/protocol';
@@ -414,6 +415,11 @@ describe('try another question', () => {
     page.externalMark('final');
     page.duringSave(() => (fake.state = draftState({})));
     await press('mark final');
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        'Someone changed the protocol or its mark meanwhile, so nothing was recorded. The page now shows the latest.',
+      ),
+    );
     await waitFor(noLink);
     expect(page.marks()).toEqual(['final']);
   });

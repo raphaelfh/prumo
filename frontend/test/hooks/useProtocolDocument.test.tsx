@@ -20,6 +20,8 @@ import {runsKeys} from '@/hooks/runs/types';
 import {projectKeys} from '@/lib/query-keys';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {screeningKeys} from '@/lib/query-keys/screening';
+import type {ProtocolRead} from '@/lib/protocol/fields';
+import {clearAllStartText} from '@/stores/protocolStartText';
 import {COND, FUNDING, ROUTE, setup, TITLE, type} from '@/test/helpers/protocolHook';
 import {server} from '../mocks/server';
 
@@ -628,6 +630,60 @@ describe('useProtocolDocument', () => {
       expect(toast.error).toHaveBeenCalledWith('Nothing was recorded, and the latest protocol could not be loaded. Reload the page.');
       expect(h.result.current.funding.value).toBe('my funding');
       expect(h.result.current.title.value).toBe('Old title');
+    });
+
+    it('a background read answered before a colleague\'s mark, landing after the refusal, does not undo it', async () => {
+      const h = setup(written);
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      let gets = 0;
+      server.use(
+        http.get(ROUTE, async () => {
+          const answer = h.fake.read();
+          gets += 1;
+          if (gets === 1) await held;
+          return HttpResponse.json({ok: true, data: answer});
+        }),
+      );
+      let background!: Promise<unknown>;
+      act(() => {
+        background = h.queryClient.refetchQueries({queryKey: protocolKeys.document('p1')});
+      });
+      await waitFor(() => expect(gets).toBe(1));
+      h.fake.externalMark('final');
+      expect(await step(h, 'final')).toBe('refused');
+      expect(finalOf(h)).not.toBeNull();
+      await act(async () => {
+        release();
+        await background;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(h.queryClient.getQueryData<ProtocolRead>(protocolKeys.document('p1'))?.marks?.last).toBe(1);
+      expect(finalOf(h)).not.toBeNull();
+    });
+
+    it('refused, and the reload rejects: still refused, and it says nothing was recorded', async () => {
+      const h = setup(written);
+      h.fake.externalWrite({[TITLE]: 'by an agent'});
+      // A malformed answer: reading it throws.
+      server.use(http.get(ROUTE, () => HttpResponse.json({ok: true, data: null})));
+      expect(await step(h, 'final')).toBe('refused');
+      expect(vi.mocked(toast.error).mock.calls).toEqual([
+        ['Nothing was recorded, and the latest protocol could not be loaded. Reload the page.'],
+      ]);
+    });
+
+    it('refused, and the account changes during the reload: nothing is said', async () => {
+      const h = setup(written);
+      h.fake.externalWrite({[TITLE]: 'by an agent'});
+      server.use(
+        http.get(ROUTE, () => {
+          clearAllStartText();
+          return HttpResponse.json({ok: true, data: h.fake.read()});
+        }),
+      );
+      expect(await step(h, 'final')).toBe('failed');
+      expect(toast.error).not.toHaveBeenCalled();
     });
 
     it('a mark, a withdrawal, an amendment and a refusal each read the draft state again', async () => {
