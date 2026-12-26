@@ -23,7 +23,6 @@ from sqlalchemy import (
     literal,
     or_,
     select,
-    text,
     true,
     tuple_,
 )
@@ -54,8 +53,9 @@ from app.repositories.duplicate_predicates import (
     removed_duplicate,
 )
 from app.repositories.in_use_predicates import ACTIVE_SELECTION, LIVE_REPORT_LINK
+from app.repositories.row_lookup import by_index, looked_up
 from app.repositories.screening_repository import (
-    ARTICLE_STILL_IN_PROJECT,
+    answered,
     answered_or_ruled,
     any_of,
     counted_answer,
@@ -67,40 +67,33 @@ from app.schemas.duplicates import Work
 
 def _full_text_work(article: type[Article]) -> ColumnElement[bool]:
     """A counted answer or a ruling after title/abstract."""
-    return (
-        exists()
-        .where(
-            ScreeningAssignment.phase != TITLE_ABSTRACT,
-            ARTICLE_STILL_IN_PROJECT,
-            answered_or_ruled(),
-        )
-        .correlate(article)
+    return _assignment(article, ScreeningAssignment.phase != TITLE_ABSTRACT, answered_or_ruled())
+
+
+def _assignment(article: type[Article], *where: ColumnElement[bool]) -> ColumnElement[bool]:
+    """The article has such a screening assignment, in its current project."""
+    return looked_up(
+        ScreeningAssignment.article_id == article.id,
+        ScreeningAssignment.project_id == article.project_id,
+        *where,
     )
 
 
 def extraction_work(article: type[Article]) -> ColumnElement[bool]:
     """An extraction run (QA runs included) or instance on the article, in its current project."""
-    run = exists().where(
-        ExtractionRun.article_id == article.id, ExtractionRun.project_id == article.project_id
+    return or_(
+        *(
+            looked_up(
+                row.article_id == article.id,
+                row.project_id.is_not_distinct_from(article.project_id),
+            )
+            for row in (ExtractionRun, ExtractionInstance)
+        )
     )
-    instance = exists().where(
-        ExtractionInstance.article_id == article.id,
-        ExtractionInstance.project_id == article.project_id,
-    )
-    return or_(run, instance)
 
 
 def _title_abstract_answer(article: type[Article]) -> ColumnElement[bool]:
-    return (
-        exists()
-        .where(
-            ScreeningDecision.assignment_id == ScreeningAssignment.id,
-            ScreeningAssignment.phase == TITLE_ABSTRACT,
-            ARTICLE_STILL_IN_PROJECT,
-            counted_answer(),
-        )
-        .correlate(article)
-    )
+    return _assignment(article, ScreeningAssignment.phase == TITLE_ABSTRACT, answered())
 
 
 def _work(article: type[Article]) -> ColumnElement[Work | None]:
@@ -115,7 +108,7 @@ def _work(article: type[Article]) -> ColumnElement[Work | None]:
 
 def _selected(article: type[Article]) -> ColumnElement[bool]:
     """An active external selection of the article, in its current project."""
-    return exists().where(
+    return looked_up(
         ExternalSelection.article_id == article.id,
         ExternalSelection.project_id == article.project_id,
         ACTIVE_SELECTION,
@@ -124,9 +117,9 @@ def _selected(article: type[Article]) -> ColumnElement[bool]:
 
 def _in_study(article: type[Article]) -> ColumnElement[bool]:
     """A live study-report link of the article, in its current project."""
-    return exists().where(
+    return looked_up(
         StudyReport.article_id == article.id,
-        StudyReport.project_id == article.project_id,
+        StudyReport.project_id.is_not_distinct_from(article.project_id),
         LIVE_REPORT_LINK,
     )
 
@@ -137,17 +130,19 @@ def protected(article: type[Article]) -> ColumnElement[bool]:
     Any :func:`_work`, an active external selection, a live study-report link, or a
     suspected-overlap flag whatever its status, each in the article's current project.
     """
-    flagged = exists().where(
-        StudyOverlapFlag.project_id == article.project_id,
-        or_(StudyOverlapFlag.article_a == article.id, StudyOverlapFlag.article_b == article.id),
-    )
     return or_(
         _title_abstract_answer(article),
         _full_text_work(article),
         extraction_work(article),
         _selected(article),
         _in_study(article),
-        flagged,
+        *(
+            looked_up(
+                side == article.id,
+                StudyOverlapFlag.project_id.is_not_distinct_from(article.project_id),
+            )
+            for side in (StudyOverlapFlag.article_a, StudyOverlapFlag.article_b)
+        ),
     )
 
 
@@ -289,19 +284,9 @@ class DuplicateRepository:
         stmt = _sources_stmt(project_id)
         if article_ids is not None:
             stmt = stmt.where(any_of(Article.id, article_ids))
-        return [_source(row) for row in await self._by_index(stmt)]
-
-    async def _by_index(self, stmt: Select[Any]) -> Sequence[Row[Any]]:
-        """The rows of a statement that looks each article up in many other tables.
-
-        With statistics that expect a few rows in a large one, Postgres reads all of it for each
-        article, not its index: 48 s for the 20,000 records of a check, under the project lock.
-        So this statement alone goes by the indexes.
-        """
-        await self.db.execute(text("SET LOCAL enable_seqscan = off"))
-        rows = (await self.db.execute(stmt)).all()
-        await self.db.execute(text("SET LOCAL enable_seqscan TO DEFAULT"))
-        return rows
+        async with by_index(self.db):
+            rows = (await self.db.execute(stmt)).all()
+        return [_source(row) for row in rows]
 
     async def latest_verdicts(self, *, project_id: UUID) -> list[LatestVerdict]:
         """The latest verdict of each unordered pair whose two articles are in the project."""
@@ -451,13 +436,16 @@ class DuplicateRepository:
 
     async def any_answered(self, *, project_id: UUID, article_ids: Sequence[UUID]) -> bool:
         """Any of the given project articles has a counted answer or a ruling, in any phase."""
-        answered = exists().where(ARTICLE_STILL_IN_PROJECT, answered_or_ruled()).correlate(Article)
-        stmt = select(
-            exists().where(
-                Article.project_id == project_id, any_of(Article.id, article_ids), answered
+        stmt = (
+            select(Article.id)
+            .where(
+                Article.project_id == project_id,
+                any_of(Article.id, article_ids),
+                _assignment(Article, answered_or_ruled()),
             )
+            .limit(1)
         )
-        return bool((await self.db.execute(stmt)).scalar_one())
+        return (await self.db.execute(stmt)).first() is not None
 
     async def gained_work_since(
         self, *, project_id: UUID, article_id: UUID, since: datetime
@@ -476,21 +464,21 @@ class DuplicateRepository:
                 *where,
             )
 
-        def answered(
+        def answer_gained(
             row: type[ScreeningDecision | ScreeningArbitration], *where: ColumnElement[bool]
         ) -> ColumnElement[bool]:
-            return exists().where(
+            return looked_up(
                 ScreeningAssignment.project_id == project_id,
                 ScreeningAssignment.article_id == article_id,
-                row.assignment_id == ScreeningAssignment.id,
-                row.created_at > since,
-                *where,
+                looked_up(
+                    row.assignment_id == ScreeningAssignment.id, row.created_at > since, *where
+                ),
             )
 
         stmt = select(
             or_(
-                answered(ScreeningDecision, counted_answer()),
-                answered(ScreeningArbitration),
+                answer_gained(ScreeningDecision, counted_answer()),
+                answer_gained(ScreeningArbitration),
                 gained(ExtractionRun),
                 gained(ExtractionInstance),
                 gained(ExternalSelection, ACTIVE_SELECTION),
@@ -509,7 +497,8 @@ class DuplicateRepository:
             removed_duplicate(Article),
             ~extraction_work(Article),
         )
-        return set((await self.db.execute(stmt)).scalars().all())
+        async with by_index(self.db):
+            return set((await self.db.execute(stmt)).scalars().all())
 
     async def enrolled_among(
         self, *, project_id: UUID, article_ids: Sequence[UUID]
@@ -520,7 +509,9 @@ class DuplicateRepository:
             .where(ScreeningAssignment.article_id.in_(article_ids))
             .with_only_columns(ScreeningAssignment.article_id, ScreeningAssignment.enrolled_by)
         )
-        return {row.article_id: row.enrolled_by for row in (await self.db.execute(stmt)).all()}
+        async with by_index(self.db):
+            rows = (await self.db.execute(stmt)).all()
+        return {row.article_id: row.enrolled_by for row in rows}
 
     async def selected_among(self, *, project_id: UUID, article_ids: Sequence[UUID]) -> set[UUID]:
         """The given project articles that are actively selected outside this review."""
@@ -643,4 +634,6 @@ class DuplicateRepository:
             _selected(Article).label("selected"),
             _in_study(Article).label("in_study"),
         ).where(Article.project_id == project_id, any_of(Article.id, article_ids))
-        return {row.article_id: dict(row._mapping) for row in await self._by_index(stmt)}
+        async with by_index(self.db):
+            rows = (await self.db.execute(stmt)).all()
+        return {row.article_id: dict(row._mapping) for row in rows}

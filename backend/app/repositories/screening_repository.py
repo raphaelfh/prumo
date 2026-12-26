@@ -2,7 +2,7 @@
 
 Every read takes ``project_id`` as a required keyword (an id list only narrows
 it), and every assignment-to-article read requires the article to still be in the
-assignment's project (see :data:`ARTICLE_STILL_IN_PROJECT`). The two id-keyed calls, ``get_assignment``
+assignment's project (see :func:`live_assignments`). The two id-keyed calls, ``get_assignment``
 and ``lock_assignment``, belong to the by-id guard and run behind it;
 ``decisions_in_assignment`` is keyed by a guard-bound assignment and runs only
 behind ``screening_review_service.owned_decisions``.
@@ -48,19 +48,8 @@ from app.models.screening import (
 from app.repositories.article_repository import doi_match_key
 from app.repositories.duplicate_predicates import article_of, removed_duplicate
 from app.repositories.in_use_predicates import ACTIVE_SELECTION
+from app.repositories.row_lookup import looked_up, rows_of
 from app.schemas.screening import ScreeningPhase
-
-# THE assignment-to-article join condition. Members can move an article to
-# another project through PostgREST and nothing binds an assignment's
-# project_id to the article's current project, so a moved article must read as
-# missing. Use it as the WHERE of an EXISTS / scalar subquery correlated to an outer
-# ``Article`` (duplicate_repository); never in a top-level ``.where``. A read that lists
-# a project's rows asks the same rule through ``duplicate_predicates.article_of``.
-ARTICLE_STILL_IN_PROJECT = and_(
-    Article.id == ScreeningAssignment.article_id,
-    Article.project_id == ScreeningAssignment.project_id,
-)
-
 
 # The article of each :func:`live_assignments` row: what a caller selects, filters and orders by.
 LIVE_ARTICLE = article_of(ScreeningAssignment.article_id)
@@ -70,8 +59,10 @@ def live_assignments(project_id: UUID, phase: ScreeningPhase) -> Select[tuple[Sc
     """The project's ``phase`` assignments whose article is still in the project
     and is not a removed duplicate.
 
-    :data:`ARTICLE_STILL_IN_PROJECT` asked of :data:`LIVE_ARTICLE`, whose lookup keeps the read
-    off the whole article list for each assignment.
+    Members can move an article to another project through PostgREST and nothing binds an
+    assignment's project_id to the article's current project, so a moved article must read as
+    missing. Asked of :data:`LIVE_ARTICLE`, whose lookup keeps the read off the whole article
+    list for each assignment.
     """
     return (
         select(ScreeningAssignment)
@@ -89,29 +80,36 @@ def live_assignments(project_id: UUID, phase: ScreeningPhase) -> Select[tuple[Sc
 _WITHDRAWN = "withdrawn"
 
 
-def counted_answer() -> ColumnElement[bool]:
+def counted_answer(answer: type[ScreeningDecision] = ScreeningDecision) -> ColumnElement[bool]:
     """THE answer that counts: not a withdrawal, and not withdrawn by a later row."""
     withdrawal = aliased(ScreeningDecision)
     return and_(
-        ScreeningDecision.decision != _WITHDRAWN,
-        ~exists().where(
-            withdrawal.assignment_id == ScreeningDecision.assignment_id,
-            withdrawal.withdraws_id == ScreeningDecision.id,
+        answer.decision != _WITHDRAWN,
+        ~looked_up(
+            withdrawal.assignment_id == answer.assignment_id,
+            withdrawal.withdraws_id == answer.id,
         ),
     )
 
 
+def answered() -> ColumnElement[bool]:
+    """The assignment holds a counted answer; an EXISTS correlated to it."""
+    return looked_up(ScreeningDecision.assignment_id == ScreeningAssignment.id, counted_answer())
+
+
 def answered_or_ruled() -> ColumnElement[bool]:
     """The assignment holds a counted answer or a ruling; an EXISTS correlated to it."""
-    return or_(
-        exists().where(ScreeningDecision.assignment_id == ScreeningAssignment.id, counted_answer()),
-        exists().where(ScreeningArbitration.assignment_id == ScreeningAssignment.id),
-    )
+    return or_(answered(), looked_up(ScreeningArbitration.assignment_id == ScreeningAssignment.id))
+
+
+# The answers and the rulings of the assignment they are joined to.
+ANSWER = rows_of(ScreeningDecision, "assignment_id", ScreeningAssignment.id)
+_RULING = rows_of(ScreeningArbitration, "assignment_id", ScreeningAssignment.id)
 
 
 def has_main_pdf(article: type[Article] | AliasedClass[Article]) -> ColumnElement[bool]:
     """The article has a ``MAIN`` file (its PDF)."""
-    return exists().where(ArticleFile.article_id == article.id, ArticleFile.file_role == "MAIN")
+    return looked_up(ArticleFile.article_id == article.id, ArticleFile.file_role == "MAIN")
 
 
 # THE queue order (the queue, the AI run selection and the calibration prefix use it):
@@ -365,20 +363,21 @@ class ScreeningRepository:
         cutoff = func.statement_timestamp() - hold
         stmt = (
             select(
-                ScreeningDecision,
+                ANSWER,
                 or_(
-                    ScreeningDecision.created_at <= cutoff,
-                    ScreeningDecision.id.in_(self._answered_past(project_id, cutoff)),
+                    ANSWER.created_at <= cutoff,
+                    ANSWER.id.in_(self._answered_past(project_id, cutoff)),
                 ),
             )
-            .join(ScreeningAssignment, ScreeningAssignment.id == ScreeningDecision.assignment_id)
-            .where(ScreeningAssignment.project_id == project_id, counted_answer())
-            .distinct(ScreeningDecision.assignment_id, ScreeningDecision.reviewer_id)
+            .select_from(ScreeningAssignment)
+            .join(ANSWER, true())
+            .where(ScreeningAssignment.project_id == project_id, counted_answer(ANSWER))
+            .distinct(ANSWER.assignment_id, ANSWER.reviewer_id)
             .order_by(
-                ScreeningDecision.assignment_id,
-                ScreeningDecision.reviewer_id,
-                ScreeningDecision.created_at.desc(),
-                ScreeningDecision.id.desc(),
+                ANSWER.assignment_id,
+                ANSWER.reviewer_id,
+                ANSWER.created_at.desc(),
+                ANSWER.id.desc(),
             )
         )
         stmt = _narrowed(stmt, ScreeningAssignment.id, assignment_ids)
@@ -395,22 +394,23 @@ class ScreeningRepository:
         def later(*partition: QueryableAttribute[Any]) -> ColumnElement[int]:
             return func.row_number().over(
                 partition_by=partition,
-                order_by=(ScreeningDecision.created_at.desc(), ScreeningDecision.id.desc()),
+                order_by=(ANSWER.created_at.desc(), ANSWER.id.desc()),
             )
 
         recent = (
             select(
-                ScreeningDecision.id,
+                ANSWER.id,
                 (
-                    later(ScreeningDecision.reviewer_id, ScreeningAssignment.phase)
-                    > later(ScreeningDecision.reviewer_id, ScreeningDecision.assignment_id)
+                    later(ANSWER.reviewer_id, ScreeningAssignment.phase)
+                    > later(ANSWER.reviewer_id, ANSWER.assignment_id)
                 ).label("answered_past"),
             )
-            .join(ScreeningAssignment, ScreeningAssignment.id == ScreeningDecision.assignment_id)
+            .select_from(ScreeningAssignment)
+            .join(ANSWER, true())
             .where(
                 ScreeningAssignment.project_id == project_id,
-                ScreeningDecision.decision != _WITHDRAWN,
-                ScreeningDecision.created_at > cutoff,
+                ANSWER.decision != _WITHDRAWN,
+                ANSWER.created_at > cutoff,
             )
             .subquery()
         )
@@ -422,12 +422,10 @@ class ScreeningRepository:
         """The reviewer's newest counted answer on a live ``phase`` assignment."""
         stmt = (
             live_assignments(project_id, phase)
-            .join(ScreeningDecision, ScreeningDecision.assignment_id == ScreeningAssignment.id)
-            .with_only_columns(
-                ScreeningAssignment.id, ScreeningAssignment.article_id, ScreeningDecision.id
-            )
-            .where(ScreeningDecision.reviewer_id == reviewer_id, counted_answer())
-            .order_by(ScreeningDecision.created_at.desc(), ScreeningDecision.id.desc())
+            .join(ANSWER, true())
+            .with_only_columns(ScreeningAssignment.id, ScreeningAssignment.article_id, ANSWER.id)
+            .where(ANSWER.reviewer_id == reviewer_id, counted_answer(ANSWER))
+            .order_by(ANSWER.created_at.desc(), ANSWER.id.desc())
             .limit(1)
         )
         row = (await self.db.execute(stmt)).one_or_none()
@@ -463,14 +461,15 @@ class ScreeningRepository:
     ) -> dict[UUID, ScreeningArbitration]:
         """The latest ruling per assignment of the project."""
         stmt = (
-            select(ScreeningArbitration)
-            .join(ScreeningAssignment, ScreeningAssignment.id == ScreeningArbitration.assignment_id)
+            select(_RULING)
+            .select_from(ScreeningAssignment)
+            .join(_RULING, true())
             .where(ScreeningAssignment.project_id == project_id)
-            .distinct(ScreeningArbitration.assignment_id)
+            .distinct(_RULING.assignment_id)
             .order_by(
-                ScreeningArbitration.assignment_id,
-                ScreeningArbitration.created_at.desc(),
-                ScreeningArbitration.id.desc(),
+                _RULING.assignment_id,
+                _RULING.created_at.desc(),
+                _RULING.id.desc(),
             )
         )
         stmt = _narrowed(stmt, ScreeningAssignment.id, assignment_ids)

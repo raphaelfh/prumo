@@ -8,8 +8,7 @@ from __future__ import annotations
 
 import os
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -26,11 +25,18 @@ from app.models.external_selection import ExternalSelection
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT, ScreeningAssignment, ScreeningDecision
 from app.models.study import Study, StudyOverlapFlag, StudyReport
 from app.repositories.duplicate_repository import DuplicateRepository
+from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.services import external_selection_service, reporting_methods_service, study_service
 from app.services.duplicate_rules import find_pairs
+from app.services.screening_outcome import HOLD
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
+from tests.integration.helpers.outdated_statistics import (
+    POINTING_TABLES,
+    outdated_statistics,
+    rereads,
+)
 from tests.integration.helpers.shared_fixtures import make_project
 
 _ARTICLES = 10_000
@@ -81,53 +87,6 @@ async def test_find_pairs_at_10k(db_session: AsyncSession) -> None:
 _PAIRS = _ARTICLES // 2
 _FLAGS = 1_000
 _STUDIES = 300
-# The tables that point at articles, in the reads below.
-_POINTING_TABLES = ", ".join(
-    f"public.{model.__tablename__}"
-    for model in (
-        ArticleDuplicateVerdict,
-        ArticleDuplicatePair,
-        ScreeningAssignment,
-        ScreeningDecision,
-        ExternalSelection,
-        Study,
-        StudyReport,
-        StudyOverlapFlag,
-    )
-)
-
-
-async def _vacuum(engine: AsyncEngine, options: str = "") -> None:
-    async with engine.connect() as conn:
-        autocommit = await conn.execution_options(isolation_level="AUTOCOMMIT")
-        await autocommit.execute(text(f"VACUUM {options} public.articles, {_POINTING_TABLES}"))
-
-
-@asynccontextmanager
-async def _outdated_statistics(
-    engine: AsyncEngine, fill: Callable[[AsyncSession], Awaitable[UUID]]
-) -> AsyncIterator[tuple[AsyncSession, UUID]]:
-    """The project that ``fill`` writes, which the statistics of no table know of.
-
-    Another connection vacuums while the rows are uncommitted: it counts the rows it can see
-    over the pages that are there, so the planner expects none of these, whatever the statistics
-    were before. A vacuum is not undone by a rollback, hence the second one, once the rows are
-    gone: it leaves statistics true to what is there. Nothing here is ever committed.
-
-    Articles committed by others do count: twenty of them already make some bad plans good.
-    """
-    try:
-        async with engine.connect() as conn:
-            outer = await conn.begin()
-            async with AsyncSession(
-                conn, expire_on_commit=False, join_transaction_mode="create_savepoint"
-            ) as db:
-                project_id = await fill(db)
-                await _vacuum(engine)
-                yield db, project_id
-            await outer.rollback()
-    finally:
-        await _vacuum(engine, "(ANALYZE)")
 
 
 async def _fill_pairs(db: AsyncSession) -> UUID:
@@ -257,10 +216,10 @@ async def test_a_read_does_not_depend_on_the_statistics(
     The limit is per statement. The slowest one here takes 60 ms; joined to the articles on
     the id, which reads every article once per row, the fastest takes 7 s.
     """
-    async with _outdated_statistics(_engine, _fill_pairs) as (db, project_id):
+    async with outdated_statistics(_engine, _fill_pairs) as (db, project_id):
         await db.execute(text("SET LOCAL statement_timeout = '1s'"))
         assert await _count(db, project_id, read) == expected, "no table is known"
-        await db.execute(text(f"ANALYZE {_POINTING_TABLES}"))
+        await db.execute(text(f"ANALYZE {POINTING_TABLES}"))
         assert await _count(db, project_id, read) == expected, "only the articles are unknown"
 
 
@@ -294,6 +253,77 @@ async def _count(db: AsyncSession, project_id: UUID, read: str) -> int:
         )
         args["article_ids"] = list(ids.scalars())
     return len(await getattr(DuplicateRepository(db), read)(**args))
+
+
+async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
+    """The reads above are fast by their shape, not by the rows other tests left behind.
+
+    Where the tables are empty but for this project, a join inside a lookup reads every answer
+    for every article: the page takes minutes. Here, over a few committed rows, the same query
+    takes 0.1 s, so the plan is asked and not the clock.
+    """
+    async with outdated_statistics(_engine, _fill_pairs) as (db, project_id):
+        ids = list(
+            await db.scalars(
+                text("SELECT id FROM public.articles WHERE project_id = :p LIMIT 1000"),
+                {"p": project_id},
+            )
+        )
+        repo, screening = DuplicateRepository(db), ScreeningRepository(db)
+        policies, whole = ScreeningPolicyRepository(db), {"project_id": project_id}
+        some = {**whole, "article_ids": ids}
+        first = {**whole, "phase": TITLE_ABSTRACT}
+        reads: dict[str, Callable[[], Awaitable[Any]]] = {
+            "article_sources": lambda: repo.article_sources(**whole),
+            "article_sources of some": lambda: repo.article_sources(**some),
+            "group_fields": lambda: repo.group_fields(**some),
+            "any_answered": lambda: repo.any_answered(**some),
+            "gained_work_since": lambda: repo.gained_work_since(
+                **whole, article_id=ids[0], since=datetime(2020, 1, 1, tzinfo=UTC)
+            ),
+            "enrolled_among": lambda: repo.enrolled_among(**some),
+            "selected_among": lambda: repo.selected_among(**some),
+            "removed_without_work": lambda: repo.removed_without_extraction_work(**some),
+            "latest_verdicts": lambda: repo.latest_verdicts(**whole),
+            "removed_into": lambda: repo.removed_into(**whole),
+            "removed_by_person": lambda: repo.removed_by_person(**whole),
+            "removed_page": lambda: repo.removed_page(**whole, offset=0, limit=50),
+            "stored_pairs": lambda: repo.stored_pairs(**whole),
+            "count_enrolled": lambda: screening.count_enrolled(**first),
+            "count_unenrolled": lambda: screening.count_unenrolled(**whole),
+            "count_removed": lambda: screening.count_removed(**whole),
+            "live_article_ids": lambda: screening.live_article_ids(**whole),
+            "live_assignments": lambda: screening.live_assignment_ids_by_article(**first),
+            "answered_assignments": lambda: screening.answered_assignments(**some),
+            "current_decisions": lambda: screening.current_decisions(**whole, hold=HOLD),
+            "latest_rulings": lambda: screening.latest_rulings(**whole),
+            "newest_answer": lambda: screening.newest_answer(
+                **first, reviewer_id=SEED.primary_profile
+            ),
+            "record_rows": lambda: screening.record_rows(**first),
+            "missing_pdfs": lambda: screening.count_full_text_without_main(
+                **whole, assignment_ids=ids
+            ),
+            "first_answer_at": lambda: policies.first_answer_at(**whole),
+            "full_text_work": lambda: policies.has_full_text_work(**whole),
+            "external_ids": lambda: external_selection_service.active_ids(db, project_id),
+            "external_groups": lambda: external_selection_service.unanswered_groups(db, project_id),
+        }
+        # These see to the index themselves. Of the others only the shape is asked: whether a
+        # lookup goes by its index still depends on the statistics (row_lookup.by_index).
+        alone = {
+            "article_sources",
+            "article_sources of some",
+            "group_fields",
+            "enrolled_among",
+            "removed_without_work",
+        }
+        found = {}
+        for name, read in reads.items():
+            choice = "DEFAULT" if name in alone else "off"
+            await db.execute(text(f"SET LOCAL enable_seqscan TO {choice}"))
+            found[name] = await rereads(db, read)
+    assert {name: steps for name, steps in found.items() if steps} == {}
 
 
 _RECORDS = 20_000
@@ -442,13 +472,13 @@ async def test_the_page_reads_at_20k(_engine: AsyncEngine, group_size: int) -> N
         return [line for line in lines if "OVER" in line]
 
     try:
-        async with _outdated_statistics(_engine, lambda db: _fill_groups(db, group_size)) as (
+        async with outdated_statistics(_engine, lambda db: _fill_groups(db, group_size)) as (
             db,
             project_id,
         ):
             await db.execute(text("SET LOCAL statement_timeout = '1s'"))
             over = await reads(db, project_id, "no table is known")
-            await db.execute(text(f"ANALYZE {_POINTING_TABLES}"))
+            await db.execute(text(f"ANALYZE {POINTING_TABLES}"))
             over += await reads(db, project_id, "only the articles are unknown")
     finally:
         app.dependency_overrides.clear()

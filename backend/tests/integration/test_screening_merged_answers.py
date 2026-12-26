@@ -16,7 +16,7 @@ from uuid import UUID
 
 import pytest
 from sqlalchemy import func, select, text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.models.article_duplicate import ArticleDuplicateVerdict
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
@@ -30,6 +30,7 @@ from app.services.screening_merged_answers import load_merged_answers
 from app.services.screening_policy import load_policy
 from app.services.screening_review_service import included_article_ids
 from tests.integration.conftest import SEED
+from tests.integration.helpers.outdated_statistics import outdated_statistics
 from tests.integration.helpers.screening_ai_fixtures import request
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
@@ -538,12 +539,8 @@ async def test_every_load_gives_one_title_abstract_state(
     assert (kept in {s.article_id for s in at_full_text.values()}) is answered_at_full_text
 
 
-async def test_the_copies_are_read_fast_before_the_tables_are_analyzed(
-    db_session: AsyncSession,
-) -> None:
-    """Every read of a record asks this. With statistics that know nothing of the new rows, a
-    read narrowed on the answers' side compares each record with every answer (seconds)."""
-    db = db_session
+async def _many_copies(db: AsyncSession) -> UUID:
+    """10,000 answered records, 1,000 of them copies that a person merged."""
     world = await _world(db)
     ids = {"p": world.project_id, "one": world.one, "boss": BOSS}
     for statement in (
@@ -561,10 +558,22 @@ async def test_the_copies_are_read_fast_before_the_tables_are_analyzed(
     ):
         wanted = {name: value for name, value in ids.items() if f":{name}" in statement}
         await db.execute(text(statement), wanted)
+    return world.project_id
 
-    started = time.perf_counter()
-    merged = await load_merged_answers(db, world.project_id)
-    took = time.perf_counter() - started
+
+async def test_the_copies_are_read_fast_before_the_tables_are_analyzed(
+    _engine: AsyncEngine,
+) -> None:
+    """Every read of a record asks this. With statistics that know nothing of the new rows, a
+    read that joins the answers to the records compares each with every other (30 s).
+
+    The statistics are made so: left to autovacuum, they are that bad in one run of many.
+    """
+    async with outdated_statistics(_engine, _many_copies) as (db, project_id):
+        await db.execute(text("SET LOCAL statement_timeout = '1s'"))
+        started = time.perf_counter()
+        merged = await load_merged_answers(db, project_id)
+        took = time.perf_counter() - started
 
     assert len(merged) == 1000
     assert took < 3, f"{took:.1f} s"
