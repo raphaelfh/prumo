@@ -212,6 +212,14 @@ def _refuse_placeholder_encryption_key(**_kwargs: Any) -> None:
     check_encryption_key()
 
 
+@worker_init.connect(weak=False)
+def _wait_for_the_schema(**_kwargs: Any) -> None:
+    """Hold the worker in the parent, before it connects to the broker (``schema_gate``)."""
+    from app.worker import schema_gate
+
+    schema_gate.wait_for_schema()
+
+
 @heartbeat_sent.connect(weak=False)
 def _leave_sign_of_life(**_kwargs: Any) -> None:
     """On every heartbeat (each 2 seconds), so that web can tell that somebody consumes."""

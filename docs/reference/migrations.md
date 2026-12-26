@@ -246,7 +246,7 @@ every ACL and Supabase's default privileges re-grant everything.
   the migrations, never a restored one. The integration test
   `test_privilege_manifest.py` fails on any difference, naming this command.
 - **Deploy**: the Dockerfile runs
-  `python -m app.infrastructure.privileges apply` after `alembic upgrade head`.
+  `python -m app.infrastructure.privileges apply` after `python -m app.migrate`.
   It revokes and grants until the live ACLs equal the manifest, in one
   transaction, and exits non-zero on an object the manifest does not know
   (or the reverse). A second run prints `privileges: no changes`. It also

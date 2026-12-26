@@ -13908,6 +13908,11 @@ export interface components {
         SyncCollectionResponse: {
             /** Message */
             message: string;
+            /**
+             * Searchrunid
+             * @description The search the import was saved under; null when it has none.
+             */
+            searchRunId?: string | null;
             /** Status */
             status: string;
             /** Syncrunid */
@@ -13976,7 +13981,7 @@ export interface components {
             completedAt?: string | null;
             counts: components["schemas"]["SyncCountsResponse"];
             /** Errorcode */
-            errorCode?: ("ZOTERO_PAGE_FAILED" | "IMPORT_TIME_LIMIT") | null;
+            errorCode?: ("ZOTERO_PAGE_FAILED" | "IMPORT_TIME_LIMIT" | "IMPORT_STALE") | null;
             /**
              * Startedat
              * Format: date-time

@@ -100,18 +100,20 @@ async def add_event(
     pmid: str | None = None,
     nct: str | None = None,
     error_code: str | None = None,
+    zotero_key: str | None = None,
 ) -> None:
     """One event of ``run``, later than every event added before it.
 
     ``pmid`` and ``nct`` are the id asked for, as a PubMed or a register import keeps it.
+    ``zotero_key`` without ``rid`` is an event of a worker older than ``source_record_id``.
     """
     asked = {"pmid": pmid, "nct": nct}
     payload = {key: value for key, value in asked.items() if value is not None}
     await db.execute(
         text(
             "INSERT INTO public.article_sync_events (id, project_id, sync_run_id, article_id,"
-            " status, error_code, source_record_id, event_payload, processed_at)"
-            " SELECT gen_random_uuid(), r.project_id, r.id, :article, :status, :error, :rid,"
+            " status, error_code, source_record_id, zotero_item_key, event_payload, processed_at)"
+            " SELECT gen_random_uuid(), r.project_id, r.id, :article, :status, :error, :rid, :key,"
             " CAST(:payload AS jsonb), :at FROM public.article_sync_runs r WHERE r.id = :run"
         ),
         {
@@ -120,6 +122,7 @@ async def add_event(
             "status": status,
             "error": error_code,
             "rid": rid,
+            "key": zotero_key,
             "payload": json.dumps(payload) if payload else None,
             "at": datetime.now(UTC),
         },

@@ -13,13 +13,10 @@ import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from alembic.config import Config as AlembicConfig
-from alembic.runtime.migration import MigrationContext
-from alembic.script import ScriptDirectory
 from fastapi import FastAPI
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from starlette.routing import Route
 
 from app.api.mcp.asgi_auth import with_pat_auth
@@ -31,6 +28,7 @@ from app.core.deps import AsyncSessionLocal, get_supabase_client
 from app.core.error_handler import register_exception_handlers
 from app.core.logging import configure_logging, get_logger
 from app.core.middleware import PathScopedCORSMiddleware, register_middlewares
+from app.core.schema_version import read_schema_version
 from app.core.security import check_encryption_key, get_jwks
 from app.llm.observability import configure_observability, instrument_api
 from app.utils.rate_limiter import limiter, log_storage_backend
@@ -47,25 +45,12 @@ def check_pending_migrations() -> None:
     Exits with SystemExit(1) if there are pending migrations,
     preventing the app from starting with an outdated schema.
     """
-    alembic_cfg = AlembicConfig("alembic.ini")
-    script = ScriptDirectory.from_config(alembic_cfg)
-
-    raw_database_url = settings.DIRECT_DATABASE_URL or settings.DATABASE_URL.unicode_string()
-    sync_url = raw_database_url.replace("postgresql://", "postgresql+psycopg://", 1)
-    engine = create_engine(sync_url)
-    try:
-        with engine.connect() as conn:
-            migration_ctx = MigrationContext.configure(conn)
-            current_heads = set(migration_ctx.get_current_heads())
-            target_heads = set(script.get_heads())
-            pending = target_heads - current_heads
-    finally:
-        engine.dispose()
-
+    database_url = settings.DIRECT_DATABASE_URL or str(settings.DATABASE_URL)
+    pending = read_schema_version(database_url).pending
     if pending:
         logger.error(
             "unapplied_migrations_detected",
-            pending_revisions=list(pending),
+            pending_revisions=sorted(pending),
         )
         raise SystemExit(1)
 

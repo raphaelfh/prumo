@@ -108,6 +108,9 @@ ENV SOURCE_COMMIT=${SOURCE_COMMIT}
 # Run migrations, converge the privileges and the seed catalogue, then start
 # the application.
 #
+# `python -m app.migrate` is `alembic upgrade head`, tried again (6 attempts, about
+# 2 minutes) only when a lock was in its way: the previous worker may hold a table.
+#
 # `python -m app.infrastructure.privileges apply` makes the ACLs of schema
 # `public` equal `app/infrastructure/privileges/manifest.json`. Migrations
 # REVOKE, but a `pg_restore --no-privileges` drops every ACL and Supabase's
@@ -128,4 +131,4 @@ ENV SOURCE_COMMIT=${SOURCE_COMMIT}
 # is missing (docs/reference/deployment.md § Migrations).
 # The worker overrides this CMD (Celery start command), so the seed runs
 # exactly once per deploy, after Alembic and before gunicorn.
-CMD ["sh", "-c", "alembic upgrade head && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn -k uvicorn.workers.UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000} app.main:app"]
+CMD ["sh", "-c", "python -m app.migrate && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn -k uvicorn.workers.UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000} app.main:app"]

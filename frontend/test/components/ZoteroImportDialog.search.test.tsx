@@ -25,7 +25,7 @@ const PLAIN_BODY = {
 };
 
 /** Serves one collection and a sync that ends with `counts`; returns the sync bodies. */
-function serveZotero(counts: Partial<typeof noCounts> = {}) {
+function serveZotero(counts: Partial<typeof noCounts> = {}, searchRunId?: string) {
   const sent: unknown[] = [];
   server.use(
     http.post('*/api/v1/zotero/list-collections', () =>
@@ -33,7 +33,7 @@ function serveZotero(counts: Partial<typeof noCounts> = {}) {
     ),
     http.post('*/api/v1/zotero/sync-collection', async ({request}) => {
       sent.push(await request.json());
-      return ok({syncRunId: 'run-1'});
+      return ok({syncRunId: 'run-1', searchRunId});
     }),
     http.post('*/api/v1/zotero/sync-status', () =>
       ok({syncRunId: 'run-1', status: 'completed', counts: {...noCounts, ...counts}}),
@@ -172,5 +172,24 @@ describe('ZoteroImportDialog search', () => {
     end();
 
     await waitFor(() => expect(onImportComplete).toHaveBeenCalledTimes(1));
+  });
+
+  it.each([
+    ['an older API that drops the search is told, in place of success', undefined, true],
+    ['a saved search ends in plain success', 'search-1', false],
+  ] as const)('%s', async (_name, searchRunId, warned) => {
+    serveZotero({persisted: 3}, searchRunId);
+    const user = userEvent.setup();
+    renderDialog();
+    await toOptions(user);
+    await pickSource(user, 'Embase');
+    await start(user);
+    expect(await screen.findByText('Import finished')).toBeInTheDocument();
+    const warning = screen.queryByText(
+      'The search was not saved with this import. When it ends, import the same collection again to add it.',
+    );
+    const success = screen.queryByText('Import completed successfully!');
+    expect(warning !== null).toBe(warned);
+    expect(success !== null).toBe(!warned);
   });
 });
