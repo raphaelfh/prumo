@@ -221,6 +221,21 @@ describe('OpenedRecord: a record that takes no answer', () => {
     await waitFor(() => expect(address()).toBe('title_abstract&read=1'));
     expect(state.undone).toMatchObject([{decision_id: 'd1'}]);
   });
+
+  it('U takes nothing back where another record holds my last answer', async () => {
+    const {state} = backend({
+      1: {status: 'awaiting_others', my_decision: mine('d1', 'exclude')},
+      2: {status: 'awaiting_others', my_decision: {...mine('d2', 'include'), created_at: '2026-01-02T00:00:00Z'}},
+    });
+    state.undoable = {assignment_id: 'a2', decision_id: 'd2'};
+    mount(TWO, 'title_abstract&article=art1');
+    await reading('Barros');
+    expect(screen.queryByRole('button', {name: 'Undo'})).toBeNull();
+    key('u');
+    await pause(100);
+    expect(state.undone).toEqual([]);
+    expect(address()).toBe('title_abstract&article=art1');
+  });
 });
 
 describe('OpenedRecord: settling', () => {
@@ -303,6 +318,20 @@ describe('OpenedRecord: settling', () => {
     await userEvent.click(await screen.findByRole('button', {name: 'Retry'}));
     await waitFor(() => expect(address()).toBe('all_records'));
     expect(state.rulings).toMatchObject([{decision: 'include', rationale: 'We talked', seen_ruling_id: 'r1'}]);
+  });
+
+  it('U takes nothing back while settling: the line does not say what it would take', async () => {
+    const {state} = backend({1: DIFFER, 2: DIFFER, 3: {status: 'awaiting_others', my_decision: mine('d9', 'include')}});
+    state.undoable = {assignment_id: 'a3', decision_id: 'd9'};
+    mount(TWO, 'second_look&article=art1');
+    await reading('Barros');
+    key('i');
+    await waitFor(() => expect(address()).toBe('second_look&article=art2'));
+    await reading('Costa');
+    key('u');
+    await pause(100);
+    expect(state.undone).toEqual([]);
+    expect(address()).toBe('second_look&article=art2');
   });
 
   it('a stale 409 reloads and says so; the choice stays, and is sent on the new answers', async () => {

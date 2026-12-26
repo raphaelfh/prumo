@@ -194,6 +194,12 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
   if (mode?.is === 'settle') offered = mode.offered;
   else if (mode?.is === 'read_only') offered = unsaved ? [unsaved] : [];
 
+  const canUndoThis = lastShown?.undo === true && lastShown.articleId === articleId;
+  // `U` only where the line names the answer it takes back: here that may be one on another record.
+  let undoes = lastShown?.undo === true && !tried;
+  if (mode?.is === 'settle') undoes = false;
+  else if (mode?.is === 'read_only') undoes = undoes && canUndoThis;
+
   const {give, waits} = useAnswerKeys({
     subject: read !== null && !saving ? turn : null,
     openView: screen.openView,
@@ -205,7 +211,7 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
       else send(decision);
     },
     onRetry: retry,
-    onUndo: undo,
+    onUndo: undoes ? undo : undefined,
     onLookAgain: lookAgain,
     onBack: back,
     onKeys: screen.toggleKeys,
@@ -218,7 +224,6 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
     unread = {text: t('screeningHome', 'loadError'), focus: true, onRetry: () => void records.refetch()};
   }
 
-  const canUndoThis = lastShown?.undo === true && lastShown.articleId === articleId;
   const settles = read && mode?.is === 'settle' ? <SettleAnswers read={read} /> : null;
   let line: ReactNode = lastShown && (
     <LastRecord
