@@ -39,6 +39,7 @@ from app.repositories.protocol_draft_repository import (
     ProtocolDraftWriteError,
 )
 from app.repositories.protocol_draft_use_repository import ProtocolDraftUseRepository
+from app.schemas.common import ApiErrorCode
 from app.schemas.llm_connection import ProjectConnectionCreateRequest
 from app.schemas.llm_target import LlmTarget
 from app.schemas.protocol import ProtocolFieldsWrite
