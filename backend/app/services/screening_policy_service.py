@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import ValidationError
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
+from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.project_repository import ProjectMemberRepository, ProjectRepository
 from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.repositories.screening_repository import ScreeningRepository
@@ -156,6 +157,9 @@ class ScreeningPolicyService:
                 ApiErrorCode.SCREENING_CONFIG_FROZEN,
                 "Full text already has answers, so the step stays.",
             )
+        if body.mark_selected:
+            # Before the count: an article whose deletion is under way is not in it.
+            await DuplicateRepository(self.db).lock_articles(project_id=project_id)
         if changes:
             affected = (await self._preview(project_id, policy, body)).affected
             if affected and body.confirmed_affected != affected:
@@ -174,8 +178,9 @@ class ScreeningPolicyService:
         return await self.read(project_id)
 
     async def _mark_selected(self, project_id: UUID, user_id: UUID) -> None:
-        """Select the articles that leave: the ones just confirmed, as nothing can start work
-        on another while the project is held."""
+        """Select the articles that leave: the ones just confirmed, as nothing can start work on
+        another or take a selection back while the project is held, nor delete one while its
+        key is."""
         leaving = await self.policies.leaving_at_start(project_id=project_id)
         ids = [article_id for article_id, _ in leaving]
         for start in range(0, len(ids), MAX_SELECTION_IDS):

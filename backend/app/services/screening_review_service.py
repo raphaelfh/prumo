@@ -620,7 +620,8 @@ class ScreeningReviewService:
         """
         if (await load_policy(self.db, project_id)).configured:
             return
-        await self.projects.lock_for_update(project_id)
+        if await self.projects.lock_for_update(project_id) is None:  # deleted meanwhile
+            raise AssignmentNotFoundError
         if (await load_policy(self.db, project_id)).configured:
             return
         if leaving := await self.policies.leaving_at_start(project_id=project_id):
