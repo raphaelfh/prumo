@@ -4,43 +4,42 @@
  * before the button, whatever is chosen. The tab holds the panel and the duplicate check.
  */
 import {useQuery} from '@tanstack/react-query';
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useRef} from 'react';
 import {Link, useSearchParams} from 'react-router';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {Button} from '@/components/ui/button';
 import {KbdBadge} from '@/components/ui/kbd-badge';
 import {useAuth} from '@/contexts/AuthContext';
-import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
+import {useAnswerQueue, useNewRefusal} from '@/hooks/screening/useAnswerQueue';
 import type {DuplicateCheckRequest} from '@/hooks/screening/useDuplicates';
 import {useScreeningCounts} from '@/hooks/screening/useScreeningCounts';
 import {screeningRecordsQueryOptions, useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useIsPhone} from '@/hooks/use-mobile';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
-import {recordName, type AnswerQueueState, type FailedAnswer} from '@/lib/screening/answerQueue';
+import type {AnswerQueueState, FailedAnswer} from '@/lib/screening/answerQueue';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
 import {
   homeNumbers,
   isNewRecords,
   lastAnswers,
-  lastRecord,
   rememberDone,
   whoDecides,
   type HomeNumbers,
 } from '@/lib/screening/home';
 import {inMyQueue, isReadOnly} from '@/lib/screening/records';
 import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
-import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
+import type {ScreeningConfigRead, ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
 
 import {DuplicateCheckLine} from '../duplicates/DuplicateCheckLine';
 import {LoadingState, NoRecords} from '../ScreeningParts';
-import type {Answer} from './AnswerMark';
 import {CriteriaView} from './CriteriaView';
 import {HomeRows} from './HomeRows';
 import {LastAnswers} from './LastAnswers';
 import {LastRecord} from './LastRecord';
 import {NothingLeft} from './NothingLeft';
+import {lastAnswered} from './RecordFrame';
 import {RecordGoneLine} from './RecordGone';
 
 const COUNT = new Intl.NumberFormat('en-US');
@@ -102,7 +101,7 @@ export function TitleHome({projectId, config, check, request, onSetup, onMethods
 interface HomeProps extends TitleHomeProps {
   rows: ScreeningRecordRow[];
   criteria: {inclusion: string[]; exclusion: string[]};
-  undoable: Parameters<typeof lastRecord>[1];
+  undoable: ScreeningRecordsRead['undoable'];
 }
 
 function Home({projectId, config, rows, criteria, undoable, check, request, onSetup, onMethods}: HomeProps) {
@@ -115,7 +114,7 @@ function Home({projectId, config, rows, criteria, undoable, check, request, onSe
   const hasFullText = config.full_text_reviewer_count !== null;
   // Read here too: a count of 0 may also mean not read yet, or not readable.
   const fullText = useScreeningRecords(projectId, 'full_text', !viewer && hasFullText);
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const refusal = useNewRefusal(state);
 
   const numbers = homeNumbers(rows);
   const {total, answered, decided, left, held} = numbers;
@@ -148,15 +147,10 @@ function Home({projectId, config, rows, criteria, undoable, check, request, onSe
   const openQueue = () => go('title_abstract', {read: '1'});
   const lookAgain = (article: string) => go('title_abstract', {article});
 
-  const undo = () => {
-    setRefusal(null);
+  const undo = () =>
     void queue.undo().then((undone) => {
-      if (!mounted.current) return;
-      if (undone) return openQueue();
-      const {notice} = queue.snapshot();
-      if (notice?.kind === 'refused') setRefusal(answerErrorMessage(notice.error));
+      if (undone && mounted.current) openQueue();
     });
-  };
 
   const answeredBefore = rows.some((row) => row.my_decision !== null);
   let main: {label: string; run: () => void} | null = null;
@@ -176,7 +170,7 @@ function Home({projectId, config, rows, criteria, undoable, check, request, onSe
     enabled: main !== null,
   });
 
-  const last = viewer ? null : lastRecord(rows, undoable);
+  const last = viewer ? null : lastAnswered({rows, undoable}, state.given);
   const answers = viewer ? [] : lastAnswers(rows);
   const hasCriteria = criteria.inclusion.length + criteria.exclusion.length > 0;
 
@@ -244,9 +238,9 @@ function Home({projectId, config, rows, criteria, undoable, check, request, onSe
               ) : (
                 last && (
                   <LastRecord
-                    record={recordName(last.row.first_author, last.row.publication_year, last.row.title)}
-                    answer={last.row.my_decision as Answer}
-                    onLookAgain={() => lookAgain(last.row.article_id)}
+                    record={last.name}
+                    answer={last.answer}
+                    onLookAgain={() => lookAgain(last.articleId)}
                     onUndo={last.undo ? undo : undefined}
                   />
                 )

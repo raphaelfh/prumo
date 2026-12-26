@@ -566,6 +566,82 @@ describe('OpenedRecord: what was not stored stays', () => {
     await waitFor(() => expect(state.decisions).toMatchObject([{decision: 'include', rationale: 'Small'}]));
   });
 
+  it.each(['the answer', 'Retry'])(
+    'a ruling not saved on a record that then closed is still a ruling, sent by %s',
+    async (by) => {
+      const {state, patch} = backend({1: DIFFER});
+      state.refusals = [offline, () => fail(409, 'SCREENING_NOT_IN_CONFLICT')];
+      mount(TWO, 'second_look&article=art1');
+      await reading('Barros');
+      key('e'); // my own answer was Exclude too
+      await screen.findByRole('button', {name: 'Retry'});
+      patch('a1', {can_resolve: false});
+      await act(() => client.invalidateQueries());
+      await waitFor(() => expect(answers()).toEqual(['Exclude']));
+      await pause(370);
+      const press = () => userEvent.click(button(by === 'Retry' ? 'Retry' : 'Exclude'));
+      await press();
+      await waitFor(() => expect(state.refusals).toEqual([]));
+      expect(state.decisions).toEqual([]);
+      await pause(400);
+      await press();
+      await waitFor(() => expect(state.rulings).toMatchObject([{decision: 'exclude', ruled_on_decision_ids: ['d1', 'd2']}]));
+      expect(state.decisions).toEqual([]);
+    },
+  );
+
+  it('Retry sends the note as it reads now', async () => {
+    const {state} = backend({1: DIFFER});
+    state.refusals = [offline];
+    mount(TWO, 'second_look&article=art1');
+    await reading('Barros');
+    key('i');
+    await screen.findByRole('button', {name: 'Retry'});
+    await userEvent.click(button('Note'));
+    await userEvent.type(noteField(), 'We talked');
+    await userEvent.click(button('Retry'));
+    await waitFor(() => expect(state.rulings).toMatchObject([{decision: 'include', rationale: 'We talked'}]));
+  });
+
+  it('nothing is typed while an answer is saved: the letters would answer the next record', async () => {
+    const {state} = backend({1: DIFFER, 2: DIFFER});
+    let release = () => {};
+    state.hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    mount(TWO, 'second_look&article=art1');
+    await reading('Barros');
+    await userEvent.click(button('Note'));
+    await userEvent.type(noteField(), 'We talked');
+    await userEvent.click(button('Include'));
+    expect(await screen.findByText('Saving…')).toBeInTheDocument();
+    expect(noteField()).toBeDisabled();
+    expect(button('Note')).toBeDisabled();
+    release();
+    await reading('Costa');
+    expect(button('Note')).toBeEnabled();
+    expect(state.rulings).toMatchObject([{id: 'a1', rationale: 'We talked'}]);
+  });
+
+  it('a change refused after the person went back is said in the list, once to a screen reader', async () => {
+    const {state} = backend({1: CHANGEABLE});
+    let release = () => {};
+    state.hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    state.refusals = [() => fail(409, 'SCREENING_PHASE_ADVANCED')];
+    mount(ONE, 'all_records&article=art1');
+    await reading('Barros');
+    key('i');
+    await screen.findByText('Saving…');
+    key('Escape');
+    await waitFor(() => expect(address()).toBe('all_records'));
+    release();
+    expect(await within(screen.getByRole('main')).findByText(/^Barros 2020: /)).toBeInTheDocument();
+    expect(live()).toHaveTextContent(/^Barros 2020: /);
+    expect(screen.getAllByRole('status').filter((each) => /Barros/.test(each.textContent))).toEqual([live()]);
+  });
+
   it('a ruling while the answer of another record is not saved: that one first, then this one', async () => {
     const {state} = backend({1: {}, 2: DIFFER, 3: {}});
     state.refusals = [offline];

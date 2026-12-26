@@ -286,6 +286,19 @@ describe('a save that fails', () => {
     expect(server.log).toEqual(['r1:exclude']);
   });
 
+  it.each([false, true])('Retry sends the note as it reads now, not as it was (two people: %s)', async (twoPeople) => {
+    server.twoPeople = twoPeople;
+    server.failures = [{error: offline(), stored: true}];
+    queue.keepNote('r1', 'Small');
+    press('exclude', {note: 'Small'});
+    await pass(300);
+    queue.keepNote('r1', 'Small sample');
+    void queue.retry();
+    await pass(900);
+    expect(server.counted.get('r1')).toMatchObject({decision: 'exclude', rationale: 'Small sample'});
+    expect(queue.snapshot()).toMatchObject({failed: null, notes: {}});
+  });
+
   it('another answer replaces the unsaved one', async () => {
     server.failures = [{error: offline()}];
     press('exclude');
@@ -843,6 +856,38 @@ describe('a change and a ruling', () => {
     await expect(answered).resolves.toBe(true);
     expect(server.log).toEqual(['r1:exclude', 'r2:maybe']);
     expect(queue.snapshot()).toMatchObject({failed: null, open: {id: 'r3'}});
+  });
+
+  it('Keep after a change that never arrived leaves Undo on the last answer', async () => {
+    press('include');
+    await pass(400);
+    expect(queue.snapshot().undoable).toMatchObject({assignment_id: 'r2'});
+    server.failures = [{error: offline()}];
+    void queue.change(ref('r1'), {decision: 'maybe'});
+    await pass(300);
+    const kept = queue.change(ref('r1'), {decision: 'exclude', keeps: true});
+    await pass(300);
+    await expect(kept).resolves.toBe(true);
+    expect(server.log).toEqual(['r1:exclude', 'r2:include']);
+    expect(queue.snapshot().undoable).toEqual(server.undoable());
+  });
+
+  it('a ruling on its way is not named as what Undo takes back', async () => {
+    void queue.rule(ref('r1'), {decision: 'include', ruledOn: ['d1', 'd2']});
+    expect(queue.snapshot()).toMatchObject({saving: true, given: null});
+    await pass(300);
+  });
+
+  it('a note written after a ruling without an answer is stored, also when that ruling did arrive', async () => {
+    server.failures = [{error: offline(), stored: true}];
+    queue.keepNote('r1', 'We talked');
+    void queue.rule(ref('r1'), {decision: 'include', note: 'We talked', ruledOn: ['d1', 'd2']});
+    await pass(300);
+    queue.keepNote('r1', 'We talked twice');
+    void queue.retry();
+    await pass(600);
+    expect(server.settled.get('r1')).toMatchObject({decision: 'include', rationale: 'We talked twice'});
+    expect(queue.snapshot()).toMatchObject({failed: null, notes: {}});
   });
 
   it('a ruling on answers that changed is dropped when the record takes none any more', async () => {

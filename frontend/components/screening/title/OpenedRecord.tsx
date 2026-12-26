@@ -12,13 +12,13 @@ import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {Button} from '@/components/ui/button';
 import {useSetHeaderBack} from '@/contexts/HeaderActionsContext';
 import {useAnswerKeys} from '@/hooks/screening/useAnswerKeys';
+import {useNewRefusal} from '@/hooks/screening/useAnswerQueue';
 import {useScreeningAssignment} from '@/hooks/screening/useScreeningAssignment';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {recordName} from '@/lib/screening/answerQueue';
-import {noticeText} from '@/lib/screening/notices';
 import type {ScreeningView} from '@/lib/screening/place';
 import {recordMode, recordStatus} from '@/lib/screening/recordMode';
 import {secondLookRows} from '@/lib/screening/records';
@@ -57,7 +57,8 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
   const {projectId, config} = props;
   const screen = useRecordScreen(props);
   const {queue, state, records, go, lastShown} = screen;
-  const {failed, notice} = state;
+  const {failed} = state;
+  const refusal = useNewRefusal(state);
   const row = records.data?.rows.find((candidate) => candidate.article_id === articleId);
   const id = row?.assignment_id ?? null;
   const record = useScreeningAssignment(id);
@@ -73,7 +74,6 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
   /** Grows when an answer was not saved: Retry takes the focus, and the quiet starts again. */
   const [turn, setTurn] = useState(0);
   const [tried, setTried] = useState<Tried | null>(null);
-  const [arrived] = useState(notice);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -131,10 +131,10 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
     };
     let ruledOn: string[] | null = null;
     if (mode.is === 'settle') ruledOn = mode.ruledOn;
-    // Refused, and the record takes nothing more: Retry sends what was sent.
-    else if (mode.is === 'read_only') ruledOn = tried?.ruledOn ?? null;
+    // The record takes nothing more: what was not saved is sent as what it was, an answer or a ruling.
+    else if (mode.is === 'read_only') ruledOn = (here ? failed.ruledOn : tried?.ruledOn) ?? null;
     setTried(null);
-    const stored = ruledOn ? queue.rule(ref, {...given, ruledOn, keeps}) : queue.change(ref, given);
+    const stored = ruledOn ? queue.rule(ref, {...given, ruledOn, keeps}) : queue.change(ref, {...given, keeps});
     void stored.then((isStored) => ended(isStored, {decision, ruledOn}));
   };
 
@@ -155,9 +155,9 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
 
   const retryFailed = () => {
     if (!failed) return;
-    const ruledOn = mode?.is === 'settle' ? mode.ruledOn : null;
+    const {decision, ruledOn} = failed;
     void queue.retry().then((isStored) => {
-      if (here) ended(isStored, {decision: failed.decision as Answer, ruledOn: failed.kind === 'ruling' ? ruledOn : null});
+      if (here) ended(isStored, {decision: decision as Answer, ruledOn});
       else if (mounted.current) setTurn((previous) => previous + 1);
     });
   };
@@ -248,10 +248,10 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
       read={read}
       unread={unread}
       turn={turn}
-      note={takesAnswer && id ? {id, text: note} : undefined}
+      note={takesAnswer && id ? {id, text: note, closed: saving} : undefined}
       bar={{
         answers: takesAnswer ? {onAnswer: give, offered, keep, unsaved} : undefined,
-        refusal: notice !== arrived && notice?.kind === 'refused' ? noticeText(notice) : null,
+        refusal,
         waits: takesAnswer ? waits : null,
         saving,
       }}

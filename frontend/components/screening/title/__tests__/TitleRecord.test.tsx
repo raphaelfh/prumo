@@ -424,7 +424,75 @@ describe('TitleRecord: a save that fails', () => {
   });
 });
 
+describe('TitleRecord: the home after the last answer', () => {
+  it('names the answer on its way, which Undo takes back', async () => {
+    const state = backend(2);
+    mount();
+    await reading('Barros');
+    key('e');
+    await waitFor(() => expect(stored(state)).toHaveLength(1));
+    await reading('Costa');
+    state.saveMs = 500;
+    key('i');
+    expect(await screen.findByRole('button', {name: 'Undo'})).toBeInTheDocument();
+    await waitFor(() => expect(address()).not.toContain('read=1'));
+    expect(screen.getByText('Costa 2020.')).toBeInTheDocument();
+    expect(screen.queryByText('Barros 2020.')).toBeNull();
+    await userEvent.click(button('Undo'));
+    expect(await reading('Costa')).toHaveFocus();
+    expect([...state.answers.keys()]).toEqual(['a1']);
+  });
+
+  it('shows why that answer was refused', async () => {
+    const state = backend(1);
+    state.saveMs = 300;
+    state.saves = [() => fail(409, 'SCREENING_REVIEWER_CAP')];
+    mount();
+    await reading('Barros');
+    key('i');
+    await waitFor(() => expect(address()).not.toContain('read=1'));
+    expect(
+      await within(screen.getByRole('main')).findByText('Barros 2020: This record already has all its reviewers.'),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('TitleRecord: a press belongs to the record it began on', () => {
+  it('a slow press does not answer the record that came back meanwhile', async () => {
+    const state = backend();
+    state.saveMs = 500;
+    state.saves = [offline];
+    mount();
+    await reading('Barros');
+    key('e');
+    await reading('Costa');
+    const user = userEvent.setup();
+    await user.pointer({keys: '[MouseLeft>]', target: button('Include')});
+    await screen.findByRole('heading', {name: 'Barros title'});
+    await pause(400);
+    await user.pointer({keys: '[/MouseLeft]', target: button('Include')});
+    await pause(700);
+    expect(stored(state)).toEqual([]);
+    expect(button('Exclude')).toHaveAccessibleDescription('Not saved.');
+  });
+});
+
 describe('TitleRecord: the note', () => {
+  it('nothing is typed on a record that is about to close: the letters would answer the next one', async () => {
+    const state = backend();
+    state.chosen = false;
+    state.saveMs = 300;
+    mount({cfg: config({reviewer_count: null})});
+    await reading('Barros');
+    await userEvent.click(button('Note'));
+    await userEvent.type(noteField(), 'Small');
+    await userEvent.click(button('Exclude'));
+    expect(noteField()).toBeDisabled();
+    await reading('Costa');
+    expect(state.bodies).toMatchObject([{id: 'a1', rationale: 'Small'}]);
+    expect(button('Note')).toBeEnabled();
+  });
+
   it('typing answers nothing; the note goes with its record', async () => {
     const state = backend();
     mount();

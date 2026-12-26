@@ -7,7 +7,7 @@
  * nothing of it, so the write is put on top of what that read brings.
  */
 import {useQuery, useQueryClient, type QueryClient} from '@tanstack/react-query';
-import {useEffect, useSyncExternalStore} from 'react';
+import {useEffect, useState, useSyncExternalStore} from 'react';
 import {toast} from 'sonner';
 
 import {useAuth} from '@/contexts/AuthContext';
@@ -27,6 +27,7 @@ import {
   type RecordChange,
 } from '@/lib/screening/answerQueue';
 import {answerErrorMessage} from '@/lib/screening/errors';
+import {noticeText} from '@/lib/screening/notices';
 import {recordStatus} from '@/lib/screening/recordMode';
 import {inMyQueue} from '@/lib/screening/records';
 import {
@@ -241,6 +242,12 @@ export function useAnswerQueue(projectId: string): {queue: AnswerQueue; state: A
   useScreeningRecords(projectId, PHASE, true);
   useEffect(() => visits.get(queue)?.enter((to) => navigate(to)), [queue, navigate]);
   return {queue, state};
+}
+
+/** What was refused since this screen opened, in words: it may be an answer given on another one. */
+export function useNewRefusal({notice}: AnswerQueueState): string | null {
+  const [arrived] = useState(notice);
+  return notice !== arrived && notice?.kind === 'refused' ? noticeText(notice) : null;
 }
 
 /** The open record as read, with the next ones read ahead. */

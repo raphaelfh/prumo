@@ -21,6 +21,8 @@ import {decisionLabel} from '../ScreeningParts';
 import {AnswerMark, type Answer} from './AnswerMark';
 
 export interface AnswerBarProps {
+  /** Changes with the record: a press that began on one never ends as an answer to the next. */
+  turn?: number;
   /** Left out where the record takes no answer. */
   answers?: {
     onAnswer: (answer: Answer) => void;
@@ -31,7 +33,7 @@ export interface AnswerBarProps {
     /** The answer of this record that is not saved. */
     unsaved?: Answer;
   };
-  note?: {open: boolean; onToggle: () => void};
+  note?: {open: boolean; disabled?: boolean; onToggle: () => void};
   /** Left out where Criteria is in the panel. */
   onCriteria?: () => void;
   notSaved?: {
@@ -153,7 +155,7 @@ function NotSaved({
   );
 }
 
-export function AnswerBar({answers, note, onCriteria, notSaved, refusal, waits, saving, children}: AnswerBarProps) {
+export function AnswerBar({turn, answers, note, onCriteria, notSaved, refusal, waits, saving, children}: AnswerBarProps) {
   const notSavedId = useId();
   const message = refusal ?? waits ?? (saving ? t('screeningRead', 'saving') : null);
   let line = children;
@@ -184,12 +186,13 @@ export function AnswerBar({answers, note, onCriteria, notSaved, refusal, waits, 
               variant="ghost"
               className="shrink-0 @[35rem]/answerbar:order-2"
               aria-expanded={note.open}
+              disabled={note.disabled}
               onClick={note.onToggle}
             >
               {t('screeningRead', 'note')}
             </Button>
           )}
-          {answers && <Answers answers={answers} notSavedId={notSavedId} />}
+          {answers && <Answers key={turn} answers={answers} notSavedId={notSavedId} />}
         </div>
       </div>
     </>

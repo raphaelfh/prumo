@@ -89,7 +89,7 @@ function QueueRecord(props: RecordScreenProps) {
       read={read}
       unread={unread}
       turn={turn}
-      note={open ? {id: open.id, text: note, onTyping: queue.hold} : undefined}
+      note={open ? {id: open.id, text: note, closed: state.leaving, onTyping: queue.hold} : undefined}
       bar={{
         answers: {onAnswer: give, unsaved: here ? (failed.decision as Answer) : undefined},
         refusal,

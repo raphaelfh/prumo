@@ -18,10 +18,10 @@ import {useIsPanelCover} from '@/hooks/use-mobile';
 import {isDialogOpen} from '@/hooks/useKeyboardShortcuts';
 import {useSidePanel} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
-import {recordName} from '@/lib/screening/answerQueue';
+import {recordName, type AnswerQueueState} from '@/lib/screening/answerQueue';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
 import {lastRecord} from '@/lib/screening/home';
-import type {ScreeningAssignmentRead, ScreeningConfigRead} from '@/services/screeningService';
+import type {ScreeningAssignmentRead, ScreeningConfigRead, ScreeningRecordsRead} from '@/services/screeningService';
 
 import {AiSuggestionPanel} from '../AiSuggestionPanel';
 import {NoteField, useDecisionNoteForm} from '../DecisionNote';
@@ -43,6 +43,26 @@ export interface RecordScreenProps {
   config: ScreeningConfigRead;
   /** The panel views of the tab, Setup (`setup`) among them; Criteria and Keys are this screen's own. */
   views: SidePanelView[];
+}
+
+/** The last record as `LastRecord` names it. The answer on its way is the last one, before the list knows it. */
+export function lastAnswered(
+  data: Pick<ScreeningRecordsRead, 'rows' | 'undoable'> | undefined,
+  given: AnswerQueueState['given'],
+) {
+  if (given) {
+    const {record, decision} = given;
+    return {name: record.name, articleId: record.articleId, answer: decision as Answer, undo: true};
+  }
+  const last = data ? lastRecord(data.rows, data.undoable) : null;
+  return (
+    last && {
+      name: recordName(last.row.first_author, last.row.publication_year, last.row.title),
+      articleId: last.row.article_id,
+      answer: last.row.my_decision as Answer,
+      undo: last.undo,
+    }
+  );
 }
 
 /** What both record screens stand on: the queue, the list, the panel, the last record and the way to another address. */
@@ -83,17 +103,7 @@ export function useRecordScreen({projectId, config, views}: RecordScreenProps) {
       return next;
     }, options);
 
-  const last = records.data ? lastRecord(records.data.rows, records.data.undoable) : null;
-  const {given} = state;
-  // The answer on its way is the last one, before the list knows it.
-  const lastShown = given
-    ? {name: given.record.name, articleId: given.record.articleId, answer: given.decision as Answer, undo: true}
-    : last && {
-        name: recordName(last.row.first_author, last.row.publication_year, last.row.title),
-        articleId: last.row.article_id,
-        answer: last.row.my_decision as Answer,
-        undo: last.undo,
-      };
+  const lastShown = lastAnswered(records.data, state.given);
 
   return {
     config,
@@ -123,8 +133,11 @@ interface RecordFrameProps {
   turn: number;
   /** Under the text. */
   children?: ReactNode;
-  /** Left out where the record takes no answer. `onTyping`: whether the field has the focus. */
-  note?: {id: string; text: string; onTyping?: (typing: boolean) => void};
+  /**
+   * Left out where the record takes no answer. `closed`: its answer is being saved and another record
+   * may open, whose answer keys would get what is typed. `onTyping`: whether the field has the focus.
+   */
+  note?: {id: string; text: string; closed: boolean; onTyping?: (typing: boolean) => void};
   bar: Pick<AnswerBarProps, 'answers' | 'refusal' | 'waits' | 'saving'>;
   /** The answer that is not saved. No `error`: `reason` says why. */
   notSaved?: {record?: string; error?: unknown; reason?: string; onRetry?: () => void};
@@ -209,6 +222,7 @@ export function RecordFrame({screen, read, unread, turn, children, note, bar, no
           key={turn}
           ref={noteRef}
           note={note.text}
+          disabled={note.closed}
           autoFocus={noteTurn === turn}
           onNote={writeNote}
           onTyping={note.onTyping}
@@ -216,7 +230,8 @@ export function RecordFrame({screen, read, unread, turn, children, note, bar, no
       )}
       <AnswerBar
         {...bar}
-        note={note && {open: noteOpen, onToggle: toggleNote}}
+        turn={turn}
+        note={note && {open: noteOpen, disabled: note.closed, onToggle: toggleNote}}
         onCriteria={cover ? () => toggleView(CRITERIA_VIEW) : undefined}
         notSaved={
           notSaved && {
@@ -328,19 +343,20 @@ function CriteriaSheet({ref, onClose, children}: {ref: Ref<HTMLElement>; onClose
 interface RecordNoteProps {
   ref: Ref<HTMLDivElement>;
   note: string;
+  disabled: boolean;
   autoFocus: boolean;
   onNote: (note: string) => void;
   onTyping?: (typing: boolean) => void;
 }
 
 /** The note of the open record. Mounted anew for each one; while it has the focus the record stays. */
-function RecordNote({ref, note, autoFocus, onNote, onTyping}: RecordNoteProps) {
+function RecordNote({ref, note, disabled, autoFocus, onNote, onTyping}: RecordNoteProps) {
   const form = useDecisionNoteForm(note);
   // A field that is taken away does not always blur first.
   useEffect(() => () => onTyping?.(false), [onTyping]);
   return (
     <div ref={ref} className="shrink-0 border-t border-border/40 bg-background p-3">
-      <NoteField form={form} autoFocus={autoFocus} onNote={onNote} onTyping={onTyping} />
+      <NoteField form={form} disabled={disabled} autoFocus={autoFocus} onNote={onNote} onTyping={onTyping} />
     </div>
   );
 }

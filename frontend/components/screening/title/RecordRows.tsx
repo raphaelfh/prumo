@@ -2,7 +2,7 @@
  * The rows of All records and Second look: a table, and a card per record on a phone. The list is
  * one tab stop: arrows and J / K move, Enter opens, `x` checks. Coming back from a record gives
  * its row the focus. Above 100 rows only a window of them mounts. Also the line both lists show
- * while an answer is not saved.
+ * while an answer is not saved, or when one was refused.
  */
 import {useEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react';
 import {useSearchParams} from 'react-router';
@@ -12,7 +12,7 @@ import {Button} from '@/components/ui/button';
 import {Checkbox} from '@/components/ui/checkbox';
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui/table';
 import {useIsNarrow} from '@/hooks/use-mobile';
-import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
+import {useAnswerQueue, useNewRefusal} from '@/hooks/screening/useAnswerQueue';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {useRecordWindow} from '@/hooks/useRecordWindow';
 import {t} from '@/lib/copy';
@@ -53,12 +53,13 @@ export function useOpenRecord(projectId: string, list: 'all_records' | 'second_l
   };
 }
 
-/** "1 answer not saved": Retry opens the record, where it can be sent again. */
+/** "1 answer not saved": Retry opens the record, where it can be sent again. `Announcer` reads it out. */
 export function UnsavedLine({projectId}: {projectId: string}) {
   const {state} = useAnswerQueue(projectId);
+  const refusal = useNewRefusal(state);
   const [, setSearchParams] = useSearchParams();
   const {failed} = state;
-  if (!failed) return null;
+  if (!failed) return refusal && <p className="shrink-0 text-[13px] text-foreground">{refusal}</p>;
   const open = () =>
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -70,7 +71,7 @@ export function UnsavedLine({projectId}: {projectId: string}) {
       return next;
     });
   return (
-    <p role="status" className="flex shrink-0 items-center gap-2 text-[13px] text-foreground">
+    <p className="flex shrink-0 items-center gap-2 text-[13px] text-foreground">
       {t('screeningLists', 'notSaved')}
       <Button type="button" size="xs" variant="outline" onClick={open}>
         {t('screeningLists', 'retry')}

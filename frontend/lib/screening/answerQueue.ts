@@ -9,7 +9,8 @@
  * - **stored**: the server returned the record; the answer leaves the queue.
  * - **failed**: not known to be stored. Its record comes back, and nothing else is sent before it is
  *   stored. Retry, or another answer on that record, reads the record first: what did arrive is not
- *   sent again. `retry: false` means the answer was given on something that changed: answer again.
+ *   sent again. A note edited meanwhile goes with it. `retry: false` means the answer was given on
+ *   something that changed: answer again.
  * - **refused**: the record takes no answer any more. Said once, dropped, and the queue goes on.
  *
  * An undo, a change and a ruling run alone: from the press no answer is taken, what is pending ends,
@@ -55,9 +56,19 @@ export interface ListedRecord extends RecordRef {
 
 export interface GivenAnswer {
   decision: Decision;
+  /** As it stood on screen; one edited after a failure is read from `notes` by Retry. */
   note?: string;
   /** The suggestion that was on screen, if one was. */
   aiSuggestionId?: string | null;
+}
+
+/** An answer given outside the queue. */
+export interface GivenAgain extends GivenAnswer {
+  /**
+   * The answer that stands is kept after another one failed: nothing is sent, and Undo stays where it
+   * was, unless that other one did arrive.
+   */
+  keeps?: boolean;
 }
 
 /** What a write, or a read made for one, says about a record. */
@@ -97,6 +108,8 @@ export interface FailedAnswer {
   kind: 'answer' | 'change' | 'ruling';
   record: RecordRef;
   decision: Decision;
+  /** The decisions a ruling was made on; null for an answer of mine. */
+  ruledOn: string[] | null;
   error: unknown;
   /** Retry can store it; else it has to be given again. */
   retry: boolean;
@@ -114,7 +127,7 @@ export interface AnswerQueueState {
   saving: boolean;
   /** An answer, a change, a ruling or an undo is not stored yet. */
   unsaved: boolean;
-  /** The newest answer on its way: the one Undo would take back. */
+  /** The newest answer on its way: the one Undo would take back. Never a ruling. */
   given: {record: RecordRef; decision: Decision} | null;
   /** The open record gives its place up when what is on its way ends. */
   leaving: boolean;
@@ -134,12 +147,9 @@ export interface AnswerQueue {
   /** Answers the open record. False: not taken, and nothing is sent. */
   answer(assignmentId: string, given: GivenAnswer): boolean;
   /** Answers a record outside the queue, or replaces the answer given to it. True once it is stored. */
-  change(record: RecordRef, given: GivenAnswer): Promise<boolean>;
-  /**
-   * Records what was agreed, on the decisions `ruledOn`. True once it is stored. `keeps`: the answer
-   * that stands is kept after another ruling failed, so nothing is sent unless that one did arrive.
-   */
-  rule(record: RecordRef, given: GivenAnswer & {ruledOn: string[]; keeps?: boolean}): Promise<boolean>;
+  change(record: RecordRef, given: GivenAgain): Promise<boolean>;
+  /** Records what was agreed, on the decisions `ruledOn`. True once it is stored. */
+  rule(record: RecordRef, given: GivenAgain & {ruledOn: string[]}): Promise<boolean>;
   /** Takes back the last answer, one still being saved included. True once its record is open. */
   undo(): Promise<boolean>;
   retry(): Promise<boolean>;
@@ -169,6 +179,9 @@ interface Sent {
   check: boolean;
   /** The record stays open until the answer is stored. */
   stays: boolean;
+  keeps: boolean;
+  /** The note typed for this record when it was given: Retry sends a later one. */
+  draft: string | undefined;
   /** The decision the server stored. */
   decisionId: string | null;
   done(stored: boolean): void;
@@ -182,16 +195,21 @@ type DecisionWrite = Sent & {
 type RulingWrite = Sent & {
   kind: 'ruling';
   body: ScreeningArbitrationCreate & {decision: Decision};
-  keeps: boolean;
+  /** An earlier try had another note. A read never shows a ruling's note, so this one is sent anyway. */
+  renoted: boolean;
 };
 type Write = DecisionWrite | RulingWrite;
 
 /** The server does not normalise a note, so each try carries the very same one: none when blank. */
-function bodyOf({decision, note, aiSuggestionId}: GivenAnswer): ScreeningDecisionCreate {
+function rationaleOf(note: string | undefined): {rationale?: string} {
   const rationale = note?.trim();
+  return rationale ? {rationale} : {};
+}
+
+function bodyOf({decision, note, aiSuggestionId}: GivenAnswer): ScreeningDecisionCreate {
   return {
     decision,
-    ...(rationale ? {rationale} : {}),
+    ...rationaleOf(note),
     ...(aiSuggestionId ? {ai_suggestion_id: aiSuggestionId} : {}),
   };
 }
@@ -263,7 +281,8 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
   const build = (): AnswerQueueState => {
     const others = left().filter(({id}) => id !== open?.id);
     const after = open ? others.filter(({rank}) => rank > open!.rank) : others;
-    const given = waiting ?? sending;
+    const newest = waiting ?? sending;
+    const given = newest?.kind === 'ruling' ? null : newest;
     const before = open ? others.filter(({rank}) => rank <= open!.rank) : [];
     return {
       open,
@@ -279,6 +298,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
         kind: failed.write.kind,
         record: failed.write.record,
         decision: failed.write.body.decision,
+        ruledOn: failed.write.kind === 'ruling' ? failed.write.body.ruled_on_decision_ids : null,
         error: failed.error,
         retry: !failed.again,
       },
@@ -362,7 +382,8 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     }
   }
 
-  async function store(write: Write): Promise<ScreeningAssignmentRead> {
+  /** `kept`: what stood before still stands, and nothing was stored. */
+  async function store(write: Write): Promise<{read: ScreeningAssignmentRead; kept: boolean}> {
     const {id} = write.record;
     if (write.check) {
       const read = await patiently(() => deps.check(id));
@@ -373,7 +394,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
             note: Boolean(write.body.rationale),
           });
         }
-        return read;
+        if (write.kind !== 'ruling' || !write.renoted) return {read, kept: write.keeps};
       }
       const mine = read.my_decision;
       // An earlier try did arrive and the person chose another answer since. Where an answer cannot be
@@ -382,16 +403,20 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
         await patiently(() => deps.undo(mine.id));
       }
     }
-    return patiently(() => (write.kind === 'ruling' ? deps.rule(id, write.body) : deps.send(id, write.body)));
+    const read = await patiently(() =>
+      write.kind === 'ruling' ? deps.rule(id, write.body) : deps.send(id, write.body),
+    );
+    return {read, kept: false};
   }
 
-  function onStored(write: Write, read: ScreeningAssignmentRead) {
+  function onStored(write: Write, read: ScreeningAssignmentRead, kept: boolean) {
     const {record} = write;
     const first = !started;
     started = true;
     behind = true;
     let undoes: Undoable | null | undefined;
-    if (write.kind === 'ruling') {
+    if (kept) undoes = undefined;
+    else if (write.kind === 'ruling') {
       if (undoable?.assignment_id === record.id) undoes = null;
     } else if (read.my_decision) {
       write.decisionId = read.my_decision.id;
@@ -434,11 +459,11 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
   async function save(write: Write) {
     let stored = false;
     try {
-      const read = await store(write);
+      const {read, kept} = await store(write);
       if (!closed) {
         sending = null;
         stored = true;
-        onStored(write, read);
+        onStored(write, read, kept);
       }
     } catch (error) {
       if (write.kind !== 'ruling' && answerFailure(error) === 'send_again') write.lost.push(write.body);
@@ -493,21 +518,30 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     }
   }
 
-  const decisionWrite = (kind: 'answer' | 'change', record: RecordRef, given: GivenAnswer): DecisionWrite => ({
-    kind,
+  const unsent = (record: RecordRef, keeps = false): Sent => ({
     record,
-    body: bodyOf(given),
     check: false,
     stays: false,
-    lost: [],
+    keeps,
+    draft: notes[record.id],
     decisionId: null,
     done: () => undefined,
+  });
+  const decisionWrite = (kind: 'answer' | 'change', record: RecordRef, given: GivenAgain): DecisionWrite => ({
+    ...unsent(record, given.keeps),
+    kind,
+    body: bodyOf(given),
+    lost: [],
   });
 
   /** Sends `write` for the failed one, after reading what the server holds. */
   function resend(write: Write): Promise<boolean> {
     return new Promise((done) => {
-      if (write.kind !== 'ruling' && failed && failed.write.kind !== 'ruling') write.lost = failed.write.lost;
+      const before = failed?.write;
+      if (write.kind !== 'ruling' && before && before.kind !== 'ruling') write.lost = before.lost;
+      if (write.kind === 'ruling' && before?.kind === 'ruling' && before.keeps === write.keeps) {
+        write.renoted = before.renoted || before.body.rationale !== write.body.rationale;
+      }
       Object.assign(write, {check: true, stays: true, done});
       failed = null;
       comesBack = false;
@@ -606,16 +640,12 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       return true;
     },
     change: (record, given) => runAlone(decisionWrite('change', record, given)),
-    rule: (record, {ruledOn, keeps = false, ...given}) =>
+    rule: (record, {ruledOn, ...given}) =>
       runAlone({
+        ...unsent(record, given.keeps),
         kind: 'ruling',
-        record,
         body: {...bodyOf(given), ruled_on_decision_ids: ruledOn},
-        keeps,
-        check: false,
-        stays: false,
-        decisionId: null,
-        done: () => undefined,
+        renoted: false,
       }),
     undo() {
       const target = waiting ?? sending;
@@ -640,7 +670,15 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     },
     retry() {
       if (closed || !failed || failed.again) return Promise.resolve(false);
-      return resend(failed.write);
+      const {write} = failed;
+      const draft = notes[write.record.id];
+      if (draft === write.draft) return resend(write);
+      const {rationale} = rationaleOf(draft);
+      return resend(
+        write.kind === 'ruling'
+          ? {...write, draft, body: {...write.body, rationale}}
+          : {...write, draft, body: {...write.body, rationale}},
+      );
     },
     step(by) {
       if (closed || !open || failed || alone || sending?.stays) return;
