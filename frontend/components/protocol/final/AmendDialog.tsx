@@ -1,0 +1,131 @@
+/** Each field changed since the mark, before and now, and why: recorded as an amendment. */
+import {useState} from 'react';
+import {toast} from 'sonner';
+
+import {ChangeList} from '@/components/protocol/ChangeList';
+import {Button} from '@/components/ui/button';
+import {Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from '@/components/ui/dialog';
+import {Label} from '@/components/ui/label';
+import {Skeleton} from '@/components/ui/skeleton';
+import {Textarea} from '@/components/ui/textarea';
+import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
+import {useProtocolVersion} from '@/hooks/protocol/useProtocolVersions';
+import {t} from '@/lib/copy';
+import {diffDocuments} from '@/lib/protocol/changes';
+import {fillCopy} from '@/lib/protocol/fillCopy';
+import {REASON_LIMIT} from '@/lib/protocol/rules';
+
+interface AmendFormProps {
+  doc: ProtocolDocumentApi;
+  onClose: () => void;
+  unsaved: boolean;
+}
+
+/** Mounted while the dialog is open: the typed reason lives as long as that, through a failure or a refusal. */
+function AmendForm({doc, onClose, unsaved}: AmendFormProps) {
+  const {read} = doc.ledger;
+  const final = read.marks?.final;
+  const before = useProtocolVersion(doc.projectId, final?.version ?? null);
+  const [reason, setReason] = useState('');
+  // Which fields count is the server's to say; the two texts only word them.
+  const changes =
+    final && before.data
+      ? diffDocuments(before.data.document, read.document).filter((change) => final.changed.includes(change.key))
+      : null;
+
+  const record = async () => {
+    // Nobody records what they have not seen.
+    if (!changes) return;
+    // What this list is drawn from: a read that lands meanwhile makes the server refuse.
+    const outcome = await doc.mark(
+      {kind: 'amendment', reason: reason.trim() ? reason : null},
+      {base: read.base_version, last: read.marks?.last ?? null},
+    );
+    if (outcome !== 'marked') return;
+    toast.success(t('protocolFinal', 'amendDone'));
+    onClose();
+  };
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{t('protocolFinal', 'amendTitle')}</DialogTitle>
+        <DialogDescription>{t('protocolFinal', 'amendFixed')}</DialogDescription>
+      </DialogHeader>
+      <DialogBody className="space-y-4 text-[13px]">
+        {unsaved && <p className="text-foreground">{t('protocolFinal', 'unsaved')}</p>}
+        {read.screening_began_at !== null && <p className="text-foreground">{t('protocolFinal', 'begunNow')}</p>}
+        <p className="text-muted-foreground">
+          {fillCopy(t('protocolFinal', 'amendLead'), {
+            since: fillCopy(t('protocol', 'versionNumber'), {n: String(final?.version ?? '')}),
+          })}
+        </p>
+        {changes ? (
+          <ChangeList changes={changes} labels={read.labels} label={t('protocolFinal', 'changesSinceLabel')} />
+        ) : before.isError ? (
+          <div className="space-y-2">
+            <p role="alert" className="text-destructive">
+              {t('protocolFinal', 'compareFailed')}
+            </p>
+            <Button type="button" variant="outline" size="sm" onClick={() => void before.refetch()}>
+              {t('protocol', 'versionsRetry')}
+            </Button>
+          </div>
+        ) : (
+          <div role="status" className="space-y-2">
+            <span className="sr-only">{t('protocol', 'versionLoading')}</span>
+            <Skeleton className="h-4 w-1/3" />
+            <Skeleton className="h-16 w-full" />
+          </div>
+        )}
+      </DialogBody>
+      {/* The reason stays in view however long the list is. */}
+      <div className="shrink-0 space-y-1.5 px-5 pt-3">
+        <Label htmlFor="protocol-amend-reason">{t('protocolFinal', 'reason')}</Label>
+        <Textarea
+          grip={false}
+          id="protocol-amend-reason"
+          size="sm"
+          maxLength={REASON_LIMIT}
+          aria-describedby="protocol-amend-reason-hint"
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault();
+              void record();
+            }
+          }}
+        />
+        <div className="flex items-start justify-between gap-3 text-[11px] text-muted-foreground">
+          <p id="protocol-amend-reason-hint">{t('protocolFinal', 'reasonOptional')}</p>
+          <p className="shrink-0 tabular-nums">{fillCopy(t('protocol', 'previewCounter'), {n: reason.length, max: REASON_LIMIT})}</p>
+        </div>
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="outline" size="sm" onClick={onClose}>
+          {t('common', 'cancel')}
+        </Button>
+        {/* `aria-disabled` keeps the focus here while it saves; a second press is answered `busy`. */}
+        <Button type="button" size="sm" disabled={!changes} aria-disabled={doc.saving || undefined} onClick={() => void record()}>
+          {t('protocolFinal', 'amendButton')}
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
+
+interface AmendDialogProps extends AmendFormProps {
+  open: boolean;
+  onCloseAutoFocus: (event: Event) => void;
+}
+
+export function AmendDialog({open, onCloseAutoFocus, ...form}: AmendDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && form.onClose()}>
+      <DialogContent size="md" onCloseAutoFocus={onCloseAutoFocus}>
+        {open && <AmendForm {...form} />}
+      </DialogContent>
+    </Dialog>
+  );
+}

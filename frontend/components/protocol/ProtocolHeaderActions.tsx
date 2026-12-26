@@ -5,7 +5,7 @@ import {toast} from 'sonner';
 
 import {ConnectAgentDialog} from '@/components/protocol/ConnectAgentDialog';
 import {useFinalActions} from '@/components/protocol/final/useFinalActions';
-import {LabelledButton, type Foldable, type HeaderAction} from '@/components/protocol/headerAction';
+import {FOLD, LabelledButton, type Foldable, type HeaderAction} from '@/components/protocol/headerAction';
 import {SaveDialog} from '@/components/protocol/SaveDialog';
 import {VersionsDialog} from '@/components/protocol/VersionsDialog';
 import {Button} from '@/components/ui/button';
@@ -41,9 +41,9 @@ const focusSave = () => document.getElementById(SAVE_BUTTON_ID)?.focus();
 
 /*
  * Where the bar folds (container `headerbar`, the top bar's own width). Connect AI agent and
- * Versions are buttons from 24rem (384px) and items of More actions below that. They and Save have
- * words from where the whole bar fits (`FOLD`, by what the final mark adds); below, the icon stays
- * and `title` holds the words. The missing
+ * Versions are buttons from 24rem (384px) and items of More actions below that. They have words
+ * from where the whole bar fits (`FOLD`, by what the final mark adds), Save from 46.25rem in every
+ * state; below, the icon stays and `title` holds the words. The missing
  * total is a button from 37.5rem (600px) and the menu's first item below; "Nothing missing", the
  * wider of the two, is drawn from 38.75rem (620px). Copy and Export are in the menu at every width. Tailwind needs the
  * class names written out in full, so these widths are repeated below: change them together.
@@ -53,7 +53,7 @@ const ITEM = 'text-[13px] [@media(pointer:coarse)]:min-h-11';
 
 /**
  * The page's actions in the top bar slot, and the dialogs they open. Left to right: what is
- * missing, Connect AI agent (who can edit), the final mark's label or Mark as final, Versions, the
+ * missing, Connect AI agent (who can edit), the final mark's label and Mark as final or Record amendment, Versions, the
  * More actions menu (what the bar has no room for, then Copy for PROSPERO, Export and Withdraw
  * final mark), Save while there are unsaved edits.
  */
@@ -261,8 +261,8 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
           disabled={doc.saving || clashing}
           aria-describedby={clashing ? CLASH_NOTICE_ID : undefined}
           onClick={() => void save()}>
-          <Save className={cn('h-3.5 w-3.5', final.fold.icon)} strokeWidth={1.5} aria-hidden="true" />
-          <span className={final.fold.words}>{t('common', 'save')}</span>
+          <Save className={cn('h-3.5 w-3.5', FOLD.alone.icon)} strokeWidth={1.5} aria-hidden="true" />
+          <span className={FOLD.alone.words}>{t('common', 'save')}</span>
         </Button>
       )}
     </div>,

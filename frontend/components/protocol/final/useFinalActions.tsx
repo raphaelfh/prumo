@@ -1,7 +1,8 @@
-/** What the final mark adds to the header: the label, Mark as final, Withdraw and their dialogs. */
-import {Flag, Undo2} from 'lucide-react';
+/** What the final mark adds to the header: the label, Mark as final or Record amendment, Withdraw and their dialogs. */
+import {FilePenLine, Flag, Undo2} from 'lucide-react';
 import {useRef, useState, type ReactNode} from 'react';
 
+import {AmendDialog} from '@/components/protocol/final/AmendDialog';
 import {MarkFinalDialog} from '@/components/protocol/final/MarkFinalDialog';
 import {WithdrawDialog} from '@/components/protocol/final/WithdrawDialog';
 import {FOLD, LabelledButton, type Fold, type Foldable, type HeaderAction} from '@/components/protocol/headerAction';
@@ -38,20 +39,23 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
   foldable: Foldable[];
   menu: HeaderAction[];
   dialogs: ReactNode;
-  /** Where Connect, Versions and Save get their words, given what this adds beside them. */
+  /** Where Connect and Versions get their words, given what this adds beside them. */
   fold: Fold;
 } {
   const {marks, can_edit: canEdit, is_empty: empty} = doc.ledger.read;
   const clashing = useProtocolFact(doc, openClashKeys) !== '';
   const starting = useProtocolFact(doc, isStarting) && canEdit;
-  const [open, setOpen] = useState<'mark' | 'withdraw' | null>(null);
+  const [open, setOpen] = useState<'mark' | 'amend' | 'withdraw' | null>(null);
   // The field asked for in the dialog: the focus moves there once the dialog has closed.
   const goingTo = useRef<ProtocolFieldKey | null>(null);
   const off = doc.saving || clashing;
   const markable = Boolean(marks && !marks.final && canEdit && !empty);
+  const amendable = Boolean(canEdit && marks?.final && marks.final.changed.length > 0);
   const withdrawable = Boolean(canEdit && marks?.can_withdraw);
   // A newer read can take away what an open dialog asks about: it closes, and cannot come back by itself.
-  if ((open === 'mark' && !markable) || (open === 'withdraw' && !withdrawable)) setOpen(null);
+  if ((open === 'mark' && !markable) || (open === 'amend' && !amendable) || (open === 'withdraw' && !withdrawable)) {
+    setOpen(null);
+  }
 
   const foldable: Foldable[] = [];
   const menu: HeaderAction[] = [];
@@ -67,15 +71,30 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
         buttonId: FINAL_LABEL_ID,
         inert: true,
         button: (
-          // One line, from 940px of bar: under that the longest label does not fit, and it is in the menu.
+          // One line, from 988px of bar: under that the longest label does not fit, and it is in the menu.
           <span
             key={FINAL_LABEL_ID}
             id={FINAL_LABEL_ID}
-            className="hidden whitespace-nowrap px-2 text-[13px] text-muted-foreground @[58.75rem]/headerbar:inline">
+            className="hidden whitespace-nowrap px-2 text-[13px] text-muted-foreground @[61.75rem]/headerbar:inline">
             {label}
           </span>
         ),
       });
+      if (amendable) {
+        const action: HeaderAction = {
+          id: 'amend',
+          label: t('protocolFinal', 'amendButton'),
+          icon: FilePenLine,
+          onSelect: () => setOpen('amend'),
+          disabled: off,
+        };
+        // It stands where Mark as final stood, under the same id: the focus returns to either alike.
+        foldable.push({
+          action,
+          buttonId: MARK_BUTTON_ID,
+          button: <LabelledButton key={MARK_BUTTON_ID} id={MARK_BUTTON_ID} action={action} fold={FOLD.record} variant="outline" />,
+        });
+      }
     } else if (markable) {
       const action: HeaderAction = {
         id: 'mark',
@@ -103,6 +122,13 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
   }
 
   const close = () => setOpen(null);
+  /** After the mark or the amend dialog: their button may be gone, or off. */
+  const focusAfterDialog = () => {
+    // A refusal can leave a clash, which turns the button off: the choice it asks for takes the focus, as after Save.
+    const clash = document.getElementById(CLASH_FIRST_BUTTON_ID);
+    if (clash) clash.focus();
+    else focusMarkControl();
+  };
   const dialogs = (
     <>
       <MarkFinalDialog
@@ -118,11 +144,18 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
           event.preventDefault();
           const key = goingTo.current;
           goingTo.current = null;
-          // A refusal can leave a clash, which turns Mark off: the choice it asks for takes the focus, as after Save.
-          const clash = document.getElementById(CLASH_FIRST_BUTTON_ID);
           if (key) goTo(key);
-          else if (clash) clash.focus();
-          else focusMarkControl();
+          else focusAfterDialog();
+        }}
+      />
+      <AmendDialog
+        doc={doc}
+        open={open === 'amend'}
+        onClose={close}
+        unsaved={unsaved}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          focusAfterDialog();
         }}
       />
       <WithdrawDialog

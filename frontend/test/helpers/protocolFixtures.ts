@@ -510,6 +510,11 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1', optio
       stale = true;
     },
     versions: () => latest,
+    /** One version's text. Not among `handlers`: a test of the versions list brings its own. */
+    versionRead: http.get(`${route}/versions/:number`, ({params}) => {
+      const number = Number(params.number);
+      return HttpResponse.json({ok: true, data: {version: {number}, document: nest(snapshots.get(number) as Flat), changes: []}});
+    }),
     /** The marks made, oldest first. */
     marks: () => marks.map(({kind}) => kind),
     /** A colleague's step on the marks, from what is stored now. */

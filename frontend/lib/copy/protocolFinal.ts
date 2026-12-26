@@ -1,4 +1,4 @@
-/** The final mark of the protocol: the header's label, button and dialogs. */
+/** The final mark of the protocol: the header's label, buttons and dialogs, and the lines among the versions. */
 export const protocolFinal = {
     label: 'Final · v{{n}} · {{date}}',
     amended: 'Amendment {{a}} · v{{n}}',
@@ -25,4 +25,20 @@ export const protocolFinal = {
     notPossible: 'This is no longer possible. The page now shows the latest.',
     reloadFailed: 'Nothing was recorded, and the latest protocol could not be loaded. Reload the page.',
     failed: 'Could not record this. Try again.',
+    amendButton: 'Record amendment',
+    amendTitle: 'Record an amendment',
+    amendLead: 'What changed since {{since}}:',
+    amendFixed: 'An amendment cannot be changed or withdrawn later.',
+    reason: 'Why did the plan change?',
+    reasonOptional: 'Optional. Left empty, it reads "Reason not given".',
+    compareFailed: 'The earlier text could not be loaded.',
+    amendDone: 'The amendment is recorded.',
+    rowFinal: 'Marked as final by {{who}} on {{date}}',
+    rowAmendment: 'Amendment {{a}} by {{who}} on {{date}}',
+    rowWithdrawn: 'Final mark withdrawn by {{who}} on {{date}}',
+    rowOpen: 'Open at that time: {{fields}}',
+    rowBegun: 'Screening had begun.',
+    noReason: 'Reason not given',
+    marksLabel: 'Marks',
+    changesSinceLabel: 'Changes since the mark',
 } as const;

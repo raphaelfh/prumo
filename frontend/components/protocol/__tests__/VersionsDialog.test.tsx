@@ -17,6 +17,7 @@ import type {ProtocolRead, ProtocolVersionRead} from '@/lib/protocol/fields';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {createProtocolServer, protocolReadWith} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
+import type {components} from '@/types/api/schema';
 
 const EXCLUSION_NOTICE = 'Decisions already made keep the reason as it was worded.';
 const VERSIONS = '*/api/v1/projects/p1/protocol/versions';
@@ -55,12 +56,32 @@ const HISTORY: ProtocolVersionRead[] = [
   version(1, {origin: 'baseline', author_id: null, author_name: null, changed_fields: [], created_at: at(9, 0)}),
 ];
 
+type Mark = components['schemas']['ProtocolMarkRead'];
+
+function markOf(number: number, onVersion: number, over: Partial<Mark> = {}): Mark {
+  return {
+    number,
+    kind: 'final',
+    version: onVersion,
+    amendment: null,
+    reason: null,
+    author_name: 'Ana Souza',
+    author_is_member: true,
+    created_at: at(12, number),
+    screening_begun: false,
+    open_fields: [],
+    ...over,
+  };
+}
+
 const doc = (title: string) => protocolReadWith({review_title: title}).document;
 
 interface Options {
   history?: ProtocolVersionRead[];
   pageSize?: number;
   screeningBeganAt?: string | null;
+  /** Oldest first; a page carries those of its own versions. Absent: the previous API. */
+  marks?: Mark[];
   values?: Parameters<typeof createProtocolServer>[0];
   read?: Partial<ProtocolRead>;
   details?: (number: number) => Response | Promise<Response> | undefined;
@@ -89,6 +110,7 @@ function mount(options: Options = {}) {
         ok: true,
         data: {
           items,
+          ...(options.marks && {marks: options.marks.filter((mark) => items.some((item) => item.number === mark.version))}),
           next_before: older.length > items.length ? items[items.length - 1].number : null,
           screening_began_at: options.screeningBeganAt === undefined ? at(9, 50) : options.screeningBeganAt,
         },
@@ -252,6 +274,65 @@ describe('VersionsDialog', () => {
     await userEvent.click(within(dialog()).getByRole('button', {name: 'Load older versions'}));
     await within(list()).findByRole('button', {name: /^v1/});
     expect(within(dialog()).queryByRole('button', {name: 'Load older versions'})).toBeNull();
+  });
+
+  describe('the marks', () => {
+    const entry = (name: RegExp) => row(name).closest('li') as HTMLElement;
+    const linesUnder = (name: RegExp) => within(within(entry(name)).getByRole('list', {name: 'Marks'})).getAllByRole('listitem');
+
+    it('shows the marks under their version, for every member', async () => {
+      const marks = [
+        markOf(1, 2),
+        markOf(2, 2, {kind: 'withdrawn', author_name: 'Bruno Lima', author_is_member: false}),
+        markOf(3, 3),
+        markOf(4, 4, {kind: 'amendment', amendment: 1, reason: 'A reviewer found a gap.', author_name: null}),
+      ];
+      await open({marks, read: {can_edit: false}});
+      expect(linesUnder(/^v2\b/).map((line) => line.textContent)).toEqual([
+        'Marked as final by Ana Souza on Dec 1, 2026, 12:01 PM UTC',
+        'Final mark withdrawn by Bruno Lima (left the project) on Dec 1, 2026, 12:02 PM UTC',
+      ]);
+      expect(linesUnder(/^v4\b/).map((line) => line.textContent)).toEqual([
+        'Amendment 1 by Unknown author on Dec 1, 2026, 12:04 PM UTCA reviewer found a gap.',
+      ]);
+      expect(within(entry(/^v9\b/)).queryByRole('list', {name: 'Marks'})).toBeNull();
+    });
+
+    it('says Reason not given, that screening had begun, and what was open', async () => {
+      const marks = [
+        markOf(1, 3, {screening_begun: true, open_fields: ['review_rationale', 'protocol_metadata.funding', 'gone_field']}),
+        markOf(2, 4, {kind: 'amendment', amendment: 1, open_fields: ['review_rationale']}),
+      ];
+      await open({marks});
+      expect(linesUnder(/^v3\b/)[0]).toHaveTextContent('Screening had begun.');
+      expect(linesUnder(/^v3\b/)[0]).toHaveTextContent('Open at that time: Rationale, Funding');
+      expect(linesUnder(/^v3\b/)[0]).not.toHaveTextContent('Reason not given');
+      expect(linesUnder(/^v4\b/)[0]).toHaveTextContent('Reason not given');
+      expect(linesUnder(/^v4\b/)[0]).not.toHaveTextContent('Screening had begun.');
+      expect(linesUnder(/^v4\b/)[0]).not.toHaveTextContent('Open at that time');
+    });
+
+    it('a marked write of an agent stands alone, not in its group', async () => {
+      await open({marks: [markOf(1, 6)]});
+      expect(linesUnder(/^v6\b/)).toHaveLength(1);
+      expect(within(list()).queryByRole('button', {name: /writes/})).toBeNull();
+    });
+
+    it('older marks come with older versions', async () => {
+      await open({marks: [markOf(1, 2), markOf(2, 8)], pageSize: 4});
+      expect(within(list()).getAllByRole('list', {name: 'Marks'})).toHaveLength(1);
+      await userEvent.click(within(dialog()).getByRole('button', {name: 'Load older versions'}));
+      await within(list()).findByRole('button', {name: /^v4\b/});
+      await userEvent.click(within(dialog()).getByRole('button', {name: 'Load older versions'}));
+      await within(list()).findByRole('button', {name: /^v1\b/});
+      expect(linesUnder(/^v2\b/)).toHaveLength(1);
+    });
+
+    it('an API without marks: the list of today', async () => {
+      await open();
+      expect(within(dialog()).queryByRole('list', {name: 'Marks'})).toBeNull();
+      expect(row(/3 writes/)).toBeInTheDocument();
+    });
   });
 
   describe('the list', () => {

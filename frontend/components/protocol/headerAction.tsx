@@ -37,15 +37,15 @@ export interface Fold {
  * Tailwind reads them from the source.
  */
 export const FOLD = {
-  /** 740px: Connect, Versions and Save with nothing of the final mark beside them. */
+  /** 740px: Connect and Versions with nothing of the final mark beside them; Save in every state. */
   alone: {words: 'sr-only @[46.25rem]/headerbar:not-sr-only', icon: '@[46.25rem]/headerbar:mr-1.5'},
-  /** 900px: the same beside Mark as final, or beside the final mark's label for who cannot edit. */
+  /** 900px: Connect and Versions beside Mark as final, or beside the final mark's label for who cannot edit. */
   besideMark: {words: 'sr-only @[56.25rem]/headerbar:not-sr-only', icon: '@[56.25rem]/headerbar:mr-1.5'},
   /** 992px: Mark as final. */
   mark: {words: 'sr-only @[62rem]/headerbar:not-sr-only', icon: '@[62rem]/headerbar:mr-1.5'},
-  /** 1072px: Record amendment. */
-  record: {words: 'sr-only @[67rem]/headerbar:not-sr-only', icon: '@[67rem]/headerbar:mr-1.5'},
-  /** 1344px: Connect, Versions and Save beside the final mark's label, for who can edit. */
+  /** 1120px: Record amendment. */
+  record: {words: 'sr-only @[70rem]/headerbar:not-sr-only', icon: '@[70rem]/headerbar:mr-1.5'},
+  /** 1344px: Connect and Versions beside the final mark's label, for who can edit. */
   besideFinal: {words: 'sr-only @[84rem]/headerbar:not-sr-only', icon: '@[84rem]/headerbar:mr-1.5'},
 } satisfies Record<string, Fold>;
 
