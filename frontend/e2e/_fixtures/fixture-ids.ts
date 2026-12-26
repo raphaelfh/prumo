@@ -10,6 +10,8 @@ export const FIXTURE_PASSWORD = "E2eFixture!Pass123";
 export const OWNER_EMAIL = "e2e-owner@prumo.test";
 export const REVIEWER_B_EMAIL = "e2e-reviewer-b@prumo.test";
 export const REVIEWER_C_EMAIL = "e2e-reviewer-c@prumo.test";
+/** A member of the screening project who may only read. */
+export const VIEWER_EMAIL = "e2e-viewer@prumo.test";
 
 /**
  * Deterministic display names (profiles.full_name), set by ensureFixtures.
@@ -21,6 +23,7 @@ export const REVIEWER_C_EMAIL = "e2e-reviewer-c@prumo.test";
 export const OWNER_NAME = "E2E Owner";
 export const REVIEWER_B_NAME = "E2E Reviewer Bela";
 export const REVIEWER_C_NAME = "E2E Reviewer Cora";
+export const VIEWER_NAME = "E2E Viewer Vera";
 
 /** Main project the extraction/HITL/QA tests operate on (CHARMS imported). */
 export const PROJECT_ID = "5b9d8976-6da5-45e4-84a5-380a40fdbb0b";
