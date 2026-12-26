@@ -319,7 +319,7 @@ test.describe("The Export menu and the Word file", () => {
   });
 
   /** Both sides of every width where the bar changes, the widths of the plan's risks, and every 40. */
-  const WIDTHS = [328, 384, 412, 428, 431, 439, 440, 479, 491, 492, 599, 600, 619, 620, 739, 740, 823, 824, 845, 955, 956, 987, 988, 1000, 1022, 1047, 1048, 1119, 1120, 1439, 1440];
+  const WIDTHS = [328, 384, 412, 428, 431, 432, 439, 440, 479, 480, 491, 492, 599, 600, 619, 620, 739, 740, 792, 800, 823, 824, 845, 955, 956, 987, 988, 1000, 1022, 1047, 1048, 1119, 1120, 1439, 1440];
   for (let width = 320; width <= 1600; width += 40) WIDTHS.push(width);
   const DOWN = [...new Set(WIDTHS)].sort((one, next) => next - one);
 
