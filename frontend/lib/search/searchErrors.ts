@@ -8,6 +8,10 @@ import type {StrategyDocument} from '@/lib/search/strategyDocument';
 export const isStrategyChanged = (error: unknown): boolean =>
   error instanceof ApiError && error.code === 'STRATEGY_CHANGED';
 
+/** The server cannot write the picked concepts as the register reads them. */
+export const isExpressionRefused = (error: unknown): boolean =>
+  error instanceof ApiError && error.code === 'REGISTER_EXPRESSION_REFUSED';
+
 /** A 5xx with one of these is the server's answer: it knows nothing was saved. */
 const ANSWERED = ['EXTERNAL_SERVICE_ERROR', 'SERVICE_UNAVAILABLE', 'NCBI_EMAIL_NOT_CONFIGURED'];
 

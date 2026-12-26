@@ -18,6 +18,7 @@ import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {
+  isExpressionRefused,
   isStrategyChanged,
   registerErrorMessage,
   registerTooManyMessage,
@@ -158,10 +159,16 @@ function ConceptSearch(props: RegisterPanelProps & {strategy: BlocksStrategy}) {
     run.mutate(pick, {onSuccess: onStarted, onError: readAgainIfChanged});
   };
 
-  const error = run.error
-    ? registerErrorMessage(run.error, draft, 'run')
-    : check.error
-      ? registerErrorMessage(check.error, draft, 'check')
+  // A refused expression points into the strategy that was sent by place: once that one is edited
+  // or replaced, the place may hold another word.
+  const stillHolds = (error: Error | null, asked: RegisterPick | undefined) =>
+    isExpressionRefused(error) && (draft.unsaved || asked?.strategy_version !== version) ? null : error;
+  const runError = stillHolds(run.error, run.variables);
+  const checkError = stillHolds(check.error, check.variables);
+  const error = runError
+    ? registerErrorMessage(runError, draft, 'run')
+    : checkError
+      ? registerErrorMessage(checkError, draft, 'check')
       : words.error && registerErrorMessage(words.error, draft, 'words');
 
   return (

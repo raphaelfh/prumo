@@ -17,6 +17,7 @@ import {
   renderSearch,
   searchRow,
   searchStarted,
+  servePubmed,
   serveRegister,
   serveSearches,
   serveStrategy,
@@ -269,7 +270,8 @@ describe('RegisterPanel', () => {
     await checkBoth();
     await press('Run');
     await waitFor(() => expect(document.activeElement).toHaveAttribute('data-search-id', 'new'));
-    expect(screen.queryByRole('heading', {name: 'Search ClinicalTrials.gov'})).toBeNull();
+    // The router takes the panel away in a render of its own, which may follow the focus.
+    await waitFor(() => expect(screen.queryByRole('heading', {name: 'Search ClinicalTrials.gov'})).toBeNull());
     expect(new URLSearchParams(window.location.search).has('searchPanel')).toBe(false);
   });
 
@@ -458,6 +460,51 @@ describe('RegisterPanel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       '"bad“word" has a character that cannot be sent. Change it in Strategy.',
     );
+  });
+
+  it('a refused word is not named once the strategy has another version', async () => {
+    servePubmed();
+    const {register, strategy} = setUp({
+      document: blocks(concept('c1', 'Heart failure', word('a'), word('bad“word'), word('good'))),
+    });
+    register.answer = () =>
+      refused(422, 'REGISTER_EXPRESSION_REFUSED', {reason: 'double_quote', concept_id: 'c1', term_index: 1});
+    renderSearch(REGISTER_PATH);
+    await userEvent.click(await box('Heart failure'));
+    await press('Check');
+    expect(await screen.findByRole('alert')).toHaveTextContent('"bad“word" has a character');
+    await press('Strategy view');
+    await userEvent.click(await screen.findByRole('button', {name: 'Remove bad“word'}));
+    await press('Sources view');
+    await waitFor(() => expect(strategy.stored?.row_version).toBe(2));
+    // `good` has taken the place of the refused word.
+    await waitFor(() => expect(button('Check')).toBeEnabled());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a refused Run says nothing of a strategy being edited', async () => {
+    servePubmed();
+    const {register, strategy} = setUp({
+      document: blocks(concept('c1', 'Heart failure', word('heart failure'), word('cardiac failure'))),
+    });
+    register.started = () =>
+      refused(422, 'REGISTER_EXPRESSION_REFUSED', {reason: 'empty_concept', concept_id: 'c1'});
+    renderSearch(REGISTER_PATH);
+    await userEvent.click(await box('Heart failure'));
+    await press('Check');
+    await screen.findByText('1,410 studies');
+    await press('Run');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nothing can be sent for "Heart failure"');
+    const release = strategy.hold();
+    await press('Strategy view');
+    await userEvent.click(await screen.findByRole('button', {name: 'Remove cardiac failure'}));
+    await press('Sources view');
+    const inside = within(await panel());
+    expect(inside.getByText('Save your changes first.')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    release();
+    await waitFor(() => expect(inside.queryByText('Save your changes first.')).toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('a viewer who opens the address gets no panel', async () => {
