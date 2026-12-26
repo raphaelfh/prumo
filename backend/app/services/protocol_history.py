@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
+from functools import partial
 from typing import Literal, TypeVar
 
 from app.repositories.protocol_version_repository import VersionFacts
@@ -19,7 +20,7 @@ from app.services.protocol_fields import ELIGIBILITY_CHANGE_KEYS, PROTOCOL_FIELD
 
 Writer = Literal["person", "ai"]
 
-_AI_ORIGINS = ("ai_draft", "agent")
+AI_ORIGINS = ("ai_draft", "agent")
 #: What a choice holds in a project where nobody made it, when that is not blank. For
 #: ``review_type``: the column's default and that of ``create_project_with_member``.
 _UNCHOSEN: Mapping[str, tuple[ProtocolFieldValue, ...]] = {
@@ -49,7 +50,7 @@ def _replay(
 
 
 def _write_step(state: dict[str, VersionFacts], version: VersionFacts) -> None:
-    if version.origin == "edit" or version.origin in _AI_ORIGINS:
+    if version.origin == "edit" or version.origin in AI_ORIGINS:
         state.update(dict.fromkeys(version.changed_fields, version))
     else:
         for key in version.changed_fields:
@@ -72,11 +73,13 @@ class AiDraft:
     since: Literal["untouched", "person", "outside"]
 
 
-def _draft_step(state: dict[str, AiDraft], version: VersionFacts) -> None:
+def _draft_step(
+    blanked: Mapping[int, Collection[str]], state: dict[str, AiDraft], version: VersionFacts
+) -> None:
     for key in version.changed_fields:
-        if version.origin in _AI_ORIGINS:
+        if version.origin in AI_ORIGINS and key not in blanked.get(version.number, ()):
             state[key] = AiDraft(version, "untouched")
-        elif version.origin == "baseline":
+        elif version.origin in AI_ORIGINS or version.origin == "baseline":
             state.pop(key, None)
         elif key in state:
             since: Literal["person", "outside"] = (
@@ -85,13 +88,19 @@ def _draft_step(state: dict[str, AiDraft], version: VersionFacts) -> None:
             state[key] = replace(state[key], since=since)
 
 
-def ai_drafts(history: Sequence[VersionFacts], stale: Collection[str]) -> dict[str, AiDraft]:
+def ai_drafts(
+    history: Sequence[VersionFacts],
+    stale: Collection[str],
+    blanked: Mapping[int, Collection[str]],
+) -> dict[str, AiDraft]:
     """The fields an AI drafted, over the whole ``history``.
 
-    Unlike ``last_writes``, a later edit does not forget the draft. ``stale`` is the
-    fields changed outside the versions since the latest one.
+    Unlike ``last_writes``, a later edit does not forget the draft. An AI version that
+    left a field empty does: ``blanked`` names those fields by version number, and what
+    somebody writes there afterwards is not the AI's. ``stale`` is the fields changed
+    outside the versions since the latest one.
     """
-    drafts = _replay(history, _draft_step)
+    drafts = _replay(history, partial(_draft_step, blanked))
     for key in drafts.keys() & set(stale):
         drafts[key] = replace(drafts[key], since="outside")
     return drafts

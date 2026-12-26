@@ -6,7 +6,7 @@ registration field is left out.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
@@ -17,7 +17,7 @@ from app.repositories.protocol_version_repository import VersionFacts
 from app.schemas.protocol import ProtocolFieldValue
 from app.services.exports.protocol.docx_file import Block, Bullets, Cell, Heading, Table, Text
 from app.services.protocol_fields import PROTOCOL_FIELDS
-from app.services.protocol_history import AiDraft
+from app.services.protocol_history import AiDraft, review_type_chosen
 from app.services.protocol_labels import (
     DESCRIPTION,
     EXCLUDE,
@@ -106,17 +106,18 @@ def _date(moment: datetime) -> str:
     return f"{utc.day} {utc:%B %Y}"
 
 
-def _value(key: str, inputs: WordInputs) -> str | None:
+def _printed(
+    key: str, value: ProtocolFieldValue, *, type_chosen: bool, living_set: bool
+) -> str | None:
     """The field as one text, or ``None`` when nobody decided it."""
-    value = inputs.values[key]
     if key == "review_type":
-        if not inputs.type_chosen or not isinstance(value, str):
+        if not type_chosen or not isinstance(value, str):
             return None
         return REVIEW_TYPE_LABELS.get(value, value)
     if isinstance(value, bool):
         if value:
             return "Yes"
-        return "No" if inputs.living_set else None
+        return "No" if living_set else None
     if isinstance(value, list):
         return "; ".join(value) or None
     if isinstance(value, dict):
@@ -129,6 +130,30 @@ def _value(key: str, inputs: WordInputs) -> str | None:
     if value is None or not value.strip():
         return None
     return STATUS_LABELS.get(value, value) if key == f"{_META}.review_status" else value
+
+
+def _value(key: str, inputs: WordInputs) -> str | None:
+    return _printed(
+        key, inputs.values[key], type_chosen=inputs.type_chosen, living_set=inputs.living_set
+    )
+
+
+def gap_fields(values: Mapping[str, ProtocolFieldValue], changed: Collection[str]) -> set[str]:
+    """The fields of one stored version that would print as not decided.
+
+    ``changed``: the fields that version changed, so somebody chose their values. The
+    switch is never printed and is in no answer.
+    """
+    type_chosen = review_type_chosen(values["review_type"], history=(), stale=changed)
+    return {
+        field.key
+        for field in PROTOCOL_FIELDS
+        if field.kind != "switch"
+        and _printed(
+            field.key, values[field.key], type_chosen=type_chosen, living_set=_LIVING in changed
+        )
+        is None
+    }
 
 
 def _field(key: str, inputs: WordInputs) -> Text:

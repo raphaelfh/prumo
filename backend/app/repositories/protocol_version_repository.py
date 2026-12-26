@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -75,6 +77,17 @@ class ProtocolVersionRepository:
             .order_by(ProtocolVersion.number)
         )
         return [VersionFacts(*row) for row in rows]
+
+    async def snapshots(
+        self, project_id: UUID, numbers: Collection[int]
+    ) -> dict[int, dict[str, Any]]:
+        """The stored protocol of those versions of the project, by number."""
+        rows = await self.db.execute(
+            select(ProtocolVersion.number, ProtocolVersion.snapshot).where(
+                ProtocolVersion.project_id == project_id, ProtocolVersion.number.in_(numbers)
+            )
+        )
+        return dict(rows.tuples().all())
 
     async def page(
         self, project_id: UUID, *, before: int | None, limit: int

@@ -294,6 +294,12 @@ def _restore(number: int, of: int) -> VersionFacts:
         pytest.param([_DRAFT, _v(3, "external", [_T])], (), (2, "outside"), id="external"),
         pytest.param([_DRAFT], (_T,), (2, "outside"), id="stale"),
         pytest.param(
+            [_DRAFT, _v(3, "external", [_T]), _v(4, "edit", [_T]), _restore(5, 3)],
+            (),
+            (2, "outside"),
+            id="restore-of-an-external-version",
+        ),
+        pytest.param(
             [_DRAFT, _v(3, "external", [_T]), _v(4, "edit", [_T])],
             (),
             (2, "person"),
@@ -312,7 +318,7 @@ def _restore(number: int, of: int) -> VersionFacts:
     ],
 )
 def test_who_drafted(history, stale, expected):
-    drafts = ai_drafts([_START, *history], stale)
+    drafts = ai_drafts([_START, *history], stale, {})
 
     if expected is None:
         assert drafts == {}
@@ -320,3 +326,35 @@ def test_who_drafted(history, stale, expected):
     number, since = expected
     version = next(v for v in history if v.number == number)
     assert drafts == {_T: AiDraft(version=version, since=since)}
+
+
+_EMPTYING = _v(3, "ai_draft", [_T])
+
+
+@pytest.mark.parametrize(
+    ("history", "expected"),
+    [
+        pytest.param(
+            [_DRAFT, _EMPTYING, _v(4, "edit", [_T])], None, id="redraw-empties-person-fills"
+        ),
+        pytest.param(
+            [_v(2, "edit", [_T]), _v(3, "agent", [_T]), _v(4, "edit", [_T])],
+            None,
+            id="agent-clears-person-fills",
+        ),
+        pytest.param(
+            [_DRAFT, _EMPTYING, _v(4, "edit", [_T]), _restore(5, 3), _v(6, "edit", [_T])],
+            None,
+            id="restore-of-the-emptying-then-person-fills",
+        ),
+        pytest.param(
+            [_DRAFT, _EMPTYING, _v(4, "ai_draft", [_T])], 4, id="redraw-empties-redraw-fills"
+        ),
+    ],
+)
+def test_a_field_the_ai_emptied_is_not_drafted(history, expected):
+    drafts = ai_drafts([_START, *history], (), {3: {_T}})
+
+    assert {key: draft.version.number for key, draft in drafts.items()} == (
+        {} if expected is None else {_T: expected}
+    )

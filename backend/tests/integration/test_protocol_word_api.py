@@ -30,11 +30,17 @@ from app.repositories.protocol_mark_repository import ProtocolMarkRepository
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
 from app.schemas.project_details import ProjectDetailsExpected as E
 from app.schemas.project_details import ProjectDetailsFields as F
+from app.schemas.protocol import ProtocolFieldsWrite
 from app.schemas.protocol_mark import ProtocolMarkRequest
 from app.services.exports.protocol.docx_file import render
 from app.services.project_details_service import update_details
 from app.services.protocol_mark_service import mark_protocol
-from app.services.protocol_page_service import live_state, read_protocol, restore_version
+from app.services.protocol_page_service import (
+    live_state,
+    read_protocol,
+    restore_version,
+    save_protocol,
+)
 from app.services.protocol_version_service import VersionActor, versioned_write
 from app.services.protocol_word_service import WordFile, protocol_word
 from app.services.search.strategy import save_strategy
@@ -417,7 +423,6 @@ async def test_drafted_then_edited_through_the_real_writes(db_session: AsyncSess
         f"{await _day(db_session, pid, 4)}, version 4: Condition",
         "Drafted by AI, then edited by a person:",
         f"gpt-test, {day}, version 2: Title",
-        f"Changes made before {await _day(db_session, pid, 1)} were not recorded.",
     ]
     assert "zz-agent-name" not in _xml(body)
 
@@ -482,6 +487,10 @@ async def test_another_project_with_the_same_numbers_stays_out(db_session: Async
         body = await _download(db_session, pid)
         paragraphs = _paragraphs(body)
 
+        snapshots = await ProtocolVersionRepository(db_session).snapshots(pid, [1, 2])
+
+        assert sorted(snapshots) == [1, 2]
+        assert snapshots[2]["review_title"] == title
         assert written == [WrittenBy(version=2, model=model, source="idea")]
         assert paragraphs[0] == title
         assert paragraphs[1].startswith(status)
@@ -588,3 +597,69 @@ async def test_a_query_from_a_newer_prumo_does_not_stop_the_file(db_session: Asy
 
     assert "The query saved in Search could not be read when this file was made." in paragraphs
     assert "stroke[tiab]" not in paragraphs
+
+
+@pytest.mark.asyncio
+async def test_a_field_the_ai_emptied_is_not_listed(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(queue_health, "is_worker_alive", lambda: True)
+    pid = await make_project(db_session)
+    basis = await drafted(db_session, pid)  # 2 fills Population: Include
+    redraw = await started(db_session, pid, again=basis)
+    emptied = {k: v for k, v in REPLY.items() if k != "picots__population__inclusion"}
+    await ran(db_session, redraw, RecordedLlm(draft=emptied))  # 3 empties it
+    base = (await read_protocol(db_session, pid, can_edit=True)).base_version
+    await save_protocol(  # 4: a person's own criteria
+        db_session,
+        pid,
+        user_id=SEED.primary_profile,
+        base_version=base,
+        fields=ProtocolFieldsWrite.model_validate(
+            {"picots": {"population": {"inclusion": ["A person's criterion"]}}}
+        ),
+        note=None,
+        keep=[],
+    )
+    await _write_as(db_session, pid, _PERSON, review_rationale="A person's")  # 5
+    agent = VersionActor(
+        user_id=SEED.primary_profile, origin="agent", agent_connection_id=uuid4(), agent_name="A"
+    )
+    await _write_as(db_session, pid, agent, review_rationale="")  # 6: an agent clears it
+    await _write_as(db_session, pid, _PERSON, review_rationale="A person's again")  # 7
+    changed = {v["number"]: v["changed_fields"] for v in await versions_of(db_session, pid)}
+    assert "picots.population.inclusion" in changed[3]  # the redraw did empty it
+    assert changed[6] == ["review_rationale"]
+
+    body = await _download(db_session, pid)
+    paragraphs = _paragraphs(body)
+
+    assert "A person's criterion" in _xml(body)  # in a table cell
+    how = "\n".join(_how(paragraphs))
+    assert "Title" in how  # what the draft did write is still listed
+    assert "Population: Include" not in how
+    assert "Rationale" not in how and "a connected agent" not in how
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("before", ["nothing", "text"])
+async def test_the_unrecorded_sentence_needs_text_before_the_history(
+    before: str, db_session: AsyncSession
+) -> None:
+    pid = await make_project(db_session)
+    if before == "text":
+        await db_session.execute(
+            text("UPDATE public.projects SET review_rationale = 'Old' WHERE id = :pid"),
+            {"pid": str(pid)},
+        )
+    await _set_title(db_session, pid, None, "A title")
+    first = (await versions_of(db_session, pid))[0]
+    assert first["origin"] == "baseline"
+
+    paragraphs = _paragraphs(await _download(db_session, pid))
+
+    said = [line for line in paragraphs if line.endswith("were not recorded.")]
+    if before == "text":
+        assert said == [f"Changes made before {await _day(db_session, pid, 1)} were not recorded."]
+    else:
+        assert said == []

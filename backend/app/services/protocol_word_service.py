@@ -6,6 +6,7 @@ commits to release the project row, and renders after that.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Literal
@@ -18,14 +19,25 @@ from app.core.error_handler import AppError
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_draft_repository import ProtocolDraftRepository
 from app.repositories.protocol_mark_repository import ProtocolMarkRepository
+from app.repositories.protocol_version_repository import ProtocolVersionRepository, VersionFacts
 from app.schemas.common import ApiErrorCode
 from app.services.exports.protocol.docx_file import Block
-from app.services.protocol_fields import field_values
-from app.services.protocol_history import ai_drafts, protocol_is_empty, review_type_chosen
+from app.services.protocol_fields import PROTOCOL_FIELDS, field_values
+from app.services.protocol_history import (
+    AI_ORIGINS,
+    ai_drafts,
+    protocol_is_empty,
+    review_type_chosen,
+)
 from app.services.protocol_marks import changes_since, standing_of
 from app.services.protocol_page_service import live_state, page_labels
 from app.services.protocol_version_service import owned_protocol_version
-from app.services.protocol_word_content import WordInputs, document_title, word_blocks
+from app.services.protocol_word_content import (
+    WordInputs,
+    document_title,
+    gap_fields,
+    word_blocks,
+)
 from app.services.search.strategy import (
     CurrentStrategy,
     StrategyUnreadableError,
@@ -49,6 +61,34 @@ async def _saved_query(
         return await current_strategy(db, project_id)
     except StrategyUnreadableError:
         return "unreadable"
+
+
+async def _left_empty(
+    db: AsyncSession, project_id: UUID, history: Sequence[VersionFacts]
+) -> tuple[dict[int, set[str]], datetime | None]:
+    """What the history alone does not say: the fields each AI version left empty, and since
+    when changes are recorded. The latter is ``None`` when the baseline held no text: nothing
+    was there to record."""
+    first = history[0] if history and history[0].origin == "baseline" else None
+    read = [version for version in history if version.origin in AI_ORIGINS]
+    if first is not None:
+        read.append(first)
+    stored = await ProtocolVersionRepository(db).snapshots(
+        project_id, [version.number for version in read]
+    )
+    gaps = {
+        version.number: gap_fields(field_values(stored[version.number]), version.changed_fields)
+        for version in read
+    }
+    blanked = {
+        version.number: gaps[version.number].intersection(version.changed_fields)
+        for version in read
+        if version.origin in AI_ORIGINS
+    }
+    had_text = first is not None and any(
+        field.kind != "switch" and field.key not in gaps[first.number] for field in PROTOCOL_FIELDS
+    )
+    return blanked, first.created_at if first is not None and had_text else None
 
 
 async def protocol_word(db: AsyncSession, project_id: UUID, *, now: datetime) -> WordFile:
@@ -75,7 +115,7 @@ async def protocol_word(db: AsyncSession, project_id: UUID, *, now: datetime) ->
     version = state.latest.number if state.latest else None
     living = "protocol_metadata.is_living_review"
     written = await ProtocolDraftRepository(db).written_by(project_id)
-    first = state.history[0] if state.history else None
+    blanked, recorded_from = await _left_empty(db, project_id, state.history)
     inputs = WordInputs(
         project_name=state.project.name,
         values=values,
@@ -93,9 +133,9 @@ async def protocol_word(db: AsyncSession, project_id: UUID, *, now: datetime) ->
         saved_at=state.latest.created_at if state.latest else None,
         outside=bool(state.stale),
         now=now,
-        drafts=ai_drafts(state.history, state.stale),
+        drafts=ai_drafts(state.history, state.stale, blanked),
         written_by={draft.version: draft for draft in written},
-        recorded_from=first.created_at if first and first.origin == "baseline" else None,
+        recorded_from=recorded_from,
         strategy=await _saved_query(db, project_id),
     )
     return WordFile(
