@@ -83,11 +83,9 @@ const CONFIG = {
   can_review: true,
   enrolled: 3,
   exclusion_reasons: [],
-  not_enrolled: 0,
   reviewer_capable: 3,
   reviewer_count: 2,
   full_text_reviewer_count: 3,
-  full_text_ready: 0,
   full_text_enrolled: 3,
 };
 
@@ -165,7 +163,7 @@ describe('PrismaCountsPanel', () => {
     renderPanel();
 
     expect(await screen.findByText('No records screened yet')).toBeInTheDocument();
-    expect(screen.getByText('Counts appear once articles are enrolled for screening.')).toBeInTheDocument();
+    expect(screen.getByText('Counts appear once screening starts.')).toBeInTheDocument();
     expect(screen.getByText('Records removed for other reasons').closest('p')).toHaveTextContent(
       /^Records removed for other reasons\s*3$/,
     );

@@ -27,7 +27,7 @@ export function articleScreeningStage(
   opts: {fullTextOn: boolean; isDuplicate: boolean},
 ): ArticleStage | null {
   if (opts.isDuplicate) {
-    return {label: 'stageDuplicate', prefix: null, tone: RECORD_STATUS_TONE.not_enrolled};
+    return {label: 'stageDuplicate', prefix: null, tone: RECORD_STATUS_TONE.not_retrieved};
   }
   if (!row) return null;
 
@@ -39,7 +39,7 @@ export function articleScreeningStage(
   const tone = RECORD_STATUS_TONE[status];
   const prefixOf = phase === 'full_text' ? 'tabFullText' : 'tabTitleAbstract';
 
-  if (status === 'not_enrolled' || status === 'excluded') return {label, prefix: null, tone};
+  if (status === 'excluded') return {label, prefix: null, tone};
   if (status === 'included') {
     // A full-text inclusion is final; a title/abstract one only passes the article on while full text is on.
     return {label, prefix: phase === 'title_abstract' && opts.fullTextOn ? 'tabTitleAbstract' : null, tone};

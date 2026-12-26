@@ -29,8 +29,6 @@ export const pubmedImport = {
   importUnchanged: '{{n}} already up to date',
   importNotFound: '{{n}} not found in PubMed',
   importFetchFailed: '{{n}} could not be fetched from PubMed. Import the same file again to retry them.',
-  importNextStepManager: 'Enroll the new articles to screen them.',
-  importNextStepMember: 'A project manager enrolls them for screening.',
   importClose: 'Close',
   importStopFollowing: 'Stop following this import',
   importFailed: 'The import stopped. Articles imported so far are kept; you can import the same list again.',

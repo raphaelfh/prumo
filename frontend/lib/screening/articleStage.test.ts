@@ -43,17 +43,11 @@ describe('articleScreeningStage', () => {
     const stage = articleScreeningStage(r, {fullTextOn: true, isDuplicate: true});
     expect(stage?.label).toBe('stageDuplicate');
     expect(stage?.prefix).toBeNull();
-    expect(stage?.tone).toContain('border-dashed');
+    expect(stage?.tone).toBe('bg-muted text-muted-foreground');
   });
 
   it('is null for an unknown, non-duplicate article', () => {
     expect(articleScreeningStage(undefined, OFF)).toBeNull();
-  });
-
-  it('shows a not-enrolled article muted and dashed, with no prefix', () => {
-    const stage = articleScreeningStage(row('title_abstract', 'not_enrolled'), OFF);
-    expect(stage).toMatchObject({label: 'statusNotEnrolled', prefix: null});
-    expect(stage?.tone).toContain('border-dashed');
   });
 
   it.each([

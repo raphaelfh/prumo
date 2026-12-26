@@ -91,19 +91,19 @@ describe('CalibrationView run panel', () => {
     renderView(12);
 
     const dialog = await openStart(user);
-    expect(within(dialog).getByText(/up to 12 enrolled records/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/up to 12 records/i)).toBeInTheDocument();
     expect(started).toBe(0);
 
     await user.click(within(dialog).getByRole('button', {name: 'Start pre-screen'}));
     await waitFor(() => expect(started).toBe(1));
   });
 
-  it('says "1 enrolled record" in the singular', async () => {
+  it('says "1 record" in the singular', async () => {
     serve(state({run: null}));
     const user = userEvent.setup();
     renderView(1);
     const dialog = await openStart(user);
-    expect(within(dialog).getByText(/up to 1 enrolled record\b/i)).toBeInTheDocument();
+    expect(within(dialog).getByText(/up to 1 record\b/i)).toBeInTheDocument();
   });
 
   it('does not post when the confirm is cancelled', async () => {

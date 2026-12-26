@@ -50,25 +50,13 @@ export const screening = {
   notConfiguredTitle: 'Screening is not set up yet',
   notConfiguredMember: 'A project manager chooses who decides on each record.',
 
-  // Full text: the sub-view, its empty state and "Send to full text"
+  // Full text: the sub-view and its empty state
   ftOffTitle: 'Full-text screening is off',
   ftOffManager: 'Turn it on in Settings.',
   ftOffMember: 'A manager turns it on in Settings.',
   ftEmptyTitle: 'No records in full text yet',
-  ftEmptyMember: 'A manager sends records to full text.',
-  sendToFullText: 'Send {{n}} to full text',
-  sentToFullText: 'Sent {{n}} to full text',
-  sendDisabledOff: 'Full-text screening is off',
-  sendDisabledReasons: 'Add exclusion reasons to the protocol first',
-  sendDisabledNone: 'No records are ready for full text',
-  sendBlockerOpenSettings: 'Open Screening settings',
-  sendBlockerOpenEligibility: 'Open eligibility',
+  ftEmptyBody: 'Records kept at title and abstract appear here by themselves.',
   exportExcludedReports: 'Export excluded reports',
-
-  // Enrollment
-  enrollAll: 'Enroll all articles',
-  enrolledToast: '{{n}} articles enrolled',
-  enrollNew: 'Enroll {{n}} new',
 
   // PubMed import button
 
@@ -123,8 +111,6 @@ export const screening = {
   panelPlaceholderBody: 'Pick a row to screen it here.',
   changedTo: 'Changed to {{decision}}',
   reviewerLetter: 'Reviewer {{letter}}',
-  enrollOne: 'Enroll',
-  enrollManagerOnly: 'A manager enrolls articles',
   statusConflict: 'Second look',
   yourDecision: 'Your decision',
   outcomeTitle: 'Outcome',
@@ -203,7 +189,7 @@ export const screening = {
   // PRISMA counts (numbers only; the flow diagram comes later)
   prismaTitle: 'PRISMA counts',
   prismaEmptyTitle: 'No records screened yet',
-  prismaEmptyBody: 'Counts appear once articles are enrolled for screening.',
+  prismaEmptyBody: 'Counts appear once screening starts.',
   prismaIdentification: 'Identification',
   prismaSourcePubmed: 'PubMed',
   prismaSourceZotero: 'Zotero',
@@ -244,7 +230,6 @@ export const screening = {
   statusExcluded: 'Excluded',
   statusMaybe: 'Maybe',
   statusNotRetrieved: 'Not retrieved',
-  statusNotEnrolled: 'Not enrolled',
   statusArbitrated: 'Arbitrated',
   statusViewsLabel: 'Status views',
   listSearchPlaceholder: 'Search records…',
@@ -280,12 +265,11 @@ export const screening = {
   listRecordsLabel: 'records',
   progressDecided: '{{x}} of {{n}} decided',
   progressYouLeft: 'you: {{m}} left',
-  progressToFullText: '{{k}} to full text →',
+  progressInFullText: '{{k}} in full text →',
   emptyView: 'No records in this view',
   noRecordsMatch: 'No records match',
   clearFilters: 'Clear filters',
   selectedCount: '{{n}} selected',
-  enrollSelected: 'Enroll selected',
   exportSelected: 'Export selected',
   selectRecord: 'Select {{title}}',
   selectAllRecords: 'Select all records',

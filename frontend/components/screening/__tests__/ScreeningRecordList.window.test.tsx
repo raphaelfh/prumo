@@ -60,11 +60,9 @@ const CONFIG: ScreeningConfigRead = {
   can_review: true,
   enrolled: COUNT,
   exclusion_reasons: [],
-  not_enrolled: 0,
   reviewer_capable: 2,
   reviewer_count: 2,
   full_text_reviewer_count: null,
-  full_text_ready: 0,
   full_text_enrolled: 0,
 };
 

@@ -2,20 +2,16 @@
  * The record rows: a dense table from `sm` up, a `ListRowCard` per record
  * below it. Selection (the open record) tints the row; the cursor (keyboard
  * position) draws a ring only; checking is the checkbox alone. Also the bulk
- * bar that acts on the checked rows. Above 100 rows only a window of them
+ * bar that exports the checked rows. Above 100 rows only a window of them
  * mounts (`useRecordWindow`); aria-rowcount / aria-rowindex keep the total.
  */
-import {toast} from 'sonner';
-
 import {ListRowCard, ResponsiveList, WindowSpacer} from '@/components/shared/list';
 import {Button} from '@/components/ui/button';
 import {Checkbox} from '@/components/ui/checkbox';
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui/table';
 import {useRecordWindow} from '@/hooks/useRecordWindow';
-import {useEnrollArticles} from '@/hooks/screening/useScreeningConfig';
 import {t} from '@/lib/copy';
 import type {screening} from '@/lib/copy/screening';
-import {screeningErrorMessage} from '@/lib/screening/errors';
 import {recordsToCsv} from '@/lib/screening/records';
 import {TABLE_CELL_CLASS} from '@/lib/table-constants';
 import {cn} from '@/lib/utils';
@@ -254,41 +250,14 @@ export function downloadCsv(csv: string, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-interface RecordBulkBarProps {
-  projectId: string;
-  rows: ScreeningRecordRow[];
-  checkedIds: ReadonlySet<string>;
-  /** A manager at title/abstract: full text enrolls from the TA outcomes, never by row. */
-  canEnroll: boolean;
-  onCheckedChange: (ids: ReadonlySet<string>) => void;
-}
-
-/** "N selected" with Enroll selected (title/abstract manager; not-enrolled rows only) and Export selected (CSV). */
-export function RecordBulkBar({projectId, rows, checkedIds, canEnroll, onCheckedChange}: RecordBulkBarProps) {
-  const enroll = useEnrollArticles(projectId);
+/** "N selected" with Export selected (CSV). */
+export function RecordBulkBar({rows, checkedIds}: {rows: ScreeningRecordRow[]; checkedIds: ReadonlySet<string>}) {
   const checkedRows = rows.filter((row) => checkedIds.has(row.article_id));
-  const enrollIds = checkedRows.filter((row) => row.status === 'not_enrolled').map((row) => row.article_id);
-  const enrollSelected = () =>
-    enroll.mutate(
-      {article_ids: enrollIds},
-      {
-        onSuccess: (result) => {
-          toast.success(t('screening', 'enrolledToast').replace('{{n}}', String(result.enrolled)));
-          onCheckedChange(new Set());
-        },
-        onError: (error) => toast.error(screeningErrorMessage(error)),
-      },
-    );
   return (
     <>
       <span className="text-[11px] font-medium tabular-nums text-foreground">
         {t('screening', 'selectedCount').replace('{{n}}', String(checkedRows.length))}
       </span>
-      {canEnroll && (
-        <Button size="xs" variant="ghost" onClick={enrollSelected} disabled={enrollIds.length === 0 || enroll.isPending}>
-          {t('screening', 'enrollSelected')}
-        </Button>
-      )}
       <Button size="xs" variant="ghost" onClick={() => downloadCsv(recordsToCsv(checkedRows), 'screening-records.csv')}>
         {t('screening', 'exportSelected')}
       </Button>

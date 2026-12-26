@@ -41,7 +41,6 @@ import {RecordBulkBar, ScreeningRecordTable} from './ScreeningRecordTable';
 import {ScreeningStatusViews} from './ScreeningStatusViews';
 
 export interface ScreeningRecordListProps {
-  projectId: string;
   read: ScreeningRecordsRead;
   config: ScreeningConfigRead;
   status: StatusView;
@@ -58,7 +57,7 @@ export interface ScreeningRecordListProps {
   onFiltersChange: () => void;
   /** The panel is maximized: the list's own shortcuts (⌘F, f, ⌘A) stand down. */
   maximized: boolean;
-  /** The progress strip's "K to full text →" link (title/abstract, full text on, K > 0). */
+  /** The progress strip's "K in full text →" link (title/abstract, full text on, K > 0). */
   onOpenFullText?: () => void;
   /** `?pdf=` (full text): owned by the workspace so a deep link reproduces it. */
   pdfFilter: PdfFilter | null;
@@ -137,7 +136,6 @@ function filterFields(read: ScreeningRecordsRead, canReview: boolean): FilterFie
 }
 
 export function ScreeningRecordList({
-  projectId,
   read,
   config,
   status,
@@ -230,7 +228,7 @@ export function ScreeningRecordList({
     ? `${decidedText} · ${t('screening', 'progressYouLeft').replace('{{m}}', String(myLeft))}`
     : decidedText;
   const showFullTextLink =
-    !fullText && onOpenFullText !== undefined && config.full_text_reviewer_count !== null && config.full_text_ready > 0;
+    !fullText && onOpenFullText !== undefined && config.full_text_reviewer_count !== null && config.full_text_enrolled > 0;
 
   const sortOptions: {value: RecordSortField; label: string}[] = [
     {value: 'queue', label: t('screening', 'sortQueue')},
@@ -277,13 +275,7 @@ export function ScreeningRecordList({
             {checkedIds.size === 0 ? (
               <ListCount visible={visible.length} total={counts.all} label={t('screening', 'listRecordsLabel')} />
             ) : (
-              <RecordBulkBar
-                projectId={projectId}
-                rows={read.rows}
-                checkedIds={checkedIds}
-                canEnroll={config.can_manage && !fullText}
-                onCheckedChange={onCheckedChange}
-              />
+              <RecordBulkBar rows={read.rows} checkedIds={checkedIds} />
             )}
           </div>
         </div>
@@ -304,7 +296,7 @@ export function ScreeningRecordList({
                 onClick={onOpenFullText}
                 className="shrink-0 rounded-sm text-foreground underline-offset-2 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {t('screening', 'progressToFullText').replace('{{k}}', String(config.full_text_ready))}
+                {t('screening', 'progressInFullText').replace('{{k}}', String(config.full_text_enrolled))}
               </button>
             </>
           )}

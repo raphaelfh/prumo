@@ -54,7 +54,7 @@ export function serve(groups: DuplicateGroupRead[]) {
       const reply = api.replies.shift();
       if (reply) return reply();
       api.groups = api.groups.filter((g) => g.version !== body.version);
-      return ok({verdict_ids: ['v1'], removed: body.same.length, enrolled_kept: 0, remaining: []});
+      return ok({verdict_ids: ['v1'], removed: body.same.length, remaining: []});
     }),
     http.post(`${BASE}/undo`, async ({request}) => {
       api.undos.push(((await request.json()) as {verdict_ids: string[]}).verdict_ids);

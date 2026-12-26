@@ -8,7 +8,7 @@
  *   run, replace).
  * Title/abstract without a config shows "not set up", or "no records" when the
  * project has none; full text while it is off (no full-text reviewer count)
- * shows the toolbar, then "Full-text screening is off", and reads no records.
+ * shows "Full-text screening is off" and reads no records.
  * Otherwise the workspace of the phase. `?assignment=` is stripped by the workspace.
  * Duplicates does not read the screening config, so it renders before the
  * not-set-up gate. Calibration (the AI pre-screen) renders after it: a project
@@ -32,7 +32,6 @@ import {CalibrationView} from './calibration/CalibrationView';
 import {DuplicatesView} from './duplicates/DuplicatesView';
 import {LoadingState, NoRecords, Notice} from './ScreeningParts';
 import {ScreeningSettings} from './ScreeningSettings';
-import {SendToFullTextButton} from './ScreeningToolbarActions';
 import {ScreeningWorkspace} from './ScreeningWorkspace';
 
 const TAB_PARAM = 'screeningTab';
@@ -45,20 +44,9 @@ function requiredTab(config: ScreeningConfigRead, tab: string | null): string | 
   return null;
 }
 
-function FullTextOff({
-  projectId,
-  config,
-  onOpenSettings,
-}: {
-  projectId: string;
-  config: ScreeningConfigRead;
-  onOpenSettings: () => void;
-}) {
+function FullTextOff({config, onOpenSettings}: {config: ScreeningConfigRead; onOpenSettings: () => void}) {
   return (
-    <div className="flex flex-col gap-2 p-2">
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
-        {config.can_manage && <SendToFullTextButton projectId={projectId} config={config} />}
-      </div>
+    <div className="p-2">
       {config.can_manage ? (
         <Notice title={t('screening', 'ftOffTitle')} body={t('screening', 'ftOffManager')}>
           <Button size="sm" onClick={onOpenSettings}>
@@ -73,7 +61,7 @@ function FullTextOff({
 }
 
 function NotSetUp({config, onOpenSettings}: {config: ScreeningConfigRead; onOpenSettings: () => void}) {
-  if (config.enrolled + config.not_enrolled === 0) return <NoRecords canImport={!isReadOnly(config)} />;
+  if (config.enrolled === 0) return <NoRecords canImport={!isReadOnly(config)} />;
   return (
     <div className="p-2">
       {config.can_manage ? (
@@ -168,7 +156,7 @@ export function ScreeningTab({projectId}: {projectId: string}) {
   }
   if (tab === 'full_text') {
     if (config.full_text_reviewer_count === null) {
-      return <FullTextOff projectId={projectId} config={config} onOpenSettings={() => setTab('settings')} />;
+      return <FullTextOff config={config} onOpenSettings={() => setTab('settings')} />;
     }
     // Keyed by phase: switching sub-view starts a fresh workspace (selection, view, panel).
     return <ScreeningWorkspace key="full_text" projectId={projectId} config={config} phase="full_text" />;

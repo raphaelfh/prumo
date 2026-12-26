@@ -186,7 +186,7 @@ describe('DuplicatesView: one press, one group', () => {
         new Promise<Response>((resolve) => {
           release = () => {
             api.groups = [LAST];
-            resolve(ok({verdict_ids: ['v1'], removed: 1, enrolled_kept: 0, remaining: []}));
+            resolve(ok({verdict_ids: ['v1'], removed: 1, remaining: []}));
           };
         }),
     );
@@ -261,7 +261,7 @@ describe('DuplicatesView: Undo and moving', () => {
     const {api} = await start([PAIR, LAST]);
     api.replies.push(() => {
       api.groups = [LAST];
-      return ok({verdict_ids: [], removed: 0, enrolled_kept: 0, remaining: []});
+      return ok({verdict_ids: [], removed: 0, remaining: []});
     });
     press('d');
     await onGroup(1, 1);

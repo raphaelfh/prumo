@@ -111,7 +111,7 @@ describe('useDuplicateGroups', () => {
         body = await request.json();
         const left = group('k1', ['z1'], 'v2');
         groups = [named(2), named(3), left];
-        return ok({verdict_ids: ['v1'], removed: 1, enrolled_kept: 0, remaining: [left]});
+        return ok({verdict_ids: ['v1'], removed: 1, remaining: [left]});
       }),
     );
     const {hook, shows} = setup();
@@ -127,7 +127,7 @@ describe('useDuplicateGroups', () => {
     server.use(
       http.post(`${BASE}/answers`, () => {
         groups = [named(1), named(3)];
-        return ok({verdict_ids: ['v1'], removed: 1, enrolled_kept: 0, remaining: []});
+        return ok({verdict_ids: ['v1'], removed: 1, remaining: []});
       }),
     );
     const {hook, queryClient, shows, next} = setup();
@@ -148,7 +148,7 @@ describe('useDuplicateGroups', () => {
     server.use(
       http.post(`${BASE}/answers`, () => {
         groups = groups.filter((g) => keptOf(g) !== 'k20');
-        return ok({verdict_ids: ['v1'], removed: 1, enrolled_kept: 0, remaining: []});
+        return ok({verdict_ids: ['v1'], removed: 1, remaining: []});
       }),
     );
     const {hook, shows, next} = setup();
@@ -184,7 +184,7 @@ describe('useDuplicateGroups', () => {
     server.use(
       http.post(`${BASE}/answers`, () => {
         groups = [named(2), named(3)];
-        return ok({verdict_ids: ['v1'], removed: 1, enrolled_kept: 0, remaining: []});
+        return ok({verdict_ids: ['v1'], removed: 1, remaining: []});
       }),
       http.post(`${BASE}/undo`, () => {
         groups = [named(2), named(3), named(1)];

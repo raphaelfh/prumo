@@ -1,12 +1,11 @@
 /**
  * ScreeningRecordList — the title/abstract record list: status views, search,
- * filters, sort, progress strip, columns by role, bulk enroll and export, the
+ * filters, sort, progress strip, columns by role, export, the
  * kept-row rule, empty states and the narrow card layout. Real English copy.
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {http, HttpResponse} from 'msw';
 import {useState} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -21,12 +20,9 @@ import {ScreeningRecordList} from '@/components/screening/ScreeningRecordList';
 import {RECORD_CSV_COLUMNS, type StatusView} from '@/lib/screening/records';
 import type {ScreeningConfigRead as ConfigRead} from '@/services/screeningService';
 import type {components} from '@/types/api/schema';
-import {server} from '@/test/mocks/server';
 
 type Row = components['schemas']['ScreeningRecordRow'];
 type RecordsRead = components['schemas']['ScreeningRecordsRead'];
-
-const ENROLL_URL = '*/api/v1/projects/:projectId/screening/enroll';
 
 function row(rank: number, overrides: Partial<Row>): Row {
   return {
@@ -88,12 +84,11 @@ const R7 = row(7, {
   status: 'maybe', my_decision: 'maybe', ingestion_source: 'ris',
 });
 const R8 = row(8, {
-  title: 'Gut microbiome', publication_year: 2022, status: 'not_enrolled', assignment_id: null,
+  title: 'Gut microbiome', publication_year: 2022, status: 'waiting',
   ingestion_source: 'manual',
 });
 const R9 = row(9, {
-  title: 'Hand hygiene', first_author: 'Semmelweis', publication_year: 2018, status: 'not_enrolled',
-  assignment_id: null,
+  title: 'Hand hygiene', first_author: 'Semmelweis', publication_year: 2018, status: 'waiting',
 });
 const ROWS = [R1, R2, R3, R4, R5, R6, R7, R8, R9];
 const QUEUE_TITLES = ROWS.map((r) => r.title);
@@ -116,17 +111,14 @@ function config(overrides: Partial<ConfigRead> = {}): ConfigRead {
     can_review: true,
     enrolled: 7,
     exclusion_reasons: [],
-    not_enrolled: 2,
     reviewer_capable: 2,
     reviewer_count: 2,
     full_text_reviewer_count: null,
-    full_text_ready: 0,
     full_text_enrolled: 0,
     ...overrides,
   };
 }
 
-const MANAGER = config({can_manage: true, can_review: true, can_arbitrate: true});
 const REVIEWER = config();
 const VIEWER = config({can_review: false});
 
@@ -164,7 +156,6 @@ function Host({
   const [checked, setChecked] = useState<ReadonlySet<string>>(initialChecked);
   return (
     <ScreeningRecordList
-      projectId="p1"
       read={read}
       config={cfg}
       status={status}
@@ -229,19 +220,17 @@ beforeEach(() => {
 });
 
 describe('ScreeningRecordList', () => {
-  it('shows each status view with its count and hides Conflict and Not enrolled at 0', async () => {
+  it('shows each status view with its count and hides Conflict at 0', async () => {
     const first = renderList();
     const names = screen.getAllByRole('tab').map((tab) => tab.textContent);
     expect(names).toEqual([
-      'All 9', 'To screen 2', 'Waiting for others 1', 'In review 1', 'Included 1', 'Excluded 1', 'Maybe 1',
-      'Not enrolled 2',
+      'All 9', 'To screen 2', 'Waiting for others 3', 'In review 1', 'Included 1', 'Excluded 1', 'Maybe 1',
     ]);
     expect(screen.queryByRole('tab', {name: /Second look/})).toBeNull();
     expect(screen.getByRole('tab', {name: 'All 9'})).toHaveAttribute('aria-selected', 'true');
     first.unmount();
 
     renderList({read: records([R1, R2, R3, R4, R5, R6])});
-    expect(screen.queryByRole('tab', {name: /Not enrolled/})).toBeNull();
     const maybe = screen.getByRole('tab', {name: 'Maybe 0'});
     expect(maybe.className).toContain('text-muted-foreground/60');
 
@@ -359,7 +348,7 @@ describe('ScreeningRecordList', () => {
     await sortBy('Year');
     expect(listedTitles()).toEqual(titlesOf(R4, R1, R5, R3, R2, R9, R7, R8, R6));
     await sortBy('Status');
-    expect(listedTitles()).toEqual(titlesOf(R1, R2, R4, R3, R7, R5, R6, R8, R9));
+    expect(listedTitles()).toEqual(titlesOf(R1, R2, R4, R3, R8, R9, R7, R5, R6));
   });
 
   it('hides the Mine column and the My decision filter for non-reviewers', async () => {
@@ -406,7 +395,6 @@ describe('ScreeningRecordList', () => {
     await check(user, R1, R8);
     expect(screen.getByText('2 selected')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Export selected'})).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Enroll selected'})).toBeNull();
     expect(screen.queryByRole('columnheader', {name: 'Mine'})).toBeNull();
     await openFilters(user);
     expect(screen.queryByLabelText('My decision')).toBeNull();
@@ -428,26 +416,26 @@ describe('ScreeningRecordList', () => {
 
   it('shows "X of N decided · you: M left"', () => {
     const reviewer = renderList();
-    expect(screen.getByText('3 of 7 decided · you: 2 left')).toBeInTheDocument();
+    expect(screen.getByText('3 of 9 decided · you: 2 left')).toBeInTheDocument();
     reviewer.unmount();
 
     renderList({cfg: VIEWER});
-    expect(screen.getByText('3 of 7 decided')).toBeInTheDocument();
+    expect(screen.getByText('3 of 9 decided')).toBeInTheDocument();
   });
 
-  it('shows "K to full text →" only when full text is on and K > 0', async () => {
+  it('shows "K in full text →" with the count in full text, and no link at zero or with the step off', async () => {
     const user = userEvent.setup();
-    const off = renderList({cfg: config({full_text_reviewer_count: null, full_text_ready: 4})});
-    expect(screen.queryByRole('button', {name: /to full text/})).toBeNull();
+    const off = renderList({cfg: config({full_text_reviewer_count: null, full_text_enrolled: 4})});
+    expect(screen.queryByRole('button', {name: /in full text/})).toBeNull();
     off.unmount();
 
-    const none = renderList({cfg: config({full_text_reviewer_count: 2, full_text_ready: 0})});
-    expect(screen.queryByRole('button', {name: /to full text/})).toBeNull();
+    const none = renderList({cfg: config({full_text_reviewer_count: 2, full_text_enrolled: 0})});
+    expect(screen.queryByRole('button', {name: /in full text/})).toBeNull();
     none.unmount();
 
     const onOpenFullText = vi.fn();
-    renderList({cfg: config({full_text_reviewer_count: 2, full_text_ready: 4}), onOpenFullText});
-    await user.click(screen.getByRole('button', {name: '4 to full text →'}));
+    renderList({cfg: config({full_text_reviewer_count: 2, full_text_enrolled: 4}), onOpenFullText});
+    await user.click(screen.getByRole('button', {name: '4 in full text →'}));
     expect(onOpenFullText).toHaveBeenCalledTimes(1);
   });
 
@@ -484,36 +472,6 @@ describe('ScreeningRecordList', () => {
     expect(onVisibleRowsChange).toHaveBeenLastCalledWith(ROWS);
     await user.type(screen.getByPlaceholderText('Search records…'), 'rivers');
     expect(onVisibleRowsChange).toHaveBeenLastCalledWith([R1, R5]);
-  });
-
-  it('Enroll selected posts only the checked not-enrolled ids (manager only)', async () => {
-    const user = userEvent.setup();
-    const bodies: unknown[] = [];
-    server.use(
-      http.post(ENROLL_URL, async ({request}) => {
-        bodies.push(await request.json());
-        return HttpResponse.json({ok: true, data: {enrolled: 2, already_enrolled: 0}});
-      }),
-    );
-    const manager = renderList({cfg: MANAGER});
-    await check(user, R1, R8, R9);
-    await user.click(screen.getByRole('button', {name: 'Enroll selected'}));
-    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith('2 articles enrolled'));
-    expect(bodies).toEqual([{article_ids: [R8.article_id, R9.article_id]}]);
-    expect(screen.queryByText(/selected$/)).toBeNull();
-    manager.unmount();
-
-    renderList({cfg: MANAGER});
-    await check(user, R1);
-    expect(screen.getByRole('button', {name: 'Enroll selected'})).toBeDisabled();
-  });
-
-  it('hides Enroll selected from a reviewer', async () => {
-    const user = userEvent.setup();
-    renderList({cfg: REVIEWER});
-    await check(user, R8, R9);
-    expect(screen.getByText('2 selected')).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Enroll selected'})).toBeNull();
   });
 
   describe('Export selected', () => {

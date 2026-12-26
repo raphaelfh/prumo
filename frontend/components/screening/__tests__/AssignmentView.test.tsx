@@ -121,11 +121,9 @@ function config(canReview: boolean, canArbitrate = false, fullText: number | nul
     can_review: canReview,
     enrolled: 1,
     exclusion_reasons: [],
-    not_enrolled: 0,
     reviewer_capable: 2,
     reviewer_count: 2,
     full_text_reviewer_count: fullText,
-    full_text_ready: 0,
     full_text_enrolled: 0,
   };
 }

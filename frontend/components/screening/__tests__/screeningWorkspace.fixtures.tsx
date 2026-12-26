@@ -20,16 +20,10 @@ export const RECORDS_URL = '*/api/v1/projects/:projectId/screening/records';
 const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
 export const DECIDE_URL = '*/api/v1/screening/assignments/:assignmentId/decisions';
 export const ARBITRATE_URL = '*/api/v1/screening/assignments/:assignmentId/arbitration';
-export const ENROLL_URL = '*/api/v1/projects/:projectId/screening/enroll';
-export const DUPLICATE_STATUS_URL = '*/api/v1/projects/:projectId/duplicates/check';
 
 export const ok = (data: unknown) => HttpResponse.json({ok: true, data});
 export const fail = (status: number, code: string) =>
   HttpResponse.json({ok: false, error: {code, message: code}}, {status});
-
-/** The duplicate check's read with this many groups waiting. */
-export const duplicateStatus = (groups: number, removed = 0) =>
-  ok({check: {status: 'done', finished_at: '2026-10-01T10:00:00Z', records: 8, outdated: false}, groups, removed});
 
 export function row(overrides: Partial<ScreeningRecordRow> = {}): ScreeningRecordRow {
   return {
@@ -71,14 +65,6 @@ export const GAMMA = row({
   my_decision: 'include',
   outcome: 'include',
 });
-export const notEnrolled = (r: ScreeningRecordRow): ScreeningRecordRow => ({
-  ...r,
-  assignment_id: null,
-  status: 'not_enrolled',
-  my_decision: null,
-  outcome: null,
-});
-
 export const REVIEWER = {can_manage: false, can_review: true, can_arbitrate: false};
 export const MANAGER = {can_manage: true, can_review: true, can_arbitrate: true};
 export const CONSENSUS = {can_manage: false, can_review: true, can_arbitrate: true};
@@ -89,11 +75,9 @@ export function config(overrides: Partial<ScreeningConfigRead> = {}): ScreeningC
     ...REVIEWER,
     enrolled: 3,
     exclusion_reasons: [],
-    not_enrolled: 0,
     reviewer_capable: 2,
     reviewer_count: 2,
     full_text_reviewer_count: null,
-    full_text_ready: 0,
     full_text_enrolled: 0,
     ...overrides,
   };

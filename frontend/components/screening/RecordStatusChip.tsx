@@ -19,7 +19,6 @@ export const RECORD_STATUS_LABEL: Record<RecordStatus, ScreeningCopyKey> = {
   excluded: 'statusExcluded',
   maybe: 'statusMaybe',
   not_retrieved: 'statusNotRetrieved',
-  not_enrolled: 'statusNotEnrolled',
 };
 
 export const RECORD_STATUS_TONE: Record<RecordStatus, string> = {
@@ -31,7 +30,6 @@ export const RECORD_STATUS_TONE: Record<RecordStatus, string> = {
   excluded: 'bg-destructive/10 text-destructive',
   maybe: 'bg-warning/10 text-warning',
   not_retrieved: 'bg-muted text-muted-foreground',
-  not_enrolled: 'border border-dashed border-border text-muted-foreground',
 };
 
 export const QUEUE_FLAG_TONE = 'bg-muted text-foreground';

@@ -22,9 +22,7 @@ const CONFIG: ScreeningConfigRead = {
   enrolled: 2,
   exclusion_reasons: [],
   full_text_enrolled: 0,
-  full_text_ready: 0,
   full_text_reviewer_count: null,
-  not_enrolled: 0,
   reviewer_capable: 2,
   reviewer_count: 1,
 } as ScreeningConfigRead;

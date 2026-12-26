@@ -61,7 +61,7 @@ function renderReport(report: ScreeningCalibrationRead = REPORT) {
 }
 
 async function loaded() {
-  await screen.findByText(/enrolled records in the queue/);
+  await screen.findByText(/records in the queue/);
   return screen.getByRole('region', {name: 'Calibration'});
 }
 
@@ -69,7 +69,7 @@ describe('CalibrationReport', () => {
   it('explains the blind sample', async () => {
     renderReport();
     const region = await loaded();
-    expect(within(region).getByText(/first 10 enrolled records/)).toBeInTheDocument();
+    expect(within(region).getByText(/first 10 records/)).toBeInTheDocument();
   });
 
   it('shows the 2x2 table with headers', async () => {

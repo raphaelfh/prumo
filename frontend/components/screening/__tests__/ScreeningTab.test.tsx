@@ -54,11 +54,9 @@ function config(overrides: Partial<ConfigRead> = {}): ConfigRead {
     can_review: true,
     enrolled: 0,
     exclusion_reasons: [],
-    not_enrolled: 0,
     reviewer_capable: 2,
     reviewer_count: null,
     full_text_reviewer_count: null,
-    full_text_ready: 0,
     full_text_enrolled: 0,
     ...overrides,
   };
@@ -292,7 +290,7 @@ describe('ScreeningTab', () => {
   });
 
   it('shows "not set up" with Open Settings to a manager on Title/abstract', async () => {
-    serveConfig(config({...MANAGER, reviewer_count: null, not_enrolled: 3}));
+    serveConfig(config({...MANAGER, reviewer_count: null, enrolled: 3}));
     const user = userEvent.setup();
     renderTab('/projects/p1?tab=screening&screeningTab=title_abstract');
     expect(await screen.findByText('Screening is not set up')).toBeInTheDocument();
@@ -306,7 +304,7 @@ describe('ScreeningTab', () => {
   });
 
   it('shows the member "not set up" notice, with no import link once there are records', async () => {
-    serveConfig(config({reviewer_count: null, not_enrolled: 3}));
+    serveConfig(config({reviewer_count: null, enrolled: 3}));
     renderTab();
     expect(await screen.findByText('Screening is not set up yet')).toBeInTheDocument();
     expect(
@@ -483,7 +481,7 @@ describe('ScreeningTab', () => {
       renderTab('/projects/p1?tab=screening&screeningTab=full_text');
       expect(await screen.findByRole('heading', {name: 'Full-text screening is off'})).toBeInTheDocument();
       expect(screen.getByText('Turn it on in Settings.')).toBeInTheDocument();
-      expect(screen.getByRole('button', {name: /to full text/})).toBeDisabled();
+      expect(screen.queryByRole('button', {name: /to full text/})).toBeNull();
       expect(reads.count).toBe(0);
 
       await user.click(screen.getByRole('button', {name: 'Open Settings'}));
