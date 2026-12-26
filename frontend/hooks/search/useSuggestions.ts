@@ -7,6 +7,7 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {useRef, useState} from 'react';
 
 import {useSingleFlightMutation} from '@/hooks/shared/useSingleFlightMutation';
+import {ApiError} from '@/integrations/api/client';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {isAnswerLost, isRouteMissing, isStrategyChanged} from '@/lib/search/searchErrors';
 import {startMessage} from '@/lib/search/suggestionMessages';
@@ -19,7 +20,7 @@ import {
   type SuggestionStart,
   type Verdict,
 } from '@/services/suggestionService';
-import {forThisAccount} from '@/stores/protocolStartText';
+import {AccountChanged, accountNow, forThisAccount, useAccountNow} from '@/stores/protocolStartText';
 
 export const SUGGEST_POLL_MS = 2000;
 
@@ -30,6 +31,8 @@ interface Pending {
   candidate: number;
   verdict: Verdict;
   failed: boolean;
+  /** Whose it is: it is never sent for the next account. */
+  account: number;
 }
 
 interface Refusal {
@@ -42,11 +45,14 @@ export interface Suggestions {
   state: SuggestionsRead | undefined;
   /** `false`: the server has no such route. */
   available: boolean;
-  /** Why the suggestions could not be read, while there is no state. */
+  /**
+   * Why the suggestions could not be read: there is no state, the server refused the read, or a
+   * `reload` failed. A poll that only got no answer is not told.
+   */
   loadError: Error | null;
   reload(): void;
   runOf(conceptId: string): SuggestionRun | undefined;
-  /** `false`, and nothing is sent: there is no state yet, or a start is under way. */
+  /** `false`, and nothing is sent: no state yet, no engine to send to, or a start is under way. */
   start(conceptId: string, version: number): boolean;
   /** The concept whose start is under way. */
   starting: string | null;
@@ -59,12 +65,24 @@ export interface Suggestions {
   recordAgain(): void;
 }
 
+/** Refused for good: asking every two seconds changes nothing. */
+const isReadRefused = (error: unknown) => error instanceof ApiError && [401, 403, 404].includes(error.status);
+
 const decisionKey = (runId: string, candidate: number) => `${runId}:${candidate}`;
 
 /** `enabled`: the person may ask, and the strategy is on screen. */
 export function useSuggestions(projectId: string, enabled: boolean, onStrategyChanged: () => void): Suggestions {
   const queryClient = useQueryClient();
   const key = screeningKeys.suggestions(projectId);
+  /** The request id of each concept whose start has no known answer. */
+  const requests = useRef(new Map<string, string>());
+  /** A run the server shows under a kept id answered it: the next press is a new request. */
+  const forgetAnswered = ({runs}: SuggestionsRead) => {
+    for (const run of runs) {
+      if (requests.current.get(run.concept_id) === run.request_id) requests.current.delete(run.concept_id);
+    }
+  };
+
   const query = useQuery({
     queryKey: key,
     queryFn: async ({signal}): Promise<SuggestionsRead> => {
@@ -72,16 +90,23 @@ export function useSuggestions(projectId: string, enabled: boolean, onStrategyCh
       // Cancelled by a write: what it says was true before it.
       signal.throwIfAborted();
       if (!result.ok) throw result.error;
+      forgetAnswered(result.data);
       return result.data;
     },
     enabled,
     staleTime: 0,
     refetchOnMount: 'always',
+    // The engine may have been changed in another tab, and the page names it.
+    refetchOnWindowFocus: true,
     // Offline, it fails and says so, instead of waiting in silence.
     networkMode: 'always',
-    // A failed poll keeps the last answer, so polling goes on while that answer says running.
-    refetchInterval: ({state: {data}}) => (data?.runs.some((run) => run.status === 'running') ? SUGGEST_POLL_MS : false),
+    // An unanswered poll keeps the last answer, so polling goes on while that answer says running.
+    refetchInterval: ({state: {data, error}}) =>
+      !isReadRefused(error) && data?.runs.some((run) => run.status === 'running') ? SUGGEST_POLL_MS : false,
   });
+  /** The age of the state that a `reload` could not replace. */
+  const [stale, setStale] = useState<number | null>(null);
+  const toldError = !query.data || isReadRefused(query.error) || stale === query.dataUpdatedAt;
 
   /** A read is owed: a write failed, or stopped one on its way. */
   const owed = useRef(false);
@@ -98,8 +123,6 @@ export function useSuggestions(projectId: string, enabled: boolean, onStrategyCh
     void queryClient.invalidateQueries({queryKey: key});
   };
 
-  /** The request id of each concept whose start has no known answer. */
-  const requests = useRef(new Map<string, string>());
   const [refused, setRefused] = useState<Refusal | null>(null);
   // The run is there after all: the refusal is taken back, for good.
   if (refused && query.data?.runs.some((run) => run.request_id === refused.requestId)) setRefused(null);
@@ -112,6 +135,7 @@ export function useSuggestions(projectId: string, enabled: boolean, onStrategyCh
       await stopReading();
       if (result.ok) {
         requests.current.delete(body.concept_id);
+        forgetAnswered(result.data);
         queryClient.setQueryData(key, result.data);
         return;
       }
@@ -125,48 +149,56 @@ export function useSuggestions(projectId: string, enabled: boolean, onStrategyCh
 
   // The ref is what the sending loop reads, between renders and after an unmount too.
   const queue = useRef<Pending[]>([]);
-  const [waiting, setWaiting] = useState<Pending[]>([]);
+  /** What waits for this account: an earlier one's decisions went with it. */
+  const queued = () => queue.current.filter((one) => one.account === accountNow());
+  const [kept, setKept] = useState<Pending[]>([]);
+  const account = useAccountNow();
+  const waiting = kept.filter((one) => one.account === account);
   const [recorded, setRecorded] = useState<ReadonlySet<string>>(new Set<string>());
   const keep = (next: Pending[]) => {
     queue.current = next;
-    setWaiting(next);
+    setKept(next);
   };
 
-  /** One request at a time, with every decision of one run, until only failed ones are left. */
+  /** One request, with every decision of one run that is to be sent. */
+  const sendRun = async (runId: string) => {
+    const batch = queued().filter((one) => one.runId === runId && !one.failed);
+    await stopReading();
+    const result = await forThisAccount(
+      decideSuggestions(
+        projectId,
+        runId,
+        batch.map(({candidate, verdict}) => ({candidate, verdict})),
+      ),
+    );
+    await stopReading();
+    // By key: a press during the request copies what waits, and its own decision was not sent.
+    const sent = new Set(batch.map((one) => decisionKey(runId, one.candidate)));
+    const wasSent = (one: Pending) => sent.has(decisionKey(one.runId, one.candidate));
+    if (result.ok) {
+      queryClient.setQueryData<SuggestionsRead>(
+        key,
+        (state) => state && {...state, runs: state.runs.map((run) => (run.id === runId ? result.data : run))},
+      );
+      setRecorded((before) => new Set([...before, ...sent]));
+      keep(queued().filter((one) => !wasSent(one)));
+    } else {
+      keep(queued().map((one) => (wasSent(one) ? {...one, failed: true} : one)));
+      owed.current = true;
+    }
+  };
+
+  /** One request at a time, until only failed decisions are left. */
   const sending = useSingleFlightMutation<void, void>({
     networkMode: 'always',
     mutationFn: async () => {
-      const firstToSend = () => queue.current.find((one) => !one.failed);
+      const firstToSend = () => queued().find((one) => !one.failed);
       let next = firstToSend();
       while (next) {
-        const {runId} = next;
-        const batch = queue.current.filter((one) => one.runId === runId);
-        await stopReading();
-        const result = await forThisAccount(
-          decideSuggestions(
-            projectId,
-            runId,
-            batch.map(({candidate, verdict}) => ({candidate, verdict})),
-          ),
-        ).catch((error: unknown) => {
-          // The account changed: what waits is the earlier one's, and is never sent.
-          keep([]);
-          throw error;
+        await sendRun(next.runId).catch((error: unknown) => {
+          // What waited was the earlier account's and is gone; what the next one pressed is sent.
+          if (!(error instanceof AccountChanged)) throw error;
         });
-        await stopReading();
-        if (result.ok) {
-          queryClient.setQueryData<SuggestionsRead>(
-            key,
-            (state) => state && {...state, runs: state.runs.map((run) => (run.id === runId ? result.data : run))},
-          );
-          const sent = new Set(batch.map((one) => decisionKey(runId, one.candidate)));
-          setRecorded((before) => new Set([...before, ...sent]));
-          // By key: a press during the request copies what waits.
-          keep(queue.current.filter((one) => !sent.has(decisionKey(one.runId, one.candidate))));
-        } else {
-          keep(queue.current.map((one) => (one.runId === runId ? {...one, failed: true} : one)));
-          owed.current = true;
-        }
         next = firstToSend();
       }
     },
@@ -174,7 +206,7 @@ export function useSuggestions(projectId: string, enabled: boolean, onStrategyCh
   });
 
   const sendAll = (more: Pending[] = []) => {
-    keep([...queue.current, ...more].map((one) => ({...one, failed: false})));
+    keep([...queued(), ...more].map((one) => ({...one, failed: false})));
     // A loop under way takes what was just added.
     sending.mutate();
   };
@@ -184,21 +216,24 @@ export function useSuggestions(projectId: string, enabled: boolean, onStrategyCh
   return {
     state: query.data,
     available: !isRouteMissing(query.error),
-    loadError: query.data ? null : query.error,
-    reload: () => void query.refetch(),
+    loadError: toldError ? query.error : null,
+    reload: () =>
+      void query.refetch().then(({isError, dataUpdatedAt}) => {
+        if (isError) setStale(dataUpdatedAt);
+      }),
     runOf,
     start(conceptId, version) {
       const state = query.data;
-      if (!state) return false;
-      const kept = requests.current.get(conceptId);
-      // A run the state shows under the kept id answered it: this press is a new request.
-      const requestId = kept && !state.runs.some((run) => run.request_id === kept) ? kept : crypto.randomUUID();
+      if (!state?.engine) return false;
+      const requestId = requests.current.get(conceptId) ?? crypto.randomUUID();
       requests.current.set(conceptId, requestId);
       const taken = starting.mutate({
         request_id: requestId,
         concept_id: conceptId,
         strategy_version: version,
+        // What the person was told is what is sent, and to whom.
         sends_question: state.sends_question,
+        engine: state.engine,
       });
       if (taken) setRefused(null);
       return taken;
@@ -206,8 +241,9 @@ export function useSuggestions(projectId: string, enabled: boolean, onStrategyCh
     starting: starting.isPending ? starting.variables.concept_id : null,
     refusal: refused && {conceptId: refused.conceptId, message: refused.message},
     decide(run, index, verdict) {
-      const there = queue.current.some((one) => one.runId === run.id && one.candidate === index);
-      sendAll(there ? [] : [{runId: run.id, conceptId: run.concept_id, candidate: index, verdict, failed: false}]);
+      const there = queued().some((one) => one.runId === run.id && one.candidate === index);
+      const one = {runId: run.id, conceptId: run.concept_id, candidate: index, verdict, failed: false};
+      sendAll(there ? [] : [{...one, account: accountNow()}]);
     },
     decided: (run, index) =>
       run.candidates.some((one) => one.index === index && one.decision !== null) ||

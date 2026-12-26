@@ -1,6 +1,6 @@
 /** The browser's side of a run of suggested terms: reading, starting and deciding. */
 import {act, renderHook, waitFor} from '@testing-library/react';
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {focusManager, QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import type {ReactNode} from 'react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
@@ -40,7 +40,10 @@ const decided = (hook: Hook, index: number) => hook.result.current.decided(hook.
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
+const LOST = `${t('strategy', 'leftNoAnswer')} ${t('suggest', 'askAgain')}`;
+
 afterEach(() => {
+  focusManager.setFocused(undefined);
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -68,6 +71,47 @@ describe('useSuggestions', () => {
     expect(api.reads).toBe(reads);
   });
 
+  it('polling ends when the read is refused, which is told, and goes on after a good one', async () => {
+    vi.useFakeTimers({shouldAdvanceTime: true});
+    const api = serveSuggestions({runs: [running()]});
+    const hook = await ready(api);
+    api.fail.read = () => refusal(403, 'FORBIDDEN');
+    await wait(2100);
+    await waitFor(() => expect(hook.result.current.loadError).not.toBeNull());
+    expect(hook.result.current.state).toBeDefined();
+    const {reads} = api;
+    await wait(10_000);
+    expect(api.reads).toBe(reads);
+    delete api.fail.read;
+    act(() => hook.result.current.reload());
+    await waitFor(() => expect(hook.result.current.loadError).toBeNull());
+    await wait(2100);
+    expect(api.reads).toBe(reads + 2);
+  });
+
+  it('a read that was asked for and fails is told, until a later one answers', async () => {
+    const api = serveSuggestions();
+    const hook = await ready(api);
+    api.fail.read = lostAnswer;
+    act(() => hook.result.current.reload());
+    await waitFor(() => expect(hook.result.current.loadError).not.toBeNull());
+    expect(hook.result.current.state).toBeDefined();
+    delete api.fail.read;
+    act(() => hook.result.current.reload());
+    await waitFor(() => expect(hook.result.current.loadError).toBeNull());
+  });
+
+  it('coming back to the window reads again', async () => {
+    const api = serveSuggestions();
+    const hook = await ready(api, {
+      client: new QueryClient({defaultOptions: {queries: {retry: false, refetchOnWindowFocus: false}}}),
+    });
+    api.state = {...api.state, model: 'Model B', engine: 'engine-b'};
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await waitFor(() => expect(hook.result.current.state?.model).toBe('Model B'));
+  });
+
   it('a run that ended while the view was away is there on return', async () => {
     const api = serveSuggestions({runs: [running()]});
     const hook = await ready(api);
@@ -82,7 +126,7 @@ describe('useSuggestions', () => {
     const hook = await ready(api);
     api.fail.start = lostAnswer;
     await start(hook);
-    await waitFor(() => expect(hook.result.current.refusal?.message).toBe(t('suggest', 'notStarted')));
+    await waitFor(() => expect(hook.result.current.refusal?.message).toBe(LOST));
     api.fail.start = () => refusal(429, 'RATE_LIMITED');
     await start(hook);
     await waitFor(() => expect(hook.result.current.refusal?.message).toBe(t('protocolStart', 'draftTooMany')));
@@ -101,12 +145,28 @@ describe('useSuggestions', () => {
     const release = api.hold('read');
     await start(hook);
     await waitFor(() =>
-      expect(hook.result.current.refusal).toEqual({conceptId: 'c1', message: t('suggest', 'notStarted')}),
+      expect(hook.result.current.refusal).toEqual({conceptId: 'c1', message: LOST}),
     );
     release();
     await waitFor(() => expect(hook.result.current.refusal).toBeNull());
     expect(hook.result.current.runOf('c1')?.status).toBe('running');
     // The answer is known now: the next press is a new request.
+    delete api.fail.start;
+    await start(hook);
+    await waitFor(() => expect(api.starts).toHaveLength(2));
+    expect(api.starts[1].request_id).not.toBe(api.starts[0].request_id);
+  });
+
+  it("a press after a colleague's newer run is a new request, once the lost one was seen", async () => {
+    const api = serveSuggestions();
+    const hook = await ready(api);
+    api.fail.start = lostAnswer;
+    api.stores = true;
+    await start(hook);
+    await waitFor(() => expect(hook.result.current.runOf('c1')?.status).toBe('running'));
+    api.state = {...api.state, runs: [suggestionRun({id: 'run-9', request_id: 'of-a-colleague'})]};
+    act(() => hook.result.current.reload());
+    await waitFor(() => expect(hook.result.current.runOf('c1')?.id).toBe('run-9'));
     delete api.fail.start;
     await start(hook);
     await waitFor(() => expect(api.starts).toHaveLength(2));
@@ -228,6 +288,33 @@ describe('useSuggestions', () => {
     expect(decided(back, 1)).toBe(false);
   });
 
+  it('a start carries the engine the page named, and another one now is told and read', async () => {
+    const api = serveSuggestions();
+    const hook = await ready(api);
+    api.fail.start = () => refusal(409, 'ENGINE_CHANGED');
+    api.state = {...api.state, model: 'Model B', engine: 'engine-b'};
+    await start(hook);
+    await waitFor(() => expect(hook.result.current.refusal?.message).toBe(t('suggest', 'engineChanged')));
+    await waitFor(() => expect(hook.result.current.state?.model).toBe('Model B'));
+    delete api.fail.start;
+    await start(hook);
+    await waitFor(() => expect(api.starts).toHaveLength(2));
+    expect(api.starts.map((sent) => sent.engine)).toEqual(['engine-a', 'engine-b']);
+    expect(api.starts[1].request_id).not.toBe(api.starts[0].request_id);
+  });
+
+  it('nothing starts while no engine can be used', async () => {
+    const api = serveSuggestions({model: null, engine: null, engine_problem: 'MISSING_API_KEY'});
+    const hook = await ready(api);
+    let taken = true;
+    act(() => {
+      taken = hook.result.current.start('c1', 3);
+    });
+    expect(taken).toBe(false);
+    await settle();
+    expect(api.starts).toHaveLength(0);
+  });
+
   it('a start carries what the page said about the question', async () => {
     const api = serveSuggestions({sends_question: true});
     const hook = await ready(api);
@@ -328,6 +415,61 @@ describe('useSuggestions', () => {
     ]);
     await waitFor(() => expect(hook.result.current.runOf('c1')?.candidates[1].decision).toBe('dismissed'));
     expect(hook.result.current.unrecorded('c1')).toBe(false);
+  });
+
+  it('a decision pressed while a batch that fails was open is sent by itself', async () => {
+    const api = serveSuggestions({runs: [suggestionRun()]});
+    const hook = await ready(api);
+    api.fail.decide = () => {
+      delete api.fail.decide;
+      return lostAnswer();
+    };
+    const release = api.hold('decide');
+    await decide(hook, 0);
+    await waitFor(() => expect(api.decisions).toHaveLength(1));
+    await decide(hook, 1, 'dismissed');
+    release();
+    await waitFor(() => expect(api.decisions).toHaveLength(2));
+    expect(api.decisions[1].decisions).toEqual([{candidate: 1, verdict: 'dismissed'}]);
+    await waitFor(() => expect(hook.result.current.runOf('c1')?.candidates[1].decision).toBe('dismissed'));
+    // Only the one that was sent and failed waits for *Try again*.
+    expect(hook.result.current.unrecorded('c1')).toBe(true);
+    await act(async () => hook.result.current.recordAgain());
+    await waitFor(() => expect(api.decisions).toHaveLength(3));
+    expect(api.decisions[2].decisions).toEqual([{candidate: 0, verdict: 'accepted'}]);
+  });
+
+  it('a failed decision goes with its account', async () => {
+    const api = serveSuggestions({runs: [suggestionRun()]});
+    const hook = await ready(api);
+    api.fail.decide = lostAnswer;
+    await decide(hook, 0);
+    await waitFor(() => expect(hook.result.current.unrecorded('c1')).toBe(true));
+    delete api.fail.decide;
+    act(() => clearAllStartText());
+    expect(hook.result.current.unrecorded('c1')).toBe(false);
+    expect(decided(hook, 0)).toBe(false);
+    await decide(hook, 1, 'dismissed');
+    await waitFor(() => expect(api.decisions).toHaveLength(2));
+    await settle();
+    expect(api.decisions[1].decisions).toEqual([{candidate: 1, verdict: 'dismissed'}]);
+    expect(api.decisions).toHaveLength(2);
+  });
+
+  it('a change of account before the request leaves sends nothing, and the next account still can', async () => {
+    const api = serveSuggestions({runs: [suggestionRun()]});
+    const hook = await ready(api);
+    let open = () => {};
+    const cancelled = new Promise<void>((resolve) => (open = resolve));
+    vi.spyOn(hook.client, 'cancelQueries').mockImplementationOnce(() => cancelled);
+    await decide(hook, 0);
+    act(() => clearAllStartText());
+    // Pressed by the next account while the loop of the earlier one is still there.
+    await decide(hook, 1, 'dismissed');
+    await act(async () => open());
+    await waitFor(() => expect(api.decisions).toHaveLength(1));
+    await settle();
+    expect(api.decisions).toEqual([{runId: 'run-1', decisions: [{candidate: 1, verdict: 'dismissed'}]}]);
   });
 
   it('a server without the route is not available', async () => {

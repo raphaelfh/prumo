@@ -67,6 +67,8 @@ export function SuggestTerms(props: SuggestTermsProps) {
   const busy = suggestions.starting === concept.id || run?.status === 'running';
   // One start at a time: during another concept's, a press here would not be taken.
   const waits = busy || suggestions.starting !== null || closed !== null || version === null || full;
+  // How a run goes is not known once the reads fail: the page says that instead, with a way to read again.
+  const working = suggestions.starting === concept.id || (busy && !suggestions.loadError);
   const unsaved = closed === 'failed' || closed === 'conflict';
   const rows =
     run?.candidates.filter(({index, term}) => !suggestions.decided(run, index) && !hasTerm(concept, term)) ?? [];
@@ -158,7 +160,13 @@ export function SuggestTerms(props: SuggestTermsProps) {
       {failure && (
         <div role="alert" className="mt-1 flex flex-wrap items-center gap-x-2">
           <p className="text-destructive">{failure}</p>
-          <Button variant="ghost" size="xs" aria-disabled={waits} onClick={() => again(press)}>
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-disabled={waits}
+            // With an engine problem it shows the way on, and never closes it.
+            onClick={() => again(() => (problem ? setExplained(true) : press()))}
+          >
             {t('strategy', 'retry')}
           </Button>
         </div>
@@ -170,7 +178,7 @@ export function SuggestTerms(props: SuggestTermsProps) {
           role={busy || run ? 'status' : undefined}
           className="grid gap-0.5 text-xs text-muted-foreground"
         >
-          {busy && <p>{t('suggest', 'working')}</p>}
+          {working && <p>{t('suggest', 'working')}</p>}
           {run && rows.length > 0 && (
             <>
               <p id={titleId} className="text-ai">

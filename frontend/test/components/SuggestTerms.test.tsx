@@ -27,7 +27,7 @@ import {
   word,
 } from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
-import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
+import {clearAllStrategyDrafts, patchStrategyDraft} from '@/stores/strategyDrafts';
 import type {BlocksStrategy, StrategyDocument, Term} from '@/lib/search/strategyDocument';
 
 type Candidate = ReturnType<typeof suggestionRun>['candidates'][number];
@@ -93,7 +93,19 @@ describe('SuggestTerms: asking', () => {
       concept_id: 'c1',
       strategy_version: 1,
       sends_question: false,
+      engine: 'engine-a',
     });
+  });
+
+  it('after a change of engine the line names the new one, before anything is sent to it', async () => {
+    const {api} = start();
+    await findButton();
+    api.fail.start = () => refusal(409, 'ENGINE_CHANGED');
+    api.state = {...api.state, model: 'Model B', engine: 'engine-b'};
+    await userEvent.click(button());
+    expect(await group().findByRole('alert')).toHaveTextContent('The AI model was changed. See above what is sent now');
+    await waitFor(() => expect(button()).toHaveAccessibleDescription(/^Sends to Model B/));
+    expect(api.starts).toHaveLength(1);
   });
 
   it.each([
@@ -106,7 +118,7 @@ describe('SuggestTerms: asking', () => {
   });
 
   it('with no key the button explains and leads to the settings', async () => {
-    const {api} = start({model: null, engine_problem: 'MISSING_API_KEY'});
+    const {api} = start({model: null, engine: null, engine_problem: 'MISSING_API_KEY'});
     await findButton();
     expect(button()).not.toHaveAttribute('aria-describedby');
     expect(button()).toHaveAttribute('aria-expanded', 'false');
@@ -121,7 +133,7 @@ describe('SuggestTerms: asking', () => {
   });
 
   it("with the project's engine retired the button leads to the settings of the project", async () => {
-    const {api} = start({model: null, engine_problem: 'ENGINE_RETIRED'});
+    const {api} = start({model: null, engine: null, engine_problem: 'ENGINE_RETIRED'});
     await userEvent.click(await findButton());
     expect(screen.getByText('The AI engine of this project is no longer available.')).toBeInTheDocument();
     expect(screen.getByRole('link', {name: 'Choose an AI engine'})).toHaveAttribute(
@@ -135,12 +147,12 @@ describe('SuggestTerms: asking', () => {
     ['OWN_ENGINE_RETIRED', 'The AI engine you chose for this project is no longer available.'],
     ['LLM_ENDPOINT_UNAVAILABLE', 'The AI connection you chose for this project cannot be used.'],
   ] as const)("%s goes back to the project's engine on the spot", async (engine_problem, sentence) => {
-    const {api} = start({model: null, engine_problem});
+    const {api} = start({model: null, engine: null, engine_problem});
     let works = false;
     server.use(
       http.delete('*/api/v1/projects/p1/llm-engine/me', () => {
         if (!works) return lostAnswer();
-        api.state = {...api.state, model: 'Model B', engine_problem: null};
+        api.state = {...api.state, model: 'Model B', engine: 'engine-b', engine_problem: null};
         return HttpResponse.json({ok: true, data: {cleared: true}});
       }),
     );
@@ -155,6 +167,33 @@ describe('SuggestTerms: asking', () => {
     expect(button()).not.toHaveAttribute('aria-expanded');
     expect(button()).toHaveFocus();
     expect(api.starts).toEqual([]);
+  });
+
+  it('a read that fails after the change of engine says so and offers to read again', async () => {
+    const {api} = start({model: null, engine: null, engine_problem: 'OWN_ENGINE_RETIRED'});
+    server.use(
+      http.delete('*/api/v1/projects/p1/llm-engine/me', () => {
+        api.state = {...api.state, model: 'Model B', engine: 'engine-b', engine_problem: null};
+        api.fail.read = lostAnswer;
+        return HttpResponse.json({ok: true, data: {cleared: true}});
+      }),
+    );
+    await userEvent.click(await findButton());
+    await press("Use the project's engine");
+    const alert = (await screen.findByText('Could not read the suggestions.')).closest<HTMLElement>('[role="alert"]')!;
+    delete api.fail.read;
+    await userEvent.click(within(alert).getByRole('button', {name: 'Try again'}));
+    await waitFor(() => expect(button()).toHaveAccessibleDescription(/^Sends to Model B/));
+    expect(screen.queryByText('Could not read the suggestions.')).toBeNull();
+  });
+
+  it('a read refused during a run says so instead of working', async () => {
+    const {api} = start({runs: [suggestionRun({status: 'running', candidates: []})]});
+    await screen.findByText('Asking the AI, then checking each term...');
+    api.fail.read = () => refusal(403, 'FORBIDDEN');
+    expect(await screen.findByText('Could not read the suggestions.', {}, {timeout: 4000})).toBeInTheDocument();
+    expect(screen.queryByText('Asking the AI, then checking each term...')).toBeNull();
+    expect(button()).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('a first read that fails says so, and Try again reads again', async () => {
@@ -252,6 +291,22 @@ describe('SuggestTerms: what came of it', () => {
     await waitFor(() => expect(api.starts).toHaveLength(1));
     expect(button()).toHaveFocus();
     await waitFor(() => expect(group().queryByRole('alert')).toBeNull());
+  });
+
+  it('Try again never closes the explanation that shows the way on', async () => {
+    start({
+      model: null,
+      engine: null,
+      engine_problem: 'MISSING_API_KEY',
+      runs: [suggestionRun({status: 'failed', error_code: 'INVALID_OUTPUT', candidates: []})],
+    });
+    await findButton();
+    await press('Try again');
+    expect(screen.getByRole('link', {name: 'Add your AI key'})).toBeInTheDocument();
+    await press('Try again');
+    expect(screen.getByRole('link', {name: 'Add your AI key'})).toBeInTheDocument();
+    await userEvent.click(button());
+    expect(screen.queryByRole('link', {name: 'Add your AI key'})).toBeNull();
   });
 
   it('nothing to suggest', async () => {
@@ -456,6 +511,20 @@ describe('SuggestTerms: deciding', () => {
     expect(screen.queryByRole('group', {name: 'Population'})).toBeNull();
     await afterDelay();
     expect(api.decisions).toEqual([]);
+  });
+
+  it('nothing is recorded when the draft refuses: a conflict came before the page showed it', async () => {
+    const {api} = start(withRun());
+    await findBox();
+    const add = screen.getByRole('button', {name: 'Add wheeze'});
+    await act(async () => {
+      const current = strategyRead(blocksStrategy(word('theirs')), 2);
+      patchStrategyDraft('p1', {conflict: {current, yourQueryText: ''}});
+      add.click();
+    });
+    await afterDelay();
+    expect(api.decisions).toEqual([]);
+    expect(inConcept('wheeze')).toBeNull();
   });
 
   it('pressing Add twice records it once', async () => {

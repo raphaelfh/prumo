@@ -492,7 +492,7 @@ import asks for the duplicate check as in §5, and the check covers the whole pr
 *Suggest terms*: could not be read (its text and *Try again*; nothing starts without a state), no key (no line about what is
 sent, since there is no model), waiting, failed with retry, access lost, nothing to suggest, candidates, a decision not
 recorded (told under its concept, outside the box, with *Try again*), the strategy changed (the other version is read and
-shown). *Report*: loading, empty ("No search
+shown), the engine changed (nothing is sent; the line then names the new model). *Report*: loading, empty ("No search
 logged yet"), error, ready.
 
 ## 11. Limits stated to the user

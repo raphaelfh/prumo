@@ -26,6 +26,8 @@ export const suggest = {
   accessLost: 'The person who asked could no longer change the strategy, so nothing was suggested.',
   conceptGone: 'This concept was no longer in the strategy. Nothing was sent.',
   changed: 'The strategy changed. Look at it and try again.',
+  engineChanged: 'The AI model was changed. See above what is sent now, then try again.',
+  askAgain: 'Try again: it will not start twice.',
   notStarted: 'Could not start. Try again.',
   notRecorded: 'Your choice was not recorded. The strategy is as you left it.',
   readFailed: 'Could not read the suggestions.',

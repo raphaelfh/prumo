@@ -199,7 +199,13 @@ export const strategyRead = (document: StrategyDocument = textStrategy(), row_ve
 const failure = (status: number, code: string, details: unknown = null) =>
   HttpResponse.json({ok: false, error: {code, message: code, details}}, {status});
 
-const NO_SUGGESTIONS: SuggestionsRead = {model: 'Model A', engine_problem: null, sends_question: false, runs: []};
+const NO_SUGGESTIONS: SuggestionsRead = {
+  model: 'Model A',
+  engine: 'engine-a',
+  engine_problem: null,
+  sends_question: false,
+  runs: [],
+};
 
 /** A 500: no answer the client can trust. */
 export const lostAnswer = () => failure(500, 'INTERNAL_ERROR');

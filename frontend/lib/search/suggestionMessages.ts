@@ -1,7 +1,7 @@
 /** What a run of suggested terms, or a refused start, says to the person. */
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
-import {isStrategyChanged} from '@/lib/search/searchErrors';
+import {isAnswerLost, isStrategyChanged} from '@/lib/search/searchErrors';
 import type {SuggestionRun} from '@/services/suggestionService';
 
 type Code = NonNullable<SuggestionRun['error_code']>;
@@ -29,9 +29,15 @@ export function runMessage(run: SuggestionRun): string | null {
 /** Why a start was refused or went unanswered. */
 export function startMessage(error: unknown): string {
   if (isStrategyChanged(error)) return t('suggest', 'changed');
+  // Its request id is kept, so the same press again finds the run, if there is one.
+  if (isAnswerLost(error)) return `${t('strategy', 'leftNoAnswer')} ${t('suggest', 'askAgain')}`;
   if (error instanceof ApiError) {
-    // By status: a route's own limit answers without the envelope, so without a code.
-    if (error.status === 429) return t('protocolStart', 'draftTooMany');
+    // By status: a route's own limit answers without the envelope, so without a code. The
+    // person's quota says how long to wait, up to an hour.
+    if (error.status === 429) return error.details?.retry_after ? error.message : t('protocolStart', 'draftTooMany');
+    // Trying again cannot help: why, in the server's own words.
+    if ([403, 404].includes(error.status)) return error.message;
+    if (error.code === 'ENGINE_CHANGED') return t('suggest', 'engineChanged');
     if (error.code === 'MISSING_API_KEY') return t('suggest', 'noKey');
     if (error.code === 'LLM_ENGINE_RETIRED') return t('protocolStart', 'draftEngineRetired');
     if (error.code === 'LLM_ENDPOINT_UNAVAILABLE') return t('protocolStart', 'draftConnectionUnavailable');
