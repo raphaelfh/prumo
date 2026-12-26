@@ -44,7 +44,7 @@ region `sa-east-1`, São Paulo). The frontend stays on Vercel at
 
 | Service | Builder | Start | Public | Healthcheck | Limits |
 | --- | --- | --- | --- | --- | --- |
-| `prumo-web` | Coolify Dockerfile build of `backend/Dockerfile` (base directory `/backend`, branch `main`) | Dockerfile `CMD`: `alembic upgrade head && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn -k UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000}` | yes — `https://prumo-api.healthnumbers.com.br` (port 8000 behind Traefik) | none in Coolify (see below) | 1 GB, 1.5 CPU |
+| `prumo-web` | Coolify Dockerfile build of `backend/Dockerfile` (base directory `/backend`, branch `main`) | Dockerfile `CMD`: `python -m app.migrate && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn -k UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000}` | yes — `https://prumo-api.healthnumbers.com.br` (port 8000 behind Traefik) | Coolify HTTP probe on `GET /health` (see below) | 1 GB, 1.5 CPU |
 | `prumo-worker` | same build, same image | `celery -A app.worker.celery_app worker --loglevel=info --queues=extractions,imports,exports,celery`, set with the Custom Docker Option `--entrypoint` (it replaces the Dockerfile `CMD`) | no | none (Celery serves no HTTP) | 2 GB, 2 CPU |
 | `prumo-redis` | Coolify database `redis:8.2` | no persistence (broker only: `task_acks_late` + `task_reject_on_worker_lost` cover a restart) | no — internal network only | Coolify default | — |
 
@@ -54,12 +54,19 @@ this file and fails when a routed queue is missing. Change both together.
 
 **Health checks.** Coolify's HTTP probe runs inside the container, so the
 image installs `curl` and `prumo-web` is probed on `GET /health` (port 8000): a
-build whose container never answers is not rolled out. The image carries no
+build whose container never answers is not rolled out. Set on 2026-12-26: `GET
+http://localhost:8000/health`, expected 200, interval 5 s, timeout 5 s, retries
+60, start period 5 s; a change there applies from the next deploy on. That gives a
+new container about 5 minutes, and it needs them: the migrations (tried again for
+up to 2 minutes when a lock is in the way), the privileges and the seed all run
+before the first answer. A shorter window could give the container up after its
+migrations committed, and leave the old code on the new database. The image carries no
 `HEALTHCHECK` (it would mark every worker container unhealthy, since web and
 worker share the image). The worker has no probe of its own: while it runs it
 leaves a sign of life in Redis (`app/worker/queue_health.py`, kept 3 minutes),
 which `/health` reports as `checks.worker_ready`. `false` means nothing consumes
-the queue, and a protocol draft is refused at once. Still read `/health`
+the queue (the worker is down, or it [waits for the schema](#the-worker-waits-for-its-schema)),
+and a protocol draft is refused at once. Still read `/health`
 after every deploy (deploy-release skill § Verify prod).
 
 **Client IP.** Traefik overwrites `X-Real-Ip` with the caller's address, so
@@ -308,8 +315,20 @@ followed by the privilege apply step and the seed, which converges the
 global template catalogue on every deploy:
 
 ```text
-alembic upgrade head && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn ...
+python -m app.migrate && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn ...
 ```
+
+`python -m app.migrate` is `alembic upgrade head`, tried again when a lock was in
+its way. The worker of the previous version may hold a table for longer than a
+migration's `lock_timeout` (10 s). On SQLSTATE `55P03` (lock timeout) or `40P01`
+(deadlock) it waits 10 seconds and tries again, 6 attempts at most, about 2
+minutes in all. Each failed attempt rolls back whole. The log says
+`migration_lock_busy` with the attempt number and the SQLSTATE, and
+`migration_gave_up` after the last one; the container then exits. Any other error
+ends the boot at once. Until the upgrade is done the new container does not answer
+`/health`. The repository does not say how long the platform waits for it: if a
+deployment is given up while the log still says `migration_lock_busy`, deploy
+`prumo-web` again.
 
 The privilege step makes the ACLs of `public` equal the checked-in manifest
 (`docs/reference/migrations.md` § Privilege manifest). It fails the boot when
@@ -325,7 +344,47 @@ health probe fails and Coolify keeps the previous container. Read the
 deployment status and `/health` to see it (§ Rollback).
 
 The worker does NOT run Alembic or the seed — its entrypoint replaces the
-`CMD`. To add a migration:
+`CMD`.
+
+### The worker waits for its schema
+
+One push starts web and worker separately, so a new worker can be up before web
+has migrated. Before it takes a job, the worker compares the revision in the
+database with the Alembic head of its own image (`app/worker/schema_gate.py`). It
+reads over the engine its tasks use, so it connects exactly when a task can:
+
+| Database | Worker | Log event |
+| --- | --- | --- |
+| at the head | starts at once | none, or `worker_schema_ready` after a wait |
+| behind | looks again every 5 seconds, without a limit | `worker_schema_waiting` with `pending_revisions`, at the start and once a minute |
+| cannot be read for any reason (out of reach, wrong password, an option in `DATABASE_URL`, no answer in 10 seconds, no right on `alembic_version`) | the same | `worker_schema_waiting` with `error_type` |
+| ahead (a revision this image does not know) | stops at once, exit code 1 | `worker_schema_ahead` with `unknown_revisions` |
+| not looked at: the Alembic scripts of the image cannot be read | stops at once, exit code 1 | `worker_schema_unreadable` with `error_type` |
+
+While it waits, or after it stopped, jobs stay in Redis. It gives no sign of life,
+so `/health` says `worker_ready: false` once the sign of the previous worker
+expires (3 minutes). The container of a waiting worker stays up. A worker that goes on
+waiting with `pending_revisions` means that `prumo-web` has not migrated: read web's
+deployment log, not the worker's. With `error_type`, the worker cannot connect or
+cannot read the revision, and the type tells which: check its `DATABASE_URL`, then the
+rights of its role on `alembic_version`. A name lookup that hangs can delay the next look
+by up to 5 minutes. A worker that stopped on `worker_schema_ahead` needs the image of the
+version that migrated. With `SUPABASE_ENV=local` the worker looks once, logs
+`worker_schema_not_ready_local` and starts, whatever it found: worktrees share the
+local database, and another branch may have moved it ahead.
+
+### Before you promote
+
+1. No import is running: no `article_sync_runs` row of `zotero`, `pubmed` or
+   `clinicaltrials` is `pending` or `running`.
+2. No AI pre-screen is running on any project.
+3. Promote.
+4. `/health` shows the new commit in `commit`, and `checks.worker_ready` is `true`.
+   Read it again after 3 minutes: until then the sign may be the previous worker's.
+
+An import that runs through the deploy can hold a table the migration needs.
+
+### Adding a migration
 
 1. Create it locally: `cd backend && alembic revision --autogenerate -m "description"`.
 2. Test locally: `alembic upgrade head` against the local stack.
@@ -346,8 +405,10 @@ If a deploy breaks production:
 1. **Fast path**: in Coolify → `prumo-web` (and `prumo-worker`) →
    Deployments → **Rollback** to the previous image. Coolify keeps earlier
    images on the VPS, so this does not rebuild. A migration that already ran
-   makes an older image exit at boot (`check_pending_migrations`): roll
-   forward instead, or run `alembic downgrade <prev>` first.
+   makes an older web image exit at boot (Alembic cannot locate the revision): roll
+   forward instead, or run `alembic downgrade <prev>` with the new image first. An
+   older worker image stops at boot for the same reason, logs `worker_schema_ahead`,
+   and takes no job.
 2. **Slow path** (full revert): revert the bad commit on `dev` and promote
    it to `main` through the normal PR; Coolify deploys the revert.
 

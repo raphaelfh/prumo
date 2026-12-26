@@ -33,6 +33,8 @@ jobs:
       ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       DATABASE_URL: postgresql+asyncpg://stub
       DIRECT_DATABASE_URL: postgresql://stub
+      # No database here: a local worker looks at the schema once and goes on.
+      SUPABASE_ENV: local
       OPENAI_API_KEY: sk-stub
       DEBUG: "true"
     steps:

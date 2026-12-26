@@ -26,6 +26,7 @@ from app.services.prisma_service import prisma_counts
 from app.services.register_import_service import RegisterImportService
 from app.services.reporting_methods_service import methods_facts
 from app.services.search.identified import identified_by_source
+from app.services.zotero_import_service import _record_id
 from tests.integration.conftest import SEED
 from tests.integration.helpers.ris_import import (
     OTHER_SHA,
@@ -145,6 +146,35 @@ async def test_zotero_resync_under_a_database(db_session: AsyncSession) -> None:
     await add_event(db_session, logged, article, "updated", "zotero:K1")
 
     assert await _counts(db_session, pid, articles=1) == {"embase": 1}
+
+
+@pytest.mark.parametrize("old_worker", [False, True], ids=["new-worker", "old-worker"])
+async def test_two_named_zotero_searches_that_share_items(
+    db_session: AsyncSession, old_worker: bool
+) -> None:
+    """A worker older than ``source_record_id`` left only the item key: the same record."""
+    pid = await make_project(db_session)
+    shared = [await _zotero(db_session, pid) for _ in range(2)]
+    _, embase = await _logged_run(db_session, pid, "embase", "zotero")
+    for n, article in enumerate(shared):
+        rid = _record_id(f"K{n}")
+        await add_event(db_session, embase, article, "success", rid, zotero_key=f"K{n}")
+    _, scopus = await _logged_run(db_session, pid, "scopus", "zotero")
+    for n, article in enumerate([*shared, await _zotero(db_session, pid)]):
+        status = "updated" if n < 2 else "success"
+        rid = None if old_worker else _record_id(f"K{n}")
+        await add_event(db_session, scopus, article, status, rid, zotero_key=f"K{n}")
+
+    assert await _counts(db_session, pid, articles=3) == {"embase": 2, "scopus": 3}
+
+
+async def test_an_old_zotero_run_without_a_search_stays_out(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    article = await _ris(db_session, pid)
+    run = await add_run(db_session, pid, "zotero")
+    await add_event(db_session, run, article, "updated", zotero_key="K1")
+
+    assert await _counts(db_session, pid, articles=1) == {"ris": 1}
 
 
 async def test_zotero_then_ris(db_session: AsyncSession) -> None:

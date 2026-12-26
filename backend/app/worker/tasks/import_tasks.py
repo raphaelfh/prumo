@@ -33,6 +33,40 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 
+def _fail_run_when_used_up(
+    task: Task[Any, Any], cause: Exception, *, project_id: str, sync_run_id: str | None
+) -> None:
+    """Fail the Zotero run of a task with no retry left: the browser waits while it is live.
+
+    Never raises, so that the caller still ends with ``cause``.
+    """
+    if sync_run_id is None or task.request.retries < (task.max_retries or 0):
+        return
+
+    async def mark() -> None:
+        from app.services.pubmed_import_service import PubmedImportService
+        from app.worker._session import worker_session
+
+        async with worker_session() as session:
+            # Fails a live run of the project whatever its channel.
+            await PubmedImportService(session).mark_failed(
+                project_id=UUID(project_id),
+                sync_run_id=UUID(sync_run_id),
+                error_code="IMPORT_STALE",
+            )
+            await session.commit()
+
+    try:
+        run_task(mark)
+    except Exception as exc:
+        logger.error(
+            "zotero_import.run_not_marked_failed",
+            sync_run_id=sync_run_id,
+            error_type=type(exc).__name__,
+            cause=type(cause).__name__,
+        )
+
+
 @celery_app.task(
     bind=True,
     max_retries=3,
@@ -148,6 +182,7 @@ def import_zotero_collection_task(
         logger.warning("zotero_import.time_limit", sync_run_id=sync_run_id)
         return run_task(fail_at_time_limit)
     except Exception as exc:
+        _fail_run_when_used_up(self, exc, project_id=project_id, sync_run_id=sync_run_id)
         self.retry(exc=exc)
 
 
@@ -207,6 +242,7 @@ def retry_failed_zotero_sync_task(
     try:
         return run_task(run)
     except Exception as exc:
+        _fail_run_when_used_up(self, exc, project_id=project_id, sync_run_id=sync_run_id)
         self.retry(exc=exc)
 
 

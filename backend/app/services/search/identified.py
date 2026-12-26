@@ -69,7 +69,11 @@ stacked AS (
     WHERE project_id = :project_id
     UNION ALL
     SELECT e.article_id, NULL, NULL, r.id, r.chan, r.logged, r.live, r.src, r.lbl, e.status,
-           e.processed_at, coalesce(e.source_record_id, e.event_payload ->> 'pmid'),
+           e.processed_at,
+           -- A worker older than ``source_record_id`` left a Zotero item's key alone; the id is
+           -- the one ``zotero_import_service._record_id`` writes.
+           coalesce(e.source_record_id, e.event_payload ->> 'pmid',
+                    'zotero:' || nullif(e.zotero_item_key, '')),
            row_number() OVER (ORDER BY e.processed_at, e.id)
     FROM runs r
     JOIN public.article_sync_events e ON e.sync_run_id = r.id

@@ -96,7 +96,7 @@ The `prumo-web` service's Dockerfile `CMD` runs the seed on every boot,
 between the privilege apply step and gunicorn:
 
 ```dockerfile
-CMD ["sh", "-c", "alembic upgrade head && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn -k uvicorn.workers.UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000} app.main:app"]
+CMD ["sh", "-c", "python -m app.migrate && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn -k uvicorn.workers.UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000} app.main:app"]
 ```
 
 Because `seed.py` is idempotent, every deploy converges the global template

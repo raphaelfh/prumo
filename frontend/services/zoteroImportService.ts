@@ -16,13 +16,20 @@ import type {
     ZoteroSyncStatus,
     ZoteroTestConnectionResult,
 } from '@/types/zotero';
+import type {components} from '@/types/api/schema';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
 import {t} from '@/lib/copy';
 
-const RUN_ERROR_COPY = {
-  ZOTERO_PAGE_FAILED: 'zoteroPageFailed',
-  IMPORT_TIME_LIMIT: 'zoteroTimeLimit',
-} as const;
+const RUN_ERROR_COPY: Record<NonNullable<ZoteroSyncStatus['errorCode']>, () => string> = {
+  ZOTERO_PAGE_FAILED: () => t('extraction', 'zoteroPageFailed'),
+  IMPORT_TIME_LIMIT: () => t('extraction', 'zoteroTimeLimit'),
+  IMPORT_STALE: () => t('search', 'statusStalled'),
+};
+
+function runErrorMessage(code: ZoteroSyncStatus['errorCode']): string {
+  // A newer API may send a code this page does not know.
+  return (code && RUN_ERROR_COPY[code]?.()) || t('extraction', 'zoteroProgressError');
+}
 
 /**
  * Main class for managing Zotero import
@@ -30,17 +37,10 @@ const RUN_ERROR_COPY = {
 export class ZoteroImportService {
   private abortController: AbortController | null = null;
 
-    async startSync(projectId: string, collectionKey: string, options: ImportOptions): Promise<{
-        syncRunId: string;
-        status: string;
-        message: string;
-    }> {
-        const response = await this.callZoteroApi<{
-            syncRunId?: string;
-            sync_run_id?: string;
-            status?: string;
-            message?: string
-        }>('sync-collection', {
+    async startSync(
+        projectId: string, collectionKey: string, options: ImportOptions,
+    ): Promise<components['schemas']['SyncCollectionResponse']> {
+        return this.callZoteroApi('sync-collection', {
             projectId,
             collectionKey,
             maxItems: 1000,
@@ -48,7 +48,6 @@ export class ZoteroImportService {
             updateExisting: options.updateExisting,
             ...(options.search && {search: options.search}),
         });
-        return response as { syncRunId: string; status: string; message: string; };
     }
 
     async getSyncStatus(syncRunId: string): Promise<ZoteroSyncStatus> {
@@ -154,11 +153,14 @@ export class ZoteroImportService {
 
     const errors: ImportError[] = [];
     let truncatedAt: number | undefined;
+    let searchNotSaved: true | undefined;
     let errorCode: ZoteroSyncStatus['errorCode'];
 
     try {
         const started = await this.startSync(projectId, collectionKey, options);
         const syncRunId = started.syncRunId;
+        // An API older than searches ignores the field and answers as if all were well.
+        if (options.search && !started.searchRunId) searchNotSaved = true;
         let lastStatus = 'pending';
         let lastTotal = 0;
 
@@ -189,6 +191,7 @@ export class ZoteroImportService {
                     : t('extraction', 'zoteroProgressProcessing'),
             stats,
             truncatedAt,
+            searchNotSaved,
         });
 
             if (lastStatus === 'pending' || lastStatus === 'running') {
@@ -210,9 +213,10 @@ export class ZoteroImportService {
                 phase: 'error',
                 current: stats.imported + stats.updated + stats.skipped + stats.errors,
                 total: lastTotal,
-                message: t('extraction', errorCode ? RUN_ERROR_COPY[errorCode] : 'zoteroProgressError'),
+                message: runErrorMessage(errorCode),
                 stats,
                 truncatedAt,
+                searchNotSaved,
             });
         }
 
@@ -222,6 +226,7 @@ export class ZoteroImportService {
         errors,
         duration: Date.now() - startTime,
         truncatedAt,
+        searchNotSaved,
       };
 
     } catch (error: any) {
@@ -232,6 +237,7 @@ export class ZoteroImportService {
           message: error.message || t('extraction', 'zoteroProgressError'),
         stats,
         truncatedAt,
+        searchNotSaved,
       });
 
       return {
@@ -248,6 +254,7 @@ export class ZoteroImportService {
         ],
         duration: Date.now() - startTime,
         truncatedAt,
+        searchNotSaved,
       };
     } finally {
       this.abortController = null;

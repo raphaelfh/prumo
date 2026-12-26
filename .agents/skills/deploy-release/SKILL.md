@@ -51,7 +51,7 @@ frontend `https://prumoai.vercel.app`. Topology, env vars and the reasons:
    once per application: **two** deployments, `prumo-web` and
    `prumo-worker`, on the VPS. It does not wait for CI — the required
    checks already gated the promotion PR. The web container runs
-   `alembic upgrade head` and the seed before gunicorn, so app-schema
+   `python -m app.migrate` and the seed before gunicorn, so app-schema
    migrations deploy atomically with code.
 5. Vercel builds the frontend from `main` independently (Ready within
    about a minute, long before the backend).
@@ -87,7 +87,11 @@ check-runs) proves reachability, not the build: push and
   `get_deployment` with `include_log_summary=true` for the in-flight
   build). The dashboard shows the same per application.
 - Worker: `/health.checks.worker_ready` is `true` while a worker consumes the
-  queue; `false` 3 minutes after the deploy means it is down. Both
+  queue; `false` 3 minutes after the deploy means it is down, or waits for web
+  to migrate (its log says `worker_schema_waiting`; with `error_type` it cannot
+  connect to the database or read its revision instead: check `DATABASE_URL`, then
+  the role's rights on `alembic_version`; `worker_schema_ahead` means
+  it stopped, its image being older than the database). Both
   applications must run a version that knows the sign: rolling back only the
   worker refuses every protocol draft. Celery logs `celery@<host> ready.` once per process, so after
   a Redis reconnect a healthy worker's tail stays silent. A log check

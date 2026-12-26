@@ -48,6 +48,7 @@ SUPPORT = frozenset({"core", "domain", "infrastructure", "llm", "schemas", "util
 ENTRYPOINTS = frozenset(
     {
         "main",
+        "migrate",
         "seed",
         "seed_instruction_defaults",
         "seed_instrument",
