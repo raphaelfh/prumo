@@ -1,5 +1,5 @@
 /** The search strategy of a project. Same contract as `searchService`: `ErrorResult<T>`. */
-import {apiClient} from '@/integrations/api/client';
+import {ApiError, apiClient} from '@/integrations/api/client';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
 import type {components} from '@/types/api/schema';
 
@@ -23,6 +23,8 @@ export function saveStrategy(projectId: string, body: StrategySave): Promise<Err
   return toResult(
     () => apiClient<StrategyRead>(url(projectId), {method: 'PUT', body}),
     'strategyService.saveStrategy',
+    // The page shows a conflict. Its details hold both people's strategies, so it is never logged.
+    (error) => error instanceof ApiError && error.status === 409,
   );
 }
 
