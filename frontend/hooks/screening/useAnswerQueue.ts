@@ -14,6 +14,7 @@ import {useAuth} from '@/contexts/AuthContext';
 import {assignmentQueryOptions} from '@/hooks/screening/useScreeningAssignment';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
+import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import type {ErrorResult} from '@/lib/error-utils';
 import {screeningKeys} from '@/lib/query-keys/screening';
@@ -46,6 +47,8 @@ async function unwrap<T>(call: Promise<ErrorResult<T>>): Promise<T> {
   if (!result.ok) throw result.error;
   return result.data;
 }
+
+const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
 
 const DECIDED = {include: 'included', exclude: 'excluded', maybe: 'maybe', not_retrieved: 'not_retrieved'} as const;
 
@@ -163,6 +166,10 @@ function connect(queryClient: QueryClient, projectId: string): AnswerQueue {
     const isRecords = startsWith(queryKey, recordsKey);
     if (!isRecords && !startsWith(queryKey, screeningKeys.assignment('').slice(0, -1))) return;
     if (action.type === 'fetch') begun.set(queryHash, queue.mark(queryHash === listHash));
+    if (action.type === 'error') {
+      if (queryHash === listHash) queue.unread();
+      else if (!isRecords && isGone(action.error)) queue.lost(queryKey.at(-1) as string);
+    }
     if (action.type !== 'success' || action.manual) return;
 
     const since = begun.get(queryHash) ?? 0;

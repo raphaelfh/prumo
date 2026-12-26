@@ -62,6 +62,8 @@ function backend() {
     /** Two people decide now: an answered record waits for the other one. */
     twoPeople: false,
     failSaves: false,
+    failLists: false,
+    gone: new Set<string>(),
     held: null as null | Promise<void>,
   };
   const read = (id: string): ScreeningAssignmentRead => {
@@ -89,6 +91,7 @@ function backend() {
   server.use(
     http.get(RECORDS_URL, async () => {
       state.lists += 1;
+      if (state.failLists) return fail(500, 'INTERNAL_ERROR');
       const answer = {...records(ROWS.map(listed)), reviewer_count: state.chosen ? 1 : null, undoable: undoable()};
       const {held} = state;
       state.held = null;
@@ -97,6 +100,7 @@ function backend() {
     }),
     http.get(ASSIGNMENT_URL, ({params}) => {
       state.reads.push(params.assignmentId as string);
+      if (state.gone.has(params.assignmentId as string)) return fail(404, 'NOT_FOUND');
       return ok(read(params.assignmentId as string));
     }),
     http.post(DECIDE_URL, async ({params, request}) => {
@@ -403,6 +407,31 @@ describe('useAnswerQueue', () => {
     expect(rowInCache('a1').status).toBe('to_screen');
     expect(state.stored).toEqual([]);
     expect(queue.snapshot()).toMatchObject({unsaved: false, open: {id: 'a1'}});
+  });
+
+  it('tells the queue when the list could not be read again, until it can', async () => {
+    const {state} = backend();
+    mount();
+    await screen.findByText('title: Title 1');
+    state.failLists = true;
+    await act(async () => void (await client.invalidateQueries({queryKey: screeningKeys.project('p1')})));
+    await waitFor(() => expect(queue.snapshot().listStale).toBe(true));
+    // What a save puts in the list is not a read of it.
+    press('include');
+    await waitFor(() => expect(rowInCache('a1').status).toBe('included'));
+    expect(queue.snapshot().listStale).toBe(true);
+    state.failLists = false;
+    await act(async () => void (await client.invalidateQueries({queryKey: screeningKeys.project('p1')})));
+    await waitFor(() => expect(queue.snapshot().listStale).toBe(false));
+  });
+
+  it('leaves a record the server has no more, and says it', async () => {
+    const {state} = backend();
+    state.gone.add('a1');
+    mount();
+    expect(await screen.findByText('title: Title 2')).toBeInTheDocument();
+    expect(queue.snapshot().notice).toMatchObject({kind: 'gone', record: {id: 'a1'}});
+    await waitFor(() => expect(state.lists).toBe(2));
   });
 
   it('says a refusal in the queue and reads the list at once', async () => {

@@ -16,16 +16,17 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import {confirmLeave, forgetExit} from '@/hooks/useLeaveGuard';
+import {confirmLeave, forgetExit, noteRefusal} from '@/hooks/useLeaveGuard';
 import {useShellLocation} from '@/hooks/useShellLocation';
-import {anyUnsavedAnswer, watchUnsavedAnswers} from '@/lib/screening/answerQueue';
+import {anyUnsavedAnswer, watchRefusals, watchUnsavedAnswers} from '@/lib/screening/answerQueue';
+import {noticeText} from '@/lib/screening/notices';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
 import {forgetArrival, leaveCreation, useAnyStartText} from '@/stores/protocolStartText';
 import {t} from '@/lib/copy';
 
-/** What the waiting exit would lose, in words; null when it would lose nothing. */
-function lossText(edits: boolean, text: boolean, answers: boolean): string | null {
-  const losses: string[] = [];
+/** What was refused meanwhile and what the waiting exit would lose, in words; null when there is neither. */
+function lossText(edits: boolean, text: boolean, answers: boolean, refused: string[]): string | null {
+  const losses = [...refused];
   if (edits && text) losses.push(t('layout', 'leaveLosesBoth'));
   else if (edits) losses.push(t('layout', 'leaveLosesEdits'));
   else if (text) losses.push(t('layout', 'leaveLosesText'));
@@ -44,7 +45,7 @@ export const LeaveGuardDialog: React.FC = () => {
 
   const loss =
     waiting &&
-    lossText(waiting.page !== null, waiting.endsSession && holdsText, waiting.endsSession && holdsAnswers);
+    lossText(waiting.page !== null, waiting.endsSession && holdsText, waiting.endsSession && holdsAnswers, waiting.refused);
   // The last words stay while the dialog closes.
   const [words, setWords] = useState(loss);
   if (loss !== null && loss !== words) setWords(loss);
@@ -69,6 +70,8 @@ export const LeaveGuardDialog: React.FC = () => {
     window.addEventListener('popstate', forget);
     return () => window.removeEventListener('popstate', forget);
   }, []);
+
+  useEffect(() => watchRefusals((refusal) => noteRefusal(noticeText(refusal))), []);
 
   // The answers it asked about were stored while the question was open: nothing is lost, so it runs.
   // What goes with its account takes the question along (`AuthContext`), and never comes here.

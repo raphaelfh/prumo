@@ -382,7 +382,7 @@ describe('AssignmentView', () => {
     await user.click(screen.getByRole('button', {name: 'Include'}));
 
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('The AI suggestion changed. Reload the record and decide again.'),
+      expect(toast.error).toHaveBeenCalledWith('The AI suggestion changed, so the record was read again. Answer it again.'),
     );
     await waitFor(() => expect(calls.count).toBe(2));
     // No silent retry: exactly one post.

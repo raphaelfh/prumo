@@ -80,9 +80,16 @@ export interface AnswerQueueDeps {
   ended(): void;
 }
 
+export interface AnswerRefusal {
+  kind: 'refused';
+  record: RecordRef;
+  error: unknown;
+}
+
 export type AnswerNotice =
   | {kind: 'saved'; record: RecordRef; decision: Decision}
-  | {kind: 'not_saved' | 'refused'; record: RecordRef; error: unknown}
+  | {kind: 'not_saved'; record: RecordRef; error: unknown}
+  | AnswerRefusal
   | {kind: 'undone' | 'gone'; record: RecordRef};
 
 export interface FailedAnswer {
@@ -104,10 +111,18 @@ export interface AnswerQueueState {
   loaded: boolean;
   /** No answer is taken now because of the ones being saved. */
   saving: boolean;
-  /** An answer, a change or a ruling is not stored yet. */
+  /** An answer, a change, a ruling or an undo is not stored yet. */
   unsaved: boolean;
+  /** The newest answer on its way: the one Undo would take back. */
+  given: {record: RecordRef; decision: Decision} | null;
+  /** The open record gives its place up when what is on its way ends. */
+  leaving: boolean;
+  /** The note typed for the open record, kept until its answer is stored. */
+  note: string;
   failed: FailedAnswer | null;
   undoable: Undoable | null;
+  /** The last read of the list failed: what is shown may be out of date. */
+  listStale: boolean;
   /** The last thing worth saying; a new object each time. */
   notice: AnswerNotice | null;
 }
@@ -126,6 +141,7 @@ export interface AnswerQueue {
   retry(): Promise<boolean>;
   /** Moves to the next (1) or the previous (-1) record without answering. */
   step(by: 1 | -1): void;
+  keepNote(assignmentId: string, note: string): void;
   /** While a note is typed the open record is not replaced. */
   hold(typing: boolean): void;
   /** The last Screening screen is gone. */
@@ -134,8 +150,12 @@ export interface AnswerQueue {
   mark(ofList?: boolean): number;
   /** The list, true to every write so far; `begun` is the mark of when its read began. */
   list(read: {records: ListedRecord[]; undoable: Undoable | null; started: boolean; begun: number}): void;
+  /** The read of the list failed. */
+  unread(): void;
   /** One record was read from the server. */
   seen(read: ScreeningAssignmentRead): void;
+  /** The server gives one record no more. */
+  lost(assignmentId: string): void;
   close(): void;
 }
 
@@ -214,9 +234,14 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
   const skipped = new Map<string, number>();
   /** Records that were read while they waited for this person: one that goes then is worth saying. */
   const readable = new Set<string>();
+  /** Records the list was read again for: one it goes on offering is not asked for in circles. */
+  const askedFor = new Set<string>();
+  const notes = new Map<string, string>();
   let marks = 0;
   let readAt = deps.now();
-  let unread = false;
+  /** Something was written since the list was read. */
+  let behind = false;
+  let listStale = false;
   let rest: ReturnType<typeof setTimeout> | undefined;
 
   const listeners = new Set<() => void>();
@@ -230,6 +255,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
   const build = (): AnswerQueueState => {
     const others = left().filter(({id}) => id !== open?.id);
     const after = open ? others.filter(({rank}) => rank > open!.rank) : others;
+    const given = waiting ?? sending;
     const before = open ? others.filter(({rank}) => rank <= open!.rank) : [];
     return {
       open,
@@ -237,7 +263,10 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       ahead: [...after, ...before].slice(0, AHEAD),
       loaded,
       saving: isSaving(),
-      unsaved: sending !== null || waiting !== null || failed !== null || (alone !== null && alone.write !== null),
+      unsaved: sending !== null || waiting !== null || failed !== null || alone !== null,
+      given: given && {record: given.record, decision: given.body.decision},
+      leaving: (alone !== null && alone.write === null) || (sending !== null && sending.stays && sending.record.id === open?.id),
+      note: (open && notes.get(open.id)) ?? '',
       failed: failed && {
         kind: failed.write.kind,
         record: failed.write.record,
@@ -246,6 +275,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
         retry: !failed.again,
       },
       undoable,
+      listStale,
       notice,
     };
   };
@@ -298,13 +328,13 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
 
   const readList = (anew: boolean) => {
     clearTimeout(rest);
-    unread = false;
+    behind = false;
     readAt = deps.now();
     deps.readList(anew);
   };
   const restLater = () => {
     clearTimeout(rest);
-    if (closed || sending || alone || !unread) return;
+    if (closed || sending || alone || !behind) return;
     rest = setTimeout(() => readList(true), REST_MS);
   };
 
@@ -342,7 +372,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     const {record} = write;
     const first = !started;
     started = true;
-    unread = true;
+    behind = true;
     let undoes: Undoable | null | undefined;
     if (write.kind === 'ruling') {
       if (undoable?.assignment_id === record.id) undoes = null;
@@ -352,6 +382,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     }
     if (undoes !== undefined) undoable = undoes;
     setListed(record, false);
+    notes.delete(record.id);
     notice = {kind: 'saved', record, decision: write.body.decision};
     if (write.stays && open?.id === record.id) {
       if (write.check) resume = [];
@@ -371,7 +402,6 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
   }
 
   function onFailed(write: Write, error: unknown, again: boolean) {
-    if (write.kind !== 'ruling' && answerFailure(error) === 'send_again') write.lost.push(write.body);
     failed = {write, error, again};
     notice = {kind: 'not_saved', record: write.record, error};
     if (write.kind === 'answer') {
@@ -393,10 +423,11 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
         onStored(write, read);
       }
     } catch (error) {
-      const verdict = closed ? 'closed' : await judge(write, error);
+      if (write.kind !== 'ruling' && answerFailure(error) === 'send_again') write.lost.push(write.body);
+      const verdict = await judge(write, error);
       sending = null;
-      if (!closed && verdict === 'refused') onRefused(write, error);
-      else if (!closed) onFailed(write, error, verdict === 'again');
+      if (!closed && verdict.is === 'refused') onRefused(write, error);
+      else if (!closed) onFailed(write, verdict.error, verdict.is === 'again');
     }
     if (closed) {
       write.done(false);
@@ -411,17 +442,18 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
   }
 
   /** What a failure means for this answer, after reading the record again where that is needed. */
-  async function judge(write: Write, error: unknown): Promise<'refused' | 'failed' | 'again'> {
+  async function judge(write: Write, error: unknown): Promise<{is: 'refused' | 'failed' | 'again'; error: unknown}> {
     const failure = answerFailure(error);
-    if (failure === 'go_on') return 'refused';
-    if (failure !== 'look_again') return 'failed';
+    if (failure === 'go_on') return {is: 'refused', error};
+    if (closed || failure !== 'look_again') return {is: 'failed', error};
     try {
       const read = await patiently(() => deps.check(write.record.id));
-      if (closed) return 'failed';
+      if (closed) return {is: 'failed', error};
       deps.wrote({read});
-      return canTake(write, read) ? 'again' : 'refused';
-    } catch {
-      return 'failed'; // Retry reads it first.
+      return {is: canTake(write, read) ? 'again' : 'refused', error};
+    } catch (unreadable) {
+      // Not read again, so nobody may be told that it was. Retry reads it first.
+      return {is: 'failed', error: unreadable};
     }
   }
 
@@ -504,7 +536,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     }
     if (closed) return false;
     alone = null;
-    unread = true;
+    behind = true;
     if (result) {
       const {assignment} = result;
       const {article} = assignment;
@@ -602,6 +634,11 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       go(target);
       emit();
     },
+    keepNote(assignmentId, note) {
+      if (closed) return;
+      notes.set(assignmentId, note);
+      emit();
+    },
     hold(next) {
       if (typing === next) return;
       typing = next;
@@ -612,7 +649,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       typing = false;
       settle();
       emit();
-      if (!closed && unread) readList(true);
+      if (!closed && behind) readList(true);
     },
     mark(ofList = false) {
       if (ofList) readAt = deps.now();
@@ -622,12 +659,18 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       if (closed) return;
       listed = read.records;
       loaded = true;
+      listStale = false;
       undoable = read.undoable;
       started ||= read.started;
       skipped.forEach((learned, id) => {
         if (learned < read.begun) skipped.delete(id);
       });
       settle();
+      emit();
+    },
+    unread() {
+      if (closed) return;
+      listStale = true;
       emit();
     },
     seen(read) {
@@ -642,6 +685,15 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       readList(false);
       emit();
     },
+    lost(id) {
+      if (closed || isPending(id) || skipped.has(id) || !listed.some((row) => row.id === id)) return;
+      skipped.set(id, ++marks);
+      if (open?.id === id) readable.add(id);
+      settle();
+      if (!askedFor.has(id)) readList(false);
+      askedFor.add(id);
+      emit();
+    },
     close() {
       if (closed) return;
       closed = true;
@@ -649,7 +701,9 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       alone?.drop();
       listed = [];
       resume = [];
+      notes.clear();
       loaded = false;
+      listStale = false;
       open = null;
       sending = null;
       waiting = null;
@@ -673,6 +727,7 @@ export function recordName(firstAuthor: string | null, year: number | null, titl
 /** The queues of the account signed in, by person and project. */
 const queues = new Map<string, AnswerQueue>();
 const watchers = new Set<() => void>();
+const refusalWatchers = new Set<(refusal: AnswerRefusal) => void>();
 const tell = () => watchers.forEach((watcher) => watcher());
 
 export function answerQueueOf(userId: string, projectId: string, make: () => AnswerQueue): AnswerQueue {
@@ -681,7 +736,15 @@ export function answerQueueOf(userId: string, projectId: string, make: () => Ans
   if (held) return held;
   const queue = make();
   queues.set(key, queue);
-  queue.subscribe(tell);
+  let heard: AnswerNotice | null = null;
+  queue.subscribe(() => {
+    const {notice} = queue.snapshot();
+    const isNews = notice !== heard;
+    heard = notice;
+    // First, so that nothing goes on as if the answer had been saved.
+    if (isNews && notice?.kind === 'refused') refusalWatchers.forEach((watcher) => watcher(notice));
+    tell();
+  });
   return queue;
 }
 
@@ -691,6 +754,12 @@ export const anyUnsavedAnswer = (): boolean => [...queues.values()].some((queue)
 export function watchUnsavedAnswers(watcher: () => void): () => void {
   watchers.add(watcher);
   return () => void watchers.delete(watcher);
+}
+
+/** Hears each answer or undo that was refused, in any project. */
+export function watchRefusals(watcher: (refusal: AnswerRefusal) => void): () => void {
+  refusalWatchers.add(watcher);
+  return () => void refusalWatchers.delete(watcher);
 }
 
 /** Another account, or none: nothing of the last one is sent or shown any more. */

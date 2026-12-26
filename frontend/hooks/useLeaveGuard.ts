@@ -6,7 +6,8 @@
  *
  * A waiting exit runs in two cases only: the user says so, or the page it
  * asked about saved its edits (or the answers it asked about were stored) and
- * nothing else would be lost.
+ * nothing else would be lost. An answer refused while a sign-out waits is said
+ * in the question, which then waits for the user.
  *
  * Not covered: the browser's Back button, links in the notification centre, a
  * session that expires by itself. A reload or a closed tab gets the browser's
@@ -58,7 +59,7 @@ function release(page: GuardedPage): void {
   const {waiting} = useLeaveGuardStore.getState();
   if (waiting?.page !== page) {
     useLeaveGuardStore.setState({page: null});
-  } else if (waiting.endsSession && sessionHoldsWork()) {
+  } else if (waiting.endsSession && (sessionHoldsWork() || waiting.refused.length > 0)) {
     useLeaveGuardStore.setState({page: null, waiting: {...waiting, page: null}});
   } else {
     useLeaveGuardStore.setState({page: null, waiting: null});
@@ -77,7 +78,7 @@ function guard(to: string | null, run: () => void): void {
     run();
     return;
   }
-  useLeaveGuardStore.setState({waiting: {run, to, page: losing, endsSession}, asker: focusOrigin()});
+  useLeaveGuardStore.setState({waiting: {run, to, page: losing, endsSession, refused: []}, asker: focusOrigin()});
 }
 
 /** What has focus, or the button of the menu it is in: a menu's items are gone once one is chosen. */
@@ -120,6 +121,12 @@ export function confirmLeave(): void {
   forgetExit();
   waiting?.page?.confirmed?.(waiting.to);
   waiting?.run();
+}
+
+/** An answer was refused: a waiting sign-out may not run before the person has read it. */
+export function noteRefusal(text: string): void {
+  const {waiting} = useLeaveGuardStore.getState();
+  if (waiting?.endsSession) useLeaveGuardStore.setState({waiting: {...waiting, refused: [...waiting.refused, text]}});
 }
 
 /** The answer "Keep editing", and what happens to a question whose page is gone. */

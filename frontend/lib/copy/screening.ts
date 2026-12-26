@@ -320,7 +320,7 @@ export const screening = {
   errAiNoActiveRun: 'There is no AI pre-screen to cancel.',
   errAiMissingKey: "Add an API key for the project's AI engine in Settings.",
   errAiVisibleLocked: 'AI suggestions are already visible to reviewers and cannot be hidden again.',
-  errAiSuggestionStale: 'The AI suggestion changed. Reload the record and decide again.',
+  errAiSuggestionStale: 'The AI suggestion changed, so the record was read again. Answer it again.',
   errQueueUnavailable: 'The import queue is unavailable. The import may not have started. Try again later.',
   errorValidation: 'That was not accepted. Check what you entered and try again.',
   errorForbidden: 'You do not have permission to do this.',

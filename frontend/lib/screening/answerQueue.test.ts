@@ -11,6 +11,7 @@ import {
   clearAnswerQueues,
   createAnswerQueue,
   recordName,
+  watchRefusals,
   watchUnsavedAnswers,
   type AnswerQueue,
   type ListedRecord,
@@ -42,6 +43,8 @@ function fakeServer() {
     settled: new Map<string, ScreeningArbitrationCreate>(),
     suggestion: null as string | null,
     failures: [] as Array<Failure | null>,
+    /** How many reads of a record fail from now on. */
+    failsChecks: 0,
     requests: [] as string[],
     running: 0,
     mostAtOnce: 0,
@@ -128,7 +131,18 @@ const list = (options: {started?: boolean; begun?: number} = {}) =>
 function start(options: {started?: boolean} = {}) {
   queue = createAnswerQueue({
     send: (id, body) => server.request(`send ${id}`, () => server.store(id, body)),
-    check: (id) => server.request(`check ${id}`, () => server.read(id), false),
+    check: (id) =>
+      server.request(
+        `check ${id}`,
+        () => {
+          if (server.failsChecks > 0) {
+            server.failsChecks -= 1;
+            throw offline();
+          }
+          return server.read(id);
+        },
+        false,
+      ),
     undo: (decisionId) => server.request('undo', () => server.withdraw(decisionId)),
     rule: (id, body) =>
       server.request(`rule ${id}`, () => {
@@ -346,7 +360,111 @@ describe('a save that fails', () => {
   });
 });
 
+describe('what the reading screen shows meanwhile', () => {
+  it('names the answer on its way, the one Undo would take back', async () => {
+    expect(queue.snapshot().given).toBeNull();
+    press('exclude');
+    expect(queue.snapshot().given).toEqual({record: expect.objectContaining({id: 'r1'}), decision: 'exclude'});
+    press('include');
+    expect(queue.snapshot().given).toMatchObject({record: {id: 'r2'}, decision: 'include'});
+    await pass(700);
+    expect(queue.snapshot().given).toBeNull();
+  });
+
+  it('keeps a note by record until its answer is stored', async () => {
+    queue.keepNote('r1', ' Small sample ');
+    queue.step(1);
+    expect(queue.snapshot().note).toBe('');
+    queue.keepNote('r2', 'about r2');
+    queue.step(-1);
+    expect(queue.snapshot().note).toBe(' Small sample ');
+
+    server.failures = [{error: offline()}];
+    press('exclude', {note: queue.snapshot().note});
+    expect(queue.snapshot().note).toBe('about r2');
+    await pass(300);
+    expect(queue.snapshot()).toMatchObject({open: {id: 'r1'}, note: ' Small sample '});
+    void queue.retry();
+    await pass(700);
+    expect(server.counted.get('r1')!.rationale).toBe('Small sample');
+    expect(queue.snapshot()).toMatchObject({open: {id: 'r2'}, note: 'about r2'});
+    void queue.undo();
+    await pass(300);
+    expect(queue.snapshot()).toMatchObject({open: {id: 'r1'}, note: ''});
+  });
+
+  it('says when the open record is about to give its place: its own save, or an undo', async () => {
+    press('exclude');
+    expect(queue.snapshot().leaving).toBe(false); // r2 stays
+    await pass(400);
+    void queue.undo();
+    expect(queue.snapshot().leaving).toBe(true);
+    await pass(300);
+    expect(queue.snapshot().leaving).toBe(false);
+    server.failures = [{error: offline()}];
+    press('exclude');
+    await pass(300);
+    void queue.retry();
+    expect(queue.snapshot()).toMatchObject({open: {id: 'r1'}, leaving: true});
+  });
+
+  it('a record that cannot be read any more is said once, and the next loads', async () => {
+    queue.lost('r1');
+    expect(queue.snapshot()).toMatchObject({open: {id: 'r2'}, notice: {kind: 'gone', record: {id: 'r1'}}});
+    expect(server.reads).toHaveLength(1);
+    const {notice} = queue.snapshot();
+    queue.lost('r3'); // read ahead: skipped without a word
+    expect(queue.snapshot()).toMatchObject({open: {id: 'r2'}, notice});
+    expect(queue.snapshot().ahead.map(({id}) => id)).toEqual(['r4', 'r5', 'r6']);
+  });
+
+  it('a record the list goes on offering is not asked for in circles', async () => {
+    queue.lost('r1');
+    list();
+    queue.step(-1);
+    queue.lost('r1');
+    expect(server.reads).toHaveLength(1);
+  });
+
+  it('a list read that failed is known until one works', () => {
+    expect(queue.snapshot().listStale).toBe(false);
+    queue.unread();
+    expect(queue.snapshot().listStale).toBe(true);
+    press('exclude');
+    expect(queue.snapshot().listStale).toBe(true);
+    list();
+    expect(queue.snapshot().listStale).toBe(false);
+  });
+});
+
+describe('a stale suggestion whose record could not be read again', () => {
+  it('says that failure, and Retry reads it', async () => {
+    server.suggestion = 'new';
+    server.failsChecks = 1;
+    press('exclude', {aiSuggestionId: 'old'});
+    await pass(600);
+    expect(queue.snapshot().failed).toMatchObject({retry: true, error: {code: 'NETWORK_ERROR'}});
+    void queue.retry();
+    await pass(1200);
+    expect(queue.snapshot().failed).toMatchObject({retry: false, error: {code: 'SCREENING_AI_SUGGESTION_STALE'}});
+  });
+});
+
 describe('undo', () => {
+  it('counts as unsaved until it has ended, also while the server asks to wait', async () => {
+    press('exclude');
+    await pass(400);
+    expect(queue.snapshot().unsaved).toBe(false);
+    server.failures = [{error: tooMany()}];
+    void queue.undo();
+    expect(queue.snapshot().unsaved).toBe(true);
+    await pass(4000);
+    expect(queue.snapshot().unsaved).toBe(true);
+    await pass(2000);
+    expect(server.log).toEqual(['r1:exclude', 'r1:undo']);
+    expect(queue.snapshot().unsaved).toBe(false);
+  });
+
   it('U then I before the undo returns stores nothing on the next record', async () => {
     press('exclude');
     await pass(400);
@@ -680,6 +798,23 @@ describe('one queue per person and project', () => {
     await pass(300);
     expect(anyUnsavedAnswer()).toBe(false);
     stop();
+  });
+
+  it('tells each refusal once, before the answers count as saved', async () => {
+    answerQueueOf('u1', 'p1', make);
+    const heard: Array<[string, boolean]> = [];
+    const stop = watchRefusals(({record}) => heard.push([record.id, queue.snapshot().unsaved]));
+    const order: string[] = [];
+    const stopBoth = [watchRefusals(() => order.push('refused')), watchUnsavedAnswers(() => order.push('unsaved'))];
+    server.byOthers.add('r1');
+    press('exclude');
+    press('include');
+    order.length = 0;
+    await pass(300);
+    expect(order).toEqual(['refused', 'unsaved']);
+    await pass(700);
+    expect(heard).toEqual([['r1', true]]);
+    [stop, ...stopBoth].forEach((end) => end());
   });
 
   it('another account sends nothing and sees nothing', async () => {

@@ -105,6 +105,7 @@ import {layout} from '@/lib/copy/layout';
 import {newProject} from '@/lib/copy/newProject';
 import {protocolStart} from '@/lib/copy/protocolStart';
 import {modifierKey} from '@/lib/platform';
+import {ApiError} from '@/integrations/api/client';
 import {
   answerQueueOf,
   anyUnsavedAnswer,
@@ -157,13 +158,14 @@ const closingAsks = () => {
 };
 
 /** A screening answer on its way to the server. */
-const answering = {saved: (): void => undefined, sent: 0};
+const answering = {saved: (): void => undefined, refused: (): void => undefined, sent: 0};
 function holdAnswer(): AnswerQueue {
   const queue = answerQueueOf('u1', 'p1', () =>
     createAnswerQueue({
       send: (id) => {
         answering.sent += 1;
-        return new Promise((resolve) => {
+        return new Promise((resolve, reject) => {
+          answering.refused = () => reject(new ApiError('SCREENING_REVIEWER_CAP', 'x', 409));
           answering.saved = () => resolve({id, my_decision: {id: 'd1'}} as ScreeningAssignmentRead);
         });
       },
@@ -380,6 +382,38 @@ describe('leave guard: while the question is open', () => {
     await act(async () => answering.saved());
     await waitFor(() => expect(url()).toBe('/auth'));
     expect(auth.signOuts).toBe(1);
+  });
+
+  it('an answer refused meanwhile is said before the person leaves', async () => {
+    await mount('overview', 'answer');
+    await ask(signOut, 'overview');
+    await act(async () => answering.refused());
+    await settle();
+    expect(auth.signOuts).toBe(0);
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('a1: This record already has all its reviewers.');
+    expect(screen.getByRole('alertdialog')).not.toHaveTextContent(ANSWER);
+
+    await answer(layout.leaveConfirm);
+    await waitFor(() => expect(url()).toBe('/auth'));
+  });
+
+  it('…also when the next answer is stored after it, and when the page saves its edits', async () => {
+    await mount('protocol', 'edits');
+    act(() => void holdAnswer().answer('a2', {decision: 'include'}));
+    await ask(signOut, 'protocol');
+    await act(async () => answering.refused());
+    await act(async () => answering.saved());
+    expect(anyUnsavedAnswer()).toBe(false);
+    act(() => page.edit(false));
+    await settle();
+    expect(auth.signOuts).toBe(0);
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('a1: This record already has all its reviewers.');
+
+    await answer(layout.leaveStay);
+    await waitFor(() => expect(questions()).toHaveLength(0));
+    // It was read: the next sign-out does not ask.
+    await signOut.go('protocol');
+    await waitFor(() => expect(auth.signOuts).toBe(1));
   });
 
   it('…unless start text would still be lost: the question says what is left', async () => {

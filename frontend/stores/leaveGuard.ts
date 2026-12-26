@@ -24,6 +24,8 @@ interface WaitingExit {
   page: GuardedPage | null;
   /** Whether it ends what is kept in memory too (sign-out), so start-box text would be lost. */
   endsSession: boolean;
+  /** What was refused since it was asked, for a sign-out: said before the person leaves. */
+  refused: string[];
 }
 
 interface LeaveGuardState {
