@@ -449,10 +449,10 @@ async def test_full_text_has_its_own_figures_and_none_without_the_step(
     _, body = await _facts(db_session, scope.project_id)
 
     facts = body["data"]
-    # Seven title/abstract includes, one of them removed; six live, plus none waiting.
-    assert _read_phase(facts["title_abstract"]) == _phase(by_one=6)
-    # a, b, the exclusion and not retrieved by two; the conflict waits.
-    assert _read_phase(facts["full_text"]) == _phase(by_two=4, waiting=1)
+    # Seven title/abstract includes, one of them removed; the unanswered report waits.
+    assert _read_phase(facts["title_abstract"]) == _phase(by_one=6, waiting=1)
+    # a, b, the exclusion and not retrieved by two; the conflict and the unread report wait.
+    assert _read_phase(facts["full_text"]) == _phase(by_two=4, waiting=2)
 
     bare = await make_project(db_session)
     await set_policy(db_session, bare, title_abstract="one_person")

@@ -133,7 +133,7 @@ describe('DuplicatesView: Removed', () => {
     api.replies.push(
       () =>
         new Promise<Response>((resolve) => {
-          release = () => resolve(ok({verdict_ids: ['v1'], removed: 1, enrolled_kept: 0, remaining: []}));
+          release = () => resolve(ok({verdict_ids: ['v1'], removed: 1, remaining: []}));
         }),
     );
     restoreOf(panel, 'Removed r1').focus();

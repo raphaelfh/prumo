@@ -1,4 +1,4 @@
-"""Title/abstract screening: project config, enrollment, the blind records, decisions, arbitration."""
+"""Title/abstract screening: project config, the blind records, decisions, arbitration."""
 
 from __future__ import annotations
 
@@ -21,8 +21,6 @@ from app.schemas.screening import (
     ScreeningAssignmentRead,
     ScreeningConfigRead,
     ScreeningDecisionCreate,
-    ScreeningEnrollRequest,
-    ScreeningEnrollResult,
     ScreeningPhase,
     ScreeningPolicyChange,
     ScreeningPolicyPreview,
@@ -32,8 +30,7 @@ from app.schemas.screening import (
     ScreeningUndo,
     ScreeningUndoResult,
 )
-from app.services.article_read_service import ArticleNotFoundError
-from app.services.screening_config_service import ProjectNotFoundError, ScreeningConfigService
+from app.services.screening_config_service import ScreeningConfigService
 from app.services.screening_policy_service import ScreeningPolicyService
 from app.services.screening_review_service import (
     AssignmentNotFoundError,
@@ -79,7 +76,7 @@ async def get_screening_policy(
                 "The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer "
                 "than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already "
                 "has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with "
-                "extraction data may move and confirmed_affected differs "
+                "extraction or quality data may move and confirmed_affected differs "
                 "(SCREENING_CONFIRM_NEEDED, with the count in details)"
             )
         },
@@ -109,43 +106,6 @@ async def preview_screening_policy(
 ) -> ApiResponse[ScreeningPolicyPreview]:
     preview = await ScreeningPolicyService(db).preview(project_id, body)
     return ApiResponse.success(preview, trace_id=getattr(request.state, "trace_id", None))
-
-
-@router.post(
-    "/projects/{project_id}/screening/enroll",
-    responses={
-        404: {"description": "An article is not in this project"},
-        409: {
-            "description": "Full-text screening is not set up, or the protocol has no exclusion reasons"
-        },
-        422: {"description": "Article ids given when sending records to full text"},
-    },
-)
-@limiter.limit("10/minute")
-async def enroll_screening(
-    request: Request,
-    project_id: UUID,
-    db: DbSession,
-    body: ScreeningEnrollRequest | None = None,
-    user_sub: UUID = Depends(require_project_manager),
-) -> ApiResponse[ScreeningEnrollResult]:
-    try:
-        result = await ScreeningConfigService(db).enroll(
-            project_id,
-            user_sub,
-            body.article_ids if body else None,
-            body.phase if body else "title_abstract",
-        )
-    except ArticleNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Article not found"
-        ) from exc
-    except ProjectNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Project not found"
-        ) from exc
-    await db.commit()
-    return ApiResponse.success(result, trace_id=getattr(request.state, "trace_id", None))
 
 
 @router.get(
@@ -233,9 +193,11 @@ async def get_screening_assignment(
         404: {"description": "Assignment not found, or its article left the project"},
         409: {
             "description": (
-                "Screening not set up, the caller already decided (final in dual review; "
+                "Screening not set up at full text, a first answer in a project that already has "
+                "extraction or quality data (SCREENING_CONFIRM_NEEDED, with the count in "
+                "details; a manager starts it), the caller already decided (final in dual review; "
                 "a solo reviewer may decide again until the record is arbitrated), the record "
-                "has all its reviewers, the exclusion reason is not in the protocol, the "
+                "has all its reviewers, the exclusion reason is not one this phase offers, the "
                 "decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), "
                 "a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the "
                 "article is already in full text (SCREENING_PHASE_ADVANCED)"
@@ -281,7 +243,7 @@ async def post_screening_decision(
         409: {
             "description": (
                 "Screening not set up, the record is not in conflict, the decisions "
-                "changed since it was opened, the exclusion reason is not in the protocol, "
+                "changed since it was opened, the exclusion reason is not one this phase offers, "
                 "the decision is not available in this phase "
                 "(SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason "
                 "(SCREENING_REASON_REQUIRED), or the article is already in full text "

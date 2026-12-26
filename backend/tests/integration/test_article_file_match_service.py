@@ -94,10 +94,9 @@ async def test_only_live_full_text_rows_match(db_session: AsyncSession) -> None:
     other = await make_project(db_session)
     foreign = await make_screening_article(db_session, other, title="Foreign", doi="10.5/foreign")
     await enroll_articles(db_session, other, [foreign], by=MANAGER, phase=FULL_TEXT)
-    await _identify(
-        db_session, scope.awaiting_full_text, doi="10.5/awaiting"
-    )  # title/abstract only
-    await _identify(db_session, scope.never_enrolled, doi="10.5/never")
+    # Kept, so in full text although nobody read it there.
+    await _identify(db_session, scope.awaiting_full_text, doi="10.5/awaiting")
+    await _identify(db_session, scope.unanswered, doi="10.5/never")
     await _identify(db_session, scope.removed_duplicate, doi="10.5/removed")
     await enroll_articles(
         db_session, scope.project_id, [scope.removed_duplicate], by=MANAGER, phase=FULL_TEXT
@@ -115,7 +114,7 @@ async def test_only_live_full_text_rows_match(db_session: AsyncSession) -> None:
         _item("foreign.pdf", doi="10.5/foreign"),
     )
 
-    assert [r.status for r in results] == ["unmatched", "unmatched", "unmatched", "matched"]
+    assert [r.status for r in results] == ["matched", "unmatched", "unmatched", "matched"]
     assert [c.article_id for c in results[3].candidates] == [
         scope.inclusion_a
     ]  # never the foreign one

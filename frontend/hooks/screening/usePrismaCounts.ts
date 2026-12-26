@@ -13,7 +13,7 @@ export function usePrismaCounts(projectId: string) {
     enabled: Boolean(projectId),
     // Writes made elsewhere (a co-reviewer's decision, another session's
     // import) never reach this cache: under the app's 5-minute staleTime a remount would
-    // otherwise keep a pre-import "Imported but not enrolled" count.
+    // otherwise keep pre-import counts.
     refetchOnMount: 'always',
     queryFn: async (): Promise<PrismaCountsRead> => {
       const result = await fetchPrismaCounts(projectId);

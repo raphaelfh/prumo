@@ -11,11 +11,14 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from sqlalchemy import event, func, select
+from sqlalchemy import event, func, select, update
 from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.screening import ScreeningArbitration, ScreeningDecision
+from app.models.article import Article
+from app.models.screening import ScreeningArbitration, ScreeningAssignment, ScreeningDecision
+from app.schemas.external_selection import ExternalSelectionWrite
+from app.services.external_selection_service import select_articles
 from app.services.screening_assignment_states import assignment_states
 from app.services.screening_policy import load_policy
 from tests.integration.conftest import SEED
@@ -31,6 +34,7 @@ from tests.integration.helpers.screening_fixtures import (
     add_ruling,
     enroll_articles,
     make_screening_article,
+    queue_order,
     set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
@@ -40,7 +44,6 @@ MANAGER = SEED.primary_profile
 DAY_0 = datetime(2025, 1, 1, tzinfo=UTC)
 FIGURES = (
     "prefix_size",
-    "prefix_by_enrollment",
     "tp",
     "fn",
     "fp",
@@ -70,6 +73,21 @@ class World:
         self.project_id, self.reviewer, self.assignments = project_id, reviewer, assignments
 
 
+async def _queue(db: AsyncSession, project_id: UUID, count: int) -> list[UUID]:
+    """``count`` records titled by their place in the queue; their assignments in its order."""
+    articles = [await make_screening_article(db, project_id, abstract="A") for _ in range(count)]
+    enrolled = await enroll_articles(db, project_id, articles, by=MANAGER)
+    by_assignment = dict(zip(enrolled, articles, strict=True))
+    order = queue_order(enrolled)
+    for place, assignment in enumerate(order):
+        await db.execute(
+            update(Article)
+            .where(Article.id == by_assignment[assignment])
+            .values(title=f"Title {place}")
+        )
+    return order
+
+
 async def _world(
     db: AsyncSession,
     human: list[str | None],
@@ -80,17 +98,12 @@ async def _world(
     reviewer_count: int = 1,
     reviewer_role: str = "reviewer",
 ) -> World:
-    """One enrolled record per ``human`` entry, ``enrolled_at`` increasing so the queue order is
-    the list order. ``human[i]`` None = undecided; ``ai[i]`` None = no row, a verdict = an ``ok``
-    row, ``failed`` / ``no_abstract`` = that row. ``exposed`` records were decided with the AI visible."""
+    """One enrolled record per ``human`` entry, in queue order. ``human[i]`` None = undecided;
+    ``ai[i]`` None = no row, a verdict = an ``ok`` row, ``failed`` / ``no_abstract`` = that row.
+    ``exposed`` records were decided with the AI visible."""
     project_id = await make_project(db)
     reviewer = await add_member(db, project_id, reviewer_role)
-    assignments: list[UUID] = []
-    for i in range(len(human)):
-        article = await make_screening_article(db, project_id, title=f"Title {i}", abstract="A")
-        assignments += await enroll_articles(
-            db, project_id, [article], by=MANAGER, enrolled_at=DAY_0 + timedelta(days=i)
-        )
+    assignments = await _queue(db, project_id, len(human))
     await set_policy(
         db, project_id, title_abstract={1: "one_person", 2: "two_people"}[reviewer_count]
     )
@@ -172,22 +185,18 @@ async def test_the_prefix_stops_at_a_held_record(db_session: AsyncSession) -> No
     assert data["prefix_size"] == 1
 
 
-async def test_a_later_enrollment_does_not_shrink_the_prefix(db_session: AsyncSession) -> None:
-    world = await _world(db_session, ["include", "exclude"], ["include", "exclude"])
-    later = [
-        await make_screening_article(db_session, world.project_id, title=f"Late {i}", abstract="A")
-        for i in range(3)
-    ]
-    await enroll_articles(
-        db_session, world.project_id, later, by=MANAGER, enrolled_at=DAY_0 + timedelta(days=30)
-    )
-    await db_session.commit()
+async def test_a_record_selected_elsewhere_does_not_stop_the_prefix(
+    db_session: AsyncSession,
+) -> None:
+    world = await _world(db_session, ["include", None, "exclude"], ["include"] * 3)
+    pending = await db_session.get(ScreeningAssignment, world.assignments[1])
+    assert pending is not None
+    body = ExternalSelectionWrite(article_ids=[pending.article_id], source="Hand search")
+    await select_articles(db_session, world.project_id, MANAGER, body)
+
     data = await _get(db_session, MANAGER, world.project_id)
+
     assert data["prefix_size"] == 2
-    groups = data["prefix_by_enrollment"]
-    assert groups[-1]["enrolled"] == 3 and groups[-1]["in_prefix"] == 0
-    assert sum(g["in_prefix"] for g in groups) == 2
-    assert sum(g["enrolled"] for g in groups) == 5
 
 
 async def test_an_arbitrated_outcome_uses_the_ruling_flag(db_session: AsyncSession) -> None:
@@ -196,12 +205,7 @@ async def test_an_arbitrated_outcome_uses_the_ruling_flag(db_session: AsyncSessi
     a = await add_member(db_session, project_id, "reviewer")
     b = await add_member(db_session, project_id, "reviewer")
     arbitrator = await add_member(db_session, project_id, "consensus")
-    assignments: list[UUID] = []
-    for i in range(3):
-        article = await make_screening_article(db_session, project_id, title=f"T{i}", abstract="A")
-        assignments += await enroll_articles(
-            db_session, project_id, [article], by=MANAGER, enrolled_at=DAY_0 + timedelta(days=i)
-        )
+    assignments = await _queue(db_session, project_id, 3)
     await set_policy(db_session, project_id, title_abstract="two_people")
     run_id = await make_run(db_session, project_id, MANAGER, assignments)
     suggestions = [await add_suggestion(db_session, run_id, x) for x in assignments]
@@ -271,12 +275,7 @@ async def _dual_world(db: AsyncSession, ai: list[str], human: list[str]) -> Worl
     project_id = await make_project(db)
     a = await add_member(db, project_id, "reviewer")
     b = await add_member(db, project_id, "reviewer")
-    assignments: list[UUID] = []
-    for i in range(len(human)):
-        article = await make_screening_article(db, project_id, title=f"Title {i}", abstract="A")
-        assignments += await enroll_articles(
-            db, project_id, [article], by=MANAGER, enrolled_at=DAY_0 + timedelta(days=i)
-        )
+    assignments = await _queue(db, project_id, len(human))
     await set_policy(db, project_id, title_abstract="two_people")
     run_id = await make_run(db, project_id, MANAGER, assignments)
     for assignment, verdict, decision in zip(assignments, ai, human, strict=True):
@@ -315,6 +314,11 @@ async def test_a_disagreement_on_a_possible_duplicate_is_withheld(db_session: As
     )
     article = rows[world.assignments[0]].article_id
     other = await make_screening_article(db, world.project_id, title="A copy")
+    # Answered too: a copy still in the queue could end the blind prefix before the record.
+    (copy,) = await enroll_articles(db, world.project_id, [other], by=MANAGER)
+    for _ in range(2):
+        reviewer = await add_member(db, world.project_id, "reviewer")
+        await add_decision(db, copy, reviewer, "include")
     await _wait(db, world.project_id, (other, article))
 
     (key,) = (await _get(db, MANAGER, world.project_id))["keys"]
@@ -388,7 +392,7 @@ async def test_prefix_fields_are_manager_only(db_session: AsyncSession) -> None:
     await db_session.commit()
     for user in (world.reviewer, viewer):
         data = await _get(db_session, user, world.project_id)
-        assert data["prefix_size"] is None and data["prefix_by_enrollment"] is None
+        assert data["prefix_size"] is None
         (key,) = data["keys"]
         assert all(key[name] is None for name in FIGURES if name in key)
         assert set(key) >= {"engine", "prompt", "first_run_at", "last_run_at"}
@@ -407,7 +411,7 @@ async def test_nothing_configured_returns_an_empty_report(db_session: AsyncSessi
     project_id = await make_project(db_session)
     await db_session.commit()
     data = await _get(db_session, MANAGER, project_id)
-    assert data["keys"] == [] and data["prefix_size"] == 0 and data["prefix_by_enrollment"] == []
+    assert data["keys"] == [] and data["prefix_size"] == 0
 
 
 async def test_the_calibration_read_writes_nothing(db_session: AsyncSession) -> None:

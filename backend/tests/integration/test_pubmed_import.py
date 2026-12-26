@@ -36,7 +36,6 @@ from app.services.prisma_service import prisma_counts
 from app.services.pubmed_client import MAX_ATTEMPTS
 from app.services.pubmed_import_service import PubmedImportService
 from app.services.queued_import_service import IMPORT_RUN_STALE_AFTER
-from app.services.screening_config_service import ScreeningConfigService
 from app.worker import queue_health
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
@@ -541,7 +540,6 @@ async def test_reimporting_complete_records_makes_no_ncbi_request(
     project_id = await make_project(db_session)
     first = await _new_run(db_session, project_id=project_id)
     await _import(db_session, first, pmids, fixture_client(handler), project_id=project_id)
-    await ScreeningConfigService(db_session).enroll(project_id, SEED.primary_profile, None)
     prisma_before = await prisma_counts(db_session, project_id)
     assert requested == pmids
 

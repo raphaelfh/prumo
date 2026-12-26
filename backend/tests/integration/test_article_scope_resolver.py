@@ -2,14 +2,22 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.screening import FULL_TEXT
 from app.services.prisma_service import prisma_counts
+from app.services.screening_assignment_states import assignment_states
+from app.services.screening_policy import load_policy
 from app.services.screening_review_service import included_article_ids
 from tests.integration.conftest import SEED
 from tests.integration.fixtures.review_scope import build_review_scope, turn_full_text_off
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
+    add_member,
     add_ruling,
     enroll_articles,
     make_screening_article,
@@ -28,7 +36,7 @@ async def test_full_text_on_resolves_the_two_final_inclusions(db_session: AsyncS
     assert len(resolution.ids) == 2
     assert set(resolution.ids) == scope.included
     assert list(resolution.ids) == sorted(resolution.ids)
-    assert resolution.awaiting_full_text == 1  # only the report never sent to full text
+    assert resolution.awaiting_full_text == 2  # the pending report and the conflict
 
 
 async def test_full_text_off_resolves_title_abstract_includes(db_session: AsyncSession) -> None:
@@ -106,3 +114,42 @@ async def test_prisma_reports_included_matches_the_resolver(db_session: AsyncSes
     counts = await prisma_counts(db_session, scope.project_id)
     resolution = await included_article_ids(db_session, scope.project_id)
     assert counts.reports_included == len(resolution.ids) == 2
+
+
+async def test_awaiting_full_text_counts_every_record_without_an_outcome_alike(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    await set_policy(db, project_id, title_abstract="one_person", full_text="two_people")
+    r1, r2 = [await add_member(db, project_id, "reviewer") for _ in range(2)]
+    articles = [await make_screening_article(db, project_id) for _ in range(3)]
+    for assignment in await enroll_articles(db, project_id, articles, by=MANAGER):
+        await add_decision(db, assignment, r1, "include")
+    pending, held, conflict = await enroll_articles(
+        db, project_id, articles, by=MANAGER, phase=FULL_TEXT
+    )
+
+    async def awaiting() -> int:
+        return (await included_article_ids(db, project_id)).awaiting_full_text
+
+    async def phases() -> dict:
+        policy = await load_policy(db, project_id)
+        states = await assignment_states(db, project_id=project_id, phase=FULL_TEXT, policy=policy)
+        return {key: snap.state.phase for key, snap in states.items()}
+
+    for reviewer in (r1, r2):
+        await add_decision(db, held, reviewer, "include", created_at=func.clock_timestamp())
+    await add_decision(db, conflict, r1, "include")
+    await add_decision(db, conflict, r2, "exclude", reason="Not ML")
+    now = await phases()
+    assert (now[held], now[conflict]) == ("held", "conflict")
+    assert await awaiting() == 3
+
+    await add_ruling(db, conflict, MANAGER, "exclude", reason="Not ML")
+    assert await awaiting() == 2
+    monkeypatch.setattr("app.services.screening_assignment_states.HOLD", timedelta(0))
+    assert await awaiting() == 1
+    for reviewer in (r1, r2):
+        await add_decision(db, pending, reviewer, "include")
+    assert await awaiting() == 0

@@ -342,6 +342,17 @@ RETIRED: tuple[Retired, ...] = (
         "screening workspace S2",
         "the PRISMA label became prismaOtherRemoved (Records removed for other reasons)",
     ),
+    # Screening rethink, entry: nobody enrolls or sends.
+    Retired(
+        "enroll_screening",
+        "screening rethink, entry",
+        "articles and kept records enter screening by themselves (database triggers)",
+    ),
+    Retired(
+        "ScreeningEnrollRequest",
+        "screening rethink, entry",
+        "articles and kept records enter screening by themselves (database triggers)",
+    ),
     # Who decides — stored, dated choices replaced the reviewer counts (0111).
     Retired(
         "reviewer_count_of",

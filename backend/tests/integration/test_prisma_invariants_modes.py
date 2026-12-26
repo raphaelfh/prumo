@@ -37,7 +37,7 @@ async def test_external_selection_present(db_session: AsyncSession) -> None:
         db_session,
         scope.project_id,
         MANAGER,
-        ExternalSelectionWrite(article_ids=[scope.never_enrolled], source="Registry"),
+        ExternalSelectionWrite(article_ids=[scope.unanswered], source="Registry"),
     )
     counts = await prisma_counts(db_session, scope.project_id)
     assert counts.externally_selected == 1

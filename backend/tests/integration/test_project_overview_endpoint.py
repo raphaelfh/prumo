@@ -16,7 +16,6 @@ from tests.integration.fixtures.review_scope import MANAGER, build_review_scope
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.screening_fixtures import (
     add_member,
-    enroll_articles,
     make_screening_article,
 )
 from tests.integration.helpers.shared_fixtures import make_project
@@ -27,9 +26,9 @@ _FT_CONFLICT = {
     "label_key": "resolve_conflicts",
     "href": "?tab=screening&screeningTab=full_text&status=conflict",
 }
-_TA_QUEUE = {
-    "label_key": "screen_title_abstract",
-    "href": "?tab=screening&screeningTab=title_abstract&status=to_screen",
+_FT_QUEUE = {
+    "label_key": "screen_full_text",
+    "href": "?tab=screening&screeningTab=full_text&status=to_screen",
 }
 
 
@@ -61,11 +60,9 @@ async def test_four_roles_get_their_next_action(db_session: AsyncSession) -> Non
     assert (await _data(db_session, scope.reviewer_1, scope.project_id))[
         "next_action"
     ] == _FT_CONFLICT
-    # A reviewer who answered nothing gets their queue once a record arrives.
+    # A reviewer who answered nothing gets their queue: the kept record nobody read in full text.
     outsider = await add_member(db_session, scope.project_id, "reviewer")
-    fresh = await make_screening_article(db_session, scope.project_id, title="Fresh")
-    await enroll_articles(db_session, scope.project_id, [fresh], by=MANAGER)
-    assert (await _data(db_session, outsider, scope.project_id))["next_action"] == _TA_QUEUE
+    assert (await _data(db_session, outsider, scope.project_id))["next_action"] == _FT_QUEUE
 
 
 async def test_a_manager_of_a_new_project_is_sent_to_import_then_to_eligibility(
@@ -94,8 +91,8 @@ async def test_a_reviewer_is_told_of_their_own_conflict_and_nobody_elses(
         data = await _data(db_session, user, scope.project_id)
         assert data["full_text"]["progress"]["personal"]["conflicts_for_you"] == mine
         assert data["screening"]["title_abstract"]["personal"]["conflicts_for_you"] == 0
-        # Enrolled but not decided is all the team figure says: four of five decided.
-        assert data["full_text"]["progress"]["team"] == {"enrolled": 5, "decided": 4}
+        # All the team figure says: four of six decided.
+        assert data["full_text"]["progress"]["team"] == {"enrolled": 6, "decided": 4}
     assert data["next_action"] != {
         "label_key": "resolve_conflicts",
         "href": "?tab=screening&screeningTab=full_text&status=conflict",
@@ -109,7 +106,7 @@ async def test_the_arbitrator_sees_only_the_conflicts_she_may_resolve(
     manager = (await _data(db_session, MANAGER, scope.project_id))["full_text"]["progress"][
         "personal"
     ]
-    assert manager == {"to_screen": 0, "conflicts_for_you": 1}
+    assert manager == {"to_screen": 1, "conflicts_for_you": 1}
 
 
 async def test_response_shape_is_pinned(db_session: AsyncSession) -> None:
@@ -124,14 +121,14 @@ async def test_response_shape_is_pinned(db_session: AsyncSession) -> None:
         "inclusion_criteria", "exclusion_reasons", "needed_missing", "needed_total",
         "to_register",
     }  # fmt: skip
-    assert set(data["screening"]) == {"configured", "not_enrolled", "title_abstract"}
+    assert set(data["screening"]) == {"configured", "title_abstract"}
     assert set(data["screening"]["title_abstract"]) == {"team", "personal"}
     assert set(data["screening"]["title_abstract"]["team"]) == {"enrolled", "decided"}
     assert set(data["screening"]["title_abstract"]["personal"]) == {
         "to_screen",
         "conflicts_for_you",
     }
-    assert set(data["full_text"]) == {"enabled", "awaiting_send", "missing_pdfs", "progress"}
+    assert set(data["full_text"]) == {"enabled", "missing_pdfs", "progress"}
     assert set(data["extraction"]) == {"active_templates", "in_scope", "published"}
 
 
@@ -161,7 +158,7 @@ async def test_the_read_fails_whole(
     async def boom(*_args: object, **_kwargs: object) -> None:
         raise NotFoundError("Project", str(scope.project_id))
 
-    monkeypatch.setattr("app.services.project_overview_service.resolve_scope", boom)
+    monkeypatch.setattr("app.services.project_overview_service.included_article_ids", boom)
     response = await _get(db_session, MANAGER, scope.project_id)
 
     assert response.status_code == 404

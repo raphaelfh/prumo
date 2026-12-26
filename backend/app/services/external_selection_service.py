@@ -231,7 +231,10 @@ async def remove(
     db: AsyncSession, project_id: UUID, article_ids: Sequence[UUID], user_id: UUID
 ) -> int:
     """Soft-remove the selections in one UPDATE; any id that is not actively selected here is
-    ``ExternalSelectionNotFoundError`` for the whole request, before anything is written."""
+    ``ExternalSelectionNotFoundError`` for the whole request, before anything is written.
+    The project row is held ``FOR SHARE``, so a start of screening that marks articles as
+    selected finds the same ones when it counts them and when it writes them."""
+    await ProjectRepository(db).settings_for_share(project_id)
     wanted = set(article_ids)
     await owned_selections(db, project_id=project_id, article_ids=wanted)
     stmt = (

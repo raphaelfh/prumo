@@ -186,7 +186,7 @@ def record_status(
     is_arbitrator: bool,
     can_review: bool,
 ) -> ScreeningRecordStatus:
-    """The records-list status of an enrolled record for one caller, through ``caller_status``.
+    """The records-list status of a record for one caller, through ``caller_status``.
 
     ``awaiting_others`` splits on the seat rule: ``waiting`` for a caller who
     decided, ``in_review`` for anyone else, so a conflict never shows to a

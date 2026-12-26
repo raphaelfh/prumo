@@ -3,8 +3,8 @@
 The production fixture: one project, one reviewer per record, twelve title/abstract
 assignments, one include and one exclude. The expected values were captured from the code
 that derived outcomes from the reviewer counts, except PRISMA's screened (then 12, every
-assignment) and not yet screened. The fixture holds the choice rows the 0111 upgrade writes
-for such a project.
+assignment) and not yet screened, and the queue's order (then the oldest enrollment first).
+The fixture holds the choice rows the 0111 upgrade writes for such a project.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ from tests.integration.helpers.screening_fixtures import (
     add_member,
     enroll_articles,
     make_screening_article,
+    queue_order,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -226,7 +227,6 @@ def _overview(
         "screening": screening,
         "full_text": {
             "enabled": False,
-            "awaiting_send": 0,
             "missing_pdfs": None,
             "progress": None,
         },
@@ -243,7 +243,6 @@ def _production_overview(roles: tuple[bool, bool, bool]) -> dict[str, Any]:
         total=12,
         screening={
             "configured": True,
-            "not_enrolled": 0,
             "title_abstract": {
                 "team": {"enrolled": 12, "decided": 2},
                 "personal": {"to_screen": 10, "conflicts_for_you": 0},
@@ -265,13 +264,13 @@ _ANSWERS = {
 _STATUS = {"include": "included", "exclude": "excluded"}
 
 
-def _row(n: int, *, mine: bool) -> dict[str, Any]:
+def _row(n: int, rank: int, *, mine: bool) -> dict[str, Any]:
     decision, reason, _ = _ANSWERS.get(n, (None, None, None))
     return {
         "article_id": f"article {n}",
         "assignment_id": f"assignment {n}",
         "phase": "title_abstract",
-        "queue_rank": n - 1,
+        "queue_rank": rank,
         "title": f"Record {n:02d}",
         "first_author": None,
         "publication_year": None,
@@ -365,7 +364,10 @@ async def test_production_reads_the_same_rows_assignments_scope_and_overview(
             "reviewer_count": 1,
             "inclusion_criteria": ["Adults"],
             "exclusion_reasons": ["Wrong population"],
-            "rows": [_row(n, mine=mine) for n in range(1, 13)],
+            "rows": [
+                _row(f.assignments.index(assignment) + 1, rank, mine=mine)
+                for rank, assignment in enumerate(queue_order(f.assignments))
+            ],
             "removed_duplicate_ids": [],
         }
         path = f"{base}/screening/records?phase=title_abstract"
@@ -404,7 +406,7 @@ async def test_an_untouched_project_reads_the_same(db_session: AsyncSession) -> 
         roles=(True, True, True),
         protocol=(0, 0),
         total=3,
-        screening={"configured": False, "not_enrolled": 3, "title_abstract": None},
+        screening={"configured": False, "title_abstract": None},
         in_scope=0,
         action=("plan_eligibility", "?tab=protocol&section=eligibility"),
     )

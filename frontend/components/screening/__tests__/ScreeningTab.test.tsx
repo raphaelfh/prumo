@@ -54,11 +54,9 @@ function config(overrides: Partial<ConfigRead> = {}): ConfigRead {
     can_review: true,
     enrolled: 0,
     exclusion_reasons: [],
-    not_enrolled: 0,
     reviewer_capable: 2,
     reviewer_count: null,
     full_text_reviewer_count: null,
-    full_text_ready: 0,
     full_text_enrolled: 0,
     ...overrides,
   };
@@ -75,6 +73,7 @@ const ROW: Row = {
   first_author: null,
   has_pdf: false,
   held_as_duplicate: false,
+  selected_elsewhere: false,
   ingestion_source: null,
   journal_title: null,
   my_decision: null,
@@ -135,6 +134,12 @@ function LocationProbe() {
       <output data-testid="location">{location.search}</output>
       <button type="button" onClick={() => switchTab('duplicates')}>
         probe: go to duplicates
+      </button>
+      <button type="button" onClick={() => switchTab('title_abstract')}>
+        probe: title_abstract
+      </button>
+      <button type="button" onClick={() => switchTab('full_text')}>
+        probe: full_text
       </button>
     </>
   );
@@ -250,7 +255,7 @@ describe('ScreeningTab', () => {
     serveConfig(config({...MANAGER, reviewer_count: 2, enrolled: 7}));
     server.use(
       http.get(AI_RUN_URL, () => ok({ai_visible: false, ai_visible_since: null, run: null})),
-      http.get(CALIBRATION_URL, () => ok({prefix_size: 0, prefix_by_enrollment: [], keys: []})),
+      http.get(CALIBRATION_URL, () => ok({prefix_size: 0, keys: []})),
     );
     renderTab('/projects/p1?tab=screening&screeningTab=calibration');
     expect(await screen.findByText('No AI pre-screen has been run yet.')).toBeInTheDocument();
@@ -291,7 +296,7 @@ describe('ScreeningTab', () => {
   });
 
   it('shows "not set up" with Open Settings to a manager on Title/abstract', async () => {
-    serveConfig(config({...MANAGER, reviewer_count: null, not_enrolled: 3}));
+    serveConfig(config({...MANAGER, reviewer_count: null, enrolled: 3}));
     const user = userEvent.setup();
     renderTab('/projects/p1?tab=screening&screeningTab=title_abstract');
     expect(await screen.findByText('Screening is not set up')).toBeInTheDocument();
@@ -305,7 +310,7 @@ describe('ScreeningTab', () => {
   });
 
   it('shows the member "not set up" notice, with no import link once there are records', async () => {
-    serveConfig(config({reviewer_count: null, not_enrolled: 3}));
+    serveConfig(config({reviewer_count: null, enrolled: 3}));
     renderTab();
     expect(await screen.findByText('Screening is not set up yet')).toBeInTheDocument();
     expect(
@@ -482,7 +487,7 @@ describe('ScreeningTab', () => {
       renderTab('/projects/p1?tab=screening&screeningTab=full_text');
       expect(await screen.findByRole('heading', {name: 'Full-text screening is off'})).toBeInTheDocument();
       expect(screen.getByText('Turn it on in Settings.')).toBeInTheDocument();
-      expect(screen.getByRole('button', {name: /to full text/})).toBeDisabled();
+      expect(screen.queryByRole('button', {name: /to full text/})).toBeNull();
       expect(reads.count).toBe(0);
 
       await user.click(screen.getByRole('button', {name: 'Open Settings'}));
@@ -513,6 +518,27 @@ describe('ScreeningTab', () => {
       expect(await screen.findByText('Deep learning for sepsis')).toBeInTheDocument();
       expect(phase).toBe('full_text');
       expect(screen.getByRole('tab', {name: /^Not retrieved/})).toBeInTheDocument();
+    });
+
+    it('shows a record a colleague kept while the tab was open, and counts it on the way back', async () => {
+      const cfg = config({reviewer_count: 2, enrolled: 1, full_text_reviewer_count: 2, full_text_enrolled: 0});
+      serveConfig(cfg);
+      serveRecords();
+      const user = userEvent.setup();
+      renderTab('/projects/p1?tab=screening&screeningTab=title_abstract');
+      await screen.findByText('Deep learning for sepsis');
+      expect(screen.queryByRole('button', {name: /in full text/})).toBeNull();
+
+      // The colleague's answer reaches the server only.
+      serveConfig({...cfg, full_text_enrolled: 1});
+      serveRecords([{...ROW, assignment_id: 'as2', phase: 'full_text', title: 'Kept by a colleague'}]);
+      await user.click(screen.getByRole('button', {name: 'probe: full_text'}));
+      expect(await screen.findByText('Kept by a colleague')).toBeInTheDocument();
+      expect(screen.queryByRole('heading', {name: 'No records in full text yet'})).toBeNull();
+
+      serveRecords();
+      await user.click(screen.getByRole('button', {name: 'probe: title_abstract'}));
+      expect(await screen.findByRole('button', {name: /1 in full text/})).toBeInTheDocument();
     });
   });
 });

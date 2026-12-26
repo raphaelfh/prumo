@@ -85,7 +85,7 @@ guard that drifted or was never made.
 - **An article in the project's review scope** →
   `screening_review_service.included_article_ids` (the ONE included-set rule,
   built on `screening_assignment_states.assignment_states`, which returns a full-text
-  assignment only while the record is kept at title/abstract;
+  assignment only while the project has a full-text step and the record is kept at title/abstract;
   `article_scope_service.resolve_scope` wraps it for `GET /projects/{id}/articles/scope`). Extraction, Quality, AI batches
   and export ask it for "is this article in scope" — never re-derive the rule
   from `assignment_states`, a client-supplied id list or `articleStage.ts`.
@@ -96,7 +96,7 @@ guard that drifted or was never made.
   decided leaves it. PRISMA's external box is
   `external_selection_service.unanswered_groups`: selected, with no answer. The Overview (`project_overview_service.build_overview`)
   counts screening only through `assignment_states` + `screening_outcome.caller_status`
-  and reads the included set through `resolve_scope`, so its figures never exceed what
+  and reads the included set through `included_article_ids`, so its figures never exceed what
   the records list shows the same role; it adds no predicate. Export
   (`exports/extraction/run.resolve_request_ids`) and batch start
   (`ExtractionBatchService.create`) re-resolve it; the export `scope` and
@@ -110,9 +110,15 @@ guard that drifted or was never made.
   asks it; never re-derive it. Blind review: a record a manager can still
   re-decide must not have shown them the AI verdict.
 - **Who decides** is read through `screening_policy.load_policy` and written only by
-  `ScreeningPolicyService.set`. "Screening has begun" is
+  `ScreeningPolicyService.set` and, for the default, by the first title/abstract answer
+  (`ScreeningReviewService.decide`). "Screening has begun" is
   `screening_policy.screening_began_at`; an answer that counts is
   `screening_repository.counted_answer`.
+- **Assignments are created by the database** (the `enter_title_abstract` and `enter_full_text`
+  triggers); never insert one.
+- **Who may start screening** where articles already have extraction or quality data
+  (`ScreeningPolicyRepository.leaving_at_start`): a manager, in Who decides, who confirms the count.
+  A first answer there is refused.
 - **Changing what was answered** → `screening_assignment_states.may_undo`, `may_redecide`
   and `may_rule` are the only change rules; `may_join` says who may still add an answer.
   `held` is decided only in `screening_outcome.derive_state`. Undo compares the client's
@@ -121,9 +127,11 @@ guard that drifted or was never made.
   `LoadedAssignments.states`: the record reads `conflict` with `copies_differ` until a ruling made
   while the copy was merged into it (`ruled_while_merged`). A read serves `copies_differ` only to
   a caller whose status is `conflict`, and never the copy's answer.
-- **Screening lock order:** project row, then the title/abstract assignment, then the
+- **Screening lock order:** project row, then the article's key
+  (`DuplicateRepository.lock_articles`), then the title/abstract assignment, then the
   full-text one. Answer, undo, ruling and extraction creation take the project
-  `FOR SHARE` (`settings_for_share`), setting a choice `FOR UPDATE`; never upgrade in one
+  `FOR SHARE` (`settings_for_share`), setting a choice and the first answer, which stores
+  one, `FOR UPDATE`; never upgrade in one
   transaction. Read the policy after the share lock returns.
 - **Extraction work starts** through `article_read_service.hold_for_extraction`, before
   any other lock (ADR 0029).
@@ -240,6 +248,9 @@ guard that drifted or was never made.
   endpoint passes the manager gate, commits, then kicks `screening_ai_tasks`.
 - **The screening queue order** → `screening_repository.QUEUE_ORDER`: the queue, the
   AI run selection and the calibration prefix all use it; never re-derive it.
+- **"Selected elsewhere, so nobody is asked about it"** →
+  `screening_assignment_states.selected_without_outcome` (the records list and the Overview);
+  in SQL, `screening_repository.selected_elsewhere`. It never asks whether somebody answered.
 - **An MCP tool's project** → the `@agent_tool(requires=…, project_arg=…)`
   choke point in `app/api/mcp/server.py`, in order: token scope, per-token
   rate limit, project resolution (`get_article_project_id` for

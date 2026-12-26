@@ -20,12 +20,10 @@ export function overviewFixture(over: Partial<ProjectOverviewRead> = {}): Projec
     references: {total: 40, removed_duplicates: 4},
     screening: {
       configured: true,
-      not_enrolled: 0,
       title_abstract: phaseFixture({personal: {to_screen: 2, conflicts_for_you: 0}}),
     },
     full_text: {
       enabled: true,
-      awaiting_send: 0,
       missing_pdfs: 0,
       progress: phaseFixture({team: {enrolled: 7, decided: 3}, personal: {to_screen: 3, conflicts_for_you: 0}}),
     },

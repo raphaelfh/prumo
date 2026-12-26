@@ -48,7 +48,7 @@ const KEY: CalibrationKeyRead = {
   disagreements_withheld: 0,
 };
 
-const REPORT: ScreeningCalibrationRead = {prefix_size: 10, prefix_by_enrollment: [], keys: [KEY]};
+const REPORT: ScreeningCalibrationRead = {prefix_size: 10, keys: [KEY]};
 
 function renderReport(report: ScreeningCalibrationRead = REPORT) {
   server.use(http.get(CALIBRATION_URL, () => ok(report)));
@@ -61,7 +61,7 @@ function renderReport(report: ScreeningCalibrationRead = REPORT) {
 }
 
 async function loaded() {
-  await screen.findByText(/enrolled records in the queue/);
+  await screen.findByText(/records in the queue/);
   return screen.getByRole('region', {name: 'Calibration'});
 }
 
@@ -69,7 +69,7 @@ describe('CalibrationReport', () => {
   it('explains the blind sample', async () => {
     renderReport();
     const region = await loaded();
-    expect(within(region).getByText(/first 10 enrolled records/)).toBeInTheDocument();
+    expect(within(region).getByText(/first 10 records/)).toBeInTheDocument();
   });
 
   it('shows the 2x2 table with headers', async () => {
@@ -127,7 +127,7 @@ describe('CalibrationReport', () => {
   });
 
   it('explains an empty report', async () => {
-    renderReport({prefix_size: 0, prefix_by_enrollment: [], keys: []});
+    renderReport({prefix_size: 0, keys: []});
     expect(await screen.findByText('No blind sample yet')).toBeInTheDocument();
   });
 

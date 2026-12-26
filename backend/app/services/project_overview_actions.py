@@ -21,11 +21,9 @@ HREFS: dict[OverviewActionKey, str] = {
     "import_references": "?tab=articles",
     "plan_eligibility": "?tab=protocol&section=eligibility",
     "set_up_screening": "?tab=screening&screeningTab=settings",
-    "enroll_references": _TA,
     "screen_title_abstract": f"{_TA}&status=to_screen",
     "screen_full_text": f"{_FT}&status=to_screen",
     "resolve_conflicts": f"{_TA}&status=conflict",
-    "send_to_full_text": _TA,
     "attach_missing_pdfs": f"{_FT}&pdf=missing&status=all",
     "set_up_extraction": "?tab=extraction&extractionTab=configuration",
     "open_included_reports": "?tab=extraction&scope=included",
@@ -40,11 +38,8 @@ class OverviewFacts:
     can_arbitrate: bool
     total_references: int
     inclusion_criteria: int
-    exclusion_reasons: int
     screening_configured: bool
-    not_enrolled: int
     full_text_enabled: bool
-    awaiting_send: int
     missing_pdfs: int
     to_screen_title_abstract: int
     to_screen_full_text: int
@@ -77,11 +72,6 @@ def _manager_step(f: OverviewFacts) -> OverviewNextAction | None:
         return _action("plan_eligibility")
     if not f.screening_configured:
         return _action("set_up_screening")
-    if f.not_enrolled > 0:
-        return _action("enroll_references")
-    if f.full_text_enabled and f.awaiting_send > 0:
-        # Sending needs exclusion reasons (the Screening toolbar's own blocker).
-        return _action("plan_eligibility" if f.exclusion_reasons == 0 else "send_to_full_text")
     if f.full_text_enabled and f.missing_pdfs > 0:
         return _action("attach_missing_pdfs")
     if f.in_scope > 0:

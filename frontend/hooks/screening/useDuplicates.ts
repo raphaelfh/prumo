@@ -1,7 +1,7 @@
 /**
  * The project's duplicate check: `useDuplicateCheck` watches the light status read and
  * refetches the screening family when a check ends, because it removes records by rule.
- * The enroll buttons and the count on the Duplicates tab share that read.
+ * The count on the Duplicates tab shares that read.
  */
 import {queryOptions, useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {useEffect, useRef, useState} from 'react';
@@ -21,8 +21,8 @@ export const CHECK_POLL_MS = 3000;
 /** The wait after none, one, two... failed polls in a row; past the last, polling stops. */
 const POLL_DELAYS_MS = [CHECK_POLL_MS, 6000, 12_000, 24_000, 30_000];
 
-/** The one status read; the enroll buttons ask it through `queryClient.fetchQuery`. */
-export function duplicateStatusQueryOptions(projectId: string) {
+/** The one status read. */
+function duplicateStatusQueryOptions(projectId: string) {
   return queryOptions({
     queryKey: screeningKeys.duplicateStatus(projectId),
     queryFn: async (): Promise<DuplicateStatusRead> => {

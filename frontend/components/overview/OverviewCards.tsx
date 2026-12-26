@@ -61,10 +61,7 @@ export function OverviewCards({data}: {data: ProjectOverviewRead}) {
         {screening.title_abstract === null ? (
           <Line>{t('overview', 'screeningOff')}</Line>
         ) : (
-          <>
-            <OverviewPhaseGroups phaseLabel={t('overview', 'phaseTitleAbstract')} phase={screening.title_abstract}/>
-            {screening.not_enrolled > 0 && <Line>{count('notEnrolled', screening.not_enrolled, 'notEnrolledOne')}</Line>}
-          </>
+          <OverviewPhaseGroups phaseLabel={t('overview', 'phaseTitleAbstract')} phase={screening.title_abstract}/>
         )}
       </Card>
       <Card title={t('overview', 'cardFullText')}>
@@ -73,7 +70,6 @@ export function OverviewCards({data}: {data: ProjectOverviewRead}) {
         ) : (
           <>
             <OverviewPhaseGroups phaseLabel={t('overview', 'cardFullText')} phase={fullText.progress}/>
-            {fullText.awaiting_send > 0 && <Line>{count('awaitingFullText', fullText.awaiting_send, 'awaitingFullTextOne')}</Line>}
             {fullText.missing_pdfs !== null && (
               <Line>
                 {fullText.missing_pdfs > 0 ? count('missingPdfs', fullText.missing_pdfs, 'missingPdfsOne') : t('overview', 'noMissingPdfs')}
