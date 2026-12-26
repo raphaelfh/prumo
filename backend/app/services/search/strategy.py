@@ -45,7 +45,7 @@ class StrategyChangedError(AppError):
     def __init__(self, details: dict[str, object] | None = None) -> None:
         super().__init__(
             code=ApiErrorCode.STRATEGY_CHANGED.value,
-            message="Someone else changed this strategy.",
+            message="This strategy was changed elsewhere.",
             status_code=status.HTTP_409_CONFLICT,
             details=details,
         )

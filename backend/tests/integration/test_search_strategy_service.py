@@ -222,7 +222,7 @@ async def test_the_second_save_of_two_people_is_a_conflict(
     assert (error.status_code, error.code, error.message) == (
         409,
         "STRATEGY_CHANGED",
-        "Someone else changed this strategy.",
+        "This strategy was changed elsewhere.",
     )
     assert error.details == {
         "current": first.model_dump(mode="json"),

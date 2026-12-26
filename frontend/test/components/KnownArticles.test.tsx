@@ -134,11 +134,11 @@ describe('KnownArticles', () => {
     start(withKnown('111'), () => [read('111')]);
     await press('Check these articles');
     expect(await screen.findByText('1 of 1 found')).toBeInTheDocument();
-    expect(screen.queryByText('You changed the strategy after this check.')).toBeNull();
+    expect(screen.queryByText('The strategy changed after this check.')).toBeNull();
     await userEvent.type(await box(), '222{Enter}');
-    expect(screen.getByText('You changed the strategy after this check.')).toBeInTheDocument();
+    expect(screen.getByText('The strategy changed after this check.')).toBeInTheDocument();
     await waitFor(() => expect(check()).toBeEnabled(), {timeout: 3000});
-    expect(screen.getByText('You changed the strategy after this check.')).toBeInTheDocument();
+    expect(screen.getByText('The strategy changed after this check.')).toBeInTheDocument();
     expect(row('222').queryByText('Found')).toBeNull();
   });
 

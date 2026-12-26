@@ -132,7 +132,7 @@ export const strategy = {
     missedBy: 'Missed by {{concepts}}',
     missedByLimits: 'Missed because of the limits',
     notInPubmed: 'Not found in PubMed',
-    knownOutdated: 'You changed the strategy after this check.',
+    knownOutdated: 'The strategy changed after this check.',
     reused: 'Reused strategy or published filter',
     reusedStrategy: 'Strategy',
     reusedFilter: 'Filter',

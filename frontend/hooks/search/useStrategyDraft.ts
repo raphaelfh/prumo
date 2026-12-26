@@ -191,12 +191,17 @@ export function useStrategyDraft(projectId: string, enabled: boolean, visible: b
         continue;
       }
       const {error} = result;
-      const failed = mine?.document ? 'failed' : 'idle';
       if (!(error instanceof ApiError) || error.status !== 409) {
-        const {lost} = current();
-        patch({status: failed, failure: error, lost: isAnswerLost(error) ? [...lost, sent] : lost});
+        if (isAnswerLost(error)) patch({lost: [...current().lost, sent]});
+        // Edited back to what is stored, or started over, meanwhile: nothing is left to say.
+        if (!isDirty(current())) {
+          patch({status: 'idle', failure: null});
+          return;
+        }
+        patch({status: 'failed', failure: error});
         return error;
       }
+      const failed = mine?.document ? 'failed' : 'idle';
       const stored = (error.details?.current ?? null) as StrategyRead | null;
       put(stored);
       readSearchesAgain();

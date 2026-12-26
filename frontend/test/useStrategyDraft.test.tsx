@@ -148,6 +148,26 @@ describe('useStrategyDraft', () => {
     expect(api.stored?.document).toMatchObject({query_text: 'mine'});
   });
 
+  it('a refused save of a draft since edited back to the saved one leaves nothing unsaved', async () => {
+    const api = serveStrategy(strategyRead());
+    const {edit, draft} = await start();
+    const stored = draft().saved!.document;
+    const answer = api.hold();
+    // As the route's own limit answers: without the envelope.
+    api.next = {response: () => HttpResponse.json({error: 'Rate limit exceeded'}, {status: 429})};
+    await edit(textStrategy('mine'));
+    await tick(800);
+    await settle();
+    await edit(stored);
+    await tick(800);
+    answer();
+    await settle();
+    expect(api.puts).toHaveLength(1);
+    expect(draft().state).toBe('saved');
+    expect(draft().failure).toBeNull();
+    expect(draft().unsaved).toBe(false);
+  });
+
   it('after a conflict nothing is saved until the person chooses', async () => {
     const api = serveStrategy(strategyRead());
     const {edit, draft} = await start();
