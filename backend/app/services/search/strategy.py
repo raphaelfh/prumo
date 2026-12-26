@@ -197,12 +197,21 @@ async def current_strategy(db: AsyncSession, project_id: UUID) -> CurrentStrateg
     )
 
 
+async def saved_document(db: AsyncSession, project_id: UUID) -> tuple[StrategyDocument, int] | None:
+    """The saved document and its version, also when it has nothing to search yet.
+
+    Reads only. No membership is checked: the caller has done it.
+    """
+    row = await _row(db, project_id)
+    return None if row is None else (_document(row), row.row_version)
+
+
 async def strategy_at(db: AsyncSession, project_id: UUID, version: int) -> StrategyDocument:
     """The stored document when it is still ``version``, else ``StrategyChangedError``.
 
     No role is checked: the caller runs ``ensure_can_search`` first, in the same session.
     """
-    row = await _row(db, project_id)
-    if row is None or row.row_version != version:
+    saved = await saved_document(db, project_id)
+    if saved is None or saved[1] != version:
         raise StrategyChangedError()
-    return _document(row)
+    return saved[0]
