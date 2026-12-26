@@ -14,14 +14,24 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from typing import Any, TypeVar
 
-from sqlalchemy import ColumnElement, literal, select, text
+from sqlalchemy import ColumnElement, TextClause, literal, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import DeclarativeBase, InstrumentedAttribute, aliased
 
 _M = TypeVar("_M", bound=DeclarativeBase)
 
-_USUAL = text("SET LOCAL enable_seqscan TO DEFAULT")
+
+def _planner(seqscan: str, plan: str) -> TextClause:
+    """Both settings in one statement, to the end of the transaction. NULL is the usual value."""
+    return text(
+        f"SELECT set_config('enable_seqscan', {seqscan}, true),"
+        f" set_config('plan_cache_mode', {plan}, true)"
+    )
+
+
+_BY_INDEX = _planner("'off'", "'force_custom_plan'")
+_USUAL = _planner("NULL", "NULL")
 
 
 def looked_up(*where: ColumnElement[bool]) -> ColumnElement[bool]:
@@ -56,8 +66,11 @@ async def by_index(db: AsyncSession) -> AsyncIterator[None]:
     Postgres than the table: 48 s for the 20,000 records of a check, under the project lock. It
     does not choose among the indexes: the shapes above do. Two statements more, so wrap a read
     of many rows, and do not nest it.
+
+    Each is planned for its own values too. The plan Postgres keeps for a statement it has seen
+    five times compares every row with every id of an ``any_of`` list, one after the other.
     """
-    await db.execute(text("SET LOCAL enable_seqscan = off"))
+    await db.execute(_BY_INDEX)
     try:
         yield
     except Exception:

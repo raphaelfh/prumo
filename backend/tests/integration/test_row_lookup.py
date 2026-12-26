@@ -12,13 +12,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.repositories.row_lookup import by_index
 
 
-async def _setting(db: AsyncSession) -> str:
-    return str(await db.scalar(text("SHOW enable_seqscan")))
+async def _settings(db: AsyncSession) -> list[str]:
+    names = ("enable_seqscan", "plan_cache_mode")
+    return [str(await db.scalar(text(f"SHOW {name}"))) for name in names]
 
 
 async def _nothing_wrong(db: AsyncSession) -> None:
     async with by_index(db):
-        assert await _setting(db) == "off"
+        assert await _settings(db) == ["off", "force_custom_plan"]
 
 
 async def _python_error(db: AsyncSession) -> None:
@@ -43,9 +44,9 @@ async def _statement_undone_outside(db: AsyncSession) -> None:
 @pytest.mark.parametrize(
     "read", [_nothing_wrong, _python_error, _statement_undone_inside, _statement_undone_outside]
 )
-async def test_the_setting_ends_with_the_block(
+async def test_the_settings_end_with_the_block(
     db_session: AsyncSession, read: Callable[[AsyncSession], Awaitable[None]]
 ) -> None:
     """The transaction goes on after each of these, and its next statements plan as usual."""
     await read(db_session)
-    assert await _setting(db_session) == "on"
+    assert await _settings(db_session) == ["on", "auto"]

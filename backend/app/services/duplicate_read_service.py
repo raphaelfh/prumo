@@ -31,7 +31,7 @@ from app.services.duplicate_check_service import (
     DuplicateCheckService,
     made_by_other_rules,
 )
-from app.services.duplicate_groups import Group, groups, held_for, stored_finding
+from app.services.duplicate_groups import Group, group_count, groups, held_for, stored_finding
 from app.services.duplicate_rules import FoundPair, WaitingPair, live_record, waiting_pairs
 from app.services.profile_names import profile_names
 
@@ -43,6 +43,12 @@ _PAGE_COPIES = 60
 async def waiting_groups(db: AsyncSession, project_id: UUID) -> list[Group]:
     """The groups that wait for a person now, in the order they are asked. The one reader."""
     return groups(*await _waiting(db, project_id))
+
+
+async def waiting_group_count(db: AsyncSession, project_id: UUID) -> int:
+    """How many :func:`waiting_groups` there are, without putting their copies in order."""
+    _, waiting, _ = await _waiting(db, project_id)
+    return group_count(waiting)
 
 
 async def held_copies(db: AsyncSession, project_id: UUID) -> dict[UUID, UUID]:
@@ -96,7 +102,7 @@ class DuplicateReadService:
         check = await DuplicateCheckService(self.db).read(project_id)
         return DuplicateStatusRead(
             check=check,
-            groups=len(await waiting_groups(self.db, project_id)),
+            groups=await waiting_group_count(self.db, project_id),
             removed=await self.screening.count_removed(project_id=project_id),
         )
 

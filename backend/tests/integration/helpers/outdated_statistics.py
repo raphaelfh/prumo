@@ -92,9 +92,10 @@ async def rereads(db: AsyncSession, read: Callable[[], Awaitable[Any]]) -> list[
     found: list[str] = []
     for statement, parameters in sent:
         # In the order they were sent, so each is planned under the settings it ran with.
+        if statement.startswith("SELECT set_config("):
+            await conn.exec_driver_sql(statement)
+            continue
         if not statement.startswith("SELECT"):
-            if statement.startswith("SET LOCAL"):
-                await conn.exec_driver_sql(statement)
             continue
         plan = await conn.exec_driver_sql(f"EXPLAIN (VERBOSE, FORMAT JSON) {statement}", parameters)
         root = plan.scalar_one()

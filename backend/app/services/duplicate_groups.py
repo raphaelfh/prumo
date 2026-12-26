@@ -74,6 +74,11 @@ def groups(
     return [_group(by_id, members, edges, distinct) for members in sorted(_parts(edges), key=order)]
 
 
+def group_count(waiting: Sequence[WaitingPair]) -> int:
+    """How many :func:`groups` the waiting pairs make."""
+    return len(_parts(_joined(waiting)))
+
+
 def held_for(
     by_id: Mapping[UUID, CandidateSource], waiting: Sequence[WaitingPair]
 ) -> dict[UUID, UUID]:
