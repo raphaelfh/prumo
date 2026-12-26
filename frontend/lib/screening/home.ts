@@ -59,20 +59,26 @@ export function lastRecord(
 
 const doneKey = (userId: string, projectId: string) => `prumo:screening-done:${userId}:${projectId}`;
 
-/** This browser saw nothing left; `held` are the possible duplicates that waited then. */
-export function rememberDone(userId: string, projectId: string, held: string[]): void {
+/** This browser saw nothing left of `total`; `held` are the possible duplicates that waited then. */
+export function rememberDone(userId: string, projectId: string, {held, total}: {held: string[]; total: number}): void {
   try {
-    localStorage.setItem(doneKey(userId, projectId), JSON.stringify(held));
+    localStorage.setItem(doneKey(userId, projectId), JSON.stringify({held, total}));
   } catch {
     /* ignore */
   }
 }
 
-/** Whether what is left arrived after the person finished: no released duplicate is among it. */
-export function isNewRecords(userId: string, projectId: string, left: string[]): boolean {
+/**
+ * Whether what is left arrived after the person finished: no released duplicate is among it, and
+ * `total` grew by as much. An answer that was taken back is left again, but is not new.
+ */
+export function isNewRecords(userId: string, projectId: string, left: string[], total: number): boolean {
   try {
-    const held: unknown = JSON.parse(localStorage.getItem(doneKey(userId, projectId)) ?? 'null');
-    return Array.isArray(held) && !left.some((id) => held.includes(id));
+    const done = JSON.parse(localStorage.getItem(doneKey(userId, projectId)) ?? 'null') as {
+      held: string[];
+      total: number;
+    } | null;
+    return done !== null && total - done.total >= left.length && !left.some((id) => done.held.includes(id));
   } catch {
     return false;
   }

@@ -14,7 +14,7 @@ import {useAuth} from '@/contexts/AuthContext';
 import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
 import type {DuplicateCheckRequest} from '@/hooks/screening/useDuplicates';
 import {useScreeningCounts} from '@/hooks/screening/useScreeningCounts';
-import {screeningRecordsQueryOptions} from '@/hooks/screening/useScreeningRecords';
+import {screeningRecordsQueryOptions, useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useIsPhone} from '@/hooks/use-mobile';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
@@ -101,17 +101,21 @@ function Home({projectId, config, rows, criteria, undoable, check, request, onSe
   const [, setSearchParams] = useSearchParams();
   const {queue, state} = useAnswerQueue(projectId);
   const counts = useScreeningCounts(projectId, !viewer);
+  const hasFullText = config.full_text_reviewer_count !== null;
+  // The count says 0 until this is read, or when it cannot be.
+  const fullText = useScreeningRecords(projectId, 'full_text', !viewer && hasFullText);
   const [refusal, setRefusal] = useState<string | null>(null);
 
   const numbers = homeNumbers(rows);
   const {total, answered, decided, left, held} = numbers;
   const nothingLeft = !viewer && left === 0;
-  const newRecords = !viewer && left > 0 && isNewRecords(userId, projectId, rows.filter(inMyQueue).map((r) => r.article_id));
+  const newRecords =
+    !viewer && left > 0 && isNewRecords(userId, projectId, rows.filter(inMyQueue).map((r) => r.article_id), total);
 
   const heldKey = held.join(',');
   useEffect(() => {
-    if (nothingLeft) rememberDone(userId, projectId, heldKey ? heldKey.split(',') : []);
-  }, [nothingLeft, userId, projectId, heldKey]);
+    if (nothingLeft) rememberDone(userId, projectId, {held: heldKey ? heldKey.split(',') : [], total});
+  }, [nothingLeft, userId, projectId, heldKey, total]);
 
   const mounted = useRef(true);
   useEffect(() => {
@@ -189,6 +193,11 @@ function Home({projectId, config, rows, criteria, undoable, check, request, onSe
               numbers={numbers}
               toResolve={counts.second_look}
               forFullText={counts.full_text}
+              done={
+                counts.second_look + counts.full_text + held.length === 0 &&
+                !(hasFullText && fullText.data === undefined) &&
+                !state.unsaved
+              }
               canManage={config.can_manage}
             />
           ) : (

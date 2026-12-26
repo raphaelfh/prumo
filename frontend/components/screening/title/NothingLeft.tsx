@@ -24,10 +24,12 @@ interface NothingLeftProps {
   numbers: HomeNumbers;
   toResolve: number;
   forFullText: number;
+  /** Nothing at all waits for this person, as far as is read: only then does it say so. */
+  done: boolean;
   canManage: boolean;
 }
 
-export function NothingLeft({projectId, userId, numbers, toResolve, forFullText, canManage}: NothingLeftProps) {
+export function NothingLeft({projectId, userId, numbers, toResolve, forFullText, done, canManage}: NothingLeftProps) {
   const {answered, waiting} = numbers;
   const held = numbers.held.length;
   const name = useColleague(projectId, userId, waiting > 0);
@@ -45,10 +47,8 @@ export function NothingLeft({projectId, userId, numbers, toResolve, forFullText,
           : t('screeningHome', 'waitingMany').replace('{{n}}', COUNT.format(waiting));
     }
   }
-  // Possible duplicates that wait are still mine to answer: nothing says done while there are any.
-  const done = held === 0 ? `${t('screeningHome', 'youAreDone')} ` : '';
   const headline = waits
-    ? `${done}${waits}`
+    ? `${done ? `${t('screeningHome', 'youAreDone')} ` : ''}${waits}`
     : t('screeningHome', 'screened').replace('{{n}}', COUNT.format(answered));
 
   return (

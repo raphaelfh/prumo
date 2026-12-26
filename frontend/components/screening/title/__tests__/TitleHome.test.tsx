@@ -416,6 +416,47 @@ describe('TitleHome', () => {
       expect(await heading('You are done. Ana has 2 left.')).toBeInTheDocument();
     });
 
+    it.each([
+      ['to resolve', {ta: true}],
+      ['for full text', {ft: true}],
+      ['for full text, once that read fails', {broken: true}],
+    ])('does not say done while something is %s', async (_, {ta = false, ft = false, broken = false}: {ta?: boolean; ft?: boolean; broken?: boolean}) => {
+      serve(
+        [row({status: 'waiting', my_decision: 'include'}), ...(ta ? [row({status: 'conflict', my_decision: 'include'})] : [])],
+        config({reviewer_count: 2, full_text_reviewer_count: ft || broken ? 1 : null}),
+      );
+      server.use(
+        http.get(RECORDS_URL, ({request: asked}) => {
+          if (new URL(asked.url).searchParams.get('phase') !== 'full_text') return ok(held.title);
+          return broken ? fail(500, 'INTERNAL_ERROR') : ok(read([row({phase: 'full_text'})], {phase: 'full_text'}));
+        }),
+      );
+      renderHome();
+      expect(await heading('1 waits for a second person.')).toBeInTheDocument();
+      expect(screen.queryByText(/done/i)).toBeNull();
+    });
+
+    it('does not say done while a changed answer is not saved', async () => {
+      const last = answered(1, {status: 'waiting'});
+      serve([last], config({reviewer_count: 2}));
+      server.use(
+        http.post(DECISIONS_URL, () => fail(500, 'INTERNAL_ERROR')),
+        http.get(ASSIGNMENT_URL, () => fail(500, 'INTERNAL_ERROR')),
+      );
+      renderHome();
+      await heading('You are done. 1 waits for a second person.');
+      act(() => {
+        void answerQueueOf('u1', 'p1', () => {
+          throw new Error('the home made it');
+        }).change(
+          {id: last.assignment_id, articleId: last.article_id, name: 'Barros 2022', rank: 1},
+          {decision: 'exclude'},
+        );
+      });
+      expect(await screen.findByText('Not saved: Barros 2022')).toBeInTheDocument();
+      expect(screen.queryByText(/done/i)).toBeNull();
+    });
+
     it('names nobody with three who can screen', async () => {
       members.data = [member('u1', 'manager', 'Me'), member('u2', 'reviewer', 'Ana'), member('u3', 'consensus', 'Bo')];
       serve(waitingRows(), config({reviewer_count: 2}));
@@ -446,15 +487,28 @@ describe('TitleHome', () => {
     done.unmount();
     clearAnswerQueues();
 
-    serve([row(), row()]);
+    serve([answered(1), copy, row(), row()]);
     const fresh = renderHome();
     expect(await heading('2 new records to screen')).toBeInTheDocument();
     fresh.unmount();
     clearAnswerQueues();
 
-    serve([row(), {...copy, held_as_duplicate: false}]);
+    serve([answered(1), row(), {...copy, held_as_duplicate: false}]);
     renderHome();
     expect(await heading('2 left')).toBeInTheDocument();
+  });
+
+  it('does not call an answer that was taken back a new record', async () => {
+    const last = answered(1);
+    serve([last]);
+    const done = renderHome();
+    await heading('1 screened.');
+    done.unmount();
+    clearAnswerQueues();
+
+    serve([{...last, status: 'to_screen', my_decision: null, my_answered_at: null}]);
+    renderHome();
+    expect(await heading('1 left')).toBeInTheDocument();
   });
 
   it('shows the duplicate check to a manager only', async () => {

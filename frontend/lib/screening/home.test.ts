@@ -80,11 +80,17 @@ describe('the last answers', () => {
 
 describe('new records after finishing', () => {
   it('is new only with a memory of finishing and no released duplicate among them', () => {
-    expect(isNewRecords('u1', 'p1', ['a'])).toBe(false);
-    rememberDone('u1', 'p1', ['dup']);
-    expect(isNewRecords('u1', 'p1', ['a'])).toBe(true);
-    expect(isNewRecords('u1', 'p1', ['a', 'dup'])).toBe(false);
-    expect(isNewRecords('u2', 'p1', ['a'])).toBe(false);
+    expect(isNewRecords('u1', 'p1', ['a'], 9)).toBe(false);
+    rememberDone('u1', 'p1', {held: ['dup'], total: 5});
+    expect(isNewRecords('u1', 'p1', ['a'], 6)).toBe(true);
+    expect(isNewRecords('u1', 'p1', ['a', 'dup'], 7)).toBe(false);
+    expect(isNewRecords('u2', 'p1', ['a'], 6)).toBe(false);
+  });
+
+  it('is not new when more are left than arrived: some answers were taken back', () => {
+    rememberDone('u1', 'p1', {held: [], total: 5});
+    expect(isNewRecords('u1', 'p1', ['a'], 5)).toBe(false);
+    expect(isNewRecords('u1', 'p1', ['a', 'b'], 6)).toBe(false);
   });
 });
 
