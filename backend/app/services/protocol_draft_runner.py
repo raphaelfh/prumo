@@ -8,7 +8,8 @@ the draft. The version, the filled fields and the draft's result are one transac
 under the project row lock every protocol writer takes: only a field that is empty there,
 and that nobody changed since the start, is written. A draft that may replace also writes
 over idea text (``protocol_draft_again.redraw``), and only while that is still offered,
-asked before its call and again under the lock. A process that dies after the claim leaves
+asked before its call and again under the lock, and never once the review question was
+changed since the start, put back or not. A process that dies after the claim leaves
 an open draft, which reads as stopped at its deadline; nobody runs it again.
 
 No transaction is open during a model call. The locks are always the project row, then
@@ -86,6 +87,7 @@ from app.services.screening_ai_runner import ModelFor
 
 logger = get_logger(__name__)
 
+_QUESTION = "protocol_metadata.review_question"
 RUN_SECONDS = 300
 LIMITS = UsageLimits(request_limit=3, total_tokens_limit=200_000)
 # 20,000 covers the largest draft plus the thinking that counts in it. Every field is
@@ -264,11 +266,17 @@ async def _still_manager(db: AsyncSession, request: _Request) -> None:
 
 
 async def _offered(db: AsyncSession, request: _Request) -> Basis:
-    """What a draft that may replace draws again from, or gives up with why not."""
+    """What a draft that may replace draws again from, or gives up with why not.
+
+    A question changed since the start stops it even when it was put back: ``redraw``
+    would keep the question and still replace the text written under it.
+    """
     # No draft is named: no other idea draft can write while this one is open.
     basis = await again_basis(db, request.project_id, user_id=request.user_id, draft_id=None)
     if isinstance(basis, str):
         raise _GivenUpError(basis)
+    if _QUESTION in changed_since(basis.state.history, request.seen_version):
+        raise _GivenUpError("QUESTION_CHANGED")
     return basis
 
 

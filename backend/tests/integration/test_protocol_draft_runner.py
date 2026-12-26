@@ -2356,6 +2356,45 @@ async def test_an_edited_question_writes_nothing(
     assert await uses(draft_id) == 1
 
 
+async def test_a_question_changed_and_put_back_writes_nothing(
+    session_factory: Sessions, project_id: UUID, uses: Uses
+) -> None:
+    """The text is the draft's again, but it changed while the model was answering."""
+    await _idea_drafted(session_factory, project_id)
+    before = await _versions(session_factory, project_id)
+    draft_id = await _start(session_factory, project_id, deployment_key=True, may_replace=True)
+    assert await uses(draft_id) == 1
+    meanwhile: list[dict[str, Any]] = []
+
+    async def change_and_restore(_call: Any) -> None:
+        number = before[-1]["number"]
+        await _a_question_saved_at(session_factory, project_id, number)
+        async with session_factory() as db:
+            await restore_version(
+                db,
+                project_id,
+                number=number,
+                user_id=_COLLEAGUE,
+                base_version=(await read_protocol(db, project_id, can_edit=True)).base_version,
+            )
+            await db.commit()
+        meanwhile.extend((await _versions(session_factory, project_id))[len(before) :])
+
+    llm = RecordedLlm(draft=_NEW, during=change_and_restore)
+
+    await _run(session_factory, draft_id, llm, promised=True)
+
+    assert len(llm.calls) == 1
+    assert await _outcome(session_factory, draft_id) == ("failed", "QUESTION_CHANGED")
+    assert len(meanwhile) == 2
+    assert await _versions(session_factory, project_id) == [*before, *meanwhile]
+    assert await uses(draft_id) == 1
+
+
+async def _a_question_saved_at(sessions: Sessions, pid: UUID, base: int) -> None:
+    await _save(sessions, pid, base, {"protocol_metadata": {"review_question": "Mine?"}})
+
+
 async def test_a_screening_that_begins_meanwhile_writes_nothing(
     session_factory: Sessions, project_id: UUID
 ) -> None:
