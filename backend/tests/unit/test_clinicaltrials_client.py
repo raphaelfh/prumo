@@ -174,11 +174,11 @@ async def test_a_version_prumo_could_not_keep_is_a_failure(changed: dict[str, st
 
 
 async def test_a_version_with_only_a_date_is_read() -> None:
-    body = {"apiVersion": "3.0b1", "dataTimestamp": "2026-12-22"}
+    body = {"apiVersion": "3.0.0-rc.1+b_2", "dataTimestamp": "2026-12-22"}
 
     version = await _client(lambda _r: httpx.Response(200, json=body)).version()
 
-    assert version == DataVersion(api_version="3.0b1", data_timestamp="2026-12-22")
+    assert version == DataVersion(api_version="3.0.0-rc.1+b_2", data_timestamp="2026-12-22")
 
 
 async def test_paging_stops_at_the_total() -> None:

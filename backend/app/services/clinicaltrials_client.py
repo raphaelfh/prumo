@@ -136,7 +136,7 @@ class _Numbered(BaseModel):
 class _Version(BaseModel):
     """Both are saved with the search, and the day is shown."""
 
-    api_version: str = Field(alias="apiVersion", pattern=r"^[0-9A-Za-z.]{1,32}$")
+    api_version: str = Field(alias="apiVersion", pattern=r"^[0-9A-Za-z.+_-]{1,32}$")
     data_timestamp: Annotated[str, AfterValidator(_starts_with_a_day)] = Field(
         alias="dataTimestamp", pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}([T ][0-9:.Z+-]{1,24})?$"
     )
