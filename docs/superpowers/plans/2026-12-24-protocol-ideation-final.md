@@ -328,7 +328,7 @@ async def test_a_mark_names_its_author_and_says_who_left()       # a member who 
 
 **Rules:**
 - The code is `PROTOCOL_FINAL`. The check stands after `SCREENING_BEGUN` and before `live_state`, in `again_basis` and nowhere else. The server's message: "The protocol is marked as final."
-- The page's sentence, key `failedFinal`, beside the three others: `The protocol is marked as final, so nothing was replaced.`
+- The page's sentence, key `failedFinal`, beside the three others: `The protocol was marked as final, so nothing was replaced.`
 - `failureSentence` gives an empty sentence for a code it does not know. From now on such a code reads `draftFailed`, so the next new code is never silent in an old tab.
 
 - [ ] **Step 1: Write the failing tests**
@@ -346,7 +346,7 @@ async def test_marked_final_while_the_redraw_runs_writes_nothing()    # two sess
 
 ```tsx
 // both frontend files: the parametrized cases gain
-['PROTOCOL_FINAL', 'The protocol is marked as final, so nothing was replaced.'],
+['PROTOCOL_FINAL', 'The protocol was marked as final, so nothing was replaced.'],
 // ProtocolNotices.draft.test.tsx
 it('a code this page does not know still says that the draft failed')
 ```

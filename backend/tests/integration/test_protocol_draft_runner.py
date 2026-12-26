@@ -28,6 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from structlog.testing import capture_logs
 
 from app.core.config import settings
+from app.core.error_handler import AppError
 from app.llm.extractor import CallOptions, LlmUsage, attach_failed_usage, extract_structured
 from app.llm.prompts import protocol_draft as prompt
 from app.llm.prompts import protocol_question as question_prompt
@@ -2572,6 +2573,43 @@ async def test_screening_waits_for_the_write(
         assert ended.code == refusal
 
 
+async def test_a_mark_waits_for_the_write_and_is_refused(
+    session_factory: Sessions, project_id: UUID, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The mark names the text its author read, which the redraw then replaces."""
+    await _idea_drafted(session_factory, project_id)
+    before = await _versions(session_factory, project_id)
+    draft_id = await _start(session_factory, project_id, may_replace=True)
+    llm = RecordedLlm(draft=_NEW)
+    waiting: list[asyncio.Task[None]] = []
+    done_while_held: list[bool] = []
+    offered = runner.again_basis
+
+    async def offered_then_mark(*args: Any, **kwargs: Any) -> Any:
+        basis = await offered(*args, **kwargs)
+        if llm.calls:  # the write: nothing is written yet, so only its lock can hold
+            waiting.append(asyncio.create_task(_marked_as_final(session_factory, project_id)))
+            await asyncio.sleep(0.3)
+            done_while_held.append(waiting[0].done())
+        return basis
+
+    monkeypatch.setattr(runner, "again_basis", offered_then_mark)
+
+    await _run(session_factory, draft_id, llm)
+
+    assert done_while_held == [False]
+    async with asyncio.timeout(10):
+        (ended,) = await asyncio.gather(*waiting, return_exceptions=True)
+    assert isinstance(ended, AppError)
+    assert ended.code == ApiErrorCode.PROTOCOL_CHANGED
+    assert await _outcome(session_factory, draft_id) == ("done", None)
+    *kept, written = await _versions(session_factory, project_id)
+    assert (kept, written["origin"]) == (before, "ai_draft")
+    page = await _page(session_factory, project_id)
+    assert page.marks is not None
+    assert (page.marks.last, page.marks.final) == (None, None)
+
+
 async def _a_choice_stored(sessions: Sessions, pid: UUID) -> None:
     await _idea_drafted(sessions, pid)
     async with sessions() as db:
@@ -2888,8 +2926,12 @@ async def _question_edited(sessions: Sessions, pid: UUID) -> None:
 
 @pytest.mark.parametrize(
     ("change", "code"),
-    [(_question_edited, "QUESTION_CHANGED"), (_screening_begins, "SCREENING_BEGUN")],
-    ids=["question", "screening"],
+    [
+        (_question_edited, "QUESTION_CHANGED"),
+        (_screening_begins, "SCREENING_BEGUN"),
+        (_marked_as_final, "PROTOCOL_FINAL"),
+    ],
+    ids=["question", "screening", "final"],
 )
 async def test_nothing_is_asked_once_the_offer_is_gone(
     session_factory: Sessions,

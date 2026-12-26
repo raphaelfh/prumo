@@ -344,7 +344,7 @@ describe('another question', () => {
     ['DRAFTED_AGAIN', 'The protocol was drafted again meanwhile, so nothing was replaced.'],
     ['QUESTION_CHANGED', 'The review question was changed meanwhile, so nothing was replaced.'],
     ['SCREENING_BEGUN', 'Screening has begun, so nothing was replaced.'],
-    ['PROTOCOL_FINAL', 'The protocol is marked as final, so nothing was replaced.'],
+    ['PROTOCOL_FINAL', 'The protocol was marked as final, so nothing was replaced.'],
   ] as const)('a redraw that ended %s does not offer to start over', async (error_code, sentence) => {
     mountDraft({...written, state: {draft: aDraft({status: 'failed', error_code, replaces: true, kind: 'draft', input_text: IDEA})}});
     expect(await screen.findByText(`${sentence} Your text is kept.`)).toBeInTheDocument();
