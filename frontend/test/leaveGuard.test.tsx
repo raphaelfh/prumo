@@ -4,7 +4,8 @@
  * page bodies and the network are stand-ins.
  *
  * Unsaved edits belong to a page: leaving it asks. Start-box text is kept in memory per project:
- * only signing out and closing the tab lose it, from any route.
+ * only signing out and closing the tab lose it, from any route. So it is with a screening answer that
+ * is not stored yet.
  */
 import {QueryClient} from '@tanstack/react-query';
 import {act, render, screen, waitFor, within} from '@testing-library/react';
@@ -104,7 +105,15 @@ import {layout} from '@/lib/copy/layout';
 import {newProject} from '@/lib/copy/newProject';
 import {protocolStart} from '@/lib/copy/protocolStart';
 import {modifierKey} from '@/lib/platform';
+import {
+  answerQueueOf,
+  anyUnsavedAnswer,
+  clearAnswerQueues,
+  createAnswerQueue,
+  type AnswerQueue,
+} from '@/lib/screening/answerQueue';
 import {createProject} from '@/services/projectsService';
+import type {ScreeningAssignmentRead} from '@/services/screeningService';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
 import {clearAllStartText, keepStartText, startTextOf, takeArrival} from '@/stores/protocolStartText';
 
@@ -117,12 +126,18 @@ const PLACES = {
   run: {path: '/projects/p1/extraction/a1', body: 'on run'},
 };
 type Place = keyof typeof PLACES;
-type Held = 'nothing' | 'edits' | 'text' | 'edits and text';
-type Loss = 'edits' | 'text' | 'edits and text' | null;
+type Held = 'nothing' | 'edits' | 'text' | 'edits and text' | 'answer' | 'edits and answer' | 'text and answer';
+type Loss = Exclude<Held, 'nothing'> | null;
 
+const EDITS = 'Your unsaved edits on this page will be lost.';
+const START_TEXT = 'The text you typed for a new project or protocol is not saved and will be lost.';
+const ANSWER = 'An answer you gave in Screening is not saved yet and will be lost.';
 const WORDING: Record<Exclude<Loss, null>, string> = {
-  edits: 'Your unsaved edits on this page will be lost.',
-  text: 'The text you typed for a new project or protocol is not saved and will be lost.',
+  edits: EDITS,
+  text: START_TEXT,
+  answer: ANSWER,
+  'edits and answer': `${EDITS} ${ANSWER}`,
+  'text and answer': `${START_TEXT} ${ANSWER}`,
   'edits and text': 'Your unsaved edits on this page, and the text you typed for a new project or protocol, will be lost.',
 };
 
@@ -141,6 +156,32 @@ const closingAsks = () => {
   return event.defaultPrevented;
 };
 
+/** A screening answer on its way to the server. */
+const answering = {saved: (): void => undefined, sent: 0};
+function holdAnswer(): AnswerQueue {
+  const queue = answerQueueOf('u1', 'p1', () =>
+    createAnswerQueue({
+      send: (id) => {
+        answering.sent += 1;
+        return new Promise((resolve) => {
+          answering.saved = () => resolve({id, my_decision: {id: 'd1'}} as ScreeningAssignmentRead);
+        });
+      },
+      check: () => new Promise(() => undefined),
+      undo: () => new Promise(() => undefined),
+      rule: () => new Promise(() => undefined),
+      now: () => Date.now(),
+      wrote: () => undefined,
+      readList: () => undefined,
+      ended: () => undefined,
+    }),
+  );
+  const record = (id: string, rank: number) => ({id, articleId: id, name: id, rank, awaitsMe: true, queued: true});
+  queue.list({records: [record('a1', 1), record('a2', 2), record('a3', 3)], undoable: null, started: true, begun: queue.mark()});
+  queue.answer('a1', {decision: 'include'});
+  return queue;
+}
+
 async function mount(place: Place, held: Held) {
   window.history.pushState({}, '', PLACES[place].path);
   render(<App />);
@@ -150,6 +191,7 @@ async function mount(place: Place, held: Held) {
   act(() => {
     if (held.includes('text')) keepStartText('p1', TEXT);
     if (held.includes('edits')) page.edit(true);
+    if (held.includes('answer')) holdAnswer();
   });
 }
 
@@ -226,6 +268,10 @@ const STATES: Array<{place: Place; held: Held; moving: Loss; signingOut: Loss}> 
   {place: 'overview', held: 'text', moving: null, signingOut: 'text'},
   {place: 'run', held: 'nothing', moving: null, signingOut: null},
   {place: 'run', held: 'text', moving: null, signingOut: 'text'},
+  {place: 'protocol', held: 'edits and answer', moving: 'edits', signingOut: 'edits and answer'},
+  {place: 'overview', held: 'answer', moving: null, signingOut: 'answer'},
+  {place: 'overview', held: 'text and answer', moving: null, signingOut: 'text and answer'},
+  {place: 'run', held: 'answer', moving: null, signingOut: 'answer'},
 ];
 
 const CASES = STATES.flatMap(({place, held, moving, signingOut}) => [
@@ -236,6 +282,8 @@ const CASES = STATES.flatMap(({place, held, moving, signingOut}) => [
 beforeEach(() => {
   localStorage.clear();
   clearAllStartText();
+  clearAnswerQueues();
+  answering.sent = 0;
   useLeaveGuardStore.setState(useLeaveGuardStore.getInitialState(), true);
   auth.session = {user: {id: 'u1'}};
   auth.error = null;
@@ -267,9 +315,10 @@ describe('leave guard: exits by what would be lost', () => {
     await waitFor(() => expect(questions()).toHaveLength(0));
     const signedOut = exit.lands === '/auth';
     expect(auth.signOuts).toBe(signedOut ? 1 : 0);
-    // Moving keeps the text, signing out empties the store; nothing else is left guarded.
+    // Moving keeps the text and the answer, signing out empties both stores; nothing else is left guarded.
     expect(startTextOf('p1')).toBe(held.includes('text') && !signedOut ? TEXT : '');
-    expect(closingAsks()).toBe(held.includes('text') && !signedOut);
+    expect(anyUnsavedAnswer()).toBe(held.includes('answer') && !signedOut);
+    expect(closingAsks()).toBe((held.includes('text') || held.includes('answer')) && !signedOut);
   });
 
   it.each(STATES)('$place holding $held: closing the tab', async ({place, held}) => {
@@ -325,6 +374,43 @@ describe('leave guard: while the question is open', () => {
     expect(startTextOf('p1')).toBe('');
   });
 
+  it('a sign-out that asked about an answer runs once the answer is stored', async () => {
+    await mount('overview', 'answer');
+    await ask(signOut, 'overview');
+    await act(async () => answering.saved());
+    await waitFor(() => expect(url()).toBe('/auth'));
+    expect(auth.signOuts).toBe(1);
+  });
+
+  it('…unless start text would still be lost: the question says what is left', async () => {
+    await mount('overview', 'text and answer');
+    await ask(signOut, 'overview');
+    await act(async () => answering.saved());
+    await settle();
+    expect(auth.signOuts).toBe(0);
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(START_TEXT);
+    expect(screen.getByRole('alertdialog')).not.toHaveTextContent(ANSWER);
+  });
+
+  it('a page that saved its edits does not sign out over an answer', async () => {
+    await mount('protocol', 'edits and answer');
+    await ask(signOut, 'protocol');
+    act(() => page.edit(false));
+    await settle();
+    expect(auth.signOuts).toBe(0);
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(ANSWER);
+  });
+
+  it('another account ends the queue: the waiting answer is never sent', async () => {
+    await mount('overview', 'nothing');
+    act(() => void holdAnswer().answer('a2', {decision: 'include'}));
+    await act(async () => auth.emit('SIGNED_IN', {user: {id: 'u2'}}));
+    expect(anyUnsavedAnswer()).toBe(false);
+    await act(async () => answering.saved());
+    await settle();
+    expect(answering.sent).toBe(1);
+  });
+
   it.each([
     {from: 'protocol' as const, held: 'edits' as const, to: 'overview' as const},
     {from: 'overview' as const, held: 'text' as const, to: 'protocol' as const},
@@ -348,8 +434,8 @@ describe('leave guard: while the question is open', () => {
     await waitFor(() => expect(url()).toBe(move.lands));
   });
 
-  it('is forgotten when the session ends by itself', async () => {
-    await mount('overview', 'text');
+  it.each(['text', 'answer'] as const)('is forgotten when the session ends by itself, holding %s', async (held) => {
+    await mount('overview', held);
     await ask(signOut, 'overview');
     await act(async () => auth.emit('SIGNED_OUT', null));
     await screen.findByText('on auth');
@@ -360,6 +446,7 @@ describe('leave guard: while the question is open', () => {
 
   it.each([
     {place: 'overview' as const, held: 'text' as const},
+    {place: 'overview' as const, held: 'answer' as const},
     {place: 'protocol' as const, held: 'edits' as const},
   ])('is forgotten when another account takes over $place, holding $held', async ({place, held}) => {
     await mount(place, held);
