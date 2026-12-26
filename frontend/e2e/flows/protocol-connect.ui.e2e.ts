@@ -200,6 +200,7 @@ function drawn(width: number, { manager, total }: { manager: boolean; total: boo
   return {
     total: total && width >= 600,
     connect: manager && width >= 384,
+    mark: width >= 480,
     versions: width >= 384,
   };
 }
@@ -218,6 +219,8 @@ async function checkBar(
   const controls: [shown: boolean, offered: boolean, button: Locator, item: RegExp][] = [
     [want.total, state.total, header.locator("#protocol-missing-total"), /^\d+ left$/],
     [want.connect, state.manager, header.getByRole("button", { name: connect, exact: true }), new RegExp(`^${connect}$`)],
+    // A document that is not final, for who can edit.
+    [want.mark, state.manager && state.documentItems, header.getByRole("button", { name: "Mark as final", exact: true }), /^Mark as final$/],
     [want.versions, state.versions, header.getByRole("button", { name: /^Versions/ }), /^Versions/],
   ];
   // By visibility: a folded button stays in the page, and a reader's total is text, not a button.
