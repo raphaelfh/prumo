@@ -267,7 +267,7 @@ describe('FullTextRecordView (docked)', () => {
 
   it('renders the decision strip for a viewer with an outcome to read', async () => {
     serve(
-      assignment({status: 'decided', outcome: {decision: 'include', exclusion_reason: null, kind: 'consensus', reasons_differ: false}}),
+      assignment({status: 'decided', outcome: {decision: 'include', exclusion_reason: null, kind: 'consensus', reasons_differ: false, settled_by_me: false}}),
       {current: []},
     );
     renderPanel({config: config({can_review: false, can_manage: false, can_arbitrate: false})});

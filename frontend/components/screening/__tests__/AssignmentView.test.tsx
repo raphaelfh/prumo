@@ -181,7 +181,7 @@ describe('AssignmentView', () => {
     serveAssignment(
       assignment({
         status: 'decided',
-        outcome: {decision: 'include', exclusion_reason: null, kind: 'consensus', reasons_differ: false},
+        outcome: {decision: 'include', exclusion_reason: null, kind: 'consensus', reasons_differ: false, settled_by_me: false},
         peer_decisions: [
           {
             id: 'd2',
@@ -455,7 +455,7 @@ describe('AssignmentView', () => {
       assignment({
         status: 'decided',
         can_resolve: true,
-        outcome: {decision: 'include', exclusion_reason: null, kind: 'arbitrated', reasons_differ: false},
+        outcome: {decision: 'include', exclusion_reason: null, kind: 'arbitrated', reasons_differ: false, settled_by_me: false},
         peer_decisions: [PEER],
       }),
     );

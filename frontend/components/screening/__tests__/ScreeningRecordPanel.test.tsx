@@ -305,7 +305,7 @@ describe('ScreeningRecordPanel', () => {
     const decided = assignment({
       status: 'decided',
       my_decision: {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'},
-      outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false},
+      outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false, settled_by_me: false},
       can_change: true,
     });
     serveAssignment(decided);
@@ -356,7 +356,7 @@ describe('ScreeningRecordPanel', () => {
         my_decision: {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'},
         outcome:
           readStatus === 'decided'
-            ? {decision: 'include', exclusion_reason: null, kind: 'consensus', reasons_differ: false}
+            ? {decision: 'include', exclusion_reason: null, kind: 'consensus', reasons_differ: false, settled_by_me: false}
             : null,
         peer_decisions: readStatus === 'decided' ? [PEER_A] : [],
       }),
@@ -506,7 +506,7 @@ describe('ScreeningRecordPanel', () => {
       const decided = assignment({
         status: 'decided',
         my_decision: {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'},
-        outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false},
+        outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false, settled_by_me: false},
         can_change: true,
       });
       serveAssignment(decided);
@@ -531,7 +531,7 @@ describe('ScreeningRecordPanel', () => {
         assignment({
           status: 'decided',
           my_decision: {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'},
-          outcome: {decision: 'include', exclusion_reason: null, kind: 'consensus', reasons_differ: false},
+          outcome: {decision: 'include', exclusion_reason: null, kind: 'consensus', reasons_differ: false, settled_by_me: false},
           peer_decisions: [{...PEER_A, rationale: 'Adults only'}],
         }),
       );
@@ -546,7 +546,7 @@ describe('ScreeningRecordPanel at full text', () => {
   const FT_ROW = {ta_outcome: 'include', ta_outcome_kind: 'consensus', ta_reviewer_count: 2} as const;
   const NOT_RETRIEVED_DECIDED = {
     status: 'decided',
-    outcome: {decision: 'not_retrieved', exclusion_reason: null, kind: 'consensus', reasons_differ: false},
+    outcome: {decision: 'not_retrieved', exclusion_reason: null, kind: 'consensus', reasons_differ: false, settled_by_me: false},
     peer_decisions: [
       {...PEER_A, decision: 'not_retrieved'},
       {...PEER_B, decision: 'not_retrieved', exclusion_reason: null},
@@ -630,7 +630,7 @@ describe('ScreeningRecordPanel at full text', () => {
       assignment({
         status: 'decided',
         my_decision: {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'},
-        outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false},
+        outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false, settled_by_me: false},
         can_change: true,
       }),
     );

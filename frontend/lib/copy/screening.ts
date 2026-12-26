@@ -302,6 +302,8 @@ export const screening = {
     'Who decides changed while this was open. It has been reloaded; check your choice and save again.',
   errConfirmNeeded: 'The articles this change affects are different now. Save again to check them.',
   errNcbiEmailMissing: 'PubMed is not configured on this server. Ask an administrator.',
+  errSettledByColleague: 'A colleague settled this record the same way.',
+  errSettledByColleagueNote: 'A colleague settled this record the same way. Your note was not stored.',
   errReviewerCap: 'This record already has all its reviewers.',
   errReasonsChanged: "The protocol's exclusion reasons changed. Reload and pick again.",
   errNotConfigured: 'Screening is not set up for this project.',

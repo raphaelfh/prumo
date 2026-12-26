@@ -52,7 +52,8 @@ interface TitleRecordProps {
 export function TitleRecord({projectId, config, views}: TitleRecordProps) {
   const [, setSearchParams] = useSearchParams();
   const {queue, state} = useAnswerQueue(projectId);
-  const {open, turn, failed, notice, given, note} = state;
+  const {open, turn, failed, notice, given, notes} = state;
+  const note = (open && notes[open.id]) ?? '';
   const record = useQueueRecord(state);
   const records = useScreeningRecords(projectId, 'title_abstract', true);
   const cover = useIsPanelCover();

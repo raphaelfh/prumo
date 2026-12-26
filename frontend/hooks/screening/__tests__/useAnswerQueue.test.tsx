@@ -74,7 +74,7 @@ function backend() {
       status: mine ? 'decided' : 'awaiting_me',
       my_decision: mine,
       can_change: mine !== null,
-      outcome: mine && {kind: 'solo', decision: mine.decision, exclusion_reason: null, reasons_differ: false},
+      outcome: mine && {kind: 'solo', decision: mine.decision, exclusion_reason: null, reasons_differ: false, settled_by_me: false},
     };
   };
   const undoable = (): Undoable | null => {

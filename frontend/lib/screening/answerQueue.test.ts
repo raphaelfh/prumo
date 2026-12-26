@@ -5,6 +5,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {ApiError} from '@/integrations/api/client';
+import {answerErrorMessage} from '@/lib/screening/errors';
 import {
   answerQueueOf,
   anyUnsavedAnswer,
@@ -41,6 +42,8 @@ function fakeServer() {
     order: [] as string[],
     byOthers: new Set<string>(),
     settled: new Map<string, ScreeningArbitrationCreate>(),
+    /** Records whose ruling a colleague made. */
+    settledByColleague: new Set<string>(),
     suggestion: null as string | null,
     failures: [] as Array<Failure | null>,
     /** How many reads of a record fail from now on. */
@@ -59,7 +62,15 @@ function fakeServer() {
         status: taken || ruling || mine ? 'decided' : 'awaiting_me',
         can_change: mine !== null && !server.twoPeople && !ruling,
         can_resolve: false,
-        outcome: ruling ? {kind: 'arbitrated', decision: ruling.decision, exclusion_reason: null, reasons_differ: false} : null,
+        outcome: ruling
+          ? {
+              kind: 'arbitrated',
+              decision: ruling.decision,
+              exclusion_reason: null,
+              reasons_differ: false,
+              settled_by_me: !server.settledByColleague.has(id),
+            }
+          : null,
         article: {id: `article-${id}`, title: `Title ${id}`, authors: null, publication_year: null},
       } as unknown as ScreeningAssignmentRead;
     },
@@ -374,23 +385,24 @@ describe('what the reading screen shows meanwhile', () => {
   it('keeps a note by record until its answer is stored', async () => {
     queue.keepNote('r1', ' Small sample ');
     queue.step(1);
-    expect(queue.snapshot().note).toBe('');
     queue.keepNote('r2', 'about r2');
     queue.step(-1);
-    expect(queue.snapshot().note).toBe(' Small sample ');
+    const both = {r1: ' Small sample ', r2: 'about r2'};
+    expect(queue.snapshot().notes).toEqual(both);
 
     server.failures = [{error: offline()}];
-    press('exclude', {note: queue.snapshot().note});
-    expect(queue.snapshot().note).toBe('about r2');
+    press('exclude', {note: queue.snapshot().notes.r1});
     await pass(300);
-    expect(queue.snapshot()).toMatchObject({open: {id: 'r1'}, note: ' Small sample '});
+    expect(queue.snapshot()).toMatchObject({open: {id: 'r1'}, notes: both});
     void queue.retry();
     await pass(700);
     expect(server.counted.get('r1')!.rationale).toBe('Small sample');
-    expect(queue.snapshot()).toMatchObject({open: {id: 'r2'}, note: 'about r2'});
+    expect(queue.snapshot().open?.id).toBe('r2');
+    expect(queue.snapshot().notes).toEqual({r2: 'about r2'});
     void queue.undo();
     await pass(300);
-    expect(queue.snapshot()).toMatchObject({open: {id: 'r1'}, note: ''});
+    expect(queue.snapshot().open?.id).toBe('r1');
+    expect(queue.snapshot().notes).toEqual({r2: 'about r2'});
   });
 
   it('says when the open record is about to give its place: its own save, or an undo', async () => {
@@ -772,6 +784,65 @@ describe('a change and a ruling', () => {
     await pass(300);
     expect(server.log).toEqual(['r1:exclude', 'r1:ruled include']);
     expect(queue.snapshot()).toMatchObject({failed: null, undoable: null});
+  });
+
+  it('a Retry of a ruling a colleague made meanwhile is not taken as mine: it says so, and what became of the note', async () => {
+    server.failures = [{error: offline()}, {error: offline()}];
+    void queue.rule(ref('r1'), {decision: 'include', note: 'We talked', ruledOn: ['d1', 'd2']});
+    await pass(300);
+    server.settled.set('r1', {decision: 'include', ruled_on_decision_ids: ['d1', 'd2']});
+    server.settledByColleague.add('r1');
+    const retried = queue.retry();
+    await pass(300);
+    await expect(retried).resolves.toBe(false);
+    expect(server.requests.slice(1)).toEqual(['rule r1', 'check r1']);
+    const {failed, unsaved, notice} = queue.snapshot();
+    expect({failed, unsaved}).toEqual({failed: null, unsaved: false});
+    expect(notice).toMatchObject({kind: 'refused', record: {id: 'r1'}});
+    expect(answerErrorMessage(notice && 'error' in notice && notice.error)).toBe(
+      'A colleague settled this record the same way. Your note was not stored.',
+    );
+  });
+
+  it('Keep after a ruling that failed drops it: what stood still stands, whoever settled it', async () => {
+    server.settled.set('r1', {decision: 'include', ruled_on_decision_ids: ['d1', 'd2']});
+    server.settledByColleague.add('r1');
+    server.failures = [{error: offline()}];
+    void queue.rule(ref('r1'), {decision: 'exclude', ruledOn: ['d1', 'd2']});
+    await pass(300);
+    const kept = queue.rule(ref('r1'), {decision: 'include', ruledOn: ['d1', 'd2'], keeps: true});
+    await pass(300);
+    await expect(kept).resolves.toBe(true);
+    expect(server.requests.slice(1)).toEqual(['rule r1', 'check r1']);
+    expect(queue.snapshot()).toMatchObject({failed: null, unsaved: false});
+  });
+
+  it('a record opened from a list takes an answer, also the one its queue is on', async () => {
+    queue.seen(server.read('r2'));
+    const answered = queue.change(ref('r2'), {decision: 'include'});
+    await pass(300);
+    await expect(answered).resolves.toBe(true);
+    expect(server.log).toEqual(['r1:exclude', 'r2:include']);
+    // It went because it was answered, which is what is said.
+    expect(queue.snapshot()).toMatchObject({open: {id: 'r3'}, notice: {kind: 'saved', record: {id: 'r2'}}});
+  });
+
+  it('…given on a suggestion that changed, it is given again', async () => {
+    server.failures = [{error: refusal('SCREENING_AI_SUGGESTION_STALE')}];
+    void queue.change(ref('r3'), {decision: 'include'});
+    await pass(600);
+    expect(queue.snapshot().failed).toMatchObject({kind: 'change', record: {id: 'r3'}, retry: false});
+  });
+
+  it('…and takes the place of an answer of the queue that failed on it', async () => {
+    server.failures = [{error: offline()}];
+    press('include');
+    await pass(300);
+    const answered = queue.change(ref('r2'), {decision: 'maybe'});
+    await pass(600);
+    await expect(answered).resolves.toBe(true);
+    expect(server.log).toEqual(['r1:exclude', 'r2:maybe']);
+    expect(queue.snapshot()).toMatchObject({failed: null, open: {id: 'r3'}});
   });
 
   it('a ruling on answers that changed is dropped when the record takes none any more', async () => {

@@ -350,7 +350,7 @@ describe('ScreeningWorkspace — auto-advance', () => {
             ...assignmentFor(r),
             status: 'decided',
             my_decision: {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'},
-            outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false},
+            outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false, settled_by_me: false},
             can_change: true,
           }
         : assignmentFor(r),

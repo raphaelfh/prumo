@@ -17,7 +17,8 @@
  * because that save is what starts screening. `close` (another account) drops everything: nothing
  * more is sent, and a late response changes nothing.
  */
-import {answerFailure} from '@/lib/screening/errors';
+import {ApiError} from '@/integrations/api/client';
+import {answerFailure, SETTLED_BY_COLLEAGUE} from '@/lib/screening/errors';
 import type {
   ScreeningArbitrationCreate,
   ScreeningAssignmentRead,
@@ -117,8 +118,8 @@ export interface AnswerQueueState {
   given: {record: RecordRef; decision: Decision} | null;
   /** The open record gives its place up when what is on its way ends. */
   leaving: boolean;
-  /** The note typed for the open record, kept until its answer is stored. */
-  note: string;
+  /** The notes typed, by assignment id, each kept until its answer is stored. */
+  notes: Readonly<Record<string, string>>;
   failed: FailedAnswer | null;
   undoable: Undoable | null;
   /** The last read of the list failed: what is shown may be out of date. */
@@ -132,10 +133,13 @@ export interface AnswerQueue {
   subscribe(listener: () => void): () => void;
   /** Answers the open record. False: not taken, and nothing is sent. */
   answer(assignmentId: string, given: GivenAnswer): boolean;
-  /** Replaces an answer already given. True once it is stored. */
+  /** Answers a record outside the queue, or replaces the answer given to it. True once it is stored. */
   change(record: RecordRef, given: GivenAnswer): Promise<boolean>;
-  /** Records what was agreed, on the decisions `ruledOn`. True once it is stored. */
-  rule(record: RecordRef, given: GivenAnswer & {ruledOn: string[]}): Promise<boolean>;
+  /**
+   * Records what was agreed, on the decisions `ruledOn`. True once it is stored. `keeps`: the answer
+   * that stands is kept after another ruling failed, so nothing is sent unless that one did arrive.
+   */
+  rule(record: RecordRef, given: GivenAnswer & {ruledOn: string[]; keeps?: boolean}): Promise<boolean>;
   /** Takes back the last answer, one still being saved included. True once its record is open. */
   undo(): Promise<boolean>;
   retry(): Promise<boolean>;
@@ -175,7 +179,11 @@ type DecisionWrite = Sent & {
   /** What was sent for this record without an answer: the server may hold one of them. */
   lost: ScreeningDecisionCreate[];
 };
-type RulingWrite = Sent & {kind: 'ruling'; body: ScreeningArbitrationCreate & {decision: Decision}};
+type RulingWrite = Sent & {
+  kind: 'ruling';
+  body: ScreeningArbitrationCreate & {decision: Decision};
+  keeps: boolean;
+};
 type Write = DecisionWrite | RulingWrite;
 
 /** The server does not normalise a note, so each try carries the very same one: none when blank. */
@@ -199,13 +207,13 @@ function isStored(body: ScreeningDecisionCreate, {my_decision: mine}: ScreeningA
 
 function hasArrived(write: Write, read: ScreeningAssignmentRead): boolean {
   if (write.kind !== 'ruling') return isStored(write.body, read);
-  // A ruling is only made to differ from what stood, so the same outcome is this one.
+  // A ruling is made to differ from what stood, so the same outcome is this one, or a colleague's.
   return read.outcome?.kind === 'arbitrated' && read.outcome.decision === write.body.decision;
 }
 
 function canTake(write: Write, read: ScreeningAssignmentRead): boolean {
   if (write.kind === 'ruling') return read.can_resolve;
-  return read.can_change || (write.kind === 'answer' && read.status === 'awaiting_me');
+  return read.can_change || read.status === 'awaiting_me';
 }
 
 export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
@@ -236,7 +244,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
   const readable = new Set<string>();
   /** Records the list was read again for: one it goes on offering is not asked for in circles. */
   const askedFor = new Set<string>();
-  const notes = new Map<string, string>();
+  let notes: Readonly<Record<string, string>> = {};
   let marks = 0;
   let readAt = deps.now();
   /** Something was written since the list was read. */
@@ -266,7 +274,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       unsaved: sending !== null || waiting !== null || failed !== null || alone !== null,
       given: given && {record: given.record, decision: given.body.decision},
       leaving: (alone !== null && alone.write === null) || (sending !== null && sending.stays && sending.record.id === open?.id),
-      note: (open && notes.get(open.id)) ?? '',
+      notes,
       failed: failed && {
         kind: failed.write.kind,
         record: failed.write.record,
@@ -314,8 +322,9 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     }
     const {id} = open;
     if (isPending(id) || (!skipped.has(id) && listed.some((row) => row.id === id && row.awaitsMe))) return;
-    // A refusal has already said why.
-    if (readable.has(id) && !(notice?.kind === 'refused' && notice.record.id === id)) notice = {kind: 'gone', record: open};
+    // Its answer, given from a list, or a refusal has already said why.
+    const isSaid = (notice?.kind === 'saved' || notice?.kind === 'refused') && notice.record.id === id;
+    if (readable.has(id) && !isSaid) notice = {kind: 'gone', record: open};
     go(following(open));
   };
 
@@ -357,7 +366,15 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     const {id} = write.record;
     if (write.check) {
       const read = await patiently(() => deps.check(id));
-      if (hasArrived(write, read)) return read;
+      if (hasArrived(write, read)) {
+        if (write.kind === 'ruling' && !write.keeps && read.outcome?.settled_by_me === false) {
+          deps.wrote({read});
+          throw new ApiError(SETTLED_BY_COLLEAGUE, 'settled by a colleague', 409, undefined, {
+            note: Boolean(write.body.rationale),
+          });
+        }
+        return read;
+      }
       const mine = read.my_decision;
       // An earlier try did arrive and the person chose another answer since. Where an answer cannot be
       // replaced (two people decide), it is taken back first; only ever one that this queue sent.
@@ -382,7 +399,8 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     }
     if (undoes !== undefined) undoable = undoes;
     setListed(record, false);
-    notes.delete(record.id);
+    const {[record.id]: _stored, ...others} = notes;
+    notes = others;
     notice = {kind: 'saved', record, decision: write.body.decision};
     if (write.stays && open?.id === record.id) {
       if (write.check) resume = [];
@@ -499,12 +517,11 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     });
   }
 
-  /** A change or a ruling: alone, or in the place of the failed one on the same record. */
+  /** A change or a ruling: alone, or in the place of whatever failed on the same record. */
   function runAlone(write: Write): Promise<boolean> {
     if (closed || alone) return Promise.resolve(false);
     if (failed) {
-      const same = failed.write.kind !== 'answer' && failed.write.record.id === write.record.id;
-      return same ? resend(write) : Promise.resolve(false);
+      return failed.write.record.id === write.record.id ? resend(write) : Promise.resolve(false);
     }
     return new Promise((done) => {
       write.done = done;
@@ -589,11 +606,12 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       return true;
     },
     change: (record, given) => runAlone(decisionWrite('change', record, given)),
-    rule: (record, {ruledOn, ...given}) =>
+    rule: (record, {ruledOn, keeps = false, ...given}) =>
       runAlone({
         kind: 'ruling',
         record,
         body: {...bodyOf(given), ruled_on_decision_ids: ruledOn},
+        keeps,
         check: false,
         stays: false,
         decisionId: null,
@@ -636,7 +654,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     },
     keepNote(assignmentId, note) {
       if (closed) return;
-      notes.set(assignmentId, note);
+      notes = {...notes, [assignmentId]: note};
       emit();
     },
     hold(next) {
@@ -701,7 +719,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       alone?.drop();
       listed = [];
       resume = [];
-      notes.clear();
+      notes = {};
       loaded = false;
       listStale = false;
       open = null;

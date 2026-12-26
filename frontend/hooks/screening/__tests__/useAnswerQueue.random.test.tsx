@@ -77,7 +77,7 @@ function serverOf(random: Random, twoPeople: boolean, chosenAtStart: boolean) {
       my_decision: answer,
       can_change: !twoPeople && answer !== null,
       outcome: decided
-        ? {kind: 'solo', decision: answer?.decision ?? 'exclude', exclusion_reason: null, reasons_differ: false}
+        ? {kind: 'solo', decision: answer?.decision ?? 'exclude', exclusion_reason: null, reasons_differ: false, settled_by_me: false}
         : null,
     };
   };

@@ -111,7 +111,7 @@ function backend(size = NAMES.length) {
       my_decision: mine,
       can_change: mine !== null,
       ai_suggestion: state.suggestion,
-      outcome: mine && {kind: 'solo', decision: mine.decision, exclusion_reason: null, reasons_differ: false},
+      outcome: mine && {kind: 'solo', decision: mine.decision, exclusion_reason: null, reasons_differ: false, settled_by_me: false},
     };
   };
   const undoable = () => {

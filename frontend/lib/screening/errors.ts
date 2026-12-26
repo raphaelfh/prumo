@@ -20,6 +20,9 @@ type ScreeningCopyKey = keyof typeof screening;
  */
 export type AnswerFailure = 'go_on' | 'stay' | 'look_again' | 'send_again' | 'wait' | 'needs_setup';
 
+/** Not a server code: a Retry found that a colleague had recorded the same agreed answer. */
+export const SETTLED_BY_COLLEAGUE = 'SETTLED_BY_COLLEAGUE';
+
 // Every screening 422 (config, decision, arbitration, import) shares
 // `errorValidation`: generic on purpose.
 const CODES: Record<string, readonly [ScreeningCopyKey, AnswerFailure]> = {
@@ -31,6 +34,7 @@ const CODES: Record<string, readonly [ScreeningCopyKey, AnswerFailure]> = {
   NCBI_EMAIL_NOT_CONFIGURED: ['errNcbiEmailMissing', 'stay'],
   SERVICE_UNAVAILABLE: ['errQueueUnavailable', 'send_again'],
   SCREENING_REVIEWER_CAP: ['errReviewerCap', 'go_on'],
+  SETTLED_BY_COLLEAGUE: ['errSettledByColleague', 'go_on'],
   SCREENING_UNKNOWN_EXCLUSION_REASON: ['errReasonsChanged', 'stay'],
   SCREENING_NOT_CONFIGURED: ['errNotConfigured', 'stay'],
   SCREENING_STALE_DECISIONS: ['errStaleDecisions', 'look_again'],
@@ -82,6 +86,9 @@ export function answerErrorMessage(error: unknown): string {
     if (affected === 1) return t('screening', 'errConfirmStartOne');
     if (!(affected > 1)) return t('screening', 'errConfirmStart');
     return t('screening', 'errConfirmStartMany').replace('{{n}}', COUNT.format(affected));
+  }
+  if (error instanceof ApiError && error.code === SETTLED_BY_COLLEAGUE && error.details?.note) {
+    return t('screening', 'errSettledByColleagueNote');
   }
   return screeningErrorMessage(error);
 }
