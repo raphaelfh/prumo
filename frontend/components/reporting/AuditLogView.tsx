@@ -98,6 +98,7 @@ export function AuditLogView({projectId}: {projectId: string}) {
                 <th scope="col" className="px-2 py-1 font-medium">{t('reporting', 'columnAction')}</th>
                 <th scope="col" className="px-2 py-1 font-medium">{t('reporting', 'columnOutcome')}</th>
                 <th scope="col" className="px-2 py-1 font-medium">{t('reporting', 'columnTarget')}</th>
+                <th scope="col" className="px-2 py-1 font-medium">{t('reporting', 'columnModel')}</th>
                 <th scope="col" className="px-2 py-1 font-medium">{t('reporting', 'columnUsage')}</th>
               </tr>
             </thead>
@@ -112,6 +113,7 @@ export function AuditLogView({projectId}: {projectId: string}) {
                     {entry.error_code && <span className="sr-only">{entry.error_code}</span>}
                   </td>
                   <td className="px-2 py-1">{entry.target_label}</td>
+                  <td className="whitespace-nowrap px-2 py-1">{entry.model}</td>
                   <td className="whitespace-nowrap px-2 py-1 tabular-nums">{usage(entry)}</td>
                 </tr>
               ))}

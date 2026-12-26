@@ -8,6 +8,7 @@ import {Link} from 'react-router';
 import {SuggestedTermRow} from '@/components/search/strategy/SuggestedTermRow';
 import {Button} from '@/components/ui/button';
 import {useClearMyEngine} from '@/hooks/extraction/useLlmEngine';
+import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import type {Suggestions} from '@/hooks/search/useSuggestions';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
@@ -34,6 +35,18 @@ function headingLines({unknown_headings: unknown, unchecked_headings: unchecked}
     unknown > 0 && fill(t('suggest', unknown === 1 ? 'unknownOne' : 'unknownMany'), {n: unknown}),
     unchecked > 0 && fill(t('suggest', unchecked === 1 ? 'uncheckedOne' : 'uncheckedMany'), {n: unchecked}),
   ].filter((line) => line !== false);
+}
+
+/** The way on when the project's engine is gone. The role is read only once somebody asks why. */
+function ChooseEngine({projectId}: {projectId: string}) {
+  const {isManager, loading} = useProjectMemberRole(projectId);
+  if (loading) return null;
+  if (!isManager) return <p>{t('suggest', 'managerChooses')}</p>;
+  return (
+    <Button asChild variant="outline" size="sm">
+      <Link to={`/projects/${projectId}?tab=settings&section=ai-engine`}>{t('protocolStart', 'draftChooseEngine')}</Link>
+    </Button>
+  );
 }
 
 interface SuggestTermsProps {
@@ -68,7 +81,8 @@ export function SuggestTerms(props: SuggestTermsProps) {
   // One start at a time: during another concept's, a press here would not be taken.
   const waits = busy || suggestions.starting !== null || closed !== null || version === null || full;
   // How a run goes is not known once the reads fail: the page says that instead, with a way to read again.
-  const working = suggestions.starting === concept.id || (busy && !suggestions.loadError);
+  const unread = suggestions.lostSight(concept.id);
+  const working = busy && !unread;
   const unsaved = closed === 'failed' || closed === 'conflict';
   const rows =
     run?.candidates.filter(({index, term}) => !suggestions.decided(run, index) && !hasTerm(concept, term)) ?? [];
@@ -125,16 +139,12 @@ export function SuggestTerms(props: SuggestTermsProps) {
       {problem && explained && (
         <div className="mt-1 grid justify-items-start gap-1">
           <p>{PROBLEM[problem]()}</p>
-          {problem === 'MISSING_API_KEY' || problem === 'ENGINE_RETIRED' ? (
+          {problem === 'MISSING_API_KEY' ? (
             <Button asChild variant="outline" size="sm">
-              {problem === 'MISSING_API_KEY' ? (
-                <Link to="/settings?tab=integrations">{t('protocolStart', 'draftAddKey')}</Link>
-              ) : (
-                <Link to={`/projects/${projectId}?tab=settings&section=ai-engine`}>
-                  {t('protocolStart', 'draftChooseEngine')}
-                </Link>
-              )}
+              <Link to="/settings?tab=integrations">{t('protocolStart', 'draftAddKey')}</Link>
             </Button>
+          ) : problem === 'ENGINE_RETIRED' ? (
+            <ChooseEngine projectId={projectId} />
           ) : (
             <Button
               variant="outline"
@@ -150,6 +160,14 @@ export function SuggestTerms(props: SuggestTermsProps) {
               {t('protocolStart', 'draftUseProjectEngineFailed')}
             </p>
           )}
+        </div>
+      )}
+      {unread && (
+        <div role="alert" className="mt-1 flex flex-wrap items-center gap-x-2">
+          <p className="text-destructive">{t('suggest', 'readFailed')}</p>
+          <Button variant="ghost" size="xs" onClick={() => again(suggestions.reload)}>
+            {t('strategy', 'retry')}
+          </Button>
         </div>
       )}
       {refusal && !busy && (

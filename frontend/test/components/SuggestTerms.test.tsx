@@ -9,6 +9,15 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 
+const role = vi.hoisted(() => ({isManager: true, loading: false, asked: 0}));
+// The real hook reads project_members through Supabase.
+vi.mock('@/hooks/useProjectMemberRole', () => ({
+  useProjectMemberRole: () => {
+    role.asked += 1;
+    return {role: role.isManager ? 'manager' : 'reviewer', isManager: role.isManager, loading: role.loading};
+  },
+}));
+
 import {
   blocksStrategy,
   clickTwice,
@@ -71,7 +80,10 @@ const sent = (strategy: ReturnType<typeof serveStrategy>) =>
 /** Past the save delay, with whatever it sends answered. */
 const afterDelay = () => act(() => new Promise((resolve) => setTimeout(resolve, 1000)));
 
-beforeEach(() => void servePubmed());
+beforeEach(() => {
+  Object.assign(role, {isManager: true, loading: false, asked: 0});
+  servePubmed();
+});
 afterEach(() => {
   // Else the page saves what is left as it goes, and the next test's server gets it.
   act(() => clearAllStrategyDrafts());
@@ -134,13 +146,28 @@ describe('SuggestTerms: asking', () => {
 
   it("with the project's engine retired the button leads to the settings of the project", async () => {
     const {api} = start({model: null, engine: null, engine_problem: 'ENGINE_RETIRED'});
-    await userEvent.click(await findButton());
+    await findButton();
+    expect(role.asked).toBe(0);
+    await userEvent.click(button());
+    expect(screen.queryByText(/A manager of the project/)).toBeNull();
     expect(screen.getByText('The AI engine of this project is no longer available.')).toBeInTheDocument();
     expect(screen.getByRole('link', {name: 'Choose an AI engine'})).toHaveAttribute(
       'href',
       '/projects/p1?tab=settings&section=ai-engine',
     );
     expect(api.starts).toEqual([]);
+  });
+
+  it.each([
+    [false, 'A manager of the project must choose another one.'],
+    [true, null],
+  ])("with the project's engine retired a reviewer gets no link, nor before the role is known (%s)", async (loading, told) => {
+    Object.assign(role, {isManager: false, loading});
+    start({model: null, engine: null, engine_problem: 'ENGINE_RETIRED'});
+    await userEvent.click(await findButton());
+    expect(screen.getByText('The AI engine of this project is no longer available.')).toBeInTheDocument();
+    expect(screen.queryByText(/A manager of the project/)?.textContent ?? null).toBe(told);
+    expect(screen.queryByRole('link', {name: 'Choose an AI engine'})).toBeNull();
   });
 
   it.each([
@@ -187,13 +214,48 @@ describe('SuggestTerms: asking', () => {
     expect(screen.queryByText('Could not read the suggestions.')).toBeNull();
   });
 
-  it('a read refused during a run says so instead of working', async () => {
-    const {api} = start({runs: [suggestionRun({status: 'running', candidates: []})]});
-    await screen.findByText('Asking the AI, then checking each term...');
+  const twoConcepts = () => {
+    const one = blocksStrategy(word('asthma')) as BlocksStrategy;
+    return {...one, concepts: [...one.concepts, {id: 'c2', name: 'Outcome', element: null, terms: [word('death')]}]};
+  };
+  const openRun = (concept_id: string) =>
+    suggestionRun({id: `run-${concept_id}`, request_id: `request-${concept_id}`, concept_id, status: 'running', candidates: []});
+  const UNREAD = 'Could not read the suggestions.';
+
+  it('a read refused during a run says so under that concept, once, and Try again reads again', async () => {
+    const {api} = start({runs: [openRun('c2')]}, twoConcepts());
+    await findButton('Outcome');
+    await group('Outcome').findByText('Asking the AI, then checking each term...');
     api.fail.read = () => refusal(403, 'FORBIDDEN');
-    expect(await screen.findByText('Could not read the suggestions.', {}, {timeout: 4000})).toBeInTheDocument();
+    const line = await group('Outcome').findByText(UNREAD, {}, {timeout: 4000});
+    expect(screen.getAllByText(UNREAD)).toHaveLength(1);
     expect(screen.queryByText('Asking the AI, then checking each term...')).toBeNull();
-    expect(button()).toHaveAttribute('aria-disabled', 'true');
+    expect(button('Outcome')).toHaveAttribute('aria-disabled', 'true');
+
+    delete api.fail.read;
+    api.state = {...api.state, runs: [{...suggestionRun(), concept_id: 'c2'}]};
+    await userEvent.click(within(line.closest<HTMLElement>('[role="alert"]')!).getByRole('button', {name: 'Try again'}));
+    expect(button('Outcome')).toHaveFocus();
+    expect(await findBox()).toBeInTheDocument();
+    expect(screen.queryByText(UNREAD)).toBeNull();
+  });
+
+  it('with a run open in two concepts, each says that it could not be read', async () => {
+    const {api} = start({runs: [openRun('c1'), openRun('c2')]}, twoConcepts());
+    await findButton('Outcome');
+    await group('Outcome').findByText('Asking the AI, then checking each term...');
+    api.fail.read = () => refusal(403, 'FORBIDDEN');
+    expect(await group('Outcome').findByText(UNREAD, {}, {timeout: 4000})).toBeInTheDocument();
+    expect(group().getByText(UNREAD)).toBeInTheDocument();
+    expect(screen.getAllByText(UNREAD)).toHaveLength(2);
+  });
+
+  it('a failed read with the open run of a concept no longer there is told under the concepts', async () => {
+    const {api} = start({runs: [openRun('gone')]});
+    await findButton();
+    api.fail.read = () => refusal(403, 'FORBIDDEN');
+    expect(await screen.findByText(UNREAD, {}, {timeout: 4000})).toBeInTheDocument();
+    expect(group().queryByText(UNREAD)).toBeNull();
   });
 
   it('a first read that fails says so, and Try again reads again', async () => {

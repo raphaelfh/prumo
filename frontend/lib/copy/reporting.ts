@@ -59,6 +59,7 @@ export const reporting = {
   actionSuggest: 'Suggested search terms',
   columnOutcome: 'Outcome',
   columnTarget: 'Target',
+  columnModel: 'Model',
   columnUsage: 'Usage',
   usageTokens: '{{prompt}} in, {{completion}} out',
   unknownMember: 'Unknown member',

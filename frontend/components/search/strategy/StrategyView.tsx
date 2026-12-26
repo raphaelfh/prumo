@@ -68,9 +68,12 @@ export function StrategyView(props: StrategyViewProps) {
     !canAsk || !onItsWay ? 'never' : !draft.unsaved && settled ? 'now' : 'soon',
   );
 
-  const inConcepts = strategyDocument?.mode === 'blocks';
+  const concepts = strategyDocument?.mode === 'blocks' ? strategyDocument.concepts : null;
   // After a changed strategy it is read again: the next press is about the version then on screen.
-  const suggestions = useSuggestions(projectId, visible && canAsk && inConcepts, draft.reload);
+  const suggestions = useSuggestions(projectId, visible && canAsk && concepts !== null, draft.reload);
+  // A concept with a run open says it itself.
+  const suggestionsUnread =
+    suggestions.available && suggestions.loadError !== null && !concepts?.some(({id}) => suggestions.lostSight(id));
 
   if (!page) {
     return (
@@ -205,7 +208,7 @@ export function StrategyView(props: StrategyViewProps) {
                 />
               )
             )}
-            {canReview && inConcepts && suggestions.available && suggestions.loadError && (
+            {canReview && concepts && suggestionsUnread && (
               <div role="alert" className="flex flex-wrap items-center gap-x-2">
                 <p className="text-destructive">{t('suggest', 'readFailed')}</p>
                 <Button

@@ -52,6 +52,8 @@ export interface Suggestions {
   loadError: Error | null;
   reload(): void;
   runOf(conceptId: string): SuggestionRun | undefined;
+  /** How the open run of this concept goes cannot be read: said there, and not for the page as a whole. */
+  lostSight(conceptId: string): boolean;
   /** `false`, and nothing is sent: no state yet, no engine to send to, or a start is under way. */
   start(conceptId: string, version: number): boolean;
   /** The concept whose start is under way. */
@@ -213,15 +215,18 @@ export function useSuggestions(projectId: string, enabled: boolean, onStrategyCh
 
   const runOf = (conceptId: string) => query.data?.runs.find((run) => run.concept_id === conceptId);
 
+  const loadError = toldError ? query.error : null;
+
   return {
     state: query.data,
     available: !isRouteMissing(query.error),
-    loadError: toldError ? query.error : null,
+    loadError,
     reload: () =>
       void query.refetch().then(({isError, dataUpdatedAt}) => {
         if (isError) setStale(dataUpdatedAt);
       }),
     runOf,
+    lostSight: (conceptId) => loadError !== null && runOf(conceptId)?.status === 'running',
     start(conceptId, version) {
       const state = query.data;
       if (!state?.engine) return false;
