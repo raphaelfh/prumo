@@ -406,6 +406,33 @@ async def test_two_links_of_one_number_and_title_stay_one_article(
         assert (answer.created, answer.skipped) == (0, 2)
 
 
+@pytest.mark.parametrize("joined", [False, True], ids=["new-file", "file-joined-before"])
+async def test_a_link_an_older_parser_stored_as_pages_contradicts_nothing(
+    session_factory: Factory, joined: bool
+) -> None:
+    """LILACS writes links in SP. The parser that kept them gave the same record other pages."""
+    old, new = (
+        _with_link(lilacs_record("lil-1", "Same", publication_year=2020, pages=pages))
+        for pages in ("https://bvs.example/a.pdf-12", "12")
+    )
+    async with throwaway_project(session_factory) as pid:
+        await import_file(session_factory, pid, [old])
+        if joined:  # by the old rule, so in doubt
+            await import_file(session_factory, pid, [old], sha=OTHER_SHA, search=LILACS)
+            await run_sql(
+                session_factory,
+                update(ArticleSyncEvent)
+                .where(ArticleSyncEvent.project_id == pid)
+                .values(event_payload=ArticleSyncEvent.event_payload.op("-")("titles_compared")),
+            )
+        [article_id] = (await _articles(session_factory, pid)).values()
+
+        [answer] = await import_file(session_factory, pid, [new], sha=OTHER_SHA, search=LILACS)
+
+        assert (answer.created, answer.skipped) == (0, 1)
+        assert {e.article_id for e in await ris_events(session_factory, pid)} == {article_id}
+
+
 async def test_without_a_search_the_way_back_adds_to_the_identified(
     session_factory: Factory,
 ) -> None:

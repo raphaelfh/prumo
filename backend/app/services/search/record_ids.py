@@ -61,6 +61,12 @@ _NUMBER_PREFIX = re.compile(r"^\W*(?:vol|v|no|n|pp|p)(?![^\W\d_])")
 #: Up to the first dash after a digit: ``P-123-P-125`` starts at ``P-123``.
 _START_PAGE = re.compile(r"\D*\d[^-\u2010-\u2015\u2212]*|[^-\u2010-\u2015\u2212]+")
 
+#: Written where a record has no such number, letters only: ``N/A``, ``[s.n.]``.
+_NO_NUMBER = frozenset({"na", "sn"})
+#: LILACS writes links in the page tags, and articles from before the parser left them out
+#: (``LINK`` in risParser.ts) keep them as pages.
+_LINK = re.compile(r"\s*(?:[a-z][a-z0-9+.-]*://|www\.)", re.IGNORECASE)
+
 #: By article, the ``title_key`` of every title it is known by: its own, and those of its events.
 KnownTitles = defaultdict[UUID, set[str]]
 
@@ -167,12 +173,17 @@ def _other_family_name(one: str | None, other: str | None) -> bool:
 def _number(value: str | None) -> str:
     """A volume, an issue or a page to compare: ``Vol. 03`` is ``3``. Empty when unknown."""
     text = unicodedata.normalize("NFKC", value or "").casefold()
+    if normalize_title(text) in _NO_NUMBER:
+        return ""
     number = normalize_title(_NUMBER_PREFIX.sub("", text, count=1)) or normalize_title(text)
     return number.lstrip("0") or number[:1]
 
 
 @lru_cache(maxsize=32_768)
 def _start_page(pages: str | None) -> str:
+    """Empty when unknown, as when a link stands in its place."""
+    if _LINK.match(pages or ""):
+        return ""
     start = _START_PAGE.match((pages or "").strip())
     return _number(start[0]) if start else ""
 

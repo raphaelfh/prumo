@@ -120,8 +120,9 @@ strategy"). Phone: one column; uploads work, licensed exports are expected on a 
   contradicts it and the normalised title equals the article's title or the title the source gave with that id.
 - **Same link.** One link can lead to many studies (the abstracts of a congress in one PDF, the home page of a journal). It
   joins a record only to an article with an equal known title (its own, or one its events keep), when no PMID, DOI, year,
-  volume, issue, start page or family name of the first author, known on both sides, differs ("Vol. 03" is "3"). The first
-  such article wins, oldest first. The page of a study in ClinicalTrials.gov is that study's own: there the link is enough.
+  volume, issue, start page or family name of the first author, known on both sides, differs ("Vol. 03" is "3"; "N/A", or
+  a link where the pages stand, is not known). The first such article wins, oldest first. The page of a study in
+  ClinicalTrials.gov is that study's own: there the link is enough.
   In doubt the record is imported: a copy too many is in the project to be seen, nobody sees a lost study. The duplicate
   check offers such a copy only when the titles are alike, so not a translated or a very short one.
 - **A join from before that rule** is judged again when its record comes back, in the same file or by its id. Two links that

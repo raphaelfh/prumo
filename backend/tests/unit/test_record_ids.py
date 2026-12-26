@@ -448,6 +448,11 @@ def test_the_family_name_of_the_first_author(one: str | None, other: str, same: 
         (None, "3", True),
         ("", "3", True),
         (" - ", "3", True),
+        ("N/A", "3", True),  # says that there is none
+        ("n.a.", "3", True),
+        ("[s.n.]", "3", True),
+        ("S/N", "3", True),
+        ("NA12", "12", False),
     ],
 )
 def test_the_volume_the_issue_and_the_start_page(
@@ -470,6 +475,11 @@ def test_the_volume_the_issue_and_the_start_page(
         ("P-123-P-125", "P-123", True),
         ("ix-xii", "ix", True),
         ("ix-xii", "x-xii", False),
+        # The parser once took LILACS's link in SP for a page.
+        ("https://bvs.example/a.pdf-12", "12", True),
+        (" WWW.bvs.example/a1.pdf-12", "12", True),
+        ("https://bvs.example/a.pdf", "https://bvs.example/b.pdf", True),
+        ("12-https://bvs.example/a.pdf", "13", False),
     ],
 )
 def test_only_the_start_page_is_compared(one: str, other: str, same: bool) -> None:
