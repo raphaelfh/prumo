@@ -8,7 +8,8 @@ owner: '@raphaelfh'
 
 > **Status:** Approved 2026-12-24 (owner), ceiling prod · sections 5 and 7 to 12 detailed after the approval by the spec gate, no change of scope · sections 5, 7, 8.2, 8.4, 8.8, 10 and 11 corrected on 2026-12-24, after the counting rule was run as a model · sections 4.1, 7, 8.4, 10 and 11 completed on 2026-12-25, after
 > the review of the `builder` plan · sections 4.2, 5, 7, 8.5, 10 and 11 completed on 2026-12-26, after the review of the
-> `registers` plan
+> `registers` plan · sections 4.1, 5, 7, 8.6, 8.7, 10 and 11 completed on 2026-12-26, after the review of the `suggest`
+> plan
 
 ## 1. Intent
 
@@ -70,7 +71,11 @@ state offers *Build a search*, *Paste a PubMed query* and *Log a search I alread
 - *Build a search* opens this view. It starts a new document only when the project has none; a saved strategy is replaced
   only through *Start over*, which asks first.
 - *Suggest terms* (AI, optional): candidate terms only, never ticked, each checked in PubMed or MeSH, accepted one by
-  one, with a generation snapshot. The user's own key (§9).
+  one, with a generation snapshot. The user's own key (§9). A line beside the button says what is sent, and to which
+  model. The box says *Suggested by AI*, names the model that made these candidates, and says that a count shows that a
+  term finds records, not that it fits. *Add* puts the term in the draft and records the decision at once, before the
+  save; if the save then fails or gives way to the other person's version, the decision stays and the page shows what the
+  strategy really holds.
 
 ### 4.2 Sources
 
@@ -176,6 +181,15 @@ hash) gives that run the same search. Naming the source later moves its articles
 the matches of that file, which were not counted without a search, and by records another search of the same source already
 holds.
 
+**A suggestion run** (`search_suggestion_runs`) holds the concept, the strategy version, whether the page said that the
+question is sent, the candidates with their counts, and the generation snapshot: provider, model, prompt version, whether
+the question went, usage. The snapshot is stored just before the model call, with an empty usage, and completed at the end,
+so a run that was killed still tells that text may have left. Decisions (`search_suggestion_decisions`) are append-only.
+They tell what a person did; the strategy document alone tells what was searched. One run at a time per concept.
+
+**The usage of a suggestion** is metered like every AI call, one row of `ai_usage_ledger` per model call, with a pass kind
+of its own, `suggest`, not the `draft` of protocol drafts. The row holds no text and has no link to the suggestion run.
+
 - **Screening session:** until `handover`, a record that matches an existing article is not a new article, as today. Then
   only "same record from the same source" is skipped, and the duplicate check is asked for after each committed batch:
   `needs = await DuplicateCheckService(db).request(project_id)`, commit, then `kick_duplicate_check(project_id)` when `needs`
@@ -216,12 +230,22 @@ npm translator of Bond University is not used: we hold a structure, so there is 
   UI says which service receives the query: a heading that is looked up goes to the U.S. National Library of Medicine, a
   word to PubMed. No text of a query, a term or a known article is in a log, a span, an error or
   a cache key; tests with a marker cover the term counts, the known articles and the day cache too.
+- **What the AI is sent is what the person was told.** The start carries whether the page said that the review question is
+  sent. The job sends it only when that and the project's switch at that moment both allow it: the flag can only withhold.
+- **Whose key.** Suggestions run on a key of the person or the project. Neither the deployment's keys nor
+  `PROTOCOL_DRAFT_ANTHROPIC_API_KEY`, which is for protocol drafts only ([ADR 0028](../../adr/0028-protocol-draft-key.md)),
+  ever pay for one.
+- **What managers see of a suggestion.** The project's audit log lists its model call as *Suggested search terms*: who
+  asked, model, tokens and outcome, never a term, a concept or the question.
+- **A role lost during a suggestion** ends the run as lost access. After that nothing more is sent, to the model, MeSH or
+  PubMed.
 - **Budget.** One NCBI gate spaces the START of requests and is shared by searches, checks and imports. Quotas are per
   person, not per token, with `hit_shared`, inside the service, so `preview_search` is covered: 30 checks, 5 runs and 60
   term counts a minute. Every route also has its own `@limiter.limit`, above the person's quota. The web process and the
   worker use the same gate; the web client is built in one place, which tests replace. ClinicalTrials.gov has a gate of its
   own (another key, 1.5 s between starts), shared by the web process and the worker in the same way, and per person 10
-  checks and 30 words a minute; its runs share the 5 of PubMed runs and retries.
+  checks and 30 words a minute; its runs share the 5 of PubMed runs and retries. *Suggest terms*: 5 a minute per person, and
+  its checks spend that person's lookups and term counts.
 - **Order of a route that calls out.** The role first, then what the call needs from the database, in one short session
   closed before the quota is spent and before any network call. A person without the role costs no call and no quota.
 - **Strategy document.** Every text of it refuses U+0000 with 422, and the body has a byte cap (413) applied before it is
@@ -384,14 +408,25 @@ problem is a new version, not the old one. No false key is stored to please the 
 ### 8.6 `suggest`: terms from the user's own AI key (migration)
 
 `search_suggestion_runs` (project, person, status, generation snapshot, candidates) and append-only decisions per
-candidate. A worker job with polling, as the protocol draft does.
+candidate. A worker job with polling, as the protocol draft does. A start that could not be queued never closes a run that a
+worker already has. A strategy that changed since the page read it is read again before the next press.
+
+The same migration widens the CHECK on `ai_usage_ledger.pass_kind` by `suggest`, with the lock care of 0106: the ledger is
+closed until the commit, and a lock not taken in 10 seconds fails the upgrade. An older web or browser lists such a row in
+the audit log with the raw word.
+
+An older web image does not start over this migration: roll forward. To go back, export the two tables and the `suggest`
+rows of the ledger, stop web and worker, downgrade from the new image (this drops all runs and decisions and deletes those
+ledger rows), then deploy the old images
+([Deployment, § Rollback](../../reference/deployment.md#rollback)). The frontend alone may go back.
 
 | Id | Requirement | Acceptance test |
 |---|---|---|
-| A1 | `assert_ai_kickoff` (role, then key) without the deployment key, in the check and in the job: the person's or the project's key, as elsewhere in prumo. No key: the button explains and leads to the settings, and the rest of the page works | 403; 409 with no key; 409 when only the deployment key exists |
-| A2 | The model receives the concept names, the terms in place and the question from `build_review_question`, which obeys the project's "send to AI" switch, never the protocol field; the call is private in traces. It returns candidates per concept only; each is checked in MeSH or PubMed before it is shown | stubbed model: a made-up heading is dropped and counted |
-| A3 | Nothing is accepted by default; accepted and dismissed are recorded with the generation snapshot; the report says AI was used | service test; report test |
+| A1 | `assert_ai_kickoff` (role, then key) without the deployment key, in the check and in the job: the person's or the project's key, as elsewhere in prumo. No key: the button explains and leads to the settings, and the rest of the page works | 403; 409 with no key; 409 when only the deployment key exists; the real job with only the deployment key and the key for protocol drafts set ends `MISSING_API_KEY`, with no call |
+| A2 | The model receives the concept names, the terms in place and the question from `build_review_question`, which obeys the project's "send to AI" switch, never the protocol field, and goes only when the page said so (§7); the call is private in traces, with no SDK retries, an output cap and a time limit. It returns candidates per concept only; each is checked in MeSH or PubMed before it is shown. A heading that MeSH does not have and one that MeSH did not answer for are left out, and told apart with their numbers | stubbed model: a made-up heading is dropped and counted; the options of the call are pinned; a question the page did not announce is not sent |
+| A3 | Nothing is accepted by default; accepted and dismissed are recorded with the generation snapshot (§5); the run shows the model that made its candidates; the report says AI was used | service test; a run killed during the call keeps its snapshot; report test |
 | A4 | No product key, no real model call in tests | `ALLOW_MODEL_REQUESTS=False` |
+| A5 | Each model call is metered with the pass kind `suggest` and has a name where a person sees the kind (the audit log) | migration up and down with a `suggest` row present; the ledger row of a run; the audit log shows the name |
 
 ### 8.7 `report`: search report, PRISMA per source, Methods
 
@@ -400,7 +435,7 @@ The report is the third view of the Search section.
 | Id | Requirement | Acceptance test |
 |---|---|---|
 | P1 | One read builds the report from the log. Per source, the identified count is the diagram's, from the same call. Found and imported are shown per search, labelled so, and not compared | test compares both |
-| P2 | Sections: sources with dates and counts, exact text as run, skipped phrases, limits with reasons, known articles or "not tested", peer review, filters, other methods, AI use, sources not searched | golden Markdown |
+| P2 | Sections: sources with dates and counts, exact text as run, skipped phrases, limits with reasons, known articles or "not tested", peer review, filters, other methods, AI use (AI was used when a suggestion run has a generation snapshot, also when it failed or was killed: the model, whether the question went, and how many terms were accepted, dismissed or not decided), sources not searched | golden Markdown |
 | P3 | Peer review (none, or name and date) and other methods (citation searching, contacts) are edited on this screen and stored in the strategy document | API and UI tests |
 | P4 | Copy as text and Markdown | component test |
 | P5 | PRISMA diagram groups by name: databases (today's PubMed, RIS and Zotero groups included), registers, other. A project with no search looks as today | diagram test, old projects unchanged |
@@ -447,7 +482,10 @@ import asks for the duplicate check as in §5, and the check covers the whole pr
 | Not found, not a member | the section's existing not-found page | same | same |
 | Conflict | the other person's version, *Use theirs* or *Copy mine*. Closed without a choice: nothing is saved, and a bar stays with a button that opens it again | not applicable | not applicable |
 
-*Suggest terms*: no key, waiting, failed with retry, nothing to suggest, candidates. *Report*: loading, empty ("No search
+*Suggest terms*: could not be read (its text and *Try again*; nothing starts without a state), no key (no line about what is
+sent, since there is no model), waiting, failed with retry, access lost, nothing to suggest, candidates, a decision not
+recorded (told under its concept, outside the box, with *Try again*), the strategy changed (the other version is read and
+shown). *Report*: loading, empty ("No search
 logged yet"), error, ready.
 
 ## 11. Limits stated to the user
@@ -458,6 +496,10 @@ tell whether the search was saved: the person looks at the list, and withdraws a
 
 Nearby words need a phrase of two words or more without `*`. An unfinished item of the strategy is not saved until it is
 complete. Known articles are tested at the moment of the check, and the result is not kept.
+
+Suggested terms come from a general AI model: up to 15 words and 5 headings per press. A count shows that a term finds
+records, not that it fits, and nothing says that the list is complete. A heading that MeSH did not answer for is not shown.
+A choice that could not be recorded is lost when the person leaves the page.
 
 ClinicalTrials.gov reads whole words only and adds synonyms by itself. The limits of the strategy are not used there, and
 nearby words are searched as a phrase, with its synonyms too.
