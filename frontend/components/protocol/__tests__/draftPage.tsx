@@ -53,6 +53,7 @@ export function mountDraft({
   strict = false,
   cachedState = false,
   beside,
+  options,
 }: {
   values?: Parameters<typeof createProtocolServer>[0];
   empty?: boolean;
@@ -64,8 +65,10 @@ export function mountDraft({
   cachedState?: boolean;
   /** What the shell shows beside the page. */
   beside?: ReactNode;
+  /** Of the fake protocol server. */
+  options?: Parameters<typeof createProtocolServer>[2];
 } = {}) {
-  const page = createProtocolServer(values);
+  const page = createProtocolServer(values, 'p1', options);
   server.use(...page.handlers);
   const fake = serveDraft(state);
   prepare?.(fake);

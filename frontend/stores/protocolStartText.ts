@@ -79,6 +79,15 @@ export interface DraftRequest {
   again?: string;
 }
 
+/** What the person last did with the panel of another question, for the draft it reconsiders. */
+export interface AgainPanel {
+  draftId: string;
+  /** Absent: the panel opens or not by what it has to say. */
+  open?: boolean;
+  /** The suggestions whose idea is being changed. */
+  changing?: string;
+}
+
 /** A request and the id it is, or will be, sent under. */
 interface SentRequest extends DraftRequest {
   id: string;
@@ -117,6 +126,8 @@ interface StartTextState {
   sent: Record<string, SentRequest[]>;
   /** The asked draft whose idea is being changed, by project. Memory only. */
   changing: Record<string, string>;
+  /** The panel of another question, by project. Memory only. */
+  panels: Record<string, AgainPanel>;
   /** A project is being made. One at a time, whichever entry asked: they share the typed text. */
   creating: boolean;
   /** The person has gone elsewhere since the press that claimed it. */
@@ -144,6 +155,7 @@ export const useStartTextStore = create<StartTextState>((set, get) => {
     returned: {},
     sent: {},
     changing: {},
+    panels: {},
     arrival: null,
     creating: false,
     left: false,
@@ -173,8 +185,30 @@ export const keepStartText = (projectId: string, text: string): void => useStart
 export const clearStartText = (projectId: string): void => useStartTextStore.getState().clear(projectId);
 export const clearAllStartText = (): void => {
   account += 1;
-  useStartTextStore.setState({texts: {}, returned: {}, sent: {}, changing: {}, arrival: null, creating: false, left: false});
+  useStartTextStore.setState({texts: {}, returned: {}, sent: {}, changing: {}, panels: {}, arrival: null, creating: false, left: false});
 };
+
+/** Where what is typed for another question is held: an unsent text like any other, in a place of its own. */
+export const againKey = (projectId: string): string => `${projectId}:again`;
+
+/** The offer ended: what was typed for it and never sent waits where every unsent text does, unless one already waits. */
+export function handBackAgainText(projectId: string): void {
+  const typed = startTextOf(againKey(projectId));
+  if (typed === '' || startTextOf(projectId) !== '') return;
+  keepStartText(projectId, typed);
+  clearStartText(againKey(projectId));
+}
+
+export const useAgainPanel = (projectId: string): AgainPanel | undefined => useStartTextStore((state) => state.panels[projectId]);
+
+/** What was done with the panel of another draft is forgotten. */
+export function setAgainPanel(projectId: string, draftId: string, change: Omit<AgainPanel, 'draftId'>): void {
+  useStartTextStore.setState((state) => {
+    const held = state.panels[projectId];
+    const same = held?.draftId === draftId ? held : {draftId};
+    return {panels: {...state.panels, [projectId]: {...same, ...change}}};
+  });
+}
 
 /** The person goes back to the box with their idea; another text already held there stays. */
 export function changeIdea(projectId: string, asked: {draftId: string; text: string}): void {
@@ -299,6 +333,8 @@ function settle(projectId: string, draft: ProtocolDraft): void {
   const others = requests.filter((other) => other !== request);
   const held = texts[projectId];
   if (request) keepRequests(projectId, others);
+  // The server has what was typed for another question.
+  if (request?.again && startTextOf(againKey(projectId)) === request.text) clearStartText(againKey(projectId));
   // A suggestion's or a redraw's idea is in the panel while another question is offered, and its
   // text comes in a later read once it is not. Until then the box's text is none of its business.
   if ((draft.kind === 'suggest' || draft.replaces) && draft.input_text === null) return;

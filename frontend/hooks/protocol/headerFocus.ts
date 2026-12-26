@@ -9,6 +9,8 @@ export const CLASH_NOTICE_ID = 'protocol-clash-notice';
 export const CLASH_FIRST_BUTTON_ID = 'protocol-clash-first';
 /** The start box's heading: where the focus goes when the box takes the document's place. */
 export const START_HEADING_ID = 'protocol-start-heading';
+/** The line that says a draft runs: where the focus goes when a redraw takes its button away. */
+export const RUNNING_LINE_ID = 'protocol-running-line';
 
 /** Focus the first of these controls that the bar draws. */
 function focusFirstShown(ids: string[]): void {

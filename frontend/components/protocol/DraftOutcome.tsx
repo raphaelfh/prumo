@@ -3,6 +3,7 @@ import {useEffect, useRef} from 'react';
 
 import {LINE, OUTCOME_CLASS, skippedSentences} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
+import {RUNNING_LINE_ID} from '@/hooks/protocol/headerFocus';
 import {useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {OUTCOME, useDocumentReadFailed, useFocusHandOff} from '@/hooks/protocol/useProtocolDraft';
@@ -63,10 +64,10 @@ export function DoneLine({doc, draft, onCheckAgain}: {doc: ProtocolDocumentApi; 
         {line}
       </p>
       {/* Many fields are taller than a phone: they scroll here, and the document stays in reach. */}
-      <ul className="max-h-[30vh] space-y-1 overflow-y-auto pt-1.5">
+      <ul className="max-h-[30vh] space-y-1 overflow-y-auto pt-1.5 [@media(pointer:coarse)]:space-y-2">
         {kept.map((key) => (
           <li key={key} className="flex flex-wrap items-baseline gap-x-2">
-            <Button variant="link" className="h-auto p-0 text-[13px] pointer-coarse:min-h-11" onClick={() => goTo(key)}>
+            <Button variant="link" size="sm" className="-ml-2.5 [@media(pointer:coarse)]:-ml-3.5" onClick={() => goTo(key)}>
               {fieldLabel(key, labels)}
             </Button>
             <span className="text-muted-foreground">{t('protocolAgain', 'kept')}</span>
@@ -102,7 +103,7 @@ export function RunningLine({draft, checkFailed, takeFocus, onFocused}: RunningP
   }, [takeFocus]);
   useFocusHandOff(line);
   return (
-    <p ref={line} tabIndex={-1} role="status" className={`${LINE} ${OUTCOME_CLASS}`}>
+    <p ref={line} id={RUNNING_LINE_ID} tabIndex={-1} role="status" className={`${LINE} ${OUTCOME_CLASS}`}>
       {runningSentence(draft)}
       {checkFailed && <span>{t('protocolStart', 'noticeRetrying')}</span>}
     </p>

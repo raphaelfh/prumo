@@ -11,7 +11,7 @@ import type {AskedQuestions as Asked} from '@/hooks/protocol/useAskedQuestions';
 import {DraftRefused, OUTCOME, refusalState, type useStartDraft} from '@/hooks/protocol/useProtocolDraft';
 import {t} from '@/lib/copy';
 import {reviewLinks, searchTerms} from '@/lib/protocol/existingReviews';
-import type {ProtocolDraftCandidate, ProtocolDraftState} from '@/services/protocolDraftService';
+import type {ProtocolDraft, ProtocolDraftCandidate, ProtocolDraftState} from '@/services/protocolDraftService';
 import {useUnsettled} from '@/stores/protocolStartText';
 import {REVIEW_TYPES} from '@/types/project';
 
@@ -115,7 +115,8 @@ function Candidate({candidate, heading: Heading, onDraft, disabled}: CandidatePr
 
 interface AskedQuestionsProps {
   projectId: string;
-  asked: Asked;
+  /** `draft` is absent for suggestions with no draft of theirs to speak of. */
+  asked: Omit<Asked, 'draft'> & {draft?: ProtocolDraft};
   state: ProtocolDraftState;
   start: ReturnType<typeof useStartDraft>;
   /** Another start on this screen is on its way. */
@@ -124,13 +125,16 @@ interface AskedQuestionsProps {
   onChangeIdea?: () => void;
   /** Start box only. */
   onByHand?: () => void;
+  /** In place of the start box's heading and the line under it. */
+  title?: string;
+  lead?: string;
 }
 
 /** The questions an idea could mean, to draft from one, or to go on without them. */
-export function AskedQuestions({projectId, asked, state, start, busy: elsewhere = false, onChangeIdea, onByHand}: AskedQuestionsProps) {
+export function AskedQuestions({projectId, asked, state, start, busy: elsewhere = false, onChangeIdea, onByHand, title: heading, lead}: AskedQuestionsProps) {
   const {ask, idea, draft} = asked;
   const titleId = useId();
-  const title = useRef<HTMLHeadingElement>(null);
+  const titleLine = useRef<HTMLHeadingElement>(null);
   // Under the start box's own heading, or above the document's sections.
   const Title = onByHand ? 'h3' : 'h2';
   const engine = state.engine_problem;
@@ -138,21 +142,22 @@ export function AskedQuestions({projectId, asked, state, start, busy: elsewhere 
   const named = refusalState(start.error) !== null;
   const refused = unsettled && !named ? refusalSentence(start.error) : null;
   // A draft from one of these that gave nothing back. An engine that cannot be used says itself below.
-  const failed = (draft.status === 'failed' || draft.status === 'nothing') && !(engine && isEngineCode(draft.error_code));
+  const failed =
+    draft && (draft.status === 'failed' || draft.status === 'nothing') && !(engine && isEngineCode(draft.error_code)) ? draft : null;
   const busy = start.isPending || elsewhere;
 
   return (
     <div className="min-w-0 space-y-4 break-words text-[13px]">
       {failed && (
         <p role="status" {...OUTCOME} className={`${OUTCOME_CLASS} text-foreground`}>
-          {endedSentence(draft, !engine)}
+          {endedSentence(failed, !engine)}
         </p>
       )}
       <div className="space-y-1">
-        <Title ref={title} id={titleId} {...(failed ? {tabIndex: -1} : OUTCOME)} className={`${OUTCOME_CLASS} text-sm font-semibold text-foreground`}>
-          {t('protocolAsk', 'title')}
+        <Title ref={titleLine} id={titleId} {...(failed ? {tabIndex: -1} : OUTCOME)} className={`${OUTCOME_CLASS} text-sm font-semibold text-foreground`}>
+          {heading ?? t('protocolAsk', 'title')}
         </Title>
-        <p className="text-muted-foreground">{t('protocolAsk', 'lead')}</p>
+        <p className="text-muted-foreground">{lead ?? t('protocolAsk', 'lead')}</p>
       </div>
       <Idea text={idea} />
       {refused && (
@@ -172,7 +177,7 @@ export function AskedQuestions({projectId, asked, state, start, busy: elsewhere 
           />
         ))}
       </ul>
-      {engine && <NoEngine projectId={projectId} state={state} problem={engine} refused={named} onRepaired={() => title.current?.focus()} />}
+      {engine && <NoEngine projectId={projectId} state={state} problem={engine} refused={named} onRepaired={() => titleLine.current?.focus()} />}
       <div className="flex flex-wrap items-center gap-2 [@media(pointer:coarse)]:gap-3">
         {!engine && (
           <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => start.mutate({own: true, text: idea})}>

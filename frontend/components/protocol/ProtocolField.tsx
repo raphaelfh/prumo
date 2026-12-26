@@ -4,6 +4,7 @@ import {ElementLabel} from '@/components/protocol/ElementLabel';
 import {ReviewTypeField} from '@/components/protocol/ReviewTypeField';
 import {StageField} from '@/components/protocol/StageField';
 import {StartingTextMenu} from '@/components/protocol/StartingTextMenu';
+import {TryAnother} from '@/components/protocol/TryAnother';
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
@@ -203,6 +204,8 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
             onChange={(event) => setValue(event.target.value)}
           />
           <FieldError id={id} message={error} />
+          {/* `aiDraft` is false while the question has an unsaved edit. */}
+          {fieldKey === 'protocol_metadata.review_question' && <TryAnother doc={doc} offered={aiDraft} />}
         </div>
       );
     default: {
