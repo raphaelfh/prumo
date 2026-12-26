@@ -20,6 +20,8 @@ type ChordBinding = {
   allowInDialogs?: boolean;
   /** Leave the key to a focused button or link: a bare Enter there is its click. */
   yieldToControls?: boolean;
+  /** Leave the key to the side panel while it has the focus or covers the page. */
+  yieldToPanel?: boolean;
   /** A held key does nothing. */
   ignoreRepeat?: boolean;
 };
@@ -76,6 +78,12 @@ function isControlTarget(e: KeyboardEvent): boolean {
   return e.composedPath().some((target) => target instanceof HTMLElement && target.matches('button, a[href]'));
 }
 
+function isSidePanelTarget(e: KeyboardEvent): boolean {
+  const focused = e.composedPath().some((target) => target instanceof HTMLElement && target.id.startsWith('side-panel:'));
+  // `SidePanel` makes the page behind it inert while it covers it.
+  return focused || document.querySelector('main[inert]') !== null;
+}
+
 /** For a button that must act once per press: the browser clicks a focused button at each repeat of a held Enter. */
 export function refuseHeldEnter(event: ReactKeyboardEvent): void {
   if (event.key === 'Enter' && event.repeat) event.preventDefault();
@@ -127,6 +135,7 @@ export function useKeyboardShortcuts({
         // Mod chords bypass the input guard unless they opt out.
         if (!(b.allowInInputs ?? mod) && isTypingTarget(e)) continue;
         if (b.yieldToControls && isControlTarget(e)) continue;
+        if (b.yieldToPanel && isSidePanelTarget(e)) continue;
         if (!b.allowInDialogs && isDialogOpen()) return true;
         e.preventDefault();
         if (!(b.ignoreRepeat && e.repeat)) b.handler();

@@ -165,7 +165,14 @@ function Home({projectId, config, rows, criteria, undoable, check, request, onSe
   }
   useKeyboardShortcuts({
     bindings: [
-      {type: 'chord', key: 'Enter', yieldToControls: true, ignoreRepeat: true, handler: () => main?.run()},
+      {
+        type: 'chord',
+        key: 'Enter',
+        yieldToControls: true,
+        yieldToPanel: true,
+        ignoreRepeat: true,
+        handler: () => main?.run(),
+      },
     ],
     enabled: main !== null,
   });

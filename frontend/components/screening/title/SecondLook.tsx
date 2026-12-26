@@ -66,7 +66,7 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
   };
   useKeyboardShortcuts({
     enabled: !viewer && rows.length > 0,
-    bindings: [{type: 'chord', key: 'enter', yieldToControls: true, ignoreRepeat: true, handler: start}],
+    bindings: [{type: 'chord', key: 'enter', yieldToControls: true, yieldToPanel: true, ignoreRepeat: true, handler: start}],
   });
 
   const columns: RecordColumn[] = [

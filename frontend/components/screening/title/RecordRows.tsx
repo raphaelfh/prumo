@@ -175,9 +175,15 @@ export function RecordRows({memory, rows, subtitle, columns, card, checks, onOpe
   useKeyboardShortcuts({
     enabled: rows.length > 0,
     bindings: [
-      {type: 'chord', key: 'j', handler: () => move(1)},
-      {type: 'chord', key: 'k', handler: () => move(-1)},
-      {type: 'chord', key: 'x', ignoreRepeat: true, handler: () => check(rows[Math.max(cursorIndex, 0)], false)},
+      {type: 'chord', key: 'j', yieldToPanel: true, handler: () => move(1)},
+      {type: 'chord', key: 'k', yieldToPanel: true, handler: () => move(-1)},
+      {
+        type: 'chord',
+        key: 'x',
+        yieldToPanel: true,
+        ignoreRepeat: true,
+        handler: () => check(rows[Math.max(cursorIndex, 0)], false),
+      },
     ],
   });
 

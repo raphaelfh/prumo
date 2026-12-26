@@ -476,6 +476,44 @@ describe('ScreeningTab: Setup and the panel', () => {
     },
   );
 
+  it.each<[Screen, string]>([
+    ['home', 'title_abstract'],
+    ['second look', 'second_look'],
+  ])('%s: Enter in the open Setup does not press the button of the page', async (shown, view) => {
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    open(`screeningTab=${view}`);
+    await SCREENS[shown]();
+    await screen.findByRole('button', {name: /Start|Continue/});
+    await userEvent.click(setupButton());
+    const setup = await setupPanel();
+    await waitFor(() => expect(within(setup).getByRole('heading', {name: 'Setup'})).toHaveFocus());
+    await userEvent.keyboard('{Enter}');
+    expect(address()).toBe(`?tab=screening&screeningTab=${view}`);
+
+    // Back on the page, the key is its button again.
+    await userEvent.click(setupButton());
+    (document.activeElement as HTMLElement).blur();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(address()).not.toBe(`?tab=screening&screeningTab=${view}`));
+  });
+
+  it('a panel that covers the page keeps the keys of the page behind it', async () => {
+    const real = window.matchMedia;
+    const media = vi.spyOn(window, 'matchMedia').mockImplementation((query) => {
+      const list = real(query);
+      return query.includes('799px') ? Object.assign(Object.create(list), {matches: true}) : list;
+    });
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    open('screeningTab=all_records');
+    const box = await screen.findByRole('checkbox', {name: 'Select Left to read'});
+    await userEvent.click(setupButton());
+    await setupPanel();
+    await waitFor(() => expect(document.querySelector('main')).toHaveAttribute('inert'));
+    press('x');
+    expect(box).not.toBeChecked();
+    media.mockRestore();
+  });
+
   it('S and D wait while Setup is open in Duplicates', async () => {
     const state = backend(config({...MANAGER, ...FULL_TEXT}));
     open('screeningTab=duplicates');
