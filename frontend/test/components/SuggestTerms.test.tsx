@@ -98,6 +98,7 @@ beforeEach(() => {
   servePubmed();
 });
 afterEach(() => {
+  vi.useRealTimers();
   // Else the page saves what is left as it goes, and the next test's server gets it.
   act(() => clearAllStrategyDrafts());
   toast.dismiss();
@@ -261,6 +262,31 @@ describe('SuggestTerms: asking', () => {
     expect(screen.getAllByText(UNREAD)).toHaveLength(1);
     expect(screen.queryByText('Asking the AI, then checking each term...')).toBeNull();
     expect(button('Outcome')).toHaveAttribute('aria-disabled', 'true');
+
+    delete api.fail.read;
+    api.state = {...api.state, runs: [{...suggestionRun(), concept_id: 'c2'}]};
+    await userEvent.click(within(line.closest<HTMLElement>('[role="alert"]')!).getByRole('button', {name: 'Try again'}));
+    expect(button('Outcome')).toHaveFocus();
+    expect(await findBox()).toBeInTheDocument();
+    expect(screen.queryByText(UNREAD)).toBeNull();
+  });
+
+  it('polls that keep failing during a run say so under that concept, and Try again reads again', async () => {
+    vi.useFakeTimers({shouldAdvanceTime: true});
+    const {api} = start({runs: [openRun('c2')]}, twoConcepts());
+    await findButton('Outcome');
+    await group('Outcome').findByText('Asking the AI, then checking each term...');
+    api.fail.read = () => refusal(500, 'INTERNAL_ERROR');
+    for (const failed of [1, 2, 3]) {
+      expect(screen.queryByText(UNREAD)).toBeNull();
+      const {reads} = api;
+      await act(() => vi.advanceTimersByTimeAsync(2100));
+      await waitFor(() => expect(api.reads, `poll ${failed}`).toBeGreaterThan(reads));
+    }
+    const line = await group('Outcome').findByText(UNREAD);
+    expect(screen.getAllByText(UNREAD)).toHaveLength(1);
+    expect(screen.queryByText('Asking the AI, then checking each term...')).toBeNull();
+    vi.useRealTimers();
 
     delete api.fail.read;
     api.state = {...api.state, runs: [{...suggestionRun(), concept_id: 'c2'}]};

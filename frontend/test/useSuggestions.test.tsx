@@ -89,6 +89,57 @@ describe('useSuggestions', () => {
     expect(api.reads).toBe(reads + 2);
   });
 
+  it.each([
+    ['no answer', lostAnswer],
+    ['a server error', () => refusal(500, 'INTERNAL_ERROR')],
+  ])('three polls in a row that fail with %s are told, until one is good', async (_name, fails) => {
+    vi.useFakeTimers({shouldAdvanceTime: true});
+    const api = serveSuggestions({runs: [running()]});
+    const hook = await ready(api);
+    const poll = async (reads: number) => {
+      await wait(2100);
+      await waitFor(() => expect(api.reads).toBe(reads));
+      await wait(100);
+    };
+    // Two that fail, a good one and two more: never three in a row.
+    api.fail.read = fails;
+    await poll(2);
+    await poll(3);
+    expect(hook.result.current.lostSight('c1')).toBe(false);
+    delete api.fail.read;
+    await poll(4);
+    api.fail.read = fails;
+    await poll(5);
+    await poll(6);
+    expect(hook.result.current.lostSight('c1')).toBe(false);
+    expect(hook.result.current.loadError).toBeNull();
+
+    await poll(7);
+    expect(hook.result.current.lostSight('c1')).toBe(true);
+    expect(hook.result.current.runOf('c1')?.status).toBe('running');
+    // It goes on asking, and stays told while it does.
+    await poll(8);
+    expect(hook.result.current.lostSight('c1')).toBe(true);
+
+    delete api.fail.read;
+    await poll(9);
+    expect(hook.result.current.lostSight('c1')).toBe(false);
+    expect(hook.result.current.loadError).toBeNull();
+  });
+
+  it('reads that fail on coming back to the window are not told while no run is open', async () => {
+    const api = serveSuggestions({runs: [suggestionRun()]});
+    const hook = await ready(api);
+    api.fail.read = lostAnswer;
+    for (const reads of [2, 3, 4, 5]) {
+      act(() => focusManager.setFocused(false));
+      act(() => focusManager.setFocused(true));
+      await waitFor(() => expect(api.reads).toBe(reads));
+      await settle();
+    }
+    expect(hook.result.current.loadError).toBeNull();
+  });
+
   it('a read that was asked for and fails is told, until a later one answers', async () => {
     const api = serveSuggestions();
     const hook = await ready(api);

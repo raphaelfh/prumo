@@ -23,6 +23,8 @@ import {
 import {AccountChanged, accountNow, forThisAccount, useAccountNow} from '@/stores/protocolStartText';
 
 export const SUGGEST_POLL_MS = 2000;
+/** Polls that fail in a row before it is told: one or two are a hiccup. */
+const TOLD_AFTER = 3;
 
 /** A decision on its way; `failed` waits for the next press to be sent again. */
 interface Pending {
@@ -46,8 +48,8 @@ export interface Suggestions {
   /** `false`: the server has no such route. */
   available: boolean;
   /**
-   * Why the suggestions could not be read: there is no state, the server refused the read, or a
-   * `reload` failed. A poll that only got no answer is not told.
+   * Why the suggestions could not be read: there is no state, the server refused the read, a
+   * `reload` failed, or the reads of an open run failed three times in a row.
    */
   loadError: Error | null;
   reload(): void;
@@ -69,6 +71,9 @@ export interface Suggestions {
 
 /** Refused for good: asking every two seconds changes nothing. */
 const isReadRefused = (error: unknown) => error instanceof ApiError && [401, 403, 404].includes(error.status);
+
+const hasOpenRun = (state: SuggestionsRead | undefined) =>
+  state?.runs.some((run) => run.status === 'running') ?? false;
 
 const decisionKey = (runId: string, candidate: number) => `${runId}:${candidate}`;
 
@@ -104,11 +109,15 @@ export function useSuggestions(projectId: string, enabled: boolean, onStrategyCh
     networkMode: 'always',
     // An unanswered poll keeps the last answer, so polling goes on while that answer says running.
     refetchInterval: ({state: {data, error}}) =>
-      !isReadRefused(error) && data?.runs.some((run) => run.status === 'running') ? SUGGEST_POLL_MS : false,
+      !isReadRefused(error) && hasOpenRun(data) ? SUGGEST_POLL_MS : false,
   });
   /** The age of the state that a `reload` could not replace. */
   const [stale, setStale] = useState<number | null>(null);
-  const toldError = !query.data || isReadRefused(query.error) || stale === query.dataUpdatedAt;
+  /** The last good read, and how many had failed by then: those after it failed in a row. */
+  const [good, setGood] = useState({at: query.dataUpdatedAt, failed: query.errorUpdateCount});
+  if (good.at !== query.dataUpdatedAt) setGood({at: query.dataUpdatedAt, failed: query.errorUpdateCount});
+  const pollsFail = hasOpenRun(query.data) && query.errorUpdateCount - good.failed >= TOLD_AFTER;
+  const toldError = !query.data || isReadRefused(query.error) || stale === query.dataUpdatedAt || pollsFail;
 
   /** A read is owed: a write failed, or stopped one on its way. */
   const owed = useRef(false);

@@ -417,6 +417,10 @@ def _article(title: str = "A study", **fields: Any) -> StoredArticle:
         ("", "Silva, M", True),
         (", M", "Silva, M", True),
         (None, "Silva, M", True),
+        # The parser once left character references as they are written.
+        ("M&uuml;ller, K", "Müller, K", True),
+        ("K. M&#252;ller", "Müller, K", True),
+        ("M&uuml;ller, K", "Möller, K", False),
     ],
 )
 def test_the_family_name_of_the_first_author(one: str | None, other: str, same: bool) -> None:
@@ -524,6 +528,20 @@ def test_a_link_leads_to_the_first_article_that_agrees() -> None:
     # A title learned later does not change who is first.
     index.learn(other.id, title_key("A study"))
     assert index.find(_record(url_landing=LINK, publication_year=2020)) == other.id
+
+
+def test_a_title_stored_with_character_references_is_known_decoded_too() -> None:
+    article = _article("Caf&eacute; &amp; sleep")
+    # What an event stored is still the key of the title as it was written.
+    as_written = title_key("Caf&eacute; &amp; sleep")
+    assert as_written != title_key("Café & sleep")
+
+    titles = known_titles([article], [(article.id, as_written)])
+    assert titles[article.id] == {as_written, title_key("Café & sleep")}
+    for index in (IdentityIndex([article], titles), IdentityIndex([article], known_titles([], []))):
+        assert index.find(_record("Café & sleep", url_landing=LINK)) == article.id
+        assert index.find(_record("Caf&eacute; &amp; sleep", url_landing=LINK)) == article.id
+        assert index.find(_record("Cafe & sleep", url_landing=LINK)) is None
 
 
 def test_a_doubtful_join_is_kept_only_for_the_same_study() -> None:

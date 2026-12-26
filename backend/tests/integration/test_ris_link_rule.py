@@ -433,6 +433,36 @@ async def test_a_link_an_older_parser_stored_as_pages_contradicts_nothing(
         assert {e.article_id for e in await ris_events(session_factory, pid)} == {article_id}
 
 
+@pytest.mark.parametrize("joined", [False, True], ids=["new-file", "file-joined-before"])
+async def test_character_references_an_older_parser_stored_contradict_nothing(
+    session_factory: Factory, joined: bool
+) -> None:
+    """In the first author and in the title: this parser decodes both."""
+    old, new = (
+        _linked(title, authors=[author], publication_year=2020)
+        for title, author in (
+            ("Caf&eacute; &amp; sleep", "M&uuml;ller, K"),
+            ("Café & sleep", "Müller, K"),
+        )
+    )
+    async with throwaway_project(session_factory) as pid:
+        await import_file(session_factory, pid, [old])
+        if joined:  # by the old rule, so in doubt
+            await import_file(session_factory, pid, [old], sha=OTHER_SHA)
+            await run_sql(
+                session_factory,
+                update(ArticleSyncEvent)
+                .where(ArticleSyncEvent.project_id == pid)
+                .values(event_payload=ArticleSyncEvent.event_payload.op("-")("titles_compared")),
+            )
+        [article_id] = (await _articles(session_factory, pid)).values()
+
+        [answer] = await import_file(session_factory, pid, [new], sha=OTHER_SHA)
+
+        assert (answer.created, answer.skipped) == (0, 1)
+        assert {e.article_id for e in await ris_events(session_factory, pid)} == {article_id}
+
+
 async def test_without_a_search_the_way_back_adds_to_the_identified(
     session_factory: Factory,
 ) -> None:

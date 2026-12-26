@@ -29,6 +29,7 @@ from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 from hashlib import sha256
+from html import unescape
 from itertools import chain, count
 from urllib.parse import unquote
 from uuid import UUID
@@ -113,12 +114,21 @@ def title_key(title: str) -> str:
     return _digest(_folded(title), 16)
 
 
+def _own_title_keys(title: str) -> set[str]:
+    """Of an article's title as it is stored, and decoded.
+
+    An older parser stored character references (``&amp;``) as they are written.
+    ``title_key`` itself decodes nothing: events keep its values.
+    """
+    return {title_key(title), title_key(unescape(title))} if "&" in title else {title_key(title)}
+
+
 def known_titles(
     articles: Iterable[StoredArticle], kept: Iterable[tuple[UUID, str]]
 ) -> KnownTitles:
     titles: KnownTitles = defaultdict(set)
     for article in articles:
-        titles[article.id].add(title_key(article.title))
+        titles[article.id].update(_own_title_keys(article.title))
     for article_id, key in kept:
         titles[article_id].add(key)
     return titles
@@ -148,8 +158,10 @@ def _is_initials(part: str, *, first: bool) -> bool:
 def _family_name(author: str) -> tuple[tuple[str, ...], bool]:
     """The words of the name to compare, and whether they are the family name alone.
 
-    It stands before the comma. Without one it can be at either end of the name.
+    It stands before the comma. Without one it can be at either end of the name. An older
+    parser stored character references (``M&uuml;ller``) as they are written.
     """
+    author = unescape(author)
     if "," in author:
         return _name_words(author.split(",", 1)[0]), True
     return _full_name_words(author), False
@@ -288,7 +300,7 @@ class IdentityIndex:
             place = self._place[article.id] = len(self._linked)
             self._linked.append((article.id, _Study.of(article)))
             self._by_link.setdefault(article.url_landing, place)
-        self.learn(article.id, title_key(article.title), *self._titles[article.id])
+        self.learn(article.id, *_own_title_keys(article.title), *self._titles[article.id])
 
     def learn(self, article_id: UUID, *keys: str) -> None:
         """More titles the article is known by."""

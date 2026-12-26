@@ -499,7 +499,8 @@ import asks for the duplicate check as in §5, and the check covers the whole pr
 | Not found, not a member | the section's existing not-found page | same | same |
 | Conflict | the other person's version, *Use theirs* or *Copy mine*. Closed without a choice: nothing is saved, and a bar stays with a button that opens it again | not applicable | not applicable |
 
-*Suggest terms*: could not be read (its text and *Try again*; nothing starts without a state), no key (no line about what is
+*Suggest terms*: could not be read (its text and *Try again*; nothing starts without a state; during an open run, told
+under its concept after three failed reads in a row, until a good one), no key (no line about what is
 sent, since there is no model), waiting, failed with retry, access lost, nothing to suggest, candidates, a decision not
 recorded (told under its concept, outside the box, with *Try again*), the strategy changed (the other version is read and
 shown), the engine changed (nothing is sent; the line then names the new model). *Report*: loading, empty ("No search
