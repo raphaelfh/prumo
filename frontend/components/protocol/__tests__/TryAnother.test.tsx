@@ -510,6 +510,15 @@ describe('try another question', () => {
     expect(screen.getByRole('heading', {name: TITLE})).toHaveFocus();
   });
 
+  it('the note about own words comes right after its button, before Back', async () => {
+    mount({state: offered({ask: askOf()}, {draft: suggestion({status: 'failed', error_code: 'TIMEOUT'})})});
+    await screen.findByRole('textbox', {name: 'Your idea'});
+    const follows = (first: Element, second: Element) => first.compareDocumentPosition(second) === Node.DOCUMENT_POSITION_FOLLOWING;
+    const note = screen.getByText(OWN_NOTE);
+    expect(follows(screen.getByRole('button', {name: OWN}), note)).toBe(true);
+    expect(follows(note, screen.getByRole('button', {name: BACK}))).toBe(true);
+  });
+
   it.each([
     ["a colleague's draft starts", () => draftState({draft: aDraft({mine: false})}), 'line'],
     ['screening begins', () => draftState(), 'field'],

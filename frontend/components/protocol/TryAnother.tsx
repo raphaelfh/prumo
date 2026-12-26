@@ -43,6 +43,9 @@ function landFocus(): void {
   (document.getElementById(RUNNING_LINE_ID) ?? document.getElementById(fieldId('protocol_metadata.review_question')))?.focus();
 }
 
+/** A button without a border, alone on its line: its text starts where the field does. */
+const FIELD_EDGE = '-ml-2.5 [@media(pointer:coarse)]:-ml-3.5';
+
 /** The panel. It says when it goes from under the focus. */
 function Panel({id, onGone, children}: {id: string; onGone: () => void; children: ReactNode}) {
   const panel = useRef<HTMLDivElement>(null);
@@ -203,16 +206,16 @@ function IdeaForm({projectId, state, again, start, failed, refused, onSuggest, o
             {t('protocolAgain', 'ownWords')}
           </Button>
         )}
-        {onBack && (
-          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onBack}>
-            {t('protocolAsk', 'back')}
-          </Button>
-        )}
       </div>
       {ownWords && !engine && (
         <p id={noteId} className="text-muted-foreground">
           {t('protocolAgain', 'ownWordsNote')}
         </p>
+      )}
+      {onBack && (
+        <Button type="button" variant="ghost" size="sm" className={FIELD_EDGE} disabled={busy} onClick={onBack}>
+          {t('protocolAsk', 'back')}
+        </Button>
       )}
     </div>
   );
@@ -328,8 +331,7 @@ export function TryAnother({doc, offered}: {doc: ProtocolDocumentApi; offered: b
         type="button"
         variant="link"
         size="sm"
-        // The link lines up with the field's own edge.
-        className="-ml-2.5 [@media(pointer:coarse)]:-ml-3.5"
+        className={FIELD_EDGE}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         disabled={busy}
@@ -372,7 +374,7 @@ export function TryAnother({doc, offered}: {doc: ProtocolDocumentApi; offered: b
               />
             )
           )}
-          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={close}>
+          <Button type="button" variant="ghost" size="sm" className={FIELD_EDGE} disabled={busy} onClick={close}>
             {t('protocolAgain', 'close')}
           </Button>
         </Panel>
