@@ -304,10 +304,10 @@ describe('ArticlesSplitShell', () => {
 
 /** The panel covers the list there, so an empty one would hide the list behind nothing. */
 describe('ArticlesSplitShell when the selection goes', () => {
-    function Page({mode, articleId = null}: {mode: 'add' | 'edit' | null; articleId?: string | null}) {
+    function Page({mode, articleId = null, onDismiss = () => {}}: {mode: 'add' | 'edit' | null; articleId?: string | null; onDismiss?: () => void}) {
         return (
             <HeaderActionsProvider>
-                <ArticlesSplitShell {...baseProps} mode={mode} articleId={articleId} list={defaultList}/>
+                <ArticlesSplitShell {...baseProps} onDismiss={onDismiss} mode={mode} articleId={articleId} list={defaultList}/>
                 <PanelToggleOutlet/>
             </HeaderActionsProvider>
         );
@@ -347,5 +347,33 @@ describe('ArticlesSplitShell when the selection goes', () => {
         view.rerender(<Page mode={null}/>);
         expect(panel()).toHaveTextContent('panelPlaceholderTitle');
         expect(getToggle()).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('an empty panel closes when a wide screen becomes narrow', () => {
+        const view = render(<Page mode="add"/>);
+        view.rerender(<Page mode={null}/>);
+        setPhone();
+        view.rerender(<Page mode={null} onDismiss={vi.fn()}/>); // a new prop: the width is read again
+        expect(panel()).not.toBeInTheDocument();
+        // Asked for, it opens.
+        fireEvent.click(getToggle());
+        expect(panel()).toBeInTheDocument();
+    });
+
+    it('on a phone Back to list lets the selection go, so Add article opens the form again', async () => {
+        setPhone();
+        const onDismiss = vi.fn();
+        render(<Page mode="add" onDismiss={onDismiss}/>);
+        await userEvent.click(screen.getByRole('button', {name: 'backToList'}));
+        expect(panel()).not.toBeInTheDocument();
+        expect(onDismiss).toHaveBeenCalledOnce();
+    });
+
+    it('on a wide screen collapsing the panel keeps the selection', async () => {
+        const onDismiss = vi.fn();
+        render(<Page mode="edit" articleId="a1" onDismiss={onDismiss}/>);
+        await userEvent.click(getToggle());
+        expect(panel()).not.toBeInTheDocument();
+        expect(onDismiss).not.toHaveBeenCalled();
     });
 });

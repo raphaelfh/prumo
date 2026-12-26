@@ -89,11 +89,17 @@ export function ArticlesSplitShell({
       // The selection was cleared out from under the panel (Create, Save,
       // Cancel): ArticleSidePanel unmounts without ever calling
       // onDirtyChange(false), so a stranded `dirty` would raise the discard
-      // dialog over an empty placeholder. On a phone the panel covers the list,
-      // so an empty one closes; elsewhere it stays open beside the list.
+      // dialog over an empty placeholder.
       setDirty(false);
-      if (phone) setPanelOpen(false);
     }
+  }
+  // On a phone the panel covers the list, so it closes the moment it has nothing
+  // to show; elsewhere an empty one stays open beside the list.
+  const coversForNothing = phone && !hasSelection;
+  const [coveredForNothing, setCoveredForNothing] = useState(coversForNothing);
+  if (coveredForNothing !== coversForNothing) {
+    setCoveredForNothing(coversForNothing);
+    if (coversForNothing) setPanelOpen(false);
   }
 
   const selectArticle = (id: string) => {
@@ -117,6 +123,9 @@ export function ArticlesSplitShell({
     // Nothing left to lose once the panel is gone: an un-cleared `dirty`
     // would nag about edits that no longer exist on the next row click.
     setDirty(false);
+    // On a phone this is "Back to list": the selection goes too, or "Add article"
+    // would route to the one already there and open nothing.
+    if (phone && hasSelection) onDismiss();
   };
 
   const requestCollapse = () => {

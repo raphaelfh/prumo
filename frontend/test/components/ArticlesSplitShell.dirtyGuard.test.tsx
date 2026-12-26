@@ -49,7 +49,8 @@ function setDesktop() {
     Object.defineProperty(window, 'matchMedia', {
         writable: true,
         value: (query: string) => ({
-            matches: true,
+            // A phone (max-width) query never matches on a desktop.
+            matches: query.includes('min-width'),
             media: query,
             onchange: null,
             addListener: () => {},
