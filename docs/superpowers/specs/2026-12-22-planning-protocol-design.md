@@ -243,6 +243,8 @@ Planned use of AI is a field of Methods (the same design, 4.4).
 
 **Copy for PROSPERO** and **Export .md** stay.
 
+Since 2026-12-26 both sit in one **Export** menu with **Download Word** ([protocol ideation design](2026-12-24-protocol-ideation-design.md), 4.7).
+
 ### 6.5 What is missing
 
 The outline marks each section done or shows how many needed fields are left;

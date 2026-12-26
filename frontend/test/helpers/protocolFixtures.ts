@@ -152,6 +152,8 @@ export function protocolRead(over: Partial<ProtocolRead> = {}): ProtocolRead {
     revision: 7,
     can_edit: true,
     is_empty: false,
+    // The route's rule: a saved protocol that is not empty has a Word file.
+    word: !over.is_empty,
     ai_fields: [],
     labels: LABELS,
     preview: null,
@@ -177,12 +179,13 @@ export function readBeforeTexts(read: ProtocolRead = protocolRead()): ProtocolRe
   return {...read, document: {...read.document, protocol_metadata: metadata}} as ProtocolRead;
 }
 
-/** What the previous API answers: its 21 needs, neither of the keys that announce the frames, no marks and no planned use of AI. */
+/** What the previous API answers: its 21 needs, neither of the keys that announce the frames, no marks, no Word file and no planned use of AI. */
 export function previousRead(over: Partial<ProtocolRead> = {}): ProtocolRead {
   const read: Partial<ProtocolRead> = readBeforeTexts(protocolRead(over));
   delete read.review_type_chosen;
   delete read.more_slots;
   delete read.marks;
+  delete read.word;
   const labels = {...read.labels};
   delete labels.condition_studied;
   const needs = (read.needs ?? []).filter((need) => need.key !== 'review_type' && need.key !== 'search_strategy');

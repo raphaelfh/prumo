@@ -213,7 +213,12 @@ guard that drifted or was never made.
 - **Whether a protocol may be redrawn, and which text is an idea draft's** →
   `protocol_draft_again.again_basis`; never re-derived. Only a start that names the
   draft may replace.
-- **"Who last wrote a protocol field"** → `protocol_history.last_writes`.
+- **"Who last wrote a protocol field"** → `protocol_history.last_writes`. Which fields an
+  AI drafted, over the whole history → `protocol_history.ai_drafts`, which keeps the draft
+  after a person's edit.
+- **The protocol's Word file** → `protocol_word_service.protocol_word` reads it into blocks
+  and checks no membership; `services/exports/protocol/docx_file.render` makes the bytes. That
+  module is the only one in `app/` that imports `docx`, and it cleans every string.
 - **What a trace records** → `app/llm/observability.py`, whose docstring states what
   is left out and what is not (AI prompts, log-line fields, headers). A log line's
   request path, query and validation errors go through `app/core/redaction.py`.

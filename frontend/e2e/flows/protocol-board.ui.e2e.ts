@@ -366,11 +366,12 @@ test.describe("Criteria board", () => {
         await expect(viewTab(page, view)).toHaveAttribute("aria-selected", "true");
         await expect(viewTab(page, view)).toBeVisible();
         await expect(header.getByRole("button", { name: "Save", exact: true })).toBeVisible();
-        expect(await barFaults(page, { wholeCrumbs: true }), `${view} at ${width}px`).toEqual([]);
+        // By touch, under 340px, the page's name is cut beside Export, More actions and Save.
+        expect(await barFaults(page, { wholeCrumbs: width >= 340 }), `${view} at ${width}px`).toEqual([]);
         await expectNoSidewaysScroll(page, view);
         await expect(total).toBeHidden();
         for (const name of ["Connect AI agent", /^Versions/]) {
-          await expect(header.getByRole("button", { name })).toBeVisible({ visible: width >= 384 });
+          await expect(header.getByRole("button", { name })).toBeVisible({ visible: width >= 440 });
         }
         await header.getByRole("button", { name: "More actions" }).click();
         const items = page.getByRole("menuitem");

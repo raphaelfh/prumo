@@ -3,6 +3,7 @@ import {isShown} from '@/lib/isShown';
 /** The header controls focus is sent to when the control that held it has gone (Save after a save, a banner button after its choice). */
 export const VERSIONS_BUTTON_ID = 'protocol-versions-button';
 export const MORE_BUTTON_ID = 'protocol-more-button';
+export const EXPORT_BUTTON_ID = 'protocol-export-button';
 export const CONNECT_BUTTON_ID = 'protocol-connect-button';
 export const MARK_BUTTON_ID = 'protocol-mark-button';
 /** The line that says what a clash asks and why Save waits: Save points at it. */

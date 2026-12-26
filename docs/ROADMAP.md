@@ -1,12 +1,12 @@
 ---
 status: stable
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-26
 owner: '@raphaelfh'
 ---
 
 # Roadmap
 
-> **Status:** Stable · Last reviewed: 2026-12-22 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-26 · Owner: @raphaelfh
 
 The day-to-day roadmap with status, priority, owner, and target dates lives
 on the GitHub Project:
@@ -22,6 +22,15 @@ This file records only the **top-level milestones** (one bullet each) — the
 - [ ] **Quality of extracted data** — refine extraction prompts, add evidence-linked citations, surface page-anchored references in the PDF viewer.
 - [ ] **Multi-reviewer reliability** — close the open bugs around inviting reviewers, concurrent assessment, and final-reviewer assignment.
 - [ ] **Provider flexibility (BYOK)** — design + ship the Bring-Your-Own-Key flow with audit + per-user rate limits. Slice 1 (provider registry) — see docs/superpowers/plans/2026-09-12-llm-provider-registry-slice1.md. Slice 2 (connections + per-user engine) — see docs/superpowers/plans/2026-09-12-llm-provider-registry-slice2.md; audit + rate limits remain.
+- [x] **From a raw idea to a consolidated protocol** — eight slices ([design](superpowers/specs/2026-12-24-protocol-ideation-design.md)), with their merge dates:
+  - `facts` (2026-12-24, #1153): one interface for other modules to read the protocol.
+  - `start` (2026-12-24, #1155): a new project starts from what you want to find out.
+  - `frames` (2026-12-24, #1157): the review type is chosen and decides what is needed; scoping reviews; links to look for existing reviews.
+  - `texts` (2026-12-24, #1160): starting texts for the methods; a field for the planned use of AI.
+  - `ask` (2026-12-25, #1162): a vague idea gets candidate questions before the draft.
+  - `again` (2026-12-26, #1166): try another question; only text an idea draft wrote is replaced.
+  - `final` (2026-12-26, #1169): the protocol is marked as final; later changes are recorded as amendments.
+  - `word` (this release): one Export menu, with the protocol as a Word file.
 
 ## Deferred to a future spec
 
@@ -51,7 +60,7 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
   R synthesis, direct multi-database search/query builder, and direct OSF/PRISMA-P
   registration integrations) is deferred to a future cycle. The current Protocol is
   one page: every field of the PROSPERO set in one document with a rail that says what is
-  missing, versions with comparison and restore, and Markdown export. Its
+  missing, versions with comparison and restore, a final mark with amendments, and Word and Markdown export. Its
   sidebar routing fix shipped (#1104, #1106; background in the [Puraite UX review](./reference/puraite-ux-review.md)).
 
 - [x] **Protocol versions with comparison and restore** — shipped with the one-page Protocol (2026-12-22): every save is a version, two views of what changed, restore as a new version.
@@ -88,13 +97,13 @@ Recorded so they are not mistaken for omissions (spec §2). None is scheduled.
 
 - [ ] **Open Access retrieval** — fetching full texts automatically; needs a source policy first.
 - [ ] **Direct database search and query builder** — searches stay outside prumo; imports stay PubMed IDs, RIS and Zotero.
-- [ ] **Protocol document import** — reading a protocol from a file into the page.
+- [ ] **Protocol document import** — reading a protocol from a file into the page. A pasted text is read; a file is not.
 - [ ] **Further risk-of-bias instruments** — RoB 2, ROBINS-I, NOS and JBI.
 - [ ] **GRADE certainty assessment.**
 - [ ] **Embedded R or any in-app estimate** — the analysis slice maps roles, previews and exports only.
 - [ ] **Trial-registry (NCT/DRKS) auto-linking.**
 - [ ] **Quick-evidence and standalone statistics entry modes.**
-- [ ] **PRISMA-trAIce toggle and DOCX/PPTX export.**
+- [ ] **PRISMA-trAIce toggle and DOCX/PPTX export** — the protocol's Word file shipped; the toggle and any other DOCX or PPTX export did not.
 - [ ] **MCP tools for screening and deduplication.**
 
 ## Recently shipped (2026-Q2)

@@ -45,11 +45,11 @@ function PanelToggleOutlet() {
  *  DOM state this test is actually checking. */
 const getToggle = () => screen.getByRole('button', {name: 'panelToggle', hidden: true});
 
-function setDesktop() {
+function setWidth(condition: string) {
     Object.defineProperty(window, 'matchMedia', {
         writable: true,
         value: (query: string) => ({
-            matches: true,
+            matches: query.includes(condition),
             media: query,
             onchange: null,
             addListener: () => {},
@@ -60,6 +60,10 @@ function setDesktop() {
         }),
     });
 }
+
+const setDesktop = () => setWidth('min-width');
+/** Under 640px: the panel covers the list, under a "Back to list" bar. */
+const setPhone = () => setWidth('max-width: 639px');
 
 function renderShell(overrides: Partial<Parameters<typeof ArticlesSplitShell>[0]> = {}) {
     const onSelectArticle = vi.fn();
@@ -265,5 +269,22 @@ describe('ArticlesSplitShell dirty guard', () => {
         await userEvent.click(getToggle());
 
         expect(screen.queryByText('panelDiscardTitle')).not.toBeInTheDocument();
+    });
+
+    it('on a phone Back to list asks before it drops the edits', async () => {
+        setPhone();
+        const onDismiss = vi.fn();
+        renderShell({onDismiss});
+        await userEvent.click(screen.getByRole('button', {name: 'make dirty'}));
+
+        await userEvent.click(screen.getByRole('button', {name: 'backToList'}));
+        await userEvent.click(await screen.findByRole('button', {name: 'panelDiscardCancel'}));
+        expect(onDismiss).not.toHaveBeenCalled();
+        expect(screen.getByTestId('article-side-panel')).toHaveTextContent('a1');
+
+        await userEvent.click(screen.getByRole('button', {name: 'backToList'}));
+        await userEvent.click(await screen.findByRole('button', {name: 'panelDiscardConfirm'}));
+        expect(onDismiss).toHaveBeenCalledOnce();
+        expect(screen.queryByTestId('article-side-panel')).not.toBeInTheDocument();
     });
 });

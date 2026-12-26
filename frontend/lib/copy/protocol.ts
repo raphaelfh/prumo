@@ -125,13 +125,6 @@ export const protocol = {
     restoreStale: 'Someone saved changes while you were looking, so nothing was restored. The list is up to date: look again, then restore.',
     restored: 'Restored v{{n}} as a new version',
 
-    // Header actions
-    copyProspero: 'Copy for PROSPERO',
-    exportProspero: 'Export .md',
-    copiedSuccess: 'PROSPERO protocol copied to clipboard',
-    copiedError: 'Could not copy protocol',
-    exportedSuccess: 'PROSPERO protocol exported',
-
     // Review stages and statuses
     stagePilot: 'Pilot work (searching, testing forms)',
     stageSearching: 'Formal searching / study identification',

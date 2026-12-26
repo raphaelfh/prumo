@@ -1678,6 +1678,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/protocol/word": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Protocol Word
+         * @description The saved protocol as a Word file, in PRISMA-P order, showing its gaps.
+         */
+        get: operations["download_protocol_word_api_v1_projects__project_id__protocol_word_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/quality/summary": {
         parameters: {
             query?: never;
@@ -11209,6 +11229,11 @@ export interface components {
              * @description The latest saved version, or null before any.
              */
             version: number | null;
+            /**
+             * Word
+             * @description Whether this API can make the Word file of the saved protocol now.
+             */
+            word?: boolean;
         };
         /**
          * ProtocolRefusalCode
@@ -18893,6 +18918,51 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    download_protocol_word_api_v1_projects__project_id__protocol_word_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved protocol as a Word file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Not a member of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Refused: the protocol has no text yet (PROTOCOL_EMPTY) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

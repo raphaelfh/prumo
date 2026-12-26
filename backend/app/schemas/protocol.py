@@ -168,6 +168,10 @@ class ProtocolRead(BaseModel):
     marks: ProtocolMarks | None = Field(
         default_factory=lambda: None, description="Where the protocol stands: final or not."
     )
+    word: bool = Field(
+        default_factory=lambda: False,
+        description="Whether this API can make the Word file of the saved protocol now.",
+    )
 
 
 class ProtocolTypeConfirm(BaseModel):
