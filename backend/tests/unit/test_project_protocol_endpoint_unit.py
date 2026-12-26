@@ -102,7 +102,7 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         mark=AsyncMock(return_value=None),
         db=SimpleNamespace(commit=AsyncMock()),
     )
-    monkeypatch.setattr(pp, "list_versions", ns.versions)
+    monkeypatch.setattr(pp, "versions_with_marks", ns.versions)
     monkeypatch.setattr(pp, "version_detail", ns.detail)
     monkeypatch.setattr(pp, "restore_version", ns.restore)
     monkeypatch.setattr(pp, "is_project_manager", ns.manager)
@@ -251,9 +251,9 @@ async def test_a_refused_restore_is_not_committed(collaborators: SimpleNamespace
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("version", [None, 3])
+@pytest.mark.parametrize("version", [None, 3, "final"])
 async def test_the_facts_pass_the_version_and_do_not_commit(
-    collaborators: SimpleNamespace, version: int | None
+    collaborators: SimpleNamespace, version: int | str | None
 ) -> None:
     project_id = uuid4()
     request = SimpleNamespace(state=SimpleNamespace(trace_id="t8"))

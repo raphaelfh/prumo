@@ -1,22 +1,27 @@
 """Where a protocol's marks stand, and what changed since the marked text.
 
-The rule and its reads. The page, the facts and "try another question" ask here, so
-this module imports none of them. It checks no membership: the caller has passed the gate.
+The rule and its reads. The page, the facts, the versions list and "try another question"
+ask here, so this module imports none of them. It checks no membership: the caller has passed
+the gate.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.protocol_mark import ProtocolMark
 from app.repositories.protocol_mark_repository import ProtocolMarkRepository
+from app.repositories.protocol_version_repository import ProtocolVersionRepository
+from app.schemas.protocol import ProtocolVersionPage
+from app.schemas.protocol_mark import ProtocolMarkKind, ProtocolMarkRead
+from app.services.profile_names import profile_names
 from app.services.protocol_fields import PROTOCOL_FIELDS, changed_keys
-from app.services.protocol_version_service import owned_protocol_version
+from app.services.protocol_version_service import list_versions, owned_protocol_version
 
 #: Changes to these are never counted: the registration details and the AI switch.
 _UNCOUNTED = frozenset(
@@ -56,3 +61,46 @@ async def standing(db: AsyncSession, project_id: UUID) -> Standing:
 def changes_since(marked: Mapping[str, Any], live: Mapping[str, Any]) -> list[str]:
     """The fields that count whose text differs from the marked one, in registry order."""
     return [key for key in changed_keys(marked, live) if key not in _UNCOUNTED]
+
+
+def _amendment_numbers(marks: Sequence[ProtocolMark]) -> dict[int, int]:
+    """By mark number: an amendment counts from the last ``final`` before it."""
+    final, numbers = 0, {}
+    for mark in marks:
+        if mark.kind == "final":
+            final = mark.number
+        elif mark.kind == "amendment":
+            numbers[mark.number] = mark.number - final
+    return numbers
+
+
+async def versions_with_marks(
+    db: AsyncSession, project_id: UUID, *, before: int | None, limit: int
+) -> ProtocolVersionPage:
+    """``list_versions`` with the marks of the versions on that page, oldest first."""
+    page = await list_versions(db, project_id, before=before, limit=limit)
+    marks = await ProtocolMarkRepository(db).marks(project_id)
+    numbers = {item.number for item in page.items}
+    shown = [mark for mark in marks if mark.version in numbers]
+    if not shown:
+        return page
+    authors = {mark.author_id for mark in shown}
+    names = await profile_names(db, authors)
+    members = await ProtocolVersionRepository(db).members_among(project_id, authors)
+    amendments = _amendment_numbers(marks)
+    page.marks = [
+        ProtocolMarkRead(
+            number=mark.number,
+            kind=cast(ProtocolMarkKind, mark.kind),
+            amendment=amendments.get(mark.number),
+            version=mark.version,
+            reason=mark.reason,
+            author_name=names.get(mark.author_id),
+            author_is_member=mark.author_id in members,
+            screening_begun=mark.screening_begun,
+            open_fields=list(mark.open_fields),
+            created_at=mark.created_at,
+        )
+        for mark in shown
+    ]
+    return page

@@ -24,7 +24,7 @@ from app.schemas.project_protocol import (
     ProtocolMetadata,
     StudyDesign,
 )
-from app.schemas.protocol_mark import ProtocolMarks
+from app.schemas.protocol_mark import ProtocolMarkRead, ProtocolMarks
 
 ProtocolSection = Literal["question", "eligibility", "searches", "methods", "registration"]
 ProtocolFieldKind = Literal["text", "list", "choice", "bool", "stage", "switch"]
@@ -289,6 +289,10 @@ class ProtocolVersionPage(BaseModel):
     screening_began_at: datetime | None = Field(
         description="The first choice of who decides or the first screening answer, "
         "the earlier; null before."
+    )
+    marks: list[ProtocolMarkRead] = Field(
+        default_factory=list,
+        description="The marks on the versions of this page, oldest first.",
     )
 
 

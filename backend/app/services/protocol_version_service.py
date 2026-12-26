@@ -208,9 +208,7 @@ async def _reads(
     authors = {v.author_id for v in versions if v.author_id is not None}
     names = await profile_names(db, authors) if authors else {}
     members = (
-        await ProtocolVersionRepository(db).authors_in_project(project_id, authors)
-        if authors
-        else set()
+        await ProtocolVersionRepository(db).members_among(project_id, authors) if authors else set()
     )
     return [
         ProtocolVersionRead(

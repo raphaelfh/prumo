@@ -6,9 +6,11 @@ outsider AND for a project that does not exist, so the routes are no existence o
 
 from __future__ import annotations
 
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Path, Query, Request, status
+from pydantic import Field
 
 from app.api.deps.security import (
     is_project_manager,
@@ -30,13 +32,14 @@ from app.schemas.protocol_facts import ProtocolCriteriaWrite, ProtocolFacts
 from app.schemas.protocol_mark import ProtocolMarkRequest
 from app.services.protocol_facts_service import protocol_facts, set_criteria
 from app.services.protocol_mark_service import mark_protocol
+from app.services.protocol_marks import versions_with_marks
 from app.services.protocol_page_service import (
     confirm_review_type,
     read_protocol,
     restore_version,
     save_protocol,
 )
-from app.services.protocol_version_service import list_versions, version_detail
+from app.services.protocol_version_service import version_detail
 from app.utils.opaque_cursor import INT4_MAX
 from app.utils.rate_limiter import limiter
 
@@ -168,8 +171,12 @@ async def mark_project_protocol(
         status.HTTP_403_FORBIDDEN: {
             "description": "Not a member of the project, or no such project"
         },
-        status.HTTP_404_NOT_FOUND: {"description": "No such version in this project"},
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {"description": "version out of range"},
+        status.HTTP_404_NOT_FOUND: {
+            "description": "No such version in this project, or ``final`` with nothing final"
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "version is neither a number in range nor ``final``"
+        },
     },
 )
 @limiter.limit("60/minute")
@@ -177,14 +184,13 @@ async def read_protocol_facts(
     project_id: UUID,
     request: Request,
     db: DbSession,
-    version: int | None = Query(
+    version: Annotated[int, Field(ge=1, le=INT4_MAX)] | Literal["final"] | None = Query(
         default=None,
-        ge=1,
-        le=INT4_MAX,
-        description="A saved version; the live text when left out.",
+        description="A saved version, or ``final`` for the one marked; the live text when "
+        "left out.",
     ),
 ) -> ApiResponse[ProtocolFacts]:
-    """What the protocol says, live or at one saved version."""
+    """What the protocol says: live, at one saved version, or as marked final."""
     facts = await protocol_facts(db, project_id, at=version)
     return ApiResponse.success(facts, trace_id=getattr(request.state, "trace_id", None))
 
@@ -237,8 +243,9 @@ async def list_protocol_versions(
     before: int | None = Query(default=None, ge=1, le=INT4_MAX),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> ApiResponse[ProtocolVersionPage]:
-    """The versions of the protocol, newest first: who, how, what fields, and when."""
-    page = await list_versions(db, project_id, before=before, limit=limit)
+    """The versions of the protocol, newest first: who, how, what fields, and when; and
+    the marks on them."""
+    page = await versions_with_marks(db, project_id, before=before, limit=limit)
     return ApiResponse.success(page, trace_id=getattr(request.state, "trace_id", None))
 
 

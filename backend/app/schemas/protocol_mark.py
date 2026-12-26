@@ -47,6 +47,25 @@ class ProtocolMarkRequest(BaseModel):
         return self
 
 
+class ProtocolMarkRead(BaseModel):
+    """One step on the marks, as the versions list shows it."""
+
+    number: int = Field(description="Counts every mark of the project, from 1.")
+    kind: ProtocolMarkKind
+    amendment: int | None = Field(description="1 for the first amendment; null for other kinds.")
+    version: int = Field(
+        description="The version marked; for a withdrawal, that of the mark taken back."
+    )
+    reason: str | None
+    author_name: str | None = Field(description="The author's name; kept after they left.")
+    author_is_member: bool = Field(description="The author is still a member of the project.")
+    screening_begun: bool = Field(description="Whether screening had begun when it was made.")
+    open_fields: list[str] = Field(
+        description="Needed fields still short at that moment, registration included."
+    )
+    created_at: datetime
+
+
 class ProtocolFinalMark(BaseModel):
     """The mark in force."""
 

@@ -96,6 +96,29 @@ async def _page(db: AsyncSession, pid: UUID, **params: Any) -> dict[str, Any]:
     return response.json()["data"]
 
 
+async def _mark(
+    db: AsyncSession,
+    pid: UUID,
+    kind: str,
+    profile: UUID = SEED.primary_profile,
+    **over: Any,
+) -> None:
+    page = await _read(db, pid)
+    response = await _request(
+        db,
+        "POST",
+        f"{pid}/protocol/marks",
+        profile=profile,
+        json={
+            "kind": kind,
+            "base_version": page["base_version"],
+            "last_mark": page["marks"]["last"],
+            **over,
+        },
+    )
+    assert response.status_code == 200, response.text
+
+
 async def _restore(
     db: AsyncSession, pid: UUID, number: int, base: int, profile: UUID = SEED.primary_profile
 ) -> Response:
@@ -175,6 +198,7 @@ async def test_no_versions_yet_is_an_empty_page(db_session: AsyncSession) -> Non
         "items": [],
         "next_before": None,
         "screening_began_at": None,
+        "marks": [],
     }
 
 
@@ -628,12 +652,78 @@ async def test_listing_versions_issues_the_same_statements_for_any_number_of_aut
 ) -> None:
     few = await make_project(db_session)
     await _versions(db_session, few, 2)
+    await _mark(db_session, few, "final")
     many = await make_project(db_session)
     for index in range(5):
         author = await add_member(db_session, many, "manager")
         await _edit(db_session, many, {"review_title": f"T{index}"}, profile=author)
+        await _mark(db_session, many, "amendment" if index else "final", profile=author)
 
     small, large = await _list_statements(db_session, few), await _list_statements(db_session, many)
 
     assert len(small) == len(large)
     assert not [s for s in small + large if "protocol_versions.snapshot" in s]
+
+
+@pytest.mark.asyncio
+async def test_marks_come_with_the_versions_of_their_page(db_session: AsyncSession) -> None:
+    other = await make_project(db_session)
+    await _versions(db_session, other, 5)
+    await _mark(db_session, other, "final")
+    pid = await make_project(db_session)
+    await _edit(db_session, pid, {"review_title": "A"})  # versions 1 and 2
+    await _mark(db_session, pid, "final")
+    await _mark(db_session, pid, "withdrawn")
+    await _edit(db_session, pid, {"review_title": "B"})  # 3
+    await _mark(db_session, pid, "final")
+    await _edit(db_session, pid, {"review_title": "C"})  # 4
+    await _mark(db_session, pid, "amendment", reason="Why")
+    await _edit(db_session, pid, {"review_title": "D"})  # 5
+    await _mark(db_session, pid, "amendment")
+
+    first = await _page(db_session, pid, limit=3)
+    second = await _page(db_session, pid, limit=3, before=first["next_before"])
+
+    def steps(page: dict[str, Any]) -> list[tuple[Any, ...]]:
+        return [(m["number"], m["kind"], m["amendment"], m["version"]) for m in page["marks"]]
+
+    assert _numbers(first) == [5, 4, 3]
+    assert steps(first) == [
+        (3, "final", None, 3),
+        (4, "amendment", 1, 4),
+        (5, "amendment", 2, 5),
+    ]
+    assert steps(second) == [(1, "final", None, 2), (2, "withdrawn", None, 2)]
+    assert [m["reason"] for m in first["marks"]] == [None, "Why", None]
+    withdrawn = second["marks"][1]
+    assert (withdrawn["open_fields"], withdrawn["screening_begun"]) == ([], False)
+    assert "review_type" in second["marks"][0]["open_fields"]
+    assert datetime.fromisoformat(withdrawn["created_at"]).tzinfo is not None
+
+
+@pytest.mark.asyncio
+async def test_a_mark_names_its_author_and_says_who_left(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    await _edit(db_session, pid, {"review_title": "A"})
+    # Neither marker wrote a version.
+    stays = await add_member(db_session, pid, "manager")
+    leaves = await add_member(db_session, pid, "manager")
+    for profile, name in ((stays, "Staying Manager"), (leaves, "Left Manager")):
+        await db_session.execute(
+            text("UPDATE public.profiles SET full_name = :n WHERE id = :id"),
+            {"n": name, "id": str(profile)},
+        )
+    await _mark(db_session, pid, "final", profile=leaves)
+    await _mark(db_session, pid, "withdrawn", profile=stays)
+    await db_session.execute(
+        text("DELETE FROM public.project_members WHERE project_id = :p AND user_id = :u"),
+        {"p": str(pid), "u": str(leaves)},
+    )
+    await db_session.flush()
+
+    marks = (await _page(db_session, pid))["marks"]
+
+    assert [(m["author_name"], m["author_is_member"]) for m in marks] == [
+        ("Left Manager", False),
+        ("Staying Manager", True),
+    ]
