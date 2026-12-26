@@ -385,6 +385,7 @@ async def test_withdraw_and_mark_again(db_session: AsyncSession) -> None:
         (("final", "withdrawn"), "amendment"),
         (("final", "withdrawn"), "withdrawn"),
         (("final", "amendment"), "withdrawn"),
+        (("final", "amendment", "screening"), "withdrawn"),
     ],
     ids=[
         "empty_protocol",
@@ -394,6 +395,7 @@ async def test_withdraw_and_mark_again(db_session: AsyncSession) -> None:
         "amend_withdrawn",
         "withdraw_twice",
         "withdraw_after_amendment",
+        "withdraw_after_amendment_and_screening",
     ],
 )
 async def test_not_possible(
@@ -403,6 +405,9 @@ async def test_not_possible(
     if steps is not None:
         await _save(db_session, pid, review_title="A")
         for index, before in enumerate(steps):
+            if before == "screening":
+                await _begin_screening(db_session, pid, "choice")
+                continue
             if before == "amendment":
                 await _save(db_session, pid, review_title=f"B{index}")
             await _mark(db_session, pid, before)
