@@ -930,6 +930,19 @@ describe('a change and a ruling', () => {
     expect(queue.snapshot().failed).toMatchObject({kind: 'change', record: {id: 'r3'}, retry: false});
   });
 
+  it('…on a record that takes no answer any more, says only that the record changed', async () => {
+    server.failures = [{error: refusal('SCREENING_AI_SUGGESTION_STALE')}];
+    void queue.change(ref('r3'), {decision: 'include'});
+    server.byOthers.add('r3');
+    await pass(600);
+    const {failed, notice} = queue.snapshot();
+    expect(failed).toBeNull();
+    expect(notice).toMatchObject({kind: 'refused', record: {id: 'r3'}});
+    expect(answerErrorMessage(notice && 'error' in notice && notice.error)).toBe(
+      'This record changed, so it was read again.',
+    );
+  });
+
   it('…and takes the place of an answer of the queue that failed on it', async () => {
     server.failures = [{error: offline()}];
     press('include');

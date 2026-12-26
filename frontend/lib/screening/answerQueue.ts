@@ -22,7 +22,7 @@
  * more is sent, and a late response changes nothing.
  */
 import {ApiError} from '@/integrations/api/client';
-import {answerFailure, SETTLED_BY_COLLEAGUE, SETTLED_DIFFERENTLY} from '@/lib/screening/errors';
+import {answerFailure, RECORD_CHANGED, SETTLED_BY_COLLEAGUE, SETTLED_DIFFERENTLY} from '@/lib/screening/errors';
 import type {
   ScreeningArbitrationCreate,
   ScreeningAssignmentRead,
@@ -526,8 +526,11 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       if (closed) return {is: 'failed', error};
       deps.wrote({read});
       const theirs = settledByColleague(write, read);
-      const isDone = theirs?.code === SETTLED_BY_COLLEAGUE || !canTake(write, read);
-      return {is: isDone ? 'refused' : 'again', error: theirs ?? error};
+      const takes = canTake(write, read);
+      if (theirs) return {is: takes && theirs.code !== SETTLED_BY_COLLEAGUE ? 'again' : 'refused', error: theirs};
+      if (takes) return {is: 'again', error};
+      const isSuggestion = error instanceof ApiError && error.code === 'SCREENING_AI_SUGGESTION_STALE';
+      return {is: 'refused', error: isSuggestion ? new ApiError(RECORD_CHANGED, 'changed', 409) : error};
     } catch (unreadable) {
       // Not read again, so nobody may be told that it was. Retry reads it first.
       return {is: 'failed', error: unreadable};

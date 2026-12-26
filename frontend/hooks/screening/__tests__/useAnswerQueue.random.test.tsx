@@ -328,7 +328,7 @@ async function run(seed: number, {accountChange = false} = {}) {
     const {code} = notice.error as ApiError;
     // The colleague closed the record: with an answer where one decides, or with one that differs.
     const byColleague =
-      (['SCREENING_REVIEWER_CAP', 'SCREENING_AI_SUGGESTION_STALE'].includes(code) && !twoPeople && server.theirs.has(id)) ||
+      (['SCREENING_REVIEWER_CAP', 'RECORD_CHANGED'].includes(code) && !twoPeople && server.theirs.has(id)) ||
       (code === 'SCREENING_DECISION_FINAL' && server.differ.has(id));
     // An undo: its response was lost, or the one before it had arrived after all.
     const ofUndo = !code.startsWith('SCREENING_') || code === 'SCREENING_NOT_LAST_ANSWER';

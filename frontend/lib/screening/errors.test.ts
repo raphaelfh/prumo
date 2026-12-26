@@ -22,6 +22,7 @@ const CODES: Record<string, AnswerFailure> = {
   SERVICE_UNAVAILABLE: 'send_again',
   SCREENING_REVIEWER_CAP: 'go_on',
   SETTLED_BY_COLLEAGUE: 'go_on',
+  RECORD_CHANGED: 'go_on',
   SCREENING_UNKNOWN_EXCLUSION_REASON: 'stay',
   SCREENING_NOT_CONFIGURED: 'stay',
   SCREENING_STALE_DECISIONS: 'look_again',

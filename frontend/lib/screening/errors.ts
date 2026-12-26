@@ -24,6 +24,8 @@ export type AnswerFailure = 'go_on' | 'stay' | 'look_again' | 'send_again' | 'wa
 export const SETTLED_BY_COLLEAGUE = 'SETTLED_BY_COLLEAGUE';
 /** Nor this one: a colleague settled it another way since the person read the record. */
 export const SETTLED_DIFFERENTLY = 'SETTLED_DIFFERENTLY';
+/** Nor this one: the AI suggestion changed, and the record takes no answer any more. Why is not known. */
+export const RECORD_CHANGED = 'RECORD_CHANGED';
 
 // Every screening 422 (config, decision, arbitration, import) shares
 // `errorValidation`: generic on purpose.
@@ -37,6 +39,7 @@ const CODES: Record<string, readonly [ScreeningCopyKey, AnswerFailure]> = {
   SERVICE_UNAVAILABLE: ['errQueueUnavailable', 'send_again'],
   SCREENING_REVIEWER_CAP: ['errReviewerCap', 'go_on'],
   SETTLED_BY_COLLEAGUE: ['errSettledByColleague', 'go_on'],
+  RECORD_CHANGED: ['errRecordChanged', 'go_on'],
   SCREENING_UNKNOWN_EXCLUSION_REASON: ['errReasonsChanged', 'stay'],
   SCREENING_NOT_CONFIGURED: ['errNotConfigured', 'stay'],
   SCREENING_STALE_DECISIONS: ['errStaleDecisions', 'look_again'],
