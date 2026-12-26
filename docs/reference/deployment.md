@@ -357,7 +357,7 @@ reads over the engine its tasks use, so it connects exactly when a task can:
 | --- | --- | --- |
 | at the head | starts at once | none, or `worker_schema_ready` after a wait |
 | behind | looks again every 5 seconds, without a limit | `worker_schema_waiting` with `pending_revisions`, at the start and once a minute |
-| connection fails for any reason (out of reach, wrong password, an option in `DATABASE_URL`, no answer in 10 seconds) | the same | `worker_schema_waiting` with `error_type` |
+| cannot be read for any reason (out of reach, wrong password, an option in `DATABASE_URL`, no answer in 10 seconds, no right on `alembic_version`) | the same | `worker_schema_waiting` with `error_type` |
 | ahead (a revision this image does not know) | stops at once, exit code 1 | `worker_schema_ahead` with `unknown_revisions` |
 | not looked at: the Alembic scripts of the image cannot be read | stops at once, exit code 1 | `worker_schema_unreadable` with `error_type` |
 
@@ -365,8 +365,10 @@ While it waits, or after it stopped, jobs stay in Redis. It gives no sign of lif
 so `/health` says `worker_ready: false` once the sign of the previous worker
 expires (3 minutes). The container of a waiting worker stays up. A worker that goes on
 waiting with `pending_revisions` means that `prumo-web` has not migrated: read web's
-deployment log, not the worker's. With `error_type`, the worker cannot connect: check
-its `DATABASE_URL`. A worker that stopped on `worker_schema_ahead` needs the image of the
+deployment log, not the worker's. With `error_type`, the worker cannot connect or
+cannot read the revision, and the type tells which: check its `DATABASE_URL`, then the
+rights of its role on `alembic_version`. A name lookup that hangs can delay the next look
+by up to 5 minutes. A worker that stopped on `worker_schema_ahead` needs the image of the
 version that migrated. With `SUPABASE_ENV=local` the worker looks once, logs
 `worker_schema_not_ready_local` and starts, whatever it found: worktrees share the
 local database, and another branch may have moved it ahead.

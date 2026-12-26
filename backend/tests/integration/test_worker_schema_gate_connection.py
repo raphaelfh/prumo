@@ -115,7 +115,8 @@ def test_a_database_ahead_of_the_image_stops_the_worker(
 
 
 def _refused(url: URL, port: int) -> URL:
-    return url.set(password="the-secret", port=port)
+    # One address: a name with two (localhost) gives both refusals as a plain OSError.
+    return url.set(host="127.0.0.1", password="the-secret", port=port)
 
 
 def _wrong_password(url: URL, _port: int) -> URL:
@@ -136,12 +137,13 @@ def test_a_connection_that_fails_is_waited_for_and_its_address_not_logged(
     break_url: Callable[[URL, int], URL],
     error_type: str,
 ) -> None:
-    _use(monkeypatch, break_url(database, closed_port))
+    broken = break_url(database, closed_port)
+    _use(monkeypatch, broken)
     sleeps, code, logs = boot(lambda: _use(monkeypatch, database))
     assert (sleeps, code) == (1, None)
     assert [line["event"] for line in logs] == ["worker_schema_waiting", "worker_schema_ready"]
     assert logs[0]["error_type"] == error_type
-    for part in ("the-secret", str(database.host), str(closed_port)):
+    for part in ("the-secret", str(broken.host), str(database.host), str(closed_port)):
         assert part not in str(logs) + caplog.text
     assert str(database.username) not in str(logs)
 

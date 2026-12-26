@@ -25,7 +25,8 @@ logger = get_logger(__name__)
 
 LOOK_EVERY_S = 5.0
 LOG_EVERY_S = 60.0
-#: A server that does not answer must not hold back the next look.
+#: A server that does not answer must not hold back the next look. Only a name lookup
+#: that hangs can: it runs in a thread, which asyncio.run joins for up to 5 minutes.
 LOOK_TIMEOUT_S = 10.0
 _STOP_HINTS = {
     "worker_schema_ahead": "a newer image migrated the database: deploy the worker of that version",
