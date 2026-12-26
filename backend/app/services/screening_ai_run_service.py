@@ -109,7 +109,8 @@ class ScreeningAiRunService:
         if not assignment_ids:
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_AI_NOTHING_TO_RUN,
-                "Every record already has a suggestion from this engine and protocol.",
+                "No records left to read: each one already has a suggestion from this engine "
+                "and protocol, or is selected elsewhere.",
             )
         if len(assignment_ids) > MAX_ASSIGNMENTS_PER_RUN:
             raise ScreeningStateError(

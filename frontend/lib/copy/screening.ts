@@ -322,7 +322,8 @@ export const screening = {
   errReasonRequired: 'Pick an exclusion reason.',
   errAiRunActive: 'An AI pre-screen is already running.',
   errAiNoProtocol: 'Add a review question and eligibility criteria to the protocol first.',
-  errAiNothingToRun: 'Every enrolled record already has a suggestion from this engine and protocol.',
+  errAiNothingToRun:
+    'No records left to read: each one already has a suggestion from this engine and protocol, or is selected elsewhere.',
   errAiNoActiveRun: 'There is no AI pre-screen to cancel.',
   errAiMissingKey: "Add an API key for the project's AI engine in Settings.",
   errAiVisibleLocked: 'AI suggestions are already visible to reviewers and cannot be hidden again.',
