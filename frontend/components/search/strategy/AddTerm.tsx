@@ -5,16 +5,9 @@ import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {ToggleGroup, ToggleGroupItem} from '@/components/ui/toggle-group';
 import {t} from '@/lib/copy';
-import {collapse, oneLine, termProblem, type Term} from '@/lib/search/strategyDocument';
+import {collapse, oneLine, termProblem, termProblemMessage, type Term} from '@/lib/search/strategyDocument';
 
 type TextKind = 'word' | 'nearby';
-
-const PROBLEM = {
-  empty: 'termEmpty',
-  long: 'termLong',
-  characters: 'termCharacters',
-  nearby: 'nearbyRefused',
-} as const;
 
 /** The choice of how a text is matched: when it is added, and on its row. */
 export function MatchAs({
@@ -45,15 +38,17 @@ export function MatchAs({
 
 interface AddTermProps {
   disabled: boolean;
+  /** The id of the line that says why it is disabled. */
+  reasonId?: string;
   inputRef: React.RefObject<HTMLInputElement | null>;
   onAdd: (term: Term) => void;
 }
 
-export function AddTerm({disabled, inputRef: boxRef, onAdd}: AddTermProps) {
+export function AddTerm({disabled, reasonId, inputRef: boxRef, onAdd}: AddTermProps) {
   const errorId = useId();
   const [text, setText] = useState('');
   const [kind, setKind] = useState<TextKind>('word');
-  const [problem, setProblem] = useState<keyof typeof PROBLEM | null>(null);
+  const [problem, setProblem] = useState<ReturnType<typeof termProblem>>(null);
 
   const add = () => {
     if (disabled) return;
@@ -81,7 +76,7 @@ export function AddTerm({disabled, inputRef: boxRef, onAdd}: AddTermProps) {
           aria-label={t('strategy', 'addWord')}
           placeholder={t('strategy', 'addWord')}
           aria-invalid={problem !== null}
-          aria-describedby={problem ? errorId : undefined}
+          aria-describedby={[problem && errorId, reasonId].filter(Boolean).join(' ') || undefined}
           readOnly={disabled}
           value={text}
           onChange={(event) => {
@@ -107,7 +102,7 @@ export function AddTerm({disabled, inputRef: boxRef, onAdd}: AddTermProps) {
       </div>
       {problem && (
         <p id={errorId} role="alert" className="text-destructive">
-          {t('strategy', PROBLEM[problem])}
+          {termProblemMessage(problem)}
         </p>
       )}
     </form>

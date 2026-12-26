@@ -1,7 +1,8 @@
-import {act, screen, waitFor, within} from '@testing-library/react';
+import {act, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
-import {describe, expect, it, vi} from 'vitest';
+import {Toaster, toast} from 'sonner';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
@@ -391,5 +392,155 @@ describe('ConceptList', () => {
     await userEvent.click(await people.findByRole('button', {name: 'Heart Failure'}));
     expect(await people.findByText(/MeSH did not answer/)).toBeInTheDocument();
     expect(meshBox(people)).toHaveFocus();
+  });
+
+  /** Holds the heading lookup until the returned function is called. */
+  function holdHeading() {
+    const asked: unknown[] = [];
+    let answer = () => {};
+    const gate = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.post(MESH_HEADING, async ({request}) => {
+        asked.push(await request.json());
+        await gate;
+        return HttpResponse.json({ok: true, data: {descriptor: 'D006333', heading: 'Heart Failure', synonyms: []}});
+      }),
+    );
+    return {asked, answer: () => answer()};
+  }
+
+  it('after Escape during a pick the controls wait, so no press is ignored', async () => {
+    const searched = serveMesh();
+    const {asked, answer} = holdHeading();
+    const api = start(blocks(['People', []]));
+    const people = await findConcept('People');
+    const find = () => people.getByRole('button', {name: 'Find a MeSH heading'});
+    await userEvent.type(meshBox(people), 'heart failure{Enter}');
+    await userEvent.click(await people.findByRole('button', {name: 'Heart Failure'}));
+    await userEvent.keyboard('{Escape}');
+    expect(people.queryByRole('button', {name: 'Heart Failure'})).toBeNull();
+    expect(find()).toBeDisabled();
+    expect(meshBox(people)).toHaveAttribute('readonly');
+    answer();
+    await waitFor(() => expect(find()).toBeEnabled());
+    await userEvent.click(find());
+    expect(await people.findByRole('button', {name: 'Heart Failure'})).toBeInTheDocument();
+    expect(searched).toHaveLength(2);
+    expect(asked).toHaveLength(1);
+    // The abandoned answer added nothing.
+    await afterDelay();
+    expect(api.puts).toHaveLength(0);
+  });
+
+  it('a status line says that a lookup runs and what it found', async () => {
+    serveMesh();
+    const {answer} = holdHeading();
+    start(blocks(['People', []]));
+    const people = await findConcept('People');
+    const status = people.getByRole('status');
+    expect(status).toBeEmptyDOMElement();
+    await userEvent.type(meshBox(people), 'heart failure{Enter}');
+    await waitFor(() => expect(status).toHaveTextContent('1 heading found.'));
+    await userEvent.click(people.getByRole('button', {name: 'Heart Failure'}));
+    expect(status).toHaveTextContent('Looking up in MeSH...');
+    answer();
+    await waitFor(() => expect(status).toHaveTextContent('Found Heart Failure.'));
+    await userEvent.type(meshBox(people), 'x');
+    expect(status).toBeEmptyDOMElement();
+  });
+
+  it('the MeSH box is described by its message, and invalid when the text is the reason', async () => {
+    serveMesh([]);
+    start(blocks(['People', []]));
+    const people = await findConcept('People');
+    const box = meshBox(people);
+    expect(box).toHaveAttribute('aria-invalid', 'false');
+    await userEvent.type(box, 'zzzz{Enter}');
+    await people.findByRole('alert');
+    expect(box).toHaveAttribute('aria-invalid', 'true');
+    expect(box).toHaveAccessibleDescription('MeSH has no heading with this name.');
+    await userEvent.type(box, 'z');
+    expect(box).toHaveAttribute('aria-invalid', 'false');
+    expect(box).not.toHaveAccessibleDescription();
+    server.use(
+      http.post(MESH_SEARCH, () =>
+        HttpResponse.json({ok: false, error: {code: 'EXTERNAL_SERVICE_ERROR', message: 'x'}}, {status: 502}),
+      ),
+    );
+    await userEvent.type(box, '{Enter}');
+    await people.findByRole('alert');
+    expect(box).toHaveAccessibleDescription(/MeSH did not answer/);
+    // The text is not at fault.
+    expect(box).toHaveAttribute('aria-invalid', 'false');
+  });
+
+  const toasts = () => render(<Toaster />);
+  afterEach(() => {
+    toast.dismiss();
+  });
+
+  it('a removed concept with terms comes back to its place, on the draft as it is by then', async () => {
+    toasts();
+    const api = start(blocks(['People', [word('adults')]], ['Test', [word('troponin')]], ['Extra', []]));
+    await findConcept('People');
+    await press('Remove concept', concept('People'));
+    expect(await screen.findByText('People removed')).toBeInTheDocument();
+    await userEvent.type(wordBox(concept('Test')), 'sepsis{Enter}');
+    await saved(api, [{name: 'Test'}, {name: 'Extra'}]);
+    await press('Undo');
+    await saved(api, [
+      {id: 'c1', name: 'People', terms: [word('adults')]},
+      {id: 'c2', terms: [word('troponin'), word('sepsis')]},
+      {id: 'c3'},
+    ]);
+    expect(sent(api)).toHaveLength(3);
+  });
+
+  it('a concept without terms goes with no message', async () => {
+    toasts();
+    const api = start(blocks(['People', [word('adults')]], ['Extra', []]));
+    await findConcept('People');
+    await press('Remove concept', concept('Extra'));
+    await saved(api, [{name: 'People'}]);
+    expect(screen.queryByRole('button', {name: 'Undo'})).toBeNull();
+  });
+
+  const ten = (terms: Term[] = []) =>
+    blocks(...Array.from({length: 10}, (_, i): [string, Term[]] => [`C${i + 1}`, i === 0 ? terms : []]));
+
+  it('at 10 concepts the add controls say why, and Undo waits for room', async () => {
+    toasts();
+    const api = start(ten([word('adults')]), {concepts: PROPOSALS});
+    await findConcept('C1');
+    const why = 'A strategy takes up to 10 concepts. Remove one to add another.';
+    const addButton = screen.getByRole('button', {name: 'Add a concept'});
+    expect(addButton).toBeDisabled();
+    expect(addButton).toHaveAccessibleDescription(why);
+    expect(screen.getByRole('button', {name: 'Use Population'})).toHaveAccessibleDescription(why);
+    await press('Remove concept', concept('C1'));
+    expect(screen.queryByText(why)).toBeNull();
+    await press('Add a concept');
+    await press('Undo');
+    expect(screen.queryByRole('group', {name: 'C1'})).toBeNull();
+    expect(screen.getByRole('button', {name: 'Undo'})).toBeInTheDocument();
+    await press('Remove concept', concept('C10'));
+    await press('Undo');
+    await waitFor(() => expect(sent(api)[0]).toMatchObject({name: 'C1'}), {timeout: 3000});
+    expect(sent(api)).toHaveLength(10);
+  });
+
+  it('at 100 terms the add controls of the concept say why', async () => {
+    const many = Array.from({length: 100}, (_, i) => word(`w${i}`));
+    start(blocks(['People', many], ['Test', []]), {keywords: ['sepsis']});
+    const people = await findConcept('People');
+    const why = 'A concept takes up to 100 terms. Remove one to add another.';
+    expect(people.getByText(why)).toBeInTheDocument();
+    expect(wordBox(people)).toHaveAccessibleDescription(why);
+    expect(meshBox(people)).toHaveAccessibleDescription(why);
+    expect(concept('Test').queryByText(why)).toBeNull();
+    await press('Add sepsis to a concept');
+    const item = screen.getByRole('menuitem', {name: /People/});
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveTextContent(why);
   });
 });

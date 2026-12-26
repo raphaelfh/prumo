@@ -10,6 +10,7 @@ import {
   removeTerm,
   renameConcept,
   replaceTerm,
+  restoreConcept,
   sameDocument,
   termProblem,
   type BlocksStrategy,
@@ -193,5 +194,29 @@ describe('what a term may be', () => {
     expect(termProblem('a'.repeat(201), 'word')).toBe('long');
     for (const value of ['"heart"', 'heart [mh]']) expect(termProblem(value, 'word')).toBe('characters');
     for (const value of ['sepsis', 'heart fail*', 'heart -']) expect(termProblem(value, 'nearby')).toBe('nearby');
+  });
+});
+
+describe('restoreConcept', () => {
+  const named = (...ids: string[]) =>
+    blocks({concepts: ids.map((id) => ({id, name: id, terms: []}))}) as BlocksStrategy;
+  const ids = (document: BlocksStrategy) => document.concepts.map((c) => c.id);
+  const gone = named('b').concepts[0];
+
+  it('goes before what followed it, whatever else was removed or added', () => {
+    expect(ids(restoreConcept(named('a', 'c'), gone, 1, ['c']))).toEqual(['a', 'b', 'c']);
+    expect(ids(restoreConcept(named('c', 'd'), gone, 1, ['c']))).toEqual(['b', 'c', 'd']);
+  });
+
+  it('with its followers gone it takes the place it had', () => {
+    expect(ids(restoreConcept(named('a', 'd'), gone, 1, ['c']))).toEqual(['a', 'b', 'd']);
+    expect(ids(restoreConcept(named('a'), gone, 5, []))).toEqual(['a', 'b']);
+  });
+
+  it('changes nothing when it is there or there is no room', () => {
+    const there = named('a', 'b');
+    expect(restoreConcept(there, gone, 0, [])).toBe(there);
+    const full = named(...Array.from({length: 10}, (_, i) => `x${i}`));
+    expect(restoreConcept(full, gone, 0, [])).toBe(full);
   });
 });

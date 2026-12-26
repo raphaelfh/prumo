@@ -13,6 +13,7 @@ import {SynonymList} from '@/components/search/strategy/SynonymList';
 import {TermRow} from '@/components/search/strategy/TermRow';
 import {Input} from '@/components/ui/input';
 import {t} from '@/lib/copy';
+import {fill} from '@/lib/reporting/fill';
 import {
   addTerm,
   MAX_TERMS,
@@ -61,6 +62,7 @@ function rowKeys(terms: Term[]): string[] {
 export function ConceptBlock(props: ConceptBlockProps) {
   const {projectId, concept, protocolText, saved, canReview, locked, autoFocus, onChange, onRemove} = props;
   const errorId = useId();
+  const fullId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
   const wordRef = useRef<HTMLInputElement>(null);
   const meshRef = useRef<HTMLInputElement>(null);
@@ -113,6 +115,7 @@ export function ConceptBlock(props: ConceptBlockProps) {
   );
   const full = concept.terms.length >= MAX_TERMS;
   const keys = rowKeys(concept.terms);
+  const reasonId = full ? fullId : undefined;
 
   return (
     <div role="group" aria-label={concept.name} className="grid gap-2 py-2">
@@ -166,11 +169,17 @@ export function ConceptBlock(props: ConceptBlockProps) {
       )}
       {canReview && (
         <>
-          <AddTerm inputRef={wordRef} disabled={locked || full} onAdd={add} />
+          {full && (
+            <p id={fullId} className="text-xs text-muted-foreground">
+              {fill(t('strategy', 'termsFull'), {n: MAX_TERMS})}
+            </p>
+          )}
+          <AddTerm inputRef={wordRef} disabled={locked || full} reasonId={reasonId} onAdd={add} />
           <MeshPicker
             projectId={projectId}
             inputRef={meshRef}
             disabled={locked || full}
+            reasonId={reasonId}
             onPick={(found) => {
               add({kind: 'mesh', heading: found.heading, descriptor: found.descriptor, narrower: true});
               setOffered(found.synonyms);

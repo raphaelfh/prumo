@@ -2,7 +2,8 @@
  * The concepts of a strategy, joined by AND, with what the protocol offers: the
  * concepts not used and its keywords, each of which goes in by a press.
  */
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useId, useRef, useState} from 'react';
+import {toast} from 'sonner';
 
 import {ConceptBlock, type ChangeBlocks} from '@/components/search/strategy/ConceptBlock';
 import {Button} from '@/components/ui/button';
@@ -17,10 +18,15 @@ import {
   MAX_CONCEPTS,
   MAX_TERMS,
   removeConcept,
+  restoreConcept,
   termProblem,
+  termProblemMessage,
   type BlocksStrategy,
 } from '@/lib/search/strategyDocument';
 import type {StrategyPageRead} from '@/services/strategyService';
+
+/** Longer than a plain message: it holds the way back. */
+const UNDO_MS = 10_000;
 
 interface ConceptListProps {
   projectId: string;
@@ -35,14 +41,21 @@ interface ConceptListProps {
 export function ConceptList({projectId, document, page, saved, locked, onEdit}: ConceptListProps) {
   const canReview = page.can_review;
   const [added, setAdded] = useState<string | null>(null);
-  const [refused, setRefused] = useState<'termLong' | 'termCharacters' | 'termEmpty' | null>(null);
+  const [refused, setRefused] = useState<ReturnType<typeof termProblem>>(null);
+  const fullId = useId();
   const root = useRef<HTMLDivElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   /** What an answer arriving late is applied to: a lookup outlives the render that sent it. */
-  const latest = useRef({document, onEdit});
+  const latest = useRef({document, onEdit, locked});
   useEffect(() => {
-    latest.current = {document, onEdit};
+    latest.current = {document, onEdit, locked};
   });
+  /** The offers to undo a removal: they go with the list, whose draft they would edit. */
+  const offers = useRef(new Set<string>());
+  useEffect(() => {
+    const ids = offers.current;
+    return () => ids.forEach((id) => toast.dismiss(id));
+  }, []);
 
   const change: ChangeBlocks = (apply, from) => {
     const next = apply(latest.current.document);
@@ -54,17 +67,36 @@ export function ConceptList({projectId, document, page, saved, locked, onEdit}: 
     setAdded(next.concepts[next.concepts.length - 1].id);
     onEdit(next);
   };
+  const offerUndo = (index: number) => {
+    const concept = document.concepts[index];
+    const followers = document.concepts.slice(index + 1).map((other) => other.id);
+    const restore = (current: BlocksStrategy) => restoreConcept(current, concept, index, followers);
+    const id = `strategy-concept-removed-${concept.id}`;
+    offers.current.add(id);
+    toast(fill(t('strategy', 'conceptRemoved'), {name: concept.name}), {
+      id,
+      duration: UNDO_MS,
+      action: {
+        label: t('strategy', 'undo'),
+        onClick: (event) => {
+          const now = latest.current;
+          // It stays while it cannot be done: the line by the add controls says why.
+          if (now.locked || restore(now.document) === now.document) return event.preventDefault();
+          change(restore);
+        },
+      },
+    });
+  };
   const remove = (index: number) => {
     const names = root.current?.querySelectorAll<HTMLElement>('[data-concept-name]');
     const neighbour = index + 1 < document.concepts.length ? index + 1 : index - 1;
     (names?.[neighbour] ?? addButton.current)?.focus();
+    if (document.concepts[index].terms.length > 0) offerUndo(index);
     change((current) => removeConcept(current, document.concepts[index].id));
   };
   const addKeyword = (keyword: string, conceptId: string) => {
     const problem = termProblem(keyword, 'word');
-    setRefused(
-      problem === 'long' ? 'termLong' : problem === 'empty' ? 'termEmpty' : problem ? 'termCharacters' : null,
-    );
+    setRefused(problem);
     if (!problem) change((current) => addTerm(current, conceptId, {kind: 'word', text: collapse(keyword)}));
   };
 
@@ -101,8 +133,20 @@ export function ConceptList({projectId, document, page, saved, locked, onEdit}: 
       </ul>
       {canReview && (
         <>
+          {full && (
+            <p id={fullId} className="text-xs text-muted-foreground">
+              {fill(t('strategy', 'conceptsFull'), {n: MAX_CONCEPTS})}
+            </p>
+          )}
           <div>
-            <Button ref={addButton} variant="outline" size="sm" disabled={locked || full} onClick={() => add(null)}>
+            <Button
+              ref={addButton}
+              variant="outline"
+              size="sm"
+              disabled={locked || full}
+              aria-describedby={full ? fullId : undefined}
+              onClick={() => add(null)}
+            >
               {t('strategy', 'addConcept')}
             </Button>
           </div>
@@ -116,6 +160,7 @@ export function ConceptList({projectId, document, page, saved, locked, onEdit}: 
                     variant="ghost"
                     size="sm"
                     disabled={locked || full}
+                    aria-describedby={full ? fullId : undefined}
                     onClick={() => add(proposal)}
                   >
                     {fill(t('strategy', 'use'), {name: proposal.name})}
@@ -144,10 +189,14 @@ export function ConceptList({projectId, document, page, saved, locked, onEdit}: 
                       {document.concepts.map((concept) => (
                         <DropdownMenuItem
                           key={concept.id}
+                          className="flex-col items-start"
                           disabled={concept.terms.length >= MAX_TERMS}
                           onSelect={() => addKeyword(keyword, concept.id)}
                         >
                           {concept.name}
+                          {concept.terms.length >= MAX_TERMS && (
+                            <span className="text-xs">{fill(t('strategy', 'termsFull'), {n: MAX_TERMS})}</span>
+                          )}
                         </DropdownMenuItem>
                       ))}
                     </DropdownMenuContent>
@@ -156,7 +205,7 @@ export function ConceptList({projectId, document, page, saved, locked, onEdit}: 
               </div>
               {refused && (
                 <p role="alert" className="text-destructive">
-                  {t('strategy', refused)}
+                  {termProblemMessage(refused)}
                 </p>
               )}
             </div>

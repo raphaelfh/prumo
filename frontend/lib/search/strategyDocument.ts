@@ -87,7 +87,18 @@ export function canBeNearby(text: string): boolean {
   return !text.includes('*') && text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length >= 2;
 }
 
-export function termProblem(text: string, kind: 'word' | 'nearby'): 'empty' | 'long' | 'characters' | 'nearby' | null {
+const PROBLEM_COPY = {
+  empty: 'termEmpty',
+  long: 'termLong',
+  characters: 'termCharacters',
+  nearby: 'nearbyRefused',
+} as const;
+type TermProblem = keyof typeof PROBLEM_COPY;
+
+/** What the person reads under the box of a refused term. */
+export const termProblemMessage = (problem: TermProblem): string => t('strategy', PROBLEM_COPY[problem]);
+
+export function termProblem(text: string, kind: 'word' | 'nearby'): TermProblem | null {
   const term = collapse(text);
   if (/["[\]]/.test(term)) return 'characters';
   if (!/[\p{L}\p{N}]/u.test(term)) return 'empty';
@@ -123,6 +134,23 @@ export function addConcept(document: BlocksStrategy, proposal: ConceptProposal |
 export function removeConcept(document: BlocksStrategy, id: string): BlocksStrategy {
   const concepts = document.concepts.filter((concept) => concept.id !== id);
   return concepts.length === document.concepts.length ? document : {...document, concepts};
+}
+
+/**
+ * Puts a removed concept back: before the first of those that followed it and is
+ * still there, else at the place it had.
+ */
+export function restoreConcept(
+  document: BlocksStrategy,
+  concept: Concept,
+  index: number,
+  followers: string[],
+): BlocksStrategy {
+  const {concepts} = document;
+  if (concepts.length >= MAX_CONCEPTS || concepts.some((other) => other.id === concept.id)) return document;
+  const next = concepts.findIndex((other) => followers.includes(other.id));
+  const at = next >= 0 ? next : index;
+  return {...document, concepts: [...concepts.slice(0, at), concept, ...concepts.slice(at)]};
 }
 
 function changeConcept(document: BlocksStrategy, id: string, change: (concept: Concept) => Concept): BlocksStrategy {
