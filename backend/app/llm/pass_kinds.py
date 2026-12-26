@@ -17,7 +17,7 @@ from app.llm.prompts import (
     section_extraction,
 )
 
-PassKind = Literal["extract", "identify", "verify", "entailment", "screen", "draft"]
+PassKind = Literal["extract", "identify", "verify", "entailment", "screen", "draft", "suggest"]
 
 PASS_KIND_BY_PROMPT: dict[str, PassKind] = {
     section_extraction.NAME: "extract",
