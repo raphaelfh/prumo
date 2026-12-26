@@ -11,14 +11,17 @@ Knows no model; never import a repository here.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from typing import Any, TypeVar
 
 from sqlalchemy import ColumnElement, literal, select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import DeclarativeBase, InstrumentedAttribute, aliased
 
 _M = TypeVar("_M", bound=DeclarativeBase)
+
+_USUAL = text("SET LOCAL enable_seqscan TO DEFAULT")
 
 
 def looked_up(*where: ColumnElement[bool]) -> ColumnElement[bool]:
@@ -55,6 +58,12 @@ async def by_index(db: AsyncSession) -> AsyncIterator[None]:
     of many rows, and do not nest it.
     """
     await db.execute(text("SET LOCAL enable_seqscan = off"))
-    yield
-    # After an error the transaction takes no statement, and its rollback undoes the setting.
-    await db.execute(text("SET LOCAL enable_seqscan TO DEFAULT"))
+    try:
+        yield
+    except Exception:
+        # The caller may go on with the transaction. One that Postgres aborted takes no statement,
+        # and its rollback undoes the setting.
+        with suppress(SQLAlchemyError):
+            await db.execute(_USUAL)
+        raise
+    await db.execute(_USUAL)
