@@ -44,6 +44,13 @@ export const screening = {
   affectedNoticeOne:
     '1 article with extraction or quality data may enter or leave the included list. Its data stays.',
   affectedMore: 'and {{n}} more',
+  startScreeningTitle: 'Start screening?',
+  startScreeningNotice:
+    '{{n}} articles already have extraction or quality data. Once screening starts, Included reports shows only what screening includes. Nothing is deleted.',
+  startScreeningNoticeOne:
+    '1 article already has extraction or quality data. Once screening starts, Included reports shows only what screening includes. Nothing is deleted.',
+  markSelected: 'Mark them as selected outside prumo. You find them under Externally selected.',
+  markSelectedOne: 'Mark it as selected outside prumo. You find it under Externally selected.',
   configureDescription: 'Choose who decides on each record.',
   configureSave: 'Save',
   configSavedToast: 'Saved who decides',

@@ -292,6 +292,7 @@ describe('WhoDecides', () => {
     expect(dialog).toHaveTextContent(
       '3 articles with extraction or quality data may enter or leave the included list. Their data stays.',
     );
+    expect(within(dialog).queryByRole('checkbox')).toBeNull();
     expect(within(dialog).getByText('Alpha trial')).toBeInTheDocument();
     expect(within(dialog).getByText('Beta trial')).toBeInTheDocument();
     expect(within(dialog).getByText('and 1 more')).toBeInTheDocument();
@@ -304,8 +305,141 @@ describe('WhoDecides', () => {
     await user.click(save());
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Save'}));
 
-    await waitFor(() => expect(seen.saves).toEqual([expect.objectContaining({confirmed_affected: 3})]));
+    await waitFor(() =>
+      expect(seen.saves).toEqual([expect.objectContaining({confirmed_affected: 3, mark_selected: false})]),
+    );
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  const startsWith = (affected: number) =>
+    serve({result: preview({affected, affected_titles: ['Alpha trial', 'Beta trial'].slice(0, affected)})});
+  const openStart = async (user: ReturnType<typeof userEvent.setup>) => {
+    await group(TA);
+    await saveReady();
+    await user.click(save());
+    return screen.findByRole('dialog', {name: 'Start screening?'});
+  };
+  const MARK = 'Mark them as selected outside prumo. You find them under Externally selected.';
+  const tick = (dialog: HTMLElement, name = MARK) => within(dialog).getByRole('checkbox', {name});
+
+  it('asks when screening starts over articles with data, and marks them unless unticked', async () => {
+    const seen = startsWith(3);
+    const user = userEvent.setup();
+    renderWho();
+
+    const dialog = await openStart(user);
+    expect(dialog).toHaveTextContent(
+      '3 articles already have extraction or quality data. Once screening starts, Included reports shows only what screening includes. Nothing is deleted.',
+    );
+    expect(dialog).not.toHaveTextContent('may enter or leave');
+    expect(within(dialog).getByText('Alpha trial')).toBeInTheDocument();
+    expect(within(dialog).getByText('and 1 more')).toBeInTheDocument();
+    expect(tick(dialog)).toBeChecked();
+    await user.click(within(dialog).getByRole('button', {name: 'Save'}));
+
+    await waitFor(() =>
+      expect(seen.saves).toEqual([
+        {
+          title_abstract: 'one_person',
+          full_text: 'one_person',
+          expected_title_abstract_id: null,
+          expected_full_text_id: null,
+          confirmed_affected: 3,
+          mark_selected: true,
+        },
+      ]),
+    );
+  });
+
+  it('starts without marking when the tick is off', async () => {
+    const seen = startsWith(2);
+    const user = userEvent.setup();
+    renderWho();
+
+    const dialog = await openStart(user);
+    await user.click(tick(dialog));
+    expect(tick(dialog)).not.toBeChecked();
+    await user.click(within(dialog).getByRole('button', {name: 'Save'}));
+
+    await waitFor(() =>
+      expect(seen.saves).toEqual([expect.objectContaining({confirmed_affected: 2, mark_selected: false})]),
+    );
+  });
+
+  it('words one article in the singular', async () => {
+    startsWith(1);
+    const user = userEvent.setup();
+    renderWho();
+
+    const dialog = await openStart(user);
+
+    expect(dialog).toHaveTextContent(
+      '1 article already has extraction or quality data. Once screening starts, Included reports shows only what screening includes. Nothing is deleted.',
+    );
+    expect(tick(dialog, 'Mark it as selected outside prumo. You find it under Externally selected.')).toBeChecked();
+  });
+
+  it('keeps the choice and the tick when the count to confirm changed', async () => {
+    const seen = {saves: [] as unknown[]};
+    let affected = 1;
+    serve();
+    server.use(
+      http.post(PREVIEW_URL, () => ok(preview({affected, affected_titles: []}))),
+      http.put(POLICY_URL, async ({request}) => {
+        seen.saves.push(await request.json());
+        if (seen.saves.length > 1) return ok(stored());
+        affected = 2;
+        return fail(409, 'SCREENING_CONFIRM_NEEDED', {affected});
+      }),
+    );
+    const user = userEvent.setup();
+    renderWho();
+
+    await user.click(await radio(TA, TWO));
+    const first = await openStart(user);
+    await user.click(within(first).getByRole('checkbox'));
+    await user.click(within(first).getByRole('button', {name: 'Save'}));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(await radio(TA, TWO)).toBeChecked();
+    const again = await openStart(user);
+    expect(again).toHaveTextContent('2 articles already have');
+    expect(tick(again)).not.toBeChecked();
+    await user.click(within(again).getByRole('button', {name: 'Save'}));
+
+    await waitFor(() =>
+      expect(seen.saves[1]).toEqual(
+        expect.objectContaining({title_abstract: 'two_people', confirmed_affected: 2, mark_selected: false}),
+      ),
+    );
+  });
+
+  it('sends nothing when starting is cancelled', async () => {
+    const seen = startsWith(2);
+    const user = userEvent.setup();
+    renderWho();
+
+    const dialog = await openStart(user);
+    await user.click(within(dialog).getByRole('button', {name: 'Cancel'}));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(seen.saves).toEqual([]);
+  });
+
+  it('reaches and changes the tick by keyboard', async () => {
+    const seen = startsWith(2);
+    const user = userEvent.setup();
+    renderWho();
+
+    const dialog = await openStart(user);
+    for (let step = 0; step < 5 && document.activeElement !== tick(dialog); step += 1) await user.tab();
+    expect(tick(dialog)).toHaveFocus();
+    await user.keyboard(' ');
+    expect(tick(dialog)).not.toBeChecked();
+    within(dialog).getByRole('button', {name: 'Save'}).focus();
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(seen.saves).toEqual([expect.objectContaining({mark_selected: false})]));
   });
 
   it('reloads the choices on a stale save and keeps the selection', async () => {
