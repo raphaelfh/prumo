@@ -39,7 +39,7 @@ describe('bvsDatabaseCounts', () => {
   const counts = (...tagsOfEach: string[][]) =>
     bvsDatabaseCounts(parseRisFile(tagsOfEach.map((tags) => ['TY  - JOUR', ...tags, 'ER  - '].join('\n')).join('\n')).records);
 
-  it('item 1: counts the databases of the BVS records, largest first', () => {
+  it('item 1: counts the databases the BVS records name, largest first, leaving out a record with no DB', () => {
     const of = (db: string) => [BVS, `DB  - ${db}`];
     expect(counts(of('MEDLINE'), of('LILACS'), of('BINACIS'), of('LILACS'), ['DP  - EBSCOhost', 'DB  - CINAHL'], [BVS])).toEqual([
       {name: 'LILACS', count: 2},

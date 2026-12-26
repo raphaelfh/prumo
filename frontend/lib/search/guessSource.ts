@@ -22,6 +22,8 @@ export function guessSource(records: ParsedRisRecord[]): SearchSource | null {
 /**
  * How many records of the BVS portal name each database in DB, largest first;
  * empty unless they name more than one. Other sites use DB in another way.
+ * A record with no DB names none and is left out, so the counts can add up to
+ * less than the file (`guessSource` takes such a record for LILACS).
  */
 export function bvsDatabaseCounts(records: ParsedRisRecord[]): {name: string; count: number}[] {
   const counts = new Map<string, number>();

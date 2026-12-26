@@ -36,10 +36,33 @@ const isText = (code: number) =>
     code === 9 || code === 10 || code === 13 ||
     (code >= 32 && code < 127) || (code >= 160 && code < 0xd800) || (code > 0xdfff && code <= 0x10ffff);
 
+function decode(reference: string, decimal?: string, hex?: string, name?: string): string {
+    const code = name ? NAMED.get(name) : decimal ? Number(decimal) : parseInt(hex ?? '', 16);
+    return code !== undefined && isText(code) ? String.fromCodePoint(code) : reference;
+}
+
 /** One pass: what a reference decodes to is not read as a reference again. */
 export function decodeCharacterReferences(text: string): string {
-    return text.replace(REFERENCE, (reference, decimal?: string, hex?: string, name?: string) => {
-        const code = name ? NAMED.get(name) : decimal ? Number(decimal) : parseInt(hex ?? '', 16);
-        return code !== undefined && isText(code) ? String.fromCodePoint(code) : reference;
-    });
+    return text.replace(REFERENCE, decode);
+}
+
+const REFERENCE_OR_SEMICOLON = new RegExp(`${REFERENCE.source}|;`, 'g');
+
+/**
+ * Decoded, and split on ";". The semicolon that ends a decoded reference, or
+ * that it stands for, is not a separator; after a name left as it is, it is one.
+ */
+export function splitDecodedOnSemicolons(text: string): string[] {
+    const parts = [''];
+    let read = 0;
+    for (const match of text.matchAll(REFERENCE_OR_SEMICOLON)) {
+        const [token, decimal, hex, name] = match;
+        const value = token === ';' ? token : decode(token, decimal, hex, name);
+        const separates = value === token;
+        parts[parts.length - 1] += text.slice(read, match.index) + (separates ? token.slice(0, -1) : value);
+        if (separates) parts.push('');
+        read = match.index + token.length;
+    }
+    parts[parts.length - 1] += text.slice(read);
+    return parts;
 }

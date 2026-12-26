@@ -5,7 +5,7 @@
  * Ref: https://en.wikipedia.org/wiki/RIS_(file_format)
  */
 
-import {decodeCharacterReferences} from '@/lib/characterReferences';
+import {decodeCharacterReferences, splitDecodedOnSemicolons} from '@/lib/characterReferences';
 import type {components} from '@/types/api/schema';
 
 export interface ParsedRisRecord {
@@ -202,8 +202,7 @@ function buildPages(record: ParsedRisRecord): string | null {
  * Keywords: multiple KW, or one with several terms split by ";". A comma belongs to the term.
  */
 function buildKeywords(record: ParsedRisRecord): string[] | null {
-    // Decoded before the split: a reference ends with ";".
-    const keywords = decoded(record, 'KW').flatMap(kw => kw.split(';')).map(p => p.trim()).filter(Boolean);
+    const keywords = all(record, 'KW').flatMap(splitDecodedOnSemicolons).map(p => p.trim()).filter(Boolean);
     return keywords.length > 0 ? keywords : null;
 }
 

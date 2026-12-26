@@ -123,6 +123,12 @@ describe('what a real BVS export showed', () => {
     expect(article.ris_fields.TI).toEqual(['p &lt; 0.05 &amp; &#945; &#x3B2; &#8805; 2']);
   });
 
+  it('item 2: keeps a semicolon written as a reference inside its keyword', () => {
+    expect(mapped('KW  - a&#59;b; c &#x3B; d;e').keywords).toEqual(['a;b', 'c ; d', 'e']);
+    // A name that is not decoded is text, and its semicolon separates as any other.
+    expect(mapped('KW  - R&D; &unknown; f').keywords).toEqual(['R&D', '&unknown', 'f']);
+  });
+
   it('item 2: leaves a reference to no storable character as it is', () => {
     const value = '&#0; &#55296; &#x110000; &#99999999; &lt &;';
     expect(mapped(`TI  - ${value}`).title).toBe(value);
