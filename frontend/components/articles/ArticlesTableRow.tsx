@@ -128,7 +128,7 @@ function ArticlesTableRow({
                     className="block w-full min-w-0 rounded-sm text-left after:absolute after:inset-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                 >
                     <span
-                        className="line-clamp-1 text-[13px] leading-tight text-foreground font-medium group-hover:text-primary transition-colors">
+                        className="line-clamp-1 break-all text-[13px] leading-tight text-foreground font-medium group-hover:text-primary transition-colors">
                         {article.title ?? t('articles', 'listUntitled')}
                     </span>
                 </button>
