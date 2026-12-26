@@ -99,16 +99,19 @@ export function ExportMenu({doc, projectName, fold}: ExportMenuProps) {
       <WordDialog
         asking={asking}
         failure={failure}
-        onDownload={(event) => {
-          // Try again over edits typed since the first press: ask before the request.
-          if (failure !== null && dirty) {
-            event.preventDefault();
-            clear();
-            setAsking(true);
-            return;
-          }
+        onDownload={() => {
           setAsking(false);
           start();
+        }}
+        onRetry={(event) => {
+          // Edits typed since the first press: ask before the request.
+          if (!dirty) {
+            start();
+            return;
+          }
+          event.preventDefault();
+          clear();
+          setAsking(true);
         }}
         onClose={() => {
           setAsking(false);

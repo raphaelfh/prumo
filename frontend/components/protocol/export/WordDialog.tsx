@@ -5,7 +5,8 @@
  *
  * The failure can arrive long after the press, while the person types or has another dialog open.
  * So the dialog itself takes the focus, not a button a key meant for the text would press, and on
- * close the focus goes back to where it was. The question goes back to Export.
+ * close the focus goes back to where it was. So does the question asked after Try again, to where the
+ * person was when the failure arrived; the question asked from the menu goes back to Export.
  */
 import {type MouseEvent, useEffect, useRef, useState} from 'react';
 
@@ -39,12 +40,13 @@ interface WordDialogProps {
   asking: boolean;
   /** Why the file was not made, or null. */
   failure: string | null;
-  /** `preventDefault` keeps the dialog open. */
-  onDownload: (event: MouseEvent) => void;
+  onDownload: () => void;
+  /** Try again, under a failure. `preventDefault` keeps the dialog open. */
+  onRetry: (event: MouseEvent) => void;
   onClose: () => void;
 }
 
-export function WordDialog({asking, failure, onDownload, onClose}: WordDialogProps) {
+export function WordDialog({asking, failure, onDownload, onRetry, onClose}: WordDialogProps) {
   const open = asking || failure !== null;
   // What it said stays while it fades out.
   const [shown, setShown] = useState(failure);
@@ -62,6 +64,18 @@ export function WordDialog({asking, failure, onDownload, onClose}: WordDialogPro
     if (failure !== null) content.current?.focus();
     else if (asking) cancel.current?.focus();
   }, [failure, asking]);
+
+  /** The one button that asks for the file: it does what the dialog says it does. */
+  const press = (event: MouseEvent) => {
+    // A dialog that is closing still takes a press. The second click of a double click lands on the
+    // button that took the first one's place.
+    if (!open || event.detail > 1) {
+      event.preventDefault();
+      return;
+    }
+    if (failed) onRetry(event);
+    else onDownload();
+  };
 
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onClose()}>
@@ -85,7 +99,7 @@ export function WordDialog({asking, failure, onDownload, onClose}: WordDialogPro
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel ref={cancel}>{t('common', failed ? 'close' : 'cancel')}</AlertDialogCancel>
-          <AlertDialogAction onClick={onDownload}>{t('protocolExport', failed ? 'retry' : 'unsavedGo')}</AlertDialogAction>
+          <AlertDialogAction onClick={press}>{t('protocolExport', failed ? 'retry' : 'unsavedGo')}</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

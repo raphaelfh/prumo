@@ -2,7 +2,7 @@
  * The Export menu of the protocol header: what it holds, the Word download with its question,
  * progress and failure, and what More actions keeps once Copy and Export have left it.
  */
-import {act, screen, waitFor, within} from '@testing-library/react';
+import {act, fireEvent, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {beforeEach, describe, expect, it, onTestFinished, vi} from 'vitest';
@@ -237,6 +237,48 @@ describe('the Export menu', () => {
     await waitFor(() => expect(downloads()).toHaveLength(1));
     await closed();
     expect(calls()).toBe(1);
+  });
+
+  it('a double click on Try again over edits stops at the question', async () => {
+    const release = heldWord(failing);
+    await mount();
+    await choose('Download Word');
+    await type('Title', ' typed');
+    release();
+    const node = await findAlert();
+    await settle();
+    const calls = word();
+    await userEvent.dblClick(within(node).getByRole('button', {name: 'Try again'}));
+    await settle();
+    expect(alert()).toBe(node);
+    expect(node).toHaveTextContent('You have unsaved edits');
+    expect(calls()).toBe(0);
+    // By keyboard, one press.
+    within(node).getByRole('button', {name: 'Download the saved text'}).focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(downloads()).toHaveLength(1));
+    expect(calls()).toBe(1);
+  });
+
+  it('Try again pressed while the closed dialog fades does nothing', async () => {
+    const exit = exitAnimation();
+    const release = heldWord(failing);
+    await mount();
+    await choose('Download Word');
+    await type('Title', ' typed');
+    release();
+    const node = await findAlert();
+    await settle();
+    const calls = word();
+    const retry = within(node).getByRole('button', {name: 'Try again'});
+    await userEvent.click(within(node).getByRole('button', {name: 'Close'}));
+    expect(node).toHaveAttribute('data-state', 'closed');
+    // The pointer is already on its way: the fading content still takes the press.
+    fireEvent.click(retry);
+    await settle();
+    expect(node).toHaveAttribute('data-state', 'closed');
+    expect(calls()).toBe(0);
+    exit.fading = false;
   });
 
   it('a failure over an open dialog gives the focus back inside it', async () => {
