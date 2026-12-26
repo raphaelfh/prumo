@@ -32,9 +32,7 @@ export function MarkLines({marks, labels}: {marks: Mark[]; labels: Record<string
           <li key={mark.number} className="break-words text-muted-foreground">
             <span className="block text-foreground">{sentenceOf(mark)}</span>
             {mark.kind === 'amendment' && (
-              <div>
               <Clamped className="whitespace-pre-wrap break-words" text={mark.reason ?? t('protocolFinal', 'noReason')} />
-            </div>
             )}
             {mark.screening_begun && <span className="block">{t('protocolFinal', 'rowBegun')}</span>}
             {open.length > 0 && (

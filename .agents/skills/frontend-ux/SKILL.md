@@ -378,6 +378,11 @@ without saying so. Each rule is checkable; the gates are named.
     name); the primary action is `shrink-0`. A section rail (`w-56`) becomes a
     horizontal strip below a `42rem` container, as `ProjectSettings` does. A page whose
     sections are in the app sidebar (`ProtocolDocument`) draws no second rail.
+    **Protocol's final mark** (`components/protocol/final/useFinalActions.tsx`) adds a
+    state label in muted text ("Final · v14 · …") and at most one outline button, **Mark as final**
+    or, once something changed, **Record amendment**; **Withdraw final mark** is in More
+    actions. The label is in the bar from `61.75rem`, in More actions below, and the other
+    actions' words fold later beside it (`FOLD` in `components/protocol/headerAction.tsx`).
 11. **Status color.** Icons are neutral (`text-muted-foreground`, `text-foreground` when active)
     unless they show a status, AI or a PICO letter: navigation and template icons take
     no hue. Fills (`bg-|border-|ring-destructive|warning|info|success`)
