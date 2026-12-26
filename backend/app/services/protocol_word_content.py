@@ -92,7 +92,7 @@ class WordInputs:
     now: datetime
     drafts: Mapping[str, AiDraft]
     written_by: Mapping[int, WrittenBy]  # by version number
-    recorded_from: datetime | None  # when version 1 is a baseline: nothing earlier is known
+    recorded_from: datetime | None  # when the history starts at a baseline that held text
     strategy: CurrentStrategy | Literal["unreadable"] | None  # the query saved in Search
 
 

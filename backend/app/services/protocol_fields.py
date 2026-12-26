@@ -286,6 +286,8 @@ DRAFT_RULES: Mapping[str, DraftRule] = {
 }
 
 #: The ``projects`` columns a snapshot carries (the switch lives in ``settings``).
+#: A column added later: restoring an older snapshot keeps the current text, so ``_replay``
+#: in ``protocol_history.py`` must keep that field's provenance.
 SNAPSHOT_COLUMNS: tuple[str, ...] = (
     "review_title",
     "condition_studied",
