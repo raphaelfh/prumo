@@ -25,14 +25,14 @@ The downgrade drops the triggers and the functions and keeps every row: an assig
 its answers with it, and which ones the triggers made is not recorded. Upgrading again adds
 only what is missing.
 
-Revision ID: 0113_screening_entry
-Revises: 0112_search_strategies
+Revision ID: 0114_screening_entry
+Revises: 0113_protocol_marks
 """
 
 from alembic import op
 
-revision = "0113_screening_entry"
-down_revision = "0112_search_strategies"
+revision = "0114_screening_entry"
+down_revision = "0113_protocol_marks"
 branch_labels = None
 depends_on = None
 

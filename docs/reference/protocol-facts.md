@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-26
 owner: '@raphaelfh'
 ---
 
@@ -12,19 +12,41 @@ belong to the protocol modules; everybody else gets frozen facts.
 ## Calling it
 
 - Backend: `protocol_facts_service.protocol_facts(db, project_id, at=None)`. Without `at`
-  it reads the live text, with `at=<n>` the saved version `n`. It never writes and **checks
-  no membership**: its caller has already passed the project's gate.
-- HTTP: `GET /api/v1/projects/{project_id}/protocol/facts?version=<n>`, for any member of
-  the project.
+  it reads the live text, with `at=<n>` the saved version `n`, with `at="final"` the version
+  marked final. It never writes and **checks no membership**: its caller has already passed
+  the project's gate.
+- HTTP: `GET /api/v1/projects/{project_id}/protocol/facts?version=<n>` or `?version=final`,
+  for any member of the project.
   - 403: not a member, or no such project.
-  - 404: no such version in this project.
-  - 422: `version` out of range.
+  - 404: no such version in this project, or `final` with nothing final.
+  - 422: `version` is neither a number in range nor the word `final`.
 
 The facts themselves are described in `backend/app/schemas/protocol_facts.py`, whose
 descriptions name the stored field of each.
 
 `review_type` is null until somebody chooses or confirms it: a stored default nobody
 picked is not reported.
+
+## The final version
+
+A manager may mark the protocol as final, later record amendments, or withdraw the mark.
+
+- `at="final"` (`?version=final`) reads the version of the mark in force: after an
+  amendment, the amendment's version.
+- With nothing final (never marked, or withdrawn) it is a 404 (`NotFoundError`). The caller
+  then says that nothing is final and lets the person choose; it does not read the live
+  text silently.
+- `final`, on every read, is the mark in force **now**, also when an older version is read;
+  null when nothing is final. It holds:
+  - `version`: the version marked, by the mark or its newest amendment;
+  - `date`: when that mark was made;
+  - `amendment`: 1 for the first amendment, null for the first mark;
+  - `changed_since`: how many fields of the live text differ from the marked one. Study
+    designs are one field; registration details and the AI switch are not counted.
+- A caller that stores a result of `at="final"` keeps `final.version`, which is always
+  exact: a saved version never changes.
+- "Final" blocks no module. The protocol page's "Try another question" is refused while
+  the protocol is final.
 
 ## What `version` means on the live read
 

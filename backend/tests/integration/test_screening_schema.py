@@ -1,5 +1,5 @@
 """Screening schema (migration 0094): posture, append-only, CHECKs, cascades, and the triggers
-that enter every article in screening (0113).
+that enter every article in screening (0114).
 
 The three screening tables are backend-only with the 0072 ``deny_all``
 posture: the client roles hold no privilege, and the ``deny_all`` policy is
@@ -551,7 +551,7 @@ async def test_deleting_an_article_with_a_withdrawn_answer_cascades(
     assert await _count_for(db_session, "screening_decisions", "assignment_id", assignment.id) == 0
 
 
-# --- Entry by itself (migration 0113) --------------------------------------------
+# --- Entry by itself (migration 0114) --------------------------------------------
 
 ENTRY_FUNCTIONS = ["enter_title_abstract()", "enter_full_text()"]
 _INSERT_ARTICLE = "INSERT INTO public.articles (id, project_id, title) VALUES (:id, :pid, 'Entry')"

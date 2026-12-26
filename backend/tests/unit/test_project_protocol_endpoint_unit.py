@@ -29,6 +29,7 @@ from app.schemas.protocol import (
     ProtocolVersionRead,
 )
 from app.schemas.protocol_facts import ProtocolCriteriaWrite
+from app.schemas.protocol_mark import ProtocolMarkRequest
 from app.services.protocol_facts_service import facts_of
 from app.services.protocol_page_service import ProtocolConflictError
 
@@ -41,6 +42,7 @@ _restore_handler = pp.restore_protocol_version.__wrapped__
 _facts_handler = pp.read_protocol_facts.__wrapped__
 _criteria_handler = pp.set_protocol_criteria.__wrapped__
 _confirm_handler = pp.confirm_protocol_review_type.__wrapped__
+_mark_handler = pp.mark_project_protocol.__wrapped__
 
 _FACTS = facts_of({}, version=None, revision=1, history=[])
 
@@ -97,9 +99,10 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         confirm=AsyncMock(return_value=_page(True)),
         facts=AsyncMock(return_value=_FACTS),
         set_criteria=AsyncMock(return_value=_FACTS),
+        mark=AsyncMock(return_value=None),
         db=SimpleNamespace(commit=AsyncMock()),
     )
-    monkeypatch.setattr(pp, "list_versions", ns.versions)
+    monkeypatch.setattr(pp, "versions_with_marks", ns.versions)
     monkeypatch.setattr(pp, "version_detail", ns.detail)
     monkeypatch.setattr(pp, "restore_version", ns.restore)
     monkeypatch.setattr(pp, "is_project_manager", ns.manager)
@@ -108,6 +111,7 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(pp, "protocol_facts", ns.facts)
     monkeypatch.setattr(pp, "set_criteria", ns.set_criteria)
     monkeypatch.setattr(pp, "confirm_review_type", ns.confirm)
+    monkeypatch.setattr(pp, "mark_protocol", ns.mark)
     return ns
 
 
@@ -247,9 +251,9 @@ async def test_a_refused_restore_is_not_committed(collaborators: SimpleNamespace
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("version", [None, 3])
+@pytest.mark.parametrize("version", [None, 3, "final"])
 async def test_the_facts_pass_the_version_and_do_not_commit(
-    collaborators: SimpleNamespace, version: int | None
+    collaborators: SimpleNamespace, version: int | str | None
 ) -> None:
     project_id = uuid4()
     request = SimpleNamespace(state=SimpleNamespace(trace_id="t8"))
@@ -311,3 +315,36 @@ async def test_a_confirm_passes_the_manager_and_the_type_and_commits_once(
     collaborators.db.commit.assert_awaited_once()
     assert response.data == _page(True)
     assert response.trace_id == "t11"
+
+
+@pytest.mark.asyncio
+async def test_a_mark_passes_the_caller_and_the_body_and_commits_once(
+    collaborators: SimpleNamespace,
+) -> None:
+    project_id, user = uuid4(), uuid4()
+    body = ProtocolMarkRequest(kind="final", base_version=3, last_mark=None)
+    request = SimpleNamespace(state=SimpleNamespace(trace_id="t12"))
+
+    response = await _mark_handler(project_id, body, request, collaborators.db, user)
+
+    collaborators.mark.assert_awaited_once_with(
+        collaborators.db, project_id, author_id=user, body=body
+    )
+    collaborators.read.assert_awaited_once_with(collaborators.db, project_id, can_edit=True)
+    collaborators.db.commit.assert_awaited_once()
+    assert response.data == _page(True)
+    assert response.trace_id == "t12"
+
+
+@pytest.mark.asyncio
+async def test_a_refused_mark_is_not_committed(collaborators: SimpleNamespace) -> None:
+    refusal = AppError(code="PROTOCOL_CHANGED", message="x", status_code=409)
+    collaborators.mark.side_effect = refusal
+    body = ProtocolMarkRequest(kind="withdrawn", base_version=3, last_mark=1)
+    request = SimpleNamespace(state=SimpleNamespace(trace_id="t13"))
+
+    with pytest.raises(AppError) as raised:
+        await _mark_handler(uuid4(), body, request, collaborators.db, uuid4())
+
+    assert raised.value is refusal
+    collaborators.db.commit.assert_not_awaited()

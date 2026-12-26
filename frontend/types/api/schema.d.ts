@@ -1566,11 +1566,31 @@ export interface paths {
         };
         /**
          * Read Protocol Facts
-         * @description What the protocol says, live or at one saved version.
+         * @description What the protocol says: live, at one saved version, or as marked final.
          */
         get: operations["read_protocol_facts_api_v1_projects__project_id__protocol_facts_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/protocol/marks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Project Protocol
+         * @description Mark the protocol as final, record an amendment, or withdraw the mark.
+         */
+        post: operations["mark_project_protocol_api_v1_projects__project_id__protocol_marks_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1606,7 +1626,8 @@ export interface paths {
         };
         /**
          * List Protocol Versions
-         * @description The versions of the protocol, newest first: who, how, what fields, and when.
+         * @description The versions of the protocol, newest first: who, how, what fields, and when; and
+         *     the marks on them.
          */
         get: operations["list_protocol_versions_api_v1_projects__project_id__protocol_versions_get"];
         put?: never;
@@ -10245,7 +10266,7 @@ export interface components {
              */
             created_at: string;
             /** Error Code */
-            error_code: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "INVALID_OUTPUT" | "TIMEOUT" | "STOPPED" | "ACCESS_LOST" | "DRAFT_FAILED" | "DRAFTED_AGAIN" | "QUESTION_CHANGED" | "SCREENING_BEGUN" | "PROTOCOL_QUESTION_LIMIT") | null;
+            error_code: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "INVALID_OUTPUT" | "TIMEOUT" | "STOPPED" | "ACCESS_LOST" | "DRAFT_FAILED" | "DRAFTED_AGAIN" | "QUESTION_CHANGED" | "SCREENING_BEGUN" | "PROTOCOL_FINAL" | "PROTOCOL_QUESTION_LIMIT") | null;
             /** Filled */
             filled: string[];
             /**
@@ -10431,11 +10452,8 @@ export interface components {
              * @description From ``picots``, in the order of the document.
              */
             elements: components["schemas"]["ProtocolElement"][];
-            /**
-             * Final
-             * @description Always null: a protocol cannot be marked as final yet.
-             */
-            final?: null;
+            /** @description What is final now, also when an older version is read; null when the protocol was never marked or the mark was withdrawn. */
+            final?: components["schemas"]["ProtocolFinal"] | null;
             general: components["schemas"]["ProtocolGeneralCriteria"];
             /**
              * Has Criteria
@@ -10552,6 +10570,64 @@ export interface components {
             study_design?: components["schemas"]["StudyDesign"];
         };
         /**
+         * ProtocolFinal
+         * @description The protocol's mark in force, whichever version the facts were read from.
+         */
+        ProtocolFinal: {
+            /**
+             * Amendment
+             * @description 1 for the first amendment; null for the first mark.
+             */
+            amendment: number | null;
+            /**
+             * Changed Since
+             * @description How many fields of the live text differ from the marked one; registration details and the AI switch are left out.
+             */
+            changed_since: number;
+            /**
+             * Date
+             * Format: date-time
+             * @description When that mark was made.
+             */
+            date: string;
+            /**
+             * Version
+             * @description The version marked, by the mark or its newest amendment; it never changes.
+             */
+            version: number;
+        };
+        /**
+         * ProtocolFinalMark
+         * @description The mark in force.
+         */
+        ProtocolFinalMark: {
+            /**
+             * Amendment
+             * @description 1 for the first amendment; null for the first mark.
+             */
+            amendment: number | null;
+            /**
+             * Changed
+             * @description Fields whose text differs from the marked one, in document order; registration details and the AI switch are left out.
+             */
+            changed: string[];
+            /**
+             * Date
+             * Format: date-time
+             */
+            date: string;
+            /**
+             * Screening Begun
+             * @description Whether screening had begun when it was marked.
+             */
+            screening_begun: boolean;
+            /**
+             * Version
+             * @description The version marked, by the mark or its newest amendment.
+             */
+            version: number;
+        };
+        /**
          * ProtocolGeneralCriteria
          * @description The criteria that belong to no element.
          */
@@ -10571,6 +10647,103 @@ export interface components {
              * @description From ``eligibility_criteria.notes``.
              */
             notes: string | null;
+        };
+        /**
+         * ProtocolMarkRead
+         * @description One step on the marks, as the versions list shows it.
+         */
+        ProtocolMarkRead: {
+            /**
+             * Amendment
+             * @description 1 for the first amendment; null for other kinds.
+             */
+            amendment: number | null;
+            /**
+             * Author Is Member
+             * @description The author is still a member of the project.
+             */
+            author_is_member: boolean;
+            /**
+             * Author Name
+             * @description The author's name; kept after they left.
+             */
+            author_name: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "final" | "amendment" | "withdrawn";
+            /**
+             * Number
+             * @description Counts every mark of the project, from 1.
+             */
+            number: number;
+            /**
+             * Open Fields
+             * @description Needed fields still short at that moment, registration included.
+             */
+            open_fields: string[];
+            /** Reason */
+            reason: string | null;
+            /**
+             * Screening Begun
+             * @description Whether screening had begun when it was made.
+             */
+            screening_begun: boolean;
+            /**
+             * Version
+             * @description The version marked; for a withdrawal, that of the mark taken back.
+             */
+            version: number;
+        };
+        /**
+         * ProtocolMarkRequest
+         * @description One step on the marks, with what the caller saw when asking for it.
+         */
+        ProtocolMarkRequest: {
+            /**
+             * Base Version
+             * @description The ``base_version`` of the read the step was chosen from.
+             */
+            base_version: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "final" | "amendment" | "withdrawn";
+            /**
+             * Last Mark
+             * @description ``marks.last`` of that read; null when it had none.
+             */
+            last_mark: number | null;
+            /**
+             * Reason
+             * @description Why, for an amendment only; blank is no reason.
+             */
+            reason?: string | null;
+        };
+        /**
+         * ProtocolMarks
+         * @description Where the marks of a protocol stand.
+         */
+        ProtocolMarks: {
+            /**
+             * Can Withdraw
+             * @description The mark can be taken back: no amendment and screening has not begun. About the project, not the caller; see also ``can_edit``.
+             */
+            can_withdraw: boolean;
+            /** @description Null when never marked, or when the mark was withdrawn. */
+            final: components["schemas"]["ProtocolFinalMark"] | null;
+            /**
+             * Last
+             * @description The newest mark: send it back as ``last_mark``.
+             */
+            last: number | null;
         };
         /**
          * ProtocolMetadata
@@ -10993,6 +11166,8 @@ export interface components {
             labels: {
                 [key: string]: string;
             };
+            /** @description Where the protocol stands: final or not. */
+            marks?: components["schemas"]["ProtocolMarks"] | null;
             /**
              * More Slots
              * @description Slots that wait behind More details for this review type.
@@ -11146,6 +11321,11 @@ export interface components {
         ProtocolVersionPage: {
             /** Items */
             items: components["schemas"]["ProtocolVersionRead"][];
+            /**
+             * Marks
+             * @description The marks on the versions of this page, oldest first.
+             */
+            marks?: components["schemas"]["ProtocolMarkRead"][];
             /**
              * Next Before
              * @description Pass as ``before`` for the next page; null on the last.
@@ -18359,7 +18539,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), or ``again`` names a draft that cannot be reconsidered (DRAFTED_AGAIN, QUESTION_CHANGED, SCREENING_BEGUN) */
+            /** @description No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), or ``again`` names a draft that cannot be reconsidered (DRAFTED_AGAIN, QUESTION_CHANGED, SCREENING_BEGUN, PROTOCOL_FINAL) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18392,8 +18572,8 @@ export interface operations {
     read_protocol_facts_api_v1_projects__project_id__protocol_facts_get: {
         parameters: {
             query?: {
-                /** @description A saved version; the live text when left out. */
-                version?: number | null;
+                /** @description A saved version, or ``final`` for the one marked; the live text when left out. */
+                version?: number | "final" | null;
             };
             header?: never;
             path: {
@@ -18419,14 +18599,61 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No such version in this project */
+            /** @description No such version in this project, or ``final`` with nothing final */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description version out of range */
+            /** @description version is neither a number in range nor ``final`` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mark_project_protocol_api_v1_projects__project_id__protocol_marks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProtocolMarkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolRead_"];
+                };
+            };
+            /** @description Not a manager of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Refused: the protocol or its marks changed since the caller read them (PROTOCOL_CHANGED), the step is not possible now (PROTOCOL_MARK_NOT_POSSIBLE), or a withdrawal after screening began (SCREENING_BEGUN) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An unknown key or kind, a reason without an amendment, over 2,000 characters, or a NUL character */
             422: {
                 headers: {
                     [name: string]: unknown;

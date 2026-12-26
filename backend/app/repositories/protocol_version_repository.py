@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
 from app.models.protocol_version import ProtocolVersion
+from app.models.user import Profile
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,18 +91,14 @@ class ProtocolVersionRepository:
             stmt = stmt.where(ProtocolVersion.number < before)
         return list((await self.db.execute(stmt)).scalars())
 
-    async def authors_in_project(self, project_id: UUID, author_ids: set[UUID]) -> set[UUID]:
-        """Those authors who are members of the project now (the RLS predicate)."""
+    async def members_among(self, project_id: UUID, ids: set[UUID]) -> set[UUID]:
+        """Those of ``ids`` who are members of the project now (the RLS predicate)."""
         rows = await self.db.execute(
-            select(ProtocolVersion.author_id)
-            .where(
-                ProtocolVersion.project_id == project_id,
-                ProtocolVersion.author_id.in_(author_ids),
-                func.public.is_project_member(project_id, ProtocolVersion.author_id),
+            select(Profile.id).where(
+                Profile.id.in_(ids), func.public.is_project_member(project_id, Profile.id)
             )
-            .distinct()
         )
-        return {row for row in rows.scalars() if row is not None}
+        return set(rows.scalars())
 
     async def add(self, version: ProtocolVersion) -> None:
         self.db.add(version)

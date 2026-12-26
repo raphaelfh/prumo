@@ -87,7 +87,7 @@ describe('ProtocolPage: the missing total on a narrow bar', () => {
   });
 
   it.each([
-    ['nothing is missing', readWithLeft(0), 'Nothing missing', '@[37.5rem]/headerbar:inline'],
+    ['nothing is missing', readWithLeft(0), 'Nothing missing', '@[38.75rem]/headerbar:inline'],
     ['a reader has something missing', {...readWithLeft(5), can_edit: false}, '5 left', '@[37.5rem]/headerbar:inline'],
   ])('draws the plain total from its own width: %s', async (_name, read, text, from) => {
     await mount(read);

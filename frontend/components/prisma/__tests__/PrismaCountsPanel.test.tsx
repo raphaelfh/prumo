@@ -177,6 +177,16 @@ describe('PrismaCountsPanel', () => {
     expect(screen.queryByText('No records screened yet')).toBeNull();
   });
 
+  it.each([
+    ['the counts without the row', COUNTS, 'Records screened'],
+    ['the empty state', EMPTY, 'No records screened yet'],
+  ])('shows %s when an older server sends no "Not yet screened"', async (_, counts, shown) => {
+    server.use(http.get(PRISMA_URL, () => ok({...counts, not_yet_screened: undefined})));
+    renderPanel();
+    expect(await screen.findByText(shown)).toBeInTheDocument();
+    expect(screen.queryByText('Not yet screened')).toBeNull();
+  });
+
   const EXTERNAL = {
     ...COUNTS,
     other_removed: 1,

@@ -41,7 +41,7 @@ _FORBIDDEN = "Not a manager of the project, or no such project"
             "description": "No usable engine (MISSING_API_KEY, ENGINE_RETIRED, "
             "LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), "
             "or ``again`` names a draft that cannot be reconsidered (DRAFTED_AGAIN, "
-            "QUESTION_CHANGED, SCREENING_BEGUN)"
+            "QUESTION_CHANGED, SCREENING_BEGUN, PROTOCOL_FINAL)"
         },
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
             "description": "neither a text nor a choice, both, or an invalid one"

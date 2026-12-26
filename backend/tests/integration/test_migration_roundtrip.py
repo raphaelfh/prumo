@@ -1389,7 +1389,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0113_screening_entry"
+    expected_head = "0114_screening_entry"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -2939,8 +2939,8 @@ async def test_migration_0094_screening_v1_roundtrip(
         triggers={
             ("screening_decisions", "refuse_append_only_change"),
             ("screening_arbitrations", "refuse_append_only_change"),
-            ("screening_decisions", "trg_screening_decisions_enter_full_text"),  # 0113
-            ("screening_arbitrations", "trg_screening_arbitrations_enter_full_text"),  # 0113
+            ("screening_decisions", "trg_screening_decisions_enter_full_text"),  # 0114
+            ("screening_arbitrations", "trg_screening_arbitrations_enter_full_text"),  # 0114
         },
         selected_fk=(True, True),
         authenticated_select=dict.fromkeys(_SCREENING_TABLES, False),
@@ -3060,7 +3060,7 @@ async def test_0096_screening_full_text_roundtrip(
 
     await session.execute(_R96_FT_INSERT, params)
     await session.commit()
-    # Beside it, the one 0113 gives the kept record.
+    # Beside it, the one 0114 gives the kept record.
     assert (await session.execute(_R96_COUNTS, params)).one()[1] == 2
     await session.rollback()
 
@@ -3538,7 +3538,7 @@ _R107_RULE_ROW = text(
     f"VALUES ('{_R107_PROJECT}', '{_R107_ARTICLES[2]}', '{_R107_ARTICLES[0]}', 'duplicate', "
     "'pmid', CAST(:decided_by AS uuid), CAST(:rule AS text), 1, 1.0)"
 )
-# (assignments, decisions, person verdicts, all verdicts); 0113 gives each article its
+# (assignments, decisions, person verdicts, all verdicts); 0114 gives each article its
 # title/abstract assignment and the include its full-text one
 _R107_COUNTS = text(
     "SELECT "
@@ -3941,7 +3941,7 @@ _R111_ROWS = text(
     f"WHERE project_id IN {_R111_PROJECT_IDS} ORDER BY project_id, phase DESC"
 )
 # The production rows as JSON text, without the column the upgrade adds and the full-text
-# assignments 0113 adds.
+# assignments 0114 adds.
 _R111_ANSWERS = text(
     "SELECT to_jsonb(a)::text FROM public.screening_assignments a "
     "WHERE project_id = :pid AND phase = 'title_abstract' "
@@ -4268,73 +4268,174 @@ async def test_0112_search_strategies_roundtrip(
     assert await has_table() is True
 
 
-# --- 0113: screening entry --------------------------------------------------------
-_R113_PROFILE = "01130000-0000-4000-8000-000000000001"
-_R113_SCREENS = "01130000-0000-4000-8000-000000000002"
-_R113_NO_CHOICE = "01130000-0000-4000-8000-000000000003"
-_R113_IDS = f"('{_R113_SCREENS}', '{_R113_NO_CHOICE}')"
-_R113_SETTINGS = '{"screening": {"reviewer_count": 1, "full_text_reviewer_count": 1}}'
+# --- 0113: protocol marks -----------------------------------------------------
+_R113_PROFILE = "01130000-0000-4000-8000-00000000000a"
+_R113_PROJECT = "01130000-0000-4000-8000-00000000000b"
+_R113_FINAL = "01130000-0000-4000-8000-0000000000d1"
+_R113_OTHER = "01130000-0000-4000-8000-0000000000d2"
+_R113_DRAFT = (
+    "INSERT INTO public.protocol_drafts (id, project_id, created_by, request_id, source, "
+    "input_text, engine, prompt, seen_version, deadline, finished_at, outcome, error_code) "
+    f"VALUES ('{{id}}', '{_R113_PROJECT}', '{_R113_PROFILE}', gen_random_uuid(), 'idea', "
+    "'an idea', '{{}}', '{{}}', 0, now(), now(), 'failed', '{code}')"
+)
+_R113_SEED = (
+    "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES "
+    f"('{_R113_PROFILE}', 'marks-0113@integration-test.prumo.local', "
+    "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')",
+    "INSERT INTO public.profiles (id, email, full_name) VALUES "
+    f"('{_R113_PROFILE}', 'marks-0113@integration-test.prumo.local', 'Marks')",
+    "INSERT INTO public.projects (id, name, created_by_id, is_active) VALUES "
+    f"('{_R113_PROJECT}', 'Marks 0113', '{_R113_PROFILE}', true)",
+    "INSERT INTO public.protocol_versions (id, project_id, number, origin, protocol_revision, "
+    f"snapshot, changed_fields) VALUES (gen_random_uuid(), '{_R113_PROJECT}', 1, 'baseline', "
+    "1, '{}', '{}')",
+    "INSERT INTO public.protocol_marks (id, project_id, number, kind, version, author_id, "
+    f"screening_begun, open_fields) VALUES (gen_random_uuid(), '{_R113_PROJECT}', 1, 'final', "
+    f"1, '{_R113_PROFILE}', false, '{{}}')",
+    _R113_DRAFT.format(id=_R113_FINAL, code="PROTOCOL_FINAL"),
+    _R113_DRAFT.format(id=_R113_OTHER, code="TIMEOUT"),
+)
+_R113_CLEANUP = (
+    f"DELETE FROM public.projects WHERE id = '{_R113_PROJECT}'",
+    f"DELETE FROM public.profiles WHERE id = '{_R113_PROFILE}'",
+    f"DELETE FROM auth.users WHERE id = '{_R113_PROFILE}'",
+)
+_R113_SHAPE = text(
+    "SELECT to_regclass('public.protocol_marks') IS NOT NULL, "
+    "(SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('public.protocol_marks')), "
+    "(SELECT count(*) FROM pg_proc WHERE proname = 'refuse_protocol_mark_change'), "
+    "(SELECT array_agg(policyname::text) FROM pg_policies "
+    " WHERE schemaname = 'public' AND tablename = 'protocol_marks'), "
+    "(SELECT array_agg(indexname::text ORDER BY indexname) FROM pg_indexes "
+    " WHERE schemaname = 'public' AND tablename = 'protocol_marks')"
+)
+_R113_DRAFTS = text(
+    "SELECT id::text, error_code FROM public.protocol_drafts "
+    f"WHERE project_id = '{_R113_PROJECT}' ORDER BY id"
+)
+_R113_VERSIONS = text(
+    f"SELECT to_jsonb(v)::text FROM public.protocol_versions v WHERE project_id = '{_R113_PROJECT}'"
+)
+
+
+@pytest.mark.asyncio
+async def test_0113_protocol_marks_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """The downgrade drops the table and its function, turns ``PROTOCOL_FINAL`` drafts into
+    ``STOPPED`` and leaves the versions; the re-upgrade restores the head shape."""
+    session = migration_session
+    head = [
+        (
+            True,
+            True,
+            1,
+            ["deny_all"],
+            [
+                "ix_protocol_marks_author_id",
+                "protocol_marks_pkey",
+                "uq_protocol_marks_project_number",
+            ],
+        )
+    ]
+
+    async def rows(statement: TextClause) -> list[tuple[object, ...]]:
+        found = [tuple(row) for row in (await session.execute(statement)).all()]
+        await session.rollback()
+        return found
+
+    assert await rows(_R113_SHAPE) == head
+    try:
+        for statement in _R113_SEED:
+            await session.execute(text(statement))
+        await session.commit()
+        versions = await rows(_R113_VERSIONS)
+        assert len(versions) == 1
+
+        _run_alembic("downgrade", "0113_protocol_marks-1", database_url=migration_db_url)
+        assert await rows(_R113_SHAPE) == [(False, None, 0, None, None)]
+        assert await rows(_R113_VERSIONS) == versions
+        assert await rows(_R113_DRAFTS) == [(_R113_FINAL, "STOPPED"), (_R113_OTHER, "TIMEOUT")]
+
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        assert await rows(_R113_SHAPE) == head
+    finally:
+        # The scratch database is shared by the whole session.
+        await session.rollback()
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        for statement in _R113_CLEANUP:
+            await session.execute(text(statement))
+        await session.commit()
+
+
+# --- 0114: screening entry --------------------------------------------------------
+_R114_PROFILE = "01140000-0000-4000-8000-000000000001"
+_R114_SCREENS = "01140000-0000-4000-8000-000000000002"
+_R114_NO_CHOICE = "01140000-0000-4000-8000-000000000003"
+_R114_IDS = f"('{_R114_SCREENS}', '{_R114_NO_CHOICE}')"
+_R114_SETTINGS = '{"screening": {"reviewer_count": 1, "full_text_reviewer_count": 1}}'
 
 
 def _r113_article(n: int) -> str:
-    return f"01130000-0000-4000-8000-0000000001{n:02d}"
+    return f"01140000-0000-4000-8000-0000000001{n:02d}"
 
 
 def _r113_assignment(n: int) -> str:
-    return f"01130000-0000-4000-8000-0000000002{n:02d}"
+    return f"01140000-0000-4000-8000-0000000002{n:02d}"
 
 
 # Production's shape: articles 1 to 12 enrolled, 1 included and 2 excluded; 13 and 14 never
 # enrolled, 14 a removed copy of 1. Articles 15 and 16 are in a project with no choice.
-_R113_SEED = (
+_R114_SEED = (
     "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES "
-    f"('{_R113_PROFILE}', 'entry-0113@integration-test.prumo.local', "
+    f"('{_R114_PROFILE}', 'entry-0114@integration-test.prumo.local', "
     "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')",
     "INSERT INTO public.profiles (id, email, full_name) VALUES "
-    f"('{_R113_PROFILE}', 'entry-0113@integration-test.prumo.local', 'Entry 0113')",
+    f"('{_R114_PROFILE}', 'entry-0114@integration-test.prumo.local', 'Entry 0114')",
     "INSERT INTO public.projects (id, name, created_by_id, is_active, settings) VALUES "
-    f"('{_R113_SCREENS}', 'Entry 0113', '{_R113_PROFILE}', true, '{_R113_SETTINGS}'), "
-    f"('{_R113_NO_CHOICE}', 'No choice 0113', '{_R113_PROFILE}', true, '{{}}')",
+    f"('{_R114_SCREENS}', 'Entry 0114', '{_R114_PROFILE}', true, '{_R114_SETTINGS}'), "
+    f"('{_R114_NO_CHOICE}', 'No choice 0114', '{_R114_PROFILE}', true, '{{}}')",
     "INSERT INTO public.articles (id, project_id, title) VALUES "
     + ", ".join(
-        f"('{_r113_article(n)}', '{_R113_SCREENS if n < 15 else _R113_NO_CHOICE}', 'Record {n}')"
+        f"('{_r113_article(n)}', '{_R114_SCREENS if n < 15 else _R114_NO_CHOICE}', 'Record {n}')"
         for n in range(1, 17)
     ),
     "INSERT INTO public.screening_policies (project_id, phase, decides) VALUES "
-    f"('{_R113_SCREENS}', 'title_abstract', 'one_person'), "
-    f"('{_R113_SCREENS}', 'full_text', 'one_person')",
+    f"('{_R114_SCREENS}', 'title_abstract', 'one_person'), "
+    f"('{_R114_SCREENS}', 'full_text', 'one_person')",
     "INSERT INTO public.screening_assignments "
     "(id, project_id, article_id, enrolled_at, enrolled_by) VALUES "
     + ", ".join(
-        f"('{_r113_assignment(n)}', '{_R113_SCREENS}', '{_r113_article(n)}', "
-        f"'2026-01-02 03:{n:02d}:00+00', '{_R113_PROFILE}')"
+        f"('{_r113_assignment(n)}', '{_R114_SCREENS}', '{_r113_article(n)}', "
+        f"'2026-01-02 03:{n:02d}:00+00', '{_R114_PROFILE}')"
         for n in range(1, 13)
     ),
     "INSERT INTO public.screening_decisions (assignment_id, reviewer_id, decision) VALUES "
-    f"('{_r113_assignment(1)}', '{_R113_PROFILE}', 'include'), "
-    f"('{_r113_assignment(2)}', '{_R113_PROFILE}', 'exclude')",
+    f"('{_r113_assignment(1)}', '{_R114_PROFILE}', 'include'), "
+    f"('{_r113_assignment(2)}', '{_R114_PROFILE}', 'exclude')",
     "INSERT INTO public.article_duplicate_verdicts "
     "(project_id, article_id, kept_article_id, verdict, basis, decided_by) VALUES "
-    f"('{_R113_SCREENS}', '{_r113_article(14)}', '{_r113_article(1)}', 'duplicate', 'title', "
-    f"'{_R113_PROFILE}')",
+    f"('{_R114_SCREENS}', '{_r113_article(14)}', '{_r113_article(1)}', 'duplicate', 'title', "
+    f"'{_R114_PROFILE}')",
 )
-_R113_ASSIGNMENTS = text(
+_R114_ASSIGNMENTS = text(
     "SELECT to_jsonb(a) FROM public.screening_assignments a "
-    f"WHERE project_id IN {_R113_IDS} ORDER BY id"
+    f"WHERE project_id IN {_R114_IDS} ORDER BY id"
 )
 # Everything the migration must leave as it is, as JSON text.
-_R113_REST = text(
+_R114_REST = text(
     "SELECT to_jsonb(d)::text FROM public.screening_decisions d "
     "JOIN public.screening_assignments a ON a.id = d.assignment_id "
-    f"WHERE a.project_id IN {_R113_IDS} "
+    f"WHERE a.project_id IN {_R114_IDS} "
     "UNION ALL SELECT to_jsonb(p)::text FROM public.screening_policies p "
-    f"WHERE p.project_id IN {_R113_IDS} "
+    f"WHERE p.project_id IN {_R114_IDS} "
     "UNION ALL SELECT to_jsonb(v)::text FROM public.article_duplicate_verdicts v "
-    f"WHERE v.project_id IN {_R113_IDS} "
-    f"UNION ALL SELECT settings::text FROM public.projects WHERE id IN {_R113_IDS} "
+    f"WHERE v.project_id IN {_R114_IDS} "
+    f"UNION ALL SELECT settings::text FROM public.projects WHERE id IN {_R114_IDS} "
     "ORDER BY 1"
 )
-_R113_STATE = text(
+_R114_STATE = text(
     "SELECT (SELECT count(*) FROM pg_trigger WHERE tgname IN "
     "('trg_articles_enter_title_abstract', 'trg_screening_decisions_enter_full_text', "
     "'trg_screening_arbitrations_enter_full_text')), "
@@ -4344,7 +4445,7 @@ _R113_STATE = text(
 
 
 @pytest.mark.asyncio
-async def test_0113_screening_entry_roundtrip(
+async def test_0114_screening_entry_roundtrip(
     migration_db_url: str, migration_session: AsyncSession
 ) -> None:
     """The upgrade gives every article its title/abstract assignment and the kept record its
@@ -4358,23 +4459,23 @@ async def test_0113_screening_entry_roundtrip(
         return found
 
     async def state() -> tuple[object, ...]:
-        found = tuple((await session.execute(_R113_STATE)).one())
+        found = tuple((await session.execute(_R114_STATE)).one())
         await session.rollback()
         return found
 
     assert await state() == (3, 2)
     try:
-        _run_alembic("downgrade", "0112_search_strategies", database_url=migration_db_url)
+        _run_alembic("downgrade", "0113_protocol_marks", database_url=migration_db_url)
         assert await state() == (0, 0)
-        for stmt in _R113_SEED:
+        for stmt in _R114_SEED:
             await session.execute(text(stmt))
         await session.commit()
-        before, rest = await rows(_R113_ASSIGNMENTS), await rows(_R113_REST)
+        before, rest = await rows(_R114_ASSIGNMENTS), await rows(_R114_REST)
         assert (len(before), len(rest)) == (12, 7)
 
         _run_alembic("upgrade", "head", database_url=migration_db_url)
         assert await state() == (3, 2)
-        entered = await rows(_R113_ASSIGNMENTS)
+        entered = await rows(_R114_ASSIGNMENTS)
         assert [row for row in entered if row in before] == before
         added = [row for row in entered if row not in before]
         assert sorted((row["phase"], row["article_id"]) for row in added) == [
@@ -4382,17 +4483,17 @@ async def test_0113_screening_entry_roundtrip(
             *(("title_abstract", _r113_article(n)) for n in (13, 14, 15, 16)),
         ]
         assert {row["enrolled_by"] for row in added} == {None}
-        assert await rows(_R113_REST) == rest
+        assert await rows(_R114_REST) == rest
 
-        _run_alembic("downgrade", "0112_search_strategies", database_url=migration_db_url)
+        _run_alembic("downgrade", "0113_protocol_marks", database_url=migration_db_url)
         assert await state() == (0, 0)
-        assert (await rows(_R113_ASSIGNMENTS), await rows(_R113_REST)) == (entered, rest)
+        assert (await rows(_R114_ASSIGNMENTS), await rows(_R114_REST)) == (entered, rest)
 
         _run_alembic("upgrade", "head", database_url=migration_db_url)
-        assert (await rows(_R113_ASSIGNMENTS), await rows(_R113_REST)) == (entered, rest)
+        assert (await rows(_R114_ASSIGNMENTS), await rows(_R114_REST)) == (entered, rest)
     finally:
         await session.rollback()
         _run_alembic("upgrade", "head", database_url=migration_db_url)
-        await session.execute(text(f"DELETE FROM public.projects WHERE id IN {_R113_IDS}"))
+        await session.execute(text(f"DELETE FROM public.projects WHERE id IN {_R114_IDS}"))
         await session.commit()
     assert await state() == (3, 2)
