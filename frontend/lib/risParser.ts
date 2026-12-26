@@ -5,6 +5,7 @@
  * Ref: https://en.wikipedia.org/wiki/RIS_(file_format)
  */
 
+import {decodeCharacterReferences, splitDecodedOnSemicolons} from '@/lib/characterReferences';
 import type {components} from '@/types/api/schema';
 
 export interface ParsedRisRecord {
@@ -148,6 +149,16 @@ export function first(record: ParsedRisRecord, ...tags: string[]): string | null
     return tags.flatMap(tag => all(record, tag))[0] ?? null;
 }
 
+/** Like `all`, as a person reads it: `ris_fields` alone keeps the references of the file. */
+function decoded(record: ParsedRisRecord, tag: string): string[] {
+    return all(record, tag).map(decodeCharacterReferences);
+}
+
+function firstDecoded(record: ParsedRisRecord, ...tags: string[]): string | null {
+    const value = first(record, ...tags);
+    return value === null ? null : decodeCharacterReferences(value);
+}
+
 /**
  * Year: the first four digits of PY, else Y1, else DA (between 1600 and 2500)
  */
@@ -175,12 +186,15 @@ function parseMonthDay(s: string | null): { month: number | null; day: number | 
     };
 }
 
+const LINK = /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.)/i;
+
 /**
- * Build page string from SP and EP
+ * Build page string from SP and EP. LILACS also writes links there: a link is not a page.
  */
 function buildPages(record: ParsedRisRecord): string | null {
-    const sp = first(record, 'SP');
-    const ep = first(record, 'EP');
+    const page = (tag: string) => all(record, tag).find(value => !LINK.test(value));
+    const sp = page('SP');
+    const ep = page('EP');
     if (sp && ep) return `${sp}-${ep}`;
     if (sp) return sp;
     if (ep) return ep;
@@ -191,21 +205,16 @@ function buildPages(record: ParsedRisRecord): string | null {
  * Keywords: multiple KW, or one with several terms split by ";". A comma belongs to the term.
  */
 function buildKeywords(record: ParsedRisRecord): string[] | null {
-    const keywords = all(record, 'KW').flatMap(kw => kw.split(';')).map(p => p.trim()).filter(Boolean);
+    const keywords = all(record, 'KW').flatMap(splitDecodedOnSemicolons).map(p => p.trim()).filter(Boolean);
     return keywords.length > 0 ? keywords : null;
 }
 
 /**
- * URLs: first → url_landing; if more or contains "pdf" → url_pdf
+ * URLs: the first → url_landing; the first that says "pdf" → url_pdf
  */
 function buildUrls(record: ParsedRisRecord): { url_landing: string | null; url_pdf: string | null } {
     const urls = all(record, 'UR');
-    if (urls.length === 0) return {url_landing: null, url_pdf: null};
-    const lower = urls.map(u => u.toLowerCase());
-    const pdfIndex = lower.findIndex(u => u.includes('pdf') || u.endsWith('.pdf'));
-    const urlLanding = urls[0] || null;
-    const urlPdf = pdfIndex >= 0 ? urls[pdfIndex] : (urls.length > 1 ? urls[1] : null);
-    return {url_landing: urlLanding, url_pdf: urlPdf};
+    return {url_landing: urls[0] ?? null, url_pdf: urls.find(u => u.toLowerCase().includes('pdf')) ?? null};
 }
 
 const DOI_PREFIX = /^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:)\s*/i;
@@ -236,8 +245,11 @@ export function pointsTo(record: ParsedRisRecord, tag: string, domain: string): 
 function sitePubMedId(record: ParsedRisRecord): string | null {
     if (pointsTo(record, 'UR', 'embase.com')) return first(record, 'C5');
     if (pointsTo(record, 'UR', 'scopus.com')) return first(record, 'C2');
-    if (pointsTo(record, 'DP', 'bvsalud.org') && first(record, 'DB') === 'MEDLINE') {
-        return first(record, 'ID')?.replace(/^mdl-/, '') ?? null;
+    if (pointsTo(record, 'DP', 'bvsalud.org')) {
+        // "mdl-" is a PubMed id whatever DB says; a bare number is one only in MEDLINE.
+        const id = first(record, 'ID');
+        if (id?.startsWith('mdl-')) return id.slice(4);
+        return first(record, 'DB') === 'MEDLINE' ? id : null;
     }
     return null;
 }
@@ -255,20 +267,20 @@ function buildPmid(record: ParsedRisRecord): string | null {
 export function mapRisRecordToArticle(record: ParsedRisRecord): RisArticleRecord {
     // A1 and AU both name authors; the tag that comes first in the record goes first.
     const authorTags = Object.keys(record.fields).filter(tag => tag === 'A1' || tag === 'AU');
-    const authors = [...new Set(authorTags.flatMap(tag => all(record, tag)))];
+    const authors = [...new Set(authorTags.flatMap(tag => decoded(record, tag)))];
     const abstractTag = all(record, 'AB').length > 0 ? 'AB' : 'N2';
     const da = parseMonthDay(first(record, 'DA'));
     const y1 = parseMonthDay(first(record, 'Y1'));
     const {url_landing, url_pdf} = buildUrls(record);
 
     return {
-        title: first(record, 'TI', 'T1', 'ST') ?? '',
-        abstract: all(record, abstractTag).join('\n\n') || null,
+        title: firstDecoded(record, 'TI', 'T1', 'ST') ?? '',
+        abstract: decoded(record, abstractTag).join('\n\n') || null,
         language: first(record, 'LA'),
         publication_year: buildYear(record),
         publication_month: da.month ?? y1.month,
         publication_day: da.day ?? y1.day,
-        journal_title: first(record, 'T2', 'JF', 'JO', 'JA', 'J2'),
+        journal_title: firstDecoded(record, 'T2', 'JF', 'JO', 'JA', 'J2'),
         journal_issn: first(record, 'SN'),
         journal_publisher: first(record, 'PB'),
         volume: first(record, 'VL'),

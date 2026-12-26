@@ -195,6 +195,11 @@ guard that drifted or was never made.
 - **The search strategy** is read and written only through `search.strategy`
   (`docs/reference/current-strategy.md`); its query text is made only by
   `search/render/pubmed.py`.
+- **Suggested search terms** are started only through `search.suggestions.start_suggestion`
+  and run only by `suggestion_runner`, on the person's own or the project's key, never the
+  deployment's; `search_suggestion_repository._by_id` is the only ownership predicate. A
+  decision tells what a person did; the strategy document is the authority on what was
+  searched.
 - **"Somebody chose this value"** → `protocol_history.was_chosen`; a stored
   `interventional` or `other` alone does not say so. Confirming a stored type is
   `protocol_version_service.record_review_type`, a version with no text changed. A mark
@@ -246,7 +251,8 @@ guard that drifted or was never made.
   `assert_kickoff_scope` ends in it. A batch is started only through
   `ExtractionBatchService.start` (engine precheck → queue probe → flush-only
   create): its caller passes `ensure_project_reviewer` first, commits, then
-  `kick_batch`. Never re-check the role or credentials inline.
+  `kick_batch`. Never re-check the role or credentials inline. A kickoff that must not spend the
+  deployment's key passes `assert_ai_kickoff(allow_global=False)`.
 - **The screening AI run is active** → `ScreeningAiRepository.active_run`
   (not cancelled and something left to do; only the latest run can be). A run is
   started only through `ScreeningAiRunService.start` (flush only, never kicks): the

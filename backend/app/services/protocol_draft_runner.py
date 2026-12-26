@@ -50,8 +50,8 @@ from app.repositories.protocol_draft_use_repository import ProtocolDraftUseRepos
 from app.schemas.llm_target import LlmTarget
 from app.schemas.protocol import ProtocolFieldValue
 from app.schemas.protocol_draft import DraftErrorCode, DraftKind
+from app.services.ai_job import call_record, engine_failure, spent_usage, timed_out
 from app.services.ai_usage_metering import UsageContext, UsageSink, metered
-from app.services.extraction_errors import classify_extraction_error
 from app.services.llm_connection_service import KeyScope
 from app.services.llm_engine_service import viewer_is_manager
 from app.services.project_protocol import write_project_columns
@@ -67,9 +67,6 @@ from app.services.protocol_draft_question import (
     Asked,
     Ending,
     ask_question,
-    call_record,
-    spent_usage,
-    timed_out,
 )
 from app.services.protocol_draft_uses import locked_full_until
 from app.services.protocol_fields import PROTOCOL_FIELDS, field_values, merged_columns
@@ -108,12 +105,6 @@ OPTIONS = CallOptions(
     sdk_retries=False,
     complete_only=True,
     effort=settings.PROTOCOL_DRAFT_EFFORT,
-)
-
-_ENGINE_PROBLEMS: tuple[DraftErrorCode, ...] = (
-    "MISSING_API_KEY",
-    "ENGINE_RETIRED",
-    "LLM_ENDPOINT_UNAVAILABLE",
 )
 
 
@@ -569,8 +560,7 @@ def _code_of(error: Exception, trace: _Trace) -> DraftErrorCode:
         return "INVALID_OUTPUT"
     if trace.calling and timed_out(error):  # not a slow database before or after it
         return "TIMEOUT"
-    code = classify_extraction_error(error)[0].value
-    return next((problem for problem in _ENGINE_PROBLEMS if problem == code), "DRAFT_FAILED")
+    return engine_failure(error) or "DRAFT_FAILED"
 
 
 def _generation_snapshot(

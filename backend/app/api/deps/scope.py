@@ -89,18 +89,24 @@ async def assert_ai_kickoff(
     project_id: UUID,
     current_user_sub: UUID,
     role: Literal["reviewer", "manager"] = "reviewer",
+    allow_global: bool = True,
 ) -> LlmTarget:
     """THE AI kickoff gate: the required role first (403), then the credential
     precheck (409), so a viewer or outsider never learns the project's engine
     configuration. ``role="manager"`` is the screening pre-screen's gate; every
-    other kickoff keeps the reviewer default. Fails fast only: the worker
+    other kickoff keeps the reviewer default. ``allow_global=False`` also refuses
+    an engine whose only key is the deployment's. Fails fast only: the worker
     re-resolves the engine at execution time."""
     if role == "manager":
         await ensure_project_manager(db, project_id, current_user_sub)
     else:
         await ensure_project_reviewer(db, project_id, current_user_sub)
     return await engine_credentials.assert_engine_ready(
-        db, project_id=project_id, user_id=current_user_sub
+        db,
+        project_id=project_id,
+        user_id=current_user_sub,
+        allow_global=allow_global,
+        person_started=True,
     )
 
 

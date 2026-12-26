@@ -118,6 +118,14 @@ export function sameTerm(a: Term, b: Term): boolean {
   return a.kind === b.kind && collapse(a.text).toLowerCase() === collapse(b.text).toLowerCase();
 }
 
+/** Whether the concept already has this term, or the same text matched the other way. */
+export function hasTerm(concept: Concept, term: Term): boolean {
+  if (term.kind === 'mesh') return concept.terms.some((other) => sameTerm(other, term));
+  return (['word', 'nearby'] as const).some((kind) =>
+    concept.terms.some((other) => sameTerm(other, {kind, text: term.text})),
+  );
+}
+
 const newConcept = (name: string, element: Concept['element']): Concept => ({
   id: crypto.randomUUID(),
   name,

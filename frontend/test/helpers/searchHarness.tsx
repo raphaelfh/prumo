@@ -21,6 +21,10 @@ type RegisterCheck = components['schemas']['RegisterCheck'];
 type RegisterPick = components['schemas']['RegisterPick'];
 type RegisterRunQuery = components['schemas']['RegisterRunQuery'];
 type RegisterWordCount = components['schemas']['RegisterWordCount'];
+type SuggestionRun = components['schemas']['SuggestionRunRead'];
+type SuggestionsRead = components['schemas']['SuggestionsRead'];
+type SuggestionStart = components['schemas']['SuggestionStart'];
+type SuggestionDecisions = components['schemas']['SuggestionDecisions'];
 
 export const SEARCHES_URL = '*/api/v1/projects/:projectId/searches';
 export const LIST_PATH = '/projects/p1?tab=search';
@@ -195,13 +199,22 @@ export const strategyRead = (document: StrategyDocument = textStrategy(), row_ve
 const failure = (status: number, code: string, details: unknown = null) =>
   HttpResponse.json({ok: false, error: {code, message: code, details}}, {status});
 
+const NO_SUGGESTIONS: SuggestionsRead = {
+  model: 'Model A',
+  engine: 'engine-a',
+  engine_problem: null,
+  sends_question: false,
+  runs: [],
+};
+
 /** A 500: no answer the client can trust. */
 export const lostAnswer = () => failure(500, 'INTERNAL_ERROR');
 
 /**
  * The strategy routes, answering as the server does: a save over another
  * version is a 409 with the stored one, unless the two documents are equal.
- * `projectId` serves that project alone, over one served for all.
+ * `projectId` serves that project alone, over one served for all. No term was ever
+ * suggested: for another state, call `serveSuggestions` after this.
  */
 export function serveStrategy(
   initial: StrategyRead | null = null,
@@ -226,6 +239,7 @@ export function serveStrategy(
     },
   };
   server.use(
+    http.get(`${url}/suggestions`, () => HttpResponse.json({ok: true, data: NO_SUGGESTIONS})),
     http.get(url, async () => {
       server_.gets += 1;
       const data = {strategy: server_.stored, concepts, keywords, can_review: canReview};
@@ -389,4 +403,107 @@ export function serveRegister() {
     }),
   );
   return register;
+}
+
+export const SUGGESTIONS_URL = '*/api/v1/projects/:projectId/search-strategy/suggestions';
+
+/** A run that ended with two words, unless `over` says otherwise. */
+export const suggestionRun = (over: Partial<SuggestionRun> = {}): SuggestionRun => ({
+  id: 'run-1',
+  request_id: 'request-1',
+  concept_id: 'c1',
+  status: 'done',
+  error_code: null,
+  model: 'Model A',
+  candidates: ['wheeze', 'bronchial spasm'].map((text, index) => ({
+    index,
+    term: {kind: 'word', text},
+    count: termCount(),
+    decision: null,
+  })),
+  unknown_headings: 0,
+  unchecked_headings: 0,
+  ...over,
+});
+
+/**
+ * The three suggestion routes, answering as the server does. Change `state` to
+ * change what is read. `fail.<route>` answers that route instead; a start with
+ * `stores` still stores its run. `hold` keeps the next answers of one route
+ * back; each was made before the wait.
+ */
+export function serveSuggestions(initial: Partial<SuggestionsRead> = {}) {
+  type Route = 'read' | 'start' | 'decide';
+  const gates: Partial<Record<Route, Promise<void>>> = {};
+  const api = {
+    state: {...NO_SUGGESTIONS, ...initial},
+    reads: 0,
+    starts: [] as SuggestionStart[],
+    decisions: [] as (SuggestionDecisions & {runId: string})[],
+    /** The most decision requests that were open at once. */
+    decidingAtOnce: 0,
+    fail: {} as Partial<Record<Route, () => Response>>,
+    stores: false,
+    hold(route: Route): () => void {
+      let open = () => {};
+      gates[route] = new Promise<void>((resolve) => (open = resolve));
+      return () => {
+        delete gates[route];
+        open();
+      };
+    },
+  };
+  let deciding = 0;
+  server.use(
+    http.get(SUGGESTIONS_URL, async () => {
+      api.reads += 1;
+      const answer = api.fail.read?.() ?? HttpResponse.json({ok: true, data: api.state});
+      await gates.read;
+      return answer;
+    }),
+    http.post(SUGGESTIONS_URL, async ({request}) => {
+      const body = (await request.json()) as SuggestionStart;
+      api.starts.push(body);
+      const failed = api.fail.start?.();
+      if (!failed || api.stores) {
+        const run = suggestionRun({
+          id: `run-${api.starts.length + 1}`,
+          request_id: body.request_id,
+          concept_id: body.concept_id,
+          status: 'running',
+          candidates: [],
+        });
+        api.state = {...api.state, runs: [run, ...api.state.runs.filter((one) => one.concept_id !== body.concept_id)]};
+      }
+      const answer = failed ?? HttpResponse.json({ok: true, data: api.state}, {status: 202});
+      await gates.start;
+      return answer;
+    }),
+    http.post(`${SUGGESTIONS_URL}/:runId/decisions`, async ({request, params}) => {
+      const runId = String(params.runId);
+      const body = (await request.json()) as SuggestionDecisions;
+      api.decisions.push({runId, ...body});
+      api.decidingAtOnce = Math.max(api.decidingAtOnce, (deciding += 1));
+      let answer: Response | undefined = api.fail.decide?.();
+      if (!answer) {
+        const runs = api.state.runs.map((run) =>
+          run.id !== runId
+            ? run
+            : {
+                ...run,
+                candidates: run.candidates.map((one) => ({
+                  ...one,
+                  decision: body.decisions.find((made) => made.candidate === one.index)?.verdict ?? one.decision,
+                })),
+              },
+        );
+        api.state = {...api.state, runs};
+        answer = HttpResponse.json({ok: true, data: runs.find((run) => run.id === runId)});
+      }
+      await gates.decide;
+      deciding -= 1;
+      return answer;
+    }),
+  );
+  return api;
 }

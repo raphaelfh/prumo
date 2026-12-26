@@ -100,11 +100,16 @@ class MissingCredentialError(AppError):
     """No usable credential at any rung for the engine's provider (kickoff precheck)."""
 
     def __init__(
-        self, provider: str, *, reason: MissingCredentialReason = "MISSING_API_KEY"
+        self,
+        provider: str,
+        *,
+        reason: MissingCredentialReason = "MISSING_API_KEY",
+        person_started: bool = False,
     ) -> None:
         if reason == "DEPLOYMENT_KEY_NOT_ALLOWED":
+            what = "This needs" if person_started else "Agent-started runs need"
             message = (
-                f"Agent-started runs need your own or the project's own key for {provider}; "
+                f"{what} your own or the project's own key for {provider}; "
                 "the deployment key is not used. Add one in Settings."
             )
         else:

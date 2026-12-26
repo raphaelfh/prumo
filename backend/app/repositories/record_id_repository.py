@@ -17,6 +17,7 @@ from sqlalchemy import (
     Text,
     any_,
     column,
+    false,
     func,
     literal,
     not_,
@@ -24,6 +25,7 @@ from sqlalchemy import (
     select,
     update,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.expression import CollectionAggregate
@@ -31,7 +33,10 @@ from sqlalchemy.sql.expression import CollectionAggregate
 from app.models.article import Article
 from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
 from app.models.search_run import SearchRun
-from app.repositories.article_repository import StoredArticle, doi_match_key
+from app.repositories.article_repository import (
+    StoredArticle,
+    stored_article_columns,
+)
 from app.repositories.duplicate_repository import DuplicateRepository
 
 #: Starts an id made here from the row's own text, where the source gave none.
@@ -44,6 +49,10 @@ WEAK = (FINGERPRINT, "zotero:")
 #: position, PMID, DOI or URL.
 MAX_HOLDERS = 9
 
+#: In the payload of an event that joins a record to an article: it was not joined by its
+#: link alone.
+TITLES_COMPARED = "titles_compared"
+
 _POSITION = ArticleSyncEvent.event_payload["position"].as_integer()
 _FAMILY = func.split_part(ArticleSyncEvent.source_record_id, "#", 1)
 
@@ -53,11 +62,10 @@ class HeldId:
     """An id an article of the project holds, and what tells whether a row is the same record."""
 
     record_id: str
-    article_id: UUID
     event_title_key: str | None  # of the title the source gave with the id
-    article_title: str
-    pmid: str | None
-    doi: str | None  # as ``doi_match_key`` gives it
+    article: StoredArticle
+    event_id: UUID | None = None  # none for a row of the batch being written
+    is_doubtful: bool = False  # see ``_is_doubtful``
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +77,7 @@ class FileEvent:
     position: int
     record_id: str | None
     search_run_id: UUID | None
+    is_doubtful: bool  # see ``_is_doubtful``
     article: StoredArticle
 
 
@@ -96,6 +105,22 @@ def _any_of(values: Collection[str]) -> CollectionAggregate[bool]:
     return any_(select(func.unnest(literal(list(values), ARRAY(Text)))).scalar_subquery())
 
 
+def _is_doubtful() -> ColumnElement[bool]:
+    """Whether the event may join its record to another study's article.
+
+    File imports once joined two records by an equal link alone. The event of such a join holds
+    the lost record's title and id, so neither is the article's until the join is judged again.
+    Only the events of a file have a position.
+    """
+    payload = ArticleSyncEvent.event_payload
+    return func.coalesce(
+        ArticleSyncEvent.status.in_(("skipped", "duplicate_in_request"))
+        & payload.has_key("position")
+        & not_(payload.has_key(TITLES_COMPARED)),
+        false(),
+    )
+
+
 def _of_source(source: str, label: str) -> ColumnElement[bool]:
     """Runs of the source: their search's, or the import channel of one without a search."""
     return (func.coalesce(SearchRun.source, ArticleSyncRun.source) == source) & (
@@ -121,10 +146,8 @@ class RecordIdRepository:
                 _POSITION,
                 ArticleSyncEvent.source_record_id,
                 ArticleSyncRun.search_run_id,
-                Article.id,
-                Article.title,
-                Article.pmid,
-                doi_match_key(Article.doi),
+                _is_doubtful(),
+                *stored_article_columns(),
             )
             .select_from(ArticleSyncRun)
             .join(ArticleSyncEvent, ArticleSyncEvent.sync_run_id == ArticleSyncRun.id)
@@ -139,8 +162,10 @@ class RecordIdRepository:
             .order_by(ArticleSyncEvent.processed_at, ArticleSyncEvent.id)
         )
         return [
-            FileEvent(event_id, run_id, position, record_id, search_id, StoredArticle(*article))
-            for event_id, run_id, position, record_id, search_id, *article in rows.tuples()
+            FileEvent(
+                event_id, run_id, position, record_id, search_id, doubtful, StoredArticle(*article)
+            )
+            for event_id, run_id, position, record_id, search_id, doubtful, *article in rows
         ]
 
     async def held(
@@ -167,6 +192,7 @@ class RecordIdRepository:
                 ArticleSyncEvent.sync_run_id,
                 ArticleSyncEvent.processed_at,
                 ArticleSyncEvent.event_payload["title_key"].astext.label("title_key"),
+                _is_doubtful().label("is_doubtful"),
             )
             .where(
                 ArticleSyncEvent.project_id == project_id,
@@ -179,9 +205,7 @@ class RecordIdRepository:
             select(
                 found,
                 Article.project_id,
-                Article.title,
-                Article.pmid,
-                doi_match_key(Article.doi).label("doi"),
+                *(one.label(f"stored_{n}") for n, one in enumerate(stored_article_columns())),
             )
             .join(Article, Article.id == found.c.article_id)
             .cte("holders")
@@ -190,11 +214,10 @@ class RecordIdRepository:
         rows = await self.db.execute(
             select(
                 holders.c.source_record_id,
-                holders.c.article_id,
                 holders.c.title_key,
-                holders.c.title,
-                holders.c.pmid,
-                holders.c.doi,
+                holders.c.id,
+                holders.c.is_doubtful,
+                *(one for one in holders.c if one.name.startswith("stored_")),
             )
             .join(ArticleSyncRun, ArticleSyncRun.id == holders.c.sync_run_id)
             .outerjoin(SearchRun, SearchRun.id == ArticleSyncRun.search_run_id)
@@ -204,7 +227,30 @@ class RecordIdRepository:
             )
             .order_by(holders.c.processed_at, holders.c.id)
         )
-        return [HeldId(*row) for row in rows.tuples()]
+        return [
+            HeldId(record_id, key, StoredArticle(*article), event_id, doubtful)
+            for record_id, key, event_id, doubtful, *article in rows
+        ]
+
+    async def kept_titles(
+        self, project_id: UUID, article_ids: Collection[UUID]
+    ) -> list[tuple[UUID, str]]:
+        """The keys of the titles that sources gave these articles, doubtful joins left out."""
+        if not article_ids:
+            return []
+        key = ArticleSyncEvent.event_payload["title_key"].astext
+        wanted = select(func.unnest(literal(list(article_ids), ARRAY(PG_UUID(as_uuid=True)))))
+        rows = await self.db.execute(
+            select(ArticleSyncEvent.article_id, key)
+            .where(
+                ArticleSyncEvent.project_id == project_id,
+                ArticleSyncEvent.article_id == any_(wanted.scalar_subquery()),
+                key.is_not(None),
+                not_(_is_doubtful()),
+            )
+            .distinct()
+        )
+        return [(article_id, title) for article_id, title in rows if article_id is not None]
 
     async def in_run(
         self, sync_run_id: UUID, bases: Collection[str]
@@ -291,5 +337,43 @@ class RecordIdRepository:
             update(ArticleSyncEvent)
             .where(ArticleSyncEvent.id == new.c.event_id)
             .values(source_record_id=new.c.record_id)
+            .execution_options(synchronize_session=False)
+        )
+
+    async def give_to(
+        self, project_id: UUID, moves: Mapping[UUID, tuple[UUID, str | None]]
+    ) -> None:
+        """Give each of these events to the article its record has now, in one statement.
+
+        With the record's id there, or none to leave the event's own. It holds the articles
+        first, as ``rename`` does.
+        """
+        if not moves:
+            return
+        await DuplicateRepository(self.db).lock_articles(project_id=project_id)
+        ids = ARRAY(PG_UUID(as_uuid=True))
+        new = (
+            func.unnest(
+                literal(list(moves), ids),
+                literal([article_id for article_id, _ in moves.values()], ids),
+                literal([record_id for _, record_id in moves.values()], ARRAY(Text)),
+            )
+            .table_valued(
+                column("event_id", PG_UUID(as_uuid=True)),
+                column("article_id", PG_UUID(as_uuid=True)),
+                column("record_id", Text),
+            )
+            .render_derived()
+        )
+        await self.db.execute(
+            update(ArticleSyncEvent)
+            .where(ArticleSyncEvent.id == new.c.event_id)
+            .values(
+                article_id=new.c.article_id,
+                source_record_id=func.coalesce(new.c.record_id, ArticleSyncEvent.source_record_id),
+                event_payload=ArticleSyncEvent.event_payload.op("||")(
+                    literal({TITLES_COMPARED: True}, JSONB)
+                ),
+            )
             .execution_options(synchronize_session=False)
         )

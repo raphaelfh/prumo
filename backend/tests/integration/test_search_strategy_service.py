@@ -349,12 +349,9 @@ async def test_strategy_at_gives_only_the_stored_version(
     assert caught.value.details is None
 
 
-@pytest.mark.parametrize("call", ["page", "current", "at", "save"])
-async def test_a_document_of_a_newer_version_is_told(
-    session_factory: Factory, project: UUID, call: str
-) -> None:
-    await _save(session_factory, project, blocks("sepsis"))
-    async with session_factory() as session:
+async def _write_newer_document(factory: Factory, project: UUID) -> None:
+    """Version 2, in a shape this code does not know."""
+    async with factory() as session:
         await session.execute(
             text(
                 "UPDATE public.search_strategies SET document = '{\"version\": 2}', "
@@ -363,6 +360,25 @@ async def test_a_document_of_a_newer_version_is_told(
             {"pid": str(project)},
         )
         await session.commit()
+
+
+async def test_an_old_version_of_a_newer_document_is_changed_not_unreadable(
+    session_factory: Factory, project: UUID
+) -> None:
+    await _save(session_factory, project, blocks("sepsis"))
+    await _write_newer_document(session_factory, project)
+
+    async with session_factory() as session:
+        with pytest.raises(StrategyChangedError):
+            await strategy_at(session, project, 1)
+
+
+@pytest.mark.parametrize("call", ["page", "current", "at", "save"])
+async def test_a_document_of_a_newer_version_is_told(
+    session_factory: Factory, project: UUID, call: str
+) -> None:
+    await _save(session_factory, project, blocks("sepsis"))
+    await _write_newer_document(session_factory, project)
 
     with pytest.raises(StrategyUnreadableError) as caught:
         if call == "page":

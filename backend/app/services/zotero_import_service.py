@@ -442,7 +442,6 @@ class ZoteroImportService(LoggerMixin):
             project_id=project_id,
             zotero_item_key=normalized.canonical_identity.get("zotero_item_key"),
             doi=normalized.canonical_identity.get("doi"),
-            url_landing=normalized.canonical_identity.get("url_landing"),
         )
         if existing and not update_existing:
             await self._sync_events.create_event(

@@ -2029,6 +2029,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/search-strategy/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Search Suggestions
+         * @description The newest suggestions of each concept, and what the caller's next request would use.
+         */
+        get: operations["read_search_suggestions_api_v1_projects__project_id__search_strategy_suggestions_get"];
+        put?: never;
+        /**
+         * Start Search Suggestion
+         * @description Ask for terms of one concept. Its name and terms, the other concepts' names and,
+         *     when the project shares it, the review question go to the model.
+         *
+         *     The same ``request_id`` again, or a request for a concept that has one under way,
+         *     answers with that run.
+         */
+        post: operations["start_search_suggestion_api_v1_projects__project_id__search_strategy_suggestions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/search-strategy/suggestions/{run_id}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide Search Suggestions
+         * @description Record which candidates were accepted or dismissed. The strategy does not change.
+         */
+        post: operations["decide_search_suggestions_api_v1_projects__project_id__search_strategy_suggestions__run_id__decisions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/search-strategy/term-counts": {
         parameters: {
             query?: never;
@@ -5369,6 +5417,40 @@ export interface components {
         ApiResponse_StudyRead_: {
             /** @description Response data */
             data?: components["schemas"]["StudyRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[SuggestionRunRead] */
+        ApiResponse_SuggestionRunRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["SuggestionRunRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[SuggestionsRead] */
+        ApiResponse_SuggestionsRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["SuggestionsRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -12032,7 +12114,7 @@ export interface components {
         RisImportFailure: {
             /**
              * Fields
-             * @description With FIELD_TOO_LONG, the fields over their cap (nothing is truncated); else empty.
+             * @description With FIELD_TOO_LONG, what is over its cap: the title or the raw tags; else empty.
              */
             fields: string[];
             /**
@@ -12076,6 +12158,27 @@ export interface components {
             total_records: number;
         };
         /**
+         * RisImportLeftOut
+         * @description A record imported without a field, or without some of its keywords or authors.
+         */
+        RisImportLeftOut: {
+            /**
+             * Fields
+             * @description The fields over their cap; the article's RIS tags keep their text.
+             */
+            fields: string[];
+            /**
+             * Index
+             * @description Zero-based position of the record in the file.
+             */
+            index: number;
+            /**
+             * Title
+             * @description The record's title, cut to 200 characters.
+             */
+            title: string;
+        };
+        /**
          * RisImportRequest
          * @description One batch of a file: the first one names the ``file``, the others the ``sync_run_id``.
          */
@@ -12102,6 +12205,11 @@ export interface components {
             created: number;
             /** Failed */
             failed: components["schemas"]["RisImportFailure"][];
+            /**
+             * Left Out
+             * @description The created ones that have a field left out.
+             */
+            left_out?: components["schemas"]["RisImportLeftOut"][];
             /** @description The search the import belongs to; not always the one it named. */
             search?: components["schemas"]["SearchRunRef"] | null;
             /**
@@ -13903,6 +14011,130 @@ export interface components {
              * @enum {string}
              */
             role: "primary" | "secondary";
+        };
+        /**
+         * SuggestedTerm
+         * @description A candidate: a term, how many records it finds, and what was decided.
+         */
+        SuggestedTerm: {
+            count: components["schemas"]["TermCount"];
+            /** Decision */
+            decision: ("accepted" | "dismissed") | null;
+            /** Index */
+            index: number;
+            /** Term */
+            term: components["schemas"]["MeshTerm"] | components["schemas"]["WordTerm"];
+        };
+        /**
+         * SuggestionDecision
+         * @description What a person did with one candidate.
+         */
+        SuggestionDecision: {
+            /** Candidate */
+            candidate: number;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "accepted" | "dismissed";
+        };
+        /**
+         * SuggestionDecisions
+         * @description What a person did with some candidates of a run.
+         */
+        SuggestionDecisions: {
+            /** Decisions */
+            decisions: components["schemas"]["SuggestionDecision"][];
+        };
+        /**
+         * SuggestionRunRead
+         * @description One request for suggested terms, and its candidates.
+         */
+        SuggestionRunRead: {
+            /** Candidates */
+            candidates: components["schemas"]["SuggestedTerm"][];
+            /** Concept Id */
+            concept_id: string;
+            /** Error Code */
+            error_code: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "INVALID_OUTPUT" | "TIMEOUT" | "STOPPED" | "ACCESS_LOST" | "CONCEPT_GONE" | "SUGGEST_FAILED") | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Model
+             * @description The label of the model that made these candidates.
+             */
+            model: string | null;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "done" | "nothing" | "failed";
+            /**
+             * Unchecked Headings
+             * @description Suggested headings MeSH did not answer for.
+             */
+            unchecked_headings: number;
+            /**
+             * Unknown Headings
+             * @description Suggested headings that MeSH does not have.
+             */
+            unknown_headings: number;
+        };
+        /**
+         * SuggestionStart
+         * @description Ask for suggested terms for one concept of the saved strategy.
+         */
+        SuggestionStart: {
+            /** Concept Id */
+            concept_id: string;
+            /**
+             * Engine
+             * @description The engine the page named, as the state gave it. Another one now: 409.
+             */
+            engine: string;
+            /**
+             * Request Id
+             * Format: uuid
+             * @description Made by the browser: the same id never runs twice.
+             */
+            request_id: string;
+            /**
+             * Sends Question
+             * @description Whether the page said that the review question is sent. It can only withhold.
+             */
+            sends_question: boolean;
+            /** Strategy Version */
+            strategy_version: number;
+        };
+        /**
+         * SuggestionsRead
+         * @description The newest run of each concept, and what the caller's next one would use.
+         */
+        SuggestionsRead: {
+            /**
+             * Engine
+             * @description Names that engine (provider, model and connection). A start sends it back.
+             */
+            engine: string | null;
+            /** Engine Problem */
+            engine_problem: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "OWN_ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE") | null;
+            /**
+             * Model
+             * @description The label of the model the caller's next run uses.
+             */
+            model: string | null;
+            /** Runs */
+            runs: components["schemas"]["SuggestionRunRead"][];
+            /** Sends Question */
+            sends_question: boolean;
         };
         /** SyncCollectionResponse */
         SyncCollectionResponse: {
@@ -19840,6 +20072,181 @@ export interface operations {
             };
             /** @description MeSH did not answer */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_search_suggestions_api_v1_projects__project_id__search_strategy_suggestions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SuggestionsRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_search_suggestion_api_v1_projects__project_id__search_strategy_suggestions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuggestionStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SuggestionsRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No usable engine or key of the caller's or the project's (MISSING_API_KEY, LLM_ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), or another engine than the page named (ENGINE_CHANGED), or another strategy version is stored, or it has no such concept (STRATEGY_CHANGED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request body over 2,000,000 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An unknown or invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 5 new suggestion requests a minute or 30 an hour, or over 30 requests a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The background queue is unavailable. A run this request stored is closed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    decide_search_suggestions_api_v1_projects__project_id__search_strategy_suggestions__run_id__decisions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuggestionDecisions"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SuggestionRunRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project or suggestion run */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request body over 2,000,000 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A candidate the run does not have, or an unknown or invalid field */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

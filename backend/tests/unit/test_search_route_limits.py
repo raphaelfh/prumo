@@ -5,6 +5,7 @@ from app.api.v1.endpoints import (
     register_searches,
     search_runs,
     search_strategies,
+    search_suggestions,
 )
 from app.services.search.quotas import (
     CHECKS,
@@ -12,6 +13,7 @@ from app.services.search.quotas import (
     REGISTER_CHECKS,
     REGISTER_WORDS,
     RUNS,
+    SUGGESTIONS,
 )
 from app.utils.rate_limiter import limiter
 
@@ -26,6 +28,7 @@ def test_every_search_route_has_a_limit() -> None:
         *pubmed_searches.router.routes,
         *search_strategies.router.routes,
         *register_searches.router.routes,
+        *search_suggestions.router.routes,
     ]
     assert routes
     unlimited = [
@@ -65,3 +68,8 @@ def test_the_lookup_limits_are_above_the_quota() -> None:
     for endpoint in (search_strategies.search_mesh_headings, search_strategies.read_mesh_heading):
         (limit,) = limiter._route_limits[_name(endpoint)]
         assert limit.limit.amount == 60 > LOOKUPS.amount
+
+
+def test_the_suggestion_limit_is_above_the_quota() -> None:
+    (limit,) = limiter._route_limits[_name(search_suggestions.start_search_suggestion)]
+    assert limit.limit.amount == 30 > SUGGESTIONS.amount

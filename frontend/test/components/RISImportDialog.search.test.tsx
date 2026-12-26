@@ -11,7 +11,13 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 
+vi.mock('@/lib/search/guessSource', async (original) => {
+  const real = await original<typeof import('@/lib/search/guessSource')>();
+  return {...real, bvsDatabaseCounts: vi.fn(real.bvsDatabaseCounts)};
+});
+
 import {RISImportDialog} from '@/components/articles/RISImportDialog';
+import {bvsDatabaseCounts} from '@/lib/search/guessSource';
 import {server} from '@/test/mocks/server';
 import type {components} from '@/types/api/schema';
 
@@ -143,6 +149,50 @@ describe('RISImportDialog and the search of a file', () => {
     await runImport();
 
     expect(bodies[0].search).toEqual({source: 'scopus', searched_on: expect.stringMatching(/^\d{4}-\d\d-\d\d$/)});
+  });
+
+  const bvs = (db: string, n: number) =>
+    `TY  - JOUR\nTI  - Study\nDP  - https://pesquisa.bvsalud.org\nDB  - ${db}\nER  - \n`.repeat(n);
+  const pickAny = async (text: string) => {
+    await userEvent.upload(document.getElementById('ris-file-input') as HTMLInputElement, new File([text], 'refs.ris'));
+    await screen.findByText(/record\(s\) found/);
+  };
+  const mixed = () => screen.queryByText(/^This file mixes databases/);
+
+  it('item 1: says which databases a BVS file mixes, three named and the rest counted', async () => {
+    setup();
+    await pickAny(bvs('BINACIS', 3) + bvs('LILACS', 1200) + bvs('IBECS', 2) + bvs('MEDLINE', 5) + bvs('CUMED', 1));
+
+    expect(mixed()).toHaveTextContent(
+      'This file mixes databases: LILACS 1,200, MEDLINE 5, BINACIS 3 and 2 more (3 records). To report LILACS alone, filter by LILACS in the portal and export again.',
+    );
+    expect(mixed()).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('button', {name: /^Import 1,211/})).toBeInTheDocument();
+  });
+
+  it('item 1: names two databases, and does not speak of LILACS when the file has none', async () => {
+    setup();
+    await pickAny(bvs('MEDLINE', 2) + bvs('BINACIS', 1));
+
+    expect(mixed()).toHaveTextContent(
+      'This file mixes databases: MEDLINE 2, BINACIS 1. To report one database alone, filter by it in the portal and export again.',
+    );
+  });
+
+  it('item 1: counts the databases once per file, not on every key', async () => {
+    setup();
+    vi.mocked(bvsDatabaseCounts).mockClear();
+    await pickAny(bvs('MEDLINE', 2) + bvs('BINACIS', 1));
+    await choose('Scopus');
+    await userEvent.type(screen.getAllByRole('textbox')[0], 'asthma');
+    expect(bvsDatabaseCounts).toHaveBeenCalledTimes(1);
+    expect(mixed()).toBeInTheDocument();
+  });
+
+  it('item 1: says nothing of one database', async () => {
+    setup();
+    await pickAny(bvs('LILACS', 2));
+    expect(mixed()).not.toBeInTheDocument();
   });
 
   it('without a source the body has no search key', async () => {

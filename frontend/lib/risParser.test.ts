@@ -102,6 +102,71 @@ describe('mapRisRecordToArticle', () => {
   });
 });
 
+describe('what a real BVS export showed', () => {
+  it('item 2: decodes character references once in title, abstract, keywords, authors and journal', () => {
+    const article = mapped(
+      'TI  - p &lt; 0.05 &amp; &#945; &#x3B2; &#8805; 2',
+      'AB  - A &gt; B, R&D, A & B, &unknown; &constructor; &amp;lt; <sup>2</sup>',
+      'AB  - Jos&eacute; &Omega; &nbsp;end',
+      'KW  - a &lt; b; c &amp; d',
+      'AU  - Mu&ntilde;oz, J',
+      'AU  - Muñoz, J',
+      'JO  - Science &amp; health',
+    );
+    expect(article).toMatchObject({
+      title: 'p < 0.05 & α β ≥ 2',
+      abstract: 'A > B, R&D, A & B, &unknown; &constructor; &lt; <sup>2</sup>\n\nJosé Ω \u00a0end',
+      keywords: ['a < b', 'c & d'],
+      authors: ['Muñoz, J'],
+      journal_title: 'Science & health',
+    });
+    expect(article.ris_fields.TI).toEqual(['p &lt; 0.05 &amp; &#945; &#x3B2; &#8805; 2']);
+  });
+
+  it('item 2: keeps a semicolon written as a reference inside its keyword', () => {
+    expect(mapped('KW  - a&#59;b; c &#x3B; d;e').keywords).toEqual(['a;b', 'c ; d', 'e']);
+    // A name that is not decoded is text, and its semicolon separates as any other.
+    expect(mapped('KW  - R&D; &unknown; f').keywords).toEqual(['R&D', '&unknown', 'f']);
+  });
+
+  it('item 2: keeps a doubly encoded reference inside its keyword', () => {
+    expect(mapped('KW  - a &amp;lt; b; &amp;#59;c; &#38;#x3B;d').keywords).toEqual(['a &lt; b', '&#59;c', '&#x3B;d']);
+    // An encoded "&" before a word that is no reference leaves the separator alone.
+    expect(mapped('KW  - R&amp;D; e').keywords).toEqual(['R&D', 'e']);
+  });
+
+  it('item 2: leaves a reference to no storable character as it is', () => {
+    const value = '&#0; &#55296; &#x110000; &#99999999; &lt &;';
+    expect(mapped(`TI  - ${value}`).title).toBe(value);
+  });
+
+  it('item 2: maps 16,000 records with entities', () => {
+    const file = text(...Array.from({length: 16_000}, (_, i) => text(
+      'TY  - JOUR', `TI  - Study ${i} &amp; more`, 'AB  - p &lt; 0.05 &#8805; &#945;', 'KW  - a &gt; b', 'ER  - ',
+    )));
+    const articles = parseRisFile(file).records.map(mapRisRecordToArticle);
+    expect(articles).toHaveLength(16_000);
+    expect(articles[15_999]).toMatchObject({title: 'Study 15999 & more', abstract: 'p < 0.05 ≥ α', keywords: ['a > b']});
+  });
+
+  it('item 3: only an address that says pdf is the PDF', () => {
+    expect(mapped('UR  - https://x.org/a', 'UR  - https://doi.org/10.1/x')).toMatchObject({
+      url_landing: 'https://x.org/a',
+      url_pdf: null,
+    });
+    expect(mapped('UR  - https://x.org/a', 'UR  - https://x.org/b', 'UR  - https://x.org/PDF/c').url_pdf).toBe('https://x.org/PDF/c');
+    expect(mapped('UR  - https://x.org/a.pdf')).toMatchObject({url_landing: 'https://x.org/a.pdf', url_pdf: 'https://x.org/a.pdf'});
+  });
+
+  it('item 4: reads mdl- ids of the BVS portal as PubMed ids in any database', () => {
+    expect(mapped(BVS, 'DB  - PubMed-not-MEDLINE', 'ID  - mdl-31234567').pmid).toBe('31234567');
+    expect(mapped(BVS, 'ID  - mdl-31234567').pmid).toBe('31234567');
+    expect(mapped(BVS, 'DB  - PubMed-not-MEDLINE', 'ID  - 31234567').pmid).toBeNull();
+    expect(mapped(BVS, 'DB  - LILACS', 'ID  - lil-31234567').pmid).toBeNull();
+    expect(mapped('DP  - https://x.org', 'ID  - mdl-31234567').pmid).toBeNull();
+  });
+});
+
 describe('parseRisFile', () => {
   it('joins a wrapped title and an indented wrapped abstract with one space', () => {
     const article = mapped('TI  - A very long', 'title', 'AB  - First part', '   second part', '', '   third part');
@@ -132,6 +197,19 @@ describe('parseRisFile', () => {
     const record = parsed('ZZ  - two spaces', 'AB  - Patients', 'ZZ - one space');
     expect(record.fields.ZZ).toEqual(['two spaces']);
     expect(record.fields.AB).toEqual(['Patients ZZ - one space']);
+  });
+
+  it.each([
+    [['SP  - https://bvs.example/a.pdf', 'EP  - 12'], '12'],
+    [['SP  - 7', 'EP  - http://bvs.example/a.pdf'], '7'],
+    [['SP  - HTTPS://bvs.example/a.pdf', 'EP  - www.bvs.example/a'], null],
+    [['SP  - https://bvs.example/a.pdf', 'SP  - 7', 'EP  - 12'], '7-12'],
+    [['SP  - e1003:2', 'EP  - S14'], 'e1003:2-S14'],
+  ])('a link in SP or EP is not a page: %j', (lines, pages) => {
+    const record = mapped(...lines);
+    expect(record.pages).toBe(pages);
+    // The raw tags keep what the file says.
+    expect([...(record.ris_fields?.SP ?? []), ...(record.ris_fields?.EP ?? [])]).toEqual(lines.map((l) => l.slice(6)));
   });
 
   it('a wrapped line that looks like a tag stays text', () => {

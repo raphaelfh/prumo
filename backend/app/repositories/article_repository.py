@@ -5,7 +5,7 @@ Article and file persistence layer.
 """
 
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
@@ -73,33 +73,28 @@ class StoredArticle:
     title: str
     pmid: str | None
     doi: str | None  # as ``doi_match_key`` gives it
+    url_landing: str | None = None
+    publication_year: int | None = None
+    first_author: str | None = None
+    volume: str | None = None
+    issue: str | None = None
+    pages: str | None = None
 
 
-@dataclass(slots=True)
-class IdentityIndex:
-    """A batch's view of ``get_by_canonical_identity``: PMID, then DOI, then URL.
-
-    ``by_doi`` is keyed by ``doi_match_key``; a key keeps its first article. ``articles``
-    are the stored ones the keys lead to.
-    """
-
-    by_pmid: dict[str, UUID]
-    by_doi: dict[str, UUID]
-    by_url: dict[str, UUID]
-    articles: list[StoredArticle] = field(default_factory=list)
-
-    def find(self, *, pmid: str | None, doi: str | None, url_landing: str | None) -> UUID | None:
-        for known, key in ((self.by_pmid, pmid), (self.by_doi, doi), (self.by_url, url_landing)):
-            if key and key in known:
-                return known[key]
-        return None
-
-    def add(
-        self, article_id: UUID, *, pmid: str | None, doi: str | None, url_landing: str | None
-    ) -> None:
-        for known, key in ((self.by_pmid, pmid), (self.by_doi, doi), (self.by_url, url_landing)):
-            if key:
-                known.setdefault(key, article_id)
+def stored_article_columns() -> tuple[ColumnElement[Any] | InstrumentedAttribute[Any], ...]:
+    """What a query selects, in this order, to build a ``StoredArticle``."""
+    return (
+        Article.id,
+        Article.title,
+        Article.pmid,
+        doi_match_key(Article.doi),
+        Article.url_landing,
+        Article.publication_year,
+        Article.authors[1],
+        Article.volume,
+        Article.issue,
+        Article.pages,
+    )
 
 
 class ArticleRepository(BaseRepository[Article]):
@@ -184,16 +179,17 @@ class ArticleRepository(BaseRepository[Article]):
         zotero_item_key: str | None = None,
         pmid: str | None = None,
         doi: str | None = None,
-        url_landing: str | None = None,
     ) -> Article | None:
-        """Oldest article in the project matching the key; PMID, then DOI, then URL."""
+        """Oldest article in the project matching the key; PMID, then DOI.
+
+        Never a link: that takes more than an equal link (``record_ids.is_same_study``).
+        """
         if zotero_item_key:
             return await self.get_by_zotero_item_key(project_id, zotero_item_key)
 
         predicates = (
             (pmid, Article.pmid == pmid),
             (doi, doi_match_key(Article.doi) == doi),
-            (url_landing, Article.url_landing == url_landing),
         )
         for value, predicate in predicates:
             if not value:
@@ -210,33 +206,28 @@ class ArticleRepository(BaseRepository[Article]):
                 return found
         return None
 
-    async def identity_index(
+    async def sharing_an_identifier(
         self,
         project_id: UUID,
         *,
         pmids: Collection[str],
         dois: Collection[str],
         urls: Collection[str],
-    ) -> IdentityIndex:
-        """The project's articles matching any of the keys, read in one statement."""
-        doi_key = doi_match_key(Article.doi)
+    ) -> list[StoredArticle]:
+        """The project's articles with any of the keys, oldest first, read in one statement."""
         rows = await self.db.execute(
-            select(Article.id, Article.title, Article.pmid, doi_key, Article.url_landing)
+            select(*stored_article_columns())
             .where(Article.project_id == project_id)
             .where(
                 or_(
                     Article.pmid.in_(list(pmids)),
-                    doi_key.in_(list(dois)),
+                    doi_match_key(Article.doi).in_(list(dois)),
                     Article.url_landing.in_(list(urls)),
                 )
             )
             .order_by(Article.created_at.asc(), Article.id.asc())
         )
-        index = IdentityIndex({}, {}, {})
-        for article_id, title, pmid, doi, url in rows.tuples():
-            index.articles.append(StoredArticle(article_id, title, pmid, doi))
-            index.add(article_id, pmid=pmid, doi=doi, url_landing=url)
-        return index
+        return [StoredArticle(*row) for row in rows]
 
     async def existing_pmids(self, project_id: UUID, pmids: Sequence[str]) -> set[str]:
         """The subset of ``pmids`` already stored on an article of the project."""
@@ -284,7 +275,6 @@ class ArticleRepository(BaseRepository[Article]):
             project_id,
             zotero_item_key=canonical_identity.get("zotero_item_key"),
             doi=canonical_identity.get("doi"),
-            url_landing=canonical_identity.get("url_landing"),
         )
         if existing:
             for key, value in payload.items():
@@ -320,7 +310,6 @@ class ArticleRepository(BaseRepository[Article]):
             project_id,
             pmid=canonical_identity.get("pmid"),
             doi=canonical_identity.get("doi"),
-            url_landing=canonical_identity.get("url_landing"),
         )
         return await self.fill_or_create(
             existing, project_id=project_id, payload=payload, fill_fields=fill_fields

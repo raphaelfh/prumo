@@ -49,7 +49,7 @@ const FLAG = {
 const STUDIES: StudiesRead = {overlap_flags: [FLAG], studies: []};
 
 function setup(role: 'manager' | 'reviewer' = 'manager', articleId = 'a1') {
-  vi.mocked(useProjectMemberRole).mockReturnValue({role, isManager: role === 'manager', loading: false});
+  vi.mocked(useProjectMemberRole).mockReturnValue({role, isManager: role === 'manager', loading: false, reload: vi.fn()});
   vi.mocked(fetchStudies).mockResolvedValue(ok(STUDIES));
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
   const invalidate = vi.spyOn(client, 'invalidateQueries');

@@ -1,8 +1,6 @@
 """The question step of a draft: one bounded call, and which candidates are usable.
 
-:func:`ask_question` turns the call into an ending and the record of it. What a call of
-a protocol draft records (:func:`call_record`), and how its failure is read, are here
-for the draft's call too.
+:func:`ask_question` turns the call into an ending and the record of it.
 
 The reply schema bounds nothing: each candidate is checked alone afterwards, and a
 wrongly typed value is read as left out, so one bad value never costs the rest of a
@@ -12,13 +10,9 @@ paid call. A validation error here would carry the author's text, so it hides it
 from __future__ import annotations
 
 import asyncio
-import hashlib
-import json
-from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
-import httpx
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -31,15 +25,7 @@ from pydantic_ai import UsageLimits
 from pydantic_ai.models import Model
 
 from app.core.config import settings
-from app.llm.extractor import (
-    OUTPUT_RETRIES_DEFAULT,
-    CallOptions,
-    LlmUsage,
-    StructuredCall,
-    UsageLedgerWriteError,
-    failed_usage,
-    recorded_settings,
-)
+from app.llm.extractor import CallOptions, StructuredCall
 from app.llm.prompts import protocol_question as prompt_module
 from app.schemas.llm_target import LlmTarget
 from app.schemas.protocol_draft import (
@@ -48,6 +34,7 @@ from app.schemas.protocol_draft import (
     CandidateKeyword,
     ProtocolDraftCandidate,
 )
+from app.services.ai_job import call_record, spent_usage, timed_out
 from app.services.ai_usage_metering import UsageContext, UsageSink, metered
 
 #: How long the call may take; its ledger row may take LEDGER_GRACE_SECONDS more.
@@ -254,61 +241,3 @@ async def ask_question(
             **failure,
         },
     )
-
-
-def timed_out(error: Exception) -> bool:
-    """The whole call ran out of time, or its request did: a provider's client wraps that
-    one, and with the shorter limit it is the usual end of a slow engine."""
-    cause: BaseException | None = error
-    while cause is not None and not isinstance(cause, UsageLedgerWriteError):
-        if isinstance(cause, (TimeoutError, httpx.TimeoutException)):
-            return True
-        cause = cause.__cause__
-    return False
-
-
-def spent_usage(error: Exception) -> LlmUsage:
-    """What a failed call used; under ``asyncio.timeout`` the cause carries it."""
-    usage = failed_usage(error)
-    if usage == LlmUsage() and error.__cause__ is not None:
-        return failed_usage(error.__cause__)
-    return usage
-
-
-def call_record(
-    target: LlmTarget,
-    prompt: Mapping[str, Any],
-    schema: type[BaseModel],
-    user_prompt: str,
-    usage: LlmUsage,
-    *,
-    options: CallOptions,
-    limits: UsageLimits,
-    run_seconds: float,
-) -> dict[str, Any]:
-    """Constitution §IX: what produced a reply, reproducibly (never the text itself)."""
-    canonical = json.dumps(schema.model_json_schema(), sort_keys=True, separators=(",", ":"))
-    return {
-        "engine": {
-            "provider": target.provider,
-            "model": target.model,
-            "mode_requested": target.mode_requested,
-            "connection_id": target.connection_id,
-        },
-        "prompt": {"name": prompt["name"], "version": prompt["version"]},
-        "params": {
-            **recorded_settings(target.provider, target.model, options),
-            "output_retries": OUTPUT_RETRIES_DEFAULT,
-            "request_limit": limits.request_limit,
-            "total_tokens_limit": limits.total_tokens_limit,
-            "timeout_seconds": options.timeout_seconds,
-            "run_seconds": run_seconds,
-        },
-        "schema_sha256": hashlib.sha256(canonical.encode()).hexdigest(),
-        "inputs_sha256": hashlib.sha256(user_prompt.encode()).hexdigest(),
-        "usage": {
-            "prompt_tokens": usage.prompt_tokens,
-            "completion_tokens": usage.completion_tokens,
-            "request_ids": list(usage.request_ids),
-        },
-    }

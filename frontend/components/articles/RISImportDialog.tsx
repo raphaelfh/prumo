@@ -2,7 +2,7 @@
  * RIS import dialog: parses the file in the browser, previews the records, asks
  * which search found them (unless the project has the file under one already),
  * sends them in batches to the typed import endpoint and shows what happened
- * (progress, created, already in the project, refused records, unread lines),
+ * (progress, created, fields left out, copies, refused records, unread lines),
  * with a way to go on after a failed batch and on to Screening.
  */
 
@@ -26,7 +26,7 @@ import {FileSeenNotice} from '@/components/search/FileSeenNotice';
 import {ImportSearchFields} from '@/components/search/ImportSearchFields';
 import {useImportRis} from '@/hooks/articles/useImportRis';
 import {useRisFileSeen} from '@/hooks/articles/useRisFileSeen';
-import {guessSource} from '@/lib/search/guessSource';
+import {bvsDatabaseCounts, guessSource} from '@/lib/search/guessSource';
 import {
     emptySearchDraft,
     isSearchDraftReady,
@@ -52,7 +52,7 @@ const FAILURE_REASON_KEY = {
     RECORD_TOO_LARGE: 'risReasonRecordTooLarge',
 } as const;
 
-/** A person's name for each bounded field of a record the server can refuse. */
+/** A person's name for each bounded field of a record: the server leaves it out, or refuses the record. */
 const FIELD_NAME_KEY = {
     title: 'risFieldTitle',
     abstract: 'risFieldAbstract',
@@ -103,6 +103,25 @@ const isSameSearch = (sent: ImportSearch | null, joined: NonNullable<RisImportPr
     (sent.source_label ?? null) === joined.source_label &&
     sent.searched_on === joined.searched_on;
 
+/** Databases a mixed file names before it counts the rest. */
+const NAMED_DATABASES = 3;
+
+/** What to say of a BVS file that mixes databases. */
+function mixedNote(databases: {name: string; count: number}[]): string {
+    const named = databases.slice(0, NAMED_DATABASES).map((d) => `${d.name} ${count(d.count)}`).join(', ');
+    const rest = databases.slice(NAMED_DATABASES);
+    const records = rest.reduce((sum, d) => sum + d.count, 0);
+    const list = rest.length === 0
+        ? named
+        : fill(t('articles', records === 1 ? 'risMixedMoreOneRecord' : 'risMixedMore'), {
+            named,
+            n: count(rest.length),
+            records: count(records),
+        });
+    const advice = databases.some((d) => d.name === 'LILACS') ? 'risMixedAdviceLilacs' : 'risMixedAdvice';
+    return `${fill(t('articles', 'risMixedDatabases'), {databases: list})} ${t('articles', advice)}`;
+}
+
 function CappedList({rows}: {rows: string[]}) {
     return (
         <div className="max-h-60 min-w-0 overflow-y-auto break-words rounded-md border border-border/40 p-3">
@@ -147,6 +166,8 @@ export function RISImportDialog({
                                 }: RISImportDialogProps) {
     const [risFile, setRisFile] = useState<RisFile | null>(null);
     const records = risFile?.records ?? [];
+    // Counted once, when the file is read: it goes over every record.
+    const [databases, setDatabases] = useState<ReturnType<typeof bvsDatabaseCounts>>([]);
     const [fileName, setFileName] = useState<string | null>(null);
     const [reading, setReading] = useState(false);
     // Counts picks and closes: a read that ends after a later one is ignored.
@@ -212,6 +233,7 @@ export function RISImportDialog({
     const reset = () => {
         readToken.current += 1;
         setRisFile(null);
+        setDatabases([]);
         setFileName(null);
         setReading(false);
         setError(null);
@@ -237,6 +259,7 @@ export function RISImportDialog({
         } else {
             // A file with no record is kept too: it shows the lines that could not be read.
             setRisFile(read.data);
+            setDatabases(bvsDatabaseCounts(read.data.records));
             const keptDraft = kept?.sha256 === read.data.sha256 ? kept.draft : null;
             setDraft(keptDraft ?? emptySearchDraft(guessSource(read.data.records)));
             if (read.data.records.length === 0) setError(t('articles', 'risNoRecords'));
@@ -406,6 +429,12 @@ export function RISImportDialog({
                         </p>
                     )}
 
+                    {!finished && databases.length > 0 && (
+                        <p className="wrap-anywhere text-[13px] text-foreground" role="status">
+                            {mixedNote(databases)}
+                        </p>
+                    )}
+
                     {forSearch && (
                         <p className="wrap-anywhere text-[13px] text-foreground">
                             {fill(t('search', 'forSearch'), {
@@ -448,7 +477,21 @@ export function RISImportDialog({
                     {summary && (
                         <div className="space-y-2 text-[13px] text-foreground">
                             {summary.created > 0 && <p>{fill(t('articles', 'risResultCreated'), {n: count(summary.created)})}</p>}
-                            {summary.skipped > 0 && <p>{fill(t('articles', 'risResultSkipped'), {n: count(summary.skipped)})}</p>}
+                            {summary.leftOut.records > 0 && (
+                                <p>
+                                    {fill(t('articles', 'risResultLeftOut'), {
+                                        n: count(summary.leftOut.records),
+                                        fields: fieldNames(summary.leftOut.fields),
+                                    })}
+                                </p>
+                            )}
+                            {summary.skipped > 0 && (
+                                <p>
+                                    {fill(t('articles', summary.skipped === 1 ? 'risResultSkippedOne' : 'risResultSkippedMany'), {
+                                        n: count(summary.skipped),
+                                    })}
+                                </p>
+                            )}
                             {toldJoined && (
                                 <p className="wrap-anywhere">
                                     {fill(t('search', 'fileJoined'), {
@@ -491,7 +534,7 @@ export function RISImportDialog({
                                 {count(records.length)} {t('articles', 'risRecordsFound')}
                             </p>
                             <ScrollArea className="h-[140px] rounded-md border border-border/40 p-3">
-                                <ul className="text-[13px] text-foreground space-y-1 list-none">
+                                <ul className="wrap-anywhere text-[13px] text-foreground space-y-1 list-none">
                                     {previewTitles.map((line, i) => (
                                         <li key={i}>{line}</li>
                                     ))}

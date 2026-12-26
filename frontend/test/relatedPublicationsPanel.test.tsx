@@ -80,7 +80,7 @@ function renderPanel(articleId: string) {
 describe('RelatedPublicationsPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(useProjectMemberRole).mockReturnValue({role: 'manager', isManager: true, loading: false});
+    vi.mocked(useProjectMemberRole).mockReturnValue({role: 'manager', isManager: true, loading: false, reload: vi.fn()});
   });
 
   it('shows a busy region while the studies load', () => {
@@ -185,7 +185,7 @@ describe('RelatedPublicationsPanel', () => {
   });
 
   it('offers other members no write action and says who can link', async () => {
-    vi.mocked(useProjectMemberRole).mockReturnValue({role: 'reviewer', isManager: false, loading: false});
+    vi.mocked(useProjectMemberRole).mockReturnValue({role: 'reviewer', isManager: false, loading: false, reload: vi.fn()});
     vi.mocked(fetchStudies).mockResolvedValue(ok(STUDIES));
     renderPanel('a1');
     await screen.findByRole('heading', {name: 'ACME trial'});
@@ -194,7 +194,7 @@ describe('RelatedPublicationsPanel', () => {
   });
 
   it('shows no write action while the role loads', async () => {
-    vi.mocked(useProjectMemberRole).mockReturnValue({role: null, isManager: false, loading: true});
+    vi.mocked(useProjectMemberRole).mockReturnValue({role: null, isManager: false, loading: true, reload: vi.fn()});
     vi.mocked(fetchStudies).mockResolvedValue(ok(STUDIES));
     renderPanel('a1');
     await screen.findByRole('heading', {name: 'ACME trial'});

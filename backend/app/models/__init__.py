@@ -80,6 +80,7 @@ from app.models.screening import (
 from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
 from app.models.search_run import SearchRun
 from app.models.search_strategy import SearchStrategy
+from app.models.search_suggestion import SearchSuggestionDecision, SearchSuggestionRun
 from app.models.study import Study, StudyOverlapFlag, StudyReport
 
 # Models without dependencies (or with minimal dependencies)
@@ -149,6 +150,8 @@ __all__ = [
     "ScreeningPolicy",
     "SearchRun",
     "SearchStrategy",
+    "SearchSuggestionDecision",
+    "SearchSuggestionRun",
     "Study",
     "StudyOverlapFlag",
     "StudyReport",
