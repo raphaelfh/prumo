@@ -1,5 +1,5 @@
 /** "Try another question": under the review question, its author may have it drawn again. */
-import {useEffect, useId, useRef, useState} from 'react';
+import {useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 import {flushSync} from 'react-dom';
 import {toast} from 'sonner';
 
@@ -23,6 +23,7 @@ import {
 } from '@/hooks/protocol/useProtocolDraft';
 import {t} from '@/lib/copy';
 import {formatLocalFrom} from '@/lib/format-date';
+import {fieldId} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import type {ProtocolDraft, ProtocolDraftState} from '@/services/protocolDraftService';
 import {
@@ -33,7 +34,38 @@ import {
   useAgainPanel,
   useStartText,
   useUnsettled,
+  type AgainPanel,
 } from '@/stores/protocolStartText';
+
+/** Only for focus that fell to the page: the running line takes it, else the review question. */
+function landFocus(): void {
+  if (document.activeElement && document.activeElement !== document.body) return;
+  (document.getElementById(RUNNING_LINE_ID) ?? document.getElementById(fieldId('protocol_metadata.review_question')))?.focus();
+}
+
+/** The panel. It says when it goes from under the focus. */
+function Panel({id, onGone, children}: {id: string; onGone: () => void; children: ReactNode}) {
+  const panel = useRef<HTMLDivElement>(null);
+  const gone = useRef(onGone);
+  useLayoutEffect(() => {
+    gone.current = onGone;
+  });
+  useLayoutEffect(() => {
+    const node = panel.current;
+    return () => {
+      const held = document.activeElement;
+      if (!node || !(held instanceof HTMLElement) || !node.contains(held)) return;
+      // Before the waiting line inside hands it on by its own rule.
+      held.blur();
+      gone.current();
+    };
+  }, []);
+  return (
+    <div ref={panel} id={id} className="space-y-3">
+      {children}
+    </div>
+  );
+}
 
 /** An idea is shorter than a pasted protocol: the API's own bound. */
 const IDEA_MAX = 999;
@@ -84,15 +116,18 @@ interface FormProps {
   refused: string | null;
   onSuggest: (text: string) => void;
   onOwnWords: (text: string) => void;
-  onType: () => void;
+  onType: (emptied: boolean) => void;
+  /** Absent with no questions to go back to. */
+  onBack?: () => void;
+  /** The person emptied the box: it does not fill again. */
+  emptied: boolean;
   textId: string;
 }
 
 /** The idea, and what can be asked of it. */
-function IdeaForm({projectId, state, again, start, failed, refused, onSuggest, onOwnWords, onType, textId}: FormProps) {
+function IdeaForm({projectId, state, again, start, failed, refused, onSuggest, onOwnWords, onType, onBack, emptied, textId}: FormProps) {
   const typed = useStartText(againKey(projectId));
   // A box the person emptied stays empty; otherwise it holds the idea until something is typed.
-  const [emptied, setEmptied] = useState(false);
   const value = typed || (emptied ? '' : again.idea);
   const engine = state.engine_problem;
   const limit = again.questions_until
@@ -131,9 +166,8 @@ function IdeaForm({projectId, state, again, start, failed, refused, onSuggest, o
           value={value}
           onChange={(event) => {
             const text = event.target.value;
-            setEmptied(text.trim() === '');
             keepStartText(againKey(projectId), text);
-            onType();
+            onType(text.trim() === '');
           }}
         />
         <p className="text-right text-[11px] text-muted-foreground">
@@ -169,6 +203,11 @@ function IdeaForm({projectId, state, again, start, failed, refused, onSuggest, o
             {t('protocolAgain', 'ownWords')}
           </Button>
         )}
+        {onBack && (
+          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onBack}>
+            {t('protocolAsk', 'back')}
+          </Button>
+        )}
       </div>
       {ownWords && !engine && (
         <p id={noteId} className="text-muted-foreground">
@@ -200,28 +239,29 @@ export function TryAnother({doc, offered}: {doc: ProtocolDocumentApi; offered: b
   const linkId = `${panelId}-link`;
   const textId = `${panelId}-idea`;
   const [suggested, setSuggested] = useState(false);
-  // A redraw takes the panel away with its button: the running line then takes the focus.
+  // The panel went from under the focus, or a redraw pressed in it is about to take it away.
   const handOff = useRef(false);
   useEffect(() => {
-    if (!handOff.current || (offered && again)) return;
+    // While a start is on its way, its refusal may still have the focus to take.
+    if (!handOff.current || start.isPending || document.getElementById(panelId)) return;
     // After the notices above have drawn their line.
     const later = setTimeout(() => {
-      const line = document.getElementById(RUNNING_LINE_ID);
-      if (!line) return;
       handOff.current = false;
-      if (document.activeElement === document.body) line.focus();
+      landFocus();
     });
     return () => clearTimeout(later);
   });
   // No running draft only suspends the offer: it has ended, and a typed text must not wait unseen.
   const over = data?.again === null && data.draft?.status !== 'running';
+  // It runs again when the box empties: other text of the person's was in the way.
+  const inBox = useStartText(projectId);
   useEffect(() => {
     if (over && typed !== '') handBackAgainText(projectId);
-  }, [over, typed, projectId]);
+  }, [over, typed, inBox, projectId]);
 
   if (!offered || !again) {
     // A refusal ended the offer: the link is gone, and the reason is still owed.
-    return refused ? (
+    return refused && !again ? (
       <div className="text-[13px]">
         <Said text={refused} refused />
       </div>
@@ -232,17 +272,20 @@ export function TryAnother({doc, offered}: {doc: ProtocolDocumentApi; offered: b
   const failed = waiting ? null : failedAgain(data);
   const ask = again.ask;
   const held = panel?.draftId === again.draft_id ? panel : undefined;
-  const open = held?.open ?? (!!ask || waiting || failed !== null || refused !== null);
-  const change = (patch: {open?: boolean; changing?: string}) => setAgainPanel(projectId, again.draft_id, patch);
-  const questions = ask && held?.changing !== ask.draft_id && failed?.kind !== 'suggest' ? ask : null;
+  // A failure that came while the panel was closed opens it.
+  const unseen = failed !== null && failed.id !== held?.seen;
+  const open = unseen || (held?.open ?? (!!ask || waiting || failed !== null || refused !== null));
+  const change = (patch: Omit<AgainPanel, 'draftId'>) => setAgainPanel(projectId, again.draft_id, patch);
+  const changing = held ? held.changing : undefined;
+  const ledTo = held ? held.back : undefined;
+  const ledPast = failed?.kind === 'suggest' && ledTo !== failed.id;
+  const hidden = ledPast || (ask ? changing === ask.draft_id : false);
+  const questions = ask && !hidden ? ask : null;
   const busy = start.isPending;
 
   const send = (how: How) =>
     start.mutate(how, {
-      // No running line comes: nothing later may take the focus.
-      onSuccess: (answer) => {
-        if (answer?.draft?.status !== 'running') handOff.current = false;
-      },
+      // A refusal is said where it is, and takes the focus itself.
       onError: () => {
         handOff.current = false;
       },
@@ -269,8 +312,12 @@ export function TryAnother({doc, offered}: {doc: ProtocolDocumentApi; offered: b
     flushSync(() => change({open: true, changing: ask.draft_id}));
     document.getElementById(textId)?.focus();
   };
+  const back = () => {
+    flushSync(() => change({changing: undefined, back: failed?.id}));
+    document.getElementById(panelId)?.querySelector('h2')?.focus();
+  };
   const close = () => {
-    change({open: false});
+    change({open: false, seen: failed?.id});
     document.getElementById(linkId)?.focus();
   };
 
@@ -286,12 +333,12 @@ export function TryAnother({doc, offered}: {doc: ProtocolDocumentApi; offered: b
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         disabled={busy}
-        onClick={() => change({open: !open})}
+        onClick={() => change({open: !open, seen: failed?.id})}
       >
         {t('protocolAgain', 'link')}
       </Button>
       {open && (
-        <div id={panelId} className="space-y-3">
+        <Panel id={panelId} onGone={() => (handOff.current = true)}>
           {waiting ? (
             <Waiting takeFocus={suggested} />
           ) : questions && data ? (
@@ -315,10 +362,12 @@ export function TryAnother({doc, offered}: {doc: ProtocolDocumentApi; offered: b
                 refused={refused}
                 onSuggest={suggest}
                 onOwnWords={ownWords}
-                onType={() => {
-                  change({open: true});
+                onType={(emptied) => {
+                  change({open: true, emptied});
                   if (!start.isPending) start.reset();
                 }}
+                onBack={ask ? back : undefined}
+                emptied={!!held?.emptied}
                 textId={textId}
               />
             )
@@ -326,7 +375,7 @@ export function TryAnother({doc, offered}: {doc: ProtocolDocumentApi; offered: b
           <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={close}>
             {t('protocolAgain', 'close')}
           </Button>
-        </div>
+        </Panel>
       )}
     </div>
   );

@@ -30,7 +30,7 @@ import {fillCopy} from '@/lib/protocol/fillCopy';
 import {QUESTION_LIMIT} from '@/lib/protocol/rules';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import type {ProtocolDraftState} from '@/services/protocolDraftService';
-import {changeIdea, clearStartText, dismissStartText, useStartText} from '@/stores/protocolStartText';
+import {changeIdea, clearStartText, dismissStartText, useAgainPanel, useStartText} from '@/stores/protocolStartText';
 
 const QUESTION: ProtocolFieldKey = 'protocol_metadata.review_question';
 
@@ -181,6 +181,12 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
   // Done, but the page is still reading what it wrote: the same line waits, so focus has where to stay.
   const arriving = draft?.status === 'done' && (doc.ledger.read.version ?? 0) < (draft.version ?? 0) && !dirty && !unread;
   const running = draft?.status === 'running' || arriving;
+  // The panel under the review question says my own suggestion, while it is there and open.
+  const offeredUnderQuestion = useProtocolFact(doc, (edits, ledger) => !(QUESTION in edits) && ledger.read.ai_fields.includes(QUESTION));
+  const panel = useAgainPanel(doc.projectId);
+  const basis = data?.again ? data.again.draft_id : null;
+  const panelOpen = !panel || panel.draftId !== basis || panel.open !== false;
+  const saidInPanel = draft?.kind === 'suggest' && draft.mine && basis !== null && offeredUnderQuestion && panelOpen;
   // What happened is said only over the text it happened to.
   const ended = useEndedDraft(doc.projectId, data);
   const queryClient = useQueryClient();
@@ -253,8 +259,7 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
 
   return (
     <>
-      {/* While another question is offered, the panel under the review question says my own suggestion. */}
-      {running && !(draft?.kind === 'suggest' && draft.mine && data?.again) && (
+      {running && !saidInPanel && (
         <RunningLine
           draft={draft}
           checkFailed={state.isError}

@@ -13,7 +13,7 @@ vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 import {fieldId} from '@/lib/protocol/fields';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import type {ProtocolDraft, ProtocolDraftState} from '@/services/protocolDraftService';
-import {anyStartText, clearAllStartText, startTextOf, useDismissedDrafts} from '@/stores/protocolStartText';
+import {anyStartText, clearAllStartText, keepStartText, startTextOf, useDismissedDrafts} from '@/stores/protocolStartText';
 import {aDraft, anAgain, draftState, previousDraftState} from '@/test/helpers/protocolDraft';
 import {server} from '@/test/mocks/server';
 
@@ -418,15 +418,171 @@ describe('try another question', () => {
     expect(startTextOf('p1')).toBe('');
   });
 
-  it('when the offer ends for good, what was typed waits as any unsent text', async () => {
-    const {fake, reread} = mount();
+  it.each([false, true])('when the offer ends for good, what was typed waits as any unsent text (suggestion before: %s)', async (before) => {
+    const again = offer();
+    const {fake, reread} = mount({state: {again}});
     await open();
+    let done: ProtocolDraft | null = null;
+    if (before) {
+      await press(SUGGEST);
+      await screen.findByText(WAITING);
+      done = suggestion({status: 'asked', request_id: fake.posts[0].request_id});
+      fake.state = draftState({draft: done, again: {...again, ask: askOf()}});
+      await act(() => reread());
+      await screen.findByRole('heading', {name: TITLE});
+      await press('Change my idea');
+    }
     await userEvent.type(idea(), ' and dementia');
-    fake.state = draftState();
+    fake.state = draftState(done ? {draft: {...done, input_text: IDEA}} : {});
     await act(() => reread());
     await waitFor(noLink);
     await waitFor(() => expect(startTextOf('p1')).toBe(`${IDEA} and dementia`));
     expect(screen.getByRole('button', {name: 'Dismiss'})).toBeInTheDocument();
+  });
+
+  const RUNNING_DRAFT = 'The AI is drafting the empty fields. What you fill in stays.';
+  const BACK = 'Back to the questions';
+  const MINE = `${IDEA} and dementia`;
+
+  /** Suggest, have it answered, and type into the idea behind "Change my idea". */
+  async function changedAfterSuggestion() {
+    const again = offer();
+    const view = mount({state: {again}});
+    await open();
+    await press(SUGGEST);
+    await screen.findByText(WAITING);
+    const request_id = view.fake.posts[0].request_id;
+    const done = suggestion({status: 'asked', request_id});
+    view.fake.state = draftState({draft: done, again: {...again, ask: askOf()}});
+    await act(() => view.reread());
+    await screen.findByRole('heading', {name: TITLE});
+    await press('Change my idea');
+    await userEvent.type(idea(), ' and dementia');
+    /** The offer ends, and the same read gives the suggestion's old idea back. */
+    const end = async () => {
+      view.fake.state = draftState({draft: {...done, input_text: IDEA}});
+      await act(() => view.reread());
+      await waitFor(noLink);
+    };
+    return {...view, again, done, end};
+  }
+
+  it('what was typed last wins over the idea the ended suggestion gives back', async () => {
+    const {end, done, reread} = await changedAfterSuggestion();
+    await end();
+    await waitFor(() => expect(startTextOf('p1')).toBe(MINE));
+    expect(startTextOf('p1:again')).toBe('');
+    expect(screen.getByRole('button', {name: 'Dismiss'})).toBeInTheDocument();
+    expect(useDismissedDrafts.getState().ids.includes(done.id) || localStorage.getItem('prumo:protocol-draft-dismissed')?.includes(done.id)).toBe(true);
+    await press('Dismiss');
+    await act(() => reread());
+    expect(startTextOf('p1')).toBe('');
+  });
+
+  it('other text of mine in the box stays, and what was typed for another question waits for it to empty', async () => {
+    const {end} = await changedAfterSuggestion();
+    act(() => keepStartText('p1', 'My other text'));
+    await end();
+    expect(startTextOf('p1')).toBe('My other text');
+    expect(startTextOf('p1:again')).toBe(MINE);
+    await press('Dismiss');
+    await waitFor(() => expect(startTextOf('p1')).toBe(MINE));
+    expect(startTextOf('p1:again')).toBe('');
+  });
+
+  it('Back shows the questions again and keeps what was typed', async () => {
+    mount({state: offered({ask: askOf()})});
+    await screen.findByRole('heading', {name: TITLE});
+    expect(screen.queryByRole('button', {name: BACK})).toBeNull();
+    await press('Change my idea');
+    await userEvent.type(idea(), ' and dementia');
+    await press(BACK);
+    const title = screen.getByRole('heading', {name: TITLE});
+    expect(title).toHaveFocus();
+    await press('Change my idea');
+    expect(idea()).toHaveValue(MINE);
+  });
+
+  it('Back leads out of a failed suggestion to the questions already paid for', async () => {
+    mount({state: offered({ask: askOf()}, {draft: suggestion({status: 'failed', error_code: 'TIMEOUT'})})});
+    await screen.findByRole('textbox', {name: 'Your idea'});
+    await press(BACK);
+    expect(screen.getByRole('heading', {name: TITLE})).toHaveFocus();
+  });
+
+  it.each([
+    ["a colleague's draft starts", () => draftState({draft: aDraft({mine: false})}), 'line'],
+    ['screening begins', () => draftState(), 'field'],
+  ] as const)('the panel goes from under the focus when %s', async (_name, state, where) => {
+    const {fake, reread} = mount();
+    await open();
+    idea().focus();
+    fake.state = state();
+    await act(() => reread());
+    await waitFor(noLink);
+    await waitFor(() => expect(where === 'line' ? screen.getByText(RUNNING_DRAFT) : question()).toHaveFocus());
+  });
+
+  it('the focus is not moved when it was elsewhere as the panel went', async () => {
+    const {fake, reread, queryClient} = mount();
+    await open();
+    screen.getByLabelText('Title').focus();
+    fake.state = draftState();
+    await act(() => reread());
+    await waitFor(noLink);
+    await settled(queryClient);
+    expect(screen.getByLabelText('Title')).toHaveFocus();
+  });
+
+  it('a redraw answered already finished leaves the focus on the review question', async () => {
+    const ask = askOf();
+    const {fake} = mount({state: offered({ask})});
+    await screen.findByRole('heading', {name: TITLE});
+    fake.onPost = (body) =>
+      (fake.state = draftState({draft: redraw({status: 'done', request_id: body.request_id, version: 3}), again: offer()}));
+    await userEvent.click(screen.getAllByRole('button', {name: 'Draft from this question'})[0]);
+    await waitFor(() => expect(screen.queryByRole('heading', {name: TITLE})).toBeNull());
+    await waitFor(() => expect(question()).toHaveFocus());
+  });
+
+  it('a failure that arrives while the panel is closed opens it', async () => {
+    const again = offer();
+    const {fake, reread} = mount({state: {again}});
+    await open();
+    await press(SUGGEST);
+    await screen.findByText(WAITING);
+    await press(LINK);
+    expect(screen.queryByText(WAITING)).toBeNull();
+    const failed = suggestion({status: 'failed', error_code: 'TIMEOUT', request_id: fake.posts[0].request_id});
+    fake.state = draftState({draft: failed, again});
+    await act(() => reread());
+    expect(await screen.findByText('The AI took too long.')).toBeInTheDocument();
+    // Closed with the failure read, it stays closed.
+    await press(LINK);
+    await act(() => reread());
+    expect(screen.queryByText('The AI took too long.')).toBeNull();
+  });
+
+  it('a refused start is not said under the question while the question is being edited', async () => {
+    const {fake} = mount();
+    await open();
+    fake.post = {status: 429};
+    await press(SUGGEST);
+    await screen.findByText('Too many requests. Wait a minute and try again.');
+    await userEvent.type(question(), 'x');
+    noLink();
+    expect(screen.queryByText('Too many requests. Wait a minute and try again.')).toBeNull();
+  });
+
+  it('an idea the person emptied stays empty after a remount', async () => {
+    const state = offered();
+    const first = mount({state});
+    await open();
+    await userEvent.clear(idea());
+    first.unmount();
+    mount({state});
+    // The panel was open and stays so.
+    expect(await screen.findByRole('textbox', {name: 'Your idea'})).toHaveValue('');
   });
 
   it('a save elsewhere keeps the questions and the open panel', async () => {
@@ -487,18 +643,12 @@ describe('try another question', () => {
     expect(panel.textContent).not.toMatch(/score|rank|recommend|best|%/i);
   });
 
-  it('the previous API: the field of today', async () => {
-    const markup = async (state: Partial<ProtocolDraftState> | null) => {
-      const {queryClient, unmount} = mount(
-        state ? {state} : {prepare: (fake) => (fake.state = previousDraftState())},
-      );
-      await settled(queryClient);
-      const html = question().parentElement!.innerHTML;
-      unmount();
-      return html;
-    };
-    const today = await markup({});
-    expect(today).not.toContain(LINK);
-    expect(await markup(null)).toBe(today);
+  it('the previous API: no link, no panel, and the field holds what it did', async () => {
+    const {queryClient} = mount({prepare: (fake) => (fake.state = previousDraftState())});
+    await settled(queryClient);
+    noLink();
+    expect(screen.queryByTestId('try-another')).toBeNull();
+    // Label row, the text area: nothing under them.
+    expect([...question().parentElement!.children].map((child) => child.tagName)).toEqual(['DIV', 'TEXTAREA']);
   });
 });

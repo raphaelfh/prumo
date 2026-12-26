@@ -86,6 +86,12 @@ export interface AgainPanel {
   open?: boolean;
   /** The suggestions whose idea is being changed. */
   changing?: string;
+  /** The failed suggestion that Back led past, to the questions before it. */
+  back?: string;
+  /** The failure that was showing when the panel was closed: another one opens it. */
+  seen?: string;
+  /** The idea was emptied by hand, so it is not filled in again. */
+  emptied?: boolean;
 }
 
 /** A request and the id it is, or will be, sent under. */
@@ -191,11 +197,23 @@ export const clearAllStartText = (): void => {
 /** Where what is typed for another question is held: an unsent text like any other, in a place of its own. */
 export const againKey = (projectId: string): string => `${projectId}:again`;
 
-/** The offer ended: what was typed for it and never sent waits where every unsent text does, unless one already waits. */
+/**
+ * The offer ended: what was typed for it and never sent waits where every unsent text does. It was
+ * typed last, so it replaces a returned copy nobody touched; other text of the person's own stays,
+ * and this one waits for the box to empty.
+ */
 export function handBackAgainText(projectId: string): void {
   const typed = startTextOf(againKey(projectId));
-  if (typed === '' || startTextOf(projectId) !== '') return;
-  keepStartText(projectId, typed);
+  if (typed === '') return;
+  const {texts, returned} = useStartTextStore.getState();
+  const held = texts[projectId];
+  const copy = returned[projectId];
+  if (held !== undefined && held !== typed) {
+    if (held !== copy?.text) return;
+    // That draft does not give its text back again.
+    dismiss(copy.draftId);
+  }
+  useStartTextStore.setState({texts: {...texts, [projectId]: typed}, returned: withoutKey(returned, projectId)});
   clearStartText(againKey(projectId));
 }
 

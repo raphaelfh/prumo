@@ -378,11 +378,26 @@ describe('another question', () => {
     expect(screen.queryByText(RUNNING)).toBeNull();
   });
 
+  const offeredAndRunning = () =>
+    mountDraft({...written, options: {aiFields: ['protocol_metadata.review_question']}, state: {draft: aDraft({kind: 'suggest'}), again: anAgain({draft_id: crypto.randomUUID()})}});
+
   it('draws no running line for my own suggestion while the panel says it', async () => {
-    const {queryClient} = mountDraft({...written, state: {draft: aDraft({kind: 'suggest'}), again: anAgain()}});
+    const {queryClient} = offeredAndRunning();
+    await screen.findByText(/Looking for other questions/);
     await settled(queryClient);
     expect(screen.queryByText(SUGGESTING)).toBeNull();
     expect(screen.queryByText(RUNNING)).toBeNull();
+  });
+
+  it('draws the running line while that panel is closed, or its question is being edited', async () => {
+    offeredAndRunning();
+    await screen.findByText(/Looking for other questions/);
+    await userEvent.click(screen.getByRole('button', {name: 'Try another question'}));
+    expect(await screen.findByText(SUGGESTING)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Try another question'}));
+    await waitFor(() => expect(screen.queryByText(SUGGESTING)).toBeNull());
+    await userEvent.type(screen.getByLabelText('Review question'), 'x');
+    expect(await screen.findByText(SUGGESTING)).toBeInTheDocument();
   });
 
   it('says my suggestion runs once nothing is offered, since no panel does', async () => {
