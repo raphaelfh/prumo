@@ -117,4 +117,50 @@ describe('useCopyToClipboard', () => {
     });
     expect(result.current.copied).toBe(false);
   });
+
+  it('counts resetMs from the last copy', async () => {
+    vi.useFakeTimers();
+    mockWriteText(() => Promise.resolve());
+    const {result} = renderHook(() => useCopyToClipboard(1000));
+
+    await act(async () => {
+      await result.current.copy('first');
+    });
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    await act(async () => {
+      await result.current.copy('second');
+    });
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    expect(result.current.copied).toBe(true);
+
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(result.current.copied).toBe(false);
+  });
+
+  it('leaves no timer behind when it unmounts, also when the write ends later', async () => {
+    vi.useFakeTimers();
+    mockWriteText(() => Promise.resolve());
+    const shown = renderHook(() => useCopyToClipboard(1000));
+    await act(async () => {
+      await shown.result.current.copy('hello');
+    });
+    expect(vi.getTimerCount()).toBe(1);
+    shown.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+
+    let written: () => void = () => undefined;
+    mockWriteText(() => new Promise<void>((resolve) => (written = resolve)));
+    const left = renderHook(() => useCopyToClipboard(1000));
+    const copying = left.result.current.copy('hello');
+    left.unmount();
+    written();
+    await copying;
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });
