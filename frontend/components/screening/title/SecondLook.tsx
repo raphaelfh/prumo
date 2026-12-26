@@ -72,7 +72,8 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
   const title = useScreeningRecords(projectId, 'title_abstract', !viewer);
   const fullText = useScreeningRecords(projectId, 'full_text', !viewer && hasFullText);
   const reads = hasFullText ? [title, fullText] : [title];
-  const failed = reads.find((read) => read.isError);
+  // A later read that fails leaves the list as it was.
+  const failed = reads.find((read) => read.isError && read.data === undefined);
   const rows = [...conflicts(title.data), ...(hasFullText ? conflicts(fullText.data) : [])];
 
   const openRecord = useOpenRecord(projectId, 'second_look');

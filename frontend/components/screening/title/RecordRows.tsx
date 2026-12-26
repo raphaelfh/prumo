@@ -132,6 +132,11 @@ export function RecordRows({memory, rows, subtitle, columns, card, checks, onOpe
   useEffect(() => {
     const key = toFocus.current;
     if (key === null || !scroller) return;
+    // Settled or removed meanwhile: it must not take the focus if it is ever back.
+    if (!rows.some((row) => row.assignment_id === key)) {
+      toFocus.current = null;
+      return;
+    }
     const target = [...scroller.querySelectorAll<HTMLElement>('[data-row-open]')].find(
       (element) => element.dataset.rowOpen === key,
     );

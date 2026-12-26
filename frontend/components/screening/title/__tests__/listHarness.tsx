@@ -50,7 +50,7 @@ function Router({list}: {list: ReactNode}) {
 
 export function renderList(list: ReactNode, view: 'all_records' | 'second_look') {
   const client = new AppQueryClient({defaultOptions: queryDefaultOptions});
-  return render(
+  const rendered = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[`/projects/p1?tab=screening&screeningTab=${view}`]}>
         <Router list={list} />
@@ -58,6 +58,7 @@ export function renderList(list: ReactNode, view: 'all_records' | 'second_look')
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return {...rendered, client};
 }
 
 /** A window of this width: every width media query follows it, and tells its listeners. */

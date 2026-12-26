@@ -305,6 +305,47 @@ describe('AllRecords', () => {
     expect(address().get('article')).toBe('art2');
   });
 
+  it('keeps the list, its search and its focus when a later read fails', async () => {
+    const user = userEvent.setup();
+    serveLists([ALPHA, BETA]);
+    const {client} = show();
+    await screen.findByRole('table');
+    opener('Beta cohort').focus();
+    let asked = 0;
+    server.use(
+      http.get(RECORDS_URL, () => {
+        asked += 1;
+        return HttpResponse.json({ok: false, error: {code: 'X', message: 'Broke'}}, {status: 400});
+      }),
+    );
+    await act(() => client.refetchQueries().catch(() => {}));
+    expect(asked).toBeGreaterThan(0);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(document.activeElement).toBe(opener('Beta cohort'));
+    await user.keyboard('{Enter}');
+    expect(address().get('article')).toBe('art2');
+  });
+
+  it('a row that is not in the list any more takes no focus when it is there again', async () => {
+    const user = userEvent.setup();
+    serveLists([ALPHA, BETA]);
+    const {client} = show();
+    await screen.findByRole('table');
+    await user.click(opener('Beta cohort'));
+    serveLists([ALPHA]);
+    await act(() => client.refetchQueries());
+    await user.click(screen.getByRole('button', {name: 'Back to the list'}));
+    await screen.findByRole('table');
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.queryByRole('button', {name: 'Beta cohort'})).toBeNull();
+    const field = screen.getByPlaceholderText('Search records…');
+    await user.click(field);
+    serveLists([ALPHA, BETA]);
+    await act(() => client.refetchQueries());
+    await screen.findByRole('button', {name: 'Beta cohort'});
+    expect(document.activeElement).toBe(field);
+  });
+
   it('a failed read shows one line and Retry', async () => {
     server.use(http.get(RECORDS_URL, () => HttpResponse.json({ok: false, error: {code: 'X', message: 'Broke'}}, {status: 500})));
     show();

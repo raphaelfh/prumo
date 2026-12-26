@@ -97,9 +97,10 @@ export function AllRecords({projectId, config}: {projectId: string; config: Scre
           className="md:w-72 md:min-w-0 md:flex-none"
         />
       </div>
+      {/* A later read that fails leaves the list as it was. */}
       {records.isPending ? (
         <LoadingState />
-      ) : records.isError ? (
+      ) : records.data === undefined ? (
         <ErrorState
           title={t('screening', 'loadErrorTitle')}
           message={screeningErrorMessage(records.error)}
