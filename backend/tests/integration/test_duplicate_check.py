@@ -397,54 +397,6 @@ async def test_a_chain_waits_the_same_after_two_checks(db_session: AsyncSession)
         assert await _groups(db, project_id) == [[a, c]]
 
 
-@pytest.mark.parametrize("enroller_known", [True, False])
-async def test_the_kept_record_takes_the_place_of_its_enrolled_copies(
-    db_session: AsyncSession, enroller_known: bool
-) -> None:
-    db = db_session
-    project_id = await make_project(db)
-    enroller = await add_member(db, project_id, "manager")
-    kept, copy = await _twins(db, project_id)
-    third = await make_screening_article(db, project_id, title="Third", pmid="77", created_at=NEW)
-    await enroll_articles(db, project_id, [copy, third], by=enroller)
-    if not enroller_known:
-        await db.execute(
-            update(ScreeningAssignment)
-            .where(ScreeningAssignment.project_id == project_id)
-            .values(enrolled_by=None)
-        )
-
-    await _check(db, project_id)
-
-    assert await _removed(db, project_id) == {copy, third}
-    (live,) = await _queue(db, project_id)
-    assert (live.article_id, live.enrolled_by) == (kept, enroller if enroller_known else None)
-
-
-async def test_a_kept_record_selected_elsewhere_is_not_sent_to_screening(
-    db_session: AsyncSession,
-) -> None:
-    db = db_session
-    project_id = await make_project(db)
-    kept, copy = await _twins(db, project_id)
-    await _select_elsewhere(db, project_id, kept)
-    await enroll_articles(db, project_id, [copy], by=MANAGER)
-
-    await _check(db, project_id)
-
-    assert await _removed(db, project_id) == {copy}
-    assert list(await _queue(db, project_id)) == []
-
-
-async def test_a_record_nobody_enrolled_is_not_enrolled(db_session: AsyncSession) -> None:
-    project_id = await make_project(db_session)
-    await _twins(db_session, project_id)
-
-    await _check(db_session, project_id)
-
-    assert list(await _queue(db_session, project_id)) == []
-
-
 async def test_another_project_is_untouched(db_session: AsyncSession) -> None:
     db = db_session
     mine, other = await make_project(db), await make_project(db)

@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from coverage import Coverage
-from sqlalchemy import insert, text
+from sqlalchemy import insert, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.main import app
@@ -25,8 +25,10 @@ from app.models.external_selection import ExternalSelection
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT, ScreeningAssignment, ScreeningDecision
 from app.models.study import Study, StudyOverlapFlag, StudyReport
 from app.repositories.duplicate_repository import DuplicateRepository
+from app.repositories.screening_ai_repository import ScreeningAiRepository
 from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.repositories.screening_repository import ScreeningRepository
+from app.schemas.screening_ai import RunKey
 from app.services import external_selection_service, reporting_methods_service, study_service
 from app.services.duplicate_rules import find_pairs
 from app.services.screening_outcome import HOLD
@@ -87,6 +89,7 @@ async def test_find_pairs_at_10k(db_session: AsyncSession) -> None:
 _PAIRS = _ARTICLES // 2
 _FLAGS = 1_000
 _STUDIES = 300
+_RUN_KEY = RunKey(provider="openai", model="gpt-4o-mini", prompt_version="v1", protocol_revision=1)
 
 
 async def _fill_pairs(db: AsyncSession) -> UUID:
@@ -122,10 +125,9 @@ async def _fill_pairs(db: AsyncSession) -> UUID:
                 "id": uuid4(),
                 "project_id": project_id,
                 "article_id": pair["kept_article_id"],
-                "phase": phase,
+                "phase": FULL_TEXT,
             }
             for pair in sides
-            for phase in (TITLE_ABSTRACT, FULL_TEXT)
         ],
     )
     await db.execute(
@@ -196,7 +198,6 @@ async def _fill_pairs(db: AsyncSession) -> UUID:
         ("latest_verdicts", _PAIRS),
         ("stored_pairs", _PAIRS),
         ("removed_into", _PAIRS),
-        ("enrolled_among", _PAIRS),
         ("live_article_ids", _ARTICLES - _PAIRS),
         ("flag_reads", _FLAGS),
         ("removals", _PAIRS),
@@ -204,6 +205,8 @@ async def _fill_pairs(db: AsyncSession) -> UUID:
         ("records_full_text", _PAIRS),
         ("study_reads", _STUDIES),
         ("external_ids", _PAIRS),
+        ("ai_selection", 0),
+        ("ai_queue", 0),
         ("hidden_primary", 1),
     ],
 )
@@ -244,14 +247,13 @@ async def _count(db: AsyncSession, project_id: UUID, read: str) -> int:
         return int(await study_service._hidden_primary(db, project_id, study_id) is not None)
     if read == "external_ids":
         return len(await external_selection_service.active_ids(db, project_id))
+    if read == "ai_selection":
+        return len(await ScreeningAiRepository(db).eligible_assignment_ids(project_id, _RUN_KEY))
+    if read == "ai_queue":
+        return len(await ScreeningAiRepository(db).queue(project_id))
     if read == "live_article_ids":
         return len(await ScreeningRepository(db).live_article_ids(project_id=project_id))
     args: dict[str, Any] = {"project_id": project_id}
-    if read == "enrolled_among":
-        ids = await db.execute(
-            text("SELECT id FROM public.articles WHERE project_id = :p"), {"p": project_id}
-        )
-        args["article_ids"] = list(ids.scalars())
     return len(await getattr(DuplicateRepository(db), read)(**args))
 
 
@@ -271,6 +273,7 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
         )
         repo, screening = DuplicateRepository(db), ScreeningRepository(db)
         policies, whole = ScreeningPolicyRepository(db), {"project_id": project_id}
+        ai = ScreeningAiRepository(db)
         some = {**whole, "article_ids": ids}
         first = {**whole, "phase": TITLE_ABSTRACT}
         reads: dict[str, Callable[[], Awaitable[Any]]] = {
@@ -281,8 +284,6 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "gained_work_since": lambda: repo.gained_work_since(
                 **whole, article_id=ids[0], since=datetime(2020, 1, 1, tzinfo=UTC)
             ),
-            "enrolled_among": lambda: repo.enrolled_among(**some),
-            "selected_among": lambda: repo.selected_among(**some),
             "removed_without_work": lambda: repo.removed_without_extraction_work(**some),
             "latest_verdicts": lambda: repo.latest_verdicts(**whole),
             "removed_into": lambda: repo.removed_into(**whole),
@@ -290,7 +291,6 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "removed_page": lambda: repo.removed_page(**whole, offset=0, limit=50),
             "stored_pairs": lambda: repo.stored_pairs(**whole),
             "count_enrolled": lambda: screening.count_enrolled(**first),
-            "count_unenrolled": lambda: screening.count_unenrolled(**whole),
             "count_removed": lambda: screening.count_removed(**whole),
             "live_article_ids": lambda: screening.live_article_ids(**whole),
             "live_assignments": lambda: screening.live_assignment_ids_by_article(**first),
@@ -304,8 +304,12 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "missing_pdfs": lambda: screening.count_full_text_without_main(
                 **whole, assignment_ids=ids
             ),
+            "selected_elsewhere_ids": lambda: screening.selected_elsewhere_ids(**whole),
+            "ai_selection": lambda: ai.eligible_assignment_ids(project_id, _RUN_KEY),
+            "ai_queue": lambda: ai.queue(project_id),
             "first_answer_at": lambda: policies.first_answer_at(**whole),
             "full_text_work": lambda: policies.has_full_text_work(**whole),
+            "leaving_at_start": lambda: policies.leaving_at_start(**whole),
             "external_ids": lambda: external_selection_service.active_ids(db, project_id),
             "external_groups": lambda: external_selection_service.unanswered_groups(db, project_id),
         }
@@ -315,7 +319,7 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "article_sources",
             "article_sources of some",
             "group_fields",
-            "enrolled_among",
+            "leaving_at_start",
             "removed_without_work",
         }
         found = {}
@@ -393,21 +397,20 @@ async def _fill_groups(db: AsyncSession, group_size: int) -> UUID:
             for copy, kept in zip(ids[-_REMOVED:], keepers, strict=True)
         ],
     )
-    assignments = [
-        {"id": uuid4(), "project_id": project_id, "article_id": i, "phase": TITLE_ABSTRACT}
-        for i in ids
-    ]
-    await db.execute(insert(ScreeningAssignment), assignments)
+    entered = select(ScreeningAssignment.article_id, ScreeningAssignment.id).where(
+        ScreeningAssignment.project_id == project_id, ScreeningAssignment.phase == TITLE_ABSTRACT
+    )
+    assignments = dict((await db.execute(entered)).tuples().all())
     await db.execute(
         insert(ScreeningDecision),
         [
             {
                 "id": uuid4(),
-                "assignment_id": assignment["id"],
+                "assignment_id": assignments[article],
                 "reviewer_id": SEED.primary_profile,
                 "decision": "include",
             }
-            for assignment in assignments[::4]
+            for article in ids[::4]
         ],
     )
     return project_id

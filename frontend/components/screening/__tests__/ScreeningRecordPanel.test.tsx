@@ -1,6 +1,6 @@
 /**
  * ScreeningRecordPanel — every panel state (spec §4.4, §4.6 panel list): the
- * placeholder, not enrolled, the assignment read's loading / error / not in
+ * placeholder, the assignment read's loading / error / not in
  * phase, deciding (once per settle), the solo re-decide, the in-panel ruling
  * and the read-only body.
  */
@@ -36,7 +36,6 @@ import {passKeyGuard} from '@/test/helpers/keyGuard';
 const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
 const DECIDE_URL = '*/api/v1/screening/assignments/:assignmentId/decisions';
 const ARBITRATION_URL = '*/api/v1/screening/assignments/:assignmentId/arbitration';
-const ENROLL_URL = '*/api/v1/projects/:projectId/screening/enroll';
 const FILES_URL = '*/api/v1/articles/:articleId/files';
 
 const ok = (data: unknown) => HttpResponse.json({ok: true, data});
@@ -52,6 +51,7 @@ function row(overrides: Partial<ScreeningRecordRow> = {}): ScreeningRecordRow {
     first_author: 'Smith J',
     has_pdf: false,
     held_as_duplicate: false,
+    selected_elsewhere: false,
     ingestion_source: 'pubmed',
     journal_title: 'Lancet',
     my_decision: null,
@@ -78,11 +78,9 @@ function config(overrides: Partial<ScreeningConfigRead> = {}): ScreeningConfigRe
     can_review: true,
     enrolled: 3,
     exclusion_reasons: [],
-    not_enrolled: 0,
     reviewer_capable: 2,
     reviewer_count: 2,
     full_text_reviewer_count: null,
-    full_text_ready: 0,
     full_text_enrolled: 0,
     ...overrides,
   };
@@ -173,7 +171,6 @@ function renderPanel({
   const tree = (current: ScreeningRecordRow | null) => (
     <QueryClientProvider client={client}>
       <ScreeningRecordPanel
-        projectId="p1"
         phase={phase}
         row={current}
         config={c}
@@ -378,34 +375,6 @@ describe('ScreeningRecordPanel', () => {
     await screen.findByRole('heading', {name: 'Deep learning for sepsis'});
     expect(screen.queryByRole('button', {name: /Include/})).toBeNull();
     expect(screen.queryByRole('button', {name: /Exclude/})).toBeNull();
-  });
-
-  it('not enrolled: a manager enrolls that id', async () => {
-    let body: unknown = null;
-    server.use(
-      http.post(ENROLL_URL, async ({request}) => {
-        body = await request.json();
-        return ok({enrolled: 1, already_enrolled: 0});
-      }),
-    );
-    const user = userEvent.setup();
-    renderPanel({
-      row: row({article_id: 'art9', assignment_id: null, status: 'not_enrolled', pmid: '12345', doi: '10.1/x'}),
-      config: config({can_manage: true}),
-    });
-    expect(screen.getByRole('heading', {name: 'Deep learning for sepsis'})).toBeInTheDocument();
-    expect(screen.getByText('Smith J · Lancet · 2021')).toBeInTheDocument();
-    expect(screen.getByText(/12345/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', {name: 'Enroll'}));
-    await waitFor(() => expect(body).toEqual({article_ids: ['art9']}));
-  });
-
-  it('not enrolled: a reviewer sees metadata only', () => {
-    renderPanel({row: row({assignment_id: null, status: 'not_enrolled'}), criteria: CRITERIA, maximized: true});
-    expect(screen.queryByRole('complementary', {name: 'Screening criteria'})).toBeNull();
-    expect(screen.getByRole('heading', {name: 'Deep learning for sepsis'})).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Enroll'})).toBeNull();
-    expect(screen.getByText('A manager enrolls articles')).toBeInTheDocument();
   });
 
   it('docked shows the criteria disclosure and no rail', async () => {

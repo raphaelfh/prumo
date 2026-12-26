@@ -33,16 +33,16 @@ from app.schemas.project_overview import (
     ProjectOverviewRead,
 )
 from app.schemas.screening import ScreeningPhase
-from app.services.article_scope_service import resolve_scope
 from app.services.current_run import CurrentRunResolver
 from app.services.duplicate_groups import held_in_phase
 from app.services.duplicate_read_service import held_copies
 from app.services.project_overview_actions import OverviewFacts, choose_next_action
 from app.services.project_read_service import template_summaries
 from app.services.protocol_facts_service import protocol_counts
-from app.services.screening_assignment_states import assignment_states
+from app.services.screening_assignment_states import assignment_states, selected_without_outcome
 from app.services.screening_outcome import caller_status
 from app.services.screening_policy import ProjectPolicy, load_policy
+from app.services.screening_review_service import included_article_ids
 from app.services.screening_settings import ScreeningRoles, screening_roles
 
 
@@ -58,11 +58,16 @@ async def _phase_card(
 ) -> tuple[OverviewPhase | None, list[UUID]]:
     """One phase's team progress and the caller's own work, with the listed assignment ids;
     ``(None, [])`` while the phase is off. A copy that waits for a record of the same phase
-    (``held_in_phase``) is nobody's to screen."""
+    (``held_in_phase``) is nobody's to screen, nor is one selected outside prumo, which the team
+    figure leaves out too (``selected_without_outcome``)."""
     if policy.phase(phase).required is None:
         return None, []
     snapshots = await assignment_states(db, project_id=project_id, phase=phase, policy=policy)
-    waiting = held_in_phase(held, {snapshot.article_id for snapshot in snapshots.values()})
+    selected = await selected_without_outcome(
+        db, project_id=project_id, phase=phase, snapshots=snapshots
+    )
+    asked_about = {snapshot.article_id for snapshot in snapshots.values()} - selected
+    in_queue = asked_about - held_in_phase(held, asked_about)
     status = Counter[str]()
     to_screen = 0
     for snapshot in snapshots.values():
@@ -73,7 +78,7 @@ async def _phase_card(
             can_review=roles.can_review,
         )
         status[asked] += 1
-        to_screen += asked == "awaiting_me" and snapshot.article_id not in waiting
+        to_screen += asked == "awaiting_me" and snapshot.article_id in in_queue
     personal = (
         OverviewPersonalWork(
             to_screen=to_screen,
@@ -83,7 +88,7 @@ async def _phase_card(
         else None
     )
     card = OverviewPhase(
-        team=OverviewTeamProgress(enrolled=len(snapshots), decided=status["decided"]),
+        team=OverviewTeamProgress(enrolled=len(asked_about), decided=status["decided"]),
         personal=personal,
     )
     return card, list(snapshots)
@@ -162,10 +167,7 @@ async def build_overview(
         policy=policy,
         held=held,
     )
-    not_enrolled = await repo.count_unenrolled(project_id=project_id)
-
-    included = await resolve_scope(db, project_id, "included")
-    awaiting_send = included.awaiting_full_text
+    included = await included_article_ids(db, project_id, policy=policy)
     missing_pdfs = None
     if policy.has_full_text:
         missing_pdfs = await repo.count_full_text_without_main(
@@ -184,11 +186,8 @@ async def build_overview(
             can_arbitrate=roles.can_arbitrate,
             total_references=total,
             inclusion_criteria=protocol.inclusion_criteria,
-            exclusion_reasons=protocol.exclusion_reasons,
             screening_configured=policy.configured,
-            not_enrolled=not_enrolled,
             full_text_enabled=policy.has_full_text,
-            awaiting_send=awaiting_send,
             missing_pdfs=missing_pdfs or 0,
             to_screen_title_abstract=_to_screen(ta),
             to_screen_full_text=_to_screen(ft),
@@ -204,12 +203,9 @@ async def build_overview(
         can_arbitrate=roles.can_arbitrate,
         protocol=protocol,
         references=OverviewReferences(total=total, removed_duplicates=removed),
-        screening=OverviewScreening(
-            configured=policy.configured, not_enrolled=not_enrolled, title_abstract=ta
-        ),
+        screening=OverviewScreening(configured=policy.configured, title_abstract=ta),
         full_text=OverviewFullText(
             enabled=policy.has_full_text,
-            awaiting_send=awaiting_send,
             missing_pdfs=missing_pdfs,
             progress=ft,
         ),

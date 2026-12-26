@@ -1,6 +1,6 @@
 ---
 status: approved
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-26
 owner: '@raphaelfh'
 ---
 
@@ -173,8 +173,8 @@ are left alone.
 
 **Removed** lists each removal with its rule or person, and **Restore**, one copy at a time.
 While a group waits, its unanswered copies that match the kept one directly stay out of the
-screening queue, as long as the kept one is itself in that phase (enrolled; at full text, also kept
-at title/abstract), else nobody would be asked about either. A copy joined only through another
+screening queue, as long as the kept one is itself in that phase (at title/abstract, not selected
+elsewhere without an outcome; at full text, kept at title/abstract), else nobody would be asked about either. A copy joined only through another
 stays in, because it may be another study.
 Nothing is blocked.
 
@@ -504,6 +504,19 @@ wave. The rest run one after the other: they share the screening page, the Metho
 | ai_match | Match, line, findings, quotes, consent, views, Second look reason, Methods counts at title/abstract; calibration deleted; ADR, constitution, docs | With the default no response holds a match before the person's answer; a quote not in the text never reaches the screen; Undo and lists keep the mark; the Methods text equals a recount of the rows after every change of setting; a suggestion is served only under AI first, always with its score, and never one the findings contradict; with the tick nothing served tells on which side of the line an unanswered record is; one overall rating and the mean of the criteria were compared on public labelled sets, run by the owner because it spends their key |
 | ai_fulltext | Match, line and findings with pages at full text | A quote opens its passage; no PDF means not scored; the full-text screen never shows the first phase's match before the answer; turning it on leaves the included set unchanged |
 | ai_only | Random check and section 6 | Without 10 kept and a named acceptance nothing is decided; pausing the check shows nothing; PRISMA splits person and automation |
+
+`entry`, settled at planning:
+
+- One release, and no way back: after its migration production only rolls forward.
+- The two count keys in `projects.settings.screening` stay until after the promotion; this
+  replaces "go with `entry`" in section 5.
+- A second trigger, on an include or maybe at title/abstract, creates the full-text assignment.
+- Rule 3 has one door, Who decides: a first answer in a project with extraction or quality data
+  is refused.
+- Articles marked there show as Externally selected, not in Included reports.
+- A possible duplicate stays out of the queue only while its kept record is live in the phase
+  and is not selected elsewhere without an outcome. This replaces "enrolled" in section 3.3:
+  every article now has an assignment.
 
 Every migration keeps the 12 assignments and 2 decisions, up and down, and leaves no new table
 readable by `anon` or `authenticated`. `policy` and `entry` also update the screening seed.

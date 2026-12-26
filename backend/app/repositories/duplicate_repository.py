@@ -60,7 +60,7 @@ from app.repositories.screening_repository import (
     any_of,
     counted_answer,
     has_main_pdf,
-    live_assignments,
+    selected_elsewhere,
 )
 from app.schemas.duplicates import Work
 
@@ -106,15 +106,6 @@ def _work(article: type[Article]) -> ColumnElement[Work | None]:
     )
 
 
-def _selected(article: type[Article]) -> ColumnElement[bool]:
-    """An active external selection of the article, in its current project."""
-    return looked_up(
-        ExternalSelection.article_id == article.id,
-        ExternalSelection.project_id == article.project_id,
-        ACTIVE_SELECTION,
-    )
-
-
 def _in_study(article: type[Article]) -> ColumnElement[bool]:
     """A live study-report link of the article, in its current project."""
     return looked_up(
@@ -134,7 +125,7 @@ def protected(article: type[Article]) -> ColumnElement[bool]:
         _title_abstract_answer(article),
         _full_text_work(article),
         extraction_work(article),
-        _selected(article),
+        selected_elsewhere(article),
         _in_study(article),
         *(
             looked_up(
@@ -500,26 +491,6 @@ class DuplicateRepository:
         async with by_index(self.db):
             return set((await self.db.execute(stmt)).scalars().all())
 
-    async def enrolled_among(
-        self, *, project_id: UUID, article_ids: Sequence[UUID]
-    ) -> dict[UUID, UUID | None]:
-        """The given articles with a live title/abstract assignment, and who enrolled each."""
-        stmt = (
-            live_assignments(project_id, TITLE_ABSTRACT)
-            .where(ScreeningAssignment.article_id.in_(article_ids))
-            .with_only_columns(ScreeningAssignment.article_id, ScreeningAssignment.enrolled_by)
-        )
-        async with by_index(self.db):
-            rows = (await self.db.execute(stmt)).all()
-        return {row.article_id: row.enrolled_by for row in rows}
-
-    async def selected_among(self, *, project_id: UUID, article_ids: Sequence[UUID]) -> set[UUID]:
-        """The given project articles that are actively selected outside this review."""
-        stmt = select(Article.id).where(
-            Article.project_id == project_id, Article.id.in_(article_ids), _selected(Article)
-        )
-        return set((await self.db.execute(stmt)).scalars())
-
     async def add_verdict(
         self,
         *,
@@ -631,7 +602,7 @@ class DuplicateRepository:
             Article.ingestion_source,
             has_main_pdf(Article).label("has_pdf"),
             _work(Article).label("work"),
-            _selected(Article).label("selected"),
+            selected_elsewhere(Article).label("selected"),
             _in_study(Article).label("in_study"),
         ).where(Article.project_id == project_id, any_of(Article.id, article_ids))
         async with by_index(self.db):

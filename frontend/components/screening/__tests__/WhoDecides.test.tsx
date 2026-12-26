@@ -90,7 +90,7 @@ function renderWho() {
 const group = (name: string) => screen.findByRole('radiogroup', {name});
 const radio = async (groupName: string, name: string) => within(await group(groupName)).getByRole('radio', {name});
 const save = () => screen.getByRole('button', {name: 'Save'});
-const saveReady = () => waitFor(() => expect(save()).toBeEnabled());
+const saveReady = () => waitFor(() => expect(save()).toHaveAttribute('aria-disabled', 'false'));
 
 beforeEach(() => {
   vi.mocked(toast.success).mockClear();
@@ -116,6 +116,7 @@ describe('WhoDecides', () => {
           expected_title_abstract_id: null,
           expected_full_text_id: null,
           confirmed_affected: null,
+          mark_selected: false,
         },
       ]),
     );
@@ -129,7 +130,7 @@ describe('WhoDecides', () => {
 
     expect(await radio(TA, TWO)).toBeChecked();
     expect(await radio(FT, TWO)).toBeChecked();
-    expect(save()).toBeDisabled();
+    expect(save()).toHaveAttribute('aria-disabled', 'true');
     expect(seen.previews).toEqual([]);
   });
 
@@ -255,7 +256,7 @@ describe('WhoDecides', () => {
     await user.click(await radio(TA, ONE));
 
     expect(await screen.findByText('Checking what would change…')).toBeInTheDocument();
-    expect(save()).toBeDisabled();
+    expect(save()).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('offers a retry when the preview fails, and saves once it works', async () => {
@@ -267,7 +268,7 @@ describe('WhoDecides', () => {
 
     await user.click(await radio(TA, ONE));
     expect(await screen.findByText('Could not check what would change.')).toBeInTheDocument();
-    expect(save()).toBeDisabled();
+    expect(save()).toHaveAttribute('aria-disabled', 'true');
 
     failed = false;
     await user.click(screen.getByRole('button', {name: 'Try again'}));
@@ -291,6 +292,7 @@ describe('WhoDecides', () => {
     expect(dialog).toHaveTextContent(
       '3 articles with extraction or quality data may enter or leave the included list. Their data stays.',
     );
+    expect(within(dialog).queryByRole('checkbox')).toBeNull();
     expect(within(dialog).getByText('Alpha trial')).toBeInTheDocument();
     expect(within(dialog).getByText('Beta trial')).toBeInTheDocument();
     expect(within(dialog).getByText('and 1 more')).toBeInTheDocument();
@@ -303,8 +305,199 @@ describe('WhoDecides', () => {
     await user.click(save());
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Save'}));
 
-    await waitFor(() => expect(seen.saves).toEqual([expect.objectContaining({confirmed_affected: 3})]));
+    await waitFor(() =>
+      expect(seen.saves).toEqual([expect.objectContaining({confirmed_affected: 3, mark_selected: false})]),
+    );
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  const startsWith = (affected: number) =>
+    serve({result: preview({affected, affected_titles: ['Alpha trial', 'Beta trial'].slice(0, affected)})});
+  const openStart = async (user: ReturnType<typeof userEvent.setup>) => {
+    await group(TA);
+    await saveReady();
+    await user.click(save());
+    return screen.findByRole('dialog', {name: 'Start screening?'});
+  };
+  const MARK = 'Mark them as selected outside prumo. You find them under Externally selected.';
+  const tick = (dialog: HTMLElement, name = MARK) => within(dialog).getByRole('checkbox', {name});
+
+  it('asks when screening starts over articles with data, and marks them unless unticked', async () => {
+    const seen = startsWith(3);
+    const user = userEvent.setup();
+    renderWho();
+
+    const dialog = await openStart(user);
+    expect(dialog).toHaveTextContent(
+      '3 articles already have extraction or quality data. Once screening starts, Included reports shows only what screening includes. Nothing is deleted.',
+    );
+    expect(dialog).not.toHaveTextContent('may enter or leave');
+    expect(within(dialog).getByText('Alpha trial')).toBeInTheDocument();
+    expect(within(dialog).getByText('and 1 more')).toBeInTheDocument();
+    expect(tick(dialog)).toBeChecked();
+    await user.click(within(dialog).getByRole('button', {name: 'Save'}));
+
+    await waitFor(() =>
+      expect(seen.saves).toEqual([
+        {
+          title_abstract: 'one_person',
+          full_text: 'one_person',
+          expected_title_abstract_id: null,
+          expected_full_text_id: null,
+          confirmed_affected: 3,
+          mark_selected: true,
+        },
+      ]),
+    );
+  });
+
+  it('starts without marking when the tick is off', async () => {
+    const seen = startsWith(2);
+    const user = userEvent.setup();
+    renderWho();
+
+    const dialog = await openStart(user);
+    await user.click(tick(dialog));
+    expect(tick(dialog)).not.toBeChecked();
+    await user.click(within(dialog).getByRole('button', {name: 'Save'}));
+
+    await waitFor(() =>
+      expect(seen.saves).toEqual([expect.objectContaining({confirmed_affected: 2, mark_selected: false})]),
+    );
+  });
+
+  it('words one article in the singular', async () => {
+    startsWith(1);
+    const user = userEvent.setup();
+    renderWho();
+
+    const dialog = await openStart(user);
+
+    expect(dialog).toHaveTextContent(
+      '1 article already has extraction or quality data. Once screening starts, Included reports shows only what screening includes. Nothing is deleted.',
+    );
+    expect(tick(dialog, 'Mark it as selected outside prumo. You find it under Externally selected.')).toBeChecked();
+  });
+
+  it('keeps the choice and the tick when the count to confirm changed', async () => {
+    const seen = {saves: [] as unknown[]};
+    let affected = 1;
+    serve();
+    server.use(
+      http.post(PREVIEW_URL, () => ok(preview({affected, affected_titles: []}))),
+      http.put(POLICY_URL, async ({request}) => {
+        seen.saves.push(await request.json());
+        if (seen.saves.length > 1) return ok(stored());
+        affected = 2;
+        return fail(409, 'SCREENING_CONFIRM_NEEDED', {affected});
+      }),
+    );
+    const user = userEvent.setup();
+    renderWho();
+
+    await user.click(await radio(TA, TWO));
+    const first = await openStart(user);
+    await user.click(within(first).getByRole('checkbox'));
+    await user.click(within(first).getByRole('button', {name: 'Save'}));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(await radio(TA, TWO)).toBeChecked();
+    const again = await openStart(user);
+    expect(again).toHaveTextContent('2 articles already have');
+    expect(tick(again)).not.toBeChecked();
+    await user.click(within(again).getByRole('button', {name: 'Save'}));
+
+    await waitFor(() =>
+      expect(seen.saves[1]).toEqual(
+        expect.objectContaining({title_abstract: 'two_people', confirmed_affected: 2, mark_selected: false}),
+      ),
+    );
+  });
+
+  it('sends nothing when starting is cancelled', async () => {
+    const seen = startsWith(2);
+    const user = userEvent.setup();
+    renderWho();
+
+    const dialog = await openStart(user);
+    await user.click(within(dialog).getByRole('button', {name: 'Cancel'}));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(seen.saves).toEqual([]);
+  });
+
+  it('reaches and changes the tick by keyboard', async () => {
+    const seen = startsWith(2);
+    const user = userEvent.setup();
+    renderWho();
+
+    const dialog = await openStart(user);
+    for (let step = 0; step < 5 && document.activeElement !== tick(dialog); step += 1) await user.tab();
+    expect(tick(dialog)).toHaveFocus();
+    await user.keyboard(' ');
+    expect(tick(dialog)).not.toBeChecked();
+    within(dialog).getByRole('button', {name: 'Save'}).focus();
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => expect(seen.saves).toEqual([expect.objectContaining({mark_selected: false})]));
+  });
+
+  it('keeps focus on Save after the question is confirmed', async () => {
+    serve({reads: [NONE_STORED, stored()], result: preview({affected: 1, affected_titles: ['Alpha trial']})});
+    const user = userEvent.setup();
+    renderWho();
+
+    const dialog = await openStart(user);
+    within(dialog).getByRole('button', {name: 'Save'}).focus();
+    await user.keyboard('{Enter}');
+
+    const chosen = await radio(TA, TWO);
+    await waitFor(() => expect(chosen).toBeChecked());
+    expect(save()).toHaveFocus();
+    // A browser drops the focus of a natively disabled button; jsdom does not.
+    expect(save()).toBeEnabled();
+  });
+
+  it('sends one save when Save is pressed again while the first one runs', async () => {
+    const seen = serve();
+    let finish = () => {};
+    const running = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    server.use(
+      http.put(POLICY_URL, async ({request}) => {
+        seen.saves.push(await request.json());
+        await running;
+        return ok(stored());
+      }),
+    );
+    const user = userEvent.setup();
+    renderWho();
+    await saveReady();
+
+    await user.click(save());
+    await waitFor(() => expect(seen.saves).toHaveLength(1));
+    expect(save()).toHaveAttribute('aria-disabled', 'true');
+    await user.click(save());
+    await user.keyboard('{Enter}');
+    finish();
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    expect(seen.saves).toHaveLength(1);
+  });
+
+  it('sends nothing when Save is pressed with nothing to save', async () => {
+    const seen = serve({reads: [stored()]});
+    const user = userEvent.setup();
+    renderWho();
+
+    await group(TA);
+    save().focus();
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(seen.previews).toEqual([]);
+    expect(seen.saves).toEqual([]);
   });
 
   it('reloads the choices on a stale save and keeps the selection', async () => {

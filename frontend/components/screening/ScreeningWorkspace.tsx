@@ -58,12 +58,9 @@ import {NoRecords, Notice} from './ScreeningParts';
 import {ScreeningRecordList} from './ScreeningRecordList';
 import {ScreeningRecordPanel} from './ScreeningRecordPanel';
 import {
-  EnrollAllButton,
   ExportExcludedReportsButton,
   MissingPdfsShortcut,
   OpenIncludedReportsLink,
-  SendBlockerNote,
-  SendToFullTextButton,
   StartScreeningButton,
 } from './ScreeningToolbarActions';
 
@@ -124,7 +121,6 @@ export function ScreeningWorkspace({
   const hasLegacyAssignment = searchParams.has('assignment');
   const fullText = phase === 'full_text';
   const pdfFilter = fullText ? readPdfFilter(searchParams) : null;
-  const phaseEnrolled = fullText ? config.full_text_enrolled : config.enrolled;
 
   const records = useScreeningRecords(
     projectId,
@@ -156,10 +152,10 @@ export function ScreeningWorkspace({
 
   // The role default needs the counts, so it is fixed when the first read
   // lands: a later count change (the last conflict ruled) must not switch the
-  // view under the user. Nothing enrolled → All, where the Not enrolled rows are.
+  // view under the user.
   const [defaultView, setDefaultView] = useState<StatusView | null>(null);
   if (defaultView === null && rows) {
-    setDefaultView(phaseEnrolled === 0 ? 'all' : defaultStatusView(config, statusCounts(rows)));
+    setDefaultView(defaultStatusView(config, statusCounts(rows)));
   }
   // The Missing PDFs count covers every row, so with no explicit view the list does too.
   const status: StatusView = isStatusView(phase, statusParam)
@@ -280,7 +276,7 @@ export function ScreeningWorkspace({
     selectRow(next);
     setAnnouncement(t('screening', 'nextRecordAnnouncement').replace('{{title}}', next.title));
     for (const ahead of queueAfter(rows, next, decided.article_id).slice(0, PREFETCH_AHEAD)) {
-      if (ahead.assignment_id) void queryClient.prefetchQuery(assignmentQueryOptions(ahead.assignment_id));
+      void queryClient.prefetchQuery(assignmentQueryOptions(ahead.assignment_id));
     }
   };
 
@@ -355,8 +351,6 @@ export function ScreeningWorkspace({
   const toolbarActions = fullText ? (
     <>
       <OpenIncludedReportsLink projectId={projectId} />
-      {config.can_manage && <SendToFullTextButton projectId={projectId} config={config} />}
-      {!config.can_manage && <SendBlockerNote config={config} />}
       {rows && (
         <MissingPdfsShortcut
           count={missingPdfCount(rows)}
@@ -372,14 +366,6 @@ export function ScreeningWorkspace({
   ) : (
     <>
       <OpenIncludedReportsLink projectId={projectId} />
-      {config.can_manage && config.enrolled > 0 && config.not_enrolled > 0 && (
-        <EnrollAllButton
-          projectId={projectId}
-          variant="outline"
-          className="shrink-0"
-          label={t('screening', 'enrollNew').replace('{{n}}', String(config.not_enrolled))}
-        />
-      )}
       {undoButton}
       {!readOnly && myLeft > 0 && <StartScreeningButton onStart={start} />}
       <ShortcutsHelp phase={phase} />
@@ -397,15 +383,6 @@ export function ScreeningWorkspace({
         />
       </ToolbarOnly>
     );
-  } else if (fullText && config.full_text_enrolled === 0) {
-    // Nothing to export or screen yet; Send sits in the notice, not twice in a toolbar too.
-    list = config.can_manage ? (
-      <Notice title={t('screening', 'ftEmptyTitle')}>
-        <SendToFullTextButton projectId={projectId} config={config} />
-      </Notice>
-    ) : (
-      <Notice title={t('screening', 'ftEmptyTitle')} body={t('screening', 'ftEmptyMember')} />
-    );
   } else if (!records.data) {
     list = (
       <ToolbarOnly actions={toolbarActions}>
@@ -413,50 +390,43 @@ export function ScreeningWorkspace({
       </ToolbarOnly>
     );
   } else if (records.data.rows.length === 0) {
-    list = <NoRecords canImport={!readOnly} />;
+    // Nothing to export or screen yet, so no toolbar. The read says so, not the config's
+    // count: a colleague's answer, or a pair's five minutes, brings a record with no write here.
+    list = fullText ? (
+      <Notice title={t('screening', 'ftEmptyTitle')} body={t('screening', 'ftEmptyBody')} />
+    ) : (
+      <NoRecords canImport={!readOnly} />
+    );
   } else {
     list = (
-      <div className="flex h-full min-h-0 flex-col gap-2">
-        {!fullText && config.enrolled === 0 && (
-          <div className="flex shrink-0 items-center gap-3 rounded-md border border-border/40 bg-muted/30 px-3 py-2 text-[13px]">
-            {config.can_manage ? (
-              <EnrollAllButton projectId={projectId} label={t('screening', 'enrollAll')} />
-            ) : (
-              <p className="text-muted-foreground">{t('screening', 'enrollManagerOnly')}</p>
-            )}
-          </div>
-        )}
-        <div className="min-h-0 flex-1">
-          <ScreeningRecordList
-            projectId={projectId}
-            read={records.data}
-            config={config}
-            status={status}
-            onStatusChange={changeStatus}
-            activeArticleId={articleId}
-            cursorArticleId={cursorArticleId}
-            onOpenRow={openRow}
-            checkedIds={checkedIds}
-            onCheckedChange={setCheckedIds}
-            onToggleRow={toggleRow}
-            onVisibleRowsChange={onVisibleRowsChange}
-            toolbarActions={toolbarActions}
-            keepArticleIds={keepArticleIds}
-            onFiltersChange={() => setKeepArticleIds(new Set())}
-            maximized={maximized}
-            onOpenFullText={openFullText}
-            pdfFilter={pdfFilter}
-            onPdfFilterChange={changePdfFilter}
-          />
-        </div>
-      </div>
+      <ScreeningRecordList
+        read={records.data}
+        config={config}
+        status={status}
+        onStatusChange={changeStatus}
+        activeArticleId={articleId}
+        cursorArticleId={cursorArticleId}
+        onOpenRow={openRow}
+        checkedIds={checkedIds}
+        onCheckedChange={setCheckedIds}
+        onToggleRow={toggleRow}
+        onVisibleRowsChange={onVisibleRowsChange}
+        toolbarActions={toolbarActions}
+        keepArticleIds={keepArticleIds}
+        onFiltersChange={() => setKeepArticleIds(new Set())}
+        maximized={maximized}
+        onOpenFullText={openFullText}
+        pdfFilter={pdfFilter}
+        onPdfFilterChange={changePdfFilter}
+      />
     );
   }
 
   const selectedRow = rows?.find((row) => row.article_id === articleId) ?? null;
   const criteria = {
     inclusion: records.data?.inclusion_criteria ?? [],
-    exclusion: records.data?.exclusion_reasons ?? [],
+    // The protocol's own: the read's reasons may be the usual ones, which are no criteria.
+    exclusion: config.exclusion_reasons,
   };
 
   return (
@@ -470,7 +440,6 @@ export function ScreeningWorkspace({
             {announcement}
           </p>
           <ScreeningRecordPanel
-            projectId={projectId}
             row={selectedRow}
             config={config}
             phase={phase}

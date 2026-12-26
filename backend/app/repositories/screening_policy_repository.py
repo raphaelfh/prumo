@@ -6,14 +6,20 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import exists, func, or_, select, true
+from sqlalchemy import func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article import Article
-from app.models.extraction import ExtractionRun
-from app.models.extraction_instance import ExtractionInstance
 from app.models.screening import FULL_TEXT, ScreeningAssignment, ScreeningPolicy
-from app.repositories.screening_repository import ANSWER, answered_or_ruled, any_of
+from app.repositories.duplicate_predicates import removed_duplicate
+from app.repositories.duplicate_repository import extraction_work
+from app.repositories.row_lookup import by_index
+from app.repositories.screening_repository import (
+    ANSWER,
+    answered_or_ruled,
+    any_of,
+    selected_elsewhere,
+)
 from app.schemas.screening import Decides, ScreeningPhase
 
 _WITHDRAWN = "withdrawn"
@@ -67,22 +73,31 @@ class ScreeningPolicyRepository:
     async def titles_with_extraction(
         self, *, project_id: UUID, article_ids: Sequence[UUID]
     ) -> list[str]:
-        """Titles of the listed project articles that have an extraction run (quality
-        assessment included) or instance, by title."""
-        run = exists().where(
-            ExtractionRun.article_id == Article.id, ExtractionRun.project_id == project_id
-        )
-        instance = exists().where(
-            ExtractionInstance.article_id == Article.id,
-            ExtractionInstance.project_id == project_id,
-        )
+        """Titles of the listed project articles that have :func:`extraction_work`, by title."""
         stmt = (
             select(Article.title)
             .where(
                 Article.project_id == project_id,
                 any_of(Article.id, article_ids),
-                or_(run, instance),
+                extraction_work(Article),
             )
             .order_by(Article.title, Article.id)
         )
         return list((await self.db.execute(stmt)).scalars().all())
+
+    async def leaving_at_start(self, *, project_id: UUID) -> list[tuple[UUID, str]]:
+        """Id and title of the articles that leave the scope of extraction and quality when
+        screening starts, by title: those with :func:`extraction_work`, not removed as a
+        duplicate and not selected elsewhere."""
+        stmt = (
+            select(Article.id, Article.title)
+            .where(
+                Article.project_id == project_id,
+                extraction_work(Article),
+                ~removed_duplicate(Article),
+                ~selected_elsewhere(Article),
+            )
+            .order_by(Article.title, Article.id)
+        )
+        async with by_index(self.db):
+            return [(row.id, row.title) for row in await self.db.execute(stmt)]

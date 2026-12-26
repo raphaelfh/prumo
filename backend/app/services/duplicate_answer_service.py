@@ -28,7 +28,7 @@ from app.schemas.duplicates import (
     DuplicateUndoResult,
 )
 from app.services.article_read_service import owned_article, owned_articles
-from app.services.duplicate_check_service import enroll_kept, wait_again
+from app.services.duplicate_check_service import wait_again
 from app.services.duplicate_groups import Group, stored_finding
 from app.services.duplicate_read_service import DuplicateReadService, waiting_groups
 from app.services.duplicate_rules import BASIS, live_record
@@ -98,12 +98,6 @@ class DuplicateAnswerService:
             raise ValidationError("A record is not a copy of this group")
         await self._check_confirmed(project_id, body)
 
-        enrolled_kept = await enroll_kept(
-            self.db,
-            project_id=project_id,
-            pairs=[(copy, kept) for copy in body.same],
-            enrolled_by=user_id,
-        )
         stored = await self.repo.stored_pairs(project_id=project_id)
         found = {_ends(pair): stored_finding(pair) for pair in stored}
         rulings = [(copy, "duplicate") for copy in body.same]
@@ -124,7 +118,6 @@ class DuplicateAnswerService:
         return DuplicateAnswerResult(
             verdict_ids=verdict_ids,
             removed=len(body.same),
-            enrolled_kept=enrolled_kept,
             remaining=await DuplicateReadService(self.db).groups_among(
                 project_id, {copy.article_id for copy in group.copies}
             ),

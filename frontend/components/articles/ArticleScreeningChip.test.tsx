@@ -30,7 +30,6 @@ describe('ArticleScreeningChip', () => {
   it.each([
     ['statusIncluded', 'Included'],
     ['statusExcluded', 'Excluded'],
-    ['statusNotEnrolled', 'Not enrolled'],
     ['stageDuplicate', 'Duplicate'],
   ] as const)('renders %s without a prefix', (label, text) => {
     stageOf.mockReturnValue({label, prefix: null, tone: TONE});

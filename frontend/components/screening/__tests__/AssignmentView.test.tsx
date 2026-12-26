@@ -96,6 +96,7 @@ const ROW: ScreeningRecordRow = {
   first_author: 'Smith J',
   has_pdf: false,
   held_as_duplicate: false,
+  selected_elsewhere: false,
   ingestion_source: null,
   journal_title: 'Lancet',
   my_decision: 'include',
@@ -120,11 +121,9 @@ function config(canReview: boolean, canArbitrate = false, fullText: number | nul
     can_review: canReview,
     enrolled: 1,
     exclusion_reasons: [],
-    not_enrolled: 0,
     reviewer_capable: 2,
     reviewer_count: 2,
     full_text_reviewer_count: fullText,
-    full_text_ready: 0,
     full_text_enrolled: 0,
   };
 }
@@ -170,6 +169,12 @@ describe('AssignmentView', () => {
     expect(screen.getByText('Your decision')).toBeInTheDocument();
     expect(screen.queryByText('Other reviewers')).not.toBeInTheDocument();
     expect(screen.queryByText('Outcome')).not.toBeInTheDocument();
+  });
+
+  it('says that the record is selected elsewhere', async () => {
+    serveAssignment(assignment());
+    renderView({row: {...ROW, status: 'to_screen', selected_elsewhere: true}});
+    expect(await screen.findByText('Selected elsewhere')).toBeInTheDocument();
   });
 
   it('shows the outcome and peers once decided', async () => {

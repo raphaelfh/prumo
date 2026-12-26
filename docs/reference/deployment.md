@@ -369,6 +369,11 @@ marks are lost**; the protocol versions stay. Stop web and worker, run
 one. Nothing may write a draft or a mark meanwhile. The step also rewrites drafts that
 failed with `PROTOCOL_FINAL` to `STOPPED`, which the previous image can read.
 
+**Never roll back past automatic screening entry** (migration 0114). The previous image
+reads a full-text record as "sent by a manager", and the trigger makes one at the first
+include: it would show one reviewer a colleague's answer. Roll forward. The downgrade keeps
+every record it added, so it does not make the previous image safe.
+
 ## Backups
 
 The Supabase free plan has no downloadable backups, so the Coolify service

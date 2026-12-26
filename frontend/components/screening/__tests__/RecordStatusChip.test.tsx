@@ -14,4 +14,21 @@ describe('RecordStatusChip', () => {
     expect(screen.getByText('Possible duplicate')).toBeInTheDocument();
     expect(screen.queryByText('To screen')).toBeNull();
   });
+
+  it('labels a record selected elsewhere in place of To screen', () => {
+    render(<RecordStatusChip status="to_screen" selectedElsewhere />);
+    expect(screen.getByText('Selected elsewhere')).toBeInTheDocument();
+    expect(screen.queryByText('To screen')).toBeNull();
+  });
+
+  it('names the possible duplicate when a record is both, which somebody must settle', () => {
+    render(<RecordStatusChip status="to_screen" held selectedElsewhere />);
+    expect(screen.getByText('Possible duplicate')).toBeInTheDocument();
+    expect(screen.queryByText('Selected elsewhere')).toBeNull();
+  });
+
+  it('keeps the status of a record that is not To screen', () => {
+    render(<RecordStatusChip status="waiting" selectedElsewhere />);
+    expect(screen.getByText('Waiting for others')).toBeInTheDocument();
+  });
 });

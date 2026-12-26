@@ -44,31 +44,26 @@ export const screening = {
   affectedNoticeOne:
     '1 article with extraction or quality data may enter or leave the included list. Its data stays.',
   affectedMore: 'and {{n}} more',
+  startScreeningTitle: 'Start screening?',
+  startScreeningNotice:
+    '{{n}} articles already have extraction or quality data. Once screening starts, Included reports shows only what screening includes. Nothing is deleted.',
+  startScreeningNoticeOne:
+    '1 article already has extraction or quality data. Once screening starts, Included reports shows only what screening includes. Nothing is deleted.',
+  markSelected: 'Mark them as selected outside prumo. You find them under Externally selected.',
+  markSelectedOne: 'Mark it as selected outside prumo. You find it under Externally selected.',
   configureDescription: 'Choose who decides on each record.',
   configureSave: 'Save',
   configSavedToast: 'Saved who decides',
   notConfiguredTitle: 'Screening is not set up yet',
   notConfiguredMember: 'A project manager chooses who decides on each record.',
 
-  // Full text: the sub-view, its empty state and "Send to full text"
+  // Full text: the sub-view and its empty state
   ftOffTitle: 'Full-text screening is off',
   ftOffManager: 'Turn it on in Settings.',
   ftOffMember: 'A manager turns it on in Settings.',
   ftEmptyTitle: 'No records in full text yet',
-  ftEmptyMember: 'A manager sends records to full text.',
-  sendToFullText: 'Send {{n}} to full text',
-  sentToFullText: 'Sent {{n}} to full text',
-  sendDisabledOff: 'Full-text screening is off',
-  sendDisabledReasons: 'Add exclusion reasons to the protocol first',
-  sendDisabledNone: 'No records are ready for full text',
-  sendBlockerOpenSettings: 'Open Screening settings',
-  sendBlockerOpenEligibility: 'Open eligibility',
+  ftEmptyBody: 'Records kept at title and abstract appear here by themselves.',
   exportExcludedReports: 'Export excluded reports',
-
-  // Enrollment
-  enrollAll: 'Enroll all articles',
-  enrolledToast: '{{n}} articles enrolled',
-  enrollNew: 'Enroll {{n}} new',
 
   // PubMed import button
 
@@ -123,8 +118,6 @@ export const screening = {
   panelPlaceholderBody: 'Pick a row to screen it here.',
   changedTo: 'Changed to {{decision}}',
   reviewerLetter: 'Reviewer {{letter}}',
-  enrollOne: 'Enroll',
-  enrollManagerOnly: 'A manager enrolls articles',
   statusConflict: 'Second look',
   yourDecision: 'Your decision',
   outcomeTitle: 'Outcome',
@@ -203,7 +196,7 @@ export const screening = {
   // PRISMA counts (numbers only; the flow diagram comes later)
   prismaTitle: 'PRISMA counts',
   prismaEmptyTitle: 'No records screened yet',
-  prismaEmptyBody: 'Counts appear once articles are enrolled for screening.',
+  prismaEmptyBody: 'Counts appear once screening starts.',
   prismaIdentification: 'Identification',
   prismaSourcePubmed: 'PubMed',
   prismaSourceClinicaltrials: 'ClinicalTrials.gov',
@@ -238,13 +231,13 @@ export const screening = {
   statusAll: 'All',
   statusToScreen: 'To screen',
   statusPossibleDuplicate: 'Possible duplicate',
+  statusSelectedElsewhere: 'Selected elsewhere',
   statusWaiting: 'Waiting for others',
   statusInReview: 'In review',
   statusIncluded: 'Included',
   statusExcluded: 'Excluded',
   statusMaybe: 'Maybe',
   statusNotRetrieved: 'Not retrieved',
-  statusNotEnrolled: 'Not enrolled',
   statusArbitrated: 'Arbitrated',
   statusViewsLabel: 'Status views',
   listSearchPlaceholder: 'Search records…',
@@ -280,12 +273,11 @@ export const screening = {
   listRecordsLabel: 'records',
   progressDecided: '{{x}} of {{n}} decided',
   progressYouLeft: 'you: {{m}} left',
-  progressToFullText: '{{k}} to full text →',
+  progressInFullText: '{{k}} in full text →',
   emptyView: 'No records in this view',
   noRecordsMatch: 'No records match',
   clearFilters: 'Clear filters',
   selectedCount: '{{n}} selected',
-  enrollSelected: 'Enroll selected',
   exportSelected: 'Export selected',
   selectRecord: 'Select {{title}}',
   selectAllRecords: 'Select all records',
@@ -322,7 +314,8 @@ export const screening = {
   errReasonRequired: 'Pick an exclusion reason.',
   errAiRunActive: 'An AI pre-screen is already running.',
   errAiNoProtocol: 'Add a review question and eligibility criteria to the protocol first.',
-  errAiNothingToRun: 'Every enrolled record already has a suggestion from this engine and protocol.',
+  errAiNothingToRun:
+    'No records left to read: each one already has a suggestion from this engine and protocol, or is selected elsewhere.',
   errAiNoActiveRun: 'There is no AI pre-screen to cancel.',
   errAiMissingKey: "Add an API key for the project's AI engine in Settings.",
   errAiVisibleLocked: 'AI suggestions are already visible to reviewers and cannot be hidden again.',

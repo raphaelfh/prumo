@@ -33,8 +33,7 @@ from app.services.external_selection_service import active_ids, unanswered_group
 from app.services.prisma_invariants import invariant_violations
 from app.services.screening_assignment_states import assignment_states
 from app.services.screening_outcome import AssignmentState, is_include
-from app.services.screening_policy import ProjectPolicy, load_policy
-from app.services.screening_review_service import full_text_candidates
+from app.services.screening_policy import ProjectPolicy, load_policy, screening_began_at
 from app.services.search.identified import identified_by_source
 
 PUBMED = "pubmed"
@@ -171,23 +170,22 @@ async def _reports_fields(
         }
     snapshots = await assignment_states(db, project_id=project_id, phase=FULL_TEXT, policy=policy)
     box = reports_box([snapshot.state for snapshot in snapshots.values()])
-    ready = await full_text_candidates(db, project_id=project_id, policy=policy)
     return {
         "reports_not_retrieved": box.not_retrieved,
         "reports_assessed": box.assessed,
         "reports_excluded_by_reason": _reason_counts(box.excluded_by_reason),
         "reports_included": box.included,
-        "full_text_in_progress": box.without_outcome > 0 or len(ready) > 0,
+        "full_text_in_progress": box.without_outcome > 0,
     }
 
 
 async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
     """The project's PRISMA identification and screening counts.
 
-    ``identified`` counts every project article (enrolled, removed duplicate or
-    not enrolled), so ``identified_total == duplicates_removed + other_removed
+    ``identified`` counts every project article (with a record, removed duplicate or
+    without), so ``identified_total == duplicates_removed + other_removed
     + externally_selected + screened + not_yet_screened``, where ``screened`` are the
-    records with an answer or a ruling, and
+    records with an answer or a ruling, ``not_yet_screened`` is 0 until screening began, and
     ``screened_decided == excluded + sought_for_retrieval``. ``identified_by_source``
     counts every project article at least once, so identified >= total always and
     ``duplicates_removed`` is never negative; it is not clamped, so a break of
@@ -213,6 +211,8 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
         for aid, snap in snapshots.items()
         if aid not in answered and snap.article_id not in selected
     )
+    if not_yet_screened and await screening_began_at(db, project_id) is None:
+        not_yet_screened = 0  # it does not screen, so nothing waits for it
     ta_states = [snapshot.state for snapshot in snapshots.values()]
     box = screening_box(ta_states)
     ta_decisions = Counter(state.outcome.decision for state in ta_states if state.outcome)

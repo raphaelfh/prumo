@@ -83,11 +83,9 @@ const CONFIG = {
   can_review: true,
   enrolled: 3,
   exclusion_reasons: [],
-  not_enrolled: 0,
   reviewer_capable: 3,
   reviewer_count: 2,
   full_text_reviewer_count: 3,
-  full_text_ready: 0,
   full_text_enrolled: 3,
 };
 
@@ -124,7 +122,7 @@ describe('PrismaCountsPanel', () => {
   beforeEach(() => {
     server.use(
       http.get(AI_RUN_URL, () => ok({ai_visible: false, ai_visible_since: null, run: null})),
-      http.get(CALIBRATION_URL, () => ok({prefix_size: 0, prefix_by_enrollment: [], keys: []})),
+      http.get(CALIBRATION_URL, () => ok({prefix_size: 0, keys: []})),
     );
   });
 
@@ -165,7 +163,7 @@ describe('PrismaCountsPanel', () => {
     renderPanel();
 
     expect(await screen.findByText('No records screened yet')).toBeInTheDocument();
-    expect(screen.getByText('Counts appear once articles are enrolled for screening.')).toBeInTheDocument();
+    expect(screen.getByText('Counts appear once screening starts.')).toBeInTheDocument();
     expect(screen.getByText('Records removed for other reasons').closest('p')).toHaveTextContent(
       /^Records removed for other reasons\s*3$/,
     );
@@ -177,6 +175,16 @@ describe('PrismaCountsPanel', () => {
     renderPanel();
     expect(await screen.findByRole('row', {name: 'Not yet screened 4'})).toBeInTheDocument();
     expect(screen.queryByText('No records screened yet')).toBeNull();
+  });
+
+  it.each([
+    ['the counts without the row', COUNTS, 'Records screened'],
+    ['the empty state', EMPTY, 'No records screened yet'],
+  ])('shows %s when an older server sends no "Not yet screened"', async (_, counts, shown) => {
+    server.use(http.get(PRISMA_URL, () => ok({...counts, not_yet_screened: undefined})));
+    renderPanel();
+    expect(await screen.findByText(shown)).toBeInTheDocument();
+    expect(screen.queryByText('Not yet screened')).toBeNull();
   });
 
   const EXTERNAL = {
@@ -289,7 +297,7 @@ describe('PrismaCountsPanel', () => {
       http.get(PRISMA_URL, () => ok(COUNTS)),
       // The current choice asks two people; that says nothing about who answered.
       http.get(CONFIG_URL, () => ok(CONFIG)),
-      http.get(CALIBRATION_URL, () => ok({prefix_size: 10, prefix_by_enrollment: [], keys: [key]})),
+      http.get(CALIBRATION_URL, () => ok({prefix_size: 10, keys: [key]})),
     );
     renderPanel();
     expect(await screen.findByText(/recall was 80\.0%/)).toBeInTheDocument();

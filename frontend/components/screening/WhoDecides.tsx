@@ -1,7 +1,8 @@
 /**
  * Who decides, per phase (spec 3.4). Nothing stored preselects one person. A
  * changed choice asks the server what it would move, and Save waits for that;
- * with extraction or quality data on the line the change is confirmed first.
+ * with extraction or quality data on the line the change is confirmed first,
+ * and the first save also offers to mark those articles as selected outside prumo.
  * A refused save refetches, and what the person picked stays picked.
  */
 import {useId, useState, type FormEvent} from 'react';
@@ -11,6 +12,7 @@ import {AppDialog} from '@/components/patterns/AppDialog';
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {SettingsActions, SettingsGroup} from '@/components/settings';
 import {Button} from '@/components/ui/button';
+import {Checkbox} from '@/components/ui/checkbox';
 import {RadioGroup, RadioGroupItem} from '@/components/ui/radio-group';
 import {
   useScreeningPolicy,
@@ -160,29 +162,50 @@ function PreviewLines({preview}: {preview: ScreeningPolicyPreview}) {
 
 function AffectedDialog({
   preview,
+  starting,
+  mark,
+  onMarkChange,
   open,
   onClose,
   onConfirm,
 }: {
   preview: ScreeningPolicyPreview;
+  /** Nothing is stored yet: saving starts screening. */
+  starting: boolean;
+  mark: boolean;
+  onMarkChange: (mark: boolean) => void;
   open: boolean;
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const markId = useId();
   const {affected, affected_titles: titles} = preview;
+  const [one, many] = starting
+    ? (['startScreeningNoticeOne', 'startScreeningNotice'] as const)
+    : (['affectedNoticeOne', 'affectedNotice'] as const);
   return (
     <AppDialog
       open={open}
       onOpenChange={(next) => !next && onClose()}
-      title={t('screening', 'confirmChangeTitle')}
-      description={
-        affected === 1
-          ? t('screening', 'affectedNoticeOne')
-          : fill(t('screening', 'affectedNotice'), {n: affected})
-      }
+      title={t('screening', starting ? 'startScreeningTitle' : 'confirmChangeTitle')}
+      description={affected === 1 ? t('screening', one) : fill(t('screening', many), {n: affected})}
       confirmLabel={t('screening', 'configureSave')}
       onConfirm={onConfirm}
     >
+      {/* Above the titles: it is on by default, so it must be seen without scrolling. */}
+      {starting && (
+        <div className="mb-3 flex items-start gap-2">
+          <Checkbox
+            id={markId}
+            checked={mark}
+            onCheckedChange={(next) => onMarkChange(next === true)}
+            className="mt-0.5"
+          />
+          <label htmlFor={markId} className="min-w-0 text-[13px]">
+            {t('screening', affected === 1 ? 'markSelectedOne' : 'markSelected')}
+          </label>
+        </div>
+      )}
       <ul className="flex flex-col gap-0.5 text-[13px]">
         {titles.map((title, index) => (
           // Two articles can share a title; the list is never reordered.
@@ -201,6 +224,9 @@ function AffectedDialog({
 function PolicyForm({projectId, read}: {projectId: string; read: ScreeningPolicyRead}) {
   const [picked, setPicked] = useState<Partial<ScreeningPolicyChange>>({});
   const [confirming, setConfirming] = useState(false);
+  // Held here, not in the dialog: it outlives the preview that a refused save refetches.
+  const [mark, setMark] = useState(true);
+  const starting = !read.title_abstract;
   const change: ScreeningPolicyChange = {
     title_abstract: picked.title_abstract ?? read.title_abstract?.decides ?? 'one_person',
     full_text: picked.full_text ?? read.full_text?.decides ?? 'one_person',
@@ -219,6 +245,7 @@ function PolicyForm({projectId, read}: {projectId: string; read: ScreeningPolicy
         expected_title_abstract_id: read.title_abstract?.id ?? null,
         expected_full_text_id: read.full_text?.id ?? null,
         confirmed_affected: confirmedAffected,
+        mark_selected: starting && confirmedAffected !== null && mark,
       },
       {
         onSuccess: () => {
@@ -234,7 +261,7 @@ function PolicyForm({projectId, read}: {projectId: string; read: ScreeningPolicy
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (!current) return;
+    if (!current || save.isPending) return;
     if (current.affected > 0) setConfirming(true);
     else send(null);
   };
@@ -268,13 +295,17 @@ function PolicyForm({projectId, read}: {projectId: string; read: ScreeningPolicy
         {current && <PreviewLines preview={current} />}
       </div>
       <SettingsActions flush>
-        <Button type="submit" size="sm" disabled={!current || save.isPending}>
+        {/* Not the native `disabled`: the closed question returns focus here, while the save runs. */}
+        <Button type="submit" size="sm" aria-disabled={!current || save.isPending}>
           {t('screening', 'configureSave')}
         </Button>
       </SettingsActions>
       {current && (
         <AffectedDialog
           preview={current}
+          starting={starting}
+          mark={mark}
+          onMarkChange={setMark}
           open={confirming && current.affected > 0}
           onClose={() => setConfirming(false)}
           onConfirm={() => send(current.affected)}

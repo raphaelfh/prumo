@@ -4,10 +4,10 @@ Title/abstract has ONE reviewer, full text has TWO. Reports (all in one fresh pr
 inclusion_a / inclusion_b  title/abstract include; full text decided include by both
 full_text_exclusion        title/abstract include; full text excluded by both
 not_retrieved              title/abstract include; full text not_retrieved by both
-awaiting_full_text         title/abstract include; not enrolled in full text
+awaiting_full_text         title/abstract include; no answer at full text
 unresolved                 title/abstract include; full text conflict (include vs exclude)
 removed_duplicate          title/abstract include; removed as a duplicate of inclusion_a
-never_enrolled             in no phase
+unanswered                 no answer in any phase
 Full text on: the included set is {inclusion_a, inclusion_b}. Full text off it is the six
 live title/abstract includes (``title_abstract_includes``).
 """
@@ -47,7 +47,7 @@ class ReviewScope:
     awaiting_full_text: UUID
     unresolved: UUID
     removed_duplicate: UUID
-    never_enrolled: UUID
+    unanswered: UUID
     ta_assignments: dict[UUID, UUID]  # article id -> title/abstract assignment id
     ft_assignments: dict[UUID, UUID]  # article id -> full-text assignment id
 
@@ -66,7 +66,7 @@ class ReviewScope:
 
     @property
     def non_removed(self) -> set[UUID]:
-        return self.title_abstract_includes | {self.never_enrolled}
+        return self.title_abstract_includes | {self.unanswered}
 
 
 async def turn_full_text_off(db: AsyncSession, project_id: UUID) -> None:
@@ -88,7 +88,7 @@ async def build_review_scope(db: AsyncSession) -> ReviewScope:
         "Awaiting full text",
         "Unresolved",
         "Removed duplicate",
-        "Never enrolled",
+        "Unanswered",
     ]
     a, b, fte, nr, awaiting, unresolved, removed, never = [
         await make_screening_article(db, project_id, title=t) for t in titles

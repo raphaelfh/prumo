@@ -12,8 +12,7 @@ flight is waited for.
 
 from __future__ import annotations
 
-from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable
 from dataclasses import replace
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -25,7 +24,6 @@ from app.models.article_duplicate import (
     ArticleDuplicatePair,
     ArticleDuplicateVerdict,
 )
-from app.models.screening import TITLE_ABSTRACT
 from app.repositories.duplicate_repository import CandidateSource, DuplicateRepository
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
@@ -45,42 +43,6 @@ from app.services.duplicate_rules import (
 CLOSING = ("duplicate", "distinct")
 # Past this a pending or running check is taken for lost: it reads failed and may be asked again.
 _LOST_AFTER = timedelta(minutes=30)
-
-
-async def enroll_kept(
-    db: AsyncSession,
-    *,
-    project_id: UUID,
-    pairs: Sequence[tuple[UUID, UUID]],
-    enrolled_by: UUID | None = None,
-) -> int:
-    """Enroll at title/abstract each kept record whose copy alone was enrolled.
-
-    ``pairs`` are (copy, kept). Call before the verdicts are written: a removed copy is no
-    longer enrolled. Without ``enrolled_by`` the kept record takes the copy's, which may be
-    unknown.
-    """
-    ids = {article_id for pair in pairs for article_id in pair}
-    enrolled = await DuplicateRepository(db).enrolled_among(
-        project_id=project_id, article_ids=list(ids)
-    )
-    entering: dict[UUID, UUID | None] = {}
-    for copy, kept in pairs:
-        if copy in enrolled and kept not in enrolled:
-            entering.setdefault(kept, enrolled_by or enrolled[copy])
-    by_enroller: defaultdict[UUID | None, list[UUID]] = defaultdict(list)
-    for kept, enroller in entering.items():
-        by_enroller[enroller].append(kept)
-    screening = ScreeningRepository(db)
-    written = 0
-    for enroller, article_ids in by_enroller.items():
-        written += await screening.enroll(
-            project_id=project_id,
-            enrolled_by=enroller,
-            article_ids=article_ids,
-            phase=TITLE_ABSTRACT,
-        )
-    return written
 
 
 def _pair_row(project_id: UUID, pair: FoundPair) -> ArticleDuplicatePair:
@@ -234,19 +196,6 @@ class DuplicateCheckService:
         """Remove what a rule may and store what waits. The caller holds the project lock."""
         await self.repo.lock_articles(project_id=project_id)
         decided = await self._plan(project_id, pairs)
-        # A kept record a person selected elsewhere stays there: no rule sends it to screening.
-        selected = await self.repo.selected_among(
-            project_id=project_id, article_ids=[p.kept_article_id for p in decided.removals]
-        )
-        await enroll_kept(
-            self.db,
-            project_id=project_id,
-            pairs=[
-                (p.article_id, p.kept_article_id)
-                for p in decided.removals
-                if p.kept_article_id not in selected
-            ],
-        )
         await self.repo.add_rule_verdicts(
             [
                 ArticleDuplicateVerdict(

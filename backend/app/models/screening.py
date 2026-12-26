@@ -1,4 +1,4 @@
-"""Screening: enrollment, reviewer decisions, arbitrations, who decides.
+"""Screening: assignments, reviewer decisions, arbitrations, who decides.
 
 Backend-only tables (RLS deny-all, no PostgREST read path): blind review needs
 the API to decide what each reviewer sees. Decisions, arbitrations and policies
@@ -44,7 +44,8 @@ _AI_FLAG_CHECK = "ai_visible_at_decision = (ai_suggestion_id IS NOT NULL)"
 
 
 class ScreeningAssignment(Base, UUIDMixin):
-    """One article enrolled in one screening phase of its project."""
+    """One article in one screening phase of its project. The database triggers
+    ``enter_title_abstract`` and ``enter_full_text`` create it: never insert one."""
 
     __tablename__ = "screening_assignments"
 

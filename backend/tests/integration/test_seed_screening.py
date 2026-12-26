@@ -56,9 +56,8 @@ async def test_seed_builds_a_conflict_the_manager_can_rule(db_session: AsyncSess
     counts = Counter(row["status"] for row in manager_rows)
     assert len(manager_rows) == 17  # #18 is a removed duplicate
     assert counts["conflict"] >= 1
-    assert counts["to_screen"] >= 1
     assert counts["included"] >= 1
-    assert counts["not_enrolled"] == 5  # #13-#17
+    assert counts["to_screen"] == 12  # every record nobody answered, #13-#17 among them
     (conflict,) = [row for row in manager_rows if row["status"] == "conflict"]
     by_article = {row["article_id"]: row for row in await _rows(db_session, r1, project_id)}
     assert by_article[conflict["article_id"]]["status"] == "conflict"

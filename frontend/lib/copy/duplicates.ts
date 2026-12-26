@@ -109,11 +109,4 @@ export const duplicates = {
   errNotRemoved: 'This record is not removed anymore.',
   errForbidden: 'Only project managers can do this',
   errGeneric: 'Something went wrong. Try again.',
-
-  // "Enroll anyway?" prompt on the enroll buttons
-  enrollAnywayTitle: 'Enroll anyway?',
-  enrollAnywayBody: '{{n}} groups of possible duplicates not reviewed.',
-  enrollAnywayBodyOne: '1 group of possible duplicates not reviewed.',
-  enrollAnywayConfirm: 'Enroll anyway',
-  reviewDuplicates: 'Review duplicates',
 } as const;

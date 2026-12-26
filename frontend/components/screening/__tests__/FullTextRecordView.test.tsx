@@ -57,6 +57,7 @@ function row(overrides: Partial<ScreeningRecordRow> = {}): ScreeningRecordRow {
     first_author: 'Smith J',
     has_pdf: false,
     held_as_duplicate: false,
+    selected_elsewhere: false,
     ingestion_source: 'pubmed',
     journal_title: 'Lancet',
     my_decision: null,
@@ -83,11 +84,9 @@ function config(overrides: Partial<ScreeningConfigRead> = {}): ScreeningConfigRe
     can_review: true,
     enrolled: 3,
     exclusion_reasons: ['Wrong population'],
-    not_enrolled: 0,
     reviewer_capable: 2,
     reviewer_count: 2,
     full_text_reviewer_count: 2,
-    full_text_ready: 1,
     full_text_enrolled: 1,
     ...overrides,
   };
@@ -160,7 +159,6 @@ function renderPanel({row: r = row(), config: c = config(), maximized = false}: 
   const ui = (next: ScreeningRecordRow) => (
     <QueryClientProvider client={client}>
       <ScreeningRecordPanel
-        projectId="p1"
         phase="full_text"
         criteria={{inclusion: [], exclusion: []}}
         maximized={maximized}

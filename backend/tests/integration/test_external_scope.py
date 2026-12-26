@@ -29,10 +29,10 @@ async def _select(db: AsyncSession, scope: ReviewScope, *ids: UUID) -> None:
 
 async def test_external_resolves_to_the_selection_minus_overlaps(db_session: AsyncSession) -> None:
     scope = await build_review_scope(db_session)
-    await _select(db_session, scope, scope.never_enrolled, scope.full_text_exclusion)
+    await _select(db_session, scope, scope.unanswered, scope.full_text_exclusion)
     read = await resolve_scope(db_session, scope.project_id, "external")
     assert read.scope == "external"
-    assert read.ids == [scope.never_enrolled]
+    assert read.ids == [scope.unanswered]
     assert read.count == 1
     assert read.external_selected == 2  # the overlap still counts toward the option
 
@@ -47,7 +47,7 @@ async def test_an_empty_selection_resolves_to_nothing_not_an_error(
 
 async def test_every_scope_reports_the_selection_count(db_session: AsyncSession) -> None:
     scope = await build_review_scope(db_session)
-    await _select(db_session, scope, scope.never_enrolled)
+    await _select(db_session, scope, scope.unanswered)
     for name in ("included", "all", "external"):
         read = await resolve_scope(db_session, scope.project_id, name)
         assert read.external_selected == 1, name
@@ -56,7 +56,7 @@ async def test_every_scope_reports_the_selection_count(db_session: AsyncSession)
 async def test_external_does_not_change_the_included_scope(db_session: AsyncSession) -> None:
     scope = await build_review_scope(db_session)
     before = await resolve_scope(db_session, scope.project_id, "included")
-    await _select(db_session, scope, scope.never_enrolled, scope.inclusion_a)
+    await _select(db_session, scope, scope.unanswered, scope.inclusion_a)
     after = await resolve_scope(db_session, scope.project_id, "included")
     assert after.ids == before.ids
     assert set(after.ids) == {scope.inclusion_a, scope.inclusion_b}
@@ -66,12 +66,12 @@ async def test_the_http_read_returns_external_with_the_new_field(
     db_session: AsyncSession,
 ) -> None:
     scope = await build_review_scope(db_session)
-    await _select(db_session, scope, scope.never_enrolled)
+    await _select(db_session, scope, scope.unanswered)
     async with client_as(str(MANAGER), db_session) as client:
         response = await client.get(
             f"/api/v1/projects/{scope.project_id}/articles/scope", params={"scope": "external"}
         )
     assert response.status_code == 200
     data = response.json()["data"]
-    assert data["ids"] == [str(scope.never_enrolled)]
+    assert data["ids"] == [str(scope.unanswered)]
     assert data["external_selected"] == 1

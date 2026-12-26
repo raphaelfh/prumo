@@ -28,7 +28,6 @@ from app.schemas.screening_ai import (
     CalibrationFigure,
     CalibrationKeyRead,
     DisagreementRead,
-    PrefixRead,
     RunKey,
     ScreeningAiEngineRead,
     ScreeningAiPromptRead,
@@ -134,15 +133,11 @@ class ScreeningCalibrationService:
     async def read(self, project_id: UUID, *, is_manager: bool) -> ScreeningCalibrationRead:
         policy = await load_policy(self.db, project_id)
         if not policy.configured:
-            return ScreeningCalibrationRead(
-                prefix_size=0 if is_manager else None,
-                prefix_by_enrollment=[] if is_manager else None,
-                keys=[],
-            )
+            return ScreeningCalibrationRead(prefix_size=0 if is_manager else None, keys=[])
         key_rows = await self.repo.run_keys(project_id)
         if not is_manager:
             return ScreeningCalibrationRead(
-                prefix_size=None, prefix_by_enrollment=None, keys=[_provenance(r) for r in key_rows]
+                prefix_size=None, keys=[_provenance(r) for r in key_rows]
             )
         queue = await self.repo.queue(project_id)
         snapshots = await assignment_states(
@@ -167,9 +162,7 @@ class ScreeningCalibrationService:
             self._key_figures(row, prefix, snapshots, by_key.get(row.key, {}), waiting)
             for row in key_rows
         ]
-        return ScreeningCalibrationRead(
-            prefix_size=len(prefix), prefix_by_enrollment=_by_enrollment(queue, prefix), keys=keys
-        )
+        return ScreeningCalibrationRead(prefix_size=len(prefix), keys=keys)
 
     @staticmethod
     def _key_figures(
@@ -234,12 +227,3 @@ class ScreeningCalibrationService:
                 "disagreements_withheld": withheld,
             }
         )
-
-
-def _by_enrollment(queue: list[QueueEntry], prefix: list[QueueEntry]) -> list[PrefixRead]:
-    enrolled = Counter(entry.enrolled_at for entry in queue)
-    in_prefix = Counter(entry.enrolled_at for entry in prefix)
-    return [
-        PrefixRead(enrolled_at=at, enrolled=enrolled[at], in_prefix=in_prefix[at])
-        for at in sorted(enrolled)
-    ]

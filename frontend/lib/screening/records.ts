@@ -21,10 +21,10 @@ export function myDecisionValuesFor(phase: ScreeningPhase): readonly string[] {
 }
 
 const TITLE_ABSTRACT_VIEWS: readonly StatusView[] = [
-  'all', 'to_screen', 'waiting', 'in_review', 'conflict', 'included', 'excluded', 'maybe', 'not_enrolled',
+  'all', 'to_screen', 'waiting', 'in_review', 'conflict', 'included', 'excluded', 'maybe',
 ];
 
-// Full text enrols from the title/abstract snapshot (no not_enrolled) and has no maybe.
+// Full text has no maybe.
 const FULL_TEXT_VIEWS: readonly StatusView[] = [
   'all', 'to_screen', 'waiting', 'in_review', 'conflict', 'included', 'excluded', 'not_retrieved',
 ];
@@ -34,11 +34,14 @@ export function statusViewsFor(phase: ScreeningPhase): readonly StatusView[] {
 }
 
 /** Views whose tab disappears when nothing is in them. */
-export const HIDDEN_AT_ZERO: ReadonlySet<StatusView> = new Set<StatusView>(['conflict', 'not_enrolled']);
+export const HIDDEN_AT_ZERO: ReadonlySet<StatusView> = new Set<StatusView>(['conflict']);
 
-/** Whether the record waits for my answer in the queue: a possible duplicate waits outside it, in All. */
+/**
+ * Whether the record waits for my answer in the queue: a possible duplicate and a record selected
+ * elsewhere wait outside it, in All.
+ */
 export function inMyQueue(row: Row): boolean {
-  return row.status === 'to_screen' && !row.held_as_duplicate;
+  return row.status === 'to_screen' && !row.held_as_duplicate && !row.selected_elsewhere;
 }
 
 function inView(row: Row, view: StatusView): boolean {
@@ -168,7 +171,6 @@ const STATUS_ORDER: Record<RecordStatus, number> = {
   included: 5,
   excluded: 6,
   not_retrieved: 7,
-  not_enrolled: 8,
 };
 
 function compareField(a: Row, b: Row, field: RecordSortField): number {
@@ -205,7 +207,8 @@ export function progress(rows: Row[]): {decided: number; enrolled: number; myLef
   let enrolled = 0;
   let myLeft = 0;
   for (const row of rows) {
-    if (row.assignment_id !== null) enrolled += 1;
+    // Nobody is asked about a record selected elsewhere: counted, the total would never be reached.
+    if (!row.selected_elsewhere) enrolled += 1;
     if (DECIDED.has(row.status)) decided += 1;
     if (inMyQueue(row)) myLeft += 1;
   }
@@ -230,7 +233,7 @@ export function nextToScreen(rows: Row[], currentArticleId: string | null): Row 
   return queue[0] ?? null;
 }
 
-/** The §5 row fields in wire order, except `phase` (a phase export needs no phase column) and `held_as_duplicate` (a passing state of the queue); the records payload carries no abstract. */
+/** The §5 row fields in wire order, except `phase` (a phase export needs no phase column) and `held_as_duplicate` and `selected_elsewhere` (passing states of the queue); the records payload carries no abstract. */
 export const RECORD_CSV_COLUMNS: readonly (keyof Row)[] = [
   'article_id', 'assignment_id', 'queue_rank', 'title', 'first_author', 'publication_year', 'journal_title',
   'pmid', 'doi', 'ingestion_source', 'has_pdf', 'status', 'my_decision', 'my_exclusion_reason', 'outcome',
