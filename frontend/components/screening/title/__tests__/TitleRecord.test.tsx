@@ -236,6 +236,11 @@ const reading = async (name: string) => {
   await pause(370);
   return heading;
 };
+/** It takes the focus from code only and is no control: neither the browser's frame nor one of ours. */
+const expectNoFrame = (heading: HTMLElement) => {
+  expect(heading).toHaveClass('outline-hidden');
+  expect(heading.className).not.toMatch(/focus(-visible)?:/);
+};
 const key = (name: string) => fireEvent.keyDown(document.activeElement ?? document.body, {key: name});
 const button = (name: string) => screen.getByRole('button', {name});
 const live = () => document.querySelector('body > [role="status"]')!;
@@ -253,11 +258,12 @@ afterEach(() => {
 });
 
 describe('TitleRecord: reading and answering', () => {
-  it('shows the record, its details and the way back; the focus is on the title', async () => {
+  it('shows the record, its details and the way back; the focus is on the title, with no frame', async () => {
     backend();
     mount();
     const heading = await reading('Barros');
     expect(heading).toHaveFocus();
+    expectNoFrame(heading);
     expect(screen.getByText(TEXT)).toBeInTheDocument();
     const details = screen.getByRole('complementary', {name: 'About this record'});
     for (const text of ['Barros X, Silva Y', 'Lancet', '2021', 'Clinical Trial', 'Portuguese', 'Walking']) {
@@ -745,7 +751,9 @@ describe('TitleRecord: Criteria and the other views', () => {
     const sheet = screen.getByRole('region', {name: 'Criteria'});
     expect(within(sheet).getByText('Adults with heart failure')).toBeInTheDocument();
     expect(screen.getAllByText('Adults with heart failure')).toHaveLength(1);
-    expect(within(sheet).getByRole('heading', {name: 'Criteria'})).toHaveFocus();
+    const heading = within(sheet).getByRole('heading', {name: 'Criteria'});
+    expect(heading).toHaveFocus();
+    expectNoFrame(heading);
     expect(sheet.compareDocumentPosition(button('Include')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(document.querySelector('main')).not.toHaveAttribute('inert');
 

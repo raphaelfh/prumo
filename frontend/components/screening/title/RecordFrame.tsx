@@ -328,7 +328,7 @@ function CriteriaSheet({ref, onClose, children}: {ref: Ref<HTMLElement>; onClose
           id={headingId}
           ref={headingRef}
           tabIndex={-1}
-          className="rounded-sm text-sm font-semibold focus-visible:outline-2 focus-visible:outline-ring"
+          className="text-sm font-semibold outline-hidden"
         >
           {t('screeningRead', 'criteria')}
         </h2>

@@ -69,7 +69,10 @@ export function decisionLabel(decision: ScreeningDecisionCreate['decision']): st
   return t('screening', DECISION_LABEL[decision]);
 }
 
-/** A record's title. It takes the focus when the record is opened. `large` where it leads a screen of its own. */
+/**
+ * A record's title. It takes the focus when the record is opened, for a screen reader to read it: no
+ * control, so no frame. `large` where it leads a screen of its own.
+ */
 export function RecordHeading({
   ref,
   large = false,
@@ -83,10 +86,7 @@ export function RecordHeading({
     <h2
       ref={ref}
       tabIndex={-1}
-      className={cn(
-        'rounded-sm font-semibold leading-snug text-foreground focus-visible:outline-2 focus-visible:outline-ring',
-        large ? 'text-xl focus-visible:outline-offset-4' : 'text-base',
-      )}
+      className={cn('font-semibold leading-snug text-foreground outline-hidden', large ? 'text-xl' : 'text-base')}
     >
       {children}
     </h2>

@@ -591,12 +591,15 @@ describe('OpenedRecord: a colleague settles the record differently meanwhile', (
 });
 
 describe('The focus never falls to the body', () => {
-  it('All records opened from the home: its heading', async () => {
+  it('All records opened from the home: its heading, with no frame', async () => {
     backend({1: CHANGEABLE});
     mount(ONE, 'title_abstract');
     await userEvent.click(await screen.findByRole('button', {name: /All records/}));
     expect(address()).toBe('all_records');
-    expect(screen.getByRole('heading', {name: 'All records'})).toHaveFocus();
+    const heading = screen.getByRole('heading', {name: 'All records'});
+    expect(heading).toHaveFocus();
+    expect(heading).toHaveClass('outline-hidden');
+    expect(heading.className).not.toMatch(/focus(-visible)?:/);
   });
 
   it('the last record of Second look is settled: its heading', async () => {

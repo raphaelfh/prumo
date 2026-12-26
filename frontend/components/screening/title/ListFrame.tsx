@@ -48,7 +48,7 @@ export function ListFrame({projectId, title, beside, children}: ListFrameProps) 
         <h2
           ref={headingRef}
           tabIndex={-1}
-          className="rounded-md text-base font-semibold text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+          className="text-base font-semibold text-foreground outline-hidden"
         >
           {title}
         </h2>
