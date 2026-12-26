@@ -55,6 +55,7 @@ from app.schemas.screening import (
     ScreeningPhase,
     ScreeningRecordRow,
     ScreeningRecordsRead,
+    ScreeningRecordStatus,
     ScreeningSecondLook,
     ScreeningSecondLookAnswer,
     ScreeningSecondLookReason,
@@ -224,6 +225,17 @@ def _peer_read(decision: CurrentDecision, names: dict[UUID, str | None]) -> Peer
     )
 
 
+def _status_for(
+    snapshot: AssignmentSnapshot, viewer_id: UUID, roles: ScreeningRoles
+) -> ScreeningRecordStatus:
+    return record_status(
+        snapshot.state,
+        seated=snapshot.seats(viewer_id),
+        is_arbitrator=roles.can_arbitrate,
+        can_review=roles.can_review,
+    )
+
+
 def _second_look(
     snapshot: AssignmentSnapshot, viewer_id: UUID, names: dict[UUID, str | None]
 ) -> ScreeningSecondLook:
@@ -269,12 +281,7 @@ def _record_row(
     mine = next((d for d in snapshot.decisions if d.reviewer_id == viewer_id), None)
     outcome = snapshot.state.outcome
     ta_outcome, ta_reviewer_count = ta if ta is not None else (None, None)
-    status = record_status(
-        snapshot.state,
-        seated=snapshot.seats(viewer_id),
-        is_arbitrator=roles.can_arbitrate,
-        can_review=roles.can_review,
-    )
+    status = _status_for(snapshot, viewer_id, roles)
     return ScreeningRecordRow(
         article_id=source.article_id,
         assignment_id=source.assignment_id,
@@ -357,7 +364,7 @@ class ScreeningReviewService:
         return ScreeningRecordsRead(
             undoable=(
                 await self._undoable(project_id, viewer_id, phase, policy)
-                if phase and roles.can_review
+                if phase and roles.can_review and policy.configured  # else ``undo`` refuses
                 else None
             ),
             phase=phase,
@@ -393,10 +400,12 @@ class ScreeningReviewService:
             for source in await self.screening.record_rows(project_id=project_id, phase=phase)
             if source.assignment_id in snapshots
         ]
+        # Only for the rows that show them: one more query would tell the others, by its
+        # time, that a conflict exists.
         answered_by = {
             d.reviewer_id
             for snap in snapshots.values()
-            if snap.state.phase == "conflict"
+            if _status_for(snap, viewer_id, roles) == "conflict"
             for d in snap.decisions
         }
         names = await profile_names(self.db, answered_by) if answered_by else {}

@@ -16,8 +16,10 @@ from app.main import app
 from app.models.article import ArticleFile
 from app.models.article_duplicate import ArticleDuplicateCheck
 from app.models.screening import FULL_TEXT
+from app.services import screening_review_service
 from app.services.duplicate_rules import RULE_VERSION
 from app.services.prisma_service import prisma_counts
+from app.services.profile_names import profile_names
 from app.services.screening_assignment_states import assignment_states
 from app.services.screening_policy import load_policy
 from tests.integration.conftest import SEED
@@ -958,3 +960,76 @@ async def test_a_stored_usual_reason_stays_after_the_protocol_gains_its_own(
     assert [r.model_dump() for r in counts.reports_excluded_by_reason or []] == [
         {"reason": "Wrong comparator", "count": 1}
     ]
+
+
+async def test_names_are_read_only_for_who_sees_the_conflict(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One more query would tell the others, by its time, that two colleagues differ."""
+    db = db_session
+    project_id = await make_project(db)
+    ana, ben, third = [await add_member(db, project_id, "reviewer") for _ in range(3)]
+    viewer = await add_member(db, project_id, "viewer")
+    await set_policy(db, project_id, title_abstract="two_people")
+    article = await make_screening_article(db, project_id)
+    (assignment,) = await enroll_articles(db, project_id, [article], by=MANAGER)
+    await add_decision(db, assignment, ana, "include")
+    await add_decision(db, assignment, ben, "exclude")
+    asked: list[set[UUID]] = []
+
+    async def names(db: AsyncSession, ids: set[UUID]) -> dict[UUID, str | None]:
+        asked.append(ids)
+        return await profile_names(db, ids)
+
+    monkeypatch.setattr(screening_review_service, "profile_names", names)
+
+    for user, expected in ((third, []), (viewer, []), (ana, [{ana, ben}]), (MANAGER, [{ana, ben}])):
+        asked.clear()
+        await _records(db, user, project_id)
+        assert asked == expected
+
+
+async def test_a_colleagues_held_answer_changes_nothing_i_read(db_session: AsyncSession) -> None:
+    """The whole answer of the records read, of the record and of my answer sent again."""
+    db = db_session
+    project_id = await make_project(db)
+    me, colleague = [await add_member(db, project_id, "reviewer") for _ in range(2)]
+    viewer = await add_member(db, project_id, "viewer")
+    await set_policy(db, project_id, title_abstract="two_people", full_text="two_people")
+    article = await make_screening_article(db, project_id)
+    (assignment,) = await enroll_articles(db, project_id, [article], by=MANAGER)
+    record = f"/api/v1/screening/assignments/{assignment}"
+
+    async def seen() -> list[Any]:
+        again = await request(db, me, "POST", f"{record}/decisions", {"decision": "include"})
+        other = await request(db, me, "POST", f"{record}/decisions", {"decision": "maybe"})
+        return [
+            _ok(again),
+            (other.status_code, other.json()["error"]["code"], other.json()["error"]["message"]),
+            *[
+                (await _get(db, user, path)).json()["data"]
+                for user in (me, viewer)
+                for path in (_path(project_id), _path(project_id, ""), record)
+            ],
+        ]
+
+    await _decide(db, me, assignment, "include")
+    before = await seen()
+    await _decide(db, colleague, assignment, "exclude")
+
+    assert await seen() == before
+
+
+async def test_without_a_choice_nothing_reads_as_undoable(db_session: AsyncSession) -> None:
+    """``undo`` refuses while nobody has chosen, so the read offers none."""
+    db = db_session
+    project_id = await make_project(db)
+    me = await add_member(db, project_id, "reviewer")
+    article = await make_screening_article(db, project_id)
+    (assignment,) = await enroll_articles(db, project_id, [article], by=MANAGER)
+    answer = await add_decision(db, assignment, me, "include")
+
+    undo = {"phase": "title_abstract", "decision_id": str(answer)}
+    refused = await request(db, me, "POST", f"/api/v1/projects/{project_id}/screening/undo", undo)
+    assert refused.status_code == 409, refused.text
+    assert (await _records(db, me, project_id))["undoable"] is None

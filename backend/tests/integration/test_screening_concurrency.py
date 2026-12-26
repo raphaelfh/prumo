@@ -424,6 +424,34 @@ async def test_two_first_answers_at_once_store_one_choice(
             assert await _state(session_factory, project_id, assignment) == "decided"
 
 
+async def test_the_first_answer_posted_twice_at_once_is_one_row(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both read that there is no choice before either locks the project."""
+    both_read = asyncio.Barrier(2)
+    lock = ProjectRepository.lock_for_update
+
+    async def lock_once_both_read(self: ProjectRepository, project_id: UUID) -> Project | None:
+        await both_read.wait()
+        return await lock(self, project_id)
+
+    async with _screening(session_factory, reviewers=1, reviewer_count=None) as (
+        project_id,
+        (reviewer,),
+        assignment,
+    ):
+        monkeypatch.setattr(ProjectRepository, "lock_for_update", lock_once_both_read)
+
+        async with asyncio.timeout(20):
+            await asyncio.gather(
+                _decide(session_factory, assignment, reviewer),
+                _decide(session_factory, assignment, reviewer),
+            )
+
+        assert await _choices(session_factory, project_id) == (["one_person"], ["one_person"])
+        assert await _decision_rows(session_factory, assignment) == 1
+
+
 @pytest.mark.parametrize("answer_first", [True, False])
 async def test_a_first_answer_and_a_first_save_take_turns(
     session_factory: Factory, answer_first: bool

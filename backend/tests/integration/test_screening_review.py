@@ -784,3 +784,19 @@ async def test_without_criteria_title_abstract_offers_no_reason(db_session: Asyn
     assert refused.status_code == 409
     assert _error_code(refused) == "SCREENING_UNKNOWN_EXCLUSION_REASON"
     assert await _rows_of(db_session, ta, a) == []
+
+
+async def test_the_same_answer_at_full_text_is_one_row(db_session: AsyncSession) -> None:
+    """Sent again after the colleague answered too; another reason is no repeat."""
+    db = db_session
+    _, (a, b, _), _, ft = await _ft_project(db)
+    first = await _decide(db, a, ft, "exclude", "Wrong outcome")
+    assert (await _decide(db, b, ft, "include")).status_code == 200
+
+    again = await _decide(db, a, ft, "exclude", "Wrong outcome")
+    other = await _decide(db, a, ft, "exclude", "Wrong population")
+
+    assert again.status_code == 200, again.text
+    assert again.json()["data"] == first.json()["data"]
+    assert (other.status_code, _error_code(other)) == (409, "SCREENING_DECISION_FINAL")
+    assert len(await _rows_of(db, ft, a)) == 1
