@@ -425,7 +425,7 @@ describe('the final mark in the header', () => {
   it('folds and unfolds with the bar, offered once', async () => {
     const label = 'Final · v3 · Dec 24, 2026';
     const {fake, reread} = await mount();
-    expect(slot().getByRole('button', {name: MARK})).toHaveClass('hidden', '@[24rem]/headerbar:inline-flex');
+    expect(slot().getByRole('button', {name: MARK})).toHaveClass('hidden', '@[30rem]/headerbar:inline-flex');
     await openMenu();
     expect(screen.queryByRole('menuitem', {name: MARK})).toBeNull();
     await closeMenu();

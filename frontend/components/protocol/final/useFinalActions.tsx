@@ -5,7 +5,7 @@ import {useRef, useState, type ReactNode} from 'react';
 import {AmendDialog} from '@/components/protocol/final/AmendDialog';
 import {MarkFinalDialog} from '@/components/protocol/final/MarkFinalDialog';
 import {WithdrawDialog} from '@/components/protocol/final/WithdrawDialog';
-import {FOLD, LabelledButton, type Fold, type Foldable, type HeaderAction} from '@/components/protocol/headerAction';
+import {DRAWN, FOLD, LabelledButton, type Fold, type Foldable, type HeaderAction} from '@/components/protocol/headerAction';
 import {CLASH_FIRST_BUTTON_ID, focusMarkControl, MARK_BUTTON_ID, MORE_BUTTON_ID} from '@/hooks/protocol/headerFocus';
 import type {useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
@@ -98,7 +98,7 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
         foldable.push({
           action,
           buttonId: MARK_BUTTON_ID,
-          button: <LabelledButton key={MARK_BUTTON_ID} id={MARK_BUTTON_ID} action={action} fold={FOLD.record} variant="outline" />,
+          button: <LabelledButton key={MARK_BUTTON_ID} id={MARK_BUTTON_ID} action={action} fold={FOLD.record} drawn={DRAWN.mark} variant="outline" />,
         });
       }
     } else if (markable) {
@@ -113,7 +113,7 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
       foldable.push({
         action,
         buttonId: MARK_BUTTON_ID,
-        button: <LabelledButton key={MARK_BUTTON_ID} id={MARK_BUTTON_ID} action={action} fold={FOLD.mark} variant="outline" />,
+        button: <LabelledButton key={MARK_BUTTON_ID} id={MARK_BUTTON_ID} action={action} fold={FOLD.mark} drawn={DRAWN.mark} variant="outline" />,
       });
     }
     if (withdrawable) {

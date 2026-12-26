@@ -41,7 +41,8 @@ const focusSave = () => document.getElementById(SAVE_BUTTON_ID)?.focus();
 
 /*
  * Where the bar folds (container `headerbar`, the top bar's own width). Connect AI agent and
- * Versions are buttons from 24rem (384px) and items of More actions below that. They have words
+ * Versions are buttons from 24rem (384px), Mark as final and Record amendment from 30rem (480px), and
+ * items of More actions below that (`DRAWN`). Connect and Versions have words
  * from where the whole bar fits (`FOLD`, by what the final mark adds), Save from 46.25rem in every
  * state; below, the icon stays and `title` holds the words. The missing
  * total is a button from 37.5rem (600px) and the menu's first item below; "Nothing missing", the

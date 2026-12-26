@@ -49,15 +49,26 @@ export const FOLD = {
   besideFinal: {words: 'sr-only @[84rem]/headerbar:not-sr-only', icon: '@[84rem]/headerbar:mr-1.5'},
 } satisfies Record<string, Fold>;
 
+/** The bar width from which a button is drawn at all; under it, it is an item of More actions. */
+export const DRAWN = {
+  /** 384px: Connect and Versions. */
+  alone: '@[24rem]/headerbar:inline-flex',
+  /** 480px: Mark as final or Record amendment. On a phone it would cut the page's name in the breadcrumb. */
+  mark: '@[30rem]/headerbar:inline-flex',
+};
+
 export function LabelledButton({
   action: {label, short, icon: Icon, onSelect, disabled},
   id,
   fold,
+  drawn = DRAWN.alone,
   variant = 'ghost',
 }: {
   action: HeaderAction;
   id: string;
   fold: Fold;
+  /** One of `DRAWN`. */
+  drawn?: string;
   variant?: ButtonProps['variant'];
 }) {
   return (
@@ -65,7 +76,7 @@ export function LabelledButton({
       id={id}
       variant={variant}
       size="sm"
-      className="hidden @[24rem]/headerbar:inline-flex"
+      className={cn('hidden', drawn)}
       title={label}
       aria-label={short && label}
       disabled={disabled}
