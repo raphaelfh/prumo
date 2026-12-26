@@ -46,6 +46,9 @@ const COUNT = new Intl.NumberFormat('en-US');
 /** While a colleague's answer is awaited. */
 const WAITING_READ_MS = 60_000;
 
+/** It waits for an answer of mine, first or second. */
+const needsMe = (row: ScreeningRecordRow) => inMyQueue(row) || row.status === 'conflict';
+
 const isWaiting = ({left, waiting}: HomeNumbers) => left === 0 && waiting > 0;
 
 interface TitleHomeProps {
@@ -102,7 +105,7 @@ function Home({projectId, config, rows, criteria, undoable, check, request, onSe
   const {queue, state} = useAnswerQueue(projectId);
   const counts = useScreeningCounts(projectId, !viewer);
   const hasFullText = config.full_text_reviewer_count !== null;
-  // The count says 0 until this is read, or when it cannot be.
+  // Read here too: a count of 0 may also mean not read yet, or not readable.
   const fullText = useScreeningRecords(projectId, 'full_text', !viewer && hasFullText);
   const [refusal, setRefusal] = useState<string | null>(null);
 
@@ -194,8 +197,9 @@ function Home({projectId, config, rows, criteria, undoable, check, request, onSe
               toResolve={counts.second_look}
               forFullText={counts.full_text}
               done={
-                counts.second_look + counts.full_text + held.length === 0 &&
-                !(hasFullText && fullText.data === undefined) &&
+                held.length === 0 &&
+                !rows.some(needsMe) &&
+                (!hasFullText || fullText.data?.rows.some(needsMe) === false) &&
                 !state.unsaved
               }
               canManage={config.can_manage}

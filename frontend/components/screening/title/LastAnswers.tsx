@@ -29,7 +29,9 @@ export function LastAnswers({rows, onOpen}: {rows: ScreeningRecordRow[]; onOpen:
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate font-medium text-foreground">{row.title}</span>
                   <span className="truncate text-xs text-muted-foreground">
-                    {recordName(row.first_author, row.publication_year, row.title)}
+                    {row.first_author
+                      ? recordName(row.first_author, row.publication_year, row.title)
+                      : row.publication_year}
                   </span>
                 </span>
                 <span className="hidden w-32 shrink-0 text-muted-foreground @[36rem]/answers:block">

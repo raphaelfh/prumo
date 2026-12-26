@@ -498,6 +498,12 @@ describe('TitleHome', () => {
     expect(await heading('2 left')).toBeInTheDocument();
   });
 
+  it('a last answer with no known author says its year, not its title twice', async () => {
+    serve([answered(1, {title: 'Alone', first_author: null, publication_year: 2020}), row()]);
+    renderHome();
+    expect(await screen.findByRole('button', {name: /^Alone\s*2020/})).toBeVisible();
+  });
+
   it('does not call an answer that was taken back a new record', async () => {
     const last = answered(1);
     serve([last]);
