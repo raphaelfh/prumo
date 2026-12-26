@@ -2005,6 +2005,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/searches/clinicaltrials/words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count Register Words
+         * @description How many studies each word finds alone. The words go to the register and are not stored.
+         */
+        post: operations["count_register_words_api_v1_projects__project_id__searches_clinicaltrials_words_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/searches/pubmed": {
         parameters: {
             query?: never;
@@ -4663,6 +4683,23 @@ export interface components {
         ApiResponse_RegisterCheck_: {
             /** @description Response data */
             data?: components["schemas"]["RegisterCheck"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[RegisterWordsRead] */
+        ApiResponse_RegisterWordsRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["RegisterWordsRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -11223,6 +11260,36 @@ export interface components {
             concept_id: string;
             /** Text */
             text: string;
+        };
+        /**
+         * RegisterWordCount
+         * @description How many studies one word finds; 0 means the service does not know it.
+         */
+        RegisterWordCount: {
+            /** Count */
+            count: number | null;
+            /**
+             * Status
+             * @description not_counted: the quota or the time ended first.
+             * @enum {string}
+             */
+            status: "counted" | "failed" | "not_counted";
+        };
+        /** RegisterWordsRead */
+        RegisterWordsRead: {
+            /**
+             * Counts
+             * @description One per word, in the order asked.
+             */
+            counts: components["schemas"]["RegisterWordCount"][];
+        };
+        /**
+         * RegisterWordsRequest
+         * @description Words to count on ClinicalTrials.gov, each on its own, as one phrase.
+         */
+        RegisterWordsRequest: {
+            /** Words */
+            words: string[];
         };
         /**
          * RepublishTemplateVersionRequest
@@ -19265,6 +19332,60 @@ export interface operations {
             };
             /** @description A strategy saved by a newer version of prumo */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    count_register_words_api_v1_projects__project_id__searches_clinicaltrials_words_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterWordsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_RegisterWordsRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No word, more than 5, an unknown field, or a word that cannot be sent */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 60 requests a minute; a spent quota of word counts is told per word instead */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

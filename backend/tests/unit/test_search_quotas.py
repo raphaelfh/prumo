@@ -16,7 +16,13 @@ from app.core.security import TokenPayload, get_current_user
 from app.main import app
 from app.services.pubmed_client import PubMedSearch
 from app.services.search import preview
-from app.services.search.quotas import CHECKS, REGISTER_CHECKS, RUNS, spend
+from app.services.search.quotas import (
+    CHECKS,
+    REGISTER_CHECKS,
+    REGISTER_WORDS,
+    RUNS,
+    spend,
+)
 
 
 async def _allow(*_args: object) -> None:
@@ -107,3 +113,18 @@ def test_register_checks_have_a_quota_of_their_own() -> None:
     assert refused.value.message == ("Too many ClinicalTrials.gov checks. Try again in a minute.")
     spend(CHECKS, "check", person)
     spend(RUNS, "run", person)
+
+
+def test_register_word_counts_have_a_quota_of_their_own() -> None:
+    person = uuid4()
+    for _ in range(REGISTER_WORDS.amount):
+        spend(REGISTER_WORDS, "register_words", person)
+
+    with pytest.raises(RateLimitError) as refused:
+        spend(REGISTER_WORDS, "register_words", person)
+
+    assert REGISTER_WORDS.amount == 30
+    assert refused.value.message == (
+        "Too many ClinicalTrials.gov word counts. Try again in a minute."
+    )
+    spend(REGISTER_CHECKS, "register_check", person)

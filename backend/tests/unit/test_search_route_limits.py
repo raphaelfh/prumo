@@ -6,7 +6,13 @@ from app.api.v1.endpoints import (
     search_runs,
     search_strategies,
 )
-from app.services.search.quotas import CHECKS, LOOKUPS, REGISTER_CHECKS, RUNS
+from app.services.search.quotas import (
+    CHECKS,
+    LOOKUPS,
+    REGISTER_CHECKS,
+    REGISTER_WORDS,
+    RUNS,
+)
 from app.utils.rate_limiter import limiter
 
 
@@ -48,6 +54,11 @@ def test_the_register_limits_are_above_the_quotas() -> None:
     ):
         (limit,) = limiter._route_limits[_name(endpoint)]
         assert limit.limit.amount == 30 > quota.amount
+
+
+def test_the_register_word_limit_is_above_the_quota() -> None:
+    (limit,) = limiter._route_limits[_name(register_searches.count_register_words)]
+    assert limit.limit.amount == 60 > REGISTER_WORDS.amount
 
 
 def test_the_lookup_limits_are_above_the_quota() -> None:

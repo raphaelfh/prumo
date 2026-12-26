@@ -4208,6 +4208,54 @@
         "title": "ApiResponse[RegisterCheck]",
         "type": "object"
       },
+      "ApiResponse_RegisterWordsRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegisterWordsRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[RegisterWordsRead]",
+        "type": "object"
+      },
       "ApiResponse_RepublishTemplateVersionResponse_": {
         "properties": {
           "data": {
@@ -18949,6 +18997,75 @@
         "title": "RegisterWord",
         "type": "object"
       },
+      "RegisterWordCount": {
+        "description": "How many studies one word finds; 0 means the service does not know it.",
+        "properties": {
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Count"
+          },
+          "status": {
+            "description": "not_counted: the quota or the time ended first.",
+            "enum": [
+              "counted",
+              "failed",
+              "not_counted"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "count"
+        ],
+        "title": "RegisterWordCount",
+        "type": "object"
+      },
+      "RegisterWordsRead": {
+        "properties": {
+          "counts": {
+            "description": "One per word, in the order asked.",
+            "items": {
+              "$ref": "#/components/schemas/RegisterWordCount"
+            },
+            "title": "Counts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "counts"
+        ],
+        "title": "RegisterWordsRead",
+        "type": "object"
+      },
+      "RegisterWordsRequest": {
+        "additionalProperties": false,
+        "description": "Words to count on ClinicalTrials.gov, each on its own, as one phrase.",
+        "properties": {
+          "words": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Words",
+            "type": "array"
+          }
+        },
+        "required": [
+          "words"
+        ],
+        "title": "RegisterWordsRequest",
+        "type": "object"
+      },
       "RepublishTemplateVersionRequest": {
         "description": "What the Publish button submits (B-9b2b).\n\nA REQUIRED body even though every field is optional, matching\n``DiscardDraftRequest``: the endpoint is the untrusted surface, and an\noptional body would let a bodyless POST skip the whole contract. With\nthe fields defaulted, a bodyless POST is a 422 rather than a silent\nunchecked publish.",
         "properties": {
@@ -33442,6 +33559,67 @@
           }
         ],
         "summary": "Check Register Search",
+        "tags": [
+          "searches"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/searches/clinicaltrials/words": {
+      "post": {
+        "description": "How many studies each word finds alone. The words go to the register and are not stored.",
+        "operationId": "count_register_words_api_v1_projects__project_id__searches_clinicaltrials_words_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterWordsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_RegisterWordsRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer role"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "422": {
+            "description": "No word, more than 5, an unknown field, or a word that cannot be sent"
+          },
+          "429": {
+            "description": "Over 60 requests a minute; a spent quota of word counts is told per word instead"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Count Register Words",
         "tags": [
           "searches"
         ]

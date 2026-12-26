@@ -16,6 +16,8 @@ RUNS = parse("5/minute")
 LOOKUPS = parse("30/minute")
 #: Counts of an expression on ClinicalTrials.gov.
 REGISTER_CHECKS = parse("10/minute")
+#: Words counted alone on ClinicalTrials.gov.
+REGISTER_WORDS = parse("30/minute")
 #: ESearch calls that count a term or test known articles.
 TERM_COUNTS = parse("60/minute")
 
@@ -23,6 +25,7 @@ _COUNTED = {
     "check": "PubMed checks",
     "run": "searches",
     "register_check": "ClinicalTrials.gov checks",
+    "register_words": "ClinicalTrials.gov word counts",
     "mesh": "MeSH lookups",
     "term": "PubMed term counts",
 }

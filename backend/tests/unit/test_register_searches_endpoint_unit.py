@@ -15,7 +15,13 @@ import pytest
 from app.api.deps.clinicaltrials import clinicaltrials_opener
 from app.api.v1.endpoints import pubmed_import, pubmed_searches
 from app.api.v1.endpoints import register_searches as ep
-from app.schemas.register_search import RegisterCheck, RegisterPick, RegisterRunQuery
+from app.schemas.register_search import (
+    RegisterCheck,
+    RegisterPick,
+    RegisterRunQuery,
+    RegisterWordCount,
+    RegisterWordsRequest,
+)
 from app.services.search.queued_run import QueuedImport
 from app.services.search.register_run import web_clinicaltrials_client
 
@@ -59,6 +65,33 @@ async def test_the_check_is_returned(monkeypatch: pytest.MonkeyPatch) -> None:
         "db", project_id=project_id, user_id=user_sub, pick=pick, open_client="opener"
     )
     assert (response.data, response.trace_id) == (read, "t-1")
+
+
+async def test_the_word_counts_are_returned(monkeypatch: pytest.MonkeyPatch) -> None:
+    counts = [RegisterWordCount(status="counted", count=3)]
+    service = AsyncMock(return_value=counts)
+    monkeypatch.setattr(ep, "count_words", service)
+    project_id, user_sub = uuid4(), uuid4()
+
+    response = await ep.count_register_words.__wrapped__(
+        project_id=project_id,
+        body=RegisterWordsRequest(words=["asthma"]),
+        request=_request(),
+        db="db",
+        user_sub=user_sub,
+        open_client="opener",
+        cache="cache",
+    )
+
+    service.assert_awaited_once_with(
+        "db",
+        project_id=project_id,
+        user_id=user_sub,
+        words=["asthma"],
+        open_client="opener",
+        cache="cache",
+    )
+    assert (response.data.counts, response.trace_id) == (counts, "t-1")
 
 
 @pytest.mark.parametrize(("queued", "import_status"), [(True, "pending"), (False, "failed")])
