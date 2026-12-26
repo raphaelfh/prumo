@@ -546,6 +546,64 @@ describe('ScreeningTab: one live region', () => {
   });
 });
 
+describe('ScreeningTab: an answer that is not stored after the person went to another view', () => {
+  const VIEWS = [
+    ['full_text', () => screen.getByRole('tab', {name: /^Full text/}), SCREENS['full text']],
+    ['duplicates', () => screen.getByRole('tab', {name: /^Duplicates/}), SCREENS.duplicates],
+  ] as const;
+
+  /** Answers a record, and goes to the view while the answer is on its way. */
+  async function answerAndLeave([, tab, shown]: (typeof VIEWS)[number], response: () => Response) {
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    let respond = () => {};
+    const held = new Promise<void>((resolve) => {
+      respond = resolve;
+    });
+    server.use(
+      http.post('*/api/v1/screening/assignments/:assignmentId/decisions', async () => {
+        await held;
+        return response();
+      }),
+    );
+    open('screeningTab=title_abstract&read=1');
+    await SCREENS.queue();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    press('i');
+    await userEvent.click(tab());
+    await shown();
+    respond();
+  }
+
+  it.each(VIEWS)('%s says that it failed, and Retry opens the record', async (...view) => {
+    await answerAndLeave(view, () => HttpResponse.error());
+    const line = await within(screen.getByRole('main')).findByText('1 answer not saved.');
+    await userEvent.click(within(line).getByRole('button', {name: 'Retry'}));
+    await SCREENS.queue();
+    expect(address()).toBe('?tab=screening&screeningTab=title_abstract&read=1');
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it.each(VIEWS)('%s says that it was refused', async (...view) => {
+    await answerAndLeave(view, () => fail(409, 'SCREENING_REVIEWER_CAP'));
+    expect(await within(screen.getByRole('main')).findByText(/already has all its reviewers/)).toBeInTheDocument();
+  });
+
+  it('Calibration says it too, and Retry leaves no filter in the address', async () => {
+    await answerAndLeave(VIEWS[0], () => HttpResponse.error());
+    await within(screen.getByRole('main')).findByText('1 answer not saved.');
+    cleanup();
+    open('screeningTab=calibration');
+    await SCREENS.calibration();
+    expect(within(screen.getByRole('main')).getByText('1 answer not saved.')).toBeInTheDocument();
+    cleanup();
+    open('screeningTab=full_text&status=all&article=art3');
+    await SCREENS['full text']();
+    await userEvent.click(await screen.findByRole('button', {name: 'Retry'}));
+    expect(await SCREENS.queue()).toBeInTheDocument();
+    expect(address()).toBe('?tab=screening&screeningTab=title_abstract&read=1');
+  });
+});
+
 describe('ScreeningTab: full text', () => {
   const NOT_YET = 'No full texts yet';
   const NO_STEP = 'No full-text step was chosen';
@@ -659,7 +717,8 @@ describe('ScreeningTab: on a response of the old API', () => {
 });
 
 describe('ScreeningTab: the duplicate check', () => {
-  function serveCheck(first: DuplicateCheckRead['status']) {
+  /** `onPost`: what the server does when it is asked for a check, before it responds. */
+  function serveCheck(first: DuplicateCheckRead['status'], onPost?: () => void) {
     const calls = {reads: 0, posts: 0};
     const state = {status: first};
     server.use(
@@ -670,6 +729,7 @@ describe('ScreeningTab: the duplicate check', () => {
       }),
       http.post(CHECK_URL, () => {
         calls.posts += 1;
+        onPost?.();
         return HttpResponse.json({ok: true, data: checkRead({status: 'pending', finished_at: null})}, {status: 202});
       }),
     );
@@ -678,12 +738,14 @@ describe('ScreeningTab: the duplicate check', () => {
 
   it("a manager's opening asks for the first check once, whatever the view, and the queue follows it", async () => {
     const api = backend(config({...MANAGER, ...FULL_TEXT}));
-    const {calls, state} = serveCheck('never');
+    let before = 0;
+    const {calls, state} = serveCheck('never', () => {
+      before = api.recordReads.length;
+      // The worker is quicker than the refetch: the check already reads done.
+      state.status = 'done';
+    });
     open();
     await waitFor(() => expect(calls.posts).toBe(1));
-    const before = api.recordReads.length;
-    // The worker was quicker than the refetch: the check already reads done.
-    state.status = 'done';
     await waitFor(() => expect(api.recordReads.length).toBeGreaterThan(before));
     await SCREENS.home();
     expect(calls.posts).toBe(1);
