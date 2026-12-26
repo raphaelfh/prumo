@@ -1,0 +1,256 @@
+/**
+ * Joins the answer queue (`lib/screening/answerQueue`) to the services and the query cache. The
+ * title/abstract screens write only through it. The queue outlives them, and so does this bridge:
+ * it ends with the account.
+ *
+ * The cached reads are kept true by what the writes return. A read that began before a write knows
+ * nothing of it, so the write is put on top of what that read brings.
+ */
+import {useQuery, useQueryClient, type QueryClient} from '@tanstack/react-query';
+import {useEffect, useSyncExternalStore} from 'react';
+import {toast} from 'sonner';
+
+import {useAuth} from '@/contexts/AuthContext';
+import {assignmentQueryOptions} from '@/hooks/screening/useScreeningAssignment';
+import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
+import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
+import {t} from '@/lib/copy';
+import type {ErrorResult} from '@/lib/error-utils';
+import {screeningKeys} from '@/lib/query-keys/screening';
+import {
+  answerQueueOf,
+  createAnswerQueue,
+  recordName,
+  type AnswerQueue,
+  type AnswerQueueState,
+  type RecordChange,
+} from '@/lib/screening/answerQueue';
+import {answerErrorMessage} from '@/lib/screening/errors';
+import {inMyQueue} from '@/lib/screening/records';
+import {
+  fetchAssignment,
+  submitArbitration,
+  submitDecision,
+  undoAnswer,
+  type ScreeningAssignmentRead,
+  type ScreeningRecordRow,
+  type ScreeningRecordsRead,
+} from '@/services/screeningService';
+
+const PHASE = 'title_abstract';
+/** A record read less than this ago is not read again when it opens. */
+const FRESH_MS = 30_000;
+
+async function unwrap<T>(call: Promise<ErrorResult<T>>): Promise<T> {
+  const result = await call;
+  if (!result.ok) throw result.error;
+  return result.data;
+}
+
+const DECIDED = {include: 'included', exclude: 'excluded', maybe: 'maybe', not_retrieved: 'not_retrieved'} as const;
+
+function rowStatus({status, outcome, my_decision}: ScreeningAssignmentRead): ScreeningRecordRow['status'] {
+  if (status === 'decided' && outcome) return DECIDED[outcome.decision];
+  if (status === 'awaiting_me') return 'to_screen';
+  if (status === 'conflict') return 'conflict';
+  return my_decision ? 'waiting' : 'in_review';
+}
+
+/** The list row as `read` has the record. */
+function rowOf(row: ScreeningRecordRow, read: ScreeningAssignmentRead): ScreeningRecordRow {
+  const status = rowStatus(read);
+  return {
+    ...row,
+    status,
+    my_decision: read.my_decision?.decision ?? null,
+    my_exclusion_reason: read.my_decision?.exclusion_reason ?? null,
+    my_answered_at: read.my_decision?.created_at ?? null,
+    outcome: read.outcome?.decision ?? null,
+    outcome_exclusion_reason: read.outcome?.exclusion_reason ?? null,
+    outcome_kind: read.outcome?.kind ?? null,
+    held_as_duplicate: status === 'to_screen' && row.held_as_duplicate,
+    second_look: status === 'conflict' ? row.second_look : null,
+  };
+}
+
+/** What a write returned, by the mark of when it did. */
+interface Written {
+  reads: Map<string, {read: ScreeningAssignmentRead; at: number}>;
+  undoable: {value: ScreeningRecordsRead['undoable']; at: number} | null;
+}
+
+/** `data` with every write that ended after its read began; the same object when there is none. */
+function withWrites(data: ScreeningRecordsRead, {reads, undoable}: Written, begun: number): ScreeningRecordsRead {
+  const missed = (id: string) => {
+    const written = reads.get(id);
+    return written && written.at > begun ? written.read : null;
+  };
+  const undoes = data.phase === PHASE && undoable !== null && undoable.at > begun;
+  if (!undoes && !data.rows.some((row) => missed(row.assignment_id))) return data;
+  return {
+    ...data,
+    ...(undoes ? {undoable: undoable.value} : {}),
+    rows: data.rows.map((row) => {
+      const read = missed(row.assignment_id);
+      return read ? rowOf(row, read) : row;
+    }),
+  };
+}
+
+const startsWith = (key: readonly unknown[], prefix: readonly unknown[]) => prefix.every((part, at) => key[at] === part);
+
+/** The screens that show a queue: how many are mounted, and the way back to them. */
+interface Visits {
+  enter(openAddress: (to: string) => void): () => void;
+}
+const visits = new WeakMap<AnswerQueue, Visits>();
+
+function connect(queryClient: QueryClient, projectId: string): AnswerQueue {
+  const cache = queryClient.getQueryCache();
+  const recordsKey = screeningKeys.records(projectId);
+  const listKey = screeningKeys.records(projectId, PHASE);
+  const written: Written = {reads: new Map(), undoable: null};
+  /** When the read of a query began, by its hash. */
+  const begun = new Map<string, number>();
+  const listHash = cache.build(queryClient, {queryKey: listKey}).queryHash;
+
+  const queue = createAnswerQueue({
+    send: (id, body) => unwrap(submitDecision(id, body)),
+    check: (id) => unwrap(fetchAssignment(id)),
+    undo: (decisionId) => unwrap(undoAnswer(projectId, {phase: PHASE, decision_id: decisionId})),
+    rule: (id, body) => unwrap(submitArbitration(id, body)),
+    now: () => Date.now(),
+    wrote({read, undoable}: RecordChange) {
+      const before = queue.mark();
+      const at = queue.mark();
+      written.reads.set(read.id, {read, at});
+      if (undoable !== undefined) written.undoable = {value: undoable, at};
+      queryClient.setQueryData(screeningKeys.assignment(read.id), read);
+      queryClient.setQueriesData<ScreeningRecordsRead>(
+        {queryKey: recordsKey},
+        (data) => data && withWrites(data, written, before),
+      );
+    },
+    readList(anew) {
+      // The read it replaces ends without a word, and so does the start of the new one.
+      if (anew) begun.set(listHash, queue.mark(true));
+      void queryClient.invalidateQueries({queryKey: screeningKeys.project(projectId)}, {cancelRefetch: anew});
+    },
+    ended() {
+      stop();
+      toast.dismiss(toastId);
+    },
+  });
+
+  const feed = (data: ScreeningRecordsRead, since: number) =>
+    queue.list({
+      records: data.rows.map((row) => ({
+        id: row.assignment_id,
+        articleId: row.article_id,
+        name: recordName(row.first_author, row.publication_year, row.title),
+        rank: row.queue_rank,
+        awaitsMe: row.status === 'to_screen',
+        queued: inMyQueue(row),
+      })),
+      undoable: data.undoable ?? null,
+      // No choice of who decides is stored before the first answer.
+      started: data.reviewer_count !== null,
+      begun: since,
+    });
+
+  const stop = cache.subscribe((event) => {
+    if (event.type !== 'updated') return;
+    const {query, action} = event;
+    const {queryHash, queryKey} = query;
+    const isRecords = startsWith(queryKey, recordsKey);
+    if (!isRecords && !startsWith(queryKey, screeningKeys.assignment('').slice(0, -1))) return;
+    if (action.type === 'fetch') begun.set(queryHash, queue.mark(queryHash === listHash));
+    if (action.type !== 'success' || action.manual) return;
+
+    const since = begun.get(queryHash) ?? 0;
+    const updatedAt = query.state.dataUpdatedAt;
+    if (isRecords) {
+      const data = query.state.data as ScreeningRecordsRead;
+      const known = withWrites(data, written, since);
+      if (known !== data) queryClient.setQueryData(queryKey, known, {updatedAt});
+      if (queryHash === listHash) feed(known, since);
+      return;
+    }
+    const read = query.state.data as ScreeningAssignmentRead;
+    if (read.project_id !== projectId) return;
+    const later = written.reads.get(read.id);
+    if (later && later.at > since) queryClient.setQueryData(queryKey, later.read, {updatedAt});
+    else queue.seen(read);
+  });
+
+  const cached = queryClient.getQueryData<ScreeningRecordsRead>(listKey);
+  if (cached) feed(cached, queue.mark());
+
+  const toastId = `answer-not-saved-${projectId}`;
+  let mounted = 0;
+  let openAddress: ((to: string) => void) | null = null;
+  /** The failure the toast has told. */
+  let told: unknown = null;
+  /** No Screening screen is there to say that an answer was not saved. */
+  const tell = () => {
+    const {failed} = queue.snapshot();
+    if (mounted > 0 || !failed || failed.error === told) return;
+    told = failed.error;
+    const {record, kind, error} = failed;
+    const place = kind === 'answer' ? 'read=1' : `article=${record.articleId}`;
+    toast.error(t('screening', 'errAnswerNotSaved').replace('{{record}}', () => record.name), {
+      id: toastId,
+      description: answerErrorMessage(error),
+      duration: Infinity,
+      action: {
+        label: t('screening', 'errAnswerOpen'),
+        onClick: (event) => {
+          // The page there may ask first: the message goes once Screening is open.
+          event.preventDefault();
+          openAddress?.(`/projects/${projectId}?tab=screening&screeningTab=${PHASE}&${place}`);
+        },
+      },
+    });
+  };
+  queue.subscribe(tell);
+  visits.set(queue, {
+    enter(open) {
+      mounted += 1;
+      openAddress = open;
+      told = null;
+      toast.dismiss(toastId);
+      return () => {
+        mounted -= 1;
+        // After the next screen of Screening, if there is one, has mounted.
+        queueMicrotask(() => {
+          if (mounted > 0) return;
+          queue.leave();
+          tell();
+        });
+      };
+    },
+  });
+  return queue;
+}
+
+/** The person's queue in this project, and its state. Every title/abstract screen asks for it. */
+export function useAnswerQueue(projectId: string): {queue: AnswerQueue; state: AnswerQueueState} {
+  const queryClient = useQueryClient();
+  const {user} = useAuth();
+  const navigate = useGuardedNavigate();
+  const queue = answerQueueOf(user?.id ?? '', projectId, () => connect(queryClient, projectId));
+  const state = useSyncExternalStore(queue.subscribe, queue.snapshot);
+  // The queue hears the list through the cache.
+  useScreeningRecords(projectId, PHASE, true);
+  useEffect(() => visits.get(queue)?.enter((to) => navigate(to)), [queue, navigate]);
+  return {queue, state};
+}
+
+/** The open record as read, with the next ones read ahead. */
+export function useQueueRecord({open, ahead}: AnswerQueueState) {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    ahead.forEach(({id}) => void queryClient.prefetchQuery({...assignmentQueryOptions(id), staleTime: FRESH_MS}));
+  }, [ahead, queryClient]);
+  return useQuery({...assignmentQueryOptions(open?.id ?? ''), enabled: open !== null, staleTime: FRESH_MS});
+}
