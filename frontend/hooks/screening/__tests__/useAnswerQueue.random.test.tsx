@@ -1,7 +1,9 @@
 /**
  * The answer queue and its bridge under random work: a person who answers, undoes, changes, leaves
- * and comes back, a colleague on the same records, and a network that is slow, loses requests and
- * responses, and asks to wait. The seeds are fixed, so a run is always the same one.
+ * and comes back, settles, keeps, and edits a note after a failure; a colleague on the same records,
+ * who may answer differently and settle too; AI suggestions that are made again; a start that a
+ * manager has to confirm; and a network that is slow, loses requests and responses, and asks to
+ * wait. The seeds are fixed, so a run is always the same one.
  *
  * Not in it, because the client cannot help it: a try given up as lost that still reaches the
  * server after another answer has replaced it.
@@ -26,11 +28,17 @@ vi.mock('sonner', () => ({toast: Object.assign(vi.fn(), {error: vi.fn(), dismiss
 
 import {assignmentFor, records, row} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
 import {useAnswerQueue, useQueueRecord} from '@/hooks/screening/useAnswerQueue';
+import {assignmentQueryOptions} from '@/hooks/screening/useScreeningAssignment';
 import {ApiError} from '@/integrations/api/client';
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {clearAnswerQueues, type AnswerQueue} from '@/lib/screening/answerQueue';
-import type {ScreeningAssignmentRead, ScreeningDecisionCreate, ScreeningRecordsRead} from '@/services/screeningService';
+import type {
+  ScreeningArbitrationCreate,
+  ScreeningAssignmentRead,
+  ScreeningDecisionCreate,
+  ScreeningRecordsRead,
+} from '@/services/screeningService';
 
 const IDS = Array.from({length: 9}, (_, n) => `a${n + 1}`);
 const ROWS = IDS.map((id, n) =>
@@ -58,23 +66,56 @@ function randomOf(seed: number) {
 }
 type Random = ReturnType<typeof randomOf>;
 
+const inFull = (
+  kind: 'answer' | 'ruling',
+  id: string,
+  body: {decision?: Decision | null; rationale?: string | null; ai_suggestion_id?: string | null},
+) => `${kind} ${id}:${body.decision} "${body.rationale ?? ''}" on ${body.ai_suggestion_id}`;
+
 /** The server's rules for one phase; two answers on a record stay held, so its author may still undo. */
-function serverOf(random: Random, twoPeople: boolean, chosenAtStart: boolean) {
+function serverOf(random: Random, twoPeople: boolean, chosenAtStart: boolean, confirmed: boolean) {
   const mine = new Map<string, Mine>();
   const theirs = new Set<string>();
   /** My answers that count, the newest last. */
   let order: string[] = [];
   const log: string[] = [];
-  const state = {calm: false, writes: 0, mostWrites: 0, sent: [] as string[], limitedUntil: 0};
+  /** Records whose two answers differ and show: nobody undoes them any more. */
+  const differ = new Set<string>();
+  const rulings = new Map<string, {decision: Decision; mine: boolean}>();
+  const ruled: string[] = [];
+  /** Each stored write in full: what, with which note, on which suggestion. */
+  const stored: string[] = [];
+  /** How often the suggestion, or the colleague's answer, was made again. */
+  const made = new Map<string, number>();
+  const again = (what: string) => void made.set(what, (made.get(what) ?? 0) + 1);
+  const suggestionOf = (id: string) => `s-${id}-${made.get(`s ${id}`) ?? 0}`;
+  const peerOf = (id: string) => `p-${id}-${made.get(`p ${id}`) ?? 0}`;
+  const state = {confirmed, calm: false, writes: 0, mostWrites: 0, sent: [] as string[], limitedUntil: 0};
 
   const refuse = (code: string) => new ApiError(code, code, 409);
   const read = (id: string): ScreeningAssignmentRead => {
     const answer = mine.get(id) ?? null;
     const decided = !twoPeople && (answer !== null || theirs.has(id));
-    return {
+    const ruling = rulings.get(id);
+    const common = {
       ...assignmentFor(ROWS.find((candidate) => candidate.assignment_id === id)!),
-      status: decided ? 'decided' : answer ? 'awaiting_others' : 'awaiting_me',
       my_decision: answer,
+      ai_suggestion: {id: suggestionOf(id)} as ScreeningAssignmentRead['ai_suggestion'],
+    };
+    if (differ.has(id)) {
+      return {
+        ...common,
+        status: ruling ? 'decided' : 'conflict',
+        can_resolve: true,
+        peer_decisions: [{id: peerOf(id)} as ScreeningAssignmentRead['peer_decisions'][number]],
+        outcome: ruling
+          ? {kind: 'arbitrated', decision: ruling.decision, exclusion_reason: null, reasons_differ: false, settled_by_me: ruling.mine}
+          : null,
+      };
+    }
+    return {
+      ...common,
+      status: decided ? 'decided' : answer ? 'awaiting_others' : 'awaiting_me',
       can_change: !twoPeople && answer !== null,
       outcome: decided
         ? {kind: 'solo', decision: answer?.decision ?? 'exclude', exclusion_reason: null, reasons_differ: false, settled_by_me: false}
@@ -83,7 +124,7 @@ function serverOf(random: Random, twoPeople: boolean, chosenAtStart: boolean) {
   };
   const undoable = () => {
     const id = order.at(-1);
-    return id === undefined ? null : {assignment_id: id, decision_id: mine.get(id)!.id};
+    return id === undefined || differ.has(id) ? null : {assignment_id: id, decision_id: mine.get(id)!.id};
   };
   const STATUS = {include: 'included', exclude: 'excluded', maybe: 'maybe', not_retrieved: 'not_retrieved'} as const;
   const list = (): ScreeningRecordsRead => ({
@@ -92,7 +133,9 @@ function serverOf(random: Random, twoPeople: boolean, chosenAtStart: boolean) {
         const {status, my_decision: answer, outcome} = read(source.assignment_id!);
         return {
           ...source,
-          status: outcome ? STATUS[outcome.decision] : status === 'awaiting_me' ? 'to_screen' : 'waiting',
+          status: outcome
+            ? STATUS[outcome.decision]
+            : ({awaiting_me: 'to_screen', conflict: 'conflict'} as const)[status as 'conflict'] ?? 'waiting',
           my_decision: answer?.decision ?? null,
           my_answered_at: answer?.created_at ?? null,
           outcome: outcome?.decision ?? null,
@@ -106,19 +149,32 @@ function serverOf(random: Random, twoPeople: boolean, chosenAtStart: boolean) {
     undoable: undoable(),
   });
   const decide = (id: string, body: ScreeningDecisionCreate) => {
+    if (!state.confirmed) throw refuse('SCREENING_CONFIRM_NEEDED');
     const before = mine.get(id);
-    if (before?.decision === body.decision) return read(id);
+    const note = body.rationale ?? null;
+    if (before?.decision === body.decision && before.rationale === note) return read(id);
     if (before && twoPeople) throw refuse('SCREENING_DECISION_FINAL');
     if (!before && !twoPeople && theirs.has(id)) throw refuse('SCREENING_REVIEWER_CAP');
+    if (body.ai_suggestion_id !== suggestionOf(id)) throw refuse('SCREENING_AI_SUGGESTION_STALE');
     log.push(`${id}:${body.decision}`);
+    stored.push(inFull('answer', id, body));
     mine.set(id, {
       id: `d${log.length}`,
       decision: body.decision,
       exclusion_reason: null,
-      rationale: null,
+      rationale: note,
       created_at: `t${log.length}`,
     } as Mine);
     order = [...order.filter((other) => other !== id), id];
+    return read(id);
+  };
+  const rule = (id: string, body: ScreeningArbitrationCreate) => {
+    if (!differ.has(id)) throw refuse('SCREENING_NOT_IN_CONFLICT');
+    if (body.ruled_on_decision_ids.join() !== [mine.get(id)!.id, peerOf(id)].join()) throw refuse('SCREENING_STALE_DECISIONS');
+    if (body.ai_suggestion_id !== suggestionOf(id)) throw refuse('SCREENING_AI_SUGGESTION_STALE');
+    ruled.push(`${id}:${body.decision}`);
+    stored.push(inFull('ruling', id, body));
+    rulings.set(id, {decision: body.decision!, mine: true});
     return read(id);
   };
   const undo = (decisionId: string) => {
@@ -160,11 +216,15 @@ function serverOf(random: Random, twoPeople: boolean, chosenAtStart: boolean) {
     state.sent.push(`${auth.userId} ${id}`);
     return request(() => decide(id, body), true);
   });
+  service.submitArbitration.mockImplementation((id: string, body: ScreeningArbitrationCreate) => {
+    state.sent.push(`${auth.userId} rule ${id}`);
+    return request(() => rule(id, body), true);
+  });
   service.undoAnswer.mockImplementation((_project: string, body: {decision_id: string}) => {
     state.sent.push(`${auth.userId} undo`);
     return request(() => undo(body.decision_id), true);
   });
-  return {state, log, mine, theirs, undoable, list};
+  return {state, log, mine, theirs, differ, rulings, ruled, stored, again, read, undoable, list};
 }
 
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
@@ -173,7 +233,8 @@ const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeA
 async function run(seed: number, {accountChange = false} = {}) {
   const random = randomOf(seed);
   const twoPeople = random.chance(0.5);
-  const server = serverOf(random, twoPeople, twoPeople || random.chance(0.6));
+  const chosenAtStart = twoPeople || random.chance(0.6);
+  const server = serverOf(random, twoPeople, chosenAtStart, chosenAtStart || random.chance(0.6));
   const client = new AppQueryClient({defaultOptions: queryDefaultOptions});
   const wrapper = ({children}: {children: ReactNode}) => (
     <QueryClientProvider client={client}>
@@ -200,6 +261,12 @@ async function run(seed: number, {accountChange = false} = {}) {
   const choices: string[] = [];
   /** Said as refused, or an undo whose response was lost: what the server has is what stands. */
   const open = new Set<string>();
+  /** The note that goes with it, and what was last settled, by record. */
+  const noted = new Map<string, string>();
+  const settled = new Map<string, Decision>();
+  const settlings: string[] = [];
+  /** Everything the person gave, in full, with the suggestion that was on screen. */
+  const given = new Set<string>();
   const story: string[] = [];
   const problem = (what: string) =>
     `seed ${seed}: ${what}\n${story.join('\n')}\nserver: ${server.log.join(' ')}\nqueue: ${JSON.stringify(queue.snapshot())}`;
@@ -211,6 +278,35 @@ async function run(seed: number, {accountChange = false} = {}) {
     choices.splice(replaces ? last + 1 : choices.length, 0, `${id}:${decision}`);
     open.delete(id);
   };
+  const cached = (id: string) => client.getQueryData<ScreeningAssignmentRead>(screeningKeys.assignment(id));
+  const refOf = (id: string) => ({id, articleId: `art-${id}`, name: id, rank: IDS.indexOf(id) + 1});
+  /** What is on screen goes with the answer: the note and the suggestion. */
+  const give = (kind: 'answer' | 'ruling', id: string, decision: Decision, note: string) => {
+    const aiSuggestionId = cached(id)!.ai_suggestion!.id;
+    given.add(inFull(kind, id, {decision, rationale: note, ai_suggestion_id: aiSuggestionId}));
+    return {decision, note, aiSuggestionId};
+  };
+  const noteOf = (id: string) => queue.snapshot().notes[id] ?? cached(id)?.my_decision?.rationale ?? '';
+  const write = (id: string) => act(() => queue.keepNote(id, `note ${story.length}`));
+  /** The note of an answer that was not saved is written again: Retry sends this one. */
+  const editFailed = () => {
+    const {failed} = queue.snapshot();
+    if (!failed?.retry) return;
+    const {id} = failed.record;
+    write(id);
+    const note = noteOf(id);
+    const kind = failed.kind === 'ruling' ? 'ruling' : 'answer';
+    [...given]
+      .filter((each) => each.startsWith(`${kind} ${id}:${failed.decision} `))
+      .forEach((each) => given.add(each.replace(/".*"/, `"${note}"`)));
+    if (kind === 'answer') {
+      noted.set(id, note);
+      // One that did arrive is stored a second time, with this note.
+      choose(id, failed.decision, true);
+    } else settlings.push(`${id}:${failed.decision}`);
+    story.push(`${Date.now()} edits the note of ${id}: ${note}`);
+  };
+
   /** An answer dropped although nobody else had answered the record. */
   const dropped: string[] = [];
   /** After an undo without a response, only the next list read tells what Undo takes back. */
@@ -222,21 +318,34 @@ async function run(seed: number, {accountChange = false} = {}) {
     if (notice?.kind !== 'refused') return;
     const {id} = notice.record;
     const {code} = notice.error as ApiError;
-    const byColleague = code === 'SCREENING_REVIEWER_CAP' && server.theirs.has(id);
+    // The colleague closed the record: with an answer where one decides, or with one that differs.
+    const byColleague =
+      (['SCREENING_REVIEWER_CAP', 'SCREENING_AI_SUGGESTION_STALE'].includes(code) && !twoPeople && server.theirs.has(id)) ||
+      (code === 'SCREENING_DECISION_FINAL' && server.differ.has(id));
     // An undo: its response was lost, or the one before it had arrived after all.
     const ofUndo = !code.startsWith('SCREENING_') || code === 'SCREENING_NOT_LAST_ANSWER';
-    if (!byColleague && !ofUndo) dropped.push(`${id} ${code}`);
+    const settledToo = code === 'SETTLED_BY_COLLEAGUE' && server.rulings.has(id);
+    if (!byColleague && !ofUndo && !settledToo) dropped.push(`${id} ${code}`);
     open.add(id);
   });
   const press = () => {
     const {open: record, failed} = queue.snapshot();
-    if (!record) return;
+    // Nothing is answered before its text is there.
+    if (!record || !cached(record.id)) return;
+    // The field is closed while the record is about to give way to the next one; a change that was not
+    // saved has its own screen.
+    const writable = !queue.snapshot().leaving && (failed === null || failed.kind === 'answer');
+    if (random.chance(0.3) && writable) write(record.id);
+    const note = noteOf(record.id);
     const decision = random.of(['include', 'exclude', 'maybe'] as const);
     let taken = false;
     act(() => {
-      taken = queue.answer(record.id, {decision});
+      taken = queue.answer(record.id, give('answer', record.id, decision, note));
     });
-    if (taken) choose(record.id, decision, failed !== null);
+    if (taken) {
+      choose(record.id, decision, failed !== null);
+      noted.set(record.id, note);
+    }
     story.push(`${Date.now()} press ${record.id}:${decision} ${taken}`);
   };
   const check = () => {
@@ -245,7 +354,9 @@ async function run(seed: number, {accountChange = false} = {}) {
     if (id && !now.unsaved && !now.saving && !open.has(id)) {
       expect(chosen.get(id) ?? null, problem(`${id} is open and already answered`)).toBeNull();
     }
-    const quiet = !now.unsaved && !now.saving && open.size === 0 && now.loaded && !untold;
+    // An answer that shows cannot be undone any more, which only a later list read tells.
+    const told = !server.differ.has(now.undoable?.assignment_id ?? '');
+    const quiet = told && !now.unsaved && !now.saving && open.size === 0 && now.loaded && !untold;
     if (quiet) expect(now.undoable, problem('Undo is not for the last answer')).toEqual(server.undoable());
   };
   const undo = () => {
@@ -263,35 +374,146 @@ async function run(seed: number, {accountChange = false} = {}) {
   const change = () => {
     const id = random.of(IDS);
     const {failed, saving} = queue.snapshot();
-    const known = client.getQueryData<ScreeningAssignmentRead>(screeningKeys.assignment(id));
-    if (failed || saving || !known?.can_change || chosen.get(id) == null) return;
+    if (failed || saving || !cached(id)?.can_change || chosen.get(id) == null) return;
     const before = chosen.get(id)!;
+    const noteBefore = noted.get(id)!;
+    if (random.chance(0.3)) write(id);
+    const note = noteOf(id);
     // Keep writes nothing.
     const decision = random.of((['include', 'exclude', 'maybe'] as const).filter((other) => other !== before));
     act(() => {
       choose(id, decision, false);
-      const place = IDS.indexOf(id);
+      noted.set(id, note);
       void queue
-        .change({id, articleId: `art-${id}`, name: id, rank: place + 1}, {decision})
+        .change(refOf(id), give('answer', id, decision, note))
         .then((stored) => {
           // Not stored and not kept as failed: it was given up behind another failure, and the caller told.
-          if (!stored && queue.snapshot().failed?.record.id !== id && !open.has(id)) chosen.set(id, before);
+          if (!stored && queue.snapshot().failed?.record.id !== id && !open.has(id)) {
+            chosen.set(id, before);
+            noted.set(id, noteBefore);
+          }
           story.push(`${Date.now()} changed ${stored}`);
         });
     });
     story.push(`${Date.now()} change ${id}:${decision}`);
   };
 
+  const settle = () => {
+    const {failed, saving} = queue.snapshot();
+    const ready = [...server.differ].filter((each) => cached(each)?.can_resolve);
+    if (failed || saving || ready.length === 0) return;
+    const id = random.of(ready);
+    const {outcome, my_decision: mine, peer_decisions: peers} = cached(id)!;
+    const decision = random.of((['include', 'exclude', 'maybe'] as const).filter((other) => other !== outcome?.decision));
+    if (random.chance(0.3)) write(id);
+    ruleOn(id, decision, [mine!.id, ...peers.map((peer) => peer.id)]);
+  };
+  const ruleOn = (id: string, decision: Decision, ruledOn: string[]) => {
+    const before = settled.get(id);
+    settled.set(id, decision);
+    settlings.push(`${id}:${decision}`);
+    act(() => {
+      void queue
+        .rule(refOf(id), {...give('ruling', id, decision, queue.snapshot().notes[id] ?? ''), ruledOn})
+        .then((stored) => {
+          story.push(`${Date.now()} settled ${stored}`);
+          if (stored || queue.snapshot().failed?.record.id === id) return;
+          if (before) settled.set(id, before);
+          else settled.delete(id);
+        });
+    });
+    story.push(`${Date.now()} settle ${id}:${decision}`);
+  };
+  /** What stood stays, after another one failed: Keep. */
+  const keep = () => {
+    const {failed} = queue.snapshot();
+    if (!failed || failed.kind === 'answer') return;
+    const {id} = failed.record;
+    const {my_decision: mine, outcome, peer_decisions: peers, can_change: canChange} = cached(id)!;
+    if (failed.kind === 'change' && canChange) {
+      choose(id, mine!.decision, false);
+      noted.set(id, mine!.rationale ?? '');
+      const answer = give('answer', id, mine!.decision, mine!.rationale ?? '');
+      act(() => void queue.change(refOf(id), {...answer, keeps: true}));
+    } else if (failed.kind === 'ruling' && outcome) {
+      settled.set(id, outcome.decision);
+      settlings.push(`${id}:${outcome.decision}`);
+      const ruledOn = [mine!.id, ...peers.map((peer) => peer.id)];
+      act(() => void queue.rule(refOf(id), {...give('ruling', id, outcome.decision, ''), ruledOn, keeps: true}));
+    }
+    story.push(`${Date.now()} keep ${id}`);
+  };
+  /** It was given on something that changed, so it is given again on what shows now. */
+  const giveAgain = () => {
+    const {failed} = queue.snapshot();
+    if (!failed || failed.retry) return;
+    const {id} = failed.record;
+    const {decision} = failed;
+    if (failed.kind === 'ruling') {
+      const {my_decision: mine, peer_decisions: peers} = cached(id)!;
+      ruleOn(id, decision, [mine!.id, ...peers.map((peer) => peer.id)]);
+      return;
+    }
+    const note = noteOf(id);
+    noted.set(id, note);
+    const answer = give('answer', id, decision, note);
+    act(() => void queue.change(refOf(id), answer));
+    story.push(`${Date.now()} given again ${id}:${decision}`);
+  };
+
+  const shows = (id: string) => {
+    server.theirs.add(id);
+    server.differ.add(id);
+    act(() => void client.invalidateQueries({queryKey: screeningKeys.project('p1')}));
+    act(() => void client.prefetchQuery({...assignmentQueryOptions(id), staleTime: 0}));
+  };
+  // Second look may have something to settle from the start.
+  if (twoPeople && random.chance(0.5)) {
+    for (const id of ['a8', 'a9']) {
+      server.mine.set(id, {id: `d-${id}`, decision: 'exclude', exclusion_reason: null, rationale: null, created_at: 't0'} as Mine);
+      chosen.set(id, 'exclude');
+      noted.set(id, '');
+      shows(id);
+    }
+  }
   await pass(random.upTo(1500));
   const steps = 15 + random.upTo(25);
   for (let step = 0; step < steps; step += 1) {
-    const what = random.upTo(100);
-    if (what < 77) {
+    const what = random.upTo(160);
+    if (what >= 100) {
+      const id = random.of(IDS);
+      if (what < 104) {
+        story.push(`${Date.now()} the suggestion of ${id} is made again`);
+        server.again(`s ${id}`);
+      } else if (what < 113) {
+        // The colleague answers one of mine differently, and both show.
+        const answered = [...server.mine.keys()];
+        if (twoPeople && answered.length > 0) {
+          const shown = random.of(answered);
+          story.push(`${Date.now()} differ ${shown}`);
+          shows(shown);
+        }
+      } else if (what < 116) {
+        const shown = [...server.differ].at(-1);
+        if (shown && random.chance(0.5)) server.again(`p ${shown}`);
+        else if (shown) server.rulings.set(shown, {decision: random.of(['include', 'exclude']), mine: false});
+        story.push(`${Date.now()} colleague on ${shown}`);
+      } else if (what < 118) {
+        server.state.confirmed = true;
+        story.push(`${Date.now()} a manager confirms`);
+      } else if (!view) continue;
+      else if (what < 121) editFailed();
+      else if (what < 124) keep();
+      else if (what < 127) giveAgain();
+      else settle();
+    } else if (what < 77) {
       if (!view) continue;
       if (what < 45) press();
       else if (what < 55) undo();
-      else if (what < 62) act(() => void queue.retry());
-      else if (what < 67) act(() => queue.step(random.of([1, -1])));
+      else if (what < 62) {
+        if (random.chance(0.5)) editFailed();
+        act(() => void queue.retry());
+      } else if (what < 67) act(() => queue.step(random.of([1, -1])));
       else if (what < 72) act(() => queue.hold(random.chance(0.5)));
       else change();
     } else if (what < 85) {
@@ -330,11 +552,13 @@ async function run(seed: number, {accountChange = false} = {}) {
   }
 
   server.state.calm = true;
+  server.state.confirmed = true;
   if (!view) mount();
   act(() => queue.hold(false));
   await pass(90_000);
   for (let tries = 0; queue.snapshot().failed && tries < 5; tries += 1) {
-    act(() => void queue.retry());
+    if (queue.snapshot().failed!.retry) act(() => void queue.retry());
+    else giveAgain();
     await pass(90_000);
   }
   expect(queue.snapshot(), problem('not at rest')).toMatchObject({unsaved: false, saving: false, failed: null});
@@ -342,13 +566,28 @@ async function run(seed: number, {accountChange = false} = {}) {
   for (const id of IDS) {
     if (open.has(id)) continue;
     expect(server.mine.get(id)?.decision ?? null, problem(`${id} is not what was chosen last`)).toBe(chosen.get(id) ?? null);
+    if (server.mine.has(id)) {
+      expect(server.mine.get(id)!.rationale ?? '', problem(`the note of ${id}`)).toBe(noted.get(id));
+    }
   }
+  settled.forEach((decision, id) => {
+    const ruling = server.rulings.get(id);
+    if (open.has(id) || !ruling?.mine) return;
+    expect(ruling.decision, problem(`${id} is not settled as it was last`)).toBe(decision);
+  });
+  for (const each of server.stored) expect([...given], problem('stored, but never given like that')).toContain(each);
   expect(dropped, problem('an answer was dropped')).toEqual([]);
   // In order, and nothing that was never chosen.
   let at = 0;
   for (const entry of server.log.filter((line) => !line.endsWith(':undo'))) {
     at = choices.indexOf(entry, at) + 1;
     expect(at, problem(`${entry} was not chosen, or is out of order`)).toBeGreaterThan(0);
+  }
+  at = 0;
+  // One that did arrive is stored again by Retry when the colleague settled it in between.
+  for (const entry of server.ruled.filter((each, n, all) => each !== all[n - 1])) {
+    at = settlings.indexOf(entry, at) + 1;
+    expect(at, problem(`${entry} was not settled so, or is out of order`)).toBeGreaterThan(0);
   }
   expect(server.state.mostWrites, problem('two writes at once')).toBeLessThanOrEqual(1);
   // The colleague's answers reach the list with its next read; mine are there at once.
