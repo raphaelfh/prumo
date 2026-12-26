@@ -383,9 +383,6 @@ export function ScreeningWorkspace({
         />
       </ToolbarOnly>
     );
-  } else if (fullText && config.full_text_enrolled === 0) {
-    // Nothing to export or screen yet, so no toolbar.
-    list = <Notice title={t('screening', 'ftEmptyTitle')} body={t('screening', 'ftEmptyBody')} />;
   } else if (!records.data) {
     list = (
       <ToolbarOnly actions={toolbarActions}>
@@ -393,7 +390,13 @@ export function ScreeningWorkspace({
       </ToolbarOnly>
     );
   } else if (records.data.rows.length === 0) {
-    list = <NoRecords canImport={!readOnly} />;
+    // Nothing to export or screen yet, so no toolbar. The read says so, not the config's
+    // count: a colleague's answer, or a pair's five minutes, brings a record with no write here.
+    list = fullText ? (
+      <Notice title={t('screening', 'ftEmptyTitle')} body={t('screening', 'ftEmptyBody')} />
+    ) : (
+      <NoRecords canImport={!readOnly} />
+    );
   } else {
     list = (
       <ScreeningRecordList

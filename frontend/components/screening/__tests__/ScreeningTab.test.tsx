@@ -135,6 +135,12 @@ function LocationProbe() {
       <button type="button" onClick={() => switchTab('duplicates')}>
         probe: go to duplicates
       </button>
+      <button type="button" onClick={() => switchTab('title_abstract')}>
+        probe: title_abstract
+      </button>
+      <button type="button" onClick={() => switchTab('full_text')}>
+        probe: full_text
+      </button>
     </>
   );
 }
@@ -512,6 +518,27 @@ describe('ScreeningTab', () => {
       expect(await screen.findByText('Deep learning for sepsis')).toBeInTheDocument();
       expect(phase).toBe('full_text');
       expect(screen.getByRole('tab', {name: /^Not retrieved/})).toBeInTheDocument();
+    });
+
+    it('shows a record a colleague kept while the tab was open, and counts it on the way back', async () => {
+      const cfg = config({reviewer_count: 2, enrolled: 1, full_text_reviewer_count: 2, full_text_enrolled: 0});
+      serveConfig(cfg);
+      serveRecords();
+      const user = userEvent.setup();
+      renderTab('/projects/p1?tab=screening&screeningTab=title_abstract');
+      await screen.findByText('Deep learning for sepsis');
+      expect(screen.queryByRole('button', {name: /in full text/})).toBeNull();
+
+      // The colleague's answer reaches the server only.
+      serveConfig({...cfg, full_text_enrolled: 1});
+      serveRecords([{...ROW, assignment_id: 'as2', phase: 'full_text', title: 'Kept by a colleague'}]);
+      await user.click(screen.getByRole('button', {name: 'probe: full_text'}));
+      expect(await screen.findByText('Kept by a colleague')).toBeInTheDocument();
+      expect(screen.queryByRole('heading', {name: 'No records in full text yet'})).toBeNull();
+
+      serveRecords();
+      await user.click(screen.getByRole('button', {name: 'probe: title_abstract'}));
+      expect(await screen.findByRole('button', {name: /1 in full text/})).toBeInTheDocument();
     });
   });
 });

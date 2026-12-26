@@ -14,7 +14,8 @@
  * not-set-up gate. Calibration (the AI pre-screen) renders after it: a project
  * with no screening set up has nothing to pre-screen. A manager's tab also watches
  * the project's duplicate check (`useDuplicateCheck`). Changing sub-view drops the selection and status filter
- * (`article`, `status`): they belong to the view that wrote them.
+ * (`article`, `status`), which belong to the view that wrote them, and reads the config again: this
+ * tab stays mounted, and records enter full text with no write from this browser.
  */
 import {useEffect, useState} from 'react';
 import {useSearchParams} from 'react-router';
@@ -79,6 +80,7 @@ function NotSetUp({config, onOpenSettings}: {config: ScreeningConfigRead; onOpen
 
 export function ScreeningTab({projectId}: {projectId: string}) {
   const query = useScreeningConfig(projectId);
+  const {refetch: refetchConfig} = query;
   // Here, not in the Duplicates view: a check moves the queue whatever the sub-view.
   const checkRequest = useDuplicateCheck(projectId, query.data?.can_manage === true);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -105,6 +107,8 @@ export function ScreeningTab({projectId}: {projectId: string}) {
   }
   useEffect(() => {
     if (tabChange === null) return;
+    // The new sub-view reads its records again; the counts here must not stay older than them.
+    void refetchConfig({cancelRefetch: false});
     setSearchParams(
       (prev) => {
         if (!VIEW_PARAMS.some((name) => prev.has(name))) return prev;
@@ -114,7 +118,7 @@ export function ScreeningTab({projectId}: {projectId: string}) {
       },
       {replace: true},
     );
-  }, [tabChange, setSearchParams]);
+  }, [tabChange, refetchConfig, setSearchParams]);
 
   useEffect(() => {
     if (redirectTo === null) return;
