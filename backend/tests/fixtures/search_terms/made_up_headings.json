@@ -1,0 +1,40 @@
+{
+  "name": "made_up_headings",
+  "note": "Two headings that MeSH does not have, and one that it has.",
+  "concept": {
+    "id": "c1",
+    "name": "Sleep apnoea",
+    "terms": []
+  },
+  "others": [
+    "Positive airway pressure"
+  ],
+  "question": null,
+  "reply": {
+    "words": [
+      "sleep apnea"
+    ],
+    "headings": [
+      "Sleep Apnea Severity Disorder",
+      "Sleep Apnea, Obstructive",
+      "Nocturnal Breathing Failure"
+    ]
+  },
+  "mesh": {
+    "Sleep Apnea, Obstructive": "D020181"
+  },
+  "expect": {
+    "terms": [
+      {
+        "kind": "mesh",
+        "heading": "Sleep Apnea, Obstructive",
+        "descriptor": "D020181"
+      },
+      {
+        "kind": "word",
+        "text": "sleep apnea"
+      }
+    ],
+    "unknown_headings": 2
+  }
+}
