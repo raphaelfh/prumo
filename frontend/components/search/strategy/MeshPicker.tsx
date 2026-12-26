@@ -163,9 +163,16 @@ export function MeshPicker({projectId, disabled, reasonId, inputRef: boxRef, onP
       {headings && (
         <ul className="flex flex-wrap gap-1">
           {headings.map((heading) => (
-            <li key={heading}>
-              <Button variant="outline" size="xs" disabled={disabled || pending} onClick={() => pick(heading)} onKeyDown={closeOnEscape}>
-                {heading}
+            <li key={heading} className="min-w-0 max-w-full">
+              <Button
+                variant="outline"
+                size="xs"
+                className="max-w-full"
+                disabled={disabled || pending}
+                onClick={() => pick(heading)}
+                onKeyDown={closeOnEscape}
+              >
+                <span className="truncate">{heading}</span>
               </Button>
             </li>
           ))}

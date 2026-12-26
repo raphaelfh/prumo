@@ -117,8 +117,11 @@ export function KnownArticles({projectId, draft, canReview}: KnownArticlesProps)
             const read = reads.get(keyOf(article));
             return (
               <li key={keyOf(article)} className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 break-all text-foreground">{article.value}</span>
-                {read && <span className="text-xs text-muted-foreground">{statusText(read, document)}</span>}
+                {/* The status goes under the identifier when the two do not fit the row. */}
+                <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+                  <span className="min-w-0 grow text-foreground">{article.value}</span>
+                  {read && <span className="text-xs text-muted-foreground">{statusText(read, document)}</span>}
+                </div>
                 {canReview && (
                   <IconButton
                     size="icon-xs"
@@ -191,7 +194,7 @@ export function KnownArticles({projectId, draft, canReview}: KnownArticlesProps)
             </div>
           )}
           {check.error && (
-            <p role="alert" className="break-words text-destructive">
+            <p role="alert" className="text-destructive">
               {/* A refused query is said in the server's own words. */}
               {isStrategyChanged(check.error)
                 ? t('strategy', 'changedBeforeCheck')

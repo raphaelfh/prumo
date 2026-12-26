@@ -57,7 +57,7 @@ export function LimitsSection({document, canReview, locked, onEdit}: LimitsSecti
             const name = t('strategy', LIMIT_COPY[kind]);
             return (
               <li key={kind} className="flex items-start gap-2">
-                <div className="min-w-0 flex-1 break-words">
+                <div className="min-w-0 flex-1">
                   <p className="text-foreground">{name}</p>
                   {detail && <p className="text-muted-foreground">{detail}</p>}
                   <p className="text-muted-foreground">{limits[kind]?.reason}</p>

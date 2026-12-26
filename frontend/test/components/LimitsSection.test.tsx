@@ -131,6 +131,29 @@ describe('LimitsSection', () => {
     expect(api.puts).toHaveLength(0);
   });
 
+  it.each([
+    [['From'], 'From: write the whole date, or clear it.'],
+    [['To'], 'To: write the whole date, or clear it.'],
+  ])('a date typed in part marks its own box only: %s', async (partial, message) => {
+    const api = start();
+    const dialog = await openLimit('Publication dates');
+    // jsdom has no parts of a date: the box is told what the browser would say of it.
+    for (const name of partial) {
+      Object.defineProperty(dialog.getByLabelText(name), 'validity', {value: {badInput: true}});
+    }
+    const whole = partial[0] === 'From' ? 'To' : 'From';
+    await userEvent.type(dialog.getByLabelText(whole), '2010-01-01');
+    await userEvent.type(dialog.getByRole('textbox', {name: 'Reason'}), 'Because');
+    await userEvent.click(dialog.getByRole('button', {name: 'Add'}));
+    expect(dialog.getByRole('alert')).toHaveTextContent(message);
+    expect(dialog.getByLabelText(partial[0])).toBeInvalid();
+    expect(dialog.getByLabelText(partial[0])).toHaveAccessibleDescription(message);
+    expect(dialog.getByLabelText(whole)).toBeValid();
+    expect(dialog.getByLabelText(whole)).not.toHaveAccessibleDescription();
+    await pastTheSave();
+    expect(api.puts).toHaveLength(0);
+  });
+
   it('half a date in the open dialog and half a source in its form are not sent, and a known article added meanwhile is', async () => {
     const api = start();
     await press('Add a source');

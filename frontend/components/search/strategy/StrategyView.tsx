@@ -7,6 +7,7 @@ import {LimitsSection} from '@/components/search/strategy/LimitsSection';
 import {ReusedSources} from '@/components/search/strategy/ReusedSources';
 import {StrategyCheckPane} from '@/components/search/strategy/StrategyCheckPane';
 import {StartOverDialog} from '@/components/search/strategy/StartOverDialog';
+import {StrategyColumns} from '@/components/search/strategy/StrategyColumns';
 import {StrategyConflictDialog} from '@/components/search/strategy/StrategyConflictDialog';
 import {StrategySkeleton} from '@/components/search/strategy/StrategySkeleton';
 import {StrategyStart} from '@/components/search/strategy/StrategyStart';
@@ -94,7 +95,8 @@ export function StrategyView(props: StrategyViewProps) {
           : t('strategy', 'noStrategy');
 
   return (
-    <div ref={root} hidden={!visible} className="@container/strategy space-y-3 p-2 text-[13px]">
+    // Long text without spaces wraps anywhere, so that no column grows past the view.
+    <div ref={root} hidden={!visible} className="@container/strategy space-y-3 p-2 text-[13px] wrap-anywhere">
       {!canReview && <p className="max-w-[36em] text-muted-foreground">{t('strategy', 'readOnly')}</p>}
       {conflict && (
         <div role="status" className="flex max-w-[36em] flex-wrap items-center gap-x-2 text-destructive">
@@ -118,7 +120,7 @@ export function StrategyView(props: StrategyViewProps) {
         <>
           <div className="flex max-w-[36em] flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-              <div ref={statusLine} role="status" className="min-w-0 break-words text-muted-foreground">
+              <div ref={statusLine} role="status" className="min-w-0 text-muted-foreground">
                 <p>{canReview ? status : !writing && t('strategy', 'noStrategy')}</p>
                 {state === 'failed' && <p className="text-destructive">{strategySaveMessage(draft.failure)}</p>}
               </div>
@@ -151,73 +153,67 @@ export function StrategyView(props: StrategyViewProps) {
               </Button>
             )}
           </div>
-          {/* One column, the pane first; two from 900 px of the view, the pane second. */}
-          <div
-            className={
-              strategyDocument
-                ? 'grid gap-4 @[56.25rem]/strategy:grid-cols-[minmax(0,36em)_minmax(0,1fr)] @[56.25rem]/strategy:items-start'
-                : undefined
+          <StrategyColumns
+            pane={
+              strategyDocument && (
+                <StrategyCheckPane
+                  projectId={projectId}
+                  draft={draft}
+                  check={check}
+                  run={run}
+                  queryText={queryText}
+                  counts={counts}
+                  canReview={canReview}
+                  onStarted={onStarted}
+                />
+              )
             }
           >
-            <div className="min-w-0 space-y-4">
-              {strategyDocument?.mode === 'blocks' ? (
-                <ConceptList
-                  key={revision}
-                  projectId={projectId}
-                  document={strategyDocument}
-                  page={page}
-                  saved={saved}
-                  countOf={counts.countOf}
-                  locked={conflict !== null}
-                  onEdit={draft.edit}
-                  onUnfinished={onUnfinished}
-                />
-              ) : (
-                writing && (
-                  <TextStrategyEditor
-                    key={revision}
-                    document={textDocument}
-                    saved={saved}
-                    readOnly={!canReview || conflict !== null}
-                    autoFocus={pasting === revision}
-                    onEdit={draft.edit}
-                    onRefused={draft.holdText}
-                  />
-                )
-              )}
-              {strategyDocument?.mode === 'blocks' && (
-                <LimitsSection
-                  key={`limits-${revision}`}
-                  document={strategyDocument}
-                  canReview={canReview}
-                  locked={conflict !== null}
-                  onEdit={draft.edit}
-                />
-              )}
-              {strategyDocument && (
-                <ReusedSources
-                  // Not remounted with `revision`: a source half written is the person's own over any version.
-                  document={strategyDocument}
-                  canReview={canReview}
-                  locked={conflict !== null}
-                  onEdit={draft.edit}
-                  onUnfinished={onUnfinished}
-                />
-              )}
-            </div>
-            {strategyDocument && (
-              <StrategyCheckPane
+            {strategyDocument?.mode === 'blocks' ? (
+              <ConceptList
+                key={revision}
                 projectId={projectId}
-                draft={draft}
-                check={check}
-                run={run}
-                queryText={queryText}
-                counts={counts}
+                document={strategyDocument}
+                page={page}
+                saved={saved}
+                countOf={counts.countOf}
+                locked={conflict !== null}
+                onEdit={draft.edit}
+                onUnfinished={onUnfinished}
+              />
+            ) : (
+              writing && (
+                <TextStrategyEditor
+                  key={revision}
+                  document={textDocument}
+                  saved={saved}
+                  readOnly={!canReview || conflict !== null}
+                  autoFocus={pasting === revision}
+                  onEdit={draft.edit}
+                  onRefused={draft.holdText}
+                />
+              )
+            )}
+            {strategyDocument?.mode === 'blocks' && (
+              <LimitsSection
+                key={`limits-${revision}`}
+                document={strategyDocument}
                 canReview={canReview}
-                onStarted={onStarted}
+                locked={conflict !== null}
+                onEdit={draft.edit}
               />
             )}
-          </div>
+            {strategyDocument && (
+              <ReusedSources
+                // Not remounted with `revision`: a source half written is the person's own over any version.
+                document={strategyDocument}
+                canReview={canReview}
+                locked={conflict !== null}
+                onEdit={draft.edit}
+                onUnfinished={onUnfinished}
+              />
+            )}
+          </StrategyColumns>
         </>
       )}
       <StartOverDialog

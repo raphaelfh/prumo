@@ -15,6 +15,7 @@ import {
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
 import {t} from '@/lib/copy';
+import {fill} from '@/lib/reporting/fill';
 import {oneLine, type BlocksStrategy} from '@/lib/search/strategyDocument';
 
 type Limits = NonNullable<BlocksStrategy['limits']>;
@@ -63,7 +64,7 @@ const FIRST_DAY = '1800-01-01';
 const LAST_DAY = '3000-12-31';
 const MAX_REASON_LENGTH = 300;
 
-const PROBLEM_COPY = {reason: 'needReason', choice: 'needChoice', date: 'needDate'} as const;
+const PROBLEM_COPY = {reason: 'needReason', choice: 'needChoice', date: 'needDate', part: 'partDate'} as const;
 type Problem = keyof typeof PROBLEM_COPY;
 
 interface LimitDialogProps {
@@ -101,10 +102,10 @@ function LimitForm({kind, locked, onClose, onAdd}: Pick<LimitDialogProps, 'kind'
   const [chosen, setChosen] = useState<string[]>([]);
   const [reason, setReason] = useState('');
   const [problem, setProblem] = useState<Problem | null>(null);
+  /** The date boxes typed in part, when that is the problem. */
+  const [partial, setPartial] = useState<('from' | 'to')[]>([]);
 
-  /** A date typed in part reads as none: it must not be dropped unsaid. */
   const badDates = () =>
-    [fromRef.current, toRef.current].some((input) => input?.validity.badInput) ||
     (!from && !to) ||
     (from !== '' && to !== '' && from > to) ||
     [from, to].some((day) => day !== '' && (day < FIRST_DAY || day > LAST_DAY));
@@ -112,8 +113,17 @@ function LimitForm({kind, locked, onClose, onAdd}: Pick<LimitDialogProps, 'kind'
   const add = () => {
     if (locked) return;
     const written = reason.trim();
-    const missing =
-      kind === 'dates' && badDates()
+    // A date typed in part reads as none: it must not be dropped unsaid.
+    const inPart = (
+      [
+        ['from', fromRef.current],
+        ['to', toRef.current],
+      ] as const
+    ).flatMap(([name, input]) => (input?.validity.badInput ? [name] : []));
+    setPartial(inPart);
+    const missing = inPart.length
+      ? 'part'
+      : kind === 'dates' && badDates()
         ? 'date'
         : (kind === 'languages' || kind === 'types') && chosen.length === 0
           ? 'choice'
@@ -132,6 +142,8 @@ function LimitForm({kind, locked, onClose, onAdd}: Pick<LimitDialogProps, 'kind'
   };
 
   const describedBy = (about: Problem) => (problem === about ? `${id}-problem` : undefined);
+  /** A date in part is about its own box; the other problems of the dates are about both. */
+  const badBox = (name: 'from' | 'to') => problem === 'date' || (problem === 'part' && partial.includes(name));
   const choices = kind === 'languages' ? LANGUAGES : kind === 'types' ? TYPES : [];
   const dates = [
     {name: 'from', ref: fromRef, value: from, set: setFrom},
@@ -164,8 +176,8 @@ function LimitForm({kind, locked, onClose, onAdd}: Pick<LimitDialogProps, 'kind'
                   size="sm"
                   min={FIRST_DAY}
                   max={LAST_DAY}
-                  aria-invalid={problem === 'date'}
-                  aria-describedby={describedBy('date')}
+                  aria-invalid={badBox(name)}
+                  aria-describedby={badBox(name) ? `${id}-problem` : undefined}
                   value={value}
                   onChange={(event) => {
                     set(event.target.value);
@@ -214,7 +226,7 @@ function LimitForm({kind, locked, onClose, onAdd}: Pick<LimitDialogProps, 'kind'
         </div>
         {problem && (
           <p id={`${id}-problem`} role="alert" className="text-destructive">
-            {t('strategy', PROBLEM_COPY[problem])}
+            {fill(t('strategy', PROBLEM_COPY[problem]), {name: partial.map((name) => t('strategy', name)).join(', ')})}
           </p>
         )}
       </DialogBody>

@@ -166,11 +166,12 @@ export function ConceptList(props: ConceptListProps) {
                     key={proposal.element}
                     variant="ghost"
                     size="sm"
+                    className="max-w-full"
                     disabled={locked || full}
                     aria-describedby={full ? fullId : undefined}
                     onClick={() => add(proposal)}
                   >
-                    {fill(t('strategy', 'use'), {name: proposal.name})}
+                    <span className="truncate">{fill(t('strategy', 'use'), {name: proposal.name})}</span>
                   </Button>
                 ))}
               </div>
@@ -186,10 +187,11 @@ export function ConceptList(props: ConceptListProps) {
                       <Button
                         variant="outline"
                         size="xs"
+                        className="max-w-full"
                         aria-label={fill(t('strategy', 'addKeywordTo'), {keyword})}
                         disabled={locked || document.concepts.length === 0}
                       >
-                        {keyword}
+                        <span className="truncate">{keyword}</span>
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start">

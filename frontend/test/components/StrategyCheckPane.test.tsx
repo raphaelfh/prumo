@@ -21,6 +21,7 @@ import {
   serveSearches,
   serveStrategy,
   STRATEGY_PATH,
+  STRATEGY_URL,
   strategyRead,
   termCount,
   textStrategy,
@@ -67,7 +68,8 @@ describe('StrategyCheckPane', () => {
     start();
     const said = await screen.findByText(`812 records on ${formatLocalDate(new Date().toISOString())}`);
     expect(said).toBeInTheDocument();
-    expect(screen.getByRole('heading', {name: 'PubMed, all concepts together'})).toBeInTheDocument();
+    // A pasted query has no concepts to speak of.
+    expect(screen.getByRole('heading', {name: 'PubMed, your query'})).toBeInTheDocument();
     expect(screen.getByText('read by PubMed')).toBeInTheDocument();
     await press('Show the query');
     expect(screen.getByText('asthma', {selector: 'p'})).toBeInTheDocument();
@@ -375,5 +377,104 @@ describe('StrategyCheckPane', () => {
     expect(await screen.findByRole('link', {name: 'NCBI disclaimer and copyright notice'})).toBeInTheDocument();
     expect(screen.getByText(/Checking or running sends this text to PubMed/)).toBeInTheDocument();
     expect(screen.getByText(/Data from PubMed/)).toBeInTheDocument();
+  });
+
+  it('a strategy in blocks is titled by its concepts, and split by a limit of dates', async () => {
+    start(blocksStrategy(word('asthma')), (p) => (p.answer = () => checkRead({count: 23_713})));
+    expect(await screen.findByText(/^23,713 records on/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'PubMed, all concepts together'})).toBeInTheDocument();
+    expect(run()).toHaveAccessibleDescription(/Add a limit of publication dates and run each period in turn\./);
+    expect(screen.queryByText(/\[dp\]/)).toBeNull();
+  });
+
+  it('a run refused as too large says the same of a strategy in blocks', async () => {
+    start(blocksStrategy(word('asthma')));
+    server.use(
+      http.post(RUN_URL, () =>
+        HttpResponse.json(
+          {ok: false, error: {code: 'SEARCH_TOO_LARGE', message: 'x', details: {count: 10_000, limit: 9999}}},
+          {status: 422},
+        ),
+      ),
+    );
+    await userEvent.click(await findRun());
+    expect(await screen.findByRole('alert')).toHaveTextContent(/limit of publication dates/);
+    expect(screen.getByRole('alert')).not.toHaveTextContent('[dp]');
+  });
+
+  it.each([403, 404])('a run refused with %i says why in the words of the server', async (status) => {
+    start();
+    server.use(
+      http.post(RUN_URL, () =>
+        HttpResponse.json({ok: false, error: {code: 'REFUSED', message: 'Reviewer role required'}}, {status}),
+      ),
+    );
+    await userEvent.click(await findRun());
+    expect(await screen.findByRole('alert')).toHaveTextContent('Reviewer role required');
+  });
+
+  it('a refused run is not left on a page that became read-only', async () => {
+    let canReview = true;
+    serveSearches(() => []);
+    serveStrategy(strategyRead());
+    server.use(
+      http.get(STRATEGY_URL, () =>
+        HttpResponse.json({
+          ok: true,
+          data: {strategy: strategyRead(), concepts: [], keywords: [], can_review: canReview},
+        }),
+      ),
+      http.post(RUN_URL, () => {
+        canReview = false;
+        return HttpResponse.json({ok: false, error: {code: 'FORBIDDEN', message: 'Reviewer role required'}}, {status: 403});
+      }),
+    );
+    servePubmed();
+    renderSearch(STRATEGY_PATH);
+    await userEvent.click(await findRun());
+    expect(await screen.findByText(/You can read the strategy/)).toBeInTheDocument();
+    await act(() => Promise.resolve());
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('Reviewer role required')).toBeNull();
+  });
+
+  /** A browser that says how wide the columns are. */
+  function sizeColumns() {
+    const observers = new Set<(width: number) => void>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private readonly report: (width: number) => void;
+        constructor(callback: ResizeObserverCallback) {
+          this.report = (width) =>
+            callback([{contentRect: {width}} as ResizeObserverEntry], this as unknown as ResizeObserver);
+        }
+        observe(element: Element) {
+          if (element.hasAttribute('data-strategy-columns')) observers.add(this.report);
+        }
+        unobserve() {}
+        disconnect() {
+          observers.delete(this.report);
+        }
+      },
+    );
+    return (width: number) => act(() => observers.forEach((report) => report(width)));
+  }
+
+  it('in one column the pane comes first in the order of Tab, as it is drawn; in two, second', async () => {
+    const size = sizeColumns();
+    start();
+    await findRun();
+    const pane = () => screen.getByRole('complementary');
+    const paneFirst = () => Boolean(pane().compareDocumentPosition(box()) & Node.DOCUMENT_POSITION_FOLLOWING);
+    await size(374);
+    expect(paneFirst()).toBe(true);
+    await size(1100);
+    expect(paneFirst()).toBe(false);
+    // A box in use keeps the focus when the columns change.
+    box().focus();
+    await size(374);
+    expect(box()).toHaveFocus();
+    vi.unstubAllGlobals();
   });
 });

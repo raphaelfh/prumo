@@ -38,8 +38,8 @@ export function TermRow({term, canReview, locked, count, onChange, onRemove}: Te
   const skipped = count !== undefined && count !== 'counting' && count.skipped;
   const tag = term.kind === 'mesh' ? 'tagMesh' : term.kind === 'nearby' ? 'tagNearby' : 'tagWord';
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 py-0.5 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
-      <span className="break-words text-foreground">{text}</span>
+    <li className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 py-0.5 sm:grid-cols-[minmax(9rem,1fr)_auto_auto_auto]">
+      <span className="text-foreground">{text}</span>
       <div className="col-start-1 row-start-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground sm:col-start-2 sm:row-start-1">
         {canReview && term.kind !== 'mesh' && canBeNearby(term.text) ? (
           <MatchAs
@@ -64,7 +64,7 @@ export function TermRow({term, canReview, locked, count, onChange, onRemove}: Te
             (term.narrower ?? true) && <span>{t('strategy', 'narrower')}</span>
           ))}
       </div>
-      <span className="min-w-12 text-right text-xs tabular-nums text-muted-foreground">
+      <span className="min-w-12 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground">
         {canReview && countText(count)}
       </span>
       {canReview && (

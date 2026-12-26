@@ -17,7 +17,8 @@ export function isAnswerLost(error: unknown): boolean {
   return error.status >= 500 && !ANSWERED.includes(error.code);
 }
 
-export function searchErrorMessage(error: unknown): string {
+/** `split`: what to do about a search above the limit. */
+export function searchErrorMessage(error: unknown, split = t('search', 'tooManySplit')): string {
   if (isAnswerLost(error)) return t('search', 'errLost');
   if (!(error instanceof ApiError)) return t('search', 'errGeneric');
   // By status: a route's own limit answers without the envelope, so without a code.
@@ -32,11 +33,17 @@ export function searchErrorMessage(error: unknown): string {
       return t('strategy', 'changedBeforeRun');
     case 'SEARCH_TOO_LARGE': {
       const {count, limit} = error.details ?? {};
-      return `${tooLargeMessage(Number(count), Number(limit))} ${t('search', 'tooManySplit')}`;
+      return `${tooLargeMessage(Number(count), Number(limit))} ${split}`;
     }
   }
   // A conflict says what is happening to the search.
   return error.status === 409 ? error.message : t('search', 'errGeneric');
+}
+
+/** A run refused to this person, or for a project not found, says why in the server's own words. */
+export function runErrorMessage(error: unknown, split: string): string {
+  const refused = error instanceof ApiError && [403, 404].includes(error.status);
+  return refused ? error.message : searchErrorMessage(error, split);
 }
 
 /** A check saves nothing: an unanswered one is only not checked. */

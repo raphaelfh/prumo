@@ -79,7 +79,7 @@ export function ReusedSources({document, canReview, locked, onEdit, onUnfinished
         <ul className="grid gap-1">
           {sources.map((source, index) => (
             <li key={`${source.reference}-${index}`} className="flex items-start gap-2">
-              <div className="min-w-0 flex-1 break-words">
+              <div className="min-w-0 flex-1">
                 <p className="text-xs text-muted-foreground">{t('strategy', KIND_COPY[source.kind])}</p>
                 <p className="whitespace-pre-wrap text-foreground">{source.note}</p>
                 <p className="text-muted-foreground">{source.reference}</p>

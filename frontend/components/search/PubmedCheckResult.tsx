@@ -21,12 +21,15 @@ interface PubmedCheckResultProps {
   outdated: string | null;
   /** Id of the message that the count is above the limit. */
   limitId?: string;
+  /** What to do about a count above the limit, where the text cannot be typed with dates. */
+  split?: string;
 }
 
-export function PubmedCheckResult({result, askedAt, outdated, limitId}: PubmedCheckResultProps) {
+export function PubmedCheckResult(props: PubmedCheckResultProps) {
+  const {result, askedAt, outdated, limitId, split = t('search', 'tooManySplit')} = props;
   const {count, limit, reading, skipped, warnings} = result;
   return (
-    <div role="status" className="max-w-[36em] space-y-1 break-words">
+    <div role="status" className="max-w-[36em] space-y-1 wrap-anywhere">
       {outdated && <p className="font-medium text-foreground">{outdated}</p>}
       <div className={cn('space-y-2', outdated && 'opacity-60')}>
         <p className="font-medium tabular-nums text-foreground">
@@ -38,7 +41,7 @@ export function PubmedCheckResult({result, askedAt, outdated, limitId}: PubmedCh
         {count > limit && (
           <div id={limitId} className="text-foreground">
             <p>{tooLargeMessage(count, limit)}</p>
-            <p>{t('search', 'tooManySplit')}</p>
+            <p>{split}</p>
           </div>
         )}
         {warnings.map(({code, text}) => (

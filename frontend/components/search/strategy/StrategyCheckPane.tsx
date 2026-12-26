@@ -14,7 +14,7 @@ import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur} from '@/lib/dialogOpener';
-import {checkFailureMessage, isStrategyChanged, searchErrorMessage} from '@/lib/search/searchErrors';
+import {checkFailureMessage, isStrategyChanged, runErrorMessage} from '@/lib/search/searchErrors';
 import {runLabel} from '@/lib/search/sources';
 import {hasQuery} from '@/lib/search/strategyDocument';
 import type {PubmedSearchStarted} from '@/services/searchService';
@@ -40,6 +40,9 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
   const pane = useRef<HTMLElement>(null);
   const {document, saved} = draft;
   const {result, failed, checking} = check;
+  const blocks = document?.mode === 'blocks';
+  // A limit is how the block editor writes a range of dates: it takes no `[dp]`.
+  const split = blocks ? t('strategy', 'tooManySplitBlocks') : t('search', 'tooManySplit');
   // The answer outlives the render that sent the run: it goes to the latest handler.
   const started = useRef(onStarted);
   useEffect(() => {
@@ -87,11 +90,12 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
     <aside
       ref={pane}
       aria-labelledby={titleId}
-      // First in one column; second and in sight beside the concepts.
-      className="order-first min-w-0 max-w-[36em] space-y-2 @[56.25rem]/strategy:sticky @[56.25rem]/strategy:top-2 @[56.25rem]/strategy:order-none"
+      // First in one column; second and in sight beside the concepts, never taller than the
+      // window under its 48px header. The padding keeps focus rings inside what scrolls.
+      className="order-first min-w-0 max-w-[36em] space-y-2 @[56.25rem]/strategy:sticky @[56.25rem]/strategy:top-2 @[56.25rem]/strategy:order-none @[56.25rem]/strategy:-ml-2 @[56.25rem]/strategy:max-h-[calc(100dvh-4rem)] @[56.25rem]/strategy:overflow-y-auto @[56.25rem]/strategy:py-1 @[56.25rem]/strategy:pl-2 @[56.25rem]/strategy:pr-1"
     >
       <h2 id={titleId} className={SECTION_HEADING}>
-        {t('strategy', 'paneTitle')}
+        {t('strategy', blocks ? 'paneTitle' : 'paneTitleText')}
       </h2>
       {canReview && queryText === null && !hasQuery(document) && (
         <p className="text-muted-foreground">{t('strategy', 'nothingToCheck')}</p>
@@ -107,6 +111,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
           askedAt={check.askedAt}
           outdated={outdated ? t('strategy', 'resultOutdated') : null}
           limitId={limitId}
+          split={split}
         />
       )}
       {failed && (
@@ -137,13 +142,13 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
             </Button>
           </CollapsibleTrigger>
           <CollapsibleContent>
-            <p className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words">{saved.query_text}</p>
+            <p className="max-h-64 overflow-y-auto whitespace-pre-wrap">{saved.query_text}</p>
           </CollapsibleContent>
         </Collapsible>
       )}
-      {run.error && (
-        <p role="alert" className="break-words text-destructive">
-          {searchErrorMessage(run.error)}
+      {canReview && run.error && (
+        <p role="alert" className="text-destructive">
+          {runErrorMessage(run.error, split)}
         </p>
       )}
       {canReview && queryText !== null && result && (

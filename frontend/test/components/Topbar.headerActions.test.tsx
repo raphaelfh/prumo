@@ -99,7 +99,8 @@ describe('Topbar left slot: the views start at a fixed place', () => {
             for (const collapsed of [false, true]) {
                 setCollapsed(collapsed);
                 const slot = slotAt(`/projects/p1?tab=${section}`);
-                expect(slot).toContain('w-[36%]');
+                // Search has two header actions: on a phone its slot is only as wide as its name.
+                expect(slot.split(' ')).toContain(section === 'search' ? 'w-28' : 'w-[36%]');
                 expect(slotAt(`/projects/p1?tab=${section}`, 'N'.repeat(62))).toBe(slot);
                 for (const {urlParam, value} of getSectionViews(section)) {
                     expect(slotAt(`/projects/p1?tab=${section}&${urlParam}=${value}`)).toBe(slot);

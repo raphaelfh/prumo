@@ -22,6 +22,7 @@ export function SynonymList({synonyms, disabled, onAdd, onDismiss}: SynonymListP
             data-synonym
             variant="outline"
             size="xs"
+            className="max-w-full"
             disabled={disabled}
             onClick={(event) => {
               // This button goes with the synonym: the focus moves to a neighbour first.
@@ -31,7 +32,7 @@ export function SynonymList({synonyms, disabled, onAdd, onDismiss}: SynonymListP
               onAdd(synonym);
             }}
           >
-            {fill(t('strategy', 'addSynonym'), {term: synonym})}
+            <span className="truncate">{fill(t('strategy', 'addSynonym'), {term: synonym})}</span>
           </Button>
         ))}
         <Button variant="ghost" size="xs" onClick={onDismiss}>
