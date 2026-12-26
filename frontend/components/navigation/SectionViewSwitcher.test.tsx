@@ -15,16 +15,34 @@ vi.mock('@/hooks/useProjectMemberRole', () => ({
   useProjectMemberRole: () => roleMock(),
 }));
 
+import { HeaderActionsProvider, useSetHeaderBack } from '@/contexts/HeaderActionsContext';
 import { SectionViewSwitcher } from '@/components/navigation/SectionViewSwitcher';
 import { createQueryWrapper } from '@/test/helpers/queryClientWrapper';
 import { server } from '@/test/mocks/server';
 
 /** What the duplicate status read answers, and how often it was asked. */
 const status = { groups: 0, reads: 0, failing: false };
+/** How many records wait for the caller's own answer, or for a second look, by phase. */
+const waiting = { title_abstract: 0, full_text: 0, conflict: 0 };
+const caller = { can_manage: false, can_review: true, can_arbitrate: false };
 
 beforeEach(() => {
   Object.assign(status, { groups: 0, reads: 0, failing: false });
+  Object.assign(waiting, { title_abstract: 0, full_text: 0, conflict: 0 });
   server.use(
+    http.get('*/api/v1/projects/p1/screening/config', () =>
+      HttpResponse.json({ ok: true, data: { ...caller, reviewer_count: 1, full_text_reviewer_count: 1 } }),
+    ),
+    http.get('*/api/v1/projects/p1/screening/records', ({ request }) => {
+      const phase = new URL(request.url).searchParams.get('phase') as 'title_abstract' | 'full_text';
+      const rows = (many: number, status: string) =>
+        Array.from({ length: many }, () => ({ status, held_as_duplicate: false, selected_elsewhere: false }));
+      const conflicts = phase === 'title_abstract' ? waiting.conflict : 0;
+      return HttpResponse.json({
+        ok: true,
+        data: { phase, rows: [...rows(waiting[phase], 'to_screen'), ...rows(conflicts, 'conflict')] },
+      });
+    }),
     http.get('*/api/v1/projects/p1/duplicates/check', () => {
       status.reads += 1;
       if (status.failing) return HttpResponse.json({ ok: false, error: { code: 'X', message: 'X' } }, { status: 500 });
@@ -110,40 +128,81 @@ describe('SectionViewSwitcher', () => {
     // per container width (the hidden one is `display:none`).
     expect(screen.getByRole('button', { name: /assessment/i })).toBeInTheDocument();
   });
-  it('lists Duplicates, Title/abstract, Full text, Calibration, Settings for a manager; Title/abstract is the default', () => {
-    roleMock.mockReturnValue({ isManager: true, role: 'manager', loading: false });
-    renderWith('screening');
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-      'tabDuplicates',
-      'tabTitleAbstract',
-      'tabFullText',
-      'tabCalibration',
-      'tabSettings',
-    ]);
-    expect(screen.getByRole('tab', { name: 'tabTitleAbstract' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'tabDuplicates' })).toHaveAttribute('aria-selected', 'false');
-  });
 
-  it('hides Duplicates for a member', () => {
+  it('Screening: four views in fixed order; a reviewer has no Duplicates', () => {
+    roleMock.mockReturnValue({ isManager: true, role: 'manager', loading: false });
+    const { unmount } = renderWith('screening');
+    const names = () => screen.getAllByRole('tab').map((tab) => tab.textContent);
+    expect(names()).toEqual(['tabTitleAbstract', 'tabFullText', 'tabDuplicates', 'tabSecondLook']);
+    unmount();
     roleMock.mockReturnValue({ isManager: false, role: 'reviewer', loading: false });
     renderWith('screening');
-    expect(screen.queryByRole('tab', { name: 'tabDuplicates' })).toBeNull();
+    expect(names()).toEqual(['tabTitleAbstract', 'tabFullText', 'tabSecondLook']);
   });
 
-  it('counts the groups that wait on the Duplicates tab and in the menu', async () => {
+  it.each(['', '&screeningTab=all_records', '&screeningTab=calibration', '&screeningTab=all_records&article=a1', '&screeningTab=settings'])(
+    "Title & abstract is active on '%s', also as the name of the phone's menu",
+    (query) => {
+      roleMock.mockReturnValue({ isManager: true, role: 'manager', loading: false });
+      renderAt(`/projects/p1?tab=screening${query}`);
+      expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('tabTitleAbstract');
+      expect(screen.getByRole('button')).toHaveAccessibleName('tabTitleAbstract');
+    },
+  );
+
+  it('a record opened from Second look keeps Second look active', () => {
+    roleMock.mockReturnValue({ isManager: false, role: 'reviewer', loading: false });
+    renderAt('/projects/p1?tab=screening&screeningTab=second_look&article=a1');
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('tabSecondLook');
+  });
+
+  it("the header switch leaves no article, status or read, and keeps the page's other parameters", async () => {
+    roleMock.mockReturnValue({ isManager: true, role: 'manager', loading: false });
+    renderAt(
+      '/projects/p1?tab=screening&screeningTab=title_abstract&article=a1&status=all&read=1&x=1',
+      <>
+        <SectionViewSwitcher />
+        <Search />
+      </>,
+    );
+    await userEvent.click(screen.getByRole('tab', { name: 'tabFullText' }));
+    expect(screen.getByTestId('search')).toHaveTextContent('?tab=screening&screeningTab=full_text&x=1');
+  });
+
+  it('counts what waits in each view, on the tabs, in the menu and on its button', async () => {
     status.groups = 12;
+    Object.assign(waiting, { title_abstract: 1976, full_text: 3, conflict: 2 });
     roleMock.mockReturnValue({ isManager: true, role: 'manager', loading: false });
     renderWith('screening');
-    const tab = await screen.findByRole('tab', { name: 'tabDuplicates 12' });
-    // The tabs of a touch bar have no room for it under 810: folded for the eye only.
-    const folded = '[@media(pointer:coarse)]:@max-[50.625rem]/headerbar:sr-only';
-    expect(within(tab).getByText('12')).toHaveClass(folded);
-    expect(screen.getByRole('tab', { name: 'tabTitleAbstract' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'tabTitleAbstract' }));
+    await waitFor(() =>
+      expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+        'tabTitleAbstract 1,976',
+        'tabFullText 3',
+        'tabDuplicates 12',
+        'tabSecondLook 2',
+      ]),
+    );
+    const button = screen.getByRole('button', { name: 'tabTitleAbstract 1,976' });
+    // The name is never cut before the count: under 370 the count is only read out.
+    expect(within(button).getByText('1,976')).toHaveClass('@max-[23.125rem]/headerbar:sr-only');
+    await userEvent.click(button);
     const item = await screen.findByRole('menuitem', { name: 'tabDuplicates 12' });
-    expect(within(item).getByText('12')).not.toHaveClass(folded);
+    expect(within(item).getByText('12').className).not.toContain('sr-only');
     // A flex row drops the space between the two, and a finger needs 44 px.
     expect(item).toHaveClass('gap-1.5', '[@media(pointer:coarse)]:min-h-11');
+  });
+
+  it('beside a way back the button reads its count out sooner', async () => {
+    Object.assign(waiting, { title_abstract: 1976 });
+    roleMock.mockReturnValue({ isManager: false, role: 'reviewer', loading: false });
+    const back = { label: 'All records', onBack: vi.fn() };
+    const Page = () => {
+      useSetHeaderBack(back);
+      return <SectionViewSwitcher />;
+    };
+    renderAt('/projects/p1?tab=screening', <HeaderActionsProvider><Page /></HeaderActionsProvider>);
+    const button = await screen.findByRole('button', { name: 'tabTitleAbstract 1,976' });
+    expect(within(button).getByText('1,976')).toHaveClass('@max-[27rem]/headerbar:sr-only');
   });
 
   it.each([false, true])('shows no count at zero or when it cannot be read (failing: %s)', async (failing) => {
@@ -162,14 +221,6 @@ describe('SectionViewSwitcher', () => {
     renderWith(section);
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(status.reads).toBe(0);
-  });
-
-  it('hides Settings for a screening member', () => {
-    roleMock.mockReturnValue({ isManager: false, role: 'reviewer', loading: false });
-    renderWith('screening');
-    expect(screen.getByRole('tab', { name: 'tabTitleAbstract' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'tabFullText' })).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'tabSettings' })).toBeNull();
   });
 
   it('labels the screening views "Screening views"', () => {

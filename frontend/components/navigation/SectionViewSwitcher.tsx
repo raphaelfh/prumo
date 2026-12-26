@@ -2,7 +2,9 @@ import { useSearchParams } from 'react-router';
 import { Check, ChevronDown } from 'lucide-react';
 import { useShellLocation } from '@/hooks/useShellLocation';
 import { useProjectMemberRole } from '@/hooks/useProjectMemberRole';
+import { useHeaderBack } from '@/contexts/HeaderActionsContext';
 import { useDuplicateGroupCount } from '@/hooks/screening/useDuplicates';
+import { useScreeningCounts } from '@/hooks/screening/useScreeningCounts';
 import { getSectionViews, hasWideViews, viewFromUrl } from '@/components/layout/sectionViews';
 import { Button } from '@/components/ui/button';
 import {
@@ -35,15 +37,37 @@ const FOLD = {
   },
 };
 
-/** On touch the Screening tabs just fit from 740: under 810 a count is only read out, or it would push the bell under the panel toggle. */
-const TAB_COUNT_FOLD = '[@media(pointer:coarse)]:@max-[50.625rem]/headerbar:sr-only';
+/**
+ * Where a count is only read out: on the tabs, measured with 1,976 on each of the four (touch has
+ * larger pills), and on the button of the menu. Setup's own word folds before them.
+ */
+const COUNT_FOLD = {
+  tabs: '@max-[56rem]/headerbar:sr-only [@media(pointer:coarse)]:@max-[68rem]/headerbar:sr-only',
+  button: '@max-[23.125rem]/headerbar:sr-only [@media(pointer:coarse)]:@max-[24.375rem]/headerbar:sr-only',
+  buttonBesideBack: '@max-[27rem]/headerbar:sr-only',
+};
+
+/** What a record's address adds to its view's. The switch goes to the view itself. */
+const PLACE_PARAMS: Record<string, readonly string[]> = { screening: ['article', 'status', 'read'] };
+
+interface ViewLabelProps {
+  label: string;
+  count: number;
+  labelClassName?: string;
+  countClassName?: string;
+}
 
 /** A view's name, then how much waits in it; nothing at zero. */
-function ViewLabel({ label, count, countClassName }: { label: string; count: number; countClassName?: string }) {
-  if (count === 0) return label;
+function ViewLabel({ label, count, labelClassName, countClassName }: ViewLabelProps) {
   return (
     <>
-      <span>{label}</span> <span className={cn('tabular-nums opacity-70', countClassName)}>{count}</span>
+      <span className={labelClassName}>{label}</span>
+      {count > 0 && (
+        <>
+          {' '}
+          <span className={cn('tabular-nums opacity-70', countClassName)}>{count.toLocaleString('en-US')}</span>
+        </>
+      )}
     </>
   );
 }
@@ -55,7 +79,10 @@ export function SectionViewSwitcher() {
   const hasViews = getSectionViews(section).length > 0;
   const { isManager } = useProjectMemberRole(hasViews ? (projectId ?? '') : '');
   const groups = useDuplicateGroupCount(projectId ?? '', section === 'screening' && isManager);
-  const countOf = (view: string) => (view === 'duplicates' ? groups : 0);
+  const waiting = useScreeningCounts(projectId ?? '', section === 'screening');
+  const hasBack = useHeaderBack() !== null;
+  const counts: Record<string, number> = section === 'screening' ? { ...waiting, duplicates: groups } : {};
+  const countOf = (view: string) => counts[view] ?? 0;
 
   const views = getSectionViews(section).filter((v) => !v.managerOnly || isManager);
   if (views.length === 0) return null;
@@ -67,6 +94,7 @@ export function SectionViewSwitcher() {
   const select = (value: string) => {
     const next = new URLSearchParams(searchParams);
     next.set(urlParam, value);
+    PLACE_PARAMS[section]?.forEach((name) => next.delete(name));
     setSearchParams(next, { replace: true });
   };
 
@@ -98,7 +126,7 @@ export function SectionViewSwitcher() {
             onClick={() => select(value)}
             className={PILL}
           >
-            <ViewLabel label={label} count={countOf(value)} countClassName={TAB_COUNT_FOLD} />
+            <ViewLabel label={label} count={countOf(value)} countClassName={COUNT_FOLD.tabs} />
           </button>
         ))}
       </div>
@@ -107,7 +135,12 @@ export function SectionViewSwitcher() {
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button size="xs" variant="outline" className="min-w-0 max-w-full gap-1.5">
-              <span className="truncate">{activeLabel}</span>
+              <ViewLabel
+                label={activeLabel}
+                count={countOf(active)}
+                labelClassName="truncate"
+                countClassName={hasBack ? COUNT_FOLD.buttonBesideBack : COUNT_FOLD.button}
+              />
               <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>

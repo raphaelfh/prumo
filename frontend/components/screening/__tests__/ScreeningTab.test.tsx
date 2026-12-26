@@ -5,7 +5,7 @@
  * the workspace once configured. Real English copy.
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen, waitFor} from '@testing-library/react';
+import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {MemoryRouter, useLocation, useSearchParams} from 'react-router';
@@ -26,6 +26,7 @@ import {toast} from 'sonner';
 
 import {ScreeningTab} from '@/components/screening/ScreeningTab';
 import {TooltipProvider} from '@/components/ui/tooltip';
+import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
 import {SidebarProvider} from '@/contexts/SidebarContext';
 import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
 import type {ScreeningConfigRead as ConfigRead} from '@/services/screeningService';
@@ -144,6 +145,8 @@ function LocationProbe() {
     </>
   );
 }
+const HeaderSlot = () => <div data-testid="header-actions">{useHeaderActions()}</div>;
+const setupButton = () => within(screen.getByTestId('header-actions')).getByRole('button', {name: 'Setup'});
 const params = () => new URLSearchParams(screen.getByTestId('location').textContent ?? '');
 
 let client: QueryClient;
@@ -155,8 +158,11 @@ function renderTab(path = '/projects/p1?tab=screening') {
       <TooltipProvider delayDuration={0}>
         <SidebarProvider>
           <MemoryRouter initialEntries={[path]}>
-            <ScreeningTab projectId="p1" />
-            <LocationProbe />
+            <HeaderActionsProvider>
+              <HeaderSlot />
+              <ScreeningTab projectId="p1" />
+              <LocationProbe />
+            </HeaderActionsProvider>
           </MemoryRouter>
         </SidebarProvider>
       </TooltipProvider>
@@ -270,20 +276,42 @@ describe('ScreeningTab', () => {
     expect(await screen.findByText('Deep learning for sepsis')).toBeInTheDocument();
   });
 
-  it('drops article and status when the sub-view changes', async () => {
-    serveConfig(config({...MANAGER, reviewer_count: 2, enrolled: 1}));
+  it('keeps the record a link names when it changes the view', async () => {
+    serveConfig(config({reviewer_count: 2, enrolled: 1, full_text_reviewer_count: 2, full_text_enrolled: 1}));
     serveRecords();
     renderTab('/projects/p1?tab=screening&screeningTab=title_abstract&article=art1&status=all');
     await screen.findByText('Deep learning for sepsis');
+
+    await userEvent.setup().click(screen.getByRole('button', {name: 'probe: full_text'}));
+
+    await waitFor(() => expect(params().get('screeningTab')).toBe('full_text'));
+    expect(await screen.findByText('Deep learning for sepsis')).toBeInTheDocument();
     expect(params().get('article')).toBe('art1');
     expect(params().get('status')).toBe('all');
+  });
 
-    await userEvent.setup().click(screen.getByRole('button', {name: 'probe: go to duplicates'}));
+  it('Setup in the header opens the settings without the open record, and leaves them', async () => {
+    serveConfig(config({...MANAGER, reviewer_count: 2, enrolled: 1}));
+    serveRecords();
+    const user = userEvent.setup();
+    renderTab('/projects/p1?tab=screening&screeningTab=title_abstract&article=art1&status=all');
+    await screen.findByText('Deep learning for sepsis');
+    expect(setupButton()).toHaveAttribute('aria-pressed', 'false');
 
-    await waitFor(() => expect(params().get('screeningTab')).toBe('duplicates'));
-    expect(params().get('article')).toBeNull();
-    expect(params().get('status')).toBeNull();
-    expect(params().get('tab')).toBe('screening');
+    await user.click(setupButton());
+    expect(await screen.findByRole('radiogroup', {name: 'Who decides: title and abstract'})).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent('?tab=screening&screeningTab=settings');
+    expect(setupButton()).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(setupButton());
+    await waitFor(() => expect(params().get('screeningTab')).toBe('title_abstract'));
+  });
+
+  it.each(['duplicates', 'full_text', 'calibration', 'second_look'])('Setup is in the header on %s', async (view) => {
+    serveConfig(config({...MANAGER, reviewer_count: null}));
+    renderTab(`/projects/p1?tab=screening&screeningTab=${view}`);
+    await waitFor(() => expect(screen.queryByRole('region', {name: 'Loading screening…'})).toBeNull());
+    expect(setupButton()).toBeInTheDocument();
   });
 
   it('lands a manager with no config on Settings', async () => {

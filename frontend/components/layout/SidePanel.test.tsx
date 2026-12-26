@@ -5,7 +5,7 @@
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {Keyboard, Trash2} from 'lucide-react';
+import {Keyboard, ListChecks, Trash2} from 'lucide-react';
 import {MemoryRouter, Route, Routes} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -50,6 +50,23 @@ function Page() {
   );
 }
 
+/** A page with a main view, which it draws itself where the panel would cover it. */
+function RecordPage() {
+  const panel = useSidePanel('screening-record', {start: 'criteria', openFirst: true});
+  return (
+    <div>
+      <button type="button" onClick={() => panel.show('setup')}>Setup</button>
+      <SidePanel
+        panel={panel}
+        views={[
+          {id: 'criteria', label: 'Criteria', icon: ListChecks, inPage: true, content: <button type="button">Edit criteria</button>},
+          {id: 'setup', label: 'Set up', icon: Keyboard, content: <button type="button">Save</button>},
+        ]}
+      />
+    </div>
+  );
+}
+
 let frameWidth = 1440;
 let media: string[] = [];
 const matchMedia = window.matchMedia;
@@ -85,14 +102,14 @@ afterEach(() => {
   delete (HTMLElement.prototype as unknown as {clientWidth?: number}).clientWidth;
 });
 
-const tree = () => (
+const tree = (page = <Page />) => (
   <QueryClientProvider client={new QueryClient()}>
   <TooltipProvider>
     <SidebarProvider>
       <MemoryRouter initialEntries={['/projects/p1']}>
         <Routes>
           <Route element={<AppShell />}>
-            <Route path="/projects/:projectId" element={<Page />} />
+            <Route path="/projects/:projectId" element={page} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -116,6 +133,113 @@ const cover = (on: boolean) => {
   media = on ? [COVER] : ['(min-width: 1024px)'];
   act(() => mediaListeners.forEach((listener) => listener()));
 };
+
+describe('SidePanel with a main view', () => {
+  const record = () => screen.getByRole('complementary', {name: /Criteria|Set up/});
+  const setup = () => screen.getByRole('button', {name: 'Setup', hidden: true});
+  const shown = (name: string) => screen.queryByRole('heading', {name});
+  /** What the page itself hears of Escape. */
+  const heard = vi.fn((event: KeyboardEvent) => event.key);
+  beforeEach(() => {
+    heard.mockClear();
+    window.addEventListener('keydown', heard);
+  });
+  afterEach(() => window.removeEventListener('keydown', heard));
+
+  it('Criteria open, Setup, then Esc: Criteria is back, and what opened Setup has the focus', async () => {
+    const user = userEvent.setup();
+    render(tree(<RecordPage />));
+    expect(shown('Criteria')).toBeVisible();
+    await user.click(setup());
+    expect(shown('Set up')).toHaveFocus();
+
+    screen.getByRole('button', {name: 'Save'}).focus();
+    await user.keyboard('{Escape}');
+    expect(shown('Criteria')).toBeVisible();
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true');
+    expect(setup()).toHaveFocus();
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it('closed, Setup, then Esc: closed', async () => {
+    const user = userEvent.setup();
+    render(tree(<RecordPage />));
+    await user.click(toggle());
+    await user.click(setup());
+    expect(shown('Set up')).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false');
+    expect(setup()).toHaveFocus();
+  });
+
+  it('Esc on Criteria reaches the page', async () => {
+    const user = userEvent.setup();
+    render(tree(<RecordPage />));
+    screen.getByRole('button', {name: 'Edit criteria'}).focus();
+    await user.keyboard('{Escape}');
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(heard.mock.calls[0][0]).toMatchObject({key: 'Escape', defaultPrevented: false});
+    expect(shown('Criteria')).toBeVisible();
+  });
+
+  it('a visit chosen in the panel, then the toggle: closed, and the toggle has the focus', async () => {
+    const user = userEvent.setup();
+    render(tree(<RecordPage />));
+    await user.click(within(record()).getByRole('button', {name: 'Criteria'}));
+    await user.click(screen.getByRole('menuitemradio', {name: 'Set up'}));
+    expect(shown('Set up')).toHaveFocus();
+    chord();
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false');
+    expect(toggle()).toHaveFocus();
+  });
+
+  it('mod+B from a visit closes the panel, so that the sidebar has room', async () => {
+    const user = userEvent.setup();
+    frameWidth = 1024;
+    render(tree(<RecordPage />));
+    await user.click(setup());
+    expect(shell()).toHaveAttribute('data-rail', 'hidden');
+    await user.keyboard('{Control>}b{/Control}');
+    expect(shell()).toHaveAttribute('data-rail', 'shown');
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('an in-page view neither covers nor blocks the page under 800', async () => {
+    const user = userEvent.setup();
+    cover(true);
+    render(tree(<RecordPage />));
+    const main = shell().querySelector('main')!;
+    expect(toggle()).toHaveAttribute('aria-pressed', 'false');
+    setup().focus();
+    await user.click(toggle());
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true');
+    expect(main).not.toHaveAttribute('inert');
+    // The page draws it: the panel holds no second copy.
+    expect(screen.queryByRole('complementary', {name: /Criteria|Set up/})).toBeNull();
+    expect(screen.queryByText('Edit criteria')).toBeNull();
+    expect(setup()).toHaveFocus();
+
+    // The others cover it as anywhere else, and leave to where it was.
+    await user.click(setup());
+    expect(main).toHaveAttribute('inert');
+    expect(shown('Set up')).toHaveFocus();
+    await user.click(screen.getByRole('button', {name: t('layout', 'sidePanelClose')}));
+    expect(main).not.toHaveAttribute('inert');
+    expect(toggle()).toHaveAttribute('aria-pressed', 'true');
+    expect(setup()).toHaveFocus();
+  });
+
+  it('crossing 800 hands an in-page view over to the page, and takes it back', async () => {
+    render(tree(<RecordPage />));
+    expect(shown('Criteria')).toBeVisible();
+    cover(true);
+    expect(screen.queryByText('Edit criteria')).toBeNull();
+    expect(shell().querySelector('main')).not.toHaveAttribute('inert');
+    cover(false);
+    await waitFor(() => expect(shown('Criteria')).toBeVisible());
+    expect(screen.getByRole('button', {name: 'Edit criteria'})).toBeVisible();
+  });
+});
 
 describe('SidePanel', () => {
   it('never opens by itself; the toggle and mod+Shift+B open and close it, focus left alone', async () => {

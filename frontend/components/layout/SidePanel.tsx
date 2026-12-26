@@ -5,6 +5,9 @@
  * toggle. Under 800px a view covers everything below the header, on the same tree:
  * the page behind is inert, the focus moves into the panel, and closing returns it.
  *
+ * Where the page has a main view (`useSidePanel`'s `start`), the other views are
+ * visits: Escape and Close go back to it, and Escape on it is left to the page.
+ *
  * A view stays mounted once shown, also while the panel is closed: a view that
  * must not request anything unseen checks `panel.open` and `panel.view`.
  *
@@ -46,6 +49,8 @@ export interface SidePanelView {
   icon: LucideIcon;
   /** The key the page binds for this view, shown beside its name. */
   shortcut?: KbdKey[];
+  /** Where the panel would cover the page, the page draws this view itself: the panel neither shows nor blocks. */
+  inPage?: boolean;
   content: ReactNode;
 }
 
@@ -82,14 +87,21 @@ function PagePanel({panel, views}: SidePanelProps) {
   const fit = fitSidePanel(widths.frame, widths.sidebar);
   const stepAside = panel.open && !cover && fit.aside;
   const view = views.find((candidate) => candidate.id === panel.view);
+  // `shown` is what the panel draws; an in-page view leaves it empty while it stays open.
+  const shown = panel.open && !(cover && view?.inPage);
+  const atStart = panel.start !== null && panel.view === panel.start;
+  const visiting = panel.open && panel.start !== null && !atStart;
 
   const closeRef = useRef(panel.close);
+  const toggleRef = useRef(panel.toggle);
   useEffect(() => {
     closeRef.current = panel.close;
+    toggleRef.current = panel.toggle;
   });
   useLayoutEffect(() => {
     if (!stepAside) return;
-    setSidebarAside({close: () => closeRef.current()});
+    // The panel is open here, so this closes it, also from a visit.
+    setSidebarAside({close: () => toggleRef.current()});
     return () => setSidebarAside(null);
   }, [stepAside, setSidebarAside]);
 
@@ -111,33 +123,43 @@ function PagePanel({panel, views}: SidePanelProps) {
   // The view menu gives the focus back to its button as it closes: the heading takes it there.
   const picked = useRef(false);
 
+  // A covering panel, or a visit, borrows the focus: remember who had it.
+  const covering = shown && cover;
+  const borrows = covering || visiting;
+  const opener = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (!borrows) return;
+    const inside = document.getElementById(panel.id)?.contains(document.activeElement);
+    opener.current = inside ? null : focusedOpener();
+  }, [borrows, panel.id]);
+
   // Covering, the page behind takes neither focus nor clicks. On close this frees it
   // before the effect below gives the focus back.
-  const covering = panel.open && cover;
-  const opener = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (!covering) return;
     const inside = document.getElementById(panel.id)?.contains(document.activeElement);
-    opener.current = inside ? null : focusedOpener();
     const page = slot?.parentElement?.querySelector('main');
     page?.setAttribute('inert', '');
     if (!inside) focusHeading();
     return () => page?.removeAttribute('inert');
   }, [covering, slot, panel.id]);
 
-  // Closing with the focus inside hands it to what opened a covering panel, else to the toggle.
+  // Closing, or ending a visit, with the focus inside hands it to who had it, else to the toggle.
   const toggle = useRef<HTMLSpanElement>(null);
+  const ended = !shown || atStart;
   useLayoutEffect(() => {
-    if (panel.open) return;
+    if (!ended) return;
+    const element = document.getElementById(panel.id);
     const from = opener.current;
     opener.current = null;
     const active = document.activeElement;
     // A click on the panel's bare surface leaves the focus nowhere, on the body.
     const lost = from !== null && active === document.body;
-    if (!lost && !document.getElementById(panel.id)?.contains(active)) return;
-    const usable = from?.isConnected && !from.matches(':disabled');
+    if (!lost && !element?.contains(active)) return;
+    // Chosen from the panel's own menu, it goes with the panel.
+    const usable = from?.isConnected && !from.matches(':disabled') && (shown || !element?.contains(from));
     (usable ? from : toggle.current?.querySelector('button'))?.focus();
-  }, [panel.open, panel.id]);
+  }, [ended, shown, panel.id]);
 
   useSetPanelToggle(
     <span ref={toggle} role="presentation" className="flex" onMouseDown={keepFocus}>
@@ -157,9 +179,10 @@ function PagePanel({panel, views}: SidePanelProps) {
   });
 
   // Escape leaves the view before anything the page does with it: capture phase,
-  // and it yields to an overlay, a tooltip and a text field.
+  // and it yields to an overlay, a tooltip and a text field. The main view is no visit.
+  const escapes = panel.open && !atStart;
   useEffect(() => {
-    if (!panel.open) return;
+    if (!escapes) return;
     const onKeyDownCapture = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       if (event.defaultPrevented || isDialogOpen() || isTypingTarget(event)) return;
@@ -170,7 +193,7 @@ function PagePanel({panel, views}: SidePanelProps) {
     };
     window.addEventListener('keydown', onKeyDownCapture, {capture: true});
     return () => window.removeEventListener('keydown', onKeyDownCapture, {capture: true});
-  }, [panel.open]);
+  }, [escapes]);
 
   if (!slot) return null;
 
@@ -183,7 +206,7 @@ function PagePanel({panel, views}: SidePanelProps) {
       minWidth={SIDE_PANEL.min}
       maxWidth={fit.max}
       snapCollapseAt={0}
-      collapsed={!panel.open}
+      collapsed={!shown}
       keepMounted
       collapsible={false}
       arrowsFollowSide
@@ -275,7 +298,7 @@ function PagePanel({panel, views}: SidePanelProps) {
           </ul>
         )}
         {views
-          .filter((candidate) => seen.includes(candidate.id))
+          .filter((candidate) => seen.includes(candidate.id) && !(cover && candidate.inPage))
           .map((candidate) => (
             <div key={candidate.id} hidden={candidate.id !== view?.id} className="min-h-0 flex-1 overflow-y-auto">
               {candidate.content}

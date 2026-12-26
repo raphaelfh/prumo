@@ -13,12 +13,12 @@
  * Duplicates does not read the screening config, so it renders before the
  * not-set-up gate. Calibration (the AI pre-screen) renders after it: a project
  * with no screening set up has nothing to pre-screen. A manager's tab also watches
- * the project's duplicate check (`useDuplicateCheck`). Changing sub-view drops the selection and status filter
- * (`article`, `status`), which belong to the view that wrote them, and reads the config again: this
- * tab stays mounted, and records enter full text with no write from this browser.
+ * the project's duplicate check (`useDuplicateCheck`). Changing sub-view reads the config again: this
+ * tab stays mounted, and records enter full text with no write from this browser. Going to another
+ * sub-view from here drops `article`, `status` and `read`, as the header's switch does; a link may name them.
  */
 import {useEffect, useState} from 'react';
-import {useSearchParams} from 'react-router';
+import {type SetURLSearchParams, useSearchParams} from 'react-router';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {Button} from '@/components/ui/button';
@@ -34,9 +34,22 @@ import {DuplicatesView} from './duplicates/DuplicatesView';
 import {LoadingState, NoRecords, Notice} from './ScreeningParts';
 import {ScreeningSettings} from './ScreeningSettings';
 import {ScreeningWorkspace} from './ScreeningWorkspace';
+import {SetupButton} from './SetupButton';
 
 const TAB_PARAM = 'screeningTab';
-const VIEW_PARAMS = ['article', 'status'] as const;
+
+/** Go to a sub-view itself: the open record and the filter belong to the one it leaves. */
+function goToTab(setSearchParams: SetURLSearchParams, value: string) {
+  setSearchParams(
+    (prev) => {
+      const next = new URLSearchParams(prev);
+      next.set(TAB_PARAM, value);
+      ['article', 'status', 'read'].forEach((name) => next.delete(name));
+      return next;
+    },
+    {replace: true},
+  );
+}
 
 /** The URL change the loaded config demands, or null. */
 function requiredTab(config: ScreeningConfigRead, tab: string | null): string | null {
@@ -87,18 +100,10 @@ export function ScreeningTab({projectId}: {projectId: string}) {
   const tabParam = searchParams.get(TAB_PARAM);
   const redirectTo = query.isSuccess ? requiredTab(query.data, tabParam) : null;
 
-  const setTab = (value: string) =>
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.set(TAB_PARAM, value);
-        return next;
-      },
-      {replace: true},
-    );
+  const setTab = (value: string) => goToTab(setSearchParams, value);
 
   // Previous value in state: the render notes the tab change as a fresh
-  // token, and the effect keyed on that token does the URL write.
+  // token, and the effect keyed on that token reads the config.
   const [seenTab, setSeenTab] = useState(tabParam);
   const [tabChange, setTabChange] = useState<object | null>(null);
   if (seenTab !== tabParam) {
@@ -109,29 +114,37 @@ export function ScreeningTab({projectId}: {projectId: string}) {
     if (tabChange === null) return;
     // The new sub-view reads its records again; the counts here must not stay older than them.
     void refetchConfig({cancelRefetch: false});
-    setSearchParams(
-      (prev) => {
-        if (!VIEW_PARAMS.some((name) => prev.has(name))) return prev;
-        const next = new URLSearchParams(prev);
-        VIEW_PARAMS.forEach((name) => next.delete(name));
-        return next;
-      },
-      {replace: true},
-    );
-  }, [tabChange, refetchConfig, setSearchParams]);
+  }, [tabChange, refetchConfig]);
 
   useEffect(() => {
-    if (redirectTo === null) return;
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.set(TAB_PARAM, redirectTo);
-        return next;
-      },
-      {replace: true},
-    );
+    if (redirectTo !== null) goToTab(setSearchParams, redirectTo);
   }, [redirectTo, setSearchParams]);
 
+  // Everybody has it, whatever the view shows. Today's `settings` view is what it opens.
+  const inSetup = tabParam === 'settings';
+  return (
+    <>
+      <SetupButton open={inSetup} onToggle={() => setTab(inSetup ? 'title_abstract' : 'settings')} />
+      <CurrentView
+        projectId={projectId}
+        query={query}
+        tab={redirectTo ?? tabParam}
+        checkRequest={checkRequest}
+        setTab={setTab}
+      />
+    </>
+  );
+}
+
+interface CurrentViewProps {
+  projectId: string;
+  query: ReturnType<typeof useScreeningConfig>;
+  tab: string | null;
+  checkRequest: ReturnType<typeof useDuplicateCheck>;
+  setTab: (value: string) => void;
+}
+
+function CurrentView({projectId, query, tab, checkRequest, setTab}: CurrentViewProps) {
   if (query.isPending) return <LoadingState />;
   if (query.isError) {
     return (
@@ -144,7 +157,6 @@ export function ScreeningTab({projectId}: {projectId: string}) {
   }
 
   const config = query.data;
-  const tab = redirectTo ?? tabParam;
 
   if (tab === 'settings' && config.can_manage) {
     return <ScreeningSettings projectId={projectId} config={config} />;

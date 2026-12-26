@@ -150,7 +150,14 @@ const panel = useSidePanel('duplicates'); // page type
 
 - **One panel per page, one view at a time.** `AppShell` holds the slot; the page's content goes
   there through a portal and keeps the page's context and state. `panel.show(id)` opens a view for
-  an action that asks for it. It never opens by itself. A page without views has no toggle.
+  an action that asks for it. It opens by itself only as `openFirst` says. A page without views has no toggle.
+- **A main view:** `useSidePanel('screening-record', {start: 'criteria', openFirst: true})`. The page
+  starts at `start` whatever was open last; `openFirst` opens it on a first visit, from 800 px. The
+  other views are visits: Escape, Close or the button that opened one goes back to the main view,
+  open or closed as it was. Only the toggle and `mod+Shift+B` change what is remembered. Escape on
+  the main view is left to the page.
+- **`inPage`** on a view: where the panel would cover the page, the page draws that view itself. The
+  panel then shows nothing, covers nothing and blocks nothing.
 - **Top row**, level with the header: the view's name, a menu of the views, and the shell's pinned
   toggle over its end (`PIN_ROOM.panelRow`). While it is docked the header leaves no room for the
   toggle. Nothing chosen: the views as a list with icon, name and key, never a count.
@@ -162,7 +169,7 @@ const panel = useSidePanel('duplicates'); // page type
   44 px on a coarse pointer.
 - **Remembered** per person and page type, in this browser: open state, view, width.
 - **Focus:** toggling leaves it alone. Choosing a view focuses its heading. Closing with the focus
-  inside returns it to the toggle. Escape closes, except in a field or under an overlay or tooltip.
+  inside returns it to the toggle, or after a visit to what opened it. Escape closes, except in a field or under an overlay or tooltip.
 - **Role** `complementary`, not a dialog: page keys stay live, so a page pauses its own where a
   view asks for that.
 - **Under 800 px, or a phone on its side** (`useIsPanelCover`): the view covers everything below

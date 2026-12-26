@@ -27,11 +27,11 @@ const sectionViews: Record<string, SectionView[]> = {
     { value: 'configuration', label: t('qa', 'tabConfiguration'), urlParam: 'qaTab', managerOnly: true },
   ],
   screening: [
-    { value: 'duplicates', label: t('duplicates', 'tabDuplicates'), urlParam: 'screeningTab', managerOnly: true },
-    { value: 'title_abstract', label: t('screening', 'tabTitleAbstract'), urlParam: 'screeningTab', isDefault: true },
+    // All records and Calibration (`all_records`, `calibration`) belong to the default view, which stays the active one.
+    { value: 'title_abstract', label: t('navigation', 'tabTitleAbstract'), urlParam: 'screeningTab', isDefault: true },
     { value: 'full_text', label: t('screening', 'tabFullText'), urlParam: 'screeningTab' },
-    { value: 'calibration', label: t('screeningAi', 'tabCalibration'), urlParam: 'screeningTab', managerOnly: true },
-    { value: 'settings', label: t('screening', 'tabSettings'), urlParam: 'screeningTab', managerOnly: true },
+    { value: 'duplicates', label: t('duplicates', 'tabDuplicates'), urlParam: 'screeningTab', managerOnly: true },
+    { value: 'second_look', label: t('navigation', 'tabSecondLook'), urlParam: 'screeningTab' },
   ],
   prisma: [
     { value: 'counts', label: t('reporting', 'tabCounts'), urlParam: 'reportingTab', isDefault: true },
@@ -55,11 +55,11 @@ export function getSectionViews(sectionId: string): SectionView[] {
 }
 
 /**
- * Tabs too wide for the bar's usual fold: Screening, for every role, so that a
- * role read that arrives late moves nothing. Goes when Screening has four views.
+ * Tabs too wide for the bar's usual fold: Screening's, with a count on each and Setup
+ * beside them. For every role, so that a role read that arrives late moves nothing.
  */
 export function hasWideViews(sectionId: string): boolean {
-  return getSectionViews(sectionId).length > 4;
+  return sectionId === 'screening';
 }
 
 export const sectionDescriptionKey: Record<
