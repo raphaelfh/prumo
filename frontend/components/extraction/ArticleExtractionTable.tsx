@@ -216,9 +216,8 @@ export function ArticleExtractionTable({ projectId, templateId, toolbarActions, 
   const {activeBatch, rowStatus} = useBatchRowStatus(projectId, templateId);
 
     // Progress is re-read when the table mounts (returning from a run screen
-    // remounts it), as the old article load did.
+    // remounts it). The read this mount has just sent is fresh: it is not sent twice.
   useEffect(() => {
-    // The read this mount has just sent is fresh: it is not sent twice.
     void queryClient.invalidateQueries({ queryKey: articleExtractionValuesKeys.all }, { cancelRefetch: false });
   }, [projectId, templateId, queryClient]);
 
