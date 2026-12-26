@@ -11,7 +11,13 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 
+vi.mock('@/lib/search/guessSource', async (original) => {
+  const real = await original<typeof import('@/lib/search/guessSource')>();
+  return {...real, bvsDatabaseCounts: vi.fn(real.bvsDatabaseCounts)};
+});
+
 import {RISImportDialog} from '@/components/articles/RISImportDialog';
+import {bvsDatabaseCounts} from '@/lib/search/guessSource';
 import {server} from '@/test/mocks/server';
 import type {components} from '@/types/api/schema';
 
@@ -171,6 +177,16 @@ describe('RISImportDialog and the search of a file', () => {
     expect(mixed()).toHaveTextContent(
       'This file mixes databases: MEDLINE 2, BINACIS 1. To report one database alone, filter by it in the portal and export again.',
     );
+  });
+
+  it('item 1: counts the databases once per file, not on every key', async () => {
+    setup();
+    vi.mocked(bvsDatabaseCounts).mockClear();
+    await pickAny(bvs('MEDLINE', 2) + bvs('BINACIS', 1));
+    await choose('Scopus');
+    await userEvent.type(screen.getAllByRole('textbox')[0], 'asthma');
+    expect(bvsDatabaseCounts).toHaveBeenCalledTimes(1);
+    expect(mixed()).toBeInTheDocument();
   });
 
   it('item 1: says nothing of one database', async () => {

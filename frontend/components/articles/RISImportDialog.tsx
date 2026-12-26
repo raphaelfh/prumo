@@ -166,6 +166,8 @@ export function RISImportDialog({
                                 }: RISImportDialogProps) {
     const [risFile, setRisFile] = useState<RisFile | null>(null);
     const records = risFile?.records ?? [];
+    // Counted once, when the file is read: it goes over every record.
+    const [databases, setDatabases] = useState<ReturnType<typeof bvsDatabaseCounts>>([]);
     const [fileName, setFileName] = useState<string | null>(null);
     const [reading, setReading] = useState(false);
     // Counts picks and closes: a read that ends after a later one is ignored.
@@ -231,6 +233,7 @@ export function RISImportDialog({
     const reset = () => {
         readToken.current += 1;
         setRisFile(null);
+        setDatabases([]);
         setFileName(null);
         setReading(false);
         setError(null);
@@ -256,6 +259,7 @@ export function RISImportDialog({
         } else {
             // A file with no record is kept too: it shows the lines that could not be read.
             setRisFile(read.data);
+            setDatabases(bvsDatabaseCounts(read.data.records));
             const keptDraft = kept?.sha256 === read.data.sha256 ? kept.draft : null;
             setDraft(keptDraft ?? emptySearchDraft(guessSource(read.data.records)));
             if (read.data.records.length === 0) setError(t('articles', 'risNoRecords'));
@@ -352,7 +356,6 @@ export function RISImportDialog({
     const total = progress?.total ?? records.length;
     const progressText = fill(t('articles', 'risProgress'), {done: count(done), total: count(total)});
 
-    const databases = bvsDatabaseCounts(records);
     const previewTitles = records.slice(0, 10).map((r, i) => {
         const title = mapRisRecordToArticle(r).title || t('articles', 'risNoTitle');
         return `${i + 1}. ${title.length > 60 ? title.slice(0, 60) + '…' : title}`;
