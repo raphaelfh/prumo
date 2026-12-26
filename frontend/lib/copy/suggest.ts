@@ -1,0 +1,32 @@
+/** Copy for the AI-suggested search terms of a concept. */
+export const suggest = {
+  suggest: 'Suggest terms',
+  suggestFor: 'Suggest terms for {{name}}',
+  sends:
+    'Sends to {{model}}, on your key or the key of the project: the names of the concepts and the terms of this one.',
+  sendsQuestion:
+    'Sends to {{model}}, on your key or the key of the project: the names of the concepts, the terms of this one, and the review question with its criteria and study designs.',
+  thenChecked: 'The answers go to PubMed or MeSH to be checked. Nothing is added by itself.',
+  working: 'Asking the AI, then checking each term...',
+  title: 'Suggested by AI',
+  madeBy: 'Model: {{model}}',
+  countMeans: 'A count shows that a term finds records, not that it fits.',
+  dismissTerm: 'Dismiss {{term}}',
+  zero: 'No records in PubMed',
+  notChecked: 'Not checked in PubMed',
+  nothing: 'The AI suggested no other term.',
+  unknownOne: '1 suggested heading does not exist in MeSH and was left out.',
+  unknownMany: '{{n}} suggested headings do not exist in MeSH and were left out.',
+  uncheckedOne: 'MeSH did not answer about 1 suggested heading. It is not shown.',
+  uncheckedMany: 'MeSH did not answer about {{n}} suggested headings. They are not shown.',
+  noKey: 'This needs an AI key of yours or of the project.',
+  failed: 'The AI did not answer. Check the key and its credit with the provider, then try again.',
+  unreadable: 'The answer of the AI could not be read.',
+  stopped: 'This stopped before it finished.',
+  accessLost: 'The person who asked could no longer change the strategy, so nothing was suggested.',
+  conceptGone: 'This concept was no longer in the strategy. Nothing was sent.',
+  changed: 'The strategy changed. Look at it and try again.',
+  notStarted: 'Could not start. Try again.',
+  notRecorded: 'Your choice was not recorded. The strategy is as you left it.',
+  readFailed: 'Could not read the suggestions.',
+} as const;

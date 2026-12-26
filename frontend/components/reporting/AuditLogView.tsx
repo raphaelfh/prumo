@@ -24,6 +24,11 @@ function who(entry: AuditEntryRead): string {
   return entry.via ? t('reporting', 'viaClient').replace('{{who}}', name).replace('{{client}}', entry.via) : name;
 }
 
+/** The kind of a model call that has a name of its own; any other action is shown as stored. */
+function action(entry: AuditEntryRead): string {
+  return entry.source === 'ai' && entry.action === 'suggest' ? t('reporting', 'actionSuggest') : entry.action;
+}
+
 function usage(entry: AuditEntryRead): string | null {
   if (entry.source !== 'ai' || entry.prompt_tokens === null || entry.completion_tokens === null) return null;
   return t('reporting', 'usageTokens')
@@ -101,7 +106,7 @@ export function AuditLogView({projectId}: {projectId: string}) {
                 <tr key={entry.id} className="border-b border-border/30">
                   <td className="whitespace-nowrap px-2 py-1 tabular-nums">{formatTimestamp(entry.occurred_at)}</td>
                   <td className="px-2 py-1">{who(entry)}</td>
-                  <td className="px-2 py-1">{entry.action}</td>
+                  <td className="px-2 py-1">{action(entry)}</td>
                   <td className="px-2 py-1" title={entry.error_code ?? undefined}>
                     {entry.outcome}
                     {entry.error_code && <span className="sr-only">{entry.error_code}</span>}

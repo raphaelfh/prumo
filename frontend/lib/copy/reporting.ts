@@ -56,6 +56,7 @@ export const reporting = {
   columnWhen: 'When',
   columnWho: 'Who',
   columnAction: 'Action',
+  actionSuggest: 'Suggested search terms',
   columnOutcome: 'Outcome',
   columnTarget: 'Target',
   columnUsage: 'Usage',

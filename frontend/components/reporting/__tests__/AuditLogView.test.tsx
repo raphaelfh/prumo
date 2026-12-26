@@ -55,6 +55,20 @@ describe('AuditLogView', () => {
     expect(screen.getByText('SECRET_CODE')).toHaveClass('sr-only');
   });
 
+  it('names a call for suggested terms, and leaves the other kinds as they are', async () => {
+    const rows = [
+      {...AI_ENTRY, id: 'e3', action: 'suggest'},
+      {...AI_ENTRY, id: 'e4', action: 'screen'},
+      {...ENTRY, id: 'e5', action: 'suggest'},
+    ];
+    server.use(http.get(AUDIT_URL, () => HttpResponse.json({ok: true, data: page(rows, 3)})));
+    view();
+    expect(await screen.findByRole('cell', {name: 'Suggested search terms'})).toBeInTheDocument();
+    expect(screen.getByRole('cell', {name: 'screen'})).toBeInTheDocument();
+    // The agent's tool of the same name keeps its own.
+    expect(screen.getAllByRole('cell', {name: 'suggest'})).toHaveLength(1);
+  });
+
   it('keeps the pager when a later page comes back empty', async () => {
     server.use(http.get(AUDIT_URL, ({request}) => {
       const offset = Number(new URL(request.url).searchParams.get('offset') ?? '0');
