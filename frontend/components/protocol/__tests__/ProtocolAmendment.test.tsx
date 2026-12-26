@@ -387,6 +387,16 @@ describe('recording an amendment', () => {
     expect(markBodies(fake)).toEqual([]);
   });
 
+  it('in a short window the reason scrolls with the list, which it would push out of sight', async () => {
+    await mountAmendable();
+    await openAmend();
+    // Classes only: what is in sight at 740x360 is measured in e2e/flows/protocol-final.
+    const scroller = reasonField().closest('[class*="max-height:500px"]:not(textarea)');
+    expect(scroller).toHaveClass('[@media(max-height:500px)]:block', '[@media(max-height:500px)]:overflow-y-auto');
+    expect(scroller).toContainElement(within(dialog()).getByRole('list', {name: 'Changes since the mark'}));
+    expect(scroller).not.toContainElement(confirmRecord());
+  });
+
   it('counts in code points: 2,000 beyond the basic plane fit, 2,001 do not', async () => {
     await mountAmendable();
     const inside = await openAmend();
