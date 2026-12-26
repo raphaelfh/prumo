@@ -493,14 +493,20 @@ describe('a row of a ClinicalTrials.gov run', () => {
 
   it('Try again on a register row sends one request', async () => {
     let calls = 0;
+    let answer = () => {};
+    // Held: an answer between the two presses would make the second one a new, rightful request.
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
     serve(() => [
       registerRow({
         import_run: {sync_run_id: 'r1', status: 'failed', error_code: 'REGISTER_UNAVAILABLE', done: 0, total: 5, can_retry: true},
       }),
     ]);
     server.use(
-      http.post(`${URL}/reg/import`, () => {
+      http.post(`${URL}/reg/import`, async () => {
         calls += 1;
+        await held;
         const data = {search_id: 'reg', sync_run_id: 'r2', count: 5, import_status: 'pending'};
         return HttpResponse.json({ok: true, data}, {status: 202});
       }),
@@ -509,8 +515,10 @@ describe('a row of a ClinicalTrials.gov run', () => {
     await screen.findByRole('region', {name: 'Registers'});
     const again = theRow().getByRole('button', {name: 'Try again'});
     await userEvent.dblClick(again);
-    await waitFor(() => expect(calls).toBeGreaterThan(0));
-    // Closed until the answer is in and the list is read again: a second request would have been sent by then.
+    await waitFor(() => expect(calls).toBe(1));
+    expect(again).toBeDisabled();
+    answer();
+    // Closed until the list is read again: a second request would have been sent by then.
     await waitFor(() => expect(again).toBeEnabled());
     expect(calls).toBe(1);
   });

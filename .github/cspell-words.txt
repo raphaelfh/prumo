@@ -38,6 +38,7 @@ celery
 centralising
 CIMD
 Claude
+clinicaltrials
 Cochrane
 codegen
 codeium
