@@ -93,7 +93,7 @@ bigger button; it grows an invisible hit box (`ui/touch.ts`, an `after:` box,
 |---|---|---|---|
 | `sm` | h-7, 13px | h-9, px-3.5, text-sm / 44 | **Default**: toolbars, footers, row actions |
 | `xs` | h-6, 12px | h-8, px-3, 13px / 44 | Nested density: popovers, inline chips |
-| `default` | h-10 | h-10 | CTAs only: empty states, auth |
+| `default` | h-10 | h-10 / 44 | CTAs only: empty states, auth |
 | `icon` | 28 square | 36 square / 44 | Icon-only chrome |
 | `icon-xs` | 24 square | 36 square / 44 | Icon-only nested |
 

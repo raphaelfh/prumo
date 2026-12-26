@@ -10,6 +10,7 @@ import {Link, useSearchParams} from 'react-router';
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {Button} from '@/components/ui/button';
 import {KbdBadge} from '@/components/ui/kbd-badge';
+import {COARSE_HIT} from '@/components/ui/touch';
 import {useAuth} from '@/contexts/AuthContext';
 import {useAnswerQueue, useNewRefusal} from '@/hooks/screening/useAnswerQueue';
 import type {DuplicateCheckRequest} from '@/hooks/screening/useDuplicates';
@@ -221,7 +222,10 @@ function Home({projectId, config, rows, criteria, undoable, check, request, onSe
           {!hasCriteria && config.can_manage && (
             <p className="text-[13px] text-muted-foreground">
               {t('screeningHome', 'noCriteria')}{' '}
-              <Link to={{search: '?tab=protocol&section=eligibility'}} className="text-foreground underline">
+              <Link
+                to={{search: '?tab=protocol&section=eligibility'}}
+                className={`relative inline-block text-foreground underline ${COARSE_HIT}`}
+              >
                 {t('screeningHome', 'addCriteria')}
               </Link>
             </p>

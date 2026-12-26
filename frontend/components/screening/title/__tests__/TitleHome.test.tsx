@@ -298,8 +298,10 @@ describe('TitleHome', () => {
     renderHome();
     await heading('1 left');
     const link = screen.queryByRole('link', {name: 'Add include and exclude criteria'});
-    if (linked) expect(link).toHaveAttribute('href', '/projects/p1?tab=protocol&section=eligibility');
-    else expect(screen.queryByText('The protocol has no criteria yet.')).toBeNull();
+    if (linked) {
+      expect(link).toHaveAttribute('href', '/projects/p1?tab=protocol&section=eligibility');
+      expect(link).toHaveClass('relative', 'inline-block', '[@media(pointer:coarse)]:after:h-11');
+    } else expect(screen.queryByText('The protocol has no criteria yet.')).toBeNull();
     expect(Boolean(link)).toBe(linked);
   });
 
