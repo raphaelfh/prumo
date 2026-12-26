@@ -8,8 +8,9 @@ one candidate, named by its index. Decisions are append-only: the 0081 trigger r
 UPDATE and DELETE for every role but the owner. Foreign-key actions run as the owner, so a
 project delete cascades, and deleting a person leaves the rows without their name.
 
-Members read both tables (one ``SELECT`` policy over ``public.is_project_member``). Every
-client write privilege is revoked, and ``anon`` loses everything: writes go through the API.
+Only the API reads and writes both tables: RLS is on with no policy, and ``anon`` and
+``authenticated`` have no privilege. The rows say who asked, with which connection and how
+many tokens, which a viewer may not see.
 
 ``ai_usage_ledger.pass_kind`` accepts ``suggest``: the CHECK is dropped and re-added
 ``NOT VALID`` then validated, as in 0106. It comes last, because the migration is one
@@ -175,12 +176,7 @@ def upgrade() -> None:
 
     for table in (_RUNS, _DECISIONS):
         op.execute(f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY;")
-        op.execute(
-            f"CREATE POLICY {table}_select ON public.{table} FOR SELECT TO authenticated "
-            "USING (public.is_project_member(project_id, (SELECT auth.uid())));"
-        )
         op.execute(f"REVOKE ALL ON public.{table} FROM anon, authenticated;")
-        op.execute(f"GRANT SELECT ON public.{table} TO authenticated;")
     _pass_kind(_PASS_WIDE)
 
 

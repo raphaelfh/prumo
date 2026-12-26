@@ -213,7 +213,7 @@ npm translator of Bond University is not used: we hold a structure, so there is 
   PRISMA figures. The answers, in this order: not a member 404, no reviewer role 403, no such search in the project 404,
   neither creator nor manager 403. The list of searches says what THIS person may do (`can_review` for the list,
   `can_retry` and `can_change` per row, all false for a viewer); the screen shows a write button only when it does.
-- **Tables** `search_runs`, `search_strategies` and the suggestion tables follow `external_selections` (migration 0098),
+- **Tables** `search_runs` and `search_strategies` follow `external_selections` (migration 0098),
   not `article_sync_runs`: RLS on in the same migration, one SELECT policy with
   `public.is_project_member(project_id, (SELECT auth.uid()))`, no write policy; `REVOKE ALL` from `anon` and
   `authenticated`, then `GRANT SELECT` to `authenticated`; the privilege manifest regenerated; revision id up to 32
@@ -239,9 +239,8 @@ npm translator of Bond University is not used: we hold a structure, so there is 
   ever pay for one.
 - **What managers see of a suggestion.** The project's audit log lists its model call as *Suggested search terms*: who
   asked, model, tokens and outcome, never a term, a concept or the question.
-- **What members can read of a suggestion.** Through the database API any member, a viewer too, can read whole rows of both
-  tables: also who asked, the engine with its connection id, and the snapshot (whose kind of key, tokens, request ids). No key
-  and no question text is in them. prumo's own routes answer a viewer 403.
+- **Only the API reads the suggestion tables.** RLS is on with no policy and no client role has a privilege: a row names
+  who asked, the connection and the tokens, which the API does not tell a viewer. The screen and the report read by the API.
 - **A role lost during a suggestion** ends the run as lost access. After that nothing more is sent, to the model, MeSH or
   PubMed.
 - **Budget.** One NCBI gate spaces the START of requests and is shared by searches, checks and imports. Quotas are per

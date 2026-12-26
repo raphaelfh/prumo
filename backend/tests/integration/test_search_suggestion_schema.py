@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.models.search_suggestion import SearchSuggestionDecision, SearchSuggestionRun
 from app.services.project_delete_service import delete_project_row
 from tests.integration.conftest import SEED
-from tests.integration.helpers.rls_attempt import Outcome, attempt
+from tests.integration.helpers.rls_attempt import attempt
 from tests.integration.helpers.screening_fixtures import add_member
 from tests.integration.helpers.shared_fixtures import make_project, throwaway_project
 
@@ -142,41 +142,38 @@ async def test_a_request_makes_one_run(db_session: AsyncSession) -> None:
 # ----------------------------- RLS and privileges -----------------------------
 
 
+@pytest.mark.parametrize("role", ["anon", "authenticated"])
 @pytest.mark.parametrize("table", TABLES)
-async def test_a_member_reads_and_nobody_writes(db_session: AsyncSession, table: str) -> None:
+async def test_only_the_api_reads_and_writes(
+    db_session: AsyncSession, table: str, role: str
+) -> None:
+    """A manager of the project included: the rows name who asked, the connection and the tokens."""
     project_id = await make_project(db_session)
-    member = await add_member(db_session, project_id, "viewer")
+    member = await add_member(db_session, project_id, "manager")
     await _decision(db_session, await _run(db_session, project_id))
-    params = {"p": str(project_id)}
-    count = f"SELECT count(*) FROM public.{table} WHERE project_id = :p"
-
-    read = await attempt(db_session, user_id=member, sql=count, params=params)
-    outside = await attempt(db_session, user_id=SEED.outsider_profile, sql=count, params=params)
-    assert (read, outside) == (Outcome(rows=1, error=None), Outcome(rows=0, error=None))
-
-    refused = [("anon", count)] + [
-        ("authenticated", sql)
-        for sql in (
-            f"INSERT INTO public.{table} (project_id) VALUES (:p)",
-            f"UPDATE public.{table} SET project_id = :p WHERE project_id = :p",
-            f"DELETE FROM public.{table} WHERE project_id = :p",
+    for sql in (
+        f"SELECT count(*) FROM public.{table} WHERE project_id = :p",
+        f"INSERT INTO public.{table} (project_id) VALUES (:p)",
+        f"UPDATE public.{table} SET project_id = :p WHERE project_id = :p",
+        f"DELETE FROM public.{table} WHERE project_id = :p",
+    ):
+        outcome = await attempt(
+            db_session, user_id=member, sql=sql, params={"p": str(project_id)}, role=role
         )
-    ]
-    for role, sql in refused:
-        outcome = await attempt(db_session, user_id=member, sql=sql, params=params, role=role)
         assert outcome.error is not None and "permission denied for table" in outcome.error, sql
 
 
 @pytest.mark.parametrize("table", TABLES)
-async def test_there_is_one_select_policy(db_session: AsyncSession, table: str) -> None:
-    rows = await db_session.execute(
+async def test_rls_is_on_and_no_policy_opens_it(db_session: AsyncSession, table: str) -> None:
+    row = await db_session.execute(
         text(
-            "SELECT policyname, cmd, roles::text[] FROM pg_policies "
-            "WHERE schemaname = 'public' AND tablename = :t"
+            "SELECT c.relrowsecurity, (SELECT count(*) FROM pg_policies p "
+            "WHERE p.schemaname = 'public' AND p.tablename = c.relname) "
+            "FROM pg_class c WHERE c.oid = to_regclass('public.' || CAST(:t AS text))"
         ),
         {"t": table},
     )
-    assert [tuple(row) for row in rows] == [(f"{table}_select", "SELECT", ["authenticated"])]
+    assert tuple(row.one()) == (True, 0)
 
 
 @pytest.mark.parametrize(

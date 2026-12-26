@@ -565,16 +565,12 @@
     },
     "search_suggestion_decisions": {
       "anon": [],
-      "authenticated": [
-        "SELECT"
-      ],
+      "authenticated": [],
       "public": []
     },
     "search_suggestion_runs": {
       "anon": [],
-      "authenticated": [
-        "SELECT"
-      ],
+      "authenticated": [],
       "public": []
     },
     "studies": {

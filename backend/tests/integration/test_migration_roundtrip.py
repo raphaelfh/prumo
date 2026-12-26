@@ -4559,7 +4559,7 @@ async def test_0115_search_suggestions_roundtrip(
         (
             "search_suggestion_decisions",
             True,
-            ["search_suggestion_decisions_select"],
+            None,
             ["refuse_append_only_change"],
             [
                 "ix_search_suggestion_decisions_decided_by",
@@ -4571,7 +4571,7 @@ async def test_0115_search_suggestions_roundtrip(
         (
             "search_suggestion_runs",
             True,
-            ["search_suggestion_runs_select"],
+            None,
             None,
             [
                 "ix_search_suggestion_runs_concept_created",
