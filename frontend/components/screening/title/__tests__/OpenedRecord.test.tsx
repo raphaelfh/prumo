@@ -44,7 +44,7 @@ import {
   CHANGEABLE,
   DIFFER,
   closingAsks,
-} from './openedRecordHarness';
+} from '@/test/helpers/openedRecord';
 
 beforeEach(() => {
   localStorage.clear();
