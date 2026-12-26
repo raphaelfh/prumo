@@ -381,7 +381,7 @@ describe('the registers offered in Sources', () => {
     await screen.findByRole('region', {name: 'Registers'});
     const inside = registers();
     expect(inside.getByText('ClinicalTrials.gov')).toBeInTheDocument();
-    expect(inside.getByText('Runs here, with whole words only.')).toBeInTheDocument();
+    expect(inside.getByText('Search it here, with whole words only.')).toBeInTheDocument();
     expect(inside.getByRole('button', {name: OFFER})).toBeInTheDocument();
     expect(inside.getByText('WHO ICTRP')).toBeInTheDocument();
     expect(inside.getByText('Search on their site, then log it here.')).toBeInTheDocument();
@@ -494,8 +494,12 @@ describe('a row of a ClinicalTrials.gov run', () => {
     );
     renderSearch();
     await screen.findByRole('region', {name: 'Registers'});
-    await userEvent.dblClick(theRow().getByRole('button', {name: 'Try again'}));
-    await waitFor(() => expect(calls).toBe(1));
+    const again = theRow().getByRole('button', {name: 'Try again'});
+    await userEvent.dblClick(again);
+    await waitFor(() => expect(calls).toBeGreaterThan(0));
+    // Closed until the answer is in and the list is read again: a second request would have been sent by then.
+    await waitFor(() => expect(again).toBeEnabled());
+    expect(calls).toBe(1);
   });
 
   it('a register row has no Run again on PubMed', async () => {

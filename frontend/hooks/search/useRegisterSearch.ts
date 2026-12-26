@@ -6,6 +6,7 @@ import {useMutation} from '@tanstack/react-query';
 import {useEffect, useRef, useState} from 'react';
 
 import {unwrap, useSearchWrite} from '@/hooks/search/usePubmedSearch';
+import {isStrategyChanged} from '@/lib/search/searchErrors';
 import {
   checkRegisterSearch,
   countRegisterWords,
@@ -25,7 +26,16 @@ export function useRegisterCheck(projectId: string) {
 }
 
 export function useRunRegister(projectId: string) {
-  return useSearchWrite(projectId, (pick: RegisterPick) => runRegisterSearch(projectId, pick));
+  const [refusedVersion, setRefusedVersion] = useState<number | null>(null);
+  const run = useSearchWrite(
+    projectId,
+    (pick: RegisterPick) => runRegisterSearch(projectId, pick),
+    (error, pick) => {
+      if (isStrategyChanged(error)) setRefusedVersion(pick.strategy_version);
+    },
+  );
+  /** `refusedVersion`: known no longer to be the current strategy, before a newer one is read. */
+  return {...run, refusedVersion};
 }
 
 /**

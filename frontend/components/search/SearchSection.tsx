@@ -18,11 +18,13 @@ import {WithdrawSearchDialog} from '@/components/search/WithdrawSearchDialog';
 import {Button} from '@/components/ui/button';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
 import {usePanelGuard} from '@/hooks/search/usePanelGuard';
+import {useRunRegister} from '@/hooks/search/useRegisterSearch';
 import {useSearches} from '@/hooks/search/useSearches';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {t} from '@/lib/copy';
 import {returnFocus} from '@/lib/dialogOpener';
 import {importUnderWay} from '@/lib/search/rowStatus';
+import {registerErrorMessage} from '@/lib/search/searchErrors';
 import {emptyLogValues, logSearchSchema, logValuesOf, type LogSearchForm} from '@/lib/search/searchForm';
 import {searchSourceLabel, type ImportSearch} from '@/lib/search/sources';
 import type {SearchStarted, SearchRow} from '@/services/searchService';
@@ -98,6 +100,8 @@ export function SearchSection(props: SearchSectionProps) {
   });
   const {isDirty} = useFormState({control: form.control});
   const root = useRef<HTMLDivElement>(null);
+  // Held here: a run must not go with its panel, or how it ended would be told to nobody.
+  const registerRun = useRunRegister(projectId);
 
   const pasteUnsaved = box.text.trim() !== '' && box.text !== box.seed;
   // Once a file made the search, nothing typed is left to lose.
@@ -119,6 +123,24 @@ export function SearchSection(props: SearchSectionProps) {
   });
   // Unsaved text keeps its panel while the URL is away from it.
   const shown = logUnsaved ? 'log' : pasteUnsaved ? 'paste' : panel;
+
+  // A run's answer outlives the render that sent it, and may outlive its panel: it goes to the
+  // latest handler, which moves neither the view nor a panel opened since.
+  const runSaved = (from: 'paste' | 'register', run: SearchStarted) => {
+    onStarted(run);
+    if (shown === from) guard.done();
+    else onFocus(null);
+  };
+  const latestRunSaved = useRef(runSaved);
+  useEffect(() => {
+    latestRunSaved.current = runSaved;
+  });
+  // The words of a refused strategy are named by place: of another version there is nothing to name.
+  const sameStrategy = !draft.unsaved && registerRun.variables?.strategy_version === draft.saved?.row_version;
+  const registerRunEnded =
+    registerRun.error && shown !== 'register'
+      ? registerErrorMessage(registerRun.error, sameStrategy ? draft : {document: null}, 'run')
+      : null;
 
   // Once the list shows that import under way, "did not start" is over for good.
   const savedRow = data?.searches.find((row) => row.id === saved?.search_id);
@@ -224,10 +246,7 @@ export function SearchSection(props: SearchSectionProps) {
           projectId={projectId}
           text={box.text}
           onTextChange={(text) => setBox((current) => ({...current, text}))}
-          onSaved={(run) => {
-            onStarted(run);
-            guard.done();
-          }}
+          onSaved={(run) => latestRunSaved.current('paste', run)}
           onClose={guard.close}
         />
       )}
@@ -237,10 +256,8 @@ export function SearchSection(props: SearchSectionProps) {
           draft={draft}
           onBuild={onBuild}
           onLogIctrp={logIctrp}
-          onStarted={(run) => {
-            onStarted(run);
-            guard.done();
-          }}
+          run={registerRun}
+          onStarted={(run) => latestRunSaved.current('register', run)}
           onClose={guard.close}
         />
       )}
@@ -323,6 +340,12 @@ export function SearchSection(props: SearchSectionProps) {
             onCloseAutoFocus={focusChanged}
           />
         </>
+      )}
+      {registerRunEnded && (
+        <p role="alert" className="max-w-[36em] text-destructive wrap-anywhere">
+          {/* A function, so a `$` of a concept's name is not read as a pattern. */}
+          {t('register', 'runEnded').replace('{{message}}', () => registerRunEnded)}
+        </p>
       )}
       {saved?.import_status === 'failed' && (
         <p role="status" className="max-w-[36em] text-foreground">

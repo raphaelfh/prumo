@@ -155,7 +155,7 @@ describe('the guide', () => {
   it('the guide of ClinicalTrials.gov offers to search it here', async () => {
     await open();
     await chooseSource('ClinicalTrials.gov');
-    expect(inPanel().getByText('Runs here, with whole words only.')).toBeInTheDocument();
+    expect(inPanel().getByText('Search it here, with whole words only.')).toBeInTheDocument();
     await userEvent.click(button('Search ClinicalTrials.gov'));
     await userEvent.click(await screen.findByRole('button', {name: 'Leave without saving'}));
     expect(panelParam()).toBe('register');

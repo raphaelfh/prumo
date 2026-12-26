@@ -4,7 +4,7 @@
  * nothing to the register; the picks are not kept, so closing asks nothing.
  */
 import {ChevronRight} from 'lucide-react';
-import {useEffect, useEffectEvent, useId, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useId, useRef, useState, type RefObject} from 'react';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {StrategySkeleton} from '@/components/search/strategy/StrategySkeleton';
@@ -13,13 +13,15 @@ import {Checkbox} from '@/components/ui/checkbox';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {Label} from '@/components/ui/label';
 import {SECTION_HEADING} from '@/components/ui/typography';
-import {useRegisterCheck, useRegisterWords, useRunRegister} from '@/hooks/search/useRegisterSearch';
+import {useRegisterCheck, useRegisterWords, type useRunRegister} from '@/hooks/search/useRegisterSearch';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {t} from '@/lib/copy';
+import {focusableUntilBlur} from '@/lib/dialogOpener';
 import {fill} from '@/lib/reporting/fill';
 import {
   isExpressionRefused,
   isStrategyChanged,
+  isTooLarge,
   registerErrorMessage,
   registerTooManyMessage,
   strategyReadMessage,
@@ -38,15 +40,23 @@ interface RegisterPanelProps {
   /** Switches to the Strategy view. */
   onBuild: () => void;
   onLogIctrp: () => void;
+  /** Held by the section: a run must not go with the panel. */
+  run: ReturnType<typeof useRunRegister>;
+  /** May be called after the panel closed. */
   onStarted: (started: SearchStarted) => void;
   onClose: () => void;
 }
 
 export function RegisterPanel(props: RegisterPanelProps) {
-  const {draft, onBuild, onLogIctrp, onClose} = props;
+  const {draft, run, onBuild, onLogIctrp, onClose} = props;
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
+  // What was said here of a run is not said again by the section once the panel closes.
+  const dropAnswer = useEffectEvent(() => {
+    if (!run.isBusy) run.reset();
+  });
+  useEffect(() => () => dropAnswer(), []);
   const {page, document: strategy, loadError} = draft;
 
   return (
@@ -104,26 +114,48 @@ const keyOf = ({strategy_version, concept_ids}: RegisterPick) =>
   JSON.stringify([strategy_version, [...concept_ids].sort()]);
 
 function ConceptSearch(props: RegisterPanelProps & {strategy: BlocksStrategy}) {
-  const {projectId, draft, strategy, onBuild, onStarted} = props;
+  const {projectId, draft, strategy, run, onBuild, onStarted} = props;
   const id = useId();
   const [picked, setPicked] = useState<string[]>([]);
   const check = useRegisterCheck(projectId);
   const words = useRegisterWords(projectId);
-  const run = useRunRegister(projectId);
+  // *Check the other words* was pressed: it stays while they are asked, with the focus it holds.
+  const [askedRest, setAskedRest] = useState(false);
+  const resultRegion = useRef<HTMLDivElement>(null);
 
   const version = draft.saved?.row_version;
   // A tick of a concept that is gone does not count.
   const concept_ids = strategy.concepts.filter((concept) => picked.includes(concept.id)).map((concept) => concept.id);
   const pick = version === undefined ? null : {strategy_version: version, concept_ids};
   const result = check.data;
+  const isOfThePicks = (asked: RegisterPick | undefined) =>
+    asked !== undefined && pick !== null && keyOf(asked) === keyOf(pick);
   const outdated =
-    result !== undefined && (!pick || !check.variables || keyOf(check.variables) !== keyOf(pick));
+    result !== undefined &&
+    (!isOfThePicks(check.variables) || check.variables?.strategy_version === run.refusedVersion);
   const tooMany = result !== undefined && result.count > MAX_STUDIES;
   const canCheck = !draft.unsaved && concept_ids.length > 0;
   const canRun = canCheck && result !== undefined && !outdated && !tooMany;
   const sent = result?.words.map((word) => word.text) ?? [];
+  const stoppedAt = (status: 'failed' | 'not_counted') => sent.some((text) => words.countOf(text)?.status === status);
   const restLeft =
-    !outdated && !words.asking && sent.some((text) => words.countOf(text)?.status !== 'counted');
+    !outdated && (words.asking ? askedRest : sent.some((text) => words.countOf(text)?.status !== 'counted'));
+  const whyLeft =
+    !restLeft || words.asking || words.error
+      ? null
+      : stoppedAt('failed')
+        ? 'wordsFailed'
+        : stoppedAt('not_counted')
+          ? 'wordsLater'
+          : null;
+
+  // The button goes once every word is counted: the focus it held goes to the result.
+  const restWasLeft = useRef(false);
+  useEffect(() => {
+    const gone = restWasLeft.current && !restLeft;
+    restWasLeft.current = restLeft;
+    if (gone && document.activeElement === document.body) focusableUntilBlur(resultRegion.current)?.focus();
+  }, [restLeft]);
 
   // A newer strategy, by a save here or elsewhere: nothing more is asked about the older one.
   const stopWords = useEffectEvent(() => words.stop());
@@ -144,6 +176,7 @@ function ConceptSearch(props: RegisterPanelProps & {strategy: BlocksStrategy}) {
   const sendCheck = () => {
     if (!pick || check.isPending || run.isBusy) return;
     run.reset();
+    setAskedRest(false);
     const turn = words.stop();
     check.mutate(pick, {
       onSuccess: (read) =>
@@ -159,12 +192,25 @@ function ConceptSearch(props: RegisterPanelProps & {strategy: BlocksStrategy}) {
     run.mutate(pick, {onSuccess: onStarted, onError: readAgainIfChanged});
   };
 
+  const askRest = () => {
+    if (words.asking) return;
+    setAskedRest(true);
+    words.ask(sent);
+  };
+
   // A refused expression points into the strategy that was sent by place: once that one is edited
   // or replaced, the place may hold another word.
   const stillHolds = (error: Error | null, asked: RegisterPick | undefined) =>
     isExpressionRefused(error) && (draft.unsaved || asked?.strategy_version !== version) ? null : error;
-  const runError = stillHolds(run.error, run.variables);
-  const checkError = stillHolds(check.error, check.variables);
+  // How many studies there were is about those picks of that strategy only.
+  const runError =
+    isTooLarge(run.error) && (draft.unsaved || !isOfThePicks(run.variables))
+      ? null
+      : stillHolds(run.error, run.variables);
+  // A refusal that arrives after the picks changed is not about the ones on screen. That the
+  // strategy changed is: it is what makes them another version.
+  const checkError =
+    isStrategyChanged(check.error) || isOfThePicks(check.variables) ? stillHolds(check.error, check.variables) : null;
   const error = runError
     ? registerErrorMessage(runError, draft, 'run')
     : checkError
@@ -204,14 +250,28 @@ function ConceptSearch(props: RegisterPanelProps & {strategy: BlocksStrategy}) {
           outdated={outdated}
           tooMany={tooMany}
           limitId={`${id}-limit`}
+          regionRef={resultRegion}
           words={words}
           onBuild={onBuild}
         />
       )}
       {restLeft && (
-        <Button variant="ghost" size="xs" onClick={() => words.ask(sent)}>
-          {t('register', 'checkRest')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-x-2">
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-disabled={words.asking}
+            aria-describedby={whyLeft ? `${id}-left` : undefined}
+            onClick={askRest}
+          >
+            {t('register', 'checkRest')}
+          </Button>
+          {whyLeft && (
+            <p id={`${id}-left`} role="status" className="text-foreground">
+              {t('register', whyLeft)}
+            </p>
+          )}
+        </div>
       )}
       {error && (
         <p role="alert" className="text-destructive">
@@ -259,12 +319,14 @@ interface CheckResultProps {
   outdated: boolean;
   tooMany: boolean;
   limitId: string;
+  /** Takes the focus of a button that goes. */
+  regionRef: RefObject<HTMLDivElement | null>;
   words: ReturnType<typeof useRegisterWords>;
   onBuild: () => void;
 }
 
 /** The count, each word on its own, and what is not sent as written. */
-function CheckResult({result, outdated, tooMany, limitId, words, onBuild}: CheckResultProps) {
+function CheckResult({result, outdated, tooMany, limitId, regionRef, words, onBuild}: CheckResultProps) {
   const wordStatus = (text: string) => {
     const counted = words.countOf(text);
     if (counted?.status === 'counted' && counted.count !== null) {
@@ -276,7 +338,7 @@ function CheckResult({result, outdated, tooMany, limitId, words, onBuild}: Check
 
   return (
     <div className="space-y-2">
-      <div role="status" className="space-y-1">
+      <div ref={regionRef} role="status" className="space-y-1">
         {outdated && <p className="font-medium text-foreground">{t('register', 'outdated')}</p>}
         <div className={cn('space-y-2', outdated && 'opacity-60')}>
           <p className="font-medium tabular-nums text-foreground">{studies(result.count)}</p>

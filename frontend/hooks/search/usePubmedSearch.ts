@@ -30,7 +30,12 @@ export function useCheckPubmedQuery(projectId: string) {
   });
 }
 
-export function useSearchWrite<TInput>(projectId: string, write: (input: TInput) => Promise<ErrorResult<SearchStarted>>) {
+/** `onRefused` is told at once; the error itself shows once the list is read again. */
+export function useSearchWrite<TInput>(
+  projectId: string,
+  write: (input: TInput) => Promise<ErrorResult<SearchStarted>>,
+  onRefused?: (error: Error, input: TInput) => void,
+) {
   const queryClient = useQueryClient();
   const trackSearch = usePubmedImportRuns((state) => state.trackSearch);
   return useSingleFlightMutation<SearchStarted, TInput>({
@@ -39,6 +44,7 @@ export function useSearchWrite<TInput>(projectId: string, write: (input: TInput)
     onSuccess: ({sync_run_id, import_status}) => {
       if (sync_run_id && import_status !== 'failed') trackSearch(projectId, sync_run_id);
     },
+    onError: onRefused,
     onSettled: () => invalidateScreening(queryClient, projectId),
   });
 }

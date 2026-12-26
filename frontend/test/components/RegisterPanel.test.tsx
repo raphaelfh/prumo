@@ -159,7 +159,7 @@ describe('RegisterPanel', () => {
     register.answer = () => registerCheck({as_phrase: [{concept_id: 'c1', text: 'cardiac decompensation'}]});
     renderSearch(REGISTER_PATH);
     await checkBoth();
-    expect(screen.getByText('Searched as an exact phrase, not as nearby words:')).toBeInTheDocument();
+    expect(screen.getByText('Searched as a phrase, not as nearby words:')).toBeInTheDocument();
     expect(screen.getByText('cardiac decompensation')).toBeInTheDocument();
   });
 
@@ -220,6 +220,55 @@ describe('RegisterPanel', () => {
     expect(screen.queryByRole('button', {name: 'Check the other words'})).toBeNull();
   });
 
+  it.each([
+    ['not_counted', 'Some words were not checked. Try again in a minute.'],
+    ['failed', 'Some words were not checked: ClinicalTrials.gov did not answer. Try again.'],
+  ] as const)('says why words were left when one is %s, until they are counted', async (stopped, line) => {
+    const {register} = setUp();
+    register.countOf = (text) =>
+      text === 'readmission' ? {status: stopped, count: null} : {status: 'counted', count: 40};
+    renderSearch(REGISTER_PATH);
+    await checkBoth();
+    expect(await screen.findByText(line)).toHaveAttribute('role', 'status');
+    expect(button('Check the other words')).toHaveAccessibleDescription(line);
+    register.countOf = () => ({status: 'counted', count: 40});
+    await press('Check the other words');
+    await waitFor(() => expect(screen.queryByText(line)).toBeNull());
+  });
+
+  it('Check the other words keeps the focus while it asks, then gives it to the result', async () => {
+    const {register} = setUp();
+    register.countOf = () => ({status: 'not_counted', count: null});
+    renderSearch(REGISTER_PATH);
+    await checkBoth();
+    const rest = await screen.findByRole('button', {name: 'Check the other words'});
+    register.countOf = () => ({status: 'counted', count: 40});
+    const release = register.hold('words');
+    rest.focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(rest).toHaveAttribute('aria-disabled', 'true'));
+    expect(rest).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    release();
+    await waitFor(() => expect(rest).not.toBeInTheDocument());
+    expect(status()).toHaveFocus();
+    expect(register.asked).toHaveLength(2);
+  });
+
+  it('a check refused after the picks changed says nothing of the new picks', async () => {
+    const {register} = setUp();
+    register.answer = () =>
+      refused(422, 'REGISTER_EXPRESSION_REFUSED', {reason: 'empty_concept', concept_id: 'c2'});
+    const release = register.hold('check');
+    renderSearch(REGISTER_PATH);
+    await pickBoth();
+    await press('Check');
+    await userEvent.click(await box('Readmission'));
+    release();
+    await waitFor(() => expect(button('Check')).toHaveAttribute('aria-disabled', 'false'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('above 9,999 shows the count, closes Run and says how to narrow', async () => {
     const {register} = setUp();
     register.answer = () => registerCheck({count: 12000});
@@ -243,6 +292,36 @@ describe('RegisterPanel', () => {
       'ClinicalTrials.gov found 10,400 studies. One search can bring in 9,999. Pick one more concept, or use narrower words.',
     );
     expect(alert).not.toHaveTextContent('PubMed');
+  });
+
+  it('a Run refused as too large is over once other concepts are picked, also during the run', async () => {
+    const {register} = setUp();
+    register.started = () => refused(422, 'SEARCH_TOO_LARGE', {count: 10400, limit: 9999});
+    renderSearch(REGISTER_PATH);
+    await checkBoth();
+    const release = register.hold('run');
+    await press('Run');
+    await userEvent.click(await box('Readmission'));
+    release();
+    await waitFor(() => expect(button('Run')).toHaveAttribute('aria-disabled', 'false'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a Run refused as too large is over once the strategy is edited', async () => {
+    servePubmed();
+    const {register, strategy} = setUp();
+    register.started = () => refused(422, 'SEARCH_TOO_LARGE', {count: 10400, limit: 9999});
+    renderSearch(REGISTER_PATH);
+    await checkBoth();
+    await press('Run');
+    expect(await screen.findByRole('alert')).toHaveTextContent('10,400 studies');
+    await press('Strategy view');
+    await userEvent.click(await screen.findByRole('button', {name: 'Remove readmission'}));
+    await press('Sources view');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await waitFor(() => expect(strategy.stored?.row_version).toBe(2));
+    await waitFor(() => expect(button('Check')).toBeEnabled());
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('Run pressed twice sends one request', async () => {
@@ -427,6 +506,66 @@ describe('RegisterPanel', () => {
     release();
   });
 
+  it('with a conflict of the strategy both buttons are closed', async () => {
+    servePubmed();
+    const {strategy} = setUp();
+    renderSearch(REGISTER_PATH);
+    await checkBoth();
+    await press('Strategy view');
+    const remove = await screen.findByRole('button', {name: 'Remove readmission'});
+    strategy.stored = strategyRead(blocks(concept('c1', 'Heart failure', word('other'))), 2);
+    await userEvent.click(remove);
+    const dialog = await screen.findByRole('dialog', {}, {timeout: 3000});
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await press('Sources view');
+    expect(within(await panel()).getByText('Save your changes first.')).toBeInTheDocument();
+    expect(button('Check')).toBeDisabled();
+    expect(button('Run')).toBeDisabled();
+  });
+
+  it.each(['is not answered yet', 'fails'])(
+    'a run refused for a changed strategy outdates the result at once, while the new read %s',
+    async (read) => {
+      const {register, strategy} = setUp();
+      register.started = () => refusal(409, 'STRATEGY_CHANGED');
+      renderSearch(REGISTER_PATH);
+      await checkBoth();
+      let release = () => {};
+      if (read === 'fails') server.use(http.get(STRATEGY_URL, lostAnswer));
+      else release = strategy.hold();
+      await press('Run');
+      expect(await screen.findByText('Outdated. Check again.')).toBeInTheDocument();
+      if (read === 'fails') {
+        expect(await screen.findByRole('alert')).toHaveTextContent('The strategy was changed.');
+      }
+      expect(screen.getByRole('button', {name: /^Run/})).toBeDisabled();
+      // Other picks and back: the version checked is still the old one.
+      await userEvent.click(await box('Readmission'));
+      await userEvent.click(await box('Readmission'));
+      expect(screen.getByText('Outdated. Check again.')).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: /^Run/})).toBeDisabled();
+      release();
+    },
+  );
+
+  it('a check refused for a changed strategy leaves no result to run, and says so', async () => {
+    const {register, strategy} = setUp();
+    renderSearch(REGISTER_PATH);
+    await checkBoth();
+    register.answer = () => {
+      strategy.stored = strategyRead(DOCUMENT, 2);
+      return refusal(409, 'STRATEGY_CHANGED');
+    };
+    const gets = strategy.gets;
+    await press('Check');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The strategy was changed.');
+    expect(button('Run')).toBeDisabled();
+    await waitFor(() => expect(strategy.gets).toBeGreaterThan(gets));
+    expect(screen.queryByText('1,410 studies')).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('The strategy was changed.');
+  });
+
   it('a strategy changed meanwhile is read again, outdates the result and keeps the ticks', async () => {
     const {register, strategy} = setUp();
     register.started = () => {
@@ -538,6 +677,8 @@ describe('RegisterPanel', () => {
     const classes = [section, ...section.querySelectorAll('*')].map((element) => element.getAttribute('class') ?? '');
     expect(classes.join(' ')).not.toMatch(/grid-cols-|columns-|min-w-\[/);
     expect(section.querySelector('p')?.closest('[class*="max-w-[36em]"]')).not.toBeNull();
+    // A long word without spaces breaks instead of widening the page.
+    expect(section).toHaveClass('wrap-anywhere');
   });
 
   it('nothing typed or picked goes to the URL or to storage', async () => {

@@ -12,6 +12,10 @@ export const isStrategyChanged = (error: unknown): boolean =>
 export const isExpressionRefused = (error: unknown): boolean =>
   error instanceof ApiError && error.code === 'REGISTER_EXPRESSION_REFUSED';
 
+/** The search found more than one search can bring in. */
+export const isTooLarge = (error: unknown): boolean =>
+  error instanceof ApiError && error.code === 'SEARCH_TOO_LARGE';
+
 /** A 5xx with one of these is the server's answer: it knows nothing was saved. */
 const ANSWERED = ['EXTERNAL_SERVICE_ERROR', 'SERVICE_UNAVAILABLE', 'NCBI_EMAIL_NOT_CONFIGURED'];
 
