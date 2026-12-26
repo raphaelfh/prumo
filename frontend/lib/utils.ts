@@ -15,6 +15,8 @@ const twMerge = extendTailwindMerge({
     classGroups: {
       // dedupes against the built-in box-shadow scale, incl. the shadcn <Card> base
       shadow: ["shadow-elev-card", "shadow-elev-popover", "shadow-elev-header"],
+      // dedupes against the built-in font sizes; unknown, it is taken for a text colour
+      "font-size": ["text-header-title"],
       // dedupes against the built-in z-index scale ("z" is tailwind-merge's group id)
       z: ["z-header"],
     },
