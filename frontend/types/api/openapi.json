@@ -15281,7 +15281,7 @@
                 "type": "null"
               }
             ],
-            "description": "No question use is left on the deployment's key until then; null: one is, or the key is the caller's own or the project's.",
+            "description": "No question use is left on the deployment's key until then; null: one is, the key is the caller's own or the project's, or no engine is usable.",
             "title": "Questions Until"
           },
           "version": {
@@ -15521,7 +15521,7 @@
                 "type": "null"
               }
             ],
-            "description": "The caller's own unused text. Null for a suggestion or a redraw while ``again`` is set: the idea is there.",
+            "description": "The caller's own unused text. Null for a suggestion or a redraw while ``again`` is set (the idea is there) and while a draft runs.",
             "title": "Input Text"
           },
           "kept_fields": {
@@ -15551,7 +15551,7 @@
             "type": "boolean"
           },
           "replaces": {
-            "description": "It draws again from another question, and may replace text idea drafts wrote. False for a suggestion.",
+            "description": "It draws again, from a chosen question or from the caller's own words, and may replace text idea drafts wrote. False for a suggestion.",
             "title": "Replaces",
             "type": "boolean"
           },
@@ -15785,7 +15785,7 @@
                 "type": "null"
               }
             ],
-            "description": "The caller's own draft that gave back nothing, with its text, when another person's draft is the latest. In the answer to a start: the draft of that request, when it is not ``draft``."
+            "description": "The caller's own draft that gave back nothing, or their suggestion, when another person's draft is the latest; ``input_text`` says when its text comes with it. In the answer to a start: the draft of that request, when it is not ``draft``."
           },
           "limit_until": {
             "anyOf": [

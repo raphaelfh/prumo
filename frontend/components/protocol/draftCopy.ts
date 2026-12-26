@@ -84,8 +84,11 @@ export const LINE = 'flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b bord
  * runs and the engine can be used, so starting over is offered.
  */
 export function endedSentence(draft: ProtocolDraft, canStart: boolean): string {
-  // Asked, and nothing left to choose from: a save ended the questions.
-  if (draft.status === 'asked') return t('protocolAsk', 'ended');
+  // Asked, and nothing left to choose from: a save ended the questions, or the offer of
+  // another question ended with its suggestions, and that has more causes than a save.
+  if (draft.status === 'asked') {
+    return draft.kind === 'suggest' ? t('protocolAgain', 'ended') : t('protocolAsk', 'ended');
+  }
   if (draft.status === 'nothing') {
     return draft.replaces ? t('protocolAgain', 'nothingReplaced') : t('protocolStart', 'draftNothing');
   }

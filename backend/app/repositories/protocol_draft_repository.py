@@ -24,6 +24,7 @@ from app.schemas.protocol_draft import (
     DraftErrorCode,
     DraftKind,
     DraftOutcome,
+    ProtocolDraftAsk,
     ProtocolDraftCandidate,
 )
 
@@ -177,12 +178,11 @@ class ProtocolDraftRepository:
 
     async def suggested(
         self, project_id: UUID, *, created_by: UUID, after: datetime
-    ) -> AskedDraft | None:
+    ) -> ProtocolDraftAsk | None:
         """``created_by``'s newest suggestion of the project made after ``after``."""
         statement = (
             select(
                 ProtocolDraft.id,
-                ProtocolDraft.input_text,
                 ProtocolDraft.seen_version,
                 ProtocolDraft.question["candidates"],
             )
@@ -199,12 +199,10 @@ class ProtocolDraftRepository:
         row = (await self.db.execute(statement)).first()
         if row is None:
             return None
-        return AskedDraft(
-            id=row[0],
-            input_text=row[1],
-            seen_version=row[2],
-            candidates=[ProtocolDraftCandidate.model_validate(item) for item in row[3]],
-            kind="suggest",
+        return ProtocolDraftAsk(
+            draft_id=row[0],
+            version=row[1],
+            candidates=[ProtocolDraftCandidate.model_validate(item) for item in row[2]],
         )
 
     async def idea_again(self, project_id: UUID, *, created_by: UUID, basis: IdeaDraft) -> str:

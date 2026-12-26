@@ -430,13 +430,7 @@ async def _again(
         draft_id=basis.draft.id,
         version=basis.state.latest.number,
         idea=await drafts.idea_again(project_id, created_by=user_id, basis=basis.draft),
-        ask=None
-        if suggested is None
-        else ProtocolDraftAsk(
-            draft_id=suggested.id,
-            candidates=suggested.candidates,
-            version=suggested.seen_version,
-        ),
+        ask=suggested,
         questions_until=until,
     )
 

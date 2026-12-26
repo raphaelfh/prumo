@@ -9295,7 +9295,7 @@ export interface components {
             idea: string;
             /**
              * Questions Until
-             * @description No question use is left on the deployment's key until then; null: one is, or the key is the caller's own or the project's.
+             * @description No question use is left on the deployment's key until then; null: one is, the key is the caller's own or the project's, or no engine is usable.
              */
             questions_until: string | null;
             /**
@@ -9402,7 +9402,7 @@ export interface components {
             id: string;
             /**
              * Input Text
-             * @description The caller's own unused text. Null for a suggestion or a redraw while ``again`` is set: the idea is there.
+             * @description The caller's own unused text. Null for a suggestion or a redraw while ``again`` is set (the idea is there) and while a draft runs.
              */
             input_text: string | null;
             /**
@@ -9424,7 +9424,7 @@ export interface components {
             reading?: boolean;
             /**
              * Replaces
-             * @description It draws again from another question, and may replace text idea drafts wrote. False for a suggestion.
+             * @description It draws again, from a chosen question or from the caller's own words, and may replace text idea drafts wrote. False for a suggestion.
              */
             replaces?: boolean;
             /**
@@ -9509,7 +9509,7 @@ export interface components {
              * @description Why the caller cannot start a draft now. ``PROTOCOL_DRAFT_LIMIT``: they used all of theirs on the deployment's key; ``limit_until`` says when the next is free. ``OWN_ENGINE_RETIRED``: their own choice for the project is gone, not the project's.
              */
             engine_problem: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "OWN_ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "PROTOCOL_DRAFT_LIMIT") | null;
-            /** @description The caller's own draft that gave back nothing, with its text, when another person's draft is the latest. In the answer to a start: the draft of that request, when it is not ``draft``. */
+            /** @description The caller's own draft that gave back nothing, or their suggestion, when another person's draft is the latest; ``input_text`` says when its text comes with it. In the answer to a start: the draft of that request, when it is not ``draft``. */
             kept: components["schemas"]["ProtocolDraftRead"] | null;
             /**
              * Limit Until

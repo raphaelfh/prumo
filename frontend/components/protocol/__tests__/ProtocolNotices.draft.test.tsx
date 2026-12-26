@@ -324,7 +324,7 @@ describe('another question', () => {
   const NOTHING = 'The AI gave back nothing it could use, so nothing was changed.';
   const SUGGESTING = 'The AI is looking for other questions. Nothing in the protocol changes.';
   const REDRAWING = 'The AI is drafting again from another question. It replaces only text that an earlier draft from an idea wrote.';
-  const KEPT_FIELD = 'Kept because you changed it. Check it against the new question.';
+  const KEPT_FIELD = 'Kept because you or a colleague changed it. Check it against the new question.';
   /** Whatever the state read brought is on screen. */
   const settled = async (queryClient: ReturnType<typeof mountDraft>['queryClient']) => {
     await waitFor(() => expect(queryClient.getQueryData(protocolKeys.draft('p1'))).toBeDefined());
@@ -352,6 +352,12 @@ describe('another question', () => {
     mountDraft({...written, state: {draft: aDraft({status: 'nothing', replaces: true, kind: 'draft', input_text: IDEA})}});
     expect(await screen.findByText(NOTHING)).toBeInTheDocument();
     expect(screen.queryByText(/The AI found nothing it could fill/)).toBeNull();
+  });
+
+  it('suggestions that can no longer be used say so, and blame no save', async () => {
+    mountDraft({...written, state: {draft: aDraft({status: 'asked', kind: 'suggest', input_text: IDEA})}});
+    expect(await screen.findByText('Another question can no longer be tried, so the suggestions are gone. Your text is kept.')).toBeInTheDocument();
+    expect(screen.queryByText(/The protocol was saved/)).toBeNull();
   });
 
   it.each([

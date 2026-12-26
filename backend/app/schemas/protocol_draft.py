@@ -168,7 +168,7 @@ class ProtocolDraftAgain(BaseModel):
     ask: ProtocolDraftAsk | None = Field(description="The newest suggestions; null: none.")
     questions_until: datetime | None = Field(
         description="No question use is left on the deployment's key until then; null: one "
-        "is, or the key is the caller's own or the project's."
+        "is, the key is the caller's own or the project's, or no engine is usable."
     )
 
 
@@ -196,7 +196,7 @@ class ProtocolDraftRead(BaseModel):
     skipped: list[ProtocolDraftSkipped]
     input_text: str | None = Field(
         description="The caller's own unused text. Null for a suggestion or a redraw while "
-        "``again`` is set: the idea is there."
+        "``again`` is set (the idea is there) and while a draft runs."
     )
     ask: ProtocolDraftAsk | None = Field(
         default_factory=lambda: None,
@@ -206,8 +206,8 @@ class ProtocolDraftRead(BaseModel):
     )
     replaces: bool = Field(
         default_factory=lambda: False,
-        description="It draws again from another question, and may replace text idea drafts "
-        "wrote. False for a suggestion.",
+        description="It draws again, from a chosen question or from the caller's own words, and "
+        "may replace text idea drafts wrote. False for a suggestion.",
     )
     kept_fields: list[str] = Field(
         default_factory=list,
@@ -245,8 +245,9 @@ class ProtocolDraftState(BaseModel):
     limit_until: datetime | None = Field(description="Set only with ``PROTOCOL_DRAFT_LIMIT``.")
     draft: ProtocolDraftRead | None
     kept: ProtocolDraftRead | None = Field(
-        description="The caller's own draft that gave back nothing, with its text, "
-        "when another person's draft is the latest. In the answer to a start: the draft of "
+        description="The caller's own draft that gave back nothing, or their suggestion, "
+        "when another person's draft is the latest; ``input_text`` says when its text comes "
+        "with it. In the answer to a start: the draft of "
         "that request, when it is not ``draft``."
     )
     again: ProtocolDraftAgain | None = Field(
