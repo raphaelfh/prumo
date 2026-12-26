@@ -31,7 +31,11 @@ from app.services.run_lifecycle_service import RunLifecycleService
 from tests.fakes.recorded_llm import RecordedLlm
 from tests.fakes.usage_sink import RecordingUsageSink
 from tests.integration.conftest import SEED
-from tests.integration.helpers.batch_fixtures import make_article, make_batch
+from tests.integration.helpers.batch_fixtures import (
+    make_article,
+    make_batch,
+    remove_as_duplicate,
+)
 
 
 class FakeQueue:
@@ -1157,3 +1161,32 @@ async def test_a_cancel_landing_during_the_guard_check_is_not_overwritten(
     ]
     assert await _state(db_session, batch_id) == "cancelled"
     assert queue.calls == []
+
+
+@pytest.mark.asyncio
+async def test_an_article_removed_as_duplicate_is_skipped_and_the_next_dispatched() -> None:
+    """Removed after the batch was created. Real commits, for the skip's rollback."""
+    async with _committed_batch(2) as (_engine, factory, batch_id):
+        async with factory() as db:
+            first, second = (
+                await db.execute(
+                    text(
+                        "SELECT article_id FROM public.extraction_batch_items "
+                        "WHERE batch_id=:b ORDER BY created_at, id"
+                    ),
+                    {"b": str(batch_id)},
+                )
+            ).scalars()
+            await remove_as_duplicate(db, SEED.primary_project, first, kept=second)
+            await db.commit()
+        queue = FakeQueue()
+
+        async with factory() as db:
+            await ExtractionBatchDispatcher(db, enqueue=queue).advance(batch_id)
+
+        async with factory() as db:
+            assert [(s, r) for s, r, _ in await _items(db, batch_id)] == [
+                ("skipped", "NO_LONGER_AVAILABLE"),
+                ("dispatched", None),
+            ]
+        assert len(queue.calls) == 1

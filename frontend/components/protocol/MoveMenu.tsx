@@ -6,7 +6,7 @@ import {ElementLabel} from '@/components/protocol/ElementLabel';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {t} from '@/lib/copy';
-import {columnOf, CRITERIA_COLUMNS, type ColumnId} from '@/lib/protocol/criteria';
+import {columnOf, type ColumnId, type CriteriaColumn} from '@/lib/protocol/criteria';
 import {fieldId, ownerLabel, sideOf, type ProtocolFieldKey} from '@/lib/protocol/fields';
 
 /** On a row's button while the board places focus there after a pointer's move. */
@@ -24,6 +24,7 @@ export function MoveMenu({
   index,
   name,
   disabled,
+  columns,
   onMove,
 }: {
   doc: ProtocolDocumentApi;
@@ -31,6 +32,8 @@ export function MoveMenu({
   index: number;
   name: string;
   disabled: boolean;
+  /** The columns the board draws: a criterion never moves out of sight. */
+  columns: readonly CriteriaColumn[];
   /** When it moved: what places the focus, to be run once the menu has closed. */
   onMove: (to: ColumnId, byPointer: boolean) => (() => void) | null;
 }) {
@@ -71,7 +74,7 @@ export function MoveMenu({
         <DropdownMenuLabel className="text-[13px] font-normal text-muted-foreground">
           {t('protocolBoard', sideOf(from) === 'include' ? 'moveMenuInclude' : 'moveMenuExclude')}
         </DropdownMenuLabel>
-        {CRITERIA_COLUMNS.filter((column) => column !== home).map((column) => (
+        {columns.filter((column) => column !== home).map((column) => (
           <DropdownMenuItem
             key={column.id}
             className="[@media(pointer:coarse)]:min-h-11"

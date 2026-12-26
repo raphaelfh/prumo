@@ -9,6 +9,10 @@ describe('resolveProjectSection', () => {
     expect(resolveProjectSection(params(`tab=${id}`))).toBe(id);
   });
 
+  it('resolves the Search section', () => {
+    expect(resolveProjectSection(params('tab=search'))).toBe('search');
+  });
+
   it('falls back to articles when there is no tab', () => {
     expect(resolveProjectSection(params(''))).toBe('articles');
     expect(resolveProjectSection(params('section=eligibility'))).toBe('articles');

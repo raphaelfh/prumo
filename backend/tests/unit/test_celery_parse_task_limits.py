@@ -18,6 +18,7 @@ from celery.exceptions import SoftTimeLimitExceeded
 
 import app.worker.tasks.parsing_tasks as parsing_tasks
 from app.worker.celery_app import celery_app
+from app.worker.tasks.import_tasks import import_zotero_collection_task
 from app.worker.tasks.parsing_tasks import parse_article_file_task
 
 
@@ -63,3 +64,10 @@ def test_soft_time_limit_marks_failed_terminally(monkeypatch: pytest.MonkeyPatch
         parse_article_file_task.run("afid", "pid", "uid", "tid")
 
     assert state["marked"] == [("afid", "parse exceeded time limit")]
+
+
+def test_zotero_import_ends_before_redelivery() -> None:
+    task = import_zotero_collection_task
+    assert task.soft_time_limit is not None and task.time_limit is not None
+    visibility_timeout = celery_app.conf.broker_transport_options["visibility_timeout"]
+    assert task.soft_time_limit < task.time_limit < visibility_timeout

@@ -1,7 +1,7 @@
 /**
- * PanelToggleButton is shared by the Topbar sidebar toggle, the run screens'
- * header toggles, and the articles panel — a `side` regression here breaks
- * three unrelated screens at once. This spec pins the glyph pair per `side`
+ * PanelToggleButton is shared by the shell's pinned sidebar toggle, the run
+ * screens' header toggles, and the split screens' panel toggle — a `side`
+ * regression here breaks three unrelated screens at once. This spec pins the glyph pair per `side`
  * (including the `'bottom'` case the stacked, below-lg articles layout needs),
  * the pressed/label contract, and the opt-in shortcut hint.
  */

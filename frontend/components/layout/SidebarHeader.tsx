@@ -2,8 +2,9 @@
  * Project switcher in the sidebar header.
  * Controlled `open` state allows external triggers (⌘K).
  */
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {ChevronDown, Folder, Loader2, Plus, RefreshCw} from 'lucide-react';
+import {PIN_ROOM} from './pinRoom';
 import {ROW_BASE} from './sidebarRow';
 import {cn} from '@/lib/utils';
 import {KbdBadge} from '@/components/ui/kbd-badge';
@@ -18,6 +19,7 @@ import {
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {useProjectsList} from '@/hooks/useProjectsList';
 import {useCreateProject} from '@/hooks/useCreateProject';
+import {projectInitial} from '@/lib/projectName';
 import {AddProjectDialog} from '@/components/project/AddProjectDialog';
 import {t} from '@/lib/copy';
 
@@ -25,26 +27,30 @@ interface SidebarHeaderProps {
   projectName?: string;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Leave room in the row for the shell's pinned sidebar toggle. */
+  pinnedToggle?: boolean;
 }
 
-export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, onOpenChange}) => {
+export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, onOpenChange, pinnedToggle}) => {
   const {projects, loading, isError, retry, switchProject} = useProjectsList();
   const navigate = useGuardedNavigate();
   const [showAddDialog, setShowAddDialog] = useState(false);
-  const {create: handleCreateProject, isCreating} = useCreateProject(() => setShowAddDialog(false));
+  const switcher = useRef<HTMLButtonElement>(null);
+  const {create, isCreating} = useCreateProject(() => setShowAddDialog(false));
 
   return (
-    <div className="h-12 flex items-center px-3 border-b border-border/40">
+    <div className={cn('h-12 flex items-center px-3 border-b border-border/40', pinnedToggle && PIN_ROOM.sidebarRow)}>
       <DropdownMenu open={open} onOpenChange={onOpenChange}>
         <DropdownMenuTrigger asChild>
           <button
+            ref={switcher}
             type="button"
             aria-keyshortcuts="G S"
             className={cn(ROW_BASE, 'h-8 w-full justify-start gap-2 px-2 transition-colors group')}
           >
             <div className="h-5 w-5 rounded bg-primary/10 flex items-center justify-center shrink-0 border border-primary/15">
               <span className="text-[10px] font-semibold text-primary leading-none">
-                {(projectName || 'P')[0].toUpperCase()}
+                {projectInitial(projectName)}
               </span>
             </div>
             <div className="min-w-0 flex-1 text-left">
@@ -107,7 +113,7 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, 
                   >
                     <div className="h-4 w-4 rounded bg-primary/10 flex items-center justify-center shrink-0 border border-primary/15 mr-2">
                       <span className="text-[9px] font-semibold text-primary leading-none">
-                        {project.name[0].toUpperCase()}
+                        {projectInitial(project.name)}
                       </span>
                     </div>
                     <span className="truncate">{project.name}</span>
@@ -136,8 +142,9 @@ export const SidebarHeader: React.FC<SidebarHeaderProps> = ({projectName, open, 
       <AddProjectDialog
         open={showAddDialog}
         onOpenChange={setShowAddDialog}
-        onProjectCreate={handleCreateProject}
+        onCreate={create}
         isCreating={isCreating}
+        opener={switcher}
       />
     </div>
   );

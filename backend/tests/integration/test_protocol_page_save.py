@@ -342,7 +342,7 @@ async def test_a_keep_for_a_key_that_does_not_clash_changes_nothing(
     [
         [{"key": "review_title", "current": "A"}, {"key": "review_title", "current": "B"}],
         [{"key": "no.such.field", "current": "A"}],
-        [{"key": f"k{i}", "current": "A"} for i in range(68)],
+        [{"key": f"k{i}", "current": "A"} for i in range(69)],
     ],
     ids=["repeated", "unknown", "too many"],
 )
@@ -622,3 +622,49 @@ async def test_concurrent_saves_of_one_field_clash(
     async with session_factory() as db:
         assert [v["number"] for v in await versions_of(db, project_id)] == [1, 2]
         assert (await read_protocol(db, project_id, can_edit=True)).document.review_title == "A"
+
+
+@pytest.mark.asyncio
+async def test_planned_ai_use_saves_as_one_version_and_moves_no_counter(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    await _save(db_session, pid, 1, {"picots": {"population": {"description": "Adults"}}})
+    before = await _get(db_session, pid)
+    assert before["preview"] is not None
+
+    response = await _save(
+        db_session,
+        pid,
+        before["base_version"],
+        {"protocol_metadata": {"planned_ai_use": "Screening, checked by two people."}},
+    )
+
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    stored = data["document"]["protocol_metadata"]["planned_ai_use"]
+    assert stored == "Screening, checked by two people."
+    assert data["revision"] == before["revision"]
+    assert data["preview"] == before["preview"]
+    assert data["needs"] == before["needs"]
+    versions = await versions_of(db_session, pid)
+    assert len(versions) == before["version"] + 1
+    assert versions[-1]["changed_fields"] == ["protocol_metadata.planned_ai_use"]
+
+
+@pytest.mark.asyncio
+async def test_a_page_that_does_not_know_the_key_keeps_it(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    first = await _save(db_session, pid, 1, {"protocol_metadata": {"planned_ai_use": "Screening"}})
+    assert first.status_code == 200, first.text
+
+    response = await _save(
+        db_session,
+        pid,
+        first.json()["data"]["base_version"],
+        {"protocol_metadata": {"funding": "CNPq"}},
+    )
+
+    assert response.status_code == 200, response.text
+    stored = await _column(db_session, pid, "protocol_metadata")
+    assert (stored["planned_ai_use"], stored["funding"]) == ("Screening", "CNPq")

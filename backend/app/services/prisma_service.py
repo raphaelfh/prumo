@@ -9,7 +9,7 @@ included, so a pending record and one in conflict must count identically.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
@@ -17,35 +17,33 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.article import Article
 from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
+from app.models.search_run import SearchRun
+from app.repositories.article_repository import asked_id
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.prisma import (
     PrismaCountsRead,
     PrismaExternalGroup,
     PrismaReasonCount,
-    PrismaSourceCount,
 )
 from app.services import study_service
-from app.services.external_selection_service import never_enrolled_groups
+from app.services.external_selection_service import active_ids, unanswered_groups
 from app.services.prisma_invariants import invariant_violations
+from app.services.screening_assignment_states import assignment_states
 from app.services.screening_outcome import AssignmentState, is_include
-from app.services.screening_review_service import assignment_states, full_text_candidates
-from app.services.screening_settings import reviewer_count_of
+from app.services.screening_policy import ProjectPolicy, load_policy, screening_began_at
+from app.services.search.identified import identified_by_source
 
 PUBMED = "pubmed"
-_MANUAL = "manual"
-# Events that mean the PMID was found: a repeat inside one request still names a
-# record, and ``unchanged`` matched an article it had nothing to fill on.
-_IDENTIFIED_STATUSES = ("inserted", "updated", "unchanged", "duplicate_in_request")
+# Events that mean the PMID was found: ``unchanged`` matched an article it had
+# nothing to fill on.
 _FOUND_STATUSES = ("inserted", "updated", "unchanged")
 
 
 @dataclass(frozen=True)
 class ScreeningBox:
-    screened: int
     decided: int
     excluded: int
     excluded_by_reason: dict[str, int]
@@ -55,10 +53,9 @@ class ScreeningBox:
 
 
 def screening_box(states: Sequence[AssignmentState]) -> ScreeningBox:
-    """Count the screening box; only a state WITH an outcome counts beyond ``screened``.
+    """Count the outcomes of the screening box; only a state WITH an outcome counts.
 
-    A pending and a conflict state have no outcome, so they contribute
-    identically (to ``screened`` only).
+    A pending and a conflict state have no outcome, so they contribute nothing alike.
     """
     by_reason: Counter[str] = Counter()
     decided = excluded = differ = without_reason = sought = 0
@@ -78,7 +75,6 @@ def screening_box(states: Sequence[AssignmentState]) -> ScreeningBox:
         else:
             sought += 1
     return ScreeningBox(
-        screened=len(states),
         decided=decided,
         excluded=excluded,
         excluded_by_reason=dict(by_reason),
@@ -131,84 +127,40 @@ def _reason_counts(by_reason: dict[str, int]) -> list[PrismaReasonCount]:
     ]
 
 
-async def _pubmed_identified(db: AsyncSession, project_id: UUID) -> int:
-    """Distinct PMIDs the project's PubMed imports found for an article in the project,
-    plus PubMed-sourced project articles no such event links by a PMID (each counted
-    once: an article linked only by events without a PMID counts here)."""
-    pmid = ArticleSyncEvent.event_payload["pmid"].astext
-    found = (
-        select(ArticleSyncEvent)
-        .join(ArticleSyncRun, ArticleSyncRun.id == ArticleSyncEvent.sync_run_id)
-        .where(
-            ArticleSyncRun.project_id == project_id,
-            ArticleSyncRun.source == PUBMED,
-            ArticleSyncEvent.status.in_(_IDENTIFIED_STATUSES),
-            ArticleSyncEvent.article_id.in_(
-                select(Article.id).where(Article.project_id == project_id)
-            ),
-            pmid.is_not(None),
-        )
-    )
-    pmids = found.with_only_columns(func.count(func.distinct(pmid)))
-    unlinked = (
-        select(func.count())
-        .select_from(Article)
-        .where(
-            Article.project_id == project_id,
-            func.lower(Article.ingestion_source) == PUBMED,
-            Article.id.not_in(found.with_only_columns(ArticleSyncEvent.article_id)),
-        )
-    )
-    return int((await db.execute(pmids)).scalar_one()) + int(
-        (await db.execute(unlinked)).scalar_one()
-    )
-
-
-async def _other_sources(db: AsyncSession, project_id: UUID) -> list[PrismaSourceCount]:
-    """Project articles not ingested from PubMed, by lower-cased ingestion source."""
-    source = func.lower(func.coalesce(Article.ingestion_source, _MANUAL))
-    stmt = (
-        select(source.label("source"), func.count().label("n"))
-        .select_from(Article)
-        .where(Article.project_id == project_id, source != PUBMED)
-        .group_by(source)
-        .order_by(source)
-    )
-    rows = (await db.execute(stmt)).all()
-    return [PrismaSourceCount(source=row.source, count=row.n) for row in rows]
-
-
 async def _records_not_found(db: AsyncSession, project_id: UUID) -> int:
     """Distinct PMIDs of the project's PubMed imports that never found an article.
 
-    Status-based: deleting an article later does not turn its PMID into one.
+    Status-based: deleting an article later does not turn its PMID into one. The
+    imports of a withdrawn search do not count, neither as found nor as not found.
     """
-    pmid = ArticleSyncEvent.event_payload["pmid"].astext
-    per_pmid = (
-        select(pmid.label("pmid"))
+    events = (
+        select(asked_id().label("pmid"), ArticleSyncEvent.status)
         .select_from(ArticleSyncEvent)
         .join(ArticleSyncRun, ArticleSyncRun.id == ArticleSyncEvent.sync_run_id)
+        .outerjoin(SearchRun, SearchRun.id == ArticleSyncRun.search_run_id)
         .where(
             ArticleSyncRun.project_id == project_id,
             ArticleSyncRun.source == PUBMED,
-            pmid.is_not(None),
+            SearchRun.withdrawn_at.is_(None),
         )
-        .group_by(pmid)
-        .having(func.bool_and(ArticleSyncEvent.status.not_in(_FOUND_STATUSES)))
+        .subquery()
+    )
+    # Grouped outside: the id is an expression, and Postgres cannot tell its two copies are one.
+    per_pmid = (
+        select(events.c.pmid)
+        .where(events.c.pmid.is_not(None))
+        .group_by(events.c.pmid)
+        .having(func.bool_and(events.c.status.not_in(_FOUND_STATUSES)))
         .subquery()
     )
     return int((await db.execute(select(func.count()).select_from(per_pmid))).scalar_one())
 
 
 async def _reports_fields(
-    db: AsyncSession,
-    project_id: UUID,
-    project_settings: Mapping[str, Any] | None,
-    ta_reviewer_count: int | None,
+    db: AsyncSession, project_id: UUID, policy: ProjectPolicy
 ) -> dict[str, Any]:
     """The ``reports_*`` payload fields and the in-progress flag; all ``None`` with full text off."""
-    ft_reviewer_count = reviewer_count_of(project_settings, FULL_TEXT)
-    if ft_reviewer_count is None:
+    if not policy.has_full_text:
         return {
             "reports_not_retrieved": None,
             "reports_assessed": None,
@@ -216,55 +168,56 @@ async def _reports_fields(
             "reports_included": None,
             "full_text_in_progress": None,
         }
-    snapshots = await assignment_states(
-        db, project_id=project_id, phase=FULL_TEXT, reviewer_count=ft_reviewer_count
-    )
+    snapshots = await assignment_states(db, project_id=project_id, phase=FULL_TEXT, policy=policy)
     box = reports_box([snapshot.state for snapshot in snapshots.values()])
-    ready = await full_text_candidates(
-        db, project_id=project_id, ta_reviewer_count=ta_reviewer_count
-    )
     return {
         "reports_not_retrieved": box.not_retrieved,
         "reports_assessed": box.assessed,
         "reports_excluded_by_reason": _reason_counts(box.excluded_by_reason),
         "reports_included": box.included,
-        "full_text_in_progress": box.without_outcome > 0 or len(ready) > 0,
+        "full_text_in_progress": box.without_outcome > 0,
     }
 
 
 async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
     """The project's PRISMA identification and screening counts.
 
-    ``identified`` counts every project article (enrolled, removed duplicate or
-    not enrolled), so ``identified_total == duplicates_removed + other_removed
-    + externally_selected + screened`` and
-    ``screened_decided == excluded + sought_for_retrieval``. Invariant: identified >= total - removed while no PMID is
-    linked by PubMed sync events to two project articles (``articles`` has no
-    unique (project_id, pmid)), so ``duplicates_removed`` is never negative;
-    it is not clamped, so a break of the invariant shows.
+    ``identified`` counts every project article (with a record, removed duplicate or
+    without), so ``identified_total == duplicates_removed + other_removed
+    + externally_selected + screened + not_yet_screened``, where ``screened`` are the
+    records with an answer or a ruling, ``not_yet_screened`` is 0 until screening began, and
+    ``screened_decided == excluded + sought_for_retrieval``. ``identified_by_source``
+    counts every project article at least once, so identified >= total always and
+    ``duplicates_removed`` is never negative; it is not clamped, so a break of
+    that rule shows.
     """
     screening = ScreeningRepository(db)
-    enrolled = await screening.count_enrolled(project_id=project_id, phase=TITLE_ABSTRACT)
     total = await screening.count_project_articles(project_id=project_id)
     removed = await screening.count_removed(project_id=project_id)
 
-    identified = await _other_sources(db, project_id)
-    pubmed = await _pubmed_identified(db, project_id)
-    if pubmed:
-        identified.insert(0, PrismaSourceCount(source=PUBMED, count=pubmed))
+    identified = await identified_by_source(db, project_id)
     identified_total = sum(item.count for item in identified)
 
     project = await ProjectRepository(db).get_by_id(project_id)
     project_settings = project.settings if project else None
-    ta_reviewer_count = reviewer_count_of(project_settings, TITLE_ABSTRACT)
+    policy = await load_policy(db, project_id)
     snapshots = await assignment_states(
-        db, project_id=project_id, phase=TITLE_ABSTRACT, reviewer_count=ta_reviewer_count
+        db, project_id=project_id, phase=TITLE_ABSTRACT, policy=policy
     )
+    answered = {aid for aid, snap in snapshots.items() if snap.decisions or snap.ruling}
+    selected = set(await active_ids(db, project_id))
+    not_yet_screened = sum(
+        1
+        for aid, snap in snapshots.items()
+        if aid not in answered and snap.article_id not in selected
+    )
+    if not_yet_screened and await screening_began_at(db, project_id) is None:
+        not_yet_screened = 0  # it does not screen, so nothing waits for it
     ta_states = [snapshot.state for snapshot in snapshots.values()]
     box = screening_box(ta_states)
     ta_decisions = Counter(state.outcome.decision for state in ta_states if state.outcome)
-    reports = await _reports_fields(db, project_id, project_settings, ta_reviewer_count)
-    groups = await never_enrolled_groups(db, project_id)
+    reports = await _reports_fields(db, project_id, policy)
+    groups = await unanswered_groups(db, project_id)
     externally_selected = sum(count for _, _, count in groups)
 
     figure = await study_service.studies_figure(db, project_id, project_settings)
@@ -274,13 +227,14 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
         identified_total=identified_total,
         duplicates_removed=identified_total - total + removed,
         records_not_found=await _records_not_found(db, project_id),
-        other_removed=total - enrolled - removed - externally_selected,
+        other_removed=total - len(answered) - not_yet_screened - removed - externally_selected,
         externally_selected=externally_selected,
         externally_selected_groups=[
             PrismaExternalGroup(source=source, selected_on=on, count=count)
             for source, on, count in groups
         ],
-        screened=box.screened,
+        screened=len(answered),
+        not_yet_screened=not_yet_screened,
         screened_decided=box.decided,
         excluded=box.excluded,
         excluded_by_reason=_reason_counts(box.excluded_by_reason),

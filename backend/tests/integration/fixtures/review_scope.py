@@ -4,10 +4,10 @@ Title/abstract has ONE reviewer, full text has TWO. Reports (all in one fresh pr
 inclusion_a / inclusion_b  title/abstract include; full text decided include by both
 full_text_exclusion        title/abstract include; full text excluded by both
 not_retrieved              title/abstract include; full text not_retrieved by both
-awaiting_full_text         title/abstract include; not enrolled in full text
+awaiting_full_text         title/abstract include; no answer at full text
 unresolved                 title/abstract include; full text conflict (include vs exclude)
 removed_duplicate          title/abstract include; removed as a duplicate of inclusion_a
-never_enrolled             in no phase
+unanswered                 no answer in any phase
 Full text on: the included set is {inclusion_a, inclusion_b}. Full text off it is the six
 live title/abstract includes (``title_abstract_includes``).
 """
@@ -20,7 +20,6 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.screening import FULL_TEXT
-from app.repositories.project_repository import ProjectRepository
 from tests.integration.conftest import SEED
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
@@ -28,7 +27,7 @@ from tests.integration.helpers.screening_fixtures import (
     enroll_articles,
     make_screening_article,
     remove_duplicate,
-    set_reviewer_count,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -48,7 +47,7 @@ class ReviewScope:
     awaiting_full_text: UUID
     unresolved: UUID
     removed_duplicate: UUID
-    never_enrolled: UUID
+    unanswered: UUID
     ta_assignments: dict[UUID, UUID]  # article id -> title/abstract assignment id
     ft_assignments: dict[UUID, UUID]  # article id -> full-text assignment id
 
@@ -67,16 +66,12 @@ class ReviewScope:
 
     @property
     def non_removed(self) -> set[UUID]:
-        return self.title_abstract_includes | {self.never_enrolled}
+        return self.title_abstract_includes | {self.unanswered}
 
 
 async def turn_full_text_off(db: AsyncSession, project_id: UUID) -> None:
-    """Drop ``full_text_reviewer_count``; the full-text assignments stay as rows."""
-    await ProjectRepository(db).update_settings_key(
-        project_id,
-        "screening",
-        lambda old: {k: v for k, v in (old or {}).items() if k != "full_text_reviewer_count"},
-    )
+    """Drop the full-text step; the full-text assignments stay as rows."""
+    await set_policy(db, project_id, title_abstract="one_person", full_text="none")
 
 
 async def build_review_scope(db: AsyncSession) -> ReviewScope:
@@ -84,8 +79,7 @@ async def build_review_scope(db: AsyncSession) -> ReviewScope:
     r1 = await add_member(db, project_id, "reviewer")
     r2 = await add_member(db, project_id, "reviewer")
     viewer = await add_member(db, project_id, "viewer")
-    await set_reviewer_count(db, project_id, 1)
-    await set_reviewer_count(db, project_id, 2, key="full_text_reviewer_count")
+    await set_policy(db, project_id, title_abstract="one_person", full_text="two_people")
     titles = [
         "Inclusion A",
         "Inclusion B",
@@ -94,7 +88,7 @@ async def build_review_scope(db: AsyncSession) -> ReviewScope:
         "Awaiting full text",
         "Unresolved",
         "Removed duplicate",
-        "Never enrolled",
+        "Unanswered",
     ]
     a, b, fte, nr, awaiting, unresolved, removed, never = [
         await make_screening_article(db, project_id, title=t) for t in titles

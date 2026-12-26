@@ -342,6 +342,64 @@ RETIRED: tuple[Retired, ...] = (
         "screening workspace S2",
         "the PRISMA label became prismaOtherRemoved (Records removed for other reasons)",
     ),
+    # Screening rethink, entry: nobody enrolls or sends.
+    Retired(
+        "enroll_screening",
+        "screening rethink, entry",
+        "articles and kept records enter screening by themselves (database triggers)",
+    ),
+    Retired(
+        "ScreeningEnrollRequest",
+        "screening rethink, entry",
+        "articles and kept records enter screening by themselves (database triggers)",
+    ),
+    # Who decides — stored, dated choices replaced the reviewer counts (0111).
+    Retired(
+        "reviewer_count_of",
+        "screening policy slice",
+        "who decides is a dated row; screening_policy.load_policy",
+    ),
+    Retired(
+        "first_enrolled_at",
+        "screening policy slice",
+        "screening begins with a choice or an answer; screening_policy.screening_began_at",
+    ),
+    Retired(
+        "SCREENING_SELF_ARBITRATION",
+        "screening policy slice",
+        "the two who screened a record settle their own differences",
+    ),
+    # The duplicates screen: groups are read and settled by page, not a list of pairs.
+    Retired(
+        "DuplicateService",
+        "duplicates screen slice",
+        "DuplicateReadService reads the groups; DuplicateAnswerService settles them",
+    ),
+    Retired(
+        "write_verdicts",
+        "duplicates screen slice",
+        "a group is answered whole; DuplicateAnswerService.answer",
+    ),
+    Retired(
+        "DuplicatesRead",
+        "duplicates screen slice",
+        "GET /duplicates/groups and /duplicates/removed answer by page",
+    ),
+    Retired(
+        "fetchDuplicates",
+        "duplicates screen slice",
+        "duplicateGroupsService reads the status, the groups and the removals",
+    ),
+    Retired(
+        "DUPLICATE_HAS_REVIEW_WORK",
+        "duplicates screen slice",
+        "removing a record with data asks for a yes: DUPLICATE_CONFIRM_NEEDED",
+    ),
+    Retired(
+        "DUPLICATE_KEPT_IS_REMOVED",
+        "duplicates screen slice",
+        "a removed record is in no group, so the answer reads DUPLICATE_GROUP_CHANGED",
+    ),
 )
 
 # Where a LIVE reference could sit. Everything else — migrations, docs, this

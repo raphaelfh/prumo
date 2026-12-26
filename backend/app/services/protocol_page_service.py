@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -15,7 +16,6 @@ from app.models.project import Project
 from app.models.protocol_version import ProtocolVersion
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_version_repository import ProtocolVersionRepository, VersionFacts
-from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.protocol import (
     ProtocolClash,
     ProtocolFieldsWrite,
@@ -24,6 +24,7 @@ from app.schemas.protocol import (
     ProtocolRefusalCode,
     ProtocolRefusalDetails,
 )
+from app.schemas.protocol_mark import ProtocolFinalMark, ProtocolMarks
 from app.services.project_ai_context import labels_for, review_question_of
 from app.services.project_protocol import write_project_columns
 from app.services.protocol_fields import (
@@ -37,13 +38,21 @@ from app.services.protocol_fields import (
     snapshot_of,
     submitted_values,
 )
-from app.services.protocol_history import ai_marked_fields, protocol_is_empty
-from app.services.protocol_needs import protocol_needs
+from app.services.protocol_history import (
+    ai_marked_fields,
+    field_is_empty,
+    protocol_is_empty,
+    review_type_chosen,
+)
+from app.services.protocol_marks import Standing, changes_since, standing
+from app.services.protocol_needs import protocol_needs, waiting_slots
 from app.services.protocol_version_service import (
     VersionActor,
     owned_protocol_version,
+    record_review_type,
     versioned_write,
 )
+from app.services.screening_policy import screening_began_at
 
 _REFUSAL_MESSAGES = {
     ProtocolRefusalCode.FIELD_CLASH: "These fields changed since you read them.",
@@ -105,22 +114,85 @@ async def live_state(db: AsyncSession, project_id: UUID) -> LiveState:
     return LiveState(project, snapshot, latest, history, stale, base_version)
 
 
+def _marks_read(
+    current: Standing, live: Mapping[str, Any], began: datetime | None
+) -> ProtocolMarks:
+    mark, final = current.final, None
+    if mark is not None and current.marked is not None:
+        final = ProtocolFinalMark(
+            version=mark.version,
+            date=mark.created_at,
+            amendment=current.amendment,
+            changed=changes_since(current.marked, live),
+            screening_begun=mark.screening_begun,
+        )
+    return ProtocolMarks(
+        last=current.last.number if current.last else None,
+        final=final,
+        can_withdraw=mark is not None and current.amendment is None and began is None,
+    )
+
+
+def page_labels(review_type: str | None) -> dict[str, str]:
+    """The names the page and the Word file give the elements of this review type."""
+    labels = labels_for(review_type)
+    if review_type == "diagnostic":
+        # Here only: ``labels_for`` also feeds the AI text, the facts and MCP answers.
+        labels["condition_studied"] = "Target condition"
+    return labels
+
+
 async def read_protocol(db: AsyncSession, project_id: UUID, *, can_edit: bool) -> ProtocolRead:
+    # The marks first: one that lands between the two reads is then missing for one read,
+    # and never paired with an older text.
+    current = await standing(db, project_id)
     state = await live_state(db, project_id)
     project = state.project
+    values = field_values(state.snapshot)
+    type_chosen = review_type_chosen(
+        values["review_type"], history=state.history, stale=state.stale
+    )
+    labels = page_labels(project.review_type)
+    began = await screening_began_at(db, project_id)
+    empty = protocol_is_empty(values, state.history)  # the Word route's rule for its 409
     return ProtocolRead(
         document=document_of(state.snapshot),
         version=state.latest.number if state.latest else None,
         base_version=state.base_version,
         revision=project.protocol_revision,
         can_edit=can_edit,
-        is_empty=protocol_is_empty(field_values(state.snapshot), state.history),
-        ai_fields=ai_marked_fields(state.history, state.stale),
-        labels=labels_for(project.review_type),
+        is_empty=empty,
+        word=not empty,
+        ai_fields=_marked_text(state, values),
+        labels=labels,
         preview=review_question_of(project).text,
-        needs=protocol_needs(field_values(state.snapshot)),
-        screening_began_at=await ScreeningRepository(db).first_enrolled_at(project_id=project_id),
+        needs=protocol_needs(values, type_chosen=type_chosen),
+        review_type_chosen=type_chosen,
+        more_slots=waiting_slots(project.review_type),
+        screening_began_at=began,
+        marks=_marks_read(current, state.snapshot, began),
     )
+
+
+def _marked_text(state: LiveState, values: Mapping[str, ProtocolFieldValue]) -> list[str]:
+    """The AI's fields that hold something: one a redraw emptied has nothing to mark."""
+    marked = set(ai_marked_fields(state.history, state.stale))
+    return [
+        field.key
+        for field in PROTOCOL_FIELDS
+        if field.key in marked and not field_is_empty(field, values[field.key], was_set=True)
+    ]
+
+
+async def confirm_review_type(
+    db: AsyncSession, project_id: UUID, *, user_id: UUID, seen: str
+) -> ProtocolRead:
+    """Record the review type the caller saw as chosen, and read the protocol again.
+
+    Nothing is recorded when it changed or was chosen meanwhile; the read shows which.
+    """
+    await record_review_type(db, project_id, actor=VersionActor(user_id=user_id), seen=seen)
+    return await read_protocol(db, project_id, can_edit=True)
 
 
 async def _base_values(

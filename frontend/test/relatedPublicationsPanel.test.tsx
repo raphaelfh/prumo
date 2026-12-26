@@ -16,8 +16,8 @@ vi.mock('@/hooks/useProjectMemberRole', () => ({useProjectMemberRole: vi.fn()}))
 vi.mock('@/hooks/shared/useLibraryArticlesQuery', () => ({
   useLibraryArticlesQuery: () => ({data: [], isPending: false, isError: false, refetch: vi.fn()}),
 }));
-vi.mock('@/hooks/screening/useDuplicates', () => ({
-  useDuplicates: () => ({data: {open: [], resolved: []}, isPending: false, isError: false, refetch: vi.fn()}),
+vi.mock('@/hooks/screening/useDuplicateGroups', () => ({
+  useRemovedDuplicateIds: () => ({data: {article_ids: []}, isPending: false, isError: false, refetch: vi.fn()}),
 }));
 
 import {RelatedPublicationsPanel} from '@/components/articles/RelatedPublicationsPanel';

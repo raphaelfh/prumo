@@ -9,6 +9,8 @@ export const articleKeys = {
     [...articleKeys.all, 'by-project', projectId, filters ?? null] as const,
   /** The Articles page's full list projection; `byProject` caches a 5-column one, so never share the key. */
   library: (projectId: string) => [...articleKeys.all, 'library', projectId] as const,
+  /** Whether the project already imported the file with this hash. */
+  risSeen: (projectId: string, sha256: string) => [...articleKeys.all, 'ris-seen', projectId, sha256] as const,
   detail: (articleId: string) =>
     [...articleKeys.all, 'detail', articleId] as const,
   files: (articleId: string) =>

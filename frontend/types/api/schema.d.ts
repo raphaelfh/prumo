@@ -795,9 +795,30 @@ export interface paths {
         put?: never;
         /**
          * Import Ris Articles
-         * @description Create the new records; skip those already in the project; list the rows that failed.
+         * @description Import one batch of a file: create the new records, skip those already in the project,
+         *     list the rows that failed. A batch is safe to send again.
          */
         post: operations["import_ris_articles_api_v1_projects__project_id__articles_import_ris_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/articles/import/ris/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ris File Seen
+         * @description When the project last imported this file to the end, and the search it would join.
+         */
+        get: operations["ris_file_seen_api_v1_projects__project_id__articles_import_ris_seen_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -951,27 +972,7 @@ export interface paths {
         patch: operations["update_project_details_api_v1_projects__project_id__details_patch"];
         trace?: never;
     };
-    "/api/v1/projects/{project_id}/duplicates": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Duplicates
-         * @description Open candidate pairs and resolved pairs, each side with its compare fields.
-         */
-        get: operations["get_duplicates_api_v1_projects__project_id__duplicates_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/projects/{project_id}/duplicates/verdicts": {
+    "/api/v1/projects/{project_id}/duplicates/answers": {
         parameters: {
             query?: never;
             header?: never;
@@ -981,10 +982,134 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Post Duplicate Verdicts
-         * @description Record a batch of rulings in order, in one transaction; a refusal writes nothing.
+         * Post Duplicate Answer
+         * @description Settle copies of one group against its kept record; a refusal writes nothing.
          */
-        post: operations["post_duplicate_verdicts_api_v1_projects__project_id__duplicates_verdicts_post"];
+        post: operations["post_duplicate_answer_api_v1_projects__project_id__duplicates_answers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/duplicates/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Duplicate Status
+         * @description The latest check, and how many groups wait and records are removed.
+         */
+        get: operations["get_duplicate_status_api_v1_projects__project_id__duplicates_check_get"];
+        put?: never;
+        /**
+         * Post Duplicate Check
+         * @description Ask for a duplicate check of the whole project; joins one that is already on its way.
+         */
+        post: operations["post_duplicate_check_api_v1_projects__project_id__duplicates_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/duplicates/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Duplicate Groups
+         * @description A page of the groups that wait, the most certain first. It may end before ``limit``.
+         */
+        get: operations["get_duplicate_groups_api_v1_projects__project_id__duplicates_groups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/duplicates/removed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Removed Duplicates
+         * @description A page of the removed records, newest first.
+         */
+        get: operations["get_removed_duplicates_api_v1_projects__project_id__duplicates_removed_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/duplicates/removed/ids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Removed Duplicate Ids
+         * @description The ids of every removed record.
+         */
+        get: operations["get_removed_duplicate_ids_api_v1_projects__project_id__duplicates_removed_ids_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/duplicates/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Duplicate Restore
+         * @description Bring back a record removed as a duplicate, by a rule or by a person.
+         */
+        post: operations["post_duplicate_restore_api_v1_projects__project_id__duplicates_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/duplicates/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Duplicate Undo
+         * @description Take back the caller's own answer or Restore, all of it or nothing.
+         */
+        post: operations["post_duplicate_undo_api_v1_projects__project_id__duplicates_undo_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1383,6 +1508,26 @@ export interface paths {
         patch: operations["save_project_protocol_api_v1_projects__project_id__protocol_patch"];
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/protocol/criteria": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Protocol Criteria
+         * @description Write the first general criteria; refused once the protocol has any.
+         */
+        post: operations["set_protocol_criteria_api_v1_projects__project_id__protocol_criteria_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/protocol/draft": {
         parameters: {
             query?: never;
@@ -1398,12 +1543,74 @@ export interface paths {
         put?: never;
         /**
          * Start Protocol Draft
-         * @description Keep the text as a draft and queue the run that fills the empty protocol fields.
+         * @description Keep the text, or the question chosen from an earlier idea, as a draft and queue
+         *     the run that fills the empty protocol fields; ``suggest`` queues the run that only
+         *     offers other questions.
          *
          *     The same ``request_id`` again answers with the draft it already made, and queues that
          *     one again while no worker has taken it.
          */
         post: operations["start_protocol_draft_api_v1_projects__project_id__protocol_draft_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/protocol/facts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Protocol Facts
+         * @description What the protocol says: live, at one saved version, or as marked final.
+         */
+        get: operations["read_protocol_facts_api_v1_projects__project_id__protocol_facts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/protocol/marks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Project Protocol
+         * @description Mark the protocol as final, record an amendment, or withdraw the mark.
+         */
+        post: operations["mark_project_protocol_api_v1_projects__project_id__protocol_marks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/protocol/review-type/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Protocol Review Type
+         * @description Record a review type nobody chose as chosen; nothing when it changed or was chosen.
+         */
+        post: operations["confirm_protocol_review_type_api_v1_projects__project_id__protocol_review_type_confirm_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1419,7 +1626,8 @@ export interface paths {
         };
         /**
          * List Protocol Versions
-         * @description The versions of the protocol, newest first: who, how, what fields, and when.
+         * @description The versions of the protocol, newest first: who, how, what fields, and when; and
+         *     the marks on them.
          */
         get: operations["list_protocol_versions_api_v1_projects__project_id__protocol_versions_get"];
         put?: never;
@@ -1464,6 +1672,26 @@ export interface paths {
          * @description Bring a version back as a new one: the text, the AI marks and the switch.
          */
         post: operations["restore_protocol_version_api_v1_projects__project_id__protocol_versions__number__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/protocol/word": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Protocol Word
+         * @description The saved protocol as a Word file, in PRISMA-P order, showing its gaps.
+         */
+        get: operations["download_protocol_word_api_v1_projects__project_id__protocol_word_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1633,8 +1861,7 @@ export interface paths {
         };
         /** Get Screening Config */
         get: operations["get_screening_config_api_v1_projects__project_id__screening_config_get"];
-        /** Put Screening Config */
-        put: operations["put_screening_config_api_v1_projects__project_id__screening_config_put"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1642,7 +1869,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_id}/screening/enroll": {
+    "/api/v1/projects/{project_id}/screening/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Screening Policy */
+        get: operations["get_screening_policy_api_v1_projects__project_id__screening_policy_get"];
+        /** Put Screening Policy */
+        put: operations["put_screening_policy_api_v1_projects__project_id__screening_policy_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/policy/preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -1651,8 +1896,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Enroll Screening */
-        post: operations["enroll_screening_api_v1_projects__project_id__screening_enroll_post"];
+        /** Preview Screening Policy */
+        post: operations["preview_screening_policy_api_v1_projects__project_id__screening_policy_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1677,6 +1922,311 @@ export interface paths {
         get: operations["get_screening_records_api_v1_projects__project_id__screening_records_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Screening Undo */
+        post: operations["post_screening_undo_api_v1_projects__project_id__screening_undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/search-strategy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Search Strategy
+         * @description The saved strategy, the concepts and keywords the protocol proposes.
+         */
+        get: operations["read_search_strategy_api_v1_projects__project_id__search_strategy_get"];
+        /**
+         * Save Search Strategy
+         * @description Save the whole document over the version it started from.
+         */
+        put: operations["save_search_strategy_api_v1_projects__project_id__search_strategy_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/search-strategy/known-articles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Search Known Articles
+         * @description Which known articles the saved query finds, and what leaves out the others.
+         */
+        post: operations["check_search_known_articles_api_v1_projects__project_id__search_strategy_known_articles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/search-strategy/mesh/heading": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Mesh Heading
+         * @description One heading by its name, with its synonyms.
+         */
+        post: operations["read_mesh_heading_api_v1_projects__project_id__search_strategy_mesh_heading_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/search-strategy/mesh/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search Mesh Headings
+         * @description The MeSH headings that contain a text. The text goes to NLM and is not stored.
+         */
+        post: operations["search_mesh_headings_api_v1_projects__project_id__search_strategy_mesh_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/search-strategy/term-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count Search Terms
+         * @description PubMed's count of each term alone. The terms go to PubMed and are not stored.
+         */
+        post: operations["count_search_terms_api_v1_projects__project_id__search_strategy_term_counts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/searches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Search Runs
+         * @description Every search of the project, newest first, with what each one brought in.
+         */
+        get: operations["list_search_runs_api_v1_projects__project_id__searches_get"];
+        put?: never;
+        /**
+         * Log Search Run
+         * @description Log a search that brings no records: zero results, or records that stay out.
+         */
+        post: operations["log_search_run_api_v1_projects__project_id__searches_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/searches/clinicaltrials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Register Query
+         * @description Run the picked concepts on ClinicalTrials.gov, save the search and import every study.
+         */
+        post: operations["run_register_query_api_v1_projects__project_id__searches_clinicaltrials_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/searches/clinicaltrials/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Register Search
+         * @description The expression of the picked concepts and how many studies it finds. Nothing is saved.
+         */
+        post: operations["check_register_search_api_v1_projects__project_id__searches_clinicaltrials_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/searches/clinicaltrials/words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count Register Words
+         * @description How many studies each word finds alone. The words go to the register and are not stored.
+         */
+        post: operations["count_register_words_api_v1_projects__project_id__searches_clinicaltrials_words_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/searches/pubmed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Pubmed Query
+         * @description Run the query on PubMed, save it as a search and import every record it found.
+         */
+        post: operations["run_pubmed_query_api_v1_projects__project_id__searches_pubmed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/searches/pubmed/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Pubmed Query
+         * @description PubMed's count and reading of the query, and prumo's warnings. Nothing is saved.
+         */
+        post: operations["check_pubmed_query_api_v1_projects__project_id__searches_pubmed_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/searches/{search_run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Correct Search Run
+         * @description Change the fields sent; each old value is kept in the search's history.
+         */
+        patch: operations["correct_search_run_api_v1_projects__project_id__searches__search_run_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/searches/{search_run_id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Pubmed Import
+         * @description Import again the records of the search that never got an answer.
+         */
+        post: operations["retry_pubmed_import_api_v1_projects__project_id__searches__search_run_id__import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/searches/{search_run_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw Search Run
+         * @description Take the search out of the figures; its articles stay. Sent again, nothing changes.
+         */
+        post: operations["withdraw_search_run_api_v1_projects__project_id__searches__search_run_id__withdraw_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3367,10 +3917,10 @@ export interface components {
              */
             trace_id?: string | null;
         };
-        /** ApiResponse[DuplicateVerdictsResult] */
-        ApiResponse_DuplicateVerdictsResult_: {
+        /** ApiResponse[DuplicateAnswerResult] */
+        ApiResponse_DuplicateAnswerResult_: {
             /** @description Response data */
-            data?: components["schemas"]["DuplicateVerdictsResult"] | null;
+            data?: components["schemas"]["DuplicateAnswerResult"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -3384,10 +3934,112 @@ export interface components {
              */
             trace_id?: string | null;
         };
-        /** ApiResponse[DuplicatesRead] */
-        ApiResponse_DuplicatesRead_: {
+        /** ApiResponse[DuplicateCheckRead] */
+        ApiResponse_DuplicateCheckRead_: {
             /** @description Response data */
-            data?: components["schemas"]["DuplicatesRead"] | null;
+            data?: components["schemas"]["DuplicateCheckRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[DuplicateGroupsRead] */
+        ApiResponse_DuplicateGroupsRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["DuplicateGroupsRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[DuplicateRemovedIdsRead] */
+        ApiResponse_DuplicateRemovedIdsRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["DuplicateRemovedIdsRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[DuplicateRemovedRead] */
+        ApiResponse_DuplicateRemovedRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["DuplicateRemovedRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[DuplicateRestoreResult] */
+        ApiResponse_DuplicateRestoreResult_: {
+            /** @description Response data */
+            data?: components["schemas"]["DuplicateRestoreResult"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[DuplicateStatusRead] */
+        ApiResponse_DuplicateStatusRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["DuplicateStatusRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[DuplicateUndoResult] */
+        ApiResponse_DuplicateUndoResult_: {
+            /** @description Response data */
+            data?: components["schemas"]["DuplicateUndoResult"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -3656,6 +4308,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[KnownArticlesRead] */
+        ApiResponse_KnownArticlesRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["KnownArticlesRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[LlmConnectionDeleteResult] */
         ApiResponse_LlmConnectionDeleteResult_: {
             /** @description Response data */
@@ -3745,6 +4414,40 @@ export interface components {
         ApiResponse_MatchFilesResult_: {
             /** @description Response data */
             data?: components["schemas"]["MatchFilesResult"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[MeshHeadingRead] */
+        ApiResponse_MeshHeadingRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["MeshHeadingRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[MeshHeadingsRead] */
+        ApiResponse_MeshHeadingsRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["MeshHeadingsRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -4050,6 +4753,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[ProtocolFacts] */
+        ApiResponse_ProtocolFacts_: {
+            /** @description Response data */
+            data?: components["schemas"]["ProtocolFacts"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[ProtocolRead] */
         ApiResponse_ProtocolRead_: {
             /** @description Response data */
@@ -4101,6 +4821,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[PubmedCheckRead] */
+        ApiResponse_PubmedCheckRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["PubmedCheckRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[QualitySummaryRead] */
         ApiResponse_QualitySummaryRead_: {
             /** @description Response data */
@@ -4122,6 +4859,40 @@ export interface components {
         ApiResponse_ReconciliationRead_: {
             /** @description Response data */
             data?: components["schemas"]["ReconciliationRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[RegisterCheck] */
+        ApiResponse_RegisterCheck_: {
+            /** @description Response data */
+            data?: components["schemas"]["RegisterCheck"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[RegisterWordsRead] */
+        ApiResponse_RegisterWordsRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["RegisterWordsRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -4173,6 +4944,23 @@ export interface components {
         ApiResponse_ReviewerDecisionResponse_: {
             /** @description Response data */
             data?: components["schemas"]["ReviewerDecisionResponse"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[RisFileSeen] */
+        ApiResponse_RisFileSeen_: {
+            /** @description Response data */
+            data?: components["schemas"]["RisFileSeen"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -4373,10 +5161,27 @@ export interface components {
              */
             trace_id?: string | null;
         };
-        /** ApiResponse[ScreeningEnrollResult] */
-        ApiResponse_ScreeningEnrollResult_: {
+        /** ApiResponse[ScreeningPolicyPreview] */
+        ApiResponse_ScreeningPolicyPreview_: {
             /** @description Response data */
-            data?: components["schemas"]["ScreeningEnrollResult"] | null;
+            data?: components["schemas"]["ScreeningPolicyPreview"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ScreeningPolicyRead] */
+        ApiResponse_ScreeningPolicyRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["ScreeningPolicyRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -4394,6 +5199,74 @@ export interface components {
         ApiResponse_ScreeningRecordsRead_: {
             /** @description Response data */
             data?: components["schemas"]["ScreeningRecordsRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ScreeningUndoResult] */
+        ApiResponse_ScreeningUndoResult_: {
+            /** @description Response data */
+            data?: components["schemas"]["ScreeningUndoResult"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[SearchListRead] */
+        ApiResponse_SearchListRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["SearchListRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[SearchRunRead] */
+        ApiResponse_SearchRunRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["SearchRunRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[SearchStarted] */
+        ApiResponse_SearchStarted_: {
+            /** @description Response data */
+            data?: components["schemas"]["SearchStarted"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -4428,6 +5301,40 @@ export interface components {
         ApiResponse_SectionRead_: {
             /** @description Response data */
             data?: components["schemas"]["SectionRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[StrategyPageRead] */
+        ApiResponse_StrategyPageRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["StrategyPageRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[StrategyRead] */
+        ApiResponse_StrategyRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["StrategyRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -4632,6 +5539,23 @@ export interface components {
         ApiResponse_TemplateVersionHistoryRead_: {
             /** @description Response data */
             data?: components["schemas"]["TemplateVersionHistoryRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[TermCountsRead] */
+        ApiResponse_TermCountsRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["TermCountsRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -5183,7 +6107,7 @@ export interface components {
         ArticleScopeRead: {
             /**
              * Awaiting Full Text
-             * @description Reports whose title/abstract outcome is include or maybe and that are not yet in full text; 0 with full text off.
+             * @description Full-text records without an outcome; 0 with full text off.
              */
             awaiting_full_text: number;
             /**
@@ -5270,6 +6194,30 @@ export interface components {
             offset: number;
             /** Total */
             total: number;
+        };
+        /**
+         * BlocksStrategy
+         * @description A strategy built from concepts: PubMed text is printed from it.
+         */
+        BlocksStrategy: {
+            /** Concepts */
+            concepts: components["schemas"]["Concept"][];
+            /** Known Articles */
+            known_articles: components["schemas"]["KnownArticle"][];
+            /** @default {} */
+            limits: components["schemas"]["Limits"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "blocks";
+            /** Reused */
+            reused: components["schemas"]["ReusedSource"][];
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
         };
         /**
          * CalibrationFigure
@@ -5379,6 +6327,46 @@ export interface components {
              * Format: uuid
              */
             version_id: string;
+        };
+        /**
+         * Concept
+         * @description One block of the strategy: its terms are alternatives of each other.
+         */
+        Concept: {
+            /** Element */
+            element?: ("population" | "index_models" | "comparator_models" | "outcomes" | "timing" | "setting_and_intended_use") | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Terms */
+            terms: (components["schemas"]["MeshTerm"] | components["schemas"]["WordTerm"] | components["schemas"]["NearbyTerm"])[];
+        };
+        /**
+         * ConceptProposal
+         * @description A concept the protocol suggests; it has no terms until a person adds them.
+         */
+        ConceptProposal: {
+            /**
+             * Description
+             * @description The protocol's own text, empty when it has none.
+             */
+            description: string;
+            /**
+             * Element
+             * @enum {string}
+             */
+            element: "population" | "index_models" | "comparator_models" | "outcomes" | "timing" | "setting_and_intended_use";
+            /**
+             * Name
+             * @description The element's name for the review type.
+             */
+            name: string;
+            /**
+             * Suggested
+             * @description Whether the concept starts switched on.
+             */
+            suggested: boolean;
         };
         /**
          * ConfirmUploadRequest
@@ -5566,6 +6554,18 @@ export interface components {
             project_template_id: string;
         };
         /**
+         * DateLimit
+         * @description A limit on the publication date, open on one side at most.
+         */
+        DateLimit: {
+            /** From Date */
+            from_date?: string | null;
+            /** Reason */
+            reason: string;
+            /** To Date */
+            to_date?: string | null;
+        };
+        /**
          * DiffStatus
          * @description Whether a config diff could be computed, and when not, why (D9).
          *
@@ -5686,48 +6686,143 @@ export interface components {
             size: number;
         };
         /**
-         * DuplicatePair
-         * @description A candidate pair (open) or a ruled one (resolved).
-         *
-         *     ``kept_article_id`` is the keep order's suggestion for an open pair and the
-         *     recorded keeper for a resolved one. ``tier`` and ``match_label`` are
-         *     recomputed from today's metadata; a resolved pair that no longer matches
-         *     carries ``None``.
+         * DuplicateAnswerCreate
+         * @description What a person says of the copies of a group; one in neither list is asked again.
          */
-        DuplicatePair: {
+        DuplicateAnswerCreate: {
             /**
-             * Article Id
-             * Format: uuid
+             * Confirmed
+             * @description Exactly the records that `DUPLICATE_CONFIRM_NEEDED` named.
+             * @default []
              */
-            article_id: string;
+            confirmed: string[];
             /**
-             * Basis
-             * @enum {string}
+             * Different
+             * @description Not copies of the kept record.
              */
-            basis: "pmid" | "doi" | "title" | "manual";
-            /** Created At */
-            created_at?: string | null;
-            /** Decided By Name */
-            decided_by_name?: string | null;
-            kept: components["schemas"]["DuplicateSide"];
+            different: string[];
             /**
              * Kept Article Id
              * Format: uuid
              */
             kept_article_id: string;
-            /** Match Label */
-            match_label: ("pmid" | "doi_title" | "title" | "doi_only") | null;
-            removed: components["schemas"]["DuplicateSide"];
-            /** Tier */
-            tier: ("exact" | "likely" | "possible") | null;
-            /** Verdict */
-            verdict?: ("duplicate" | "distinct") | null;
+            /**
+             * Same
+             * @description Copies of the kept record: they are removed.
+             */
+            same: string[];
+            /**
+             * Version
+             * @description Of the group that was shown.
+             */
+            version: string;
+        };
+        /** DuplicateAnswerRefusalError */
+        DuplicateAnswerRefusalError: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "DUPLICATE_GROUP_CHANGED" | "DUPLICATE_CONFIRM_NEEDED";
+            /** @description Of `DUPLICATE_CONFIRM_NEEDED` only. */
+            details?: components["schemas"]["DuplicateConfirmNeeded"] | null;
+            /** Message */
+            message: string;
         };
         /**
-         * DuplicateSide
-         * @description One side of a pair: the fields the compare panel shows.
+         * DuplicateAnswerRefusalResponse
+         * @description The 409 body of an answer, declared so the generated client types ``details``.
          */
-        DuplicateSide: {
+        DuplicateAnswerRefusalResponse: {
+            error: components["schemas"]["DuplicateAnswerRefusalError"];
+            /**
+             * Ok
+             * @default false
+             */
+            ok: boolean;
+            /** Trace Id */
+            trace_id?: string | null;
+        };
+        /**
+         * DuplicateAnswerResult
+         * @description What was written, and what is left of the group.
+         */
+        DuplicateAnswerResult: {
+            /**
+             * Remaining
+             * @description What is left of it, to ask next.
+             */
+            remaining: components["schemas"]["DuplicateGroupRead"][];
+            /** Removed */
+            removed: number;
+            /**
+             * Verdict Ids
+             * @description For Undo; empty when nothing new was said.
+             */
+            verdict_ids: string[];
+        };
+        /**
+         * DuplicateCheckRead
+         * @description The state of the project's latest duplicate check.
+         */
+        DuplicateCheckRead: {
+            /**
+             * Finished At
+             * @description When a check last finished.
+             */
+            finished_at: string | null;
+            /**
+             * Outdated
+             * @description The last check used another version of the rules.
+             */
+            outdated: boolean;
+            /**
+             * Records
+             * @description Records in the project, removed duplicates included.
+             */
+            records: number;
+            /**
+             * Status
+             * @description `failed` also when a check has been pending or running for over 30 minutes.
+             */
+            status: "never" | ("pending" | "running" | "done" | "failed");
+        };
+        /**
+         * DuplicateConfirmCopy
+         * @description A record whose data an answer touches: that the data exists, never what it says.
+         */
+        DuplicateConfirmCopy: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /** In Study */
+            in_study: boolean;
+            /** Selected */
+            selected: boolean;
+            /** Title */
+            title: string;
+            /** Work */
+            work: ("extraction" | "full_text" | "title_abstract") | null;
+        };
+        /**
+         * DuplicateConfirmNeeded
+         * @description The ``details`` of ``DUPLICATE_CONFIRM_NEEDED``.
+         */
+        DuplicateConfirmNeeded: {
+            /** Copies */
+            copies: components["schemas"]["DuplicateConfirmCopy"][];
+            /** Kept May Leave */
+            kept_may_leave: boolean;
+        };
+        /**
+         * DuplicateCopyRead
+         * @description One record of a group. ``work`` says that an answer exists, never what it says.
+         */
+        DuplicateCopyRead: {
+            /** Abstract */
+            abstract: string | null;
             /**
              * Article Id
              * Format: uuid
@@ -5735,82 +6830,208 @@ export interface components {
             article_id: string;
             /** Authors */
             authors: string[];
+            /**
+             * Direct
+             * @description It matches the kept copy itself; true of the kept one.
+             */
+            direct: boolean;
             /** Doi */
             doi: string | null;
-            /** Has Abstract */
-            has_abstract: boolean;
             /** Has Pdf */
             has_pdf: boolean;
             /**
-             * Has Refusing Work
-             * @description Full-text or extraction work: the server refuses removing this side.
+             * In Study
+             * @description Linked to a study.
              */
-            has_refusing_work: boolean;
-            /** Has Review Work */
-            has_review_work: boolean;
+            in_study: boolean;
             /** Ingestion Source */
             ingestion_source: string | null;
+            /** @description Of a copy that is not direct: the record it matches. */
+            joined_through: components["schemas"]["DuplicateNeighbourRead"] | null;
             /** Journal Title */
             journal_title: string | null;
             /** Pmid */
             pmid: string | null;
             /** Publication Year */
             publication_year: number | null;
-            /** Screening Decisions */
-            screening_decisions: number;
+            /**
+             * Selected
+             * @description Selected outside this review.
+             */
+            selected: boolean;
             /** Title */
             title: string;
+            told_apart: components["schemas"]["DuplicateToldApartRead"] | null;
+            /**
+             * Work
+             * @description The most advanced work on the record.
+             */
+            work: ("extraction" | "full_text" | "title_abstract") | null;
         };
         /**
-         * DuplicateVerdictCreate
-         * @description One ruling: ``article_id`` is removed (or judged distinct), ``kept_article_id`` stays.
-         *
-         *     The basis is derived by the server from today's metadata, never sent.
+         * DuplicateGroupRead
+         * @description Copies a person settles together; the first one is kept.
          */
-        DuplicateVerdictCreate: {
+        DuplicateGroupRead: {
+            /** Copies */
+            copies: components["schemas"]["DuplicateCopyRead"][];
+            /**
+             * More
+             * @description Copies of the group that were not sent.
+             */
+            more: number;
+            /**
+             * Version
+             * @description Of the whole group, copies not sent included.
+             */
+            version: string;
+        };
+        /**
+         * DuplicateGroupsRead
+         * @description A page of groups; the next one starts at ``offset`` plus the groups sent.
+         */
+        DuplicateGroupsRead: {
+            /** Groups */
+            groups: components["schemas"]["DuplicateGroupRead"][];
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * DuplicateNeighbourRead
+         * @description The record that joins a copy to its group.
+         */
+        DuplicateNeighbourRead: {
             /**
              * Article Id
              * Format: uuid
              */
             article_id: string;
             /**
+             * Removed
+             * @description Removed as a duplicate, so not a copy of the group.
+             */
+            removed: boolean;
+            /** Title */
+            title: string;
+        };
+        /**
+         * DuplicateRemovedIdsRead
+         * @description Every record removed as a duplicate.
+         */
+        DuplicateRemovedIdsRead: {
+            /** Article Ids */
+            article_ids: string[];
+        };
+        /**
+         * DuplicateRemovedItem
+         * @description One removed record and the one it was removed into, by a rule or by a person.
+         */
+        DuplicateRemovedItem: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /** Ingestion Source */
+            ingestion_source: string | null;
+            /**
              * Kept Article Id
              * Format: uuid
              */
             kept_article_id: string;
+            /** Kept Title */
+            kept_title: string;
             /**
-             * Verdict
-             * @enum {string}
+             * Removed At
+             * Format: date-time
              */
-            verdict: "duplicate" | "distinct" | "cleared";
+            removed_at: string;
+            /** Removed By Name */
+            removed_by_name: string | null;
+            /** Rule */
+            rule: ("pmid" | "doi_title" | "title") | null;
+            /** Title */
+            title: string;
         };
         /**
-         * DuplicateVerdictsCreate
-         * @description A batch of rulings, applied in order in one transaction.
+         * DuplicateRemovedRead
+         * @description A page of the removed records, newest first.
          */
-        DuplicateVerdictsCreate: {
+        DuplicateRemovedRead: {
             /** Items */
-            items: components["schemas"]["DuplicateVerdictCreate"][];
+            items: components["schemas"]["DuplicateRemovedItem"][];
+            /** Total */
+            total: number;
         };
         /**
-         * DuplicateVerdictsResult
-         * @description Rows written (skips excluded) and kept records enrolled at title/abstract.
+         * DuplicateRestoreCreate
+         * @description The removed record to bring back.
          */
-        DuplicateVerdictsResult: {
-            /** Enrolled Kept */
-            enrolled_kept: number;
+        DuplicateRestoreCreate: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+        };
+        /**
+         * DuplicateRestoreResult
+         * @description The ruling that brought the record back; Undo accepts it.
+         */
+        DuplicateRestoreResult: {
+            /**
+             * Verdict Id
+             * Format: uuid
+             */
+            verdict_id: string;
+        };
+        /**
+         * DuplicateStatusRead
+         * @description The latest check, and how much there is to read.
+         */
+        DuplicateStatusRead: {
+            check: components["schemas"]["DuplicateCheckRead"];
+            /**
+             * Groups
+             * @description Groups of copies that wait for a person.
+             */
+            groups: number;
+            /**
+             * Removed
+             * @description Records removed as duplicates.
+             */
+            removed: number;
+        };
+        /**
+         * DuplicateToldApartRead
+         * @description The standing ruling that a copy and the kept one are different records.
+         */
+        DuplicateToldApartRead: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** By Name */
+            by_name: string | null;
+        };
+        /**
+         * DuplicateUndoCreate
+         * @description The rulings to take back: those one answer or one Restore returned.
+         */
+        DuplicateUndoCreate: {
+            /** Verdict Ids */
+            verdict_ids: string[];
+        };
+        /**
+         * DuplicateUndoResult
+         * @description Pairs that are again as they were.
+         */
+        DuplicateUndoResult: {
             /** Written */
             written: number;
-        };
-        /**
-         * DuplicatesRead
-         * @description Open pairs (tier, then kept title) and resolved pairs (newest first).
-         */
-        DuplicatesRead: {
-            /** Open */
-            open: components["schemas"]["DuplicatePair"][];
-            /** Resolved */
-            resolved: components["schemas"]["DuplicatePair"][];
         };
         /** EligibilityCriteria */
         EligibilityCriteria: {
@@ -6877,18 +8098,27 @@ export interface components {
             scope_kind: "project" | "template" | "system_default";
         };
         /**
+         * HumansLimit
+         * @description Leaves out the records that are about animals only.
+         */
+        HumansLimit: {
+            /** Reason */
+            reason: string;
+        };
+        /**
          * ImportRunRead
          * @description One import run's status and counts.
          *
-         *     ``failed`` is the stored total of ``not_found`` plus ``fetch_failed``
-         *     (NCBI unavailable or an unparseable record); ``unchanged`` matched an
-         *     article and filled nothing.
+         *     For a run a task imports (PubMed, ClinicalTrials.gov) ``failed`` is the stored
+         *     total of ``not_found`` plus ``fetch_failed`` (the source unavailable or an
+         *     unparseable record); both are 0 for the other sources. ``unchanged`` matched
+         *     an article and filled nothing.
          */
         ImportRunRead: {
             /** Completed At */
             completed_at: string | null;
             /** Error Code */
-            error_code: ("NCBI_UNAVAILABLE" | "IMPORT_TIME_LIMIT" | "IMPORT_STALE") | null;
+            error_code: ("NCBI_UNAVAILABLE" | "REGISTER_UNAVAILABLE" | "IMPORT_TIME_LIMIT" | "IMPORT_STALE") | null;
             /** Failed */
             failed: number;
             /** Fetch Failed */
@@ -6903,7 +8133,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "pubmed" | "zotero";
+            source: "pubmed" | "clinicaltrials" | "zotero" | "ris";
             /**
              * Started At
              * Format: date-time
@@ -6925,6 +8155,44 @@ export interface components {
             unchanged: number;
             /** Updated */
             updated: number;
+        };
+        /**
+         * ImportSearch
+         * @description The search whose records are imported: a new one, or by ``id`` one the project has.
+         */
+        ImportSearch: {
+            /**
+             * Id
+             * @description Join this search. Only ``source`` may come with it, to check that it is the one meant.
+             */
+            id?: string | null;
+            /**
+             * Kind
+             * @description Only and always with ``other``.
+             */
+            kind?: ("database" | "register") | null;
+            /** Query Text */
+            query_text?: string | null;
+            /**
+             * Reported Count
+             * @description How many records the site showed for the search.
+             */
+            reported_count?: number | null;
+            /**
+             * Searched On
+             * @description Required without ``id``; at most tomorrow in UTC.
+             */
+            searched_on?: string | null;
+            /**
+             * Source
+             * @description Required without ``id``.
+             */
+            source?: ("pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other") | null;
+            /**
+             * Source Label
+             * @description The source's name; only and always with ``other``.
+             */
+            source_label?: string | null;
         };
         /**
          * InstanceIdentityUpdateRequest
@@ -6954,6 +8222,90 @@ export interface components {
              * Format: uuid
              */
             templateId: string;
+        };
+        /**
+         * KnownArticle
+         * @description An article the search is expected to find.
+         */
+        KnownArticle: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "pmid" | "doi";
+            /** Value */
+            value: string;
+        };
+        /**
+         * KnownArticleRead
+         * @description Whether the query finds one known article.
+         */
+        KnownArticleRead: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "pmid" | "doi";
+            /**
+             * Missed By
+             * @description Ids of the concepts that do not find it; empty in text mode.
+             */
+            missed_by: string[];
+            /** Missed By Limits */
+            missed_by_limits: boolean;
+            /** Pmid */
+            pmid: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "found" | "missed" | "not_in_pubmed" | "not_tested";
+            /** Value */
+            value: string;
+        };
+        /**
+         * KnownArticlesCheck
+         * @description Test the known articles of the saved strategy.
+         */
+        KnownArticlesCheck: {
+            /**
+             * Strategy Version
+             * @description The saved version that is on screen.
+             */
+            strategy_version: number;
+        };
+        /**
+         * KnownArticlesRead
+         * @description The known articles of the strategy, in its order.
+         */
+        KnownArticlesRead: {
+            /** Articles */
+            articles: components["schemas"]["KnownArticleRead"][];
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+        };
+        /**
+         * LanguageLimit
+         * @description A limit on the language of publication.
+         */
+        LanguageLimit: {
+            /** Languages */
+            languages: ("english" | "portuguese" | "spanish" | "french" | "german" | "italian" | "chinese" | "japanese" | "korean" | "russian" | "polish" | "turkish")[];
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * Limits
+         * @description The limits of the strategy, each with the reason for it.
+         */
+        Limits: {
+            dates?: components["schemas"]["DateLimit"] | null;
+            humans?: components["schemas"]["HumansLimit"] | null;
+            languages?: components["schemas"]["LanguageLimit"] | null;
+            types?: components["schemas"]["TypeLimit"] | null;
         };
         /**
          * ListCollectionsResponse
@@ -7236,11 +8588,77 @@ export interface components {
              */
             results: components["schemas"]["FileMatchResult"][];
         };
+        /**
+         * MeshHeadingHit
+         * @description A MeSH heading and its descriptor.
+         */
+        MeshHeadingHit: {
+            /** Descriptor */
+            descriptor: string;
+            /** Heading */
+            heading: string;
+        };
+        /**
+         * MeshHeadingQuery
+         * @description The name of a MeSH heading, in any case.
+         */
+        MeshHeadingQuery: {
+            /** Heading */
+            heading: string;
+        };
+        /**
+         * MeshHeadingRead
+         * @description A heading that exists, with the other names MeSH gives it.
+         */
+        MeshHeadingRead: {
+            /** Descriptor */
+            descriptor: string;
+            /** Heading */
+            heading: string;
+            /** Synonyms */
+            synonyms: string[];
+        };
+        /**
+         * MeshHeadingsRead
+         * @description The headings that match, in NLM's order, at most 10.
+         */
+        MeshHeadingsRead: {
+            /** Headings */
+            headings: components["schemas"]["MeshHeadingHit"][];
+        };
+        /**
+         * MeshSearch
+         * @description A word to look for in the names of MeSH headings.
+         */
+        MeshSearch: {
+            /** Text */
+            text: string;
+        };
+        /**
+         * MeshTerm
+         * @description A MeSH heading; ``narrower`` also searches the headings below it.
+         */
+        MeshTerm: {
+            /** Descriptor */
+            descriptor: string;
+            /** Heading */
+            heading: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "mesh";
+            /**
+             * Narrower
+             * @default true
+             */
+            narrower: boolean;
+        };
         /** MethodsDedupBasis */
         MethodsDedupBasis: {
             /**
              * Basis
-             * @description How a duplicate was matched: a manager verdict basis (pmid, doi, title, manual), or `matched_at_import` for removals no verdict row explains.
+             * @description How a duplicate was matched: a verdict's basis (pmid, doi, title, manual), or `matched_at_import` for removals no verdict row explains.
              */
             basis: string;
             /** Count */
@@ -7268,7 +8686,8 @@ export interface components {
         MethodsFactsRead: {
             /**
              * Arbitrators
-             * @description Members who resolve disagreements: manager or consensus.
+             * @description Retired; always 0.
+             * @default 0
              */
             arbitrators: number;
             counts: components["schemas"]["PrismaCountsRead"];
@@ -7277,46 +8696,138 @@ export interface components {
              * @description Removed duplicates by decision basis, plus a `matched_at_import` remainder when the diagram removes more than the verdicts explain. A remainder that would be negative is omitted, so the entries may then sum to more than `counts.duplicates_removed`.
              */
             dedup_bases: components["schemas"]["MethodsDedupBasis"][];
+            /**
+             * Duplicate Rule Version
+             * @description The newest rule version among `duplicates_by_rule`; null when there is none.
+             */
+            duplicate_rule_version: number | null;
+            /**
+             * Duplicates By Person
+             * @description Removed duplicates whose current verdict a person wrote.
+             */
+            duplicates_by_person: number;
+            /**
+             * Duplicates By Rule
+             * @description Removed duplicates whose current verdict a matching rule wrote.
+             */
+            duplicates_by_rule: number;
             /** @description Null while screening has not begun. Otherwise the eligibility changes recorded since it did; `recorded_from` later than the start means earlier ones were not recorded. */
             eligibility_changes_after_screening: components["schemas"]["MethodsEligibilityChanges"] | null;
             /** External Groups */
             external_groups: components["schemas"]["PrismaExternalGroup"][];
+            full_text: components["schemas"]["MethodsPhaseFacts"];
             /** Full Text In Progress */
             full_text_in_progress: boolean | null;
             /**
              * Full Text Reviewers
-             * @description Reviewers per record at full text; null when not configured (full text off).
+             * @description Retired; always null.
              */
-            full_text_reviewers: number | null;
+            full_text_reviewers?: null;
             /** Reports Not Retrieved */
             reports_not_retrieved: number | null;
-            /** Sources */
-            sources: components["schemas"]["MethodsSource"][];
+            /**
+             * Searches Without Records
+             * @description Searches that brought no records, oldest search date first. None of them is in `counts` or `sources`.
+             */
+            searches_without_records: components["schemas"]["MethodsSearchWithoutRecords"][];
+            /**
+             * Sources
+             * @description The same rows as `counts.identified`.
+             */
+            sources: components["schemas"]["PrismaSourceCount"][];
+            title_abstract: components["schemas"]["MethodsPhaseFacts"];
             /**
              * Title Abstract Reviewers
-             * @description Reviewers per record at title/abstract; null when not configured.
+             * @description Retired; always null.
              */
-            title_abstract_reviewers: number | null;
+            title_abstract_reviewers?: null;
         };
-        /** MethodsSource */
-        MethodsSource: {
+        /**
+         * MethodsPhaseFacts
+         * @description One screening phase, counted from its records; all zero while the phase is not screened.
+         */
+        MethodsPhaseFacts: {
             /**
-             * Count
-             * @description Records identified from this source (`counts.identified`).
+             * Choice Changes
+             * @description When who decides was changed after the first choice, oldest first.
              */
-            count: number;
+            choice_changes: string[];
             /**
-             * First Imported
-             * @description Earliest created_at of the project's articles from this source; null if none.
+             * Decided By One
+             * @description Decided records that one person answered.
              */
-            first_imported: string | null;
+            decided_by_one: number;
             /**
-             * Last Imported
-             * @description Latest created_at of the project's articles from this source; null if none.
+             * Decided By Two
+             * @description Decided records that two or more people answered, without seeing each other's answers.
              */
-            last_imported: string | null;
-            /** Source */
-            source: string;
+            decided_by_two: number;
+            /**
+             * Settled After Merge
+             * @description Records the answers had decided, decided again because a removed copy was answered differently. They are in neither `settled_by_pair` nor `settled_by_other`.
+             */
+            settled_after_merge: number;
+            /**
+             * Settled By Other
+             * @description Records with differing answers, settled by somebody who did not answer.
+             */
+            settled_by_other: number;
+            /**
+             * Settled By Pair
+             * @description Records with differing answers, settled by one of the people who gave them.
+             */
+            settled_by_pair: number;
+            /**
+             * Waiting
+             * @description Records with no outcome: unanswered, waiting for another person or in disagreement. Unanswered records selected outside prumo are not counted.
+             */
+            waiting: number;
+        };
+        /**
+         * MethodsSearchWithoutRecords
+         * @description A live search that brought no records: zero results, or records left out for a reason.
+         *
+         *     It never enters a figure: not `counts`, not the sources, and not their labels or dates.
+         */
+        MethodsSearchWithoutRecords: {
+            /**
+             * Label
+             * @description The name of an `other` source; null for the rest.
+             */
+            label: string | null;
+            /**
+             * Reason
+             * @description Why its records were not imported; null when no reason was recorded.
+             */
+            reason: string | null;
+            /**
+             * Reported Count
+             * @description The results the source reported; null when nobody recorded them.
+             */
+            reported_count: number | null;
+            /**
+             * Searched On
+             * Format: date
+             */
+            searched_on: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other";
+        };
+        /**
+         * NearbyTerm
+         * @description Words searched next to each other, in any order.
+         */
+        NearbyTerm: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "nearby";
+            /** Text */
+            text: string;
         };
         /**
          * OAuthConnectionRead
@@ -7610,11 +9121,6 @@ export interface components {
         };
         /** OverviewFullText */
         OverviewFullText: {
-            /**
-             * Awaiting Send
-             * @description Title/abstract includes and maybes not yet in full text.
-             */
-            awaiting_send: number;
             /** Enabled */
             enabled: boolean;
             /**
@@ -7637,15 +9143,15 @@ export interface components {
              * @description Copy key the client maps to a label.
              * @enum {string}
              */
-            label_key: "import_references" | "plan_eligibility" | "set_up_screening" | "enroll_references" | "screen_title_abstract" | "screen_full_text" | "resolve_conflicts" | "send_to_full_text" | "attach_missing_pdfs" | "set_up_extraction" | "open_included_reports";
+            label_key: "import_references" | "plan_eligibility" | "set_up_screening" | "screen_title_abstract" | "screen_full_text" | "resolve_conflicts" | "attach_missing_pdfs" | "set_up_extraction" | "open_included_reports";
         };
         /** OverviewPersonalWork */
         OverviewPersonalWork: {
             /**
              * Conflicts For You
-             * @description Conflicts the caller may resolve; null unless the caller can arbitrate.
+             * @description Conflicts the caller may settle: all for a manager or consensus member, else those the caller answered.
              */
-            conflicts_for_you: number | null;
+            conflicts_for_you: number;
             /**
              * To Screen
              * @description Records waiting for the caller's decision.
@@ -7672,14 +9178,19 @@ export interface components {
             inclusion_criteria: number;
             /**
              * Needed Missing
-             * @description Needed protocol fields still short.
+             * @description Needed protocol fields still short, registration left out.
              */
             needed_missing: number;
             /**
              * Needed Total
-             * @description Protocol fields the project needs.
+             * @description Protocol fields the project needs, registration left out.
              */
             needed_total: number;
+            /**
+             * To Register
+             * @description Fields needed only to register the review and still short.
+             */
+            to_register: number;
         };
         /** OverviewReferences */
         OverviewReferences: {
@@ -7695,11 +9206,6 @@ export interface components {
         OverviewScreening: {
             /** Configured */
             configured: boolean;
-            /**
-             * Not Enrolled
-             * @description Live references not yet enrolled in title/abstract.
-             */
-            not_enrolled: number;
             /** @description Null while screening is not set up. */
             title_abstract: components["schemas"]["OverviewPhase"] | null;
         };
@@ -7727,7 +9233,7 @@ export interface components {
             decided: number;
             /**
              * Enrolled
-             * @description Live records in the phase.
+             * @description Live records in the phase; at title/abstract, not those selected outside prumo that have no outcome.
              */
             enrolled: number;
         };
@@ -8113,21 +9619,6 @@ export interface components {
              */
             version: string;
         };
-        /**
-         * PrefixRead
-         * @description One enrollment batch: how many records it enrolled and how many are in the blind prefix.
-         */
-        PrefixRead: {
-            /** Enrolled */
-            enrolled: number;
-            /**
-             * Enrolled At
-             * Format: date-time
-             */
-            enrolled_at: string;
-            /** In Prefix */
-            in_prefix: number;
-        };
         /** PrismaCountsRead */
         PrismaCountsRead: {
             /** Duplicates Removed */
@@ -8142,7 +9633,7 @@ export interface components {
             excluded_without_reason: number;
             /**
              * Externally Selected
-             * @description Active selections of live reports never enrolled in screening; taken out of other_removed.
+             * @description Active selections of live reports with no title/abstract answer or ruling; counted here, not in other_removed or not_yet_screened.
              */
             externally_selected: number;
             /** Externally Selected Groups */
@@ -8158,6 +9649,11 @@ export interface components {
              * @description Names of the arithmetic identities the counts break; empty when consistent.
              */
             invariant_violations: string[];
+            /**
+             * Not Yet Screened
+             * @description Records at title/abstract with neither, and not selected elsewhere; 0 until screening began.
+             */
+            not_yet_screened: number;
             /** Other Removed */
             other_removed: number;
             /** Records Not Found */
@@ -8170,7 +9666,10 @@ export interface components {
             reports_included: number | null;
             /** Reports Not Retrieved */
             reports_not_retrieved: number | null;
-            /** Screened */
+            /**
+             * Screened
+             * @description Title/abstract records with an answer or a ruling.
+             */
             screened: number;
             /**
              * Screened Decided
@@ -8226,10 +9725,37 @@ export interface components {
             /** Reason */
             reason: string;
         };
-        /** PrismaSourceCount */
+        /**
+         * PrismaSourceCount
+         * @description Records identified from one source, with when it was searched and imported.
+         */
         PrismaSourceCount: {
             /** Count */
             count: number;
+            /**
+             * First Imported
+             * @description Earliest import of a record of this source; null when only an import without a logged search matched it.
+             */
+            first_imported?: string | null;
+            /** First Searched On */
+            first_searched_on?: string | null;
+            /**
+             * Kind
+             * @description Null when no logged search names this source.
+             */
+            kind?: ("database" | "register") | null;
+            /**
+             * Label
+             * @description The name the source was given; only with source `other`.
+             */
+            label?: string | null;
+            /**
+             * Last Imported
+             * @description Latest import of a record of this source; null as above.
+             */
+            last_imported?: string | null;
+            /** Last Searched On */
+            last_searched_on?: string | null;
             /** Source */
             source: string;
         };
@@ -8312,7 +9838,7 @@ export interface components {
             /** Review Title */
             review_title?: string | null;
             /** Review Type */
-            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other") | null;
+            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping") | null;
             /** Search Strategy */
             search_strategy?: string | null;
             /** Study Design */
@@ -8332,6 +9858,7 @@ export interface components {
             eligibility_criteria?: components["schemas"]["EligibilityCriteria"] | null;
             /** Name */
             name?: string | null;
+            /** @description Merged key by key: a key left out is kept, an explicit empty value clears it. review_stage is merged by phase: not_started clears a phase, and {} changes nothing. */
             protocol_metadata?: components["schemas"]["ProtocolMetadata"] | null;
             /** Review Context */
             review_context?: string | null;
@@ -8342,7 +9869,7 @@ export interface components {
             /** Review Title */
             review_title?: string | null;
             /** Review Type */
-            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other") | null;
+            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping") | null;
             /** Search Strategy */
             search_strategy?: string | null;
             study_design?: components["schemas"]["StudyDesign"] | null;
@@ -8375,7 +9902,7 @@ export interface components {
             /** Review Title */
             review_title: string | null;
             /** Review Type */
-            review_type: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other") | null;
+            review_type: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping") | null;
             /** Search Strategy */
             search_strategy: string | null;
             /** Study Design */
@@ -8573,6 +10100,32 @@ export interface components {
             key: string;
         };
         /**
+         * ProtocolCriteriaWrite
+         * @description The first general criteria of a protocol, bounded as the protocol page bounds them.
+         */
+        ProtocolCriteriaWrite: {
+            /** Exclude */
+            exclude?: string[];
+            /** Include */
+            include?: string[];
+        };
+        /**
+         * ProtocolCriterion
+         * @description One criterion. The id survives a move, a change of case and a change of spacing.
+         */
+        ProtocolCriterion: {
+            /**
+             * Id
+             * @description ``<rule>-<hash>`` of include or exclude plus the text, without the element. The same text in two elements has one id; a rewording makes a new one.
+             */
+            id: string;
+            /**
+             * Text
+             * @description The criterion as stored, trimmed.
+             */
+            text: string;
+        };
+        /**
          * ProtocolDocument
          * @description Every protocol field, each in canonical form.
          */
@@ -8617,6 +10170,92 @@ export interface components {
             study_design?: components["schemas"]["StudyDesignRead"];
         };
         /**
+         * ProtocolDraftAgain
+         * @description What the caller may reconsider: only for the author of the last idea draft.
+         */
+        ProtocolDraftAgain: {
+            /** @description The newest suggestions; null: none. */
+            ask: components["schemas"]["ProtocolDraftAsk"] | null;
+            /**
+             * Draft Id
+             * Format: uuid
+             * @description What a start sends as ``again``.
+             */
+            draft_id: string;
+            /**
+             * Idea
+             * @description The idea as the caller last used it.
+             */
+            idea: string;
+            /**
+             * Questions Until
+             * @description No question use is left on the deployment's key until then; null: one is, the key is the caller's own or the project's, or no engine is usable.
+             */
+            questions_until: string | null;
+            /**
+             * Version
+             * @description The protocol version this was read at.
+             */
+            version: number;
+        };
+        /**
+         * ProtocolDraftAsk
+         * @description The questions an idea was asked, for its author to choose from.
+         */
+        ProtocolDraftAsk: {
+            /** Candidates */
+            candidates: components["schemas"]["ProtocolDraftCandidate"][];
+            /**
+             * Draft Id
+             * Format: uuid
+             * @description The draft that asked: what a choice names.
+             */
+            draft_id: string;
+            /**
+             * Version
+             * @description The protocol version they were made at; 0: none.
+             */
+            version: number;
+        };
+        /**
+         * ProtocolDraftCandidate
+         * @description A question offered to choose from. It carries no claim, score or rank.
+         */
+        ProtocolDraftCandidate: {
+            /** Assumes */
+            assumes: string;
+            /** Choose If */
+            choose_if: string;
+            /** Condition */
+            condition: string;
+            /** Keywords */
+            keywords: string[];
+            /** Question */
+            question: string;
+            /**
+             * Review Type
+             * @enum {string}
+             */
+            review_type: "interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping";
+        };
+        /**
+         * ProtocolDraftChoice
+         * @description One of the questions a draft ended with.
+         */
+        ProtocolDraftChoice: {
+            /**
+             * Draft Id
+             * Format: uuid
+             * @description The draft that asked.
+             */
+            draft_id: string;
+            /**
+             * Index
+             * @description Which of its questions, from 0.
+             */
+            index: number;
+        };
+        /**
          * ProtocolDraftEngine
          * @description What the caller's next draft runs on.
          */
@@ -8637,6 +10276,8 @@ export interface components {
          * @description One AI draft of the protocol, as one caller sees it.
          */
         ProtocolDraftRead: {
+            /** @description The caller's own questions, while nothing was saved since they were made; also on a draft chosen from them that gave back nothing. Never suggestions: those are in ``again``. */
+            ask?: components["schemas"]["ProtocolDraftAsk"] | null;
             /** Author Name */
             author_name: string | null;
             /**
@@ -8645,7 +10286,7 @@ export interface components {
              */
             created_at: string;
             /** Error Code */
-            error_code: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "INVALID_OUTPUT" | "TIMEOUT" | "STOPPED" | "ACCESS_LOST" | "DRAFT_FAILED") | null;
+            error_code: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "INVALID_OUTPUT" | "TIMEOUT" | "STOPPED" | "ACCESS_LOST" | "DRAFT_FAILED" | "DRAFTED_AGAIN" | "QUESTION_CHANGED" | "SCREENING_BEGUN" | "PROTOCOL_FINAL" | "PROTOCOL_QUESTION_LIMIT") | null;
             /** Filled */
             filled: string[];
             /**
@@ -8653,10 +10294,33 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Input Text */
+            /**
+             * Input Text
+             * @description The caller's own unused text. Null for a suggestion or a redraw while ``again`` is set (the idea is there) and while a draft runs.
+             */
             input_text: string | null;
+            /**
+             * Kept Fields
+             * @description On the caller's own redraw that wrote: the fields it left because a person wrote them. Empty for anybody else.
+             */
+            kept_fields?: string[];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind?: "ask" | "draft" | "suggest";
             /** Mine */
             mine: boolean;
+            /**
+             * Reading
+             * @description The caller's own draft is still deciding whether to ask which question is meant. False for anybody else's.
+             */
+            reading?: boolean;
+            /**
+             * Replaces
+             * @description It draws again, from a chosen question or from the caller's own words, and may replace text idea drafts wrote. False for a suggestion.
+             */
+            replaces?: boolean;
             /**
              * Request Id
              * @description The id its author sent; null for anybody else.
@@ -8673,7 +10337,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "running" | "done" | "nothing" | "failed";
+            status: "running" | "done" | "nothing" | "failed" | "asked";
             /** Version */
             version: number | null;
         };
@@ -8692,25 +10356,45 @@ export interface components {
         };
         /**
          * ProtocolDraftStart
-         * @description The text to draft from: a question, an idea or a protocol.
+         * @description What to draft from: a text (a question, an idea or a protocol), or the question
+         *     chosen from those an earlier idea was asked. Exactly one of the two.
          *
-         *     ``request_id`` is made by the client, one per text: a repeated start with the same id
-         *     answers with the draft it already made and never runs another.
+         *     ``request_id`` is made by the client, one per text or choice: a repeated start with the
+         *     same id answers with the draft it already made and never runs another.
          */
         ProtocolDraftStart: {
+            /**
+             * Again
+             * @description The caller's own idea draft this start reconsiders: the new draft may replace text idea drafts wrote. Not with ``ask``, nor with a text as long as a protocol.
+             */
+            again?: string | null;
+            choice?: components["schemas"]["ProtocolDraftChoice"] | null;
+            /**
+             * Kind
+             * @description ``ask``: an idea that is vague may end with questions to choose from instead of a draft. ``suggest``: other questions than the protocol's, never a draft; takes a ``text`` and ``again``. Left out: ``draft``.
+             * @enum {string}
+             */
+            kind?: "ask" | "draft" | "suggest";
             /**
              * Request Id
              * Format: uuid
              */
             request_id: string;
             /** Text */
-            text: string;
+            text?: string | null;
         };
         /**
          * ProtocolDraftState
          * @description Whether the caller can start a draft, the latest one, and their own unused text.
          */
         ProtocolDraftState: {
+            /** @description Set while the caller may try another question; null while a draft runs, their own suggestion aside. */
+            again?: components["schemas"]["ProtocolDraftAgain"] | null;
+            /**
+             * Asks
+             * @description This API can ask which question is meant: a start may send ``kind`` and ``choice``. Always true.
+             */
+            asks?: boolean;
             draft: components["schemas"]["ProtocolDraftRead"] | null;
             /** @description Null while a problem with the engine stops a draft. */
             engine: components["schemas"]["ProtocolDraftEngine"] | null;
@@ -8719,13 +10403,134 @@ export interface components {
              * @description Why the caller cannot start a draft now. ``PROTOCOL_DRAFT_LIMIT``: they used all of theirs on the deployment's key; ``limit_until`` says when the next is free. ``OWN_ENGINE_RETIRED``: their own choice for the project is gone, not the project's.
              */
             engine_problem: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "OWN_ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "PROTOCOL_DRAFT_LIMIT") | null;
-            /** @description The caller's own draft that gave back nothing, with its text, when another person's draft is the latest. In the answer to a start: the draft of that request, when it is not ``draft``. */
+            /** @description The caller's own draft that gave back nothing, or their suggestion, when another person's draft is the latest; ``input_text`` says when its text comes with it. In the answer to a start: the draft of that request, when it is not ``draft``. */
             kept: components["schemas"]["ProtocolDraftRead"] | null;
             /**
              * Limit Until
              * @description Set only with ``PROTOCOL_DRAFT_LIMIT``.
              */
             limit_until: string | null;
+        };
+        /**
+         * ProtocolElement
+         * @description One element of the question that says something; an empty one is left out.
+         */
+        ProtocolElement: {
+            /**
+             * Description
+             * @description From ``picots.<key>.description``.
+             */
+            description: string | null;
+            /**
+             * Exclude
+             * @description From ``picots.<key>.exclusion``.
+             */
+            exclude: components["schemas"]["ProtocolCriterion"][];
+            /**
+             * Include
+             * @description From ``picots.<key>.inclusion``.
+             */
+            include: components["schemas"]["ProtocolCriterion"][];
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "population" | "index_models" | "comparator_models" | "outcomes" | "timing" | "setting_and_intended_use";
+            /**
+             * Label
+             * @description The element's name for the review type.
+             */
+            label: string;
+        };
+        /**
+         * ProtocolFacts
+         * @description What the protocol says, live or at one saved version.
+         */
+        ProtocolFacts: {
+            /**
+             * Condition
+             * @description From ``condition_studied``.
+             */
+            condition: string | null;
+            /**
+             * Criteria Hash
+             * @description ``<rule>-<hash>`` of the sorted unique criterion ids; null without criteria. A move or a new description leaves it alone; ``revision`` covers those.
+             */
+            criteria_hash: string | null;
+            /**
+             * Databases
+             * @description From ``protocol_metadata.databases``.
+             */
+            databases: string[];
+            /**
+             * Date Restrictions
+             * @description From ``protocol_metadata.study_date_restrictions``.
+             */
+            date_restrictions: string | null;
+            /**
+             * Elements
+             * @description From ``picots``, in the order of the document.
+             */
+            elements: components["schemas"]["ProtocolElement"][];
+            /** @description What is final now, also when an older version is read; null when the protocol was never marked or the mark was withdrawn. */
+            final?: components["schemas"]["ProtocolFinal"] | null;
+            general: components["schemas"]["ProtocolGeneralCriteria"];
+            /**
+             * Has Criteria
+             * @description Whether any element or the general criteria hold a criterion.
+             */
+            has_criteria: boolean;
+            /**
+             * Keywords
+             * @description From ``review_keywords``.
+             */
+            keywords: string[];
+            /**
+             * Languages
+             * @description From ``protocol_metadata.language_restrictions``: free text, as stored.
+             */
+            languages: string | null;
+            /**
+             * Other Sources
+             * @description From ``protocol_metadata.other_id_methods``.
+             */
+            other_sources: string | null;
+            /**
+             * Question
+             * @description From ``protocol_metadata.review_question``.
+             */
+            question: string | null;
+            /**
+             * Review Type
+             * @description From ``review_type``; null while nobody chose it, whatever is stored.
+             */
+            review_type: string | null;
+            /**
+             * Revision
+             * @description The counter that moves with the elements, the general criteria, the study designs, the review type and the switch that sends them to the AI.
+             */
+            revision: number;
+            search_dates: components["schemas"]["ProtocolSearchDates"];
+            /**
+             * Strategy
+             * @description From ``search_strategy``.
+             */
+            strategy: string | null;
+            /**
+             * Study Designs
+             * @description From ``study_design.types``.
+             */
+            study_designs: string[];
+            /**
+             * Title
+             * @description From ``review_title``.
+             */
+            title: string | null;
+            /**
+             * Version
+             * @description The version read. For the live text, the latest saved number, or null before the first change; the text is newer than that number when a save lands during the read or the project was changed outside the versions. Reading that number gives its own text.
+             */
+            version: number | null;
         };
         /** ProtocolFieldChange */
         ProtocolFieldChange: {
@@ -8776,13 +10581,189 @@ export interface components {
              */
             review_title: string;
             /** Review Type */
-            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other") | null;
+            review_type?: ("interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping") | null;
             /**
              * Search Strategy
              * @default
              */
             search_strategy: string;
             study_design?: components["schemas"]["StudyDesign"];
+        };
+        /**
+         * ProtocolFinal
+         * @description The protocol's mark in force, whichever version the facts were read from.
+         */
+        ProtocolFinal: {
+            /**
+             * Amendment
+             * @description 1 for the first amendment; null for the first mark.
+             */
+            amendment: number | null;
+            /**
+             * Changed Since
+             * @description How many fields of the live text differ from the marked one; registration details and the AI switch are left out.
+             */
+            changed_since: number;
+            /**
+             * Date
+             * Format: date-time
+             * @description When that mark was made.
+             */
+            date: string;
+            /**
+             * Version
+             * @description The version marked, by the mark or its newest amendment; it never changes.
+             */
+            version: number;
+        };
+        /**
+         * ProtocolFinalMark
+         * @description The mark in force.
+         */
+        ProtocolFinalMark: {
+            /**
+             * Amendment
+             * @description 1 for the first amendment; null for the first mark.
+             */
+            amendment: number | null;
+            /**
+             * Changed
+             * @description Fields whose text differs from the marked one, in document order; registration details and the AI switch are left out.
+             */
+            changed: string[];
+            /**
+             * Date
+             * Format: date-time
+             */
+            date: string;
+            /**
+             * Screening Begun
+             * @description Whether screening had begun when it was marked.
+             */
+            screening_begun: boolean;
+            /**
+             * Version
+             * @description The version marked, by the mark or its newest amendment.
+             */
+            version: number;
+        };
+        /**
+         * ProtocolGeneralCriteria
+         * @description The criteria that belong to no element.
+         */
+        ProtocolGeneralCriteria: {
+            /**
+             * Exclude
+             * @description From ``eligibility_criteria.exclusion``.
+             */
+            exclude: components["schemas"]["ProtocolCriterion"][];
+            /**
+             * Include
+             * @description From ``eligibility_criteria.inclusion``.
+             */
+            include: components["schemas"]["ProtocolCriterion"][];
+            /**
+             * Notes
+             * @description From ``eligibility_criteria.notes``.
+             */
+            notes: string | null;
+        };
+        /**
+         * ProtocolMarkRead
+         * @description One step on the marks, as the versions list shows it.
+         */
+        ProtocolMarkRead: {
+            /**
+             * Amendment
+             * @description 1 for the first amendment; null for other kinds.
+             */
+            amendment: number | null;
+            /**
+             * Author Is Member
+             * @description The author is still a member of the project.
+             */
+            author_is_member: boolean;
+            /**
+             * Author Name
+             * @description The author's name; kept after they left.
+             */
+            author_name: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "final" | "amendment" | "withdrawn";
+            /**
+             * Number
+             * @description Counts every mark of the project, from 1.
+             */
+            number: number;
+            /**
+             * Open Fields
+             * @description Needed fields still short at that moment, registration included.
+             */
+            open_fields: string[];
+            /** Reason */
+            reason: string | null;
+            /**
+             * Screening Begun
+             * @description Whether screening had begun when it was made.
+             */
+            screening_begun: boolean;
+            /**
+             * Version
+             * @description The version marked; for a withdrawal, that of the mark taken back.
+             */
+            version: number;
+        };
+        /**
+         * ProtocolMarkRequest
+         * @description One step on the marks, with what the caller saw when asking for it.
+         */
+        ProtocolMarkRequest: {
+            /**
+             * Base Version
+             * @description The ``base_version`` of the read the step was chosen from.
+             */
+            base_version: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "final" | "amendment" | "withdrawn";
+            /**
+             * Last Mark
+             * @description ``marks.last`` of that read; null when it had none.
+             */
+            last_mark: number | null;
+            /**
+             * Reason
+             * @description Why, for an amendment only; blank is no reason.
+             */
+            reason?: string | null;
+        };
+        /**
+         * ProtocolMarks
+         * @description Where the marks of a protocol stand.
+         */
+        ProtocolMarks: {
+            /**
+             * Can Withdraw
+             * @description The mark can be taken back: no amendment and screening has not begun. About the project, not the caller; see also ``can_edit``.
+             */
+            can_withdraw: boolean;
+            /** @description Null when never marked, or when the mark was withdrawn. */
+            final: components["schemas"]["ProtocolFinalMark"] | null;
+            /**
+             * Last
+             * @description The newest mark: send it back as ``last_mark``.
+             */
+            last: number | null;
         };
         /**
          * ProtocolMetadata
@@ -8882,6 +10863,11 @@ export interface components {
              */
             other_registration_details: string;
             /**
+             * Planned Ai Use
+             * @default
+             */
+            planned_ai_use: string;
+            /**
              * Publication Plans
              * @default
              */
@@ -8965,7 +10951,7 @@ export interface components {
         };
         /**
          * ProtocolMetadataRead
-         * @description ``ProtocolMetadata`` without its bounds: the same 36 keys and defaults.
+         * @description ``ProtocolMetadata`` without its bounds: the same 37 keys and defaults.
          */
         ProtocolMetadataRead: {
             /**
@@ -9060,6 +11046,11 @@ export interface components {
              * @default
              */
             other_registration_details: string;
+            /**
+             * Planned Ai Use
+             * @default
+             */
+            planned_ai_use: string;
             /**
              * Publication Plans
              * @default
@@ -9195,6 +11186,13 @@ export interface components {
             labels: {
                 [key: string]: string;
             };
+            /** @description Where the protocol stands: final or not. */
+            marks?: components["schemas"]["ProtocolMarks"] | null;
+            /**
+             * More Slots
+             * @description Slots that wait behind More details for this review type.
+             */
+            more_slots: ("population" | "index_models" | "comparator_models" | "outcomes" | "timing" | "setting_and_intended_use")[];
             /**
              * Needs
              * @description Every needed field, in document order, with whether it still falls short.
@@ -9206,13 +11204,18 @@ export interface components {
              */
             preview: string | null;
             /**
+             * Review Type Chosen
+             * @description Somebody chose the stored review type; false also when there is none.
+             */
+            review_type_chosen: boolean;
+            /**
              * Revision
              * @description The counter the AI context is checked against.
              */
             revision: number;
             /**
              * Screening Began At
-             * @description When the first record was enrolled in screening, or null before.
+             * @description The first choice of who decides or the first screening answer, the earlier; null before.
              */
             screening_began_at: string | null;
             /**
@@ -9220,6 +11223,11 @@ export interface components {
              * @description The latest saved version, or null before any.
              */
             version: number | null;
+            /**
+             * Word
+             * @description Whether this API can make the Word file of the saved protocol now.
+             */
+            word?: boolean;
         };
         /**
          * ProtocolRefusalCode
@@ -9295,6 +11303,33 @@ export interface components {
             note?: string | null;
         };
         /**
+         * ProtocolSearchDates
+         * @description Free text, as stored: not necessarily a date.
+         */
+        ProtocolSearchDates: {
+            /**
+             * End
+             * @description From ``protocol_metadata.search_date_to``.
+             */
+            end: string | null;
+            /**
+             * Start
+             * @description From ``protocol_metadata.search_date_from``.
+             */
+            start: string | null;
+        };
+        /**
+         * ProtocolTypeConfirm
+         * @description The review type the caller saw, to be recorded as chosen.
+         */
+        ProtocolTypeConfirm: {
+            /**
+             * Review Type
+             * @enum {string}
+             */
+            review_type: "interventional" | "predictive_model" | "diagnostic" | "prognostic" | "qualitative" | "other" | "scoping";
+        };
+        /**
          * ProtocolVersionDetail
          * @description One version: its text as it stood, and what it changed from the one before.
          */
@@ -9312,13 +11347,18 @@ export interface components {
             /** Items */
             items: components["schemas"]["ProtocolVersionRead"][];
             /**
+             * Marks
+             * @description The marks on the versions of this page, oldest first.
+             */
+            marks?: components["schemas"]["ProtocolMarkRead"][];
+            /**
              * Next Before
              * @description Pass as ``before`` for the next page; null on the last.
              */
             next_before: number | null;
             /**
              * Screening Began At
-             * @description When the first record was enrolled in screening, in any phase.
+             * @description The first choice of who decides or the first screening answer, the earlier; null before.
              */
             screening_began_at: string | null;
         };
@@ -9438,6 +11478,25 @@ export interface components {
             version: number;
         };
         /**
+         * PubmedCheckRead
+         * @description PubMed's count and reading of a query; nothing is saved.
+         */
+        PubmedCheckRead: {
+            /** Count */
+            count: number;
+            /**
+             * Limit
+             * @description The most records one search run can import.
+             */
+            limit: number;
+            /** Reading */
+            reading: string;
+            /** Skipped */
+            skipped: string[];
+            /** Warnings */
+            warnings: components["schemas"]["QueryWarning"][];
+        };
+        /**
          * PubmedDryRunRead
          * @description What an import of these PMIDs would do; nothing was written.
          */
@@ -9470,6 +11529,8 @@ export interface components {
             dry_run: boolean;
             /** Pmids */
             pmids: string[];
+            /** @description The search these PMIDs come from; a dry run writes nothing of it. */
+            search?: components["schemas"]["ImportSearch"] | null;
         };
         /**
          * PubmedImportStarted
@@ -9491,6 +11552,32 @@ export interface components {
              * Format: uuid
              */
             sync_run_id: string;
+        };
+        /**
+         * PubmedQuery
+         * @description A PubMed query, as it was typed or pasted.
+         */
+        PubmedQuery: {
+            /** Query Text */
+            query_text: string;
+        };
+        /**
+         * PubmedRunQuery
+         * @description A PubMed query to run now, and the day it is where the person runs it.
+         */
+        PubmedRunQuery: {
+            /** Query Text */
+            query_text: string;
+            /**
+             * Searched On
+             * @description The person's own date, at most a day from the UTC date; the UTC date without it.
+             */
+            searched_on?: string | null;
+            /**
+             * Strategy Version
+             * @description The version of the saved strategy this query is the text of.
+             */
+            strategy_version?: number | null;
         };
         /** QualityCell */
         QualityCell: {
@@ -9566,6 +11653,22 @@ export interface components {
              */
             overalls: components["schemas"]["QualityCell"][];
         };
+        /**
+         * QueryWarning
+         * @description What prumo sees wrong in a query without asking PubMed.
+         */
+        QueryWarning: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "SHORT_WILDCARD" | "UNBALANCED_QUOTES" | "UNBALANCED_BRACKETS" | "OPERATOR_IN_PHRASE";
+            /**
+             * Text
+             * @description The term; null for quotes and brackets.
+             */
+            text: string | null;
+        };
         /** ReconciliationRead */
         ReconciliationRead: {
             /** Studies Current Reports */
@@ -9581,6 +11684,122 @@ export interface components {
         ReconciliationWrite: {
             /** Reconciled */
             reconciled: boolean;
+        };
+        /**
+         * RegisterCheck
+         * @description What would be sent and how many studies it finds; nothing is saved.
+         */
+        RegisterCheck: {
+            /**
+             * As Phrase
+             * @description Nearby-words terms, sent as a phrase.
+             */
+            as_phrase: components["schemas"]["RegisterWord"][];
+            /** Count */
+            count: number;
+            /** Expression */
+            expression: string;
+            /**
+             * Left Out
+             * @description Terms with *, which are not sent.
+             */
+            left_out: components["schemas"]["RegisterWord"][];
+            /**
+             * Words
+             * @description Sent, in the order of the expression.
+             */
+            words: components["schemas"]["RegisterWord"][];
+        };
+        /**
+         * RegisterPick
+         * @description Concepts of the saved strategy; their order does not matter.
+         */
+        RegisterPick: {
+            /** Concept Ids */
+            concept_ids: string[];
+            /**
+             * Strategy Version
+             * @description The saved strategy the concepts are of.
+             */
+            strategy_version: number;
+        };
+        /**
+         * RegisterRunQuery
+         * @description The picked concepts to run now, and the day it is where the person runs them.
+         */
+        RegisterRunQuery: {
+            /** Concept Ids */
+            concept_ids: string[];
+            /**
+             * Searched On
+             * @description The person's own date, at most a day from the UTC date; the UTC date without it.
+             */
+            searched_on?: string | null;
+            /**
+             * Strategy Version
+             * @description The saved strategy the concepts are of.
+             */
+            strategy_version: number;
+        };
+        /**
+         * RegisterRunRead
+         * @description What a search run on ClinicalTrials.gov sent, and the data it read.
+         */
+        RegisterRunRead: {
+            /** Api Version */
+            api_version: string;
+            /**
+             * Concepts
+             * @description Names of the picked concepts.
+             */
+            concepts: string[];
+            /** Data Timestamp */
+            data_timestamp: string;
+            /**
+             * Left Out
+             * @description Terms with * that were not sent.
+             */
+            left_out: string[];
+        };
+        /**
+         * RegisterWord
+         * @description A term of a concept, as it is or would be sent.
+         */
+        RegisterWord: {
+            /** Concept Id */
+            concept_id: string;
+            /** Text */
+            text: string;
+        };
+        /**
+         * RegisterWordCount
+         * @description How many studies one word finds; 0 means the service does not know it.
+         */
+        RegisterWordCount: {
+            /** Count */
+            count: number | null;
+            /**
+             * Status
+             * @description not_counted: the quota or the time ended first.
+             * @enum {string}
+             */
+            status: "counted" | "failed" | "not_counted";
+        };
+        /** RegisterWordsRead */
+        RegisterWordsRead: {
+            /**
+             * Counts
+             * @description One per word, in the order asked.
+             */
+            counts: components["schemas"]["RegisterWordCount"][];
+        };
+        /**
+         * RegisterWordsRequest
+         * @description Words to count on ClinicalTrials.gov, each on its own, as one phrase.
+         */
+        RegisterWordsRequest: {
+            /** Words */
+            words: string[];
         };
         /**
          * RepublishTemplateVersionRequest
@@ -9642,6 +11861,21 @@ export interface components {
             updated_fields: number;
             /** Version */
             version: number;
+        };
+        /**
+         * ReusedSource
+         * @description A published strategy or filter that this one builds on.
+         */
+        ReusedSource: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "strategy" | "filter";
+            /** Note */
+            note: string;
+            /** Reference */
+            reference: string;
         };
         /**
          * ReviewStage
@@ -9780,6 +12014,18 @@ export interface components {
             volume?: string | null;
         };
         /**
+         * RisFileSeen
+         * @description The last finished import of a file in the project; all null when there is none.
+         */
+        RisFileSeen: {
+            /** File Name */
+            file_name: string | null;
+            /** Imported At */
+            imported_at: string | null;
+            /** @description The search a new import of the file would join; null when it would join none. */
+            search: components["schemas"]["SearchRunRef"] | null;
+        };
+        /**
          * RisImportFailure
          * @description A record that was not imported.
          */
@@ -9791,7 +12037,7 @@ export interface components {
             fields: string[];
             /**
              * Index
-             * @description Zero-based position of the record in the request.
+             * @description Zero-based position of the record in the file.
              */
             index: number;
             /**
@@ -9806,24 +12052,71 @@ export interface components {
             title: string;
         };
         /**
+         * RisImportFile
+         * @description The file a run imports, sent with its first batch.
+         */
+        RisImportFile: {
+            /**
+             * Import Id
+             * Format: uuid
+             * @description Made by the browser at each press of Import; Continue sends the same one.
+             */
+            import_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Sha256
+             * @description Hash of the file's bytes.
+             */
+            sha256: string;
+            /**
+             * Total Records
+             * @description The records the client will send.
+             */
+            total_records: number;
+        };
+        /**
          * RisImportRequest
-         * @description The parsed records of one RIS file; at most ``MAX_RIS_RECORDS`` per request.
+         * @description One batch of a file: the first one names the ``file``, the others the ``sync_run_id``.
          */
         RisImportRequest: {
+            file?: components["schemas"]["RisImportFile"] | null;
+            /**
+             * First Index
+             * @description Position in the file of records[0].
+             */
+            first_index: number;
             /** Records */
             records: components["schemas"]["RisArticleRecord"][];
+            /** @description The search that found the file's records; only with ``file``. A file that the project has under a search keeps that one. */
+            search?: components["schemas"]["ImportSearch"] | null;
+            /** Sync Run Id */
+            sync_run_id?: string | null;
         };
         /**
          * RisImportResult
-         * @description What an RIS import did: ``skipped`` records already match an article of the project.
+         * @description What became of the records of this request: ``skipped`` ones match an article of the project.
          */
         RisImportResult: {
             /** Created */
             created: number;
             /** Failed */
             failed: components["schemas"]["RisImportFailure"][];
+            /** @description The search the import belongs to; not always the one it named. */
+            search?: components["schemas"]["SearchRunRef"] | null;
+            /**
+             * Search Existed
+             * @description True when ``search`` was there before this import; false when this import made it, or there is none.
+             * @default false
+             */
+            search_existed: boolean;
             /** Skipped */
             skipped: number;
+            /**
+             * Sync Run Id
+             * Format: uuid
+             */
+            sync_run_id: string;
         };
         /** RunDetailResponse */
         RunDetailResponse: {
@@ -10426,7 +12719,7 @@ export interface components {
         };
         /**
          * ScreeningArbitrationCreate
-         * @description A ruling on the decisions the arbitrator saw: select one of them, or override.
+         * @description A ruling on the decisions its author saw: select one of them, or override.
          *
          *     A new ruling is always a new row; the latest one stands.
          */
@@ -10487,6 +12780,21 @@ export interface components {
         ScreeningAssignmentRead: {
             ai_suggestion: components["schemas"]["ScreeningAiSuggestionRead"] | null;
             article: components["schemas"]["ScreeningArticle"];
+            /**
+             * Can Change
+             * @description The caller may answer again, replacing their answer.
+             */
+            can_change: boolean;
+            /**
+             * Can Resolve
+             * @description The caller may record what was agreed.
+             */
+            can_resolve: boolean;
+            /**
+             * Copies Differ
+             * @description A removed copy of this record was answered differently, so it needs a second look. True only for a caller whose status is `conflict`; it never says what the copy's answer was.
+             */
+            copies_differ: boolean;
             /** Exclusion Reasons */
             exclusion_reasons: string[];
             /**
@@ -10513,14 +12821,12 @@ export interface components {
          * ScreeningCalibrationRead
          * @description Calibration of the AI against the human outcome of the blind prefix of the queue.
          *
-         *     A report only: nothing here writes a decision. ``prefix_size`` and
-         *     ``prefix_by_enrollment`` are ``None`` unless the caller is a project manager.
+         *     A report only: nothing here writes a decision. ``prefix_size`` is
+         *     ``None`` unless the caller is a project manager.
          */
         ScreeningCalibrationRead: {
             /** Keys */
             keys: components["schemas"]["CalibrationKeyRead"][];
-            /** Prefix By Enrollment */
-            prefix_by_enrollment: components["schemas"]["PrefixRead"][] | null;
             /** Prefix Size */
             prefix_size: number | null;
         };
@@ -10539,32 +12845,14 @@ export interface components {
             enrolled: number;
             /** Exclusion Reasons */
             exclusion_reasons: string[];
-            /** Full Text Count Locked */
-            full_text_count_locked: boolean;
             /** Full Text Enrolled */
             full_text_enrolled: number;
-            /** Full Text Ready */
-            full_text_ready: number;
             /** Full Text Reviewer Count */
             full_text_reviewer_count: number | null;
-            /** Not Enrolled */
-            not_enrolled: number;
             /** Reviewer Capable */
             reviewer_capable: number;
             /** Reviewer Count */
             reviewer_count: number | null;
-            /** Reviewer Count Locked */
-            reviewer_count_locked: boolean;
-        };
-        /**
-         * ScreeningConfigUpdate
-         * @description Reviewers per record (1 to 3) per phase; ``full_text_reviewer_count`` absent = unchanged, null = off.
-         */
-        ScreeningConfigUpdate: {
-            /** Full Text Reviewer Count */
-            full_text_reviewer_count?: number | null;
-            /** Reviewer Count */
-            reviewer_count: number;
         };
         /**
          * ScreeningDecisionCreate
@@ -10608,29 +12896,6 @@ export interface components {
             /** Rationale */
             rationale: string | null;
         };
-        /**
-         * ScreeningEnrollRequest
-         * @description Articles to enroll; omit ``article_ids`` to enroll every article of the project.
-         *
-         *     ``full_text`` sends the include/maybe outcomes of title/abstract and takes no ids.
-         */
-        ScreeningEnrollRequest: {
-            /** Article Ids */
-            article_ids?: string[] | null;
-            /**
-             * Phase
-             * @default title_abstract
-             * @enum {string}
-             */
-            phase: "title_abstract" | "full_text";
-        };
-        /** ScreeningEnrollResult */
-        ScreeningEnrollResult: {
-            /** Already Enrolled */
-            already_enrolled: number;
-            /** Enrolled */
-            enrolled: number;
-        };
         /** ScreeningOutcomeRead */
         ScreeningOutcomeRead: {
             /**
@@ -10648,16 +12913,109 @@ export interface components {
             /** Reasons Differ */
             reasons_differ: boolean;
         };
+        /** ScreeningPhaseChoice */
+        ScreeningPhaseChoice: {
+            /**
+             * Decides
+             * @enum {string}
+             */
+            decides: "one_person" | "two_people" | "none";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /**
+         * ScreeningPhasePreview
+         * @description What a change of who decides does to one phase's records.
+         */
+        ScreeningPhasePreview: {
+            /** Decided Stay */
+            decided_stay: number;
+            /** Reopen */
+            reopen: number;
+            /** Stop Waiting */
+            stop_waiting: number;
+        };
+        /**
+         * ScreeningPolicyChange
+         * @description Who decides in each phase; ``none`` (no full-text step) is a full-text choice only.
+         */
+        ScreeningPolicyChange: {
+            /**
+             * Full Text
+             * @enum {string}
+             */
+            full_text: "one_person" | "two_people" | "none";
+            /**
+             * Title Abstract
+             * @enum {string}
+             */
+            title_abstract: "one_person" | "two_people" | "none";
+        };
+        /** ScreeningPolicyPreview */
+        ScreeningPolicyPreview: {
+            /** Affected */
+            affected: number;
+            /** Affected Titles */
+            affected_titles: string[];
+            full_text: components["schemas"]["ScreeningPhasePreview"];
+            title_abstract: components["schemas"]["ScreeningPhasePreview"];
+        };
+        /**
+         * ScreeningPolicyRead
+         * @description The current choices; a phase is null until the first save.
+         */
+        ScreeningPolicyRead: {
+            /** Can Remove Full Text */
+            can_remove_full_text: boolean;
+            full_text: components["schemas"]["ScreeningPhaseChoice"] | null;
+            /** Reviewer Capable */
+            reviewer_capable: number;
+            title_abstract: components["schemas"]["ScreeningPhaseChoice"] | null;
+        };
+        /**
+         * ScreeningPolicyWrite
+         * @description A new choice, with the choices the person saw (null: there was none).
+         */
+        ScreeningPolicyWrite: {
+            /** Confirmed Affected */
+            confirmed_affected?: number | null;
+            /** Expected Full Text Id */
+            expected_full_text_id: string | null;
+            /** Expected Title Abstract Id */
+            expected_title_abstract_id: string | null;
+            /**
+             * Full Text
+             * @enum {string}
+             */
+            full_text: "one_person" | "two_people" | "none";
+            /**
+             * Mark Selected
+             * @description First save only: also select the affected articles outside prumo.
+             * @default false
+             */
+            mark_selected: boolean;
+            /**
+             * Title Abstract
+             * @enum {string}
+             */
+            title_abstract: "one_person" | "two_people" | "none";
+        };
         /**
          * ScreeningRecordRow
-         * @description One project article in a screening phase as the caller may see it.
+         * @description One record of a screening phase as the caller may see it.
          *
-         *     No abstract: the panel reads the assignment. ``assignment_id`` is ``None``
-         *     when the article is not enrolled; the ``outcome*`` fields are set only once
+         *     No abstract: the panel reads the assignment. The ``outcome*`` fields are set only once
          *     the record has an outcome; the ``ta_*`` fields are the title/abstract outcome
          *     of a full-text row. ``phase`` is the phase the row's status and decisions
          *     come from. ``queue_rank`` is the 0-based position in the returned list: the
          *     phase's queue order, or the merged list's order on a read without ``phase``.
+         *     ``held_as_duplicate`` is a ``to_screen`` record that may be a copy of another one, so
+         *     it waits outside the queue until a manager settles it; it can still be answered.
+         *     ``selected_elsewhere`` is a title/abstract record without an outcome that is selected
+         *     outside prumo, so nobody is asked about it; it can still be answered.
          */
         ScreeningRecordRow: {
             /**
@@ -10665,14 +13023,22 @@ export interface components {
              * Format: uuid
              */
             article_id: string;
-            /** Assignment Id */
-            assignment_id: string | null;
+            /**
+             * Assignment Id
+             * Format: uuid
+             */
+            assignment_id: string;
             /** Doi */
             doi: string | null;
             /** First Author */
             first_author: string | null;
             /** Has Pdf */
             has_pdf: boolean;
+            /**
+             * Held As Duplicate
+             * @default false
+             */
+            held_as_duplicate: boolean;
             /** Ingestion Source */
             ingestion_source: string | null;
             /** Journal Title */
@@ -10699,10 +13065,15 @@ export interface components {
             /** Queue Rank */
             queue_rank: number;
             /**
+             * Selected Elsewhere
+             * @default false
+             */
+            selected_elsewhere: boolean;
+            /**
              * Status
              * @enum {string}
              */
-            status: "not_enrolled" | "to_screen" | "waiting" | "in_review" | "conflict" | "included" | "excluded" | "maybe" | "not_retrieved";
+            status: "to_screen" | "waiting" | "in_review" | "conflict" | "included" | "excluded" | "maybe" | "not_retrieved";
             /** Ta Outcome */
             ta_outcome: ("include" | "exclude" | "maybe" | "not_retrieved") | null;
             /** Ta Outcome Kind */
@@ -10720,7 +13091,7 @@ export interface components {
          *     order, the full-text row replacing the title/abstract one once the article is
          *     in full text; ``reviewer_count`` is the title/abstract count, and the removed
          *     duplicates are listed by id only in ``removed_duplicate_ids`` (empty on a
-         *     phased read).
+         *     phased read). ``undoable`` belongs to a phase: null without one.
          */
         ScreeningRecordsRead: {
             /** Exclusion Reasons */
@@ -10738,6 +13109,403 @@ export interface components {
             reviewer_count: number;
             /** Rows */
             rows: components["schemas"]["ScreeningRecordRow"][];
+            undoable?: components["schemas"]["ScreeningUndoable"] | null;
+        };
+        /**
+         * ScreeningUndo
+         * @description Take back the caller's newest answer of ``phase``; ``decision_id`` names it.
+         */
+        ScreeningUndo: {
+            /**
+             * Decision Id
+             * Format: uuid
+             */
+            decision_id: string;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "title_abstract" | "full_text";
+        };
+        /** ScreeningUndoResult */
+        ScreeningUndoResult: {
+            assignment: components["schemas"]["ScreeningAssignmentRead"];
+            undoable: components["schemas"]["ScreeningUndoable"] | null;
+        };
+        /**
+         * ScreeningUndoable
+         * @description The caller's newest answer of a phase, while it can be taken back.
+         */
+        ScreeningUndoable: {
+            /**
+             * Assignment Id
+             * Format: uuid
+             */
+            assignment_id: string;
+            /**
+             * Decision Id
+             * Format: uuid
+             */
+            decision_id: string;
+        };
+        /**
+         * SearchCorrection
+         * @description What to change in a logged search: only the fields sent change.
+         */
+        SearchCorrection: {
+            /**
+             * Kind
+             * @description Only with ``other``, which needs it; a known source has its own kind.
+             */
+            kind?: ("database" | "register") | null;
+            /** Limits Note */
+            limits_note?: string | null;
+            /** Platform */
+            platform?: string | null;
+            /** Query Text */
+            query_text?: string | null;
+            /** Reported Count */
+            reported_count?: number | null;
+            /**
+             * Searched On
+             * @description Never null; at most tomorrow in UTC.
+             */
+            searched_on?: string | null;
+            /**
+             * Source
+             * @description Never null.
+             */
+            source?: ("pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other") | null;
+            /**
+             * Source Label
+             * @description The source's name; only with ``other``, which needs it.
+             */
+            source_label?: string | null;
+        };
+        /**
+         * SearchCorrectionEntry
+         * @description One changed field of a search, with the value it had.
+         */
+        SearchCorrectionEntry: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * By
+             * Format: uuid
+             */
+            by: string;
+            /**
+             * Field
+             * @enum {string}
+             */
+            field: "source" | "source_label" | "kind" | "platform" | "searched_on" | "query_text" | "limits_note" | "reported_count";
+            /** Old */
+            old: string | number | null;
+        };
+        /**
+         * SearchFileRead
+         * @description One file of a search, over every time it was imported.
+         */
+        SearchFileRead: {
+            /** Complete */
+            complete: boolean;
+            /** File Name */
+            file_name: string | null;
+            /** Imported */
+            imported: number;
+            /**
+             * Last Import
+             * Format: date-time
+             */
+            last_import: string;
+            /** Refused */
+            refused: number;
+        };
+        /**
+         * SearchImportRead
+         * @description The last import of a search run in prumo.
+         */
+        SearchImportRead: {
+            /**
+             * Can Retry
+             * @description Whether the caller may import the rest again, and it may still come.
+             */
+            can_retry: boolean;
+            /**
+             * Done
+             * @description Records of the search that got an answer.
+             */
+            done: number;
+            /** Error Code */
+            error_code: ("NCBI_UNAVAILABLE" | "REGISTER_UNAVAILABLE" | "IMPORT_TIME_LIMIT" | "IMPORT_STALE") | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "running" | "completed" | "failed";
+            /**
+             * Sync Run Id
+             * Format: uuid
+             */
+            sync_run_id: string;
+            /**
+             * Total
+             * @description Records the search found.
+             */
+            total: number;
+        };
+        /**
+         * SearchListRead
+         * @description The searches of a project, newest first.
+         */
+        SearchListRead: {
+            /**
+             * Can Review
+             * @description Whether the caller may paste, log, run again and add files.
+             */
+            can_review: boolean;
+            /** Searches */
+            searches: components["schemas"]["SearchRow"][];
+        };
+        /**
+         * SearchLog
+         * @description A search that brings no records: one with zero results, or one whose records stay out.
+         */
+        SearchLog: {
+            /**
+             * Kind
+             * @description Only and always with ``other``.
+             */
+            kind?: ("database" | "register") | null;
+            /**
+             * Not Imported Reason
+             * @description Required unless ``reported_count`` is 0.
+             */
+            not_imported_reason?: string | null;
+            /** Query Text */
+            query_text?: string | null;
+            /**
+             * Reported Count
+             * @description 0 for zero results; beside a reason, null or at least 1.
+             */
+            reported_count?: number | null;
+            /**
+             * Searched On
+             * Format: date
+             * @description At most tomorrow in UTC.
+             */
+            searched_on: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other";
+            /**
+             * Source Label
+             * @description The source's name; only and always with ``other``.
+             */
+            source_label?: string | null;
+        };
+        /**
+         * SearchRow
+         * @description A search in the list, with what it brought in.
+         */
+        SearchRow: {
+            /**
+             * Can Change
+             * @description Whether the caller may correct or withdraw it.
+             */
+            can_change: boolean;
+            /** Corrected At */
+            corrected_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Created By Name */
+            created_by_name: string | null;
+            /** Files */
+            files: components["schemas"]["SearchFileRead"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** @description Only for a search run in prumo. */
+            import_run: components["schemas"]["SearchImportRead"] | null;
+            /** Imported */
+            imported: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "database" | "register";
+            /** Limits Note */
+            limits_note: string | null;
+            /**
+             * Not Found
+             * @description PMIDs or NCT numbers the source did not return; the first 200.
+             */
+            not_found: string[];
+            /** Not Found Count */
+            not_found_count: number;
+            /** Not Imported Reason */
+            not_imported_reason: string | null;
+            /** Platform */
+            platform: string | null;
+            /**
+             * Query Origin
+             * @enum {string}
+             */
+            query_origin: "run_here" | "as_copied" | "changed" | "pasted" | "not_recorded";
+            /** Query Text */
+            query_text: string | null;
+            /** Reading */
+            reading: string | null;
+            /** Refused */
+            refused: number;
+            /** @description Only for a search run on ClinicalTrials.gov. */
+            register_run: components["schemas"]["RegisterRunRead"] | null;
+            /** Reported Count */
+            reported_count: number | null;
+            /**
+             * Searched On
+             * Format: date
+             */
+            searched_on: string;
+            /** Skipped */
+            skipped: string[];
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other";
+            /** Source Label */
+            source_label: string | null;
+            /**
+             * Strategy
+             * @description Whether the strategy it ran still gives the same query; null for a search made without one, or when the saved strategy cannot be read.
+             */
+            strategy: ("current" | "earlier") | null;
+            /**
+             * Unreadable
+             * @description Their PMIDs or NCT numbers; the first 200.
+             */
+            unreadable: string[];
+            /**
+             * Unreadable Count
+             * @description Records of a search run in prumo that came back and could not be read.
+             */
+            unreadable_count: number;
+            /** Withdrawn At */
+            withdrawn_at: string | null;
+            /** Withdrawn By Name */
+            withdrawn_by_name: string | null;
+        };
+        /**
+         * SearchRunRead
+         * @description A logged search with everything kept about it.
+         */
+        SearchRunRead: {
+            /** Corrections */
+            corrections: components["schemas"]["SearchCorrectionEntry"][];
+            /**
+             * Created By
+             * Format: uuid
+             */
+            created_by: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "database" | "register";
+            /** Limits Note */
+            limits_note: string | null;
+            /** Platform */
+            platform: string | null;
+            /**
+             * Query Origin
+             * @enum {string}
+             */
+            query_origin: "run_here" | "as_copied" | "changed" | "pasted" | "not_recorded";
+            /** Query Text */
+            query_text: string | null;
+            /** Reported Count */
+            reported_count: number | null;
+            /**
+             * Searched On
+             * Format: date
+             */
+            searched_on: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other";
+            /** Source Label */
+            source_label: string | null;
+            /** Withdrawn At */
+            withdrawn_at: string | null;
+            /** Withdrawn By */
+            withdrawn_by: string | null;
+        };
+        /**
+         * SearchRunRef
+         * @description The search an import belongs to.
+         */
+        SearchRunRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Searched On
+             * Format: date
+             */
+            searched_on: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other";
+            /** Source Label */
+            source_label: string | null;
+        };
+        /**
+         * SearchStarted
+         * @description A saved search and the state of its import.
+         */
+        SearchStarted: {
+            /**
+             * Count
+             * @description The records the source found; for a retry, those asked again.
+             */
+            count: number;
+            /**
+             * Import Status
+             * @description ``failed``: saved, but not queued; null without a run.
+             */
+            import_status: ("pending" | "failed") | null;
+            /**
+             * Search Id
+             * Format: uuid
+             */
+            search_id: string;
+            /**
+             * Sync Run Id
+             * @description Null when there is nothing to import.
+             */
+            sync_run_id: string | null;
         };
         /**
          * SectionCreateRequest
@@ -10954,6 +13722,57 @@ export interface components {
             /** Storage Key */
             storage_key: string;
         };
+        /**
+         * StrategyPageRead
+         * @description What the strategy page starts from.
+         */
+        StrategyPageRead: {
+            /**
+             * Can Review
+             * @description Whether the caller may save.
+             */
+            can_review: boolean;
+            /** Concepts */
+            concepts: components["schemas"]["ConceptProposal"][];
+            /** Keywords */
+            keywords: string[];
+            strategy: components["schemas"]["StrategyRead"] | null;
+        };
+        /**
+         * StrategyRead
+         * @description The saved strategy.
+         */
+        StrategyRead: {
+            /** Document */
+            document: components["schemas"]["BlocksStrategy"] | components["schemas"]["TextStrategy"];
+            /**
+             * Query Text
+             * @description The PubMed query; "" when there is nothing to search.
+             */
+            query_text: string;
+            /** Row Version */
+            row_version: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By Name */
+            updated_by_name: string | null;
+        };
+        /**
+         * StrategySave
+         * @description A save of the whole document.
+         */
+        StrategySave: {
+            /** Document */
+            document: components["schemas"]["BlocksStrategy"] | components["schemas"]["TextStrategy"];
+            /**
+             * Row Version
+             * @description The version this edit started from; null for the first save.
+             */
+            row_version: number | null;
+        };
         /** StudiesRead */
         StudiesRead: {
             /** Overlap Flags */
@@ -11089,6 +13908,11 @@ export interface components {
         SyncCollectionResponse: {
             /** Message */
             message: string;
+            /**
+             * Searchrunid
+             * @description The search the import was saved under; null when it has none.
+             */
+            searchRunId?: string | null;
             /** Status */
             status: string;
             /** Syncrunid */
@@ -11156,6 +13980,8 @@ export interface components {
             /** Completedat */
             completedAt?: string | null;
             counts: components["schemas"]["SyncCountsResponse"];
+            /** Errorcode */
+            errorCode?: ("ZOTERO_PAGE_FAILED" | "IMPORT_TIME_LIMIT" | "IMPORT_STALE") | null;
             /**
              * Startedat
              * Format: date-time
@@ -11167,6 +13993,8 @@ export interface components {
             syncRunId: string;
             /** Traceid */
             traceId: string;
+            /** Truncatedat */
+            truncatedAt?: number | null;
         };
         /**
          * TakeOverDraftLockResponse
@@ -11954,6 +14782,41 @@ export interface components {
             versions?: components["schemas"]["TemplateVersionHistoryEntry"][];
         };
         /**
+         * TermCount
+         * @description How many records PubMed has for one term.
+         */
+        TermCount: {
+            /** Count */
+            count: number | null;
+            /**
+             * Skipped
+             * @description PubMed does not have this phrase or heading, and leaves it out of a query.
+             */
+            skipped: boolean;
+            /**
+             * Status
+             * @description not_counted: the quota or the time ended first.
+             * @enum {string}
+             */
+            status: "counted" | "failed" | "not_counted";
+        };
+        /**
+         * TermCountsRead
+         * @description One count per term, in the order asked.
+         */
+        TermCountsRead: {
+            /** Counts */
+            counts: components["schemas"]["TermCount"][];
+        };
+        /**
+         * TermCountsRequest
+         * @description Terms to count, each on its own.
+         */
+        TermCountsRequest: {
+            /** Terms */
+            terms: (components["schemas"]["MeshTerm"] | components["schemas"]["WordTerm"] | components["schemas"]["NearbyTerm"])[];
+        };
+        /**
          * TestConnectionResponse
          * @description Connection test response.
          */
@@ -11973,6 +14836,40 @@ export interface components {
             user_id?: string | null;
             /** User Name */
             user_name?: string | null;
+        };
+        /**
+         * TextStrategy
+         * @description A strategy written as PubMed text.
+         */
+        TextStrategy: {
+            /** Known Articles */
+            known_articles: components["schemas"]["KnownArticle"][];
+            /** Limits Note */
+            limits_note?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "text";
+            /** Query Text */
+            query_text: string;
+            /** Reused */
+            reused: components["schemas"]["ReusedSource"][];
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+        };
+        /**
+         * TypeLimit
+         * @description A limit on the publication type.
+         */
+        TypeLimit: {
+            /** Reason */
+            reason: string;
+            /** Types */
+            types: ("Randomized Controlled Trial" | "Controlled Clinical Trial" | "Clinical Trial" | "Multicenter Study" | "Comparative Study" | "Observational Study" | "Validation Study" | "Systematic Review" | "Meta-Analysis" | "Review" | "Case Reports" | "Guideline")[];
         };
         /** UpdateTemplateActiveRequest */
         UpdateTemplateActiveRequest: {
@@ -12061,6 +14958,19 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /**
+         * WordTerm
+         * @description A word or phrase searched in titles and abstracts.
+         */
+        WordTerm: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "word";
+            /** Text */
+            text: string;
         };
         /**
          * ZoteroAction
@@ -13730,6 +16640,59 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Not a member of the project, or no such project, or no such RIS run of the caller or search in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request body over 16,000,000 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Empty batch, more than 500 records, a batch past the end of the file, an unknown or invalid field, or a search that is withdrawn, was run in prumo or is of another source */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ris_file_seen_api_v1_projects__project_id__articles_import_ris_seen_get: {
+        parameters: {
+            query: {
+                /** @description Hash of the file's bytes. */
+                sha256: string;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_RisFileSeen_"];
+                };
+            };
+            /** @description A member without a reviewer-capable role (a viewer) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Not a member of the project, or no such project */
             404: {
                 headers: {
@@ -13737,7 +16700,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Empty batch, more than 5000 records, or an unknown or invalid field; also when no row could be imported (every row failed and none was created or skipped): the rows and their reasons are in `error.details.failed` */
+            /** @description The hash is not 64 lower-case hexadecimal digits */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -14128,7 +17091,65 @@ export interface operations {
             };
         };
     };
-    get_duplicates_api_v1_projects__project_id__duplicates_get: {
+    post_duplicate_answer_api_v1_projects__project_id__duplicates_answers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuplicateAnswerCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_DuplicateAnswerResult_"];
+                };
+            };
+            /** @description Only project managers settle duplicates */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A record is not in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description DUPLICATE_GROUP_CHANGED: the group is not the one that was shown. DUPLICATE_CONFIRM_NEEDED: `details` names the records that hold data */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateAnswerRefusalResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_duplicate_status_api_v1_projects__project_id__duplicates_check_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -14145,7 +17166,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse_DuplicatesRead_"];
+                    "application/json": components["schemas"]["ApiResponse_DuplicateStatusRead_"];
                 };
             };
             /** @description Only project managers review duplicates */
@@ -14166,7 +17187,167 @@ export interface operations {
             };
         };
     };
-    post_duplicate_verdicts_api_v1_projects__project_id__duplicates_verdicts_post: {
+    post_duplicate_check_api_v1_projects__project_id__duplicates_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_DuplicateCheckRead_"];
+                };
+            };
+            /** @description Only project managers check for duplicates */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_duplicate_groups_api_v1_projects__project_id__duplicates_groups_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                /** @description Start at the group that holds this record, or at the first one. */
+                article?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_DuplicateGroupsRead_"];
+                };
+            };
+            /** @description Only project managers review duplicates */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_removed_duplicates_api_v1_projects__project_id__duplicates_removed_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_DuplicateRemovedRead_"];
+                };
+            };
+            /** @description Only project managers review duplicates */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_removed_duplicate_ids_api_v1_projects__project_id__duplicates_removed_ids_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_DuplicateRemovedIdsRead_"];
+                };
+            };
+            /** @description Only project managers review duplicates */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_duplicate_restore_api_v1_projects__project_id__duplicates_restore_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -14177,7 +17358,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DuplicateVerdictsCreate"];
+                "application/json": components["schemas"]["DuplicateRestoreCreate"];
             };
         };
         responses: {
@@ -14187,17 +17368,80 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse_DuplicateVerdictsResult_"];
+                    "application/json": components["schemas"]["ApiResponse_DuplicateRestoreResult_"];
                 };
             };
-            /** @description An article is not in this project */
+            /** @description Only project managers settle duplicates */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The record is not in this project */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description The record to remove has full-text or extraction work, or the record to keep was already removed */
+            /** @description DUPLICATE_NOT_REMOVED: the record is not removed now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_duplicate_undo_api_v1_projects__project_id__duplicates_undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuplicateUndoCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_DuplicateUndoResult_"];
+                };
+            };
+            /** @description Only project managers settle duplicates */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A ruling is not the caller's in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description DUPLICATE_UNDO_CLOSED: the records changed since */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14780,6 +18024,13 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_Annotated_Union_PubmedDryRunRead__PubmedImportStarted___FieldInfo_annotation_NoneType__required_True__discriminator__kind____"];
                 };
             };
+            /** @description No such search in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -15195,6 +18446,53 @@ export interface operations {
             };
         };
     };
+    set_protocol_criteria_api_v1_projects__project_id__protocol_criteria_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProtocolCriteriaWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolFacts_"];
+                };
+            };
+            /** @description Not a manager of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Refused: the protocol already has criteria (PROTOCOL_HAS_CRITERIA) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No criterion, too many or too long, an unknown key, or a NUL character */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     read_protocol_draft_api_v1_projects__project_id__protocol_draft_get: {
         parameters: {
             query?: never;
@@ -15264,21 +18562,28 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), or a draft is already running (PROTOCOL_DRAFT_ACTIVE) */
+            /** @description The chosen question is not one the caller can draft from */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), or ``again`` names a draft that cannot be reconsidered (DRAFTED_AGAIN, QUESTION_CHANGED, SCREENING_BEGUN, PROTOCOL_FINAL) */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description text is empty, too long or invalid */
+            /** @description neither a text nor a choice, both, or an invalid one */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description The caller used all their drafts on the deployment's key (PROTOCOL_DRAFT_LIMIT; ``details.limit_until`` says when the next is free), or sent too many requests in a minute */
+            /** @description The caller used all their drafts on the deployment's key (PROTOCOL_DRAFT_LIMIT), or for ``suggest`` all their question suggestions (PROTOCOL_QUESTION_LIMIT); ``details.limit_until`` says when the next is free. Or they sent too many requests in a minute */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15287,6 +18592,139 @@ export interface operations {
             };
             /** @description The background queue is unavailable. A draft this request stored is closed, unless a worker had already taken it: read the state */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_protocol_facts_api_v1_projects__project_id__protocol_facts_get: {
+        parameters: {
+            query?: {
+                /** @description A saved version, or ``final`` for the one marked; the live text when left out. */
+                version?: number | "final" | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolFacts_"];
+                };
+            };
+            /** @description Not a member of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such version in this project, or ``final`` with nothing final */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description version is neither a number in range nor ``final`` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    mark_project_protocol_api_v1_projects__project_id__protocol_marks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProtocolMarkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolRead_"];
+                };
+            };
+            /** @description Not a manager of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Refused: the protocol or its marks changed since the caller read them (PROTOCOL_CHANGED), the step is not possible now (PROTOCOL_MARK_NOT_POSSIBLE), or a withdrawal after screening began (SCREENING_BEGUN) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An unknown key or kind, a reason without an amendment, over 2,000 characters, or a NUL character */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    confirm_protocol_review_type_api_v1_projects__project_id__protocol_review_type_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProtocolTypeConfirm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolRead_"];
+                };
+            };
+            /** @description Not a manager of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown review type */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15431,6 +18869,51 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    download_protocol_word_api_v1_projects__project_id__protocol_word_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The saved protocol as a Word file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Not a member of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Refused: the protocol has no text yet (PROTOCOL_EMPTY) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
@@ -15836,7 +19319,38 @@ export interface operations {
             };
         };
     };
-    put_screening_config_api_v1_projects__project_id__screening_config_put: {
+    get_screening_policy_api_v1_projects__project_id__screening_policy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningPolicyRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_screening_policy_api_v1_projects__project_id__screening_policy_put: {
         parameters: {
             query?: never;
             header?: never;
@@ -15847,7 +19361,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ScreeningConfigUpdate"];
+                "application/json": components["schemas"]["ScreeningPolicyWrite"];
             };
         };
         responses: {
@@ -15857,17 +19371,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse_ScreeningConfigRead_"];
+                    "application/json": components["schemas"]["ApiResponse_ScreeningPolicyRead_"];
                 };
             };
-            /** @description Project not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Config frozen by a decision (or by a record sent to full text), or fewer reviewers than requested */
+            /** @description The choice changed since it was opened (SCREENING_POLICY_CHANGED), fewer than two members can screen (SCREENING_TOO_FEW_REVIEWERS), full text already has answers, so the step stays (SCREENING_CONFIG_FROZEN), or articles with extraction or quality data may move and confirmed_affected differs (SCREENING_CONFIRM_NEEDED, with the count in details) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15885,7 +19392,7 @@ export interface operations {
             };
         };
     };
-    enroll_screening_api_v1_projects__project_id__screening_enroll_post: {
+    preview_screening_policy_api_v1_projects__project_id__screening_policy_preview_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -15894,9 +19401,9 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
-                "application/json": components["schemas"]["ScreeningEnrollRequest"] | null;
+                "application/json": components["schemas"]["ScreeningPolicyChange"];
             };
         };
         responses: {
@@ -15906,29 +19413,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse_ScreeningEnrollResult_"];
+                    "application/json": components["schemas"]["ApiResponse_ScreeningPolicyPreview_"];
                 };
             };
-            /** @description An article is not in this project */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Full-text screening is not set up, or the protocol has no exclusion reasons */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Article ids given when sending records to full text */
+            /** @description Validation Error */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
@@ -15969,6 +19464,1043 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    post_screening_undo_api_v1_projects__project_id__screening_undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningUndo"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningUndoResult_"];
+                };
+            };
+            /** @description Reviewer role required in the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Screening not set up, the answer is not the caller's latest (SCREENING_NOT_LAST_ANSWER), or it can no longer be undone (SCREENING_UNDO_CLOSED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_search_strategy_api_v1_projects__project_id__search_strategy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_StrategyPageRead_"];
+                };
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The strategy was saved by a newer version of prumo */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    save_search_strategy_api_v1_projects__project_id__search_strategy_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategySave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_StrategyRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Another version is stored (STRATEGY_CHANGED); the details hold it, and are null when no strategy is stored */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request body over 2,000,000 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An unknown or invalid field, or a query longer than 50,000 characters */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The strategy was saved by a newer version of prumo */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    check_search_known_articles_api_v1_projects__project_id__search_strategy_known_articles_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnownArticlesCheck"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_KnownArticlesRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Another version is stored, or none (STRATEGY_CHANGED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request body over 2,000,000 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A query with an unclosed quotation mark or bracket, or an unknown or invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 60 PubMed term counts or 30 requests a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PubMed did not answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PubMed is not configured on this server, or the strategy was saved by a newer version of prumo */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_mesh_heading_api_v1_projects__project_id__search_strategy_mesh_heading_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeshHeadingQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MeshHeadingRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request body over 2,000,000 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No heading with this name (MESH_HEADING_UNKNOWN), an invalid name, or an unknown field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 30 MeSH lookups a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description MeSH did not answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    search_mesh_headings_api_v1_projects__project_id__search_strategy_mesh_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeshSearch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MeshHeadingsRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request body over 2,000,000 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A text under 3 or over 200 characters, with quotation marks or square brackets, or an unknown field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 30 MeSH lookups a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description MeSH did not answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    count_search_terms_api_v1_projects__project_id__search_strategy_term_counts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TermCountsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_TermCountsRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request body over 2,000,000 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No term, more than 5, or an unknown or invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 120 requests a minute; a spent quota of term counts is told per term instead */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PubMed is not configured on this server */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_search_runs_api_v1_projects__project_id__searches_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SearchListRead_"];
+                };
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    log_search_run_api_v1_projects__project_id__searches_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchLog"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SearchRunRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An unknown or invalid field, or a search with neither zero results nor the reason its records are not imported, or with both */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    run_register_query_api_v1_projects__project_id__searches_clinicaltrials_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterRunQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SearchStarted_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No saved strategy, or not the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No concept or over ten, one listed twice, an unknown field, or an expression that cannot be sent (REGISTER_EXPRESSION_REFUSED); a date over a day from the UTC date; or more studies than one search can bring in (SEARCH_TOO_LARGE) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 5 searches a minute, retries included */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ClinicalTrials.gov did not answer, did not list every study, or changed its data twice (details.reason is data_changed) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Task queue unavailable or a strategy saved by a newer version of prumo; nothing was saved */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    check_register_search_api_v1_projects__project_id__searches_clinicaltrials_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterPick"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_RegisterCheck_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No saved strategy, or not the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No concept or over ten, one listed twice, an unknown field, or an expression that cannot be sent (REGISTER_EXPRESSION_REFUSED) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 10 checks a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ClinicalTrials.gov did not answer, or answered with an error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A strategy saved by a newer version of prumo */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    count_register_words_api_v1_projects__project_id__searches_clinicaltrials_words_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterWordsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_RegisterWordsRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No word, more than 5, an unknown field, or a word that cannot be sent */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 60 requests a minute; a spent quota of word counts is told per word instead */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    run_pubmed_query_api_v1_projects__project_id__searches_pubmed_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PubmedRunQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SearchStarted_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The saved strategy is not the version sent, or the query is not its text (STRATEGY_CHANGED); PubMed was not asked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A blank query, one over 50,000 characters or with NUL, a date over a day from the UTC date, an unknown field, or more records than one search can bring in (SEARCH_TOO_LARGE) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 5 searches a minute, retries included */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PubMed did not answer, answered with an error, or did not list every record */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description NCBI_EMAIL unset, task queue unavailable or a strategy saved by a newer version of prumo; nothing was saved */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    check_pubmed_query_api_v1_projects__project_id__searches_pubmed_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PubmedQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_PubmedCheckRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A blank query, one over 50,000 characters or with NUL, or an unknown field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 30 checks a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PubMed did not answer, or answered with an error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description NCBI_EMAIL unset */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    correct_search_run_api_v1_projects__project_id__searches__search_run_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                search_run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchCorrection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SearchRunRead_"];
+                };
+            };
+            /** @description A viewer, or a member who neither made the search nor manages the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project or search in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No field, an unknown or invalid field, a source without what it needs, a change from or to pubmed once the search holds records, a count that leaves a search with neither records, zero results nor a reason, or 0 beside a reason, a full history, or a search that is withdrawn or was run in prumo */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    retry_pubmed_import_api_v1_projects__project_id__searches__search_run_id__import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                search_run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SearchStarted_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project or search in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The search is still importing, or every record of it has been asked for */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The search was withdrawn, or was not run in prumo */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 5 searches a minute, retries included */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description NCBI_EMAIL unset (a PubMed search) or task queue unavailable; nothing was saved */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    withdraw_search_run_api_v1_projects__project_id__searches__search_run_id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+                search_run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SearchRunRead_"];
+                };
+            };
+            /** @description A viewer, or a member who neither made the search nor manages the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project or search in it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An id that is not a UUID */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -17741,7 +22273,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_ScreeningAssignmentRead_"];
                 };
             };
-            /** @description Manager or consensus role required in the assignment's project, or the caller reviewed this record (no self-arbitration) */
+            /** @description Reviewer role required in the assignment's project, and the caller screened this record or is a manager or consensus member */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17755,7 +22287,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Screening not set up, the record is not in conflict, the decisions changed since it was opened, the exclusion reason is not in the protocol, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED) */
+            /** @description Screening not set up, the record is not in conflict, the decisions changed since it was opened, the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17811,7 +22343,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Screening not set up, the caller already decided (final in dual review; a solo reviewer may decide again until the record is arbitrated), the record has all its reviewers, the exclusion reason is not in the protocol, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED) */
+            /** @description Screening not set up at full text, a first answer in a project that already has extraction or quality data (SCREENING_CONFIRM_NEEDED, with the count in details; a manager starts it), the caller already decided (final in dual review; a solo reviewer may decide again until the record is arbitrated), the record has all its reviewers, the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED) */
             409: {
                 headers: {
                     [name: string]: unknown;

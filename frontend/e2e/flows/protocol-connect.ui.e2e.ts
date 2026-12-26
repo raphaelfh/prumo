@@ -13,10 +13,12 @@ import { createHash, randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type BrowserContext, type Locator, type Page } from "@playwright/test";
 
-import { loginViaUi, loginViaUiAs } from "../_fixtures/auth";
+import { loginViaUi } from "../_fixtures/auth";
 import { loadE2EEnv } from "../_fixtures/env";
-import { FIXTURE_PASSWORD, REVIEWER_B_EMAIL } from "../_fixtures/fixture-ids";
-import { adminDelete, adminInsert } from "../_fixtures/supabase-admin";
+import { REVIEWER_B_EMAIL } from "../_fixtures/fixture-ids";
+import { createProject, made, removeMade, uniqueName } from "../_fixtures/new-project";
+import { saveOnPage, windowOf } from "../_fixtures/protocol-final";
+import { barFaults, setBarWidth, settled } from "../_fixtures/top-bar";
 
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const CONNECTIONS = "**/api/v1/me/oauth-connections";
@@ -26,33 +28,12 @@ const CONNECT = "Connect AI agent";
 
 test.describe.configure({ mode: "serial" });
 
-/** What this test made, removed after it whatever way it ended. */
-const made = { names: new Set<string>(), ids: new Set<string>(), windows: new Set<BrowserContext>() };
-
-test.afterEach(async () => {
-  for (const context of made.windows) await context.close().catch(() => undefined);
-  for (const id of made.ids) await adminDelete("projects", `id=eq.${id}`).catch(() => undefined);
-  for (const name of made.names) await adminDelete("projects", `name=eq.${encodeURIComponent(name)}`).catch(() => undefined);
-  made.windows.clear();
-  made.ids.clear();
-  made.names.clear();
-});
+test.afterEach(removeMade);
 
 /** The dialog's connection line; a copy button has a status of its own, for screen readers. */
 const connectionLine = (dialog: Locator) => dialog.locator('p[role="status"]');
 
 const suffix = () => `${Date.now()}-${randomBytes(3).toString("hex")}`;
-
-async function createProject(page: Page, name: string): Promise<string> {
-  made.names.add(name);
-  await page.getByRole("button", { name: "New Project" }).first().click();
-  await page.getByPlaceholder(/Systematic Review on Type 2 Diabetes/).fill(name);
-  await page.getByRole("button", { name: "Create Project" }).click();
-  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
-  const projectId = /\/projects\/([0-9a-f-]{36})$/.exec(page.url())![1];
-  made.ids.add(projectId);
-  return projectId;
-}
 
 const protocolUrl = (projectId: string) => `/projects/${projectId}?tab=protocol`;
 
@@ -106,10 +87,6 @@ async function tabTo(page: Page, target: Locator, key: "Tab" | "Shift+Tab" = "Ta
     await page.keyboard.press(key);
   }
   await expect(target, `${key} never reached it`).toBeFocused();
-}
-
-async function settled(page: Page): Promise<void> {
-  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
 }
 
 async function setTheme(page: Page, scheme: "light" | "dark"): Promise<void> {
@@ -215,64 +192,16 @@ async function onlyLocal(context: BrowserContext): Promise<void> {
 
 /** Text of a 62-character project name. */
 function longName(): string {
-  return `E2E connect ${suffix()} multicentre cohort of heart failure readmission`.slice(0, 62).padEnd(62, "x");
-}
-
-/** The window set so that the top bar is `target` px wide. */
-async function setBarWidth(page: Page, target: number): Promise<void> {
-  const header = page.locator("header");
-  const measure = () => header.evaluate((element) => ({ bar: element.getBoundingClientRect().width, inner: window.innerWidth }));
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const { bar, inner } = await measure();
-    await page.setViewportSize({ width: Math.round(target + inner - bar), height: 800 });
-  }
-  await expect.poll(async () => (await measure()).bar, { message: `bar of ${target}px` }).toBe(target);
-  await settled(page);
-}
-
-/**
- * What is wrong with the bar as painted: it scrolls, a control leaves it, two controls cover each
- * other, or a control's text is cut. The breadcrumb may truncate a long project name.
- */
-async function barFaults(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const header = document.querySelector("header")!;
-    const bar = header.getBoundingClientRect();
-    const painted = (element: Element) => {
-      const box = element.getBoundingClientRect();
-      return box.width > 1 && box.height > 1 && getComputedStyle(element).visibility !== "hidden";
-    };
-    const nameOf = (element: Element) => element.getAttribute("aria-label") || (element.textContent ?? "").trim() || element.tagName;
-    const controls = [...header.querySelectorAll("button, a, [role=tab]")].filter(painted);
-    const faults: string[] = [];
-    if (header.scrollWidth > header.clientWidth) faults.push(`the bar scrolls: ${header.scrollWidth} > ${header.clientWidth}`);
-    controls.forEach((control, at) => {
-      const a = control.getBoundingClientRect();
-      if (a.left < bar.left - 0.5 || a.right > bar.right + 0.5) faults.push(`${nameOf(control)} leaves the bar`);
-      // A button's transparent hit box widens its scroll size: only what clips can cut a name.
-      for (const part of control.closest("nav") ? [] : [control, ...control.querySelectorAll("*")]) {
-        if (getComputedStyle(part).overflowX !== "visible" && painted(part) && part.scrollWidth > part.clientWidth + 1) {
-          faults.push(`${nameOf(control)} is cut`);
-        }
-      }
-      for (const other of controls.slice(at + 1)) {
-        if (control.contains(other) || other.contains(control)) continue;
-        const b = other.getBoundingClientRect();
-        if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) {
-          faults.push(`${nameOf(control)} over ${nameOf(other)}`);
-        }
-      }
-    });
-    return faults;
-  });
+  return `${uniqueName("connect")} multicentre cohort of heart failure readmission`.slice(0, 62).padEnd(62, "x");
 }
 
 /** Which of the foldable controls the bar must draw, by the table of the plan. */
 function drawn(width: number, { manager, total }: { manager: boolean; total: boolean }) {
   return {
-    total: total && width >= 400,
-    connect: manager && width >= 1120,
-    versions: width >= (manager ? 1440 : 1088),
+    total: total && width >= 600,
+    connect: manager && width >= 440,
+    mark: width >= 492,
+    versions: width >= 440,
   };
 }
 
@@ -290,6 +219,8 @@ async function checkBar(
   const controls: [shown: boolean, offered: boolean, button: Locator, item: RegExp][] = [
     [want.total, state.total, header.locator("#protocol-missing-total"), /^\d+ left$/],
     [want.connect, state.manager, header.getByRole("button", { name: connect, exact: true }), new RegExp(`^${connect}$`)],
+    // A document that is not final, for who can edit.
+    [want.mark, state.manager && state.documentItems, header.getByRole("button", { name: "Mark as final", exact: true }), /^Mark as final$/],
     [want.versions, state.versions, header.getByRole("button", { name: /^Versions/ }), /^Versions/],
   ];
   // By visibility: a folded button stays in the page, and a reader's total is text, not a button.
@@ -298,7 +229,8 @@ async function checkBar(
   await expectNoSidewaysScroll(page, where);
 
   const expected = controls.filter(([shown, offered]) => offered && !shown).map(([, , , item]) => item);
-  if (state.documentItems) expected.push(/^Copy for PROSPERO$/, /^Export \.md$/);
+  // A document has its Export button at every width, outside More actions.
+  await expect(header.getByRole("button", { name: "Export", exact: true }), where).toBeVisible({ visible: state.documentItems });
   const more = header.getByRole("button", { name: "More actions" });
   if (expected.length === 0) {
     await expect(more, `${where}: an empty menu`).toHaveCount(0);
@@ -321,7 +253,7 @@ test.describe("Connect AI agent", () => {
     const token = await loginViaUi(page);
     const headers = { Authorization: `Bearer ${token}` };
     try {
-      const projectId = await createProject(page, `E2E connect allow ${suffix()}`);
+      const projectId = await createProject(page, uniqueName("connect allow"));
       await openProtocol(page, projectId);
       await page.locator("#protocol-connect-button").click();
       const dialog = page.getByRole("dialog", { name: CONNECT });
@@ -356,7 +288,7 @@ test.describe("Connect AI agent", () => {
     const state = { rows: [] as Row[] };
     await stubConnections(page, state);
     await loginViaUi(page);
-    await openProtocol(page, await createProject(page, `E2E connect keys ${suffix()}`));
+    await openProtocol(page, await createProject(page, uniqueName("connect keys")));
     const button = page.locator("#protocol-connect-button");
     const dialog = page.getByRole("dialog", { name: CONNECT });
     const control = (role: "button" | "link", name: string) => dialog.getByRole(role, { name, exact: true });
@@ -404,7 +336,7 @@ test.describe("Connect AI agent", () => {
     const projectId = await createProject(page, longName());
     await openProtocol(page, projectId);
 
-    const widths = [360, 399, 400, 768, 1088, 1119, 1120, 1408, 1439, 1440, 1600];
+    const widths = [360, 439, 440, 491, 492, 599, 600, 739, 740, 799, 800, 823, 824, 1088, 1440, 1600];
     for (const width of widths) {
       await checkBar(page, width, { name: "start box", manager: true, total: false, versions: false, documentItems: false });
     }
@@ -412,10 +344,7 @@ test.describe("Connect AI agent", () => {
     await setBarWidth(page, 1600);
     await startDocument(page);
     // Saved once, so that a reload still has a document; then edited, so that Save is in the bar.
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    const saving = page.getByRole("dialog", { name: "Save changes" });
-    await saving.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(saving).toBeHidden();
+    await saveOnPage(page);
     await page.getByLabel("Title", { exact: true }).fill("Unsaved title");
     const inDocument = { manager: true, total: true, versions: true, documentItems: true };
     for (const width of widths) {
@@ -448,18 +377,12 @@ test.describe("Connect AI agent", () => {
     await openProtocol(finger, projectId);
     expect(await finger.evaluate(() => matchMedia("(pointer: coarse)").matches), "a coarse pointer").toBe(true);
     await finger.getByLabel("Title", { exact: true }).fill("Unsaved title");
-    for (const width of [400, 768, 1120, 1408, 1440]) await checkBar(finger, width, { name: "touch", ...inDocument });
+    for (const width of [390, 600, 740, 768, 1120, 1440]) await checkBar(finger, width, { name: "touch", ...inDocument });
 
-    // A reviewer of the same project: Versions from 68rem, no Connect.
-    const me = await reviewerId();
-    await adminInsert("project_members", [{ project_id: projectId, user_id: me, role: "reviewer" }]);
-    const context = await browser.newContext({ baseURL: loadE2EEnv().frontendUrl, viewport: { width: 1600, height: 800 } });
-    made.windows.add(context);
-    const reader = await context.newPage();
-    await loginViaUiAs(reader, REVIEWER_B_EMAIL, FIXTURE_PASSWORD);
-    await openProtocol(reader, projectId);
+    // A reviewer of the same project: Versions from 27.5rem as for a manager, no Connect.
+    const { page: reader } = await windowOf(browser, projectId, REVIEWER_B_EMAIL, "reviewer");
     await expect(reader.getByText("Only project managers can edit the protocol.")).toBeVisible();
-    await checkBar(reader, 1088, { name: "reviewer", manager: false, total: true, versions: true, documentItems: true });
+    for (const width of [439, 440, 740]) await checkBar(reader, width, { name: "reviewer", manager: false, total: true, versions: true, documentItems: true });
   });
 
   test("a phone: the menu opens it, no sideways scroll, 44px targets", async ({ browser }) => {
@@ -475,7 +398,7 @@ test.describe("Connect AI agent", () => {
     const state = { rows: [] as Row[] };
     await stubConnections(page, state);
     await loginViaUi(page);
-    const projectId = await createProject(page, `E2E connect phone ${suffix()}`);
+    const projectId = await createProject(page, uniqueName("connect phone"));
     await openProtocol(page, projectId);
     await startDocument(page);
     const more = page.getByRole("button", { name: "More actions" });
@@ -506,7 +429,7 @@ test.describe("Connect AI agent", () => {
     const state = { rows: [] as Row[] };
     await stubConnections(page, state);
     await loginViaUi(page);
-    const projectId = await createProject(page, `E2E connect axe ${suffix()}`);
+    const projectId = await createProject(page, uniqueName("connect axe"));
     const dialog = page.getByRole("dialog", { name: CONNECT });
     for (const [rows, status] of [
       [[], "None yet."],
@@ -538,7 +461,7 @@ test.describe("Connect AI agent", () => {
 
   test("Methods shows the sentence", async ({ page }) => {
     await loginViaUi(page);
-    const projectId = await createProject(page, `E2E connect methods ${suffix()}`);
+    const projectId = await createProject(page, uniqueName("connect methods"));
     await page.route(/\/api\/v1\/projects\/[0-9a-f-]{36}\/(protocol|reporting\/methods)$/, async (route) => {
       const response = await route.fetch();
       const body = (await response.json()) as { data: Record<string, unknown> };
@@ -561,14 +484,3 @@ test.describe("Connect AI agent", () => {
     ).toBeVisible({ timeout: 30_000 });
   });
 });
-
-async function reviewerId(): Promise<string> {
-  const env = loadE2EEnv();
-  const response = await fetch(`${env.supabaseUrl}/auth/v1/token?grant_type=password`, {
-    method: "POST",
-    headers: { apikey: env.supabaseAnonKey!, "Content-Type": "application/json" },
-    body: JSON.stringify({ email: REVIEWER_B_EMAIL, password: FIXTURE_PASSWORD }),
-  });
-  if (!response.ok) throw new Error(`login(${REVIEWER_B_EMAIL}) failed: ${response.status}`);
-  return ((await response.json()) as { user: { id: string } }).user.id;
-}

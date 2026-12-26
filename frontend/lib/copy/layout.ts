@@ -27,6 +27,7 @@ export const layout = {
     navOverview: 'Overview',
     navPlanning: 'Planning & Protocol',
     navProtocol: 'Protocol',
+    navSearch: 'Search',
     navArticles: 'Articles',
     navScreening: 'Screening',
     navDataExtraction: 'Data extraction',
@@ -37,8 +38,8 @@ export const layout = {
     // Leaving a page that holds unsaved edits
     leaveTitle: 'Leave without saving?',
     leaveLosesEdits: 'Your unsaved edits on this page will be lost.',
-    leaveLosesText: 'The text you started for a protocol is not saved and will be lost.',
-    leaveLosesBoth: 'Your unsaved edits on this page, and the text you started for a protocol, will be lost.',
+    leaveLosesText: 'The text you typed for a new project or protocol is not saved and will be lost.',
+    leaveLosesBoth: 'Your unsaved edits on this page, and the text you typed for a new project or protocol, will be lost.',
     leaveStay: 'Keep editing',
     leaveConfirm: 'Leave without saving',
 
@@ -53,6 +54,14 @@ export const layout = {
 
     // Sidebar toggle
     sidebarToggleAriaLabel: 'Toggle sidebar',
+
+    // The page's right panel
+    sidePanel: 'Side panel',
+    sidePanelViews: 'Views',
+    sidePanelToggle: 'Toggle side panel',
+    sidePanelClose: 'Close',
+    sidePanelResize: 'Resize side panel',
+    sidePanelResizeHint: 'Drag to resize · Double-click to reset',
 
     // One-pane master-detail on a phone: the way back from an open record to its list
     backToList: 'Back to list',

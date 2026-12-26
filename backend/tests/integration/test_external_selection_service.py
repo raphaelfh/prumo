@@ -88,7 +88,7 @@ async def test_select_writes_the_provenance(db_session: AsyncSession) -> None:
         db_session,
         scope.project_id,
         MANAGER,
-        _write([scope.never_enrolled], selected_on=date(2026, 3, 12), note="From list X"),
+        _write([scope.unanswered], selected_on=date(2026, 3, 12), note="From list X"),
     )
     assert (result.selected, result.already_selected, result.overlapping, result.skipped) == (
         1,
@@ -97,7 +97,7 @@ async def test_select_writes_the_provenance(db_session: AsyncSession) -> None:
         [],
     )
     [row] = await svc.owned_selections(
-        db_session, project_id=scope.project_id, article_ids=[scope.never_enrolled]
+        db_session, project_id=scope.project_id, article_ids=[scope.unanswered]
     )
     assert (row.source, row.selected_on, row.note, row.created_by) == (
         "Hand search",
@@ -112,13 +112,13 @@ async def test_a_second_put_leaves_an_active_selection_untouched(
     db_session: AsyncSession,
 ) -> None:
     scope = await build_review_scope(db_session)
-    await svc.select_articles(db_session, scope.project_id, MANAGER, _write([scope.never_enrolled]))
+    await svc.select_articles(db_session, scope.project_id, MANAGER, _write([scope.unanswered]))
     again = await svc.select_articles(
-        db_session, scope.project_id, MANAGER, _write([scope.never_enrolled], source="Other")
+        db_session, scope.project_id, MANAGER, _write([scope.unanswered], source="Other")
     )
     assert (again.selected, again.already_selected) == (0, 1)
     [row] = await svc.owned_selections(
-        db_session, project_id=scope.project_id, article_ids=[scope.never_enrolled]
+        db_session, project_id=scope.project_id, article_ids=[scope.unanswered]
     )
     assert row.source == "Hand search"
 
@@ -131,13 +131,13 @@ async def test_a_removed_duplicate_is_skipped_and_the_rest_proceeds(
         db_session,
         scope.project_id,
         MANAGER,
-        _write([scope.removed_duplicate, scope.never_enrolled]),
+        _write([scope.removed_duplicate, scope.unanswered]),
     )
     assert result.selected == 1
     assert result.skipped == [
         ExternalSkipped(article_id=scope.removed_duplicate, reason="removed_duplicate")
     ]
-    assert await svc.active_ids(db_session, scope.project_id) == [scope.never_enrolled]
+    assert await svc.active_ids(db_session, scope.project_id) == [scope.unanswered]
 
 
 async def test_a_foreign_article_refuses_the_whole_request_and_writes_nothing(
@@ -147,18 +147,18 @@ async def test_a_foreign_article_refuses_the_whole_request_and_writes_nothing(
     foreign = await make_screening_article(db_session, SEED.secondary_project, title="FOREIGN")
     with pytest.raises(ArticleNotFoundError):
         await svc.select_articles(
-            db_session, scope.project_id, MANAGER, _write([scope.never_enrolled, foreign])
+            db_session, scope.project_id, MANAGER, _write([scope.unanswered, foreign])
         )
     assert await _rows(db_session, scope.project_id) == 0
 
 
 async def test_remove_records_who_and_when_and_ends_ownership(db_session: AsyncSession) -> None:
     scope = await build_review_scope(db_session)
-    await svc.select_articles(db_session, scope.project_id, MANAGER, _write([scope.never_enrolled]))
-    await svc.remove(db_session, scope.project_id, [scope.never_enrolled], MANAGER)
+    await svc.select_articles(db_session, scope.project_id, MANAGER, _write([scope.unanswered]))
+    await svc.remove(db_session, scope.project_id, [scope.unanswered], MANAGER)
     with pytest.raises(svc.ExternalSelectionNotFoundError):
         await svc.owned_selections(
-            db_session, project_id=scope.project_id, article_ids=[scope.never_enrolled]
+            db_session, project_id=scope.project_id, article_ids=[scope.unanswered]
         )
     row = (
         await db_session.execute(
@@ -170,14 +170,14 @@ async def test_remove_records_who_and_when_and_ends_ownership(db_session: AsyncS
 
 async def test_selecting_again_after_a_removal_reuses_the_row(db_session: AsyncSession) -> None:
     scope = await build_review_scope(db_session)
-    await svc.select_articles(db_session, scope.project_id, MANAGER, _write([scope.never_enrolled]))
-    await svc.remove(db_session, scope.project_id, [scope.never_enrolled], MANAGER)
+    await svc.select_articles(db_session, scope.project_id, MANAGER, _write([scope.unanswered]))
+    await svc.remove(db_session, scope.project_id, [scope.unanswered], MANAGER)
     again = await svc.select_articles(
-        db_session, scope.project_id, MANAGER, _write([scope.never_enrolled], source="Registry")
+        db_session, scope.project_id, MANAGER, _write([scope.unanswered], source="Registry")
     )
     assert again.selected == 1
     [row] = await svc.owned_selections(
-        db_session, project_id=scope.project_id, article_ids=[scope.never_enrolled]
+        db_session, project_id=scope.project_id, article_ids=[scope.unanswered]
     )
     assert (row.source, row.removed_at, row.removed_by) == ("Registry", None, None)
     assert await _rows(db_session, scope.project_id) == 1
@@ -197,7 +197,7 @@ async def test_the_guard_does_not_cross_projects(db_session: AsyncSession) -> No
 
 async def test_remove_many_is_one_update_and_all_or_nothing(db_session: AsyncSession) -> None:
     scope = await build_review_scope(db_session)
-    ids = [scope.never_enrolled, scope.inclusion_a]
+    ids = [scope.unanswered, scope.inclusion_a]
     await svc.select_articles(db_session, scope.project_id, MANAGER, _write(ids))
     assert await svc.remove(db_session, scope.project_id, [*ids, ids[0]], MANAGER) == 2
     assert await svc.active_ids(db_session, scope.project_id) == []
@@ -217,16 +217,16 @@ async def test_preview_classifies_each_report_and_writes_nothing(
     db_session: AsyncSession,
 ) -> None:
     scope = await build_review_scope(db_session)
-    await svc.select_articles(db_session, scope.project_id, MANAGER, _write([scope.never_enrolled]))
+    await svc.select_articles(db_session, scope.project_id, MANAGER, _write([scope.unanswered]))
     ids = [
-        scope.never_enrolled,
+        scope.unanswered,
         scope.full_text_exclusion,
         scope.removed_duplicate,
         scope.inclusion_a,
     ]
     preview = await svc.preview(db_session, scope.project_id, ids)
     by_id = {item.article_id: item for item in preview.items}
-    assert by_id[scope.never_enrolled].status == "already_selected"
+    assert by_id[scope.unanswered].status == "already_selected"
     assert by_id[scope.full_text_exclusion].status == "overlap"
     assert by_id[scope.removed_duplicate].status == "removed_duplicate"
     assert by_id[scope.inclusion_a].status == "will_enter"
@@ -246,10 +246,10 @@ async def test_the_external_scope_is_selected_minus_overlaps(db_session: AsyncSe
         db_session,
         scope.project_id,
         MANAGER,
-        _write([scope.never_enrolled, scope.inclusion_a, scope.full_text_exclusion]),
+        _write([scope.unanswered, scope.inclusion_a, scope.full_text_exclusion]),
     )
     assert set(await svc.external_scope_ids(db_session, scope.project_id)) == {
-        scope.never_enrolled,
+        scope.unanswered,
         scope.inclusion_a,
     }
     assert await svc.active_count(db_session, scope.project_id) == 3  # the overlap still counts
@@ -269,8 +269,8 @@ async def test_an_article_removed_as_a_duplicate_leaves_the_scope_and_the_count(
     db_session: AsyncSession,
 ) -> None:
     scope = await build_review_scope(db_session)
-    await svc.select_articles(db_session, scope.project_id, MANAGER, _write([scope.never_enrolled]))
-    await remove_duplicate(db_session, scope.project_id, scope.never_enrolled, scope.inclusion_a)
+    await svc.select_articles(db_session, scope.project_id, MANAGER, _write([scope.unanswered]))
+    await remove_duplicate(db_session, scope.project_id, scope.unanswered, scope.inclusion_a)
     assert await svc.active_ids(db_session, scope.project_id) == []
     assert await svc.active_count(db_session, scope.project_id) == 0
 
@@ -281,13 +281,13 @@ async def test_the_read_flags_overlaps_only_when_asked(db_session: AsyncSession)
         db_session,
         scope.project_id,
         MANAGER,
-        _write([scope.never_enrolled, scope.full_text_exclusion], selected_on=date(2026, 1, 5)),
+        _write([scope.unanswered, scope.full_text_exclusion], selected_on=date(2026, 1, 5)),
     )
     manager_view = await svc.read(db_session, scope.project_id, include_overlap=True)
     flags = {item.article_id: item.overlap for item in manager_view.items}
-    assert flags == {scope.never_enrolled: False, scope.full_text_exclusion: True}
+    assert flags == {scope.unanswered: False, scope.full_text_exclusion: True}
     assert (manager_view.count, manager_view.overlap_count) == (2, 1)
-    assert {item.title for item in manager_view.items} == {"Never enrolled", "Full-text exclusion"}
+    assert {item.title for item in manager_view.items} == {"Unanswered", "Full-text exclusion"}
     member_view = await svc.read(db_session, scope.project_id, include_overlap=False)
     assert all(item.overlap is None for item in member_view.items)
     assert (member_view.count, member_view.overlap_count) == (2, None)

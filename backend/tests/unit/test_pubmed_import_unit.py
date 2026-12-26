@@ -9,7 +9,7 @@ drives them unmocked.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -26,10 +26,11 @@ from app.schemas.pubmed_import import (
     PubmedDryRunRead,
     PubmedImportRequest,
 )
-from app.services.pubmed_import_service import (
+from app.schemas.search_run import ImportSearch
+from app.services.pubmed_import_service import NcbiEmailMissingError
+from app.services.queued_import_service import (
     ImportQueueUnavailableError,
     ImportRunNotFoundError,
-    NcbiEmailMissingError,
     run_counts,
 )
 
@@ -82,7 +83,7 @@ def test_queue_unavailable_is_a_503_app_error() -> None:
 def test_missing_ncbi_email_is_a_503_app_error() -> None:
     err = NcbiEmailMissingError()
     assert (err.status_code, err.code) == (503, "NCBI_EMAIL_NOT_CONFIGURED")
-    assert err.message == "PubMed import is not configured on this server."
+    assert err.message == "PubMed is not configured on this server."
 
 
 # ---------------------------------------------------------------------------
@@ -108,6 +109,8 @@ class _Harness:
             get_run=AsyncMock(),
         )
         self.delay = MagicMock(side_effect=lambda **_: self.order.append("delay"))
+        self.ensure_reviewer = AsyncMock()
+        monkeypatch.setattr(pubmed_import, "ensure_project_reviewer", self.ensure_reviewer)
         monkeypatch.setattr(pubmed_import, "PubmedImportService", lambda _db: self.service)
         monkeypatch.setattr(pubmed_import, "import_pubmed_task", SimpleNamespace(delay=self.delay))
 
@@ -143,9 +146,18 @@ async def test_handler_dry_run_returns_counts(harness: _Harness) -> None:
     assert envelope.data.kind == "dry_run"
     assert envelope.data == counts
     assert envelope.trace_id == "trace-1"
+    harness.ensure_reviewer.assert_awaited_once_with(harness.db, PROJECT, CALLER)
     harness.service.dry_run.assert_awaited_once_with(PROJECT, ["1", "2", "2"])
     harness.service.start.assert_not_awaited()
     harness.delay.assert_not_called()
+
+
+async def test_handler_passes_the_search_to_the_start(harness: _Harness) -> None:
+    search = ImportSearch(source="pubmed", searched_on=date(2026, 3, 1))
+
+    await harness.post(PubmedImportRequest(pmids=["1"], search=search), Response())
+
+    harness.service.start.assert_awaited_once_with(PROJECT, CALLER, search)
 
 
 async def test_handler_started_is_202(harness: _Harness) -> None:
@@ -157,7 +169,7 @@ async def test_handler_started_is_202(harness: _Harness) -> None:
     assert envelope.data.kind == "started"
     assert envelope.data.sync_run_id == RUN
     assert envelope.data.status == "pending"
-    harness.service.start.assert_awaited_once_with(PROJECT, CALLER)
+    harness.service.start.assert_awaited_once_with(PROJECT, CALLER, None)
     assert harness.order == ["commit", "delay"]
     harness.delay.assert_called_once_with(
         project_id=str(PROJECT), sync_run_id=str(RUN), pmids=["42908551"], trace_id="trace-1"
@@ -186,6 +198,15 @@ async def test_handler_failed_enqueue_marks_run_failed(harness: _Harness) -> Non
 
     harness.service.mark_failed.assert_awaited_once_with(project_id=PROJECT, sync_run_id=RUN)
     assert harness.order == ["commit", "delay", "mark_failed", "commit"]
+
+
+async def test_handler_a_run_that_cannot_be_failed_raises(harness: _Harness) -> None:
+    """The plain import has no saved search to report: the error is the answer."""
+    harness.delay.side_effect = ConnectionError("broker down")
+    harness.service.mark_failed.side_effect = OSError("database gone")
+
+    with pytest.raises(OSError, match="database gone"):
+        await harness.post(PubmedImportRequest(pmids=["1"]), Response())
 
 
 async def test_poll_handler_returns_the_run(harness: _Harness) -> None:

@@ -8,6 +8,7 @@ interface SortIconHeaderProps {
     label: string;
     direction: SortDirection | null;
     onSort: () => void;
+    disabled?: boolean;
     labelClassName?: string;
     iconClassName?: string;
     containerClassName?: string;
@@ -17,6 +18,7 @@ export function SortIconHeader({
     label,
     direction,
     onSort,
+    disabled,
     labelClassName,
     iconClassName,
     containerClassName,
@@ -36,6 +38,7 @@ export function SortIconHeader({
                 label={t('shared', 'listSortBy').replace('{{label}}', label)}
                 size="icon-xs"
                 onClick={onSort}
+                disabled={disabled}
                 className="hover:bg-transparent"
                 icon={icon}
             />

@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {protocolReadWith, protocolRead, sampleValue} from '@/test/helpers/protocolFixtures';
+import {protocolReadWith, protocolRead, readBeforeTexts, sampleValue} from '@/test/helpers/protocolFixtures';
 import {REVIEW_TYPES} from '@/types/project';
 
 import {PROTOCOL_FIELDS, type FieldValue, type ProtocolFieldKey} from './fields';
@@ -50,6 +50,22 @@ describe('prosperoMarkdown', () => {
     expect(text).toContain('_Not specified_');
   });
 
+  it('writes the planned use of AI when there is one, and no heading when there is none or no key', () => {
+    const written = protocolReadWith({
+      'protocol_metadata.certainty': 'GRADE',
+      'protocol_metadata.planned_ai_use': 'Screening\n# Injected',
+    });
+    expect(prosperoMarkdown(written.document, LABELS, 'P')).toContain(
+      '### Certainty of evidence\n\nGRADE\n\n### Planned use of AI\n\nScreening\n\\# Injected\n\n## 5. Timeline & Stage',
+    );
+    const blank = protocolReadWith({'protocol_metadata.planned_ai_use': '  '});
+    for (const read of [protocolRead(), blank, readBeforeTexts()]) {
+      const text = prosperoMarkdown(read.document, LABELS, 'P');
+      expect(text).not.toContain('Planned use of AI');
+      expect(text).toContain('### Certainty of evidence\n\n_Not specified_\n\n## 5. Timeline & Stage');
+    }
+  });
+
   it('does not let a text break the structure', () => {
     const hostile = 'first\n# Fake heading\n## 6. Team, Funding & Admin\n---\n| a | b |';
     const read = protocolReadWith({
@@ -84,5 +100,199 @@ describe('protocolFilename', () => {
   it('slugs the project name', () => {
     expect(protocolFilename('My Project / 2026')).toBe('my-project-2026-prospero-protocol.md');
     expect(protocolFilename('')).toBe('protocol-prospero-protocol.md');
+  });
+});
+
+describe('prosperoMarkdown by review type', () => {
+  const WAITING = ['comparator_models', 'outcomes', 'timing'] as const;
+  const SCOPING_LINE =
+    '> PROSPERO does not accept scoping reviews. OSF Registries (`https://osf.io/registries`) does. The fields below are in PROSPERO\'s order.';
+
+  it('a scoping review says where it can be registered, and leaves out an empty waiting element only', () => {
+    const read = protocolReadWith({review_type: 'scoping', 'picots.comparator_models.exclusion': ['Surgery']});
+    const text = prosperoMarkdown(read.document, {...LABELS, index_models: 'Concept'}, 'P', WAITING);
+    expect(text.split('\n')[2]).toBe(SCOPING_LINE);
+    expect(text).not.toContain('Formatted for PROSPERO');
+    expect(text).toContain('#### Comparators\n_Not specified_\n- **Exclude:** Surgery');
+    expect(text).toContain('#### Concept');
+    expect(text).not.toContain('#### Outcomes');
+    expect(text).not.toContain('#### Timing');
+    expect(text).toContain('#### Population');
+  });
+
+  it('another type on screen keeps every element, whatever the read says waits', () => {
+    const read = protocolReadWith({review_type: 'interventional'});
+    const text = prosperoMarkdown(read.document, LABELS, 'P', WAITING);
+    expect(text).toContain('#### Outcomes');
+    expect(text).toContain('Formatted for PROSPERO');
+  });
+
+  it('a diagnostic review names the Target condition', () => {
+    const read = protocolReadWith({review_type: 'diagnostic', condition_studied: 'Stroke'});
+    const text = prosperoMarkdown(read.document, {...LABELS, condition_studied: 'Target condition'}, 'P');
+    expect(text).toContain('**Target condition:** Stroke');
+    expect(text).not.toContain('Condition studied');
+  });
+
+  it("an interventional review reads as today's", () => {
+    const read = protocolReadWith({review_type: 'interventional', condition_studied: 'Stroke'});
+    expect(prosperoMarkdown(read.document, LABELS, 'P')).toMatchInlineSnapshot(`
+      "# P
+
+      > Formatted for PROSPERO 2025/2026 (\`https://www.crd.york.ac.uk/PROSPERO/\`).
+
+      ## 1. Overview / Background
+      **Review title:** P
+      **Original language title:** _Not specified_
+      **Type of review:** Interventions
+      **Living systematic review:** No
+      **Condition studied:** Stroke
+
+      ### Review question
+
+      _Not specified_
+
+      ### Rationale
+
+      _Not specified_
+
+      ### Context and setting
+
+      _Not specified_
+
+      ### Check for similar reviews
+
+      _Not specified_
+
+      ## 2. Review Question & Eligibility
+      #### Population
+      _Not specified_
+
+      #### Index models
+      _Not specified_
+
+      #### Comparators
+      _Not specified_
+
+      #### Outcomes
+      _Not specified_
+
+      #### Timing
+      _Not specified_
+
+      #### Setting
+      _Not specified_
+
+      ### Cross-cutting eligibility criteria
+      **Include:** _Not specified_
+      **Exclude:** _Not specified_
+
+      ### Types of study to be included
+      **Study designs:** _Not specified_
+
+      ### Study date restrictions
+
+      _Not specified_
+
+      ### Additional outcomes
+
+      _Not specified_
+
+      ## 3. Searches
+      **Databases searched:** _Not specified_
+      **Search start date:** _Not specified_
+      **Search end date:** _Not specified_
+      **Language restrictions:** _Not specified_
+      **Keywords:** _Not specified_
+      **Link to published search strategy:** _Not specified_
+
+      ### Search strategy
+
+      _Not specified_
+
+      ### Other study identification methods
+
+      _Not specified_
+
+      ### Unpublished studies
+
+      _Not specified_
+
+      ## 4. Methods
+      ### Study selection (screening)
+
+      _Not specified_
+
+      ### Data extraction
+
+      _Not specified_
+
+      ### Risk of bias (quality) assessment
+
+      _Not specified_
+
+      ### Strategy for data synthesis
+
+      _Not specified_
+
+      ### Analysis of subgroups or subsets
+
+      _Not specified_
+
+      ### Risk of bias due to missing results
+
+      _Not specified_
+
+      ### Certainty of evidence
+
+      _Not specified_
+
+      ## 5. Timeline & Stage
+      **Anticipated or actual start date:** _Not specified_
+      **Anticipated completion date:** _Not specified_
+      **Review status:** _Not specified_
+
+      | Stage | Status |
+      | --- | --- |
+      | Pilot work | Not started |
+      | Formal searching | Not started |
+      | Screening | Not started |
+      | Data extraction | Not started |
+      | Risk of bias / quality assessment | Not started |
+      | Data synthesis | Not started |
+
+      ### Publication and dissemination plans
+
+      _Not specified_
+
+      ## 6. Team, Funding & Admin
+      **Named contact (guarantor):** _Not specified_
+      **Named contact email:** _Not specified_
+      **Organisational affiliation:** _Not specified_
+      **Country:** _Not specified_
+      **PROSPERO / OSF registration ID:** _Not specified_
+      **Link to published protocol:** _Not specified_
+
+      ### Funding sources / sponsors
+
+      _Not specified_
+
+      ### Conflicts of interest
+
+      _Not specified_
+
+      ### Other registration details
+
+      _Not specified_
+
+      ### Existing review of same topic by same authors
+
+      _Not specified_
+
+      ### Additional information
+
+      _Not specified_
+      "
+    `);
   });
 });

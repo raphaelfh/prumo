@@ -33,6 +33,7 @@ POSTGRESQL_ENUM_VALUES: dict[str, list[str]] = {
         "prognostic",
         "qualitative",
         "other",
+        "scoping",
     ],
     "project_member_role": ["manager", "reviewer", "viewer", "consensus"],
     # File enums

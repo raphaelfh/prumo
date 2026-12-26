@@ -68,10 +68,37 @@ function dismiss(draftId: string): void {
 
 const isDismissed = (draftId: string): boolean => merged(useDismissedDrafts.getState().ownerId).includes(draftId);
 
-/** A text and the id it is, or will be, sent under. */
-interface SentText {
+/**
+ * What one start asks for: a text, how it is meant, the question chosen for it, if one was, and the
+ * draft it reconsiders, for another question.
+ */
+export interface DraftRequest {
   text: string;
+  kind: 'ask' | 'draft' | 'suggest';
+  choice: {draft_id: string; index: number} | null;
+  again?: string;
+}
+
+/** What the person last did with the panel of another question, for the draft it reconsiders. */
+export interface AgainPanel {
+  draftId: string;
+  /** Absent: the panel opens or not by what it has to say. */
+  open?: boolean;
+  /** The suggestions whose idea is being changed. */
+  changing?: string;
+  /** The failed suggestion that Back led past, to the questions before it. */
+  back?: string;
+  /** The failure that was showing when the panel was closed: another one opens it. */
+  seen?: string;
+  /** The idea was emptied by hand, so it is not filled in again. */
+  emptied?: boolean;
+}
+
+/** A request and the id it is, or will be, sent under. */
+interface SentRequest extends DraftRequest {
   id: string;
+  /** Left behind by a draft that gave its text back: every tab holds this id, so it serves either kind. */
+  givenBack?: true;
 }
 
 /** Counts the accounts this page has been under: raised with every clearing of what one typed. */
@@ -88,13 +115,31 @@ export async function forThisAccount<T>(answer: Promise<T>): Promise<T> {
   return value;
 }
 
+/** Where the text of a project that does not exist yet is held. */
+export const NEW_PROJECT = 'new-project';
+/** And the name typed for one that already has records. */
+export const NEW_PROJECT_NAME = 'new-project-name';
+
+/** What the Protocol page does with the held text when it opens. */
+type Arrival = 'draft' | 'hand';
+
 interface StartTextState {
   /** The text by project id; a project with no entry has none. */
   texts: Record<string, string>;
   /** The draft whose text was last given back, and that text, until it is dropped. */
   returned: Record<string, {draftId: string; text: string}>;
   /** The requests by project id, each kept until the server names a draft it made. */
-  sent: Record<string, SentText[]>;
+  sent: Record<string, SentRequest[]>;
+  /** The asked draft whose idea is being changed, by project. Memory only. */
+  changing: Record<string, string>;
+  /** The panel of another question, by project. Memory only. */
+  panels: Record<string, AgainPanel>;
+  /** A project is being made. One at a time, whichever entry asked: they share the typed text. */
+  creating: boolean;
+  /** The person has gone elsewhere since the press that claimed it. */
+  left: boolean;
+  /** What the page of one project does when it next opens. */
+  arrival: {projectId: string; how: Arrival} | null;
   set: (projectId: string, text: string) => void;
   clear: (projectId: string) => void;
 }
@@ -107,15 +152,28 @@ export const useStartTextStore = create<StartTextState>((set, get) => {
     // A draft's own text: that draft does not give it back again.
     if (returned[projectId]) dismiss(returned[projectId].draftId);
   };
+  // Another choice about this project's text: what was noted for it no longer holds.
+  const forget = (projectId: string) => {
+    if (get().arrival?.projectId === projectId) set({arrival: null});
+  };
   return {
     texts: {},
     returned: {},
     sent: {},
+    changing: {},
+    panels: {},
+    arrival: null,
+    creating: false,
+    left: false,
     set: (projectId, text) => {
+      forget(projectId);
       if (text.trim() === '') drop(projectId);
       else set({texts: {...get().texts, [projectId]: text}});
     },
-    clear: drop,
+    clear: (projectId) => {
+      forget(projectId);
+      drop(projectId);
+    },
   };
 });
 
@@ -133,24 +191,136 @@ export const keepStartText = (projectId: string, text: string): void => useStart
 export const clearStartText = (projectId: string): void => useStartTextStore.getState().clear(projectId);
 export const clearAllStartText = (): void => {
   account += 1;
-  useStartTextStore.setState({texts: {}, returned: {}, sent: {}});
+  useStartTextStore.setState({texts: {}, returned: {}, sent: {}, changing: {}, panels: {}, arrival: null, creating: false, left: false});
 };
+
+/** Where what is typed for another question is held: an unsent text like any other, in a place of its own. */
+export const againKey = (projectId: string): string => `${projectId}:again`;
+
+/**
+ * The offer ended: what was typed for it and never sent waits where every unsent text does. It was
+ * typed last, so it replaces a returned copy nobody touched; other text of the person's own stays,
+ * and this one waits for the box to empty.
+ */
+export function handBackAgainText(projectId: string): void {
+  const typed = startTextOf(againKey(projectId));
+  if (typed === '') return;
+  const {texts, returned} = useStartTextStore.getState();
+  const held = texts[projectId];
+  const copy = returned[projectId];
+  const untouched = held !== undefined && held === copy?.text;
+  if (held !== undefined && held !== typed && !untouched) return;
+  // The entry goes below, so that draft is told here not to give its text back again, also when
+  // what was typed reads the same.
+  if (untouched) dismiss(copy.draftId);
+  useStartTextStore.setState({texts: {...texts, [projectId]: typed}, returned: withoutKey(returned, projectId)});
+  clearStartText(againKey(projectId));
+}
+
+export const useAgainPanel = (projectId: string): AgainPanel | undefined => useStartTextStore((state) => state.panels[projectId]);
+
+/** What was done with the panel of another draft is forgotten. */
+export function setAgainPanel(projectId: string, draftId: string, change: Omit<AgainPanel, 'draftId'>): void {
+  useStartTextStore.setState((state) => {
+    const held = state.panels[projectId];
+    const same = held?.draftId === draftId ? held : {draftId};
+    return {panels: {...state.panels, [projectId]: {...same, ...change}}};
+  });
+}
+
+/** The person goes back to the box with their idea; another text already held there stays. */
+export function changeIdea(projectId: string, asked: {draftId: string; text: string}): void {
+  if (startTextOf(projectId) === '') keepStartText(projectId, asked.text);
+  useStartTextStore.setState((state) => ({changing: {...state.changing, [projectId]: asked.draftId}}));
+}
+
+export function backToQuestions(projectId: string): void {
+  useStartTextStore.setState((state) => ({changing: withoutKey(state.changing, projectId)}));
+}
+
+/** The asked draft's id while its idea is being changed, or ''. */
+export const useChangingIdea = (projectId: string): string => useStartTextStore((state) => state.changing[projectId] ?? '');
+
+/**
+ * Drops the held text for good. The id a given-back draft left for it goes too: the same text typed
+ * again later is a new request.
+ */
+export function dismissStartText(projectId: string): void {
+  clearStartText(projectId);
+  keepRequests(projectId, (useStartTextStore.getState().sent[projectId] ?? []).filter((request) => !request.givenBack));
+}
+
+/**
+ * Claims the one creation under way: its release, or null while another holds it. A new account
+ * starts free, and the previous one's late release does nothing.
+ */
+export function claimCreation(): (() => void) | null {
+  if (useStartTextStore.getState().creating) return null;
+  useStartTextStore.setState({creating: true, left: false});
+  const claimed = account;
+  return () => {
+    if (account === claimed) useStartTextStore.setState({creating: false});
+  };
+}
+export const useCreating = (): boolean => useStartTextStore((state) => state.creating);
+/** The address changed, or Back or Forward was pressed: the press under way no longer takes anybody anywhere. */
+export const leaveCreation = (): void => useStartTextStore.setState({left: true});
+export const creationLeft = (): boolean => useStartTextStore.getState().left;
+
+/** Noted once, by whoever opens the page; one note at a time. A draft needs a text to send. */
+export function setArrival(projectId: string, how: Arrival): void {
+  if (how === 'draft' && startTextOf(projectId) === '') return;
+  useStartTextStore.setState({arrival: {projectId, how}});
+}
+
+/** True once, for the arrival that was noted; it is forgotten in the same step. */
+export function takeArrival(projectId: string, how: Arrival): boolean {
+  const {arrival} = useStartTextStore.getState();
+  if (arrival?.projectId !== projectId || arrival.how !== how) return false;
+  useStartTextStore.setState({arrival: null});
+  return true;
+}
+
+/** Forgets the note. With `unlessFor`, only when it is for another project. */
+export function forgetArrival(unlessFor?: string): void {
+  const {arrival} = useStartTextStore.getState();
+  if (arrival && arrival.projectId !== unlessFor) useStartTextStore.setState({arrival: null});
+}
 
 /** Whether any project of this account holds text (blank text is never stored). */
 export const anyStartText = (): boolean => Object.keys(useStartTextStore.getState().texts).length > 0;
 export const useAnyStartText = (): boolean => useStartTextStore((state) => Object.keys(state.texts).length > 0);
 
-/** The id to send this text under: one per text, so sending it again can never pay for a second run. */
-export function requestIdOf(projectId: string, text: string): string {
+/**
+ * The id to send this under: one per text, kind, choice and reconsidered draft, so sending it again
+ * can never pay for a second run. A given-back draft's id serves its text under either kind, never a
+ * choice, a suggestion or a redraw: it is kept with no `again`, which every one of those carries.
+ */
+export function requestIdOf(projectId: string, {text, kind, choice, again}: DraftRequest): string {
   const requests = useStartTextStore.getState().sent[projectId] ?? [];
-  const known = requests.find((request) => request.text === text);
+  const same = requests.filter(
+    (request) =>
+      request.text === text &&
+      request.again === again &&
+      request.choice?.draft_id === choice?.draft_id &&
+      request.choice?.index === choice?.index,
+  );
+  const known = same.find((request) => request.kind === kind) ?? same.find((request) => request.givenBack);
   if (known) return known.id;
   const id = crypto.randomUUID();
-  keepRequests(projectId, [...requests, {text, id}]);
+  keepRequests(projectId, [...requests, {text, kind, choice, again, id}]);
   return id;
 }
 
-function keepRequests(projectId: string, requests: SentText[]): void {
+/** 'draft' for a text given back by a draft that was told not to ask, or still unsettled as one; else 'ask'. */
+export function kindFor(projectId: string, text: string): 'ask' | 'draft' {
+  const requests = useStartTextStore.getState().sent[projectId] ?? [];
+  return requests.some((request) => request.text === text && request.kind === 'draft' && !request.choice && !request.again)
+    ? 'draft'
+    : 'ask';
+}
+
+function keepRequests(projectId: string, requests: SentRequest[]): void {
   useStartTextStore.setState((state) => ({sent: {...state.sent, [projectId]: requests}}));
 }
 
@@ -158,16 +328,20 @@ function keepRequests(projectId: string, requests: SentText[]): void {
 export const useUnsettled = (projectId: string, requestId: string | undefined): boolean =>
   useStartTextStore((state) => (state.sent[projectId] ?? []).some((request) => request.id === requestId));
 
-export const gaveNothing = (draft: ProtocolDraft): boolean => draft.status === 'failed' || draft.status === 'nothing';
+export const gaveNothing = (draft: ProtocolDraft): boolean =>
+  draft.status === 'failed' || draft.status === 'nothing' || (draft.status === 'asked' && !draft.ask);
 
 /**
- * What the server says of my drafts. The one a request made settles that request: running or done,
- * the server has the text and this browser lets go of it. One that gave nothing gives its text back,
- * once, and never over another text.
+ * What the server says of my drafts. The one a request made settles that request: running, done or
+ * with questions, the server has the text and this browser lets go of it. One that gave nothing
+ * gives its text back, once, and never over another text.
  */
 export function settleDrafts(projectId: string, state: ProtocolDraftState): void {
   // `kept` is the older: its text may already have been started over by `draft`, in another tab.
   for (const draft of [state.kept, state.draft]) if (draft?.mine) settle(projectId, draft);
+  // A change of an idea ends with its questions: a new start, a save or a finished draft took them.
+  const changing = useStartTextStore.getState().changing[projectId];
+  if (changing && ![state.draft, state.kept].some((draft) => draft?.ask?.draft_id === changing)) backToQuestions(projectId);
 }
 
 function settle(projectId: string, draft: ProtocolDraft): void {
@@ -177,11 +351,26 @@ function settle(projectId: string, draft: ProtocolDraft): void {
   const others = requests.filter((other) => other !== request);
   const held = texts[projectId];
   if (request) keepRequests(projectId, others);
-  if (!gaveNothing(draft)) {
+  // The server has what was typed for another question.
+  if (request?.again && startTextOf(againKey(projectId)) === request.text) clearStartText(againKey(projectId));
+  // A suggestion's or a redraw's idea is in the panel while another question is offered, and its
+  // text comes in a later read once it is not. Until then the box's text is none of its business,
+  // and a copy it gave back earlier, still untouched, is taken back.
+  const another = draft.kind === 'suggest' || draft.replaces;
+  if (another && draft.input_text === null) {
+    if (returned[projectId]?.draftId === draft.id && held === returned[projectId].text) {
+      useStartTextStore.setState({texts: withoutKey(texts, projectId), returned: withoutKey(returned, projectId)});
+      keepRequests(projectId, others.filter((other) => other.id !== draft.id));
+    }
+    return;
+  }
+  if (draft.ask || !gaveNothing(draft)) {
     if (request && held === request.text) clearStartText(projectId);
     return;
   }
-  if (held !== undefined && held !== request?.text) return;
+  // Its request was let go of when it was first read, without the text: the box may still hold it.
+  const echo = another && held === draft.input_text && returned[projectId]?.draftId !== draft.id && !isDismissed(draft.id);
+  if (held !== undefined && held !== request?.text && !echo) return;
   if (held === undefined && isDismissed(draft.id)) return;
   const text = held ?? draft.input_text;
   if (text === null) return;
@@ -191,7 +380,9 @@ function settle(projectId: string, draft: ProtocolDraft): void {
   });
   // Starting over is a new request, under the failed draft's own id: another tab that was given the
   // same text asks under it too, so both make one run and each knows the other's.
-  keepRequests(projectId, [...others, {text, id: draft.id}]);
+  // A draft of a request made here is the last word on how its text is sent: no other kind stays beside it.
+  const rest = request ? others.filter((other) => other.choice || other.again || other.text !== text) : others;
+  keepRequests(projectId, [...rest, {text, kind: draft.kind === 'ask' || draft.kind === 'suggest' ? 'ask' : 'draft', choice: null, id: draft.id, givenBack: true}]);
 }
 
 /** The draft whose text is held, word for word as it came back, or ''. */

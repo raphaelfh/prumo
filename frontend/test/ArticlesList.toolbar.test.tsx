@@ -8,8 +8,8 @@
  * nothing to export.
  */
 
-import {describe, expect, it, vi} from "vitest";
-import {render, screen} from "@testing-library/react";
+import {afterEach, describe, expect, it, vi} from "vitest";
+import {render, screen, within} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {MemoryRouter} from "react-router";
 import {ArticlesList} from "@/components/articles/ArticlesList";
@@ -159,5 +159,40 @@ describe("ArticlesList PDF chip", () => {
 
         await vi.waitFor(() => expect(open).toHaveBeenCalledWith("https://example.test/a1.pdf", "_blank"));
         open.mockRestore();
+    });
+});
+
+describe("ArticlesList source of a register study", () => {
+    const study = {...article("a1", "Trial"), ingestion_source: "clinicaltrials"} as Article;
+    const matchMedia = window.matchMedia;
+    afterEach(() => {
+        window.matchMedia = matchMedia;
+        localStorage.clear();
+    });
+
+    it("offers it in the Source filter and names it in the row", async () => {
+        const user = userEvent.setup();
+        localStorage.setItem("articles-list-visible-columns-v3", JSON.stringify({source: true}));
+        renderList([study, article("a2", "Other")]);
+
+        const table = screen.getByRole("table");
+        // The register writes its name in mixed letters: no style may turn it into capitals.
+        expect(within(table).getByText("ClinicalTrials.gov")).not.toHaveClass("uppercase");
+        expect(within(table).queryByText("clinicaltrials")).toBeNull();
+
+        await user.click(screen.getByRole("button", {name: "Filter"}));
+        await user.click(screen.getByLabelText("Source"));
+        await user.click(screen.getByRole("checkbox", {name: "ClinicalTrials.gov"}));
+        expect(screen.queryByRole("button", {name: "Other", hidden: true})).toBeNull();
+        expect(screen.getByRole("button", {name: "Trial", hidden: true})).toBeInTheDocument();
+    });
+
+    it("names it on the card", () => {
+        window.matchMedia = (query) => ({...matchMedia(query), matches: query.includes("max-width")});
+        renderList([study]);
+
+        expect(screen.queryByRole("table")).toBeNull();
+        expect(screen.getByText("ClinicalTrials.gov")).not.toHaveClass("uppercase");
+        expect(screen.queryByText("clinicaltrials")).toBeNull();
     });
 });

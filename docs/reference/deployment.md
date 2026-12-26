@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-21
+last_reviewed: 2026-12-26
 owner: '@raphaelfh'
 ---
 
@@ -44,7 +44,7 @@ region `sa-east-1`, São Paulo). The frontend stays on Vercel at
 
 | Service | Builder | Start | Public | Healthcheck | Limits |
 | --- | --- | --- | --- | --- | --- |
-| `prumo-web` | Coolify Dockerfile build of `backend/Dockerfile` (base directory `/backend`, branch `main`) | Dockerfile `CMD`: `alembic upgrade head && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn -k UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000}` | yes — `https://prumo-api.healthnumbers.com.br` (port 8000 behind Traefik) | none in Coolify (see below) | 1 GB, 1.5 CPU |
+| `prumo-web` | Coolify Dockerfile build of `backend/Dockerfile` (base directory `/backend`, branch `main`) | Dockerfile `CMD`: `python -m app.migrate && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn -k UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000}` | yes — `https://prumo-api.healthnumbers.com.br` (port 8000 behind Traefik) | Coolify HTTP probe on `GET /health` (see below) | 1 GB, 1.5 CPU |
 | `prumo-worker` | same build, same image | `celery -A app.worker.celery_app worker --loglevel=info --queues=extractions,imports,exports,celery`, set with the Custom Docker Option `--entrypoint` (it replaces the Dockerfile `CMD`) | no | none (Celery serves no HTTP) | 2 GB, 2 CPU |
 | `prumo-redis` | Coolify database `redis:8.2` | no persistence (broker only: `task_acks_late` + `task_reject_on_worker_lost` cover a restart) | no — internal network only | Coolify default | — |
 
@@ -54,12 +54,19 @@ this file and fails when a routed queue is missing. Change both together.
 
 **Health checks.** Coolify's HTTP probe runs inside the container, so the
 image installs `curl` and `prumo-web` is probed on `GET /health` (port 8000): a
-build whose container never answers is not rolled out. The image carries no
+build whose container never answers is not rolled out. Set on 2026-12-26: `GET
+http://localhost:8000/health`, expected 200, interval 5 s, timeout 5 s, retries
+60, start period 5 s; a change there applies from the next deploy on. That gives a
+new container about 5 minutes, and it needs them: the migrations (tried again for
+up to 2 minutes when a lock is in the way), the privileges and the seed all run
+before the first answer. A shorter window could give the container up after its
+migrations committed, and leave the old code on the new database. The image carries no
 `HEALTHCHECK` (it would mark every worker container unhealthy, since web and
 worker share the image). The worker has no probe of its own: while it runs it
 leaves a sign of life in Redis (`app/worker/queue_health.py`, kept 3 minutes),
 which `/health` reports as `checks.worker_ready`. `false` means nothing consumes
-the queue, and a protocol draft is refused at once. Still read `/health`
+the queue (the worker is down, or it [waits for the schema](#the-worker-waits-for-its-schema)),
+and a protocol draft is refused at once. Still read `/health`
 after every deploy (deploy-release skill § Verify prod).
 
 **Client IP.** Traefik overwrites `X-Real-Ip` with the caller's address, so
@@ -156,8 +163,8 @@ during the cutover.
 | `ANTHROPIC_API_KEY` | Optional. Anthropic Console. **Setting it opens extraction and screening on Claude to every member, without a limit**: it is the last rung of their key ladder, like `OPENAI_API_KEY` for OpenAI. Protocol drafts never use it |
 | `PROTOCOL_DRAFT_ANTHROPIC_API_KEY` | Optional. A second Anthropic key, for protocol drafts only and always under `PROTOCOL_DRAFT_DAILY_LIMIT`; nothing else reads it (ADR 0028). Set the same key on web AND worker: web decides whether a person without an AI key may start a draft, the worker runs it. Unset on web, those people are asked for a key; unset on the worker only, their drafts fail and give their use back. Create it in a workspace of its own and set a spending limit there |
 | `PROTOCOL_DRAFT_MODEL` | Optional. The Claude model of drafts by people with no key for their own engine. Default `claude-sonnet-5-6`; it must be in [`anthropic.yaml`](../../backend/app/llm/models/anthropic.yaml), or web and worker refuse to boot. The pasted protocol text goes to Anthropic. The default model does not require 30-day data retention; some others do. What Anthropic keeps is on [its retention page](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention) |
-| `PROTOCOL_DRAFT_EFFORT` | Optional. How hard Claude works on a draft: `low`, `medium`, `high`, `xhigh` or `max`. Default `low`; any other value stops web and worker from booting. It holds for every draft on a Claude model that takes an effort, also on a person's own key, and for nothing else: extraction and screening stay at `medium`. A higher one spends more tokens and may not finish in the 240 seconds and 20,000 tokens a draft has. Set the same value on web and worker |
-| `PROTOCOL_DRAFT_DAILY_LIMIT` | Optional. How many drafts on `PROTOCOL_DRAFT_ANTHROPIC_API_KEY` one person may start in any 24 hours, over all their projects. Default `10`; `0` never uses that key for drafts. Set the same value on web and worker. **For the four `PROTOCOL_DRAFT_*` settings**: an empty value means unset, so the default (no key, for the key), and spaces around a value do not count. A wrong value stops the boot of web and worker, a shared-variable reference that Coolify did not resolve (`{{environment.X}}`) included; the log names the setting and never its value |
+| `PROTOCOL_DRAFT_EFFORT` | Optional. How hard Claude works on a draft: `low`, `medium`, `high`, `xhigh` or `max`. Default `low`; any other value stops web and worker from booting. It holds for every draft on a Claude model that takes an effort, and for the question a draft may ask first, also on a person's own key, and for nothing else: extraction and screening stay at `medium`. A higher one spends more tokens and may not finish in the 240 seconds and 20,000 tokens a draft has. Set the same value on web and worker |
+| `PROTOCOL_DRAFT_DAILY_LIMIT` | Optional. How many drafts on `PROTOCOL_DRAFT_ANTHROPIC_API_KEY` one person may start in any 24 hours, over all their projects. Default `10`; `0` never uses that key for drafts. It counts drafts: one that ends in questions to choose from gives its use back. It does not count suggestions ("Try another question"): each takes one of the question uses below; a redraw is a draft. The question asked before a draft has a fixed limit of its own, 20 in any 24 hours, which is not a setting; `0` here stops those questions, suggestions included, on that key (ADR 0028). Set the same value on web and worker. **For the four `PROTOCOL_DRAFT_*` settings**: an empty value means unset, so the default (no key, for the key), and spaces around a value do not count. A wrong value stops the boot of web and worker, a shared-variable reference that Coolify did not resolve (`{{environment.X}}`) included; the log names the setting and never its value |
 | `LLM_DEFAULT_MODEL` | `gpt-4o-mini` — set with `LLM_PROVIDER`; since C1b this pair is the FALLBACK for projects with no stored `llm_engine` setting (the ⚙ popover writes `projects.settings.llm_engine`, which wins). MUST still be the same value across web + worker: unset projects resolve it independently in each service (`/api/v1/extraction/models` in **web**, `/api/v1/extraction/sections` in the **worker**) — a per-service mismatch silently runs two different engines for those projects. The former `OPENAI_DEFAULT_MODEL` was defined but never read at runtime |
 | `DEBUG` | `false` |
 | `RATE_LIMIT_PER_MINUTE` | `60` |
@@ -195,8 +202,8 @@ password": `prumo-web` and `prumo-worker` both hold the current one.
 | `prumo-web` | `DB_POOL_TIMEOUT` | Seconds a request waits for a pooled connection (default 10). Past it, or when the database refuses or drops the connection, `/mcp` answers 503 with `Retry-After: 2`, during the token lookup or the tool call alike. |
 | `prumo-web` | `RATE_LIMIT_STORAGE_URI` | The `prumo-redis` internal URL. Unset falls back to `memory://`, which is per process: limits then reset on restart and are not shared across instances. |
 | `prumo-web` | `TRUSTED_CLIENT_IP_HEADER` | `X-Real-Ip` in production. The request header every per-IP rate-limit key reads (OAuth `/register` and `/token`, unauthenticated `/mcp`, anonymous REST). Unset keys on the TCP peer, which behind Traefik is the proxy: every caller then shares one bucket. Trust assumption: Traefik overwrites a caller-supplied `X-Real-Ip`, and `prumo-web` publishes no port that bypasses Traefik. A value that is not one IP literal falls back to the peer. Never set it on a service reachable without the proxy. |
-| `prumo-web` | `NCBI_EMAIL` | Optional. Contact email sent to NCBI E-utilities with `tool=prumo` on PubMed imports (NCBI asks for one). Unset, a non-dry-run PubMed import is refused with 503 `NCBI_EMAIL_NOT_CONFIGURED`; dry runs need none. |
-| `prumo-worker` | `NCBI_EMAIL` | Optional. Same value as `prumo-web`: the worker's efetch calls send it with `tool=prumo`. |
+| `prumo-web` | `NCBI_EMAIL` | Required for the Search section (check a PubMed query, run it, try its import again) and for PMID imports; the process boots without it. Contact email sent to NCBI E-utilities with `tool=prumo` (NCBI asks for one). Use a shared address, never a person's: the screen promises that no personal e-mail is sent. Unset, those routes answer 503 `NCBI_EMAIL_NOT_CONFIGURED`; only a dry run of a PMID import needs none. Set it on `prumo-worker` too. |
+| `prumo-worker` | `NCBI_EMAIL` | Required for the same features, with the same value as `prumo-web`: the worker's efetch calls send it with `tool=prumo`. Set only on `prumo-web`, a search is saved and answered 202, then its import fails in the worker with no cause shown, and *Try again* fails the same way (the worker log says `pubmed_import.aborted`). |
 
 ### Feedback / Linear
 
@@ -308,8 +315,20 @@ followed by the privilege apply step and the seed, which converges the
 global template catalogue on every deploy:
 
 ```text
-alembic upgrade head && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn ...
+python -m app.migrate && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn ...
 ```
+
+`python -m app.migrate` is `alembic upgrade head`, tried again when a lock was in
+its way. The worker of the previous version may hold a table for longer than a
+migration's `lock_timeout` (10 s). On SQLSTATE `55P03` (lock timeout) or `40P01`
+(deadlock) it waits 10 seconds and tries again, 6 attempts at most, about 2
+minutes in all. Each failed attempt rolls back whole. The log says
+`migration_lock_busy` with the attempt number and the SQLSTATE, and
+`migration_gave_up` after the last one; the container then exits. Any other error
+ends the boot at once. Until the upgrade is done the new container does not answer
+`/health`. The repository does not say how long the platform waits for it: if a
+deployment is given up while the log still says `migration_lock_busy`, deploy
+`prumo-web` again.
 
 The privilege step makes the ACLs of `public` equal the checked-in manifest
 (`docs/reference/migrations.md` § Privilege manifest). It fails the boot when
@@ -325,7 +344,47 @@ health probe fails and Coolify keeps the previous container. Read the
 deployment status and `/health` to see it (§ Rollback).
 
 The worker does NOT run Alembic or the seed — its entrypoint replaces the
-`CMD`. To add a migration:
+`CMD`.
+
+### The worker waits for its schema
+
+One push starts web and worker separately, so a new worker can be up before web
+has migrated. Before it takes a job, the worker compares the revision in the
+database with the Alembic head of its own image (`app/worker/schema_gate.py`). It
+reads over the engine its tasks use, so it connects exactly when a task can:
+
+| Database | Worker | Log event |
+| --- | --- | --- |
+| at the head | starts at once | none, or `worker_schema_ready` after a wait |
+| behind | looks again every 5 seconds, without a limit | `worker_schema_waiting` with `pending_revisions`, at the start and once a minute |
+| cannot be read for any reason (out of reach, wrong password, an option in `DATABASE_URL`, no answer in 10 seconds, no right on `alembic_version`) | the same | `worker_schema_waiting` with `error_type` |
+| ahead (a revision this image does not know) | stops at once, exit code 1 | `worker_schema_ahead` with `unknown_revisions` |
+| not looked at: the Alembic scripts of the image cannot be read | stops at once, exit code 1 | `worker_schema_unreadable` with `error_type` |
+
+While it waits, or after it stopped, jobs stay in Redis. It gives no sign of life,
+so `/health` says `worker_ready: false` once the sign of the previous worker
+expires (3 minutes). The container of a waiting worker stays up. A worker that goes on
+waiting with `pending_revisions` means that `prumo-web` has not migrated: read web's
+deployment log, not the worker's. With `error_type`, the worker cannot connect or
+cannot read the revision, and the type tells which: check its `DATABASE_URL`, then the
+rights of its role on `alembic_version`. A name lookup that hangs can delay the next look
+by up to 5 minutes. A worker that stopped on `worker_schema_ahead` needs the image of the
+version that migrated. With `SUPABASE_ENV=local` the worker looks once, logs
+`worker_schema_not_ready_local` and starts, whatever it found: worktrees share the
+local database, and another branch may have moved it ahead.
+
+### Before you promote
+
+1. No import is running: no `article_sync_runs` row of `zotero`, `pubmed` or
+   `clinicaltrials` is `pending` or `running`.
+2. No AI pre-screen is running on any project.
+3. Promote.
+4. `/health` shows the new commit in `commit`, and `checks.worker_ready` is `true`.
+   Read it again after 3 minutes: until then the sign may be the previous worker's.
+
+An import that runs through the deploy can hold a table the migration needs.
+
+### Adding a migration
 
 1. Create it locally: `cd backend && alembic revision --autogenerate -m "description"`.
 2. Test locally: `alembic upgrade head` against the local stack.
@@ -346,12 +405,35 @@ If a deploy breaks production:
 1. **Fast path**: in Coolify → `prumo-web` (and `prumo-worker`) →
    Deployments → **Rollback** to the previous image. Coolify keeps earlier
    images on the VPS, so this does not rebuild. A migration that already ran
-   makes an older image exit at boot (`check_pending_migrations`): roll
-   forward instead, or run `alembic downgrade <prev>` first.
+   makes an older web image exit at boot (Alembic cannot locate the revision): roll
+   forward instead, or run `alembic downgrade <prev>` with the new image first. An
+   older worker image stops at boot for the same reason, logs `worker_schema_ahead`,
+   and takes no job.
 2. **Slow path** (full revert): revert the bad commit on `dev` and promote
    it to `main` through the normal PR; Coolify deploys the revert.
 
 To roll back the frontend, promote the previous deployment in Vercel.
+
+**Rolling back past "Try another question"** takes no schema step, but the
+previous API cannot read its error codes. First, with web and worker stopped:
+
+```sql
+UPDATE public.protocol_drafts SET error_code = 'STOPPED' WHERE error_code IN ('DRAFTED_AGAIN','QUESTION_CHANGED','SCREENING_BEGUN','PROTOCOL_QUESTION_LIMIT')
+```
+
+Open `suggest` rows need nothing: the previous worker ends one `failed` and writes
+nothing.
+
+**Rolling back past the final mark** (migration 0113) takes one schema step, and **the
+marks are lost**; the protocol versions stay. Stop web and worker, run
+`alembic downgrade 0112_search_strategies` with the **new** image, then start the previous
+one. Nothing may write a draft or a mark meanwhile. The step also rewrites drafts that
+failed with `PROTOCOL_FINAL` to `STOPPED`, which the previous image can read.
+
+**Never roll back past automatic screening entry** (migration 0114). The previous image
+reads a full-text record as "sent by a manager", and the trigger makes one at the first
+include: it would show one reviewer a colleague's answer. Roll forward. The downgrade keeps
+every record it added, so it does not make the previous image safe.
 
 ## Backups
 
@@ -414,8 +496,10 @@ for backend code:
    TanStack query keys, glossary sync, RLS coverage, legacy concept
    blacklist). Baselines are empty as of 2026-05-20; any new violation
    blocks merge with no grandfathering.
-3. **`backend-test`** — pytest with three coverage gates:
-   - **Global ratchet** (`--cov-fail-under=62`): floor that only ever
+3. **`backend-test`** — joins the four `backend-test-part` jobs, which run the
+   suite at the same time (`scripts/ci/backend_test_part.py` deals out the
+   files), and fails if one did. Three coverage gates over the joined result:
+   - **Global ratchet** (`--fail-under=62`): floor that only ever
      goes up. Current `main` coverage is **71%**. Bumped from 60→62
      on 2026-05-24 after F1/F2; next target 70% after F4 lands.
      **Never lower this once raised** — if a PR drops coverage, the

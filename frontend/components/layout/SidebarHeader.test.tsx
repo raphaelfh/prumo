@@ -33,8 +33,9 @@ vi.mock('@/services/projectsService', async (importOriginal) => ({
   createProject: vi.fn(),
 }));
 
+import {PIN_ROOM} from '@/components/layout/pinRoom';
 import {SidebarHeader} from '@/components/layout/SidebarHeader';
-import {project as projectCopy} from '@/lib/copy/project';
+import {protocolStart} from '@/lib/copy/protocolStart';
 import {createProject} from '@/services/projectsService';
 
 const ALPHA = {id: 'p1', name: 'Alpha'};
@@ -104,14 +105,37 @@ describe('SidebarHeader project switcher', () => {
   });
 });
 
+describe('SidebarHeader row', () => {
+  function row(pinnedToggle?: boolean) {
+    listState = {projects: [ALPHA], loading: false, isError: false};
+    const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <SidebarHeader projectName="Alpha" pinnedToggle={pinnedToggle} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    return screen.getByRole('button', {name: /Alpha/}).parentElement!;
+  }
+
+  it('without pinnedToggle keeps exactly the class string the run routes have', () => {
+    expect(row().className).toBe('h-12 flex items-center px-3 border-b border-border/40');
+  });
+
+  it('with pinnedToggle leaves room for the toggle', () => {
+    expect(row(true)).toHaveClass('px-3', ...PIN_ROOM.sidebarRow.split(' '));
+  });
+});
+
 describe('SidebarHeader create project', () => {
   it('navigates to the returned project exactly once', async () => {
     vi.mocked(createProject).mockResolvedValue({ok: true, data: {projectId: 'new-1'}});
     const visits: string[] = [];
     function Where() {
       const location = useLocation();
-      visits.push(location.pathname);
-      return <div data-testid="where">{location.pathname}</div>;
+      visits.push(`${location.pathname}${location.search}`);
+      return <div data-testid="where">{`${location.pathname}${location.search}`}</div>;
     }
     listState = {projects: [], loading: false, isError: false};
     const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
@@ -128,11 +152,11 @@ describe('SidebarHeader create project', () => {
     );
 
     await user.click(screen.getByRole('menuitem', {name: 'Create new project'}));
-    await user.type(await screen.findByPlaceholderText(projectCopy.addDialogNamePlaceholder), 'Fresh review');
-    await user.click(screen.getByRole('button', {name: projectCopy.addDialogCreateProject}));
+    await user.type(await screen.findByRole('textbox', {name: protocolStart.label}), 'Fresh review');
+    await user.click(screen.getByRole('button', {name: protocolStart.draft}));
 
-    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/projects/new-1'));
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/projects/new-1?tab=protocol'));
     expect(createProject).toHaveBeenCalledTimes(1);
-    expect(visits.filter((p) => p === '/projects/new-1')).toHaveLength(1);
+    expect(visits.filter((p) => p === '/projects/new-1?tab=protocol')).toHaveLength(1);
   });
 });

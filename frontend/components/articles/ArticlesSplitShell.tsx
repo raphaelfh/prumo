@@ -1,7 +1,7 @@
 /**
  * Articles tab: the table on the left, the article panel on the right.
  *
- * The layout, the Topbar toggle and its shortcuts live in
+ * The layout, the panel toggle and its shortcuts live in
  * `ListDetailSplitShell`; this file owns the article panel, its dirty-discard
  * guard and the selection edge. Articles opts out of the shell's maximize and
  * Escape-closes behaviours.
@@ -12,12 +12,12 @@
  * `panelOpen` cannot be `useState(hasSelection)` (mount-only): "Add article"
  * reaches this shell via ProjectView -> URL mode=add, never through
  * `onArticleClick`, so a mount-time snapshot would leave the add form
- * unreachable once the shell is already on screen. Instead we track the
- * previous `hasSelection` in a ref and open only on its false->true edge —
+ * unreachable once the shell is already on screen. Instead we keep the
+ * last selection in state and open the panel only when another one arrives —
  * that also means collapsing the panel while a selection stays active does
  * NOT get undone by an unrelated re-render.
  */
-import {type ReactNode, useEffect, useRef, useState} from 'react';
+import {type ReactNode, useState} from 'react';
 
 import {
   AlertDialog,
@@ -34,6 +34,7 @@ import {
   type ArticleSidePanelView,
 } from '@/components/articles/ArticleSidePanel';
 import {ListDetailSplitShell} from '@/components/layout/ListDetailSplitShell';
+import {useIsPhone} from '@/hooks/use-mobile';
 import {t} from '@/lib/copy';
 
 interface ArticlesSplitShellListApi {
@@ -67,34 +68,36 @@ export function ArticlesSplitShell({
   const hasSelection = mode === 'add' || (mode === 'edit' && Boolean(articleId));
   // Open on mount when the URL already carries a selection (deep link, reload).
   const [panelOpen, setPanelOpen] = useState(hasSelection);
+  const phone = useIsPhone();
   const [dirty, setDirty] = useState(false);
-  // Collapsing (the header toggle or its shortcut) and swapping the article
+  // Collapsing (the panel toggle or its shortcut) and swapping the article
   // both wait on the same discard dialog, so one pending action models both:
   // which thing is waiting on the confirm.
   const [pendingAction, setPendingAction] = useState<
     {type: 'select'; id: string} | {type: 'collapse'} | null
   >(null);
 
-  // Open the panel on a false->true transition of hasSelection (e.g. "Add
-  // article" routing straight to mode=add), without re-opening a panel the
-  // user just collapsed while the selection did not change. Ref read/write
-  // stays inside the effect body — the React Compiler forbids ref access
-  // during render.
-  const prevHasSelectionRef = useRef(hasSelection);
-  useEffect(() => {
-    if (!prevHasSelectionRef.current && hasSelection) {
-      setPanelOpen(true);
-    }
-    // A true->false transition means the selection was cleared out from
-    // under the panel (e.g. Cancel clears the URL): ArticleSidePanel
-    // unmounts without ever calling onDirtyChange(false), so `dirty` would
-    // otherwise strand at whatever it last reported and make the header
-    // toggle raise a discard dialog over an empty placeholder.
-    if (prevHasSelectionRef.current && !hasSelection) {
-      setDirty(false);
-    }
-    prevHasSelectionRef.current = hasSelection;
-  }, [hasSelection]);
+  // Adjusted during render, so no frame shows the new selection with the old panel.
+  const selection = hasSelection ? `${mode}:${articleId ?? ''}` : null;
+  const [lastSelection, setLastSelection] = useState(selection);
+  if (lastSelection !== selection) {
+    setLastSelection(selection);
+    // The form of the last selection unmounts without ever calling
+    // onDirtyChange(false): a stranded `dirty` would raise the discard dialog
+    // over edits that no longer exist.
+    setDirty(false);
+    // "Add article" routes straight to mode=add. A panel the user collapsed
+    // stays collapsed while the selection does not change.
+    if (hasSelection) setPanelOpen(true);
+  }
+  // On a phone the panel covers the list, so it closes the moment it has nothing
+  // to show; elsewhere an empty one stays open beside the list.
+  const coversForNothing = phone && !hasSelection;
+  const [coveredForNothing, setCoveredForNothing] = useState(coversForNothing);
+  if (coveredForNothing !== coversForNothing) {
+    setCoveredForNothing(coversForNothing);
+    if (coversForNothing) setPanelOpen(false);
+  }
 
   const selectArticle = (id: string) => {
     setPanelOpen(true);
@@ -117,6 +120,9 @@ export function ArticlesSplitShell({
     // Nothing left to lose once the panel is gone: an un-cleared `dirty`
     // would nag about edits that no longer exist on the next row click.
     setDirty(false);
+    // On a phone this is "Back to list": the selection goes too, or "Add article"
+    // would route to the one already there and open nothing.
+    if (phone && hasSelection) onDismiss();
   };
 
   const requestCollapse = () => {

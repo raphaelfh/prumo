@@ -180,7 +180,7 @@ this as the template for the next squash):
 **Note on `alembic check`:** it is a gate now, and it must stay at zero.
 `alembic check` is autogenerate without writing a file — it exits
 non-zero the moment the models imply DDL that no migration carries. It
-runs in CI (backend-test, right after `alembic upgrade head`, against a
+runs in CI (backend-test-part, right after `alembic upgrade head`, against a
 database built only from the migration chain) and locally as the
 `schema:alembic-check` gate in `scripts/verify_all.sh`.
 
@@ -246,7 +246,7 @@ every ACL and Supabase's default privileges re-grant everything.
   the migrations, never a restored one. The integration test
   `test_privilege_manifest.py` fails on any difference, naming this command.
 - **Deploy**: the Dockerfile runs
-  `python -m app.infrastructure.privileges apply` after `alembic upgrade head`.
+  `python -m app.infrastructure.privileges apply` after `python -m app.migrate`.
   It revokes and grants until the live ACLs equal the manifest, in one
   transaction, and exits non-zero on an object the manifest does not know
   (or the reverse). A second run prints `privileges: no changes`. It also

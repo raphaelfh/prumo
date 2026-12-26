@@ -2,6 +2,7 @@
  * The AI-use statement, built from the stored pre-screen rows only. Pure: the PRISMA tab and the
  * later outputs slice both call it.
  *
+ * Who screened, and how differences were settled, is Methods' to say, from the stored answers.
  * The purpose sentence follows when the suggestions were first shown (`aiVisibleSince`), never the
  * current flag. A key without figures (`recall` null) is either a non-manager's read, where every
  * figure is withheld and the statement says nothing about a blind sample, or a manager's read with
@@ -12,8 +13,6 @@ import {pct} from '@/lib/screening/aiFormat';
 import type {CalibrationKeyRead} from '@/services/screeningService';
 
 export interface AiUseStatementInput {
-  /** Reviewers per record at title/abstract; null while unknown. */
-  reviewerCount: number | null;
   /** When a manager first showed the suggestions to reviewers; null while they are hidden. */
   aiVisibleSince: string | null;
   /** The blind-sample size; null for a non-manager. */
@@ -24,16 +23,6 @@ export interface AiUseStatementInput {
 /** `YYYY-MM-DD` in UTC. */
 function day(iso: string): string {
   return new Date(iso).toISOString().slice(0, 10);
-}
-
-function intro(reviewerCount: number | null): string[] {
-  if (reviewerCount === null) return [];
-  return [
-    reviewerCount === 1
-      ? t('screeningAi', 'statementIntroOne')
-      : t('screeningAi', 'statementIntroMany').replace('{{n}}', String(reviewerCount)),
-    ...(reviewerCount > 1 ? [t('screeningAi', 'statementConflicts')] : []),
-  ];
 }
 
 function purpose(aiVisibleSince: string | null): string {
@@ -79,7 +68,7 @@ export function buildAiUseStatement(input: AiUseStatementInput): string | null {
   if (input.keys.length === 0) return null;
   const newestFirst = [...input.keys].sort((a, b) => Date.parse(b.last_run_at) - Date.parse(a.last_run_at));
   const paragraphs = [
-    [...intro(input.reviewerCount), purpose(input.aiVisibleSince)].join(' '),
+    purpose(input.aiVisibleSince),
     ...newestFirst.map((key) =>
       [aiSentence(key), calibrationSentence(key, input.prefixSize)].filter((s) => s !== null).join(' '),
     ),

@@ -14,15 +14,21 @@ from datetime import date
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, and_, func, select, update
+from sqlalchemy import Select, func, select, true, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article import Article
 from app.models.external_selection import ExternalSelection
 from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment
-from app.repositories.duplicate_predicates import removed_duplicate
-from app.repositories.screening_repository import ScreeningRepository, live_assignments
+from app.repositories.duplicate_predicates import article_of, removed_duplicate
+from app.repositories.in_use_predicates import ACTIVE_SELECTION
+from app.repositories.project_repository import ProjectRepository
+from app.repositories.screening_repository import (
+    ScreeningRepository,
+    answered_or_ruled,
+    live_assignments,
+)
 from app.schemas.external_selection import (
     ExternalPreviewItem,
     ExternalPreviewRead,
@@ -48,7 +54,7 @@ def _owned_selection_where(project_id: UUID, article_ids: Collection[UUID]) -> t
     return (
         ExternalSelection.project_id == project_id,
         ExternalSelection.article_id.in_(article_ids),
-        ExternalSelection.removed_at.is_(None),
+        ACTIVE_SELECTION,
     )
 
 
@@ -63,21 +69,20 @@ async def owned_selections(
     return rows
 
 
+_SELECTED_ARTICLE = article_of(ExternalSelection.article_id)
+
+
 def _active_live(project_id: UUID) -> Select[tuple[ExternalSelection]]:
     """Active selections whose article is still in the project and is not a removed duplicate."""
     return (
         select(ExternalSelection)
-        .join(
-            Article,
-            and_(
-                Article.id == ExternalSelection.article_id,
-                Article.project_id == ExternalSelection.project_id,
-            ),
-        )
+        .select_from(ExternalSelection)
+        .join(_SELECTED_ARTICLE, true())
         .where(
             ExternalSelection.project_id == project_id,
-            ExternalSelection.removed_at.is_(None),
-            ~removed_duplicate(Article),
+            _SELECTED_ARTICLE.project_id == project_id,
+            ACTIVE_SELECTION,
+            ~removed_duplicate(_SELECTED_ARTICLE),
         )
     )
 
@@ -92,17 +97,19 @@ async def active_count(db: AsyncSession, project_id: UUID) -> int:
     return int((await db.execute(stmt)).scalar_one())
 
 
-async def never_enrolled_groups(
+async def unanswered_groups(
     db: AsyncSession, project_id: UUID
 ) -> list[tuple[str, date | None, int]]:
-    """Active live selections of reports with no live title/abstract assignment, grouped by
-    ``(source, selected_on)``; the PRISMA box counts these outside ``other_removed``."""
-    enrolled = live_assignments(project_id, TITLE_ABSTRACT).with_only_columns(
-        ScreeningAssignment.article_id
+    """Active live selections of reports with no title/abstract answer or ruling, grouped by
+    ``(source, selected_on)``; PRISMA's external box."""
+    answered = (
+        live_assignments(project_id, TITLE_ABSTRACT)
+        .with_only_columns(ScreeningAssignment.article_id)
+        .where(answered_or_ruled())
     )
     stmt = (
         _active_live(project_id)
-        .where(ExternalSelection.article_id.notin_(enrolled))
+        .where(ExternalSelection.article_id.notin_(answered))
         .with_only_columns(ExternalSelection.source, ExternalSelection.selected_on, func.count())
         .group_by(ExternalSelection.source, ExternalSelection.selected_on)
         .order_by(ExternalSelection.selected_on.asc().nulls_last(), ExternalSelection.source)
@@ -169,7 +176,10 @@ async def select_articles(
     One ``INSERT ... ON CONFLICT DO UPDATE ... WHERE removed_at IS NOT NULL``: the
     returned ids are exactly the rows written. A foreign or unknown id raises
     ``ArticleNotFoundError`` for the whole request before anything is written.
+    The project row is held ``FOR SHARE`` from before the duplicates are read, so no
+    record is removed between that read and the commit.
     """
+    await ProjectRepository(db).settings_for_share(project_id)
     ids = await owned_articles(db, project_id=project_id, article_ids=body.article_ids)
     removed = await ScreeningRepository(db).removed_among(project_id=project_id, article_ids=ids)
     enterable = [article_id for article_id in ids if article_id not in removed]
@@ -221,7 +231,10 @@ async def remove(
     db: AsyncSession, project_id: UUID, article_ids: Sequence[UUID], user_id: UUID
 ) -> int:
     """Soft-remove the selections in one UPDATE; any id that is not actively selected here is
-    ``ExternalSelectionNotFoundError`` for the whole request, before anything is written."""
+    ``ExternalSelectionNotFoundError`` for the whole request, before anything is written.
+    The project row is held ``FOR SHARE``, so a start of screening that marks articles as
+    selected finds the same ones when it counts them and when it writes them."""
+    await ProjectRepository(db).settings_for_share(project_id)
     wanted = set(article_ids)
     await owned_selections(db, project_id=project_id, article_ids=wanted)
     stmt = (
@@ -241,7 +254,7 @@ async def read(
         _active_live(project_id)
         .with_only_columns(
             ExternalSelection.article_id,
-            Article.title,
+            _SELECTED_ARTICLE.title,
             ExternalSelection.source,
             ExternalSelection.selected_on,
             ExternalSelection.note,

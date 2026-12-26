@@ -1,10 +1,10 @@
 """The project Overview: one caller-scoped projection over screening, scope and extraction progress.
 
-Every screening figure goes through ``assignment_states`` and ``caller_status``, the rule the
-records list uses, so no figure tells a caller more than ``GET .../screening/records`` tells
-the same role: a conflict shows only to an arbitrator with no decision on it, only as
-``conflicts_for_you``. Team and personal figures are separate fields, never summed. The read
-succeeds or fails whole: nothing is returned partially.
+Every screening figure goes through ``assignment_states``, ``caller_status`` and
+``held_copies``, the rules the records list uses, so no figure tells a caller more than
+``GET .../screening/records`` tells the same role: a conflict shows only to an arbitrator or a
+reviewer who answered it, only as ``conflicts_for_you``. Team and personal figures are separate
+fields, never summed. The read succeeds or fails whole: nothing is returned partially.
 """
 
 from __future__ import annotations
@@ -26,7 +26,6 @@ from app.schemas.project_overview import (
     OverviewFullText,
     OverviewPersonalWork,
     OverviewPhase,
-    OverviewProtocol,
     OverviewReferences,
     OverviewScreening,
     OverviewStage,
@@ -34,17 +33,17 @@ from app.schemas.project_overview import (
     ProjectOverviewRead,
 )
 from app.schemas.screening import ScreeningPhase
-from app.services.article_scope_service import resolve_scope
 from app.services.current_run import CurrentRunResolver
-from app.services.external_selection_service import never_enrolled_groups
-from app.services.project_ai_context import protocol_exclusion_reasons, protocol_inclusion_criteria
+from app.services.duplicate_groups import held_in_phase
+from app.services.duplicate_read_service import held_copies
 from app.services.project_overview_actions import OverviewFacts, choose_next_action
 from app.services.project_read_service import template_summaries
-from app.services.protocol_fields import field_values, snapshot_of
-from app.services.protocol_needs import protocol_needs
+from app.services.protocol_facts_service import protocol_counts
+from app.services.screening_assignment_states import assignment_states, selected_without_outcome
 from app.services.screening_outcome import caller_status
-from app.services.screening_review_service import assignment_states
-from app.services.screening_settings import ScreeningRoles, reviewer_count_of, screening_roles
+from app.services.screening_policy import ProjectPolicy, load_policy
+from app.services.screening_review_service import included_article_ids
+from app.services.screening_settings import ScreeningRoles, screening_roles
 
 
 async def _phase_card(
@@ -54,35 +53,45 @@ async def _phase_card(
     user_id: UUID,
     roles: ScreeningRoles,
     phase: ScreeningPhase,
-    reviewer_count: int | None,
-) -> OverviewPhase | None:
-    """One phase's team progress and the caller's own work; ``None`` while the phase is off."""
-    if reviewer_count is None:
-        return None
-    snapshots = await assignment_states(
-        db, project_id=project_id, phase=phase, reviewer_count=reviewer_count
+    policy: ProjectPolicy,
+    held: dict[UUID, UUID],
+) -> tuple[OverviewPhase | None, list[UUID]]:
+    """One phase's team progress and the caller's own work, with the listed assignment ids;
+    ``(None, [])`` while the phase is off. A copy that waits for a record of the same phase
+    (``held_in_phase``) is nobody's to screen, nor is one selected outside prumo, which the team
+    figure leaves out too (``selected_without_outcome``)."""
+    if policy.phase(phase).required is None:
+        return None, []
+    snapshots = await assignment_states(db, project_id=project_id, phase=phase, policy=policy)
+    selected = await selected_without_outcome(
+        db, project_id=project_id, phase=phase, snapshots=snapshots
     )
-    status = Counter(
-        caller_status(
+    asked_about = {snapshot.article_id for snapshot in snapshots.values()} - selected
+    in_queue = asked_about - held_in_phase(held, asked_about)
+    status = Counter[str]()
+    to_screen = 0
+    for snapshot in snapshots.values():
+        asked = caller_status(
             snapshot.state,
             seated=snapshot.seats(user_id),
             is_arbitrator=roles.can_arbitrate,
             can_review=roles.can_review,
         )
-        for snapshot in snapshots.values()
-    )
+        status[asked] += 1
+        to_screen += asked == "awaiting_me" and snapshot.article_id in in_queue
     personal = (
         OverviewPersonalWork(
-            to_screen=status["awaiting_me"],
-            conflicts_for_you=status["conflict"] if roles.can_arbitrate else None,
+            to_screen=to_screen,
+            conflicts_for_you=status["conflict"],
         )
         if roles.can_review or roles.can_arbitrate
         else None
     )
-    return OverviewPhase(
-        team=OverviewTeamProgress(enrolled=len(snapshots), decided=status["decided"]),
+    card = OverviewPhase(
+        team=OverviewTeamProgress(enrolled=len(asked_about), decided=status["decided"]),
         personal=personal,
     )
+    return card, list(snapshots)
 
 
 async def _published(
@@ -123,8 +132,7 @@ def _to_screen(card: OverviewPhase | None) -> int:
 
 
 def _conflicts(card: OverviewPhase | None) -> int:
-    personal = card.personal if card is not None else None
-    return (personal.conflicts_for_you or 0) if personal is not None else 0
+    return card.personal.conflicts_for_you if card and card.personal else 0
 
 
 async def build_overview(
@@ -134,53 +142,42 @@ async def build_overview(
     project = await ProjectRepository(db).get_by_id(project_id)
     if project is None:
         raise NotFoundError("Project", str(project_id))
-    ta_count = reviewer_count_of(project.settings, TITLE_ABSTRACT)
-    ft_count = reviewer_count_of(project.settings, FULL_TEXT)
+    policy = await load_policy(db, project_id)
     roles = await screening_roles(db, project_id, user_id)
     repo = ScreeningRepository(db)
 
     total = await repo.count_project_articles(project_id=project_id)
     removed = await repo.count_removed(project_id=project_id)
-    ta = await _phase_card(
+    held = await held_copies(db, project_id) if roles.can_review else {}
+    ta, _ = await _phase_card(
         db,
         project_id=project_id,
         user_id=user_id,
         roles=roles,
         phase=TITLE_ABSTRACT,
-        reviewer_count=ta_count,
+        policy=policy,
+        held=held,
     )
-    ft = await _phase_card(
+    ft, full_text_ids = await _phase_card(
         db,
         project_id=project_id,
         user_id=user_id,
         roles=roles,
         phase=FULL_TEXT,
-        reviewer_count=ft_count,
+        policy=policy,
+        held=held,
     )
-    # Same figure as the screening config read, less the externally selected reports that were
-    # never enrolled (PRISMA's ``externally_selected``): they are in scope, not waiting to be enrolled.
-    enrolled_ta = await repo.count_enrolled(project_id=project_id, phase=TITLE_ABSTRACT)
-    external = sum(count for _, _, count in await never_enrolled_groups(db, project_id))
-    not_enrolled = total - removed - enrolled_ta - external
-
-    included = await resolve_scope(db, project_id, "included")
-    awaiting_send = included.awaiting_full_text if ft_count is not None else 0
-    missing_pdfs = (
-        await repo.count_full_text_without_main(project_id=project_id)
-        if ft_count is not None
-        else None
-    )
+    included = await included_article_ids(db, project_id, policy=policy)
+    missing_pdfs = None
+    if policy.has_full_text:
+        missing_pdfs = await repo.count_full_text_without_main(
+            project_id=project_id, assignment_ids=full_text_ids
+        )
     templates = await template_summaries(db, project_id=project_id)
     extraction = await _stage(db, project_id, templates, TemplateKind.EXTRACTION, included.ids)
     quality = await _stage(db, project_id, templates, TemplateKind.QUALITY_ASSESSMENT, included.ids)
 
-    inclusion = protocol_inclusion_criteria(
-        project.picots_config_ai_review, project.eligibility_criteria
-    )
-    exclusion = protocol_exclusion_reasons(
-        project.picots_config_ai_review, project.eligibility_criteria
-    )
-    needs = protocol_needs(field_values(snapshot_of(project)))
+    protocol = await protocol_counts(db, project_id)
 
     action = choose_next_action(
         OverviewFacts(
@@ -188,12 +185,9 @@ async def build_overview(
             can_review=roles.can_review,
             can_arbitrate=roles.can_arbitrate,
             total_references=total,
-            inclusion_criteria=len(inclusion),
-            exclusion_reasons=len(exclusion),
-            screening_configured=ta_count is not None,
-            not_enrolled=not_enrolled,
-            full_text_enabled=ft_count is not None,
-            awaiting_send=awaiting_send,
+            inclusion_criteria=protocol.inclusion_criteria,
+            screening_configured=policy.configured,
+            full_text_enabled=policy.has_full_text,
             missing_pdfs=missing_pdfs or 0,
             to_screen_title_abstract=_to_screen(ta),
             to_screen_full_text=_to_screen(ft),
@@ -207,19 +201,11 @@ async def build_overview(
         can_manage=roles.can_manage,
         can_review=roles.can_review,
         can_arbitrate=roles.can_arbitrate,
-        protocol=OverviewProtocol(
-            inclusion_criteria=len(inclusion),
-            exclusion_reasons=len(exclusion),
-            needed_missing=sum(need.missing for need in needs),
-            needed_total=len(needs),
-        ),
+        protocol=protocol,
         references=OverviewReferences(total=total, removed_duplicates=removed),
-        screening=OverviewScreening(
-            configured=ta_count is not None, not_enrolled=not_enrolled, title_abstract=ta
-        ),
+        screening=OverviewScreening(configured=policy.configured, title_abstract=ta),
         full_text=OverviewFullText(
-            enabled=ft_count is not None,
-            awaiting_send=awaiting_send,
+            enabled=policy.has_full_text,
             missing_pdfs=missing_pdfs,
             progress=ft,
         ),

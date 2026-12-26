@@ -14,15 +14,17 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.common import refuse_nul
 from app.schemas.project_ai_context import EligibilityCriteriaRead, PicotsSlots, StudyDesignRead
 from app.schemas.project_details import ReviewTypeValue
 from app.schemas.project_protocol import (
     EligibilityCriteria,
+    PicotsSlotKey,
     PicotsSlotsWrite,
     ProtocolMetadata,
     StudyDesign,
 )
-from app.utils.nul import nul_path
+from app.schemas.protocol_mark import ProtocolMarkRead, ProtocolMarks
 
 ProtocolSection = Literal["question", "eligibility", "searches", "methods", "registration"]
 ProtocolFieldKind = Literal["text", "list", "choice", "bool", "stage", "switch"]
@@ -38,7 +40,7 @@ def _not_started() -> dict[str, str]:
 
 
 class ProtocolMetadataRead(BaseModel):
-    """``ProtocolMetadata`` without its bounds: the same 36 keys and defaults."""
+    """``ProtocolMetadata`` without its bounds: the same 37 keys and defaults."""
 
     original_language_title: str = ""
     review_question: str = ""
@@ -60,6 +62,7 @@ class ProtocolMetadataRead(BaseModel):
     subgroups: str = ""
     reporting_bias: str = ""
     certainty: str = ""
+    planned_ai_use: str = ""
     start_date: str = ""
     completion_date: str = ""
     review_stage: dict[str, str] = Field(default_factory=_not_started)
@@ -152,8 +155,31 @@ class ProtocolRead(BaseModel):
         description="Every needed field, in document order, with whether it still falls short."
     )
     screening_began_at: datetime | None = Field(
-        description="When the first record was enrolled in screening, or null before."
+        description="The first choice of who decides or the first screening answer, "
+        "the earlier; null before."
     )
+    review_type_chosen: bool = Field(
+        description="Somebody chose the stored review type; false also when there is none."
+    )
+    more_slots: list[PicotsSlotKey] = Field(
+        description="Slots that wait behind More details for this review type."
+    )
+    # Always sent; the default only makes it optional in the generated type, for an older API.
+    marks: ProtocolMarks | None = Field(
+        default_factory=lambda: None, description="Where the protocol stands: final or not."
+    )
+    word: bool = Field(
+        default_factory=lambda: False,
+        description="Whether this API can make the Word file of the saved protocol now.",
+    )
+
+
+class ProtocolTypeConfirm(BaseModel):
+    """The review type the caller saw, to be recorded as chosen."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    review_type: ReviewTypeValue
 
 
 class ProtocolClash(BaseModel):
@@ -177,7 +203,7 @@ class ProtocolSave(BaseModel):
     )
     keep: list[ProtocolClash] = Field(
         default_factory=list,
-        max_length=67,
+        max_length=68,
         description='"Keep mine": the clashes a refusal showed, sent with the same fields and '
         "the same ``base_version``. A kept field is written only while its stored value is still "
         "the ``current`` shown; otherwise it clashes again. An entry for a field that does not "
@@ -187,11 +213,7 @@ class ProtocolSave(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _no_nul(cls, data: Any) -> Any:
-        found = nul_path(data)
-        if found is not None:
-            where = ".".join(str(part) for part in found).replace("\x00", "\\u0000")
-            raise ValueError(f"Strings must not contain the NUL character (U+0000): {where}")
-        return data
+        return refuse_nul(data)
 
     @model_validator(mode="after")
     def _keep_once(self) -> ProtocolSave:
@@ -269,7 +291,12 @@ class ProtocolVersionPage(BaseModel):
         description="Pass as ``before`` for the next page; null on the last."
     )
     screening_began_at: datetime | None = Field(
-        description="When the first record was enrolled in screening, in any phase."
+        description="The first choice of who decides or the first screening answer, "
+        "the earlier; null before."
+    )
+    marks: list[ProtocolMarkRead] = Field(
+        default_factory=list,
+        description="The marks on the versions of this page, oldest first.",
     )
 
 

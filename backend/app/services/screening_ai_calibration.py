@@ -18,7 +18,6 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.screening import TITLE_ABSTRACT
-from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_ai_repository import (
     KeyedSuggestion,
     QueueEntry,
@@ -29,18 +28,18 @@ from app.schemas.screening_ai import (
     CalibrationFigure,
     CalibrationKeyRead,
     DisagreementRead,
-    PrefixRead,
     RunKey,
     ScreeningAiEngineRead,
     ScreeningAiPromptRead,
     ScreeningCalibrationRead,
 )
-from app.services.screening_review_service import (
+from app.services.duplicate_read_service import waiting_groups
+from app.services.screening_assignment_states import (
     AssignmentSnapshot,
     assignment_states,
     outcome_is_final,
 )
-from app.services.screening_settings import reviewer_count_of
+from app.services.screening_policy import load_policy
 
 _Z = 1.959964
 _POSITIVE = ("include", "maybe")
@@ -132,25 +131,20 @@ class ScreeningCalibrationService:
         self.repo = ScreeningAiRepository(db)
 
     async def read(self, project_id: UUID, *, is_manager: bool) -> ScreeningCalibrationRead:
-        project = await ProjectRepository(self.db).get_by_id(project_id)
-        count = reviewer_count_of(project.settings if project else None, TITLE_ABSTRACT)
-        if count is None:
-            return ScreeningCalibrationRead(
-                prefix_size=0 if is_manager else None,
-                prefix_by_enrollment=[] if is_manager else None,
-                keys=[],
-            )
+        policy = await load_policy(self.db, project_id)
+        if not policy.configured:
+            return ScreeningCalibrationRead(prefix_size=0 if is_manager else None, keys=[])
         key_rows = await self.repo.run_keys(project_id)
         if not is_manager:
             return ScreeningCalibrationRead(
-                prefix_size=None, prefix_by_enrollment=None, keys=[_provenance(r) for r in key_rows]
+                prefix_size=None, keys=[_provenance(r) for r in key_rows]
             )
         queue = await self.repo.queue(project_id)
         snapshots = await assignment_states(
             self.db,
             project_id=project_id,
             phase=TITLE_ABSTRACT,
-            reviewer_count=count,
+            policy=policy,
             assignment_ids=[entry.assignment_id for entry in queue],
         )
         prefix: list[QueueEntry] = []
@@ -161,13 +155,14 @@ class ScreeningCalibrationService:
             prefix.append(entry)
         rows = await self.repo.suggestions_by_key(project_id, [e.assignment_id for e in prefix])
         by_key = _latest_per_assignment(rows)
+        # Only a listed verdict asks for the groups.
+        groups = await waiting_groups(self.db, project_id) if rows else []
+        waiting = {copy.article_id for group in groups for copy in group.copies}
         keys = [
-            self._key_figures(row, prefix, snapshots, by_key.get(row.key, {}), count)
+            self._key_figures(row, prefix, snapshots, by_key.get(row.key, {}), waiting)
             for row in key_rows
         ]
-        return ScreeningCalibrationRead(
-            prefix_size=len(prefix), prefix_by_enrollment=_by_enrollment(queue, prefix), keys=keys
-        )
+        return ScreeningCalibrationRead(prefix_size=len(prefix), keys=keys)
 
     @staticmethod
     def _key_figures(
@@ -175,7 +170,7 @@ class ScreeningCalibrationService:
         prefix: list[QueueEntry],
         snapshots: dict[UUID, AssignmentSnapshot],
         latest: dict[UUID, KeyedSuggestion],
-        reviewer_count: int,
+        waiting: set[UUID],
     ) -> CalibrationKeyRead:
         pairs: list[tuple[str, str]] = []
         disagreements: list[DisagreementRead] = []
@@ -196,7 +191,9 @@ class ScreeningCalibrationService:
                 # The list shows the AI's verdict: only on records nobody can still change,
                 # else a manager who read it could re-decide with the AI hidden (blind).
                 if not outcome_is_final(
-                    snapshots[entry.assignment_id], reviewer_count, TITLE_ABSTRACT
+                    snapshots[entry.assignment_id],
+                    TITLE_ABSTRACT,
+                    in_waiting_group=entry.article_id in waiting,
                 ):
                     withheld += 1
                 else:
@@ -230,12 +227,3 @@ class ScreeningCalibrationService:
                 "disagreements_withheld": withheld,
             }
         )
-
-
-def _by_enrollment(queue: list[QueueEntry], prefix: list[QueueEntry]) -> list[PrefixRead]:
-    enrolled = Counter(entry.enrolled_at for entry in queue)
-    in_prefix = Counter(entry.enrolled_at for entry in prefix)
-    return [
-        PrefixRead(enrolled_at=at, enrolled=enrolled[at], in_prefix=in_prefix[at])
-        for at in sorted(enrolled)
-    ]

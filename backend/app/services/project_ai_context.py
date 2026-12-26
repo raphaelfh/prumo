@@ -31,6 +31,7 @@ from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import AppError
+from app.models.screening import FULL_TEXT
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
 from app.schemas.mcp_review_question import (
@@ -63,7 +64,7 @@ _SLOT_KEYS = (
     "setting_and_intended_use",
 )
 
-#: Slots whose label never varies.
+#: Slots whose label varies only for a scoping review (see ``_SCOPING_LABELS``).
 _FIXED_LABELS = {
     "population": "Population",
     "outcomes": "Outcome(s)",
@@ -71,10 +72,14 @@ _FIXED_LABELS = {
     "setting_and_intended_use": "Setting and intended use",
 }
 
+#: A scoping review frames its question as Population, Concept and Context (PCC).
+_SCOPING_LABELS = {"index_models": "Concept", "setting_and_intended_use": "Context"}
+
 #: The I and C labels vary by review type, and use the INSTRUMENT's own wording
 #: — PROBAST+AI phrases its applicability items against "index model(s)", so a
 #: generic "Intervention" would decouple the prompt from the tool grading it.
-#: Keys mirror the ``review_type`` enum; anything else falls back to ``other``.
+#: Keys mirror the ``review_type`` enum; anything else (``scoping`` too, whose I
+#: label is then replaced) falls back to ``other``.
 _IC_LABELS = {
     "interventional": ("Intervention", "Comparator"),
     "predictive_model": ("Index model(s)", "Comparator model(s)"),
@@ -95,7 +100,10 @@ _TIMING_PARTS = ("prediction_moment", "prediction_horizon")
 
 def labels_for(review_type: str | None) -> dict[str, str]:
     index_label, comparator_label = _IC_LABELS.get(review_type or "", _IC_LABELS["other"])
-    return {**_FIXED_LABELS, "index_models": index_label, "comparator_models": comparator_label}
+    labels = {**_FIXED_LABELS, "index_models": index_label, "comparator_models": comparator_label}
+    if review_type == "scoping":
+        labels.update(_SCOPING_LABELS)
+    return labels
 
 
 def _texts(raw: Any) -> tuple[str, list[str], list[str]]:
@@ -217,6 +225,27 @@ def protocol_exclusion_reasons(picots: Any, eligibility: Any) -> list[str]:
 async def load_exclusion_reasons(db: AsyncSession, project_id: UUID) -> list[str]:
     project = await _load(db, project_id)
     return protocol_exclusion_reasons(project.picots_config_ai_review, project.eligibility_criteria)
+
+
+#: What a full-text exclusion may cite while the protocol has no reason of its own.
+#: Never part of the protocol: no AI prompt, protocol count or criteria panel reads them.
+USUAL_FULL_TEXT_REASONS = (
+    "Wrong population",
+    "Wrong intervention or exposure",
+    "Wrong comparator",
+    "Wrong outcome",
+    "Wrong study design",
+    "Wrong publication type",
+    "Other",
+)
+
+
+async def exclusion_reasons_for(db: AsyncSession, project_id: UUID, phase: str) -> list[str]:
+    """The exclusion reasons a screening reviewer may pick in ``phase``."""
+    reasons = await load_exclusion_reasons(db, project_id)
+    if not reasons and phase == FULL_TEXT:
+        return list(USUAL_FULL_TEXT_REASONS)
+    return reasons
 
 
 def protocol_inclusion_criteria(picots: Any, eligibility: Any) -> list[str]:

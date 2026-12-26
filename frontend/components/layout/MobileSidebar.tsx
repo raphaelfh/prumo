@@ -9,6 +9,7 @@
 import React from 'react';
 import {useLocation} from 'react-router';
 import {Sheet, SheetContent, SheetHeader, SheetTitle} from '@/components/ui/sheet';
+import {isRegistrationEntry} from '@/components/protocol/outline';
 import {SectionStatus} from '@/components/protocol/SectionStatus';
 import {useProtocolOutline} from '@/stores/protocolOutline';
 import {ROW_BASE} from './sidebarRow';
@@ -20,6 +21,7 @@ import {deriveSidebarNav, isNestEntry, type SidebarNavEntry} from './sidebarConf
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {cn} from '@/lib/utils';
 import {t} from '@/lib/copy';
+import {projectInitial} from '@/lib/projectName';
 
 interface MobileSidebarProps {
   open: boolean;
@@ -49,7 +51,7 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({open, onOpenChange,
               {projectId !== null ? (
                 <div className="h-5 w-5 rounded bg-primary/10 flex items-center justify-center shrink-0 border border-primary/15">
                   <span className="text-[10px] font-semibold text-primary leading-none">
-                    {(projectName || 'P')[0].toUpperCase()}
+                    {projectInitial(projectName)}
                   </span>
                 </div>
               ) : (
@@ -85,7 +87,7 @@ export const MobileSidebar: React.FC<MobileSidebarProps> = ({open, onOpenChange,
                       >
                         <Icon className={cn('h-4 w-4 shrink-0', entry.active && 'text-foreground')} strokeWidth={1.5} />
                         <span className="text-[13px]">{entry.label}</span>
-                        {entry.left !== undefined && <SectionStatus left={entry.left} />}
+                        {entry.left !== undefined && <SectionStatus left={entry.left} toRegister={isRegistrationEntry(entry.id)} />}
                       </button>
                     );
                   };

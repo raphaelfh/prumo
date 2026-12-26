@@ -4,17 +4,19 @@ Article Repository.
 Article and file persistence layer.
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, case, func, select
+from sqlalchemy import ColumnElement, and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute, selectinload
 
 from app.models.article import Article, ArticleFile
 from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
+from app.models.search_run import SearchRun
 from app.repositories.base import BaseRepository
 
 
@@ -34,6 +36,20 @@ def doi_match_key(
 FillOutcome = Literal["inserted", "updated", "unchanged"]
 
 
+#: The channels a worker imports by id, each with the key of its events' payload.
+QUEUED_CHANNELS = {"pubmed": "pmid", "clinicaltrials": "nct"}
+
+
+def asked_id() -> ColumnElement[str | None]:
+    """The id an event answers, null on every other channel; the query joins the event's run."""
+    return case(
+        *(
+            (ArticleSyncRun.source == channel, ArticleSyncEvent.event_payload[key].astext)
+            for channel, key in QUEUED_CHANNELS.items()
+        )
+    )
+
+
 def _is_blank(value: Any) -> bool:
     if value is None:
         return True
@@ -42,6 +58,48 @@ def _is_blank(value: Any) -> bool:
     if isinstance(value, list):
         return not value
     return False
+
+
+def has_all(article: Article, fields: Sequence[str]) -> bool:
+    """Whether none of ``fields`` is blank: a fill-only write of them would change nothing."""
+    return not any(_is_blank(getattr(article, name)) for name in fields)
+
+
+@dataclass(frozen=True, slots=True)
+class StoredArticle:
+    """An article of the project, and what tells whether a row is the same record."""
+
+    id: UUID
+    title: str
+    pmid: str | None
+    doi: str | None  # as ``doi_match_key`` gives it
+
+
+@dataclass(slots=True)
+class IdentityIndex:
+    """A batch's view of ``get_by_canonical_identity``: PMID, then DOI, then URL.
+
+    ``by_doi`` is keyed by ``doi_match_key``; a key keeps its first article. ``articles``
+    are the stored ones the keys lead to.
+    """
+
+    by_pmid: dict[str, UUID]
+    by_doi: dict[str, UUID]
+    by_url: dict[str, UUID]
+    articles: list[StoredArticle] = field(default_factory=list)
+
+    def find(self, *, pmid: str | None, doi: str | None, url_landing: str | None) -> UUID | None:
+        for known, key in ((self.by_pmid, pmid), (self.by_doi, doi), (self.by_url, url_landing)):
+            if key and key in known:
+                return known[key]
+        return None
+
+    def add(
+        self, article_id: UUID, *, pmid: str | None, doi: str | None, url_landing: str | None
+    ) -> None:
+        for known, key in ((self.by_pmid, pmid), (self.by_doi, doi), (self.by_url, url_landing)):
+            if key:
+                known.setdefault(key, article_id)
 
 
 class ArticleRepository(BaseRepository[Article]):
@@ -60,6 +118,7 @@ class ArticleRepository(BaseRepository[Article]):
         project_id: UUID | str,
         *,
         include_files: bool = False,
+        fresh: bool = False,
     ) -> list[Article]:
         """
         Fetch articles by ID list scoped to a project.
@@ -68,6 +127,7 @@ class ArticleRepository(BaseRepository[Article]):
             article_ids: Article IDs.
             project_id: Project ID (articles must belong to it).
             include_files: Whether to eager-load related files.
+            fresh: Overwrite the copies the session already holds with the stored rows.
 
         Returns:
             Matching articles in the same order as requested IDs.
@@ -83,6 +143,8 @@ class ArticleRepository(BaseRepository[Article]):
         )
         if include_files:
             query = query.options(selectinload(Article.files))
+        if fresh:
+            query = query.execution_options(populate_existing=True)
         result = await self.db.execute(query)
         rows = list(result.scalars().all())
         # Preserve requested ID order.
@@ -148,6 +210,34 @@ class ArticleRepository(BaseRepository[Article]):
                 return found
         return None
 
+    async def identity_index(
+        self,
+        project_id: UUID,
+        *,
+        pmids: Collection[str],
+        dois: Collection[str],
+        urls: Collection[str],
+    ) -> IdentityIndex:
+        """The project's articles matching any of the keys, read in one statement."""
+        doi_key = doi_match_key(Article.doi)
+        rows = await self.db.execute(
+            select(Article.id, Article.title, Article.pmid, doi_key, Article.url_landing)
+            .where(Article.project_id == project_id)
+            .where(
+                or_(
+                    Article.pmid.in_(list(pmids)),
+                    doi_key.in_(list(dois)),
+                    Article.url_landing.in_(list(urls)),
+                )
+            )
+            .order_by(Article.created_at.asc(), Article.id.asc())
+        )
+        index = IdentityIndex({}, {}, {})
+        for article_id, title, pmid, doi, url in rows.tuples():
+            index.articles.append(StoredArticle(article_id, title, pmid, doi))
+            index.add(article_id, pmid=pmid, doi=doi, url_landing=url)
+        return index
+
     async def existing_pmids(self, project_id: UUID, pmids: Sequence[str]) -> set[str]:
         """The subset of ``pmids`` already stored on an article of the project."""
         if not pmids:
@@ -180,8 +270,7 @@ class ArticleRepository(BaseRepository[Article]):
         return {
             article.pmid: article.id
             for article in result.scalars().all()
-            if article.pmid is not None
-            and not any(_is_blank(getattr(article, field)) for field in fields)
+            if article.pmid is not None and has_all(article, fields)
         }
 
     async def upsert_by_canonical_identity(
@@ -233,6 +322,19 @@ class ArticleRepository(BaseRepository[Article]):
             doi=canonical_identity.get("doi"),
             url_landing=canonical_identity.get("url_landing"),
         )
+        return await self.fill_or_create(
+            existing, project_id=project_id, payload=payload, fill_fields=fill_fields
+        )
+
+    async def fill_or_create(
+        self,
+        existing: Article | None,
+        *,
+        project_id: UUID,
+        payload: dict[str, Any],
+        fill_fields: Sequence[str],
+    ) -> tuple[Article, FillOutcome]:
+        """``fill_only_upsert`` once the caller has its match, or knows there is none."""
         if existing:
             filled = False
             for field in fill_fields:
@@ -293,6 +395,9 @@ class ArticleSyncRunRepository(BaseRepository[ArticleSyncRun]):
         requested_by_user_id: UUID,
         source: str,
         source_collection_key: str | None,
+        file_name: str | None = None,
+        file_sha256: str | None = None,
+        search_run_id: UUID | None = None,
     ) -> ArticleSyncRun:
         run = ArticleSyncRun(
             project_id=project_id,
@@ -301,6 +406,9 @@ class ArticleSyncRunRepository(BaseRepository[ArticleSyncRun]):
             status="pending",
             source=source,
             source_collection_key=source_collection_key,
+            file_name=file_name,
+            file_sha256=file_sha256,
+            search_run_id=search_run_id,
         )
         return await self.create(run)
 
@@ -319,12 +427,13 @@ class ArticleSyncRunRepository(BaseRepository[ArticleSyncRun]):
         *,
         project_id: UUID,
         requested_by: UUID | None = None,
+        source: str | None = None,
         for_update: bool = False,
     ) -> ArticleSyncRun | None:
         """The run, only when it belongs to ``project_id``; the one run-in-project guard.
 
         Missing and foreign runs both answer ``None``. ``requested_by``
-        narrows it to the requester's own runs; ``for_update`` row-locks it
+        narrows it to the requester's own runs, ``source`` to one importer's; ``for_update`` row-locks it
         and refreshes any stale identity-map copy.
         """
         query = select(ArticleSyncRun).where(
@@ -332,9 +441,48 @@ class ArticleSyncRunRepository(BaseRepository[ArticleSyncRun]):
         )
         if requested_by is not None:
             query = query.where(ArticleSyncRun.requested_by_user_id == requested_by)
+        if source is not None:
+            query = query.where(ArticleSyncRun.source == source)
         if for_update:
             query = query.with_for_update().execution_options(populate_existing=True)
         return (await self.db.execute(query)).scalar_one_or_none()
+
+    async def resumable_file_run(
+        self,
+        *,
+        project_id: UUID,
+        requested_by: UUID,
+        source: str,
+        import_id: UUID,
+        sha256: str,
+        total: int,
+    ) -> UUID | None:
+        """The id of the requester's run a file's first batch goes on in, if any.
+
+        Always one of the same bytes and size: the run of this ``import_id``
+        whatever its status and also when its search was withdrawn, else the newest unfinished
+        one with no search or a live one: a new import never goes on in a run of a withdrawn
+        search. Later batches name their run and do not pass here. A candidate only: the
+        caller joins it through ``run_in_project``.
+        """
+        file = ArticleSyncRun.failure_summary["file"]
+        same_import = file["import_id"].astext == str(import_id)
+        unfinished = ArticleSyncRun.status.in_(("pending", "running"))
+        result = await self.db.execute(
+            select(ArticleSyncRun.id)
+            .outerjoin(SearchRun, SearchRun.id == ArticleSyncRun.search_run_id)
+            .where(
+                ArticleSyncRun.project_id == project_id,
+                ArticleSyncRun.requested_by_user_id == requested_by,
+                ArticleSyncRun.source == source,
+                ArticleSyncRun.file_sha256 == sha256,
+                ArticleSyncRun.total_received == total,
+                or_(same_import, and_(unfinished, SearchRun.withdrawn_at.is_(None))),
+            )
+            .order_by(case((same_import, 0), else_=1), ArticleSyncRun.created_at.desc())
+            .limit(1)
+        )
+        return result.scalar_one_or_none()
 
     async def update_counts(
         self,
@@ -351,10 +499,12 @@ class ArticleSyncRunRepository(BaseRepository[ArticleSyncRun]):
         run.failed = counts.get("failed", run.failed)
         run.removed_at_source = counts.get("removed_at_source", run.removed_at_source)
         run.reactivated = counts.get("reactivated", run.reactivated)
+        # Written again in the status it ended in, a run keeps when it ended.
+        ended_before = run.status == status and run.completed_at is not None
         run.status = status
         if failure_summary is not None:
             run.failure_summary = failure_summary
-        if status in {"completed", "failed", "cancelled"}:
+        if status in {"completed", "failed", "cancelled"} and not ended_before:
             run.completed_at = datetime.now(UTC)
         await self.db.flush()
         await self.db.refresh(run)
@@ -377,6 +527,7 @@ class ArticleSyncEventRepository(BaseRepository[ArticleSyncEvent]):
         error_code: str | None = None,
         error_message: str | None = None,
         event_payload: dict[str, Any] | None = None,
+        source_record_id: str | None = None,
     ) -> ArticleSyncEvent:
         event = ArticleSyncEvent(
             project_id=project_id,
@@ -388,22 +539,46 @@ class ArticleSyncEventRepository(BaseRepository[ArticleSyncEvent]):
             error_code=error_code,
             error_message=error_message,
             event_payload=event_payload,
+            source_record_id=source_record_id,
             processed_at=datetime.now(UTC),
         )
         return await self.create(event)
 
-    async def pmids_with_events(self, sync_run_id: UUID, pmids: Sequence[str]) -> set[str]:
-        """The subset of ``pmids`` that already has an event in the run."""
-        if not pmids:
+    async def ids_with_events(self, sync_run_id: UUID, ids: Sequence[str]) -> set[str]:
+        """The subset of ``ids`` that already has an event in the run."""
+        if not ids:
             return set()
-        pmid = ArticleSyncEvent.event_payload["pmid"].astext
+        asked = asked_id()
         result = await self.db.execute(
-            select(pmid)
+            select(asked)
+            .select_from(ArticleSyncEvent)
+            .join(ArticleSyncRun, ArticleSyncRun.id == ArticleSyncEvent.sync_run_id)
             .where(ArticleSyncEvent.sync_run_id == sync_run_id)
-            .where(pmid.in_(list(pmids)))
+            .where(asked.in_(list(ids)))
             .distinct()
         )
-        return set(result.scalars().all())
+        return {one for one in result.scalars().all() if one is not None}
+
+    async def events_by_position(
+        self, sync_run_id: UUID, *, first: int, last: int
+    ) -> dict[int, ArticleSyncEvent]:
+        """The run's events for file positions ``first`` to ``last``, both included."""
+        position = ArticleSyncEvent.event_payload["position"].as_integer()
+        result = await self.db.execute(
+            select(ArticleSyncEvent)
+            .where(ArticleSyncEvent.sync_run_id == sync_run_id)
+            .where(position.between(first, last))
+        )
+        return {
+            event.event_payload["position"]: event
+            for event in result.scalars()
+            if event.event_payload is not None
+        }
+
+    async def add_events(self, events: Sequence[ArticleSyncEvent]) -> None:
+        """Add the events and flush once, with whatever else the session holds."""
+        self.db.add_all(events)
+        await self.db.flush()
 
     async def status_counts(self, sync_run_id: UUID) -> dict[str, int]:
         """Event count per status in the run."""

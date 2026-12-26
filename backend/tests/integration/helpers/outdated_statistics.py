@@ -1,0 +1,128 @@
+"""A project that the statistics of no table know of, and what a plan then reads for each row."""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import asynccontextmanager
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import event, text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+
+from app.models.article_duplicate import ArticleDuplicatePair, ArticleDuplicateVerdict
+from app.models.external_selection import ExternalSelection
+from app.models.screening import ScreeningArbitration, ScreeningAssignment, ScreeningDecision
+from app.models.study import Study, StudyOverlapFlag, StudyReport
+
+# The tables that point at articles, in the reads under test.
+POINTING_TABLES = ", ".join(
+    f"public.{model.__tablename__}"
+    for model in (
+        ArticleDuplicateVerdict,
+        ArticleDuplicatePair,
+        ScreeningAssignment,
+        ScreeningDecision,
+        ScreeningArbitration,
+        ExternalSelection,
+        Study,
+        StudyReport,
+        StudyOverlapFlag,
+    )
+)
+
+
+async def _vacuum(engine: AsyncEngine, options: str = "") -> None:
+    async with engine.connect() as conn:
+        autocommit = await conn.execution_options(isolation_level="AUTOCOMMIT")
+        await autocommit.execute(text(f"VACUUM {options} public.articles, {POINTING_TABLES}"))
+
+
+@asynccontextmanager
+async def outdated_statistics(
+    engine: AsyncEngine, fill: Callable[[AsyncSession], Awaitable[UUID]]
+) -> AsyncIterator[tuple[AsyncSession, UUID]]:
+    """The project that ``fill`` writes, which the statistics of no table know of.
+
+    Another connection vacuums while the rows are uncommitted: it counts the rows it can see
+    over the pages that are there, so the planner expects none of these, whatever the statistics
+    were before. Autovacuum does the same to an import, or to a test, that it meets half way. A
+    vacuum is not undone by a rollback, hence the second one, once the rows are gone: it leaves
+    statistics true to what is there. Nothing here is ever committed.
+
+    Rows committed by others do count, and hide the worst: with none or one in a table, a lookup
+    in its index costs as much as reading all of it, and with a few that depends on how large the
+    index has grown. An empty database (CI) and a used one therefore plan differently: time is
+    not enough, ask :func:`rereads` too.
+    """
+    try:
+        async with engine.connect() as conn:
+            outer = await conn.begin()
+            async with AsyncSession(
+                conn, expire_on_commit=False, join_transaction_mode="create_savepoint"
+            ) as db:
+                project_id = await fill(db)
+                await _vacuum(engine)
+                yield db, project_id
+            await outer.rollback()
+    finally:
+        await _vacuum(engine, "(ANALYZE)")
+
+
+async def rereads(db: AsyncSession, read: Callable[[], Awaitable[Any]]) -> list[str]:
+    """What the statements of ``read`` do again for each row, other than one lookup by its key.
+
+    Each is a step whose cost is the rows of one table times those of another once the planner
+    guesses wrong: a join inside a subquery run per row, or a table read per row by no index or
+    by the project's alone.
+    """
+    conn = await db.connection()
+    sent: list[tuple[str, Any]] = []
+
+    def record(_c: Any, _cur: Any, statement: str, parameters: Any, *_: Any) -> None:
+        sent.append((statement, parameters))
+
+    event.listen(conn.sync_connection, "before_cursor_execute", record)
+    try:
+        await read()
+    finally:
+        event.remove(conn.sync_connection, "before_cursor_execute", record)
+    found: list[str] = []
+    for statement, parameters in sent:
+        # In the order they were sent, so each is planned under the settings it ran with.
+        if statement.startswith("SELECT set_config("):
+            await conn.exec_driver_sql(statement)
+            continue
+        if not statement.startswith("SELECT"):
+            continue
+        plan = await conn.exec_driver_sql(f"EXPLAIN (VERBOSE, FORMAT JSON) {statement}", parameters)
+        root = plan.scalar_one()
+        root = json.loads(root) if isinstance(root, str) else root
+        hashed = set(re.findall(r"hashed (SubPlan \d+)", json.dumps(root)))
+        found += _repeated(root[0]["Plan"], hashed, per_row=False)
+    return found
+
+
+_ROW_KEY = re.compile(r"\((?:\w+\.)?(?!project_id\b)(\w*id|article_[ab]) = ")
+
+
+def _repeated(node: dict[str, Any], hashed: set[str], *, per_row: bool) -> Iterator[str]:
+    kind, table = node["Node Type"], node.get("Relation Name")
+    if per_row and (kind == "Nested Loop" or kind.endswith("Join")):
+        yield f"{kind} for each row"
+    if per_row and table and not _ROW_KEY.search(_conditions(node)):
+        yield f"{kind} of {table} for each row, by {_conditions(node) or 'no key'}"
+    for child in node.get("Plans", ()):
+        relation = child["Parent Relationship"]
+        again = (relation == "Inner" and kind == "Nested Loop") or (
+            relation == "SubPlan" and child["Subplan Name"] not in hashed
+        )
+        yield from _repeated(child, hashed, per_row=per_row or again)
+
+
+def _conditions(node: dict[str, Any]) -> str:
+    """The index conditions of a scan; a bitmap's are on the index scans under it."""
+    below = [_conditions(n) for n in node.get("Plans", ()) if n["Node Type"].startswith("Bitmap")]
+    return " ".join(filter(None, [node.get("Index Cond", ""), *below]))

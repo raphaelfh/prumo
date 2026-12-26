@@ -21,10 +21,10 @@ export function myDecisionValuesFor(phase: ScreeningPhase): readonly string[] {
 }
 
 const TITLE_ABSTRACT_VIEWS: readonly StatusView[] = [
-  'all', 'to_screen', 'waiting', 'in_review', 'conflict', 'included', 'excluded', 'maybe', 'not_enrolled',
+  'all', 'to_screen', 'waiting', 'in_review', 'conflict', 'included', 'excluded', 'maybe',
 ];
 
-// Full text enrols from the title/abstract snapshot (no not_enrolled) and has no maybe.
+// Full text has no maybe.
 const FULL_TEXT_VIEWS: readonly StatusView[] = [
   'all', 'to_screen', 'waiting', 'in_review', 'conflict', 'included', 'excluded', 'not_retrieved',
 ];
@@ -34,14 +34,26 @@ export function statusViewsFor(phase: ScreeningPhase): readonly StatusView[] {
 }
 
 /** Views whose tab disappears when nothing is in them. */
-export const HIDDEN_AT_ZERO: ReadonlySet<StatusView> = new Set<StatusView>(['conflict', 'not_enrolled']);
+export const HIDDEN_AT_ZERO: ReadonlySet<StatusView> = new Set<StatusView>(['conflict']);
+
+/**
+ * Whether the record waits for my answer in the queue: a possible duplicate and a record selected
+ * elsewhere wait outside it, in All.
+ */
+export function inMyQueue(row: Row): boolean {
+  return row.status === 'to_screen' && !row.held_as_duplicate && !row.selected_elsewhere;
+}
+
+function inView(row: Row, view: StatusView): boolean {
+  return view === 'all' || (view === 'to_screen' ? inMyQueue(row) : row.status === view);
+}
 
 /** Every status keyed, so a count lookup never misses: a phase lists only its own views. */
 export function statusCounts(rows: Row[]): Record<StatusView, number> {
   const counts = Object.fromEntries(
     [...TITLE_ABSTRACT_VIEWS, ...FULL_TEXT_VIEWS].map((view) => [view, 0]),
   ) as Record<StatusView, number>;
-  for (const row of rows) counts[row.status] += 1;
+  for (const row of rows) if (inView(row, row.status)) counts[row.status] += 1;
   counts.all = rows.length;
   return counts;
 }
@@ -64,15 +76,11 @@ export function isReadOnly(roles: Roles): boolean {
   return !roles.can_manage && !roles.can_review && !roles.can_arbitrate;
 }
 
-/**
- * Spec §4.2 as amended: every arbitrator is a reviewer in this tree, so the
- * arbitrator rule is the consensus role's.
- */
+/** Whoever has a record for a second look starts there; the server shows one only to who may act on it. */
 export function defaultStatusView(roles: Roles, counts: Record<StatusView, number>): StatusView {
+  if (counts.conflict > 0) return 'conflict';
   if (roles.can_manage) return 'all';
-  if (roles.can_arbitrate) return counts.conflict > 0 ? 'conflict' : 'to_screen';
-  if (roles.can_review) return 'to_screen';
-  return 'all';
+  return roles.can_review || roles.can_arbitrate ? 'to_screen' : 'all';
 }
 
 type FilterValue = FilterValues[string] | undefined;
@@ -146,7 +154,7 @@ export function filterRecords(
   const needle = q.search.trim().toLowerCase();
   return rows.filter(
     (row) =>
-      (q.status === 'all' || row.status === q.status || (q.keep?.has(row.article_id) ?? false)) &&
+      (inView(row, q.status) || (q.keep?.has(row.article_id) ?? false)) &&
       (needle === '' || matchesSearch(row, needle)) &&
       matchesFilters(row, q.filters),
   );
@@ -163,7 +171,6 @@ const STATUS_ORDER: Record<RecordStatus, number> = {
   included: 5,
   excluded: 6,
   not_retrieved: 7,
-  not_enrolled: 8,
 };
 
 function compareField(a: Row, b: Row, field: RecordSortField): number {
@@ -200,9 +207,10 @@ export function progress(rows: Row[]): {decided: number; enrolled: number; myLef
   let enrolled = 0;
   let myLeft = 0;
   for (const row of rows) {
-    if (row.assignment_id !== null) enrolled += 1;
+    // Nobody is asked about a record selected elsewhere: counted, the total would never be reached.
+    if (!row.selected_elsewhere) enrolled += 1;
     if (DECIDED.has(row.status)) decided += 1;
-    if (row.status === 'to_screen') myLeft += 1;
+    if (inMyQueue(row)) myLeft += 1;
   }
   return {decided, enrolled, myLeft};
 }
@@ -213,7 +221,7 @@ export function progress(rows: Row[]): {decided: number; enrolled: number; myLef
  */
 export function nextToScreen(rows: Row[], currentArticleId: string | null): Row | null {
   const queue = sortRecords(
-    rows.filter((row) => row.status === 'to_screen' && row.article_id !== currentArticleId),
+    rows.filter((row) => inMyQueue(row) && row.article_id !== currentArticleId),
     'queue',
     'asc',
   );
@@ -225,7 +233,7 @@ export function nextToScreen(rows: Row[], currentArticleId: string | null): Row 
   return queue[0] ?? null;
 }
 
-/** The §5 row fields in wire order, except `phase` (a phase export needs no phase column); the records payload carries no abstract. */
+/** The §5 row fields in wire order, except `phase` (a phase export needs no phase column) and `held_as_duplicate` and `selected_elsewhere` (passing states of the queue); the records payload carries no abstract. */
 export const RECORD_CSV_COLUMNS: readonly (keyof Row)[] = [
   'article_id', 'assignment_id', 'queue_rank', 'title', 'first_author', 'publication_year', 'journal_title',
   'pmid', 'doi', 'ingestion_source', 'has_pdf', 'status', 'my_decision', 'my_exclusion_reason', 'outcome',

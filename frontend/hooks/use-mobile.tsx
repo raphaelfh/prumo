@@ -38,6 +38,11 @@ export function useIsPhone() {
   return useMediaQuery(`(max-width: ${NARROW_BREAKPOINT - 1}px), (max-height: 500px) and (pointer: coarse)`);
 }
 
+/** Under 800px, or a phone on its side: the side panel covers the page instead of docking. */
+export function useIsPanelCover() {
+  return useMediaQuery("(max-width: 799px), (max-height: 500px) and (pointer: coarse)");
+}
+
 /** Tailwind lg (1024px). Below it the docked split is not viable and the
  *  articles panel falls back to an overlay sheet. */
 const DESKTOP_BREAKPOINT = 1024;

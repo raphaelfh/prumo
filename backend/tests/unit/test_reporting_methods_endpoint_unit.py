@@ -10,7 +10,7 @@ import pytest
 
 from app.api.v1.endpoints import reporting_methods
 from app.schemas.prisma import PrismaCountsRead
-from app.schemas.reporting_methods import MethodsFactsRead
+from app.schemas.reporting_methods import MethodsFactsRead, MethodsPhaseFacts
 
 _handler = reporting_methods.get_methods_facts.__wrapped__
 
@@ -25,6 +25,7 @@ def _counts() -> PrismaCountsRead:
         externally_selected=0,
         externally_selected_groups=[],
         screened=0,
+        not_yet_screened=0,
         screened_decided=0,
         excluded=0,
         excluded_by_reason=[],
@@ -46,18 +47,33 @@ def _counts() -> PrismaCountsRead:
     )
 
 
+def _nothing() -> MethodsPhaseFacts:
+    return MethodsPhaseFacts(
+        decided_by_one=0,
+        decided_by_two=0,
+        waiting=0,
+        settled_by_pair=0,
+        settled_by_other=0,
+        settled_after_merge=0,
+        choice_changes=[],
+    )
+
+
 async def test_handler_returns_the_facts(monkeypatch: pytest.MonkeyPatch) -> None:
     facts = MethodsFactsRead(
         sources=[],
         dedup_bases=[],
-        title_abstract_reviewers=None,
-        full_text_reviewers=None,
-        arbitrators=1,
+        duplicates_by_rule=0,
+        duplicates_by_person=0,
+        duplicate_rule_version=None,
+        title_abstract=_nothing(),
+        full_text=_nothing(),
         full_text_in_progress=None,
         reports_not_retrieved=None,
         external_groups=[],
         eligibility_changes_after_screening=None,
         counts=_counts(),
+        searches_without_records=[],
     )
     patched = AsyncMock(return_value=facts)
     monkeypatch.setattr(reporting_methods.reporting_methods_service, "methods_facts", patched)

@@ -12,7 +12,11 @@ from app.models.screening import FULL_TEXT
 from app.schemas.article_file_match import FileMatchItem, FileMatchResult
 from app.services.article_file_match_service import ArticleFileMatchService
 from tests.integration.fixtures.review_scope import MANAGER, ReviewScope, build_review_scope
-from tests.integration.helpers.screening_fixtures import enroll_articles, make_screening_article
+from tests.integration.helpers.screening_fixtures import (
+    add_decision,
+    enroll_articles,
+    make_screening_article,
+)
 from tests.integration.helpers.shared_fixtures import make_project
 
 
@@ -69,6 +73,10 @@ async def test_a_tie_is_ambiguous_and_lists_both(db_session: AsyncSession) -> No
     twin = await make_screening_article(
         db_session, scope.project_id, title="Twin 2", doi="10.9/TWIN"
     )
+    for assignment in await enroll_articles(
+        db_session, scope.project_id, [shared, twin], by=MANAGER
+    ):
+        await add_decision(db_session, assignment, scope.reviewer_1, "include")
     await enroll_articles(db_session, scope.project_id, [shared, twin], by=MANAGER, phase=FULL_TEXT)
 
     cross, same_doi = await _match(
@@ -86,10 +94,9 @@ async def test_only_live_full_text_rows_match(db_session: AsyncSession) -> None:
     other = await make_project(db_session)
     foreign = await make_screening_article(db_session, other, title="Foreign", doi="10.5/foreign")
     await enroll_articles(db_session, other, [foreign], by=MANAGER, phase=FULL_TEXT)
-    await _identify(
-        db_session, scope.awaiting_full_text, doi="10.5/awaiting"
-    )  # title/abstract only
-    await _identify(db_session, scope.never_enrolled, doi="10.5/never")
+    # Kept, so in full text although nobody read it there.
+    await _identify(db_session, scope.awaiting_full_text, doi="10.5/awaiting")
+    await _identify(db_session, scope.unanswered, doi="10.5/never")
     await _identify(db_session, scope.removed_duplicate, doi="10.5/removed")
     await enroll_articles(
         db_session, scope.project_id, [scope.removed_duplicate], by=MANAGER, phase=FULL_TEXT
@@ -107,7 +114,7 @@ async def test_only_live_full_text_rows_match(db_session: AsyncSession) -> None:
         _item("foreign.pdf", doi="10.5/foreign"),
     )
 
-    assert [r.status for r in results] == ["unmatched", "unmatched", "unmatched", "matched"]
+    assert [r.status for r in results] == ["matched", "unmatched", "unmatched", "matched"]
     assert [c.article_id for c in results[3].candidates] == [
         scope.inclusion_a
     ]  # never the foreign one

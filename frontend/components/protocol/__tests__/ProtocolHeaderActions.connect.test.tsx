@@ -159,24 +159,48 @@ describe('ProtocolHeaderActions: Connect AI agent', () => {
   it('is offered once: not in the menu while the button is drawn', async () => {
     await mount();
     expect(connectButton()).toBeInTheDocument();
-    expect(await openMenu()).toEqual(['Copy for PROSPERO', 'Export .md']);
+    await userEvent.click(more());
+    await screen.findByRole('menu');
+    expect(screen.queryByRole('menuitem')).toBeNull();
   });
 
-  it('folded, the menu reads: missing total, Connect, Versions, Copy, Export', async () => {
+  it('folded, the menu reads: missing total, Connect, Mark as final, Versions', async () => {
     foldBar();
     await mount();
-    expect(await openMenu()).toEqual(['5 left', CONNECT, 'Versions v3', 'Copy for PROSPERO', 'Export .md']);
+    expect(await openMenu()).toEqual(['5 left', CONNECT, 'Mark as final', 'Versions v3']);
   });
 
-  it('Versions waits for 90rem beside Connect', async () => {
-    await mount();
-    expect(connectButton()).toHaveClass('hidden', '@[70rem]/headerbar:inline-flex');
-    expect(slot().getByRole('button', {name: 'Versions v3'})).toHaveClass('hidden', '@[90rem]/headerbar:inline-flex');
+  const versionsButton = () => slot().getByRole('button', {name: 'Versions v3'});
+
+  /** No marks, so nothing of the final mark takes room in the bar. */
+  const unmarked = (): ProtocolRead => ({...fiveLeft(), marks: undefined});
+
+  it('Connect and Versions are buttons from 440, with words from 824', async () => {
+    await mount({read: unmarked()});
+    for (const [button, words] of [[connectButton(), CONNECT], [versionsButton(), 'Versions v3']] as const) {
+      expect(button).toHaveClass('hidden', '@[27.5rem]/headerbar:inline-flex');
+      expect(within(button).getByText(words)).toHaveClass('sr-only', '@[51.5rem]/headerbar:not-sr-only');
+      // Alone, the icon is centred: its margin comes with the words.
+      expect(button.querySelector('svg')).toHaveClass('@[51.5rem]/headerbar:mr-1.5');
+      expect(button.querySelector('svg')).not.toHaveClass('mr-1.5');
+      expect(button).toHaveAttribute('title', words);
+      // The words are the name; a label would only repeat them.
+      expect(button).not.toHaveAttribute('aria-label');
+    }
   });
 
-  it('a member who has no Connect keeps Versions from 68rem', async () => {
+  it('a member who has no Connect gets Versions at the same widths', async () => {
     await mount({read: reader()});
-    expect(slot().getByRole('button', {name: 'Versions v3'})).toHaveClass('hidden', '@[68rem]/headerbar:inline-flex');
+    expect(versionsButton()).toHaveClass('hidden', '@[27.5rem]/headerbar:inline-flex');
+  });
+
+  it('Save has its word from 740 and keeps its name under that', async () => {
+    await mount({read: unmarked()});
+    fireEvent.change(await screen.findByLabelText('Title'), {target: {value: 'Unsaved title'}});
+    const save = slot().getByRole('button', {name: 'Save'});
+    expect(save).toHaveAttribute('title', 'Save');
+    expect(within(save).getByText('Save')).toHaveClass('sr-only', '@[46.25rem]/headerbar:not-sr-only');
+    expect(save.querySelector('svg')).toHaveClass('@[46.25rem]/headerbar:mr-1.5');
   });
 
   it('a member who is not a manager sees nothing, asks the server nothing and cannot open it by link', async () => {
@@ -201,12 +225,12 @@ describe('ProtocolHeaderActions: Connect AI agent', () => {
   });
 
   it.each([
-    ['without a version', empty(), '@[70rem]/headerbar:hidden'],
-    ['with a version', empty(3), '@[90rem]/headerbar:hidden'],
-  ])('on the start box %s, More actions goes where it would open empty', async (_name, read, hiddenFrom) => {
+    ['without a version', empty()],
+    ['with a version', empty(3)],
+  ])('on the start box %s, More actions goes where it would open empty', async (_name, read) => {
     await mount({read});
     expect(connectButton()).toBeInTheDocument();
-    expect(more()).toHaveClass(hiddenFrom);
+    expect(more()).toHaveClass('@[27.5rem]/headerbar:hidden');
   });
 
   it.each([
@@ -228,6 +252,7 @@ describe('ProtocolHeaderActions: Connect AI agent', () => {
     const button = await slot().findByRole('button', {name: CONNECTED});
     // The painted word stays short, so the bar keeps its widths.
     expect(button).toHaveTextContent(/^Connected$/);
+    expect(button).toHaveAttribute('title', CONNECTED);
     foldBar();
     expect(await openMenu()).toContain(CONNECTED);
   });

@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.extraction import TemplateKind
 from app.schemas.llm_connection import ProjectConnectionCreateRequest, UserConnectionCreateRequest
 from app.schemas.mcp_readiness import ReadinessCode
+from app.schemas.project_details import ProjectDetailsExpected, ProjectDetailsFields
 from app.schemas.template_lint import LintCode
 from app.services import llm_connection_service, project_setup_readiness
 from app.services.hitl_config_service import HitlConfigService
@@ -31,7 +32,9 @@ from app.services.llm_connection_service import (
 )
 from app.services.llm_engine_service import EngineRetiredError, LlmEngineService
 from app.services.parser_settings_service import ParserSettingsService
+from app.services.project_details_service import update_details
 from app.services.project_setup_readiness import build_setup_readiness
+from app.services.protocol_version_service import VersionActor, versioned_write
 from app.services.template_versioning import clone_template
 from app.utils.app_urls import editor_url, settings_url
 from app.utils.compact_json import RESULT_CAP, compact_json
@@ -267,9 +270,48 @@ async def test_review_type_missing_warns(mcp_client, pat_primary_rw, db_session)
 
     body = await _readiness(mcp_client, pat_primary_rw, project_id)
 
+    _assert_type_missing(body)
+
+
+def _assert_type_missing(body: dict[str, Any]) -> None:
     [missing] = _items(body, "REVIEW_TYPE_MISSING")
     assert missing["status"] == "warn"
-    assert missing["next_step"] == "call update_project_details with review_type"
+    assert missing["message"] == "Nobody has chosen the review type."
+    assert missing["next_step"] == (
+        "call update_project_details with review_type; if the stored one is already right, "
+        "a manager confirms it on the Protocol page"
+    )
+
+
+async def test_a_stored_type_nobody_chose_warns(mcp_client, pat_primary_rw, db_session):
+    project_id, _template_id = await _fixture(db_session)
+    await db_session.execute(
+        text("UPDATE public.projects SET review_type = 'other' WHERE id = :pid"),
+        {"pid": str(project_id)},
+    )
+
+    _assert_type_missing(await _readiness(mcp_client, pat_primary_rw, project_id))
+
+
+async def test_a_start_value_a_version_touched_counts_as_chosen(
+    mcp_client, pat_primary_rw, db_session
+):
+    project_id, _template_id = await _fixture(db_session)
+    await versioned_write(
+        db_session,
+        project_id,
+        actor=VersionActor(user_id=SEED.primary_profile),
+        write=lambda: update_details(
+            db_session,
+            project_id=project_id,
+            fields=ProjectDetailsFields(review_type="other"),
+            expected=ProjectDetailsExpected(review_type="prognostic"),
+        ),
+    )
+
+    body = await _readiness(mcp_client, pat_primary_rw, project_id)
+
+    assert "REVIEW_TYPE_MISSING" not in _codes(body)
 
 
 async def test_unpublished_template_blocks(mcp_client, pat_primary_rw, db_session):

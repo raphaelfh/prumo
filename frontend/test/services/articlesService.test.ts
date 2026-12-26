@@ -25,6 +25,7 @@ import {ApiError} from '@/integrations/api/client';
 import type {ErrorResult} from '@/lib/error-utils';
 import {
   deleteArticleFile,
+  fetchArticleIdsWithMainFile,
   fetchProjectArticles,
   insertArticle,
   selectAllProjectArticles,
@@ -317,6 +318,61 @@ describe('articlesService — project article lists', () => {
 
     expect(rows).toHaveLength(2000);
     expect(new Set(rows.map(row => row.id)).size).toBe(2000);
+  });
+});
+
+describe('articlesService.fetchArticleIdsWithMainFile', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  /** A real client over a fake PostgREST, so the assertions read the URLs that would be sent. */
+  async function mockFiles(total: number, failFrom = Infinity) {
+    const {createClient} = await import('@supabase/supabase-js');
+    const urls: URL[] = [];
+    const client = createClient('http://127.0.0.1:54321', 'test-anon-key', {
+      auth: {persistSession: false},
+      global: {
+        fetch: async (input) => {
+          const url = new URL(String(input));
+          urls.push(url);
+          const offset = Number(url.searchParams.get('offset'));
+          if (offset >= failFrom) {
+            return new Response(JSON.stringify({message: 'boom'}), {status: 400});
+          }
+          const size = Math.max(0, Math.min(Number(url.searchParams.get('limit')), 1000, total - offset));
+          return new Response(
+            JSON.stringify(Array.from({length: size}, (_, i) => ({article_id: `art-${offset + i}`}))),
+            {status: 200, headers: {'content-type': 'application/json'}},
+          );
+        },
+      },
+    });
+    vi.mocked(supabase.from).mockImplementation(((table: string) => client.from(table)) as never);
+    return urls;
+  }
+
+  it('reads 2,300 files in three pages by project, with no list of ids in a URL', async () => {
+    const urls = await mockFiles(2300);
+
+    const result = await fetchArticleIdsWithMainFile('proj-1');
+
+    expect(result).toEqual({ok: true, data: Array.from({length: 2300}, (_, i) => `art-${i}`)});
+    expect(urls.map((url) => url.searchParams.get('offset'))).toEqual(['0', '1000', '2000']);
+    for (const url of urls) {
+      expect(decodeURIComponent(url.search)).not.toContain('in.(');
+      expect(url.pathname).toBe('/rest/v1/article_files');
+      expect(url.searchParams.get('project_id')).toBe('eq.proj-1');
+      expect(url.searchParams.get('file_role')).toBe('eq.MAIN');
+      // A unique key: ties would let a row repeat on one page and vanish from the next.
+      expect(url.searchParams.get('order')).toBe('id.asc');
+    }
+  });
+
+  it('fails as a whole when a later page fails, never with a partial list', async () => {
+    await mockFiles(2300, 1000);
+
+    const result = await fetchArticleIdsWithMainFile('proj-1');
+
+    expect(result.ok).toBe(false);
   });
 });
 

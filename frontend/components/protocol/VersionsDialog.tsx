@@ -3,6 +3,7 @@ import {useEffect, useRef, useState, type RefObject} from 'react';
 import {toast} from 'sonner';
 
 import {ChangeList} from '@/components/protocol/ChangeList';
+import {MarkLines} from '@/components/protocol/final/MarkLines';
 import {Button} from '@/components/ui/button';
 import {Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle} from '@/components/ui/dialog';
 import {Skeleton} from '@/components/ui/skeleton';
@@ -16,9 +17,11 @@ import {formatTimestamp} from '@/lib/format-date';
 import {diffDocuments, removesExclusion, type FieldChange} from '@/lib/protocol/changes';
 import {fieldLabel, isFieldKey, PROTOCOL_FIELDS, PROTOCOL_KEYS, readValue, type ProtocolFieldKey, type ProtocolVersionRead} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
+import {personName} from '@/lib/protocol/personName';
 import {versionEntries} from '@/lib/protocol/versionGroups';
 import {cn} from '@/lib/utils';
 import type {ProtocolVersionDetail} from '@/services/protocolService';
+import {REVIEW_TYPES, type ReviewType} from '@/types/project';
 
 /** Fields named in a row before "and n more". */
 const FIELDS_SHOWN = 3;
@@ -49,12 +52,6 @@ function originOf(version: ProtocolVersionRead): string {
   }
 }
 
-/** A person by name, also when they left; a person the record cannot name is unknown. */
-function personOf(version: ProtocolVersionRead): string {
-  if (!version.author_name) return t('protocol', 'authorUnknown');
-  return version.author_is_member ? version.author_name : fillCopy(t('protocol', 'authorLeft'), {name: version.author_name});
-}
-
 /** Who made it. The starting point and an outside change have nobody to name. */
 function whoOf(version: ProtocolVersionRead): string | null {
   switch (version.origin) {
@@ -63,12 +60,12 @@ function whoOf(version: ProtocolVersionRead): string | null {
       return null;
     case 'agent': {
       // What an agent calls itself is untrusted text: shown as text, never as markup.
-      const person = version.author_name ? personOf(version) : null;
+      const person = version.author_name ? personName(version) : null;
       if (version.agent_name && person) return fillCopy(t('protocol', 'agentFor'), {agent: version.agent_name, author: person});
       return version.agent_name ?? person;
     }
     default:
-      return personOf(version);
+      return personName(version);
   }
 }
 
@@ -179,11 +176,21 @@ const Retry = ({onRetry, children}: {onRetry: () => void; children: string}) => 
 
 const isNotFound = (error: Error | null): boolean => error instanceof ApiError && error.status === 404;
 
+/** A confirmed type leaves the text as it was, and is its version's only changed field. */
+function noTextOf(detail: ProtocolVersionDetail): string {
+  const changed = detail.version.changed_fields;
+  if (changed.length !== 1 || changed[0] !== 'review_type') return t('protocol', 'versionNoText');
+  const type = String(readValue(detail.document, 'review_type') ?? '');
+  return fillCopy(t('protocolFrames', 'versionTypeConfirmed'), {type: REVIEW_TYPES[type as ReviewType]?.label ?? type});
+}
+
 /** What the chosen version changed; for the first one, the protocol as it was stored. */
 function Changes({detail, labels}: {detail: ProtocolVersionDetail; labels: Record<string, string>}) {
   if (detail.version.number === 1) return <p className="text-[13px] text-muted-foreground">{t('protocol', 'versionFirst')}</p>;
   const changes = detail.changes.filter((change) => isFieldKey(change.key)) as FieldChange[];
-  if (changes.length === 0) return <p className="text-[13px] text-muted-foreground">{t('protocol', 'versionNoText')}</p>;
+  if (changes.length === 0) {
+    return <p className="text-[13px] text-muted-foreground">{noTextOf(detail)}</p>;
+  }
   return <ChangeList changes={changes} labels={labels} label={t('protocol', 'versionChangesLabel')} />;
 }
 
@@ -358,7 +365,9 @@ function VersionsBody({doc, onOpenChange}: BodyProps) {
   const {labels} = doc.ledger.read;
   const pages = versions.data?.pages ?? [];
   const items = pages.flatMap((page) => page.items);
-  const entries = versionEntries(items, pages[0]?.screening_began_at ?? null, !versions.hasNextPage);
+  // The previous API sends none. A version's marks come with its page.
+  const marks = pages.flatMap((page) => page.marks ?? []);
+  const entries = versionEntries(items, pages[0]?.screening_began_at ?? null, !versions.hasNextPage, marks.map((mark) => mark.version));
   const [picked, setPicked] = useState<number | null>(null);
   const [opened, setOpened] = useState<number[]>([]);
   const [summary, setSummary] = useState(false);
@@ -474,6 +483,7 @@ function VersionsBody({doc, onOpenChange}: BodyProps) {
                   return (
                     <li key={entry.version.number}>
                       <VersionRow version={entry.version} labels={labels} chosen={entry.version.number === chosen} onChoose={choose} />
+                      <MarkLines marks={marks.filter((mark) => mark.version === entry.version.number)} labels={labels} />
                     </li>
                   );
                 })}

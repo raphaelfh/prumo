@@ -1,4 +1,4 @@
-import {render, screen} from '@testing-library/react';
+import {render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -55,6 +55,12 @@ describe('ImportMenu', () => {
     items.forEach((item) => {
       expect(item).toHaveAttribute('aria-disabled', 'true');
       expect(item).toHaveTextContent('Viewers cannot import references.');
+      // The item is not dimmed as a whole: the reason keeps the secondary text's contrast.
+      expect(item).toHaveClass('data-[disabled]:opacity-100');
+      expect(item).not.toHaveClass('data-[disabled]:opacity-50');
+      const reason = within(item).getByText('Viewers cannot import references.');
+      expect(reason).toHaveClass('text-muted-foreground');
+      expect(reason.closest('[class~="opacity-50"]')).toBeNull();
     });
     await userEvent.click(items[0]);
     expect(onSelect).not.toHaveBeenCalled();

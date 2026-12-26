@@ -20,6 +20,8 @@ from app.repositories.integration_repository import ZoteroIntegrationRepository
 
 ZOTERO_API_BASE = "https://api.zotero.org"
 ZOTERO_API_VERSION = "3"
+# The most raw entries Zotero returns in one page.
+ZOTERO_PAGE_SIZE = 100
 
 # A collection holds more than bibliographic records: notes and attachments are
 # items of their own. Neither carries a ``title``, so normalization falls back
@@ -284,6 +286,9 @@ class ZoteroService(LoggerMixin):
                 "limit": str(limit),
                 "start": str(start),
                 "itemType": "-attachment",
+                # Offset paging needs an order an edit does not reshuffle.
+                "sort": "dateAdded",
+                "direction": "asc",
             },
         )
 

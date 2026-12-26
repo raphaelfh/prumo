@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-24
 owner: '@raphaelfh'
 ---
 
@@ -336,7 +336,10 @@ run them without asking you before each call:
 - `update_project_details` only accepts the 11 descriptive fields. Each
   call must include the values it last read (`expected`). If a field
   changed since the agent last read it, the call is refused with
-  `STALE_VALUE`.
+  `STALE_VALUE`. `protocol_metadata` is merged key by key: a key left out is
+  kept, and an explicit empty value (`""`, `[]`, `false`) clears it.
+  `review_stage` is merged by phase: `not_started` clears a phase, and `{}`
+  changes nothing.
 - `set_review_question` replaces each named slot whole (description,
   inclusion, exclusion) and keeps the others. It requires
   `expected_revision`; a stale revision writes nothing.

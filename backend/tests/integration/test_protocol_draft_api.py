@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import AsyncGenerator
 from dataclasses import replace
@@ -34,6 +35,7 @@ from tests.fakes.recorded_llm import RecordedLlm
 from tests.fakes.usage_sink import RecordingUsageSink
 from tests.integration.conftest import SEED
 from tests.integration.helpers import engine_setup
+from tests.integration.helpers.protocol_drafted import drafted, ran
 from tests.integration.helpers.screening_fixtures import add_member
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -419,3 +421,390 @@ async def test_at_the_limit_a_start_answers_429_with_the_time_and_the_text_stays
     )
     assert state["draft"]["input_text"] == _QUESTION
     assert (await _stored(db_session, project_id), len(kicked)) == (1, 1)
+
+
+_CANDIDATE = {
+    "question": "Does walking help adults after a stroke?",
+    "review_type": "interventional",
+    "choose_if": "whether walking helps",
+    "assumes": "That you want to test an action.",
+    "condition": "Stroke",
+    "keywords": ["walking"],
+}
+_CHOICE = {"draft_id": str(uuid4()), "index": 0}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"text": _QUESTION, "choice": _CHOICE},
+        {},
+        {"choice": _CHOICE, "kind": "ask"},
+        {"choice": {**_CHOICE, "index": 3}},
+        {"choice": {**_CHOICE, "candidate": _MARKER}},
+        {"text": _QUESTION, "may_replace": True},
+    ],
+    ids=["both", "neither", "asked_choice", "index", "choice_extra", "may_replace"],
+)
+@pytest.mark.usefixtures("engine_ready")
+async def test_the_body_takes_a_text_or_a_choice(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID], body: dict[str, Any]
+) -> None:
+    sent = {**body, "request_id": str(uuid4())}
+
+    response = await _request(db_session, "POST", f"{project_id}/protocol/draft", json=sent)
+
+    assert response.status_code == 422, response.text
+    assert _MARKER not in response.text
+    assert (await _stored(db_session, project_id), kicked) == (0, [])
+
+
+@pytest.mark.usefixtures("engine_ready")
+async def test_a_choice_starts_a_draft_of_its_stored_idea(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
+) -> None:
+    path = f"{project_id}/protocol/draft"
+    body = {**_body(), "kind": "ask"}
+    assert (await _request(db_session, "POST", path, json=body)).status_code == 202
+    await db_session.execute(
+        text(
+            "UPDATE public.protocol_drafts SET claimed_at = clock_timestamp(), "
+            "finished_at = clock_timestamp(), outcome = 'asked', "
+            "question = CAST(:q AS jsonb) WHERE id = :id"
+        ),
+        {"id": str(kicked[0]), "q": json.dumps({"candidates": [_CANDIDATE]})},
+    )
+
+    async def choose(index: int) -> Response:
+        choice = {"draft_id": str(kicked[0]), "index": index}
+        sent = {"choice": choice, "request_id": str(uuid4())}
+        return await _request(db_session, "POST", path, json=sent)
+
+    gone = await choose(1)
+    started = await choose(0)
+
+    assert gone.status_code == 404, gone.text
+    assert gone.json()["error"]["message"] == "Those questions are no longer there."
+    assert _MARKER not in gone.text
+    assert started.status_code == 202, started.text
+    assert started.json()["data"]["draft"]["status"] == "running"
+    assert (await _stored(db_session, project_id), len(kicked)) == (2, 2)
+
+
+@pytest.mark.parametrize("role", ["reviewer", "outsider"])
+@pytest.mark.usefixtures("engine_ready")
+async def test_an_outsider_and_a_reviewer_cannot_choose(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID], role: str
+) -> None:
+    user = (
+        SEED.outsider_profile
+        if role == "outsider"
+        else await add_member(db_session, project_id, role)
+    )
+    sent = {"choice": _CHOICE, "request_id": str(uuid4())}
+
+    response = await _request(
+        db_session, "POST", f"{project_id}/protocol/draft", profile=user, json=sent
+    )
+
+    assert response.status_code == 403
+    assert (await _stored(db_session, project_id), kicked) == (0, [])
+
+
+_CANDIDATE_MARKER = "CANDIDATE-MARKER-9b1c"
+_VAGUE = {
+    "answerable": False,
+    "candidates": [
+        {**_CANDIDATE, "question": f"{_CANDIDATE_MARKER} Does walking help?"},
+        {**_CANDIDATE, "question": f"{_CANDIDATE_MARKER} How is walking measured?"},
+    ],
+}
+
+
+async def _asked(db: AsyncSession, pid: UUID, kicked: list[UUID]) -> None:
+    """The primary manager's idea, run until it ends with questions."""
+    body = {**_body(), "kind": "ask"}
+    started = await _request(db, "POST", f"{pid}/protocol/draft", json=body)
+    assert started.status_code == 202, started.text
+
+    async def model_for(*_args: Any, **_kwargs: Any) -> Any:
+        return TestModel(), "user_byok"
+
+    await run_protocol_draft(
+        db,
+        kicked[-1],
+        llm=RecordedLlm(question=_VAGUE),
+        sink=RecordingUsageSink(),
+        model_for=model_for,
+    )
+
+
+def _holds_no_marker(response: Response) -> bool:
+    return _MARKER not in response.text and _CANDIDATE_MARKER not in response.text
+
+
+@pytest.mark.usefixtures("engine_ready")
+async def test_another_manager_sees_that_nothing_runs(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
+) -> None:
+    other = await add_member(db_session, project_id, "manager")
+    await _asked(db_session, project_id, kicked)
+    mine = await _get(db_session, project_id)
+    assert _MARKER in mine.text and _CANDIDATE_MARKER in mine.text
+
+    before = await _get(db_session, project_id, profile=other)
+
+    assert (before.json()["data"]["draft"], before.json()["data"]["kept"]) == (None, None)
+    assert _holds_no_marker(before)
+
+    choice = {"draft_id": str(kicked[0]), "index": 1}
+    chosen = await _request(
+        db_session,
+        "POST",
+        f"{project_id}/protocol/draft",
+        json={"choice": choice, "request_id": str(uuid4())},
+    )
+    assert chosen.status_code == 202, chosen.text
+    await ProtocolDraftRepository(db_session).finish(
+        project_id, kicked[1], outcome="failed", error_code="TIMEOUT", seen_version=0
+    )
+    offered = (await _get(db_session, project_id)).json()["data"]["draft"]["ask"]
+    assert offered["draft_id"] == str(kicked[0])
+
+    after = await _get(db_session, project_id, profile=other)
+
+    draft = after.json()["data"]["draft"]
+    assert (draft["status"], draft["kind"], draft["mine"]) == ("failed", "draft", False)
+    assert (draft["reading"], draft["ask"], draft["input_text"]) == (False, None, None)
+    assert after.json()["data"]["kept"] is None
+    assert _holds_no_marker(after)
+
+
+@pytest.mark.usefixtures("engine_ready")
+async def test_an_author_who_is_no_longer_a_manager_reads_no_idea_and_no_question(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
+) -> None:
+    await add_member(db_session, project_id, "manager")  # a project keeps one manager
+    await _asked(db_session, project_id, kicked)
+    mine = await _get(db_session, project_id)
+    assert _MARKER in mine.text and _CANDIDATE_MARKER in mine.text
+    await db_session.execute(
+        text(
+            "UPDATE public.project_members SET role = 'reviewer' "
+            "WHERE project_id = :p AND user_id = :u"
+        ),
+        {"p": str(project_id), "u": str(SEED.primary_profile)},
+    )
+
+    read = await _get(db_session, project_id)
+    chosen = await _request(
+        db_session,
+        "POST",
+        f"{project_id}/protocol/draft",
+        json={"choice": {"draft_id": str(kicked[0]), "index": 0}, "request_id": str(uuid4())},
+    )
+
+    assert (read.status_code, chosen.status_code) == (403, 403)
+    assert _holds_no_marker(read) and _holds_no_marker(chosen)
+    assert await _stored(db_session, project_id) == 1
+
+
+@pytest.mark.usefixtures("engine_ready")
+async def test_an_outsider_gets_403_and_no_text(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
+) -> None:
+    await _asked(db_session, project_id, kicked)
+
+    response = await _get(db_session, project_id, profile=SEED.outsider_profile)
+
+    assert response.status_code == 403
+    assert _holds_no_marker(response)
+
+
+async def _post_again(
+    db: AsyncSession,
+    pid: UUID,
+    again: UUID,
+    body: str = _QUESTION,
+    *,
+    profile: UUID = SEED.primary_profile,
+    **more: Any,
+) -> Response:
+    sent = {**_body(body), "again": str(again), **more}
+    return await _request(db, "POST", f"{pid}/protocol/draft", profile=profile, json=sent)
+
+
+@pytest.mark.usefixtures("engine_ready")
+async def test_again_is_refused_with_its_code(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
+) -> None:
+    await drafted(db_session, project_id)
+    stored = await _stored(db_session, project_id)
+
+    response = await _post_again(db_session, project_id, uuid4())
+
+    assert response.status_code == 409, response.text
+    error = response.json()["error"]
+    assert (error["code"], error.get("details")) == ("DRAFTED_AGAIN", None)
+    assert _MARKER not in response.text
+    assert (await _stored(db_session, project_id), kicked) == (stored, [])
+
+
+@pytest.mark.usefixtures("engine_ready")
+async def test_again_takes_no_ask_and_no_long_text(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
+) -> None:
+    before = await drafted(db_session, project_id)
+
+    asking = await _post_again(db_session, project_id, before, kind="ask")
+    long = await _post_again(db_session, project_id, before, _MARKER.ljust(1_000, "x"))
+
+    for response in (asking, long):
+        assert response.status_code == 422, response.text
+        assert _MARKER not in response.text
+    assert kicked == []
+
+    short = await _post_again(db_session, project_id, before, _MARKER.ljust(999, "x"))
+
+    assert short.status_code == 202, short.text
+    assert len(kicked) == 1
+
+
+@pytest.mark.parametrize("role", ["reviewer", "outsider"])
+@pytest.mark.usefixtures("engine_ready")
+async def test_again_is_for_managers(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID], role: str
+) -> None:
+    before = await drafted(db_session, project_id)
+    stored = await _stored(db_session, project_id)
+    user = (
+        SEED.outsider_profile
+        if role == "outsider"
+        else await add_member(db_session, project_id, role)
+    )
+
+    response = await _post_again(db_session, project_id, before, profile=user)
+
+    assert response.status_code == 403
+    assert (await _stored(db_session, project_id), kicked) == (stored, [])
+
+
+@pytest.mark.usefixtures("engine_ready")
+async def test_a_suggestion_needs_the_draft_it_reconsiders(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
+) -> None:
+    before = await drafted(db_session, project_id)
+    stored = await _stored(db_session, project_id)
+    path = f"{project_id}/protocol/draft"
+    base = {"request_id": str(uuid4()), "kind": "suggest"}
+
+    for body in (
+        {"text": _QUESTION},
+        {"choice": _CHOICE, "again": str(before)},
+        {"again": str(before)},
+        {"text": _MARKER.ljust(1_000, "x"), "again": str(before)},
+    ):
+        response = await _request(db_session, "POST", path, json={**base, **body})
+        assert response.status_code == 422, response.text
+        assert _MARKER not in response.text
+    assert (await _stored(db_session, project_id), kicked) == (stored, [])
+
+    started = await _post_again(db_session, project_id, before, kind="suggest")
+
+    assert started.status_code == 202, started.text
+    assert started.json()["data"]["draft"]["kind"] == "suggest"
+    assert len(kicked) == 1
+
+
+_IDEA_MARKER = "IDEA-MARKER-4d2e"
+_OFFERED = {
+    "answerable": False,
+    "candidates": [
+        {**_CANDIDATE, "question": f"{_CANDIDATE_MARKER} Does walking speed up gait?"},
+        {**_CANDIDATE, "question": f"{_CANDIDATE_MARKER} How is gait measured?"},
+    ],
+}
+
+
+async def _suggestion(
+    db: AsyncSession, pid: UUID, kicked: list[UUID], basis: UUID, reply: dict[str, Any]
+) -> None:
+    """The primary manager's suggestion from a marked idea, run with ``reply``."""
+    body = f"{_IDEA_MARKER} walking after stroke"
+    response = await _post_again(db, pid, basis, body, kind="suggest")
+    assert response.status_code == 202, response.text
+    await ran(db, kicked[-1], RecordedLlm(question=reply))
+
+
+@pytest.mark.parametrize(
+    ("reply", "status"),
+    [(_OFFERED, "asked"), ({"answerable": True}, "failed")],
+    ids=["asked", "failed"],
+)
+@pytest.mark.usefixtures("engine_ready")
+async def test_an_ended_suggestion_is_no_news_to_a_colleague(
+    db_session: AsyncSession,
+    project_id: UUID,
+    kicked: list[UUID],
+    reply: dict[str, Any],
+    status: str,
+) -> None:
+    other = await add_member(db_session, project_id, "manager")
+    basis = await drafted(db_session, project_id)
+    await _suggestion(db_session, project_id, kicked, basis, reply)
+
+    mine = (await _get(db_session, project_id)).json()["data"]
+    theirs = (await _get(db_session, project_id, profile=other)).json()["data"]
+
+    assert (mine["draft"]["kind"], mine["draft"]["status"]) == ("suggest", status)
+    assert (theirs["draft"], theirs["kept"], theirs["again"]) == (None, None, None)
+
+
+@pytest.mark.usefixtures("engine_ready")
+async def test_a_colleague_reads_no_idea_no_question_no_kept_field(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
+) -> None:
+    other = await add_member(db_session, project_id, "manager")
+    basis = await drafted(db_session, project_id)
+    await db_session.execute(
+        text("UPDATE public.projects SET condition_studied = 'Aphasia' WHERE id = :p"),
+        {"p": str(project_id)},
+    )
+    base = (await _request(db_session, "GET", f"{project_id}/protocol")).json()["data"]
+    saved = await _request(
+        db_session,
+        "PATCH",
+        f"{project_id}/protocol",
+        json={"base_version": base["base_version"], "fields": {"condition_studied": "Ataxia"}},
+    )
+    assert saved.status_code == 200, saved.text
+
+    async def theirs() -> dict[str, Any]:
+        response = await _get(db_session, project_id, profile=other)
+        assert _IDEA_MARKER not in response.text and _holds_no_marker(response)
+        assert response.json()["data"]["again"] is None
+        return response.json()["data"]
+
+    body = f"{_IDEA_MARKER} walking after stroke"
+    started = await _post_again(db_session, project_id, basis, body, kind="suggest")
+    assert started.status_code == 202, started.text
+    running = (await theirs())["draft"]
+    assert (running["kind"], running["input_text"], running["ask"]) == ("suggest", None, None)
+    await ran(db_session, kicked[-1], RecordedLlm(question=_OFFERED))
+    mine = await _get(db_session, project_id)
+    assert _IDEA_MARKER in mine.text and _CANDIDATE_MARKER in mine.text
+    await theirs()
+
+    redraw = await _post_again(db_session, project_id, basis, body)
+    assert redraw.status_code == 202, redraw.text
+    await theirs()
+    await ran(db_session, kicked[-1], RecordedLlm(draft={"review_title": "Gait after stroke"}))
+
+    own = (await _get(db_session, project_id)).json()["data"]["draft"]
+    seen = (await theirs())["draft"]
+    assert (own["status"], own["replaces"], own["kept_fields"]) == (
+        "done",
+        True,
+        ["condition_studied"],
+    )
+    assert (seen["status"], seen["replaces"], seen["kept_fields"]) == ("done", True, [])

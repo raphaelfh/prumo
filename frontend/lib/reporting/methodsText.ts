@@ -2,12 +2,13 @@
  * The draft Methods paragraph, assembled only from the stored facts. A fact
  * with no stored row prints "not recorded"; nothing is estimated or invented.
  * Every figure is a PRISMA count or a count the same read returns, so the text
- * and the diagram cannot disagree. No pending or disagreement count is read.
+ * and the diagram cannot disagree. What waits is one number, so no sentence
+ * tells a disagreement from a record still waiting for somebody.
  * The eligibility sentence also needs when screening began, from the protocol
  * read: it says when the history does not reach back that far.
  */
 import {t} from '@/lib/copy';
-import {formatCalendarDate} from '@/lib/format-date';
+import {formatCalendarDate, formatLocalDate} from '@/lib/format-date';
 import {fill} from '@/lib/reporting/fill';
 import {prismaSourceLabel} from '@/lib/screening/prismaSource';
 import type {MethodsFactsRead} from '@/services/reportingService';
@@ -28,20 +29,28 @@ function basisLabel(basis: string): string {
   return basis in BASIS_KEY ? t('reporting', BASIS_KEY[basis as Basis]) : basis;
 }
 
+/** The days the source was searched, as a clause after the count; empty when no search is logged. */
+function searchedClause({first_searched_on: first, last_searched_on: last}: MethodsFacts['sources'][number]): string {
+  if (!first || !last) return '';
+  const clause =
+    first === last
+      ? fill(t('reporting', 'mSearched'), {date: formatCalendarDate(first)})
+      : fill(t('reporting', 'mSearchedRange'), {from: formatCalendarDate(first), to: formatCalendarDate(last)});
+  return `, ${clause}`;
+}
+
 function sourceItem(s: MethodsFacts['sources'][number]): string {
-  const source = prismaSourceLabel(s.source);
-  if (s.first_imported === null || s.last_imported === null) {
-    return fill(t('reporting', 'mSourceItemUndated'), {source, n: s.count});
+  const source = prismaSourceLabel(s.source, s.label);
+  const searched = searchedClause(s);
+  if (!s.first_imported || !s.last_imported) {
+    return fill(t('reporting', 'mSourceItemUndated'), {source, n: s.count, searched});
   }
-  const sameDay = s.first_imported.slice(0, 10) === s.last_imported.slice(0, 10);
-  return sameDay
-    ? fill(t('reporting', 'mSourceItemDay'), {source, n: s.count, date: formatCalendarDate(s.first_imported)})
-    : fill(t('reporting', 'mSourceItem'), {
-        source,
-        n: s.count,
-        from: formatCalendarDate(s.first_imported),
-        to: formatCalendarDate(s.last_imported),
-      });
+  // Imports are moments, so their days are the reader's own; a searched day is already a date.
+  const from = formatLocalDate(s.first_imported);
+  const to = formatLocalDate(s.last_imported);
+  return from === to
+    ? fill(t('reporting', 'mSourceItemDay'), {source, n: s.count, searched, date: from})
+    : fill(t('reporting', 'mSourceItem'), {source, n: s.count, searched, from, to});
 }
 
 function reports(n: number): string {
@@ -54,6 +63,29 @@ function sourcesLine(facts: MethodsFacts): string {
     : fill(t('reporting', 'mSources'), {list: facts.sources.map(sourceItem).join('; ')});
 }
 
+function noRecordsItem(s: MethodsFacts['searches_without_records'][number]): string {
+  const n = s.reported_count;
+  const found =
+    n === null
+      ? t('reporting', 'mNoRecordsUnknown')
+      : n === 1
+        ? t('reporting', 'mNoRecordsCountOne')
+        : fill(t('reporting', 'mNoRecordsCount'), {n});
+  return fill(t('reporting', 'mNoRecordsItem'), {
+    source: prismaSourceLabel(s.source, s.label),
+    found,
+    date: formatCalendarDate(s.searched_on),
+    reason: s.reason ? fill(t('reporting', 'mNoRecordsReason'), {reason: s.reason}) : '',
+  });
+}
+
+function noRecordsLines(facts: MethodsFacts): string[] {
+  // An older server sends no such field.
+  const searches = facts.searches_without_records ?? [];
+  if (searches.length === 0) return [];
+  return [fill(t('reporting', 'mNoRecords'), {list: searches.map(noRecordsItem).join('; ')})];
+}
+
 function dedupLine(facts: MethodsFacts): string {
   const removed = facts.counts.duplicates_removed;
   if (removed === 0) return t('reporting', 'mDedupNone');
@@ -61,20 +93,69 @@ function dedupLine(facts: MethodsFacts): string {
   const bases = facts.dedup_bases
     .map((b) => fill(t('reporting', 'mBasis'), {basis: basisLabel(b.basis), n: b.count}))
     .join(', ');
-  return fill(t('reporting', removed === 1 ? 'mDedupOne' : 'mDedup'), {n: removed, bases});
+  const line = fill(t('reporting', removed === 1 ? 'mDedupOne' : 'mDedup'), {n: removed, bases});
+  // An older server sends neither figure: say no more than it knows.
+  if (facts.duplicates_by_person === undefined) return line;
+  // No version: no rule removed anything.
+  if (facts.duplicate_rule_version === null) {
+    const m = facts.duplicates_by_person;
+    if (m === 0) return line;
+    return `${line} ${fill(t('reporting', m === 1 ? 'mDedupByPersonOne' : 'mDedupByPerson'), {n: m})}`;
+  }
+  const byRule = fill(t('reporting', facts.duplicates_by_rule === 1 ? 'mDedupByRuleOne' : 'mDedupByRule'), {
+    n: facts.duplicates_by_rule,
+    v: facts.duplicate_rule_version,
+    m: facts.duplicates_by_person,
+  });
+  return `${line} ${byRule}`;
 }
 
-function reviewerLines(facts: MethodsFacts): string[] {
-  const ta = facts.title_abstract_reviewers;
-  if (ta === null) return [t('reporting', 'mReviewersUnrecorded')];
-  const ft = facts.full_text_reviewers;
-  const lines = [fill(t('reporting', ta === 1 ? 'mReviewersTaOne' : 'mReviewersTa'), {n: ta})];
-  if (ft !== null) lines.push(fill(t('reporting', ft === 1 ? 'mReviewersFtOne' : 'mReviewersFt'), {n: ft}));
-  const several = ta > 1 || (ft ?? 0) > 1;
-  if (several && facts.arbitrators > 0) {
-    lines.push(fill(t('reporting', facts.arbitrators === 1 ? 'mConflictOne' : 'mConflict'), {n: facts.arbitrators}));
-  }
-  return lines;
+type PhaseFacts = MethodsFacts['title_abstract'];
+
+function records(n: number): string {
+  return n === 1 ? t('reporting', 'mRecordsOne') : fill(t('reporting', 'mRecords'), {n});
+}
+
+function decidedSentence({decided_by_one: one, decided_by_two: two}: PhaseFacts): string | null {
+  if (one > 0 && two > 0) return fill(t('reporting', 'mDecidedBoth'), {one: records(one), two});
+  if (one > 0) return fill(t('reporting', 'mDecidedOne'), {one: records(one)});
+  return two > 0 ? fill(t('reporting', 'mDecidedTwo'), {two: records(two)}) : null;
+}
+
+function waitingSentence({waiting}: PhaseFacts): string | null {
+  if (waiting === 0) return null;
+  return waiting === 1 ? t('reporting', 'mWaitingOne') : fill(t('reporting', 'mWaiting'), {n: waiting});
+}
+
+function settledSentence({settled_by_pair: pair, settled_by_other: other}: PhaseFacts): string | null {
+  if (pair > 0 && other > 0) return fill(t('reporting', 'mSettledBoth'), {pair: records(pair), other});
+  if (pair > 0) return fill(t('reporting', 'mSettledPair'), {pair: records(pair)});
+  return other > 0 ? fill(t('reporting', 'mSettledOther'), {other: records(other)}) : null;
+}
+
+function decidedAgainSentence(facts: PhaseFacts): string | null {
+  // An older server sends no such field.
+  const n = facts.settled_after_merge ?? 0;
+  if (n === 0) return null;
+  return n === 1 ? t('reporting', 'mSettledAfterMergeOne') : fill(t('reporting', 'mSettledAfterMerge'), {n});
+}
+
+/** One paragraph per phase; a sentence whose figures are all zero is left out. */
+function phaseLines(facts: PhaseFacts | undefined, opening: string, changed: string): string[] {
+  // Half-done deploy: an older server sends no phase facts.
+  if (!facts) return [];
+  const counted = [
+    decidedSentence(facts),
+    waitingSentence(facts),
+    settledSentence(facts),
+    decidedAgainSentence(facts),
+  ].filter((s) => s !== null);
+  const dates = [...new Set(facts.choice_changes.map(formatCalendarDate))].join('; ');
+  const sentences = [
+    ...(counted.length > 0 ? [fill(opening, {text: counted.join(' ')})] : []),
+    ...(dates ? [fill(changed, {dates})] : []),
+  ];
+  return sentences.length > 0 ? [sentences.join(' ')] : [];
 }
 
 function eligibilityLines(facts: MethodsFacts, screeningBeganAt: string | null): string[] {
@@ -122,10 +203,12 @@ function externalLines(facts: MethodsFacts): string[] {
 export function buildMethodsText(facts: MethodsFacts, aiText: string, screeningBeganAt: string | null): string {
   return [
     sourcesLine(facts),
+    ...noRecordsLines(facts),
     fill(t('reporting', 'mIdentified'), {n: facts.counts.identified_total}),
     dedupLine(facts),
     fill(t('reporting', 'mScreened'), {n: facts.counts.screened}),
-    ...reviewerLines(facts),
+    ...phaseLines(facts.title_abstract, t('reporting', 'mTitleAbstract'), t('reporting', 'mChangedTitleAbstract')),
+    ...phaseLines(facts.full_text, t('reporting', 'mFullText'), t('reporting', 'mChangedFullText')),
     ...eligibilityLines(facts, screeningBeganAt),
     ...retrievalLines(facts),
     ...externalLines(facts),

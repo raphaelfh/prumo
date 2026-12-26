@@ -23,7 +23,7 @@ from app.models.extraction import (
     ProjectExtractionTemplate,
     TemplateKind,
 )
-from app.services.article_read_service import ArticleNotFoundError, owned_article
+from app.services.article_read_service import ArticleNotFoundError, hold_for_extraction
 from app.services.current_run import CurrentRunResolver
 from app.services.instance_seeding import ensure_instances
 from app.services.template_clone_service import (
@@ -85,7 +85,7 @@ class HITLSessionService:
         # treats ``article_id`` as opaque. Verify the article truly belongs to
         # the project before we materialise any state on it. Returning a
         # uniform input error (400) avoids leaking which article ids exist.
-        await self._ensure_article_in_project(project_id=project_id, article_id=article_id)
+        await self._hold_article(project_id=project_id, article_id=article_id)
 
         project_template_id = await self._resolve_project_template(
             kind=kind,
@@ -123,13 +123,13 @@ class HITLSessionService:
             created=created,
         )
 
-    async def _ensure_article_in_project(self, *, project_id: UUID, article_id: UUID) -> None:
+    async def _hold_article(self, *, project_id: UUID, article_id: UUID) -> None:
         # One implementation of the article-in-project predicate, with the
         # scope in the WHERE clause (`.claude/rules/backend.md` § Ownership
         # guards). The message is unchanged: it already answered "missing"
         # and "foreign" identically, and echoes only ids the caller supplied.
         try:
-            await owned_article(self.db, project_id=project_id, article_id=article_id)
+            await hold_for_extraction(self.db, project_id=project_id, article_id=article_id)
         except ArticleNotFoundError as exc:
             raise HITLSessionInputError(
                 f"article {article_id} does not belong to project {project_id}"

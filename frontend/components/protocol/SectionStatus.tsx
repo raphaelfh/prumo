@@ -3,8 +3,11 @@ import {Check} from 'lucide-react';
 import {t} from '@/lib/copy';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 
-/** After a section's name, inside its button: done, or how many needed fields are still open. */
-export function SectionStatus({left}: {left: number}) {
+/**
+ * After a section's name, inside its button: done, or how many needed fields are still open.
+ * Registration says them as what is left to register.
+ */
+export function SectionStatus({left, toRegister}: {left: number; toRegister?: boolean}) {
   if (left === 0) {
     return (
       <>
@@ -18,7 +21,7 @@ export function SectionStatus({left}: {left: number}) {
       {/* The name and the status are two spans of one button: without this its name runs them together. */}
       <span className="sr-only">, </span>
       <span className="ml-auto shrink-0 text-[11px] font-normal tabular-nums text-muted-foreground in-data-[active=true]:text-foreground">
-        {fillCopy(t('protocol', 'outlineLeft'), {n: left})}
+        {fillCopy(toRegister ? t('protocolFrames', 'toRegister') : t('protocol', 'outlineLeft'), {n: left})}
       </span>
     </>
   );

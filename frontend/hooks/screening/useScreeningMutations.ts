@@ -1,5 +1,5 @@
 /**
- * The two screening writes. Each settles by refetching the whole screening
+ * The two screening writes, under the answer key they share with undo. Each settles by refetching the whole screening
  * family and the record: a decision, a ruling, or a stale / no-longer-in-
  * conflict 409 all reload the same way. Counts, statuses and outcomes are
  * server-computed, so they are refetched, never patched.
@@ -23,6 +23,7 @@ interface DecideVariables {
 export function useDecide(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation<ScreeningAssignmentRead, Error, DecideVariables>({
+    mutationKey: screeningKeys.answer(projectId),
     mutationFn: async ({assignmentId, body}) => {
       const result = await submitDecision(assignmentId, body);
       if (!result.ok) throw result.error;
@@ -43,6 +44,7 @@ interface ArbitrateVariables {
 export function useArbitrate(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation<ScreeningAssignmentRead, Error, ArbitrateVariables>({
+    mutationKey: screeningKeys.answer(projectId),
     mutationFn: async ({assignmentId, body}) => {
       const result = await submitArbitration(assignmentId, body);
       if (!result.ok) throw result.error;

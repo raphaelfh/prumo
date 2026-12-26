@@ -22,9 +22,9 @@ export const screeningAi = {
   runCancelling: 'Cancelling…',
   runConfirmTitle: 'Run the AI pre-screen?',
   runConfirmBody:
-    'The AI will read the title and abstract of up to {{n}} enrolled records against the protocol criteria. Records that already have a suggestion from this engine and protocol are skipped. Nothing is shown to reviewers until you turn suggestions on.',
+    'The AI will read the title and abstract of up to {{n}} records against the protocol criteria. Records already read with this engine and protocol, or selected elsewhere, are skipped. Nothing is shown to reviewers until you turn suggestions on.',
   runConfirmBodyOne:
-    'The AI will read the title and abstract of up to {{n}} enrolled record against the protocol criteria. Records that already have a suggestion from this engine and protocol are skipped. Nothing is shown to reviewers until you turn suggestions on.',
+    'The AI will read the title and abstract of up to {{n}} record against the protocol criteria. Records already read with this engine and protocol, or selected elsewhere, are skipped. Nothing is shown to reviewers until you turn suggestions on.',
   runConfirmAction: 'Start pre-screen',
   dialogCancel: 'Cancel',
   runEngine: '{{model}} ({{provider}}) · prompt {{name}} {{version}} · protocol revision {{revision}}',
@@ -49,7 +49,7 @@ export const screeningAi = {
   calibrationEmptyBody:
     'Calibration compares the AI with decisions made while suggestions were hidden. It starts counting once the first records in the queue have outcomes.',
   calibrationPrefixNote:
-    'The blind sample is the first {{n}} enrolled records in the queue, screened while suggestions were hidden. Include and maybe both count as positive, for reviewers and for the AI.',
+    'The blind sample is the first {{n}} records in the queue, screened while suggestions were hidden. Include and maybe both count as positive, for reviewers and for the AI.',
   calibrationLoadError: 'Could not load the calibration report.',
   keyHeading: '{{model}} · prompt {{version}} · protocol revision {{revision}}',
   matrixCaption: 'Reviewers against the AI',
@@ -85,9 +85,6 @@ export const screeningAi = {
   statementNone: 'No AI pre-screening is recorded.',
   statementNotYet: 'An AI pre-screen has started. The statement appears once it has recorded suggestions.',
   statementLoadError: 'The AI-use statement could not be loaded.',
-  statementIntroOne: 'Titles and abstracts were screened by one human reviewer per record.',
-  statementIntroMany: 'Titles and abstracts were screened by {{n}} human reviewers per record.',
-  statementConflicts: 'Disagreements between reviewers were resolved by an arbitrator.',
   statementAiRange:
     'An AI model ({{model}}, {{provider}}) was prompted with the review\'s eligibility criteria (prompt "{{name}}", version {{version}}, protocol revision {{revision}}) between {{from}} and {{to}} to propose include, exclude or maybe, with a supporting quote for each criterion, for each record.',
   statementAiDay:

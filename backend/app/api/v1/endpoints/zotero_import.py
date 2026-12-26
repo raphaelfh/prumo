@@ -10,7 +10,7 @@ Endpoints for the Zotero integration:
 """
 
 from enum import StrEnum
-from typing import Any
+from typing import Any, get_args
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, status
@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps.security import is_project_member
+from app.api.deps.security import is_project_member, is_project_reviewer
 from app.core.deps import CurrentUser, DbSession, SupabaseClient
 from app.core.error_handler import AppError, AuthorizationError, NotFoundError
 from app.core.factories import create_storage_adapter
@@ -46,6 +46,7 @@ from app.schemas.zotero import (
     SyncStatusResponse,
     TestConnectionResponse,
     ZoteroActionData,
+    ZoteroSyncErrorCode,
 )
 from app.services.zotero_import_service import ZoteroImportService
 from app.services.zotero_service import ZoteroService
@@ -85,6 +86,17 @@ async def _assert_project_member(db: AsyncSession, project_id: UUID, user_sub: s
     """
     if not await is_project_member(db, project_id, user_sub):
         raise AuthorizationError("User is not authorized for this project")
+
+
+async def _assert_project_reviewer(db: AsyncSession, project_id: UUID, user_sub: str) -> None:
+    """Authorize an action that starts an import: a member who is not a viewer.
+
+    Raises:
+        AuthorizationError: if the user is not a member, or cannot review.
+    """
+    await _assert_project_member(db, project_id, user_sub)
+    if not await is_project_reviewer(db, project_id, user_sub):
+        raise AuthorizationError("Reviewer role required")
 
 
 def _invalid_fields(error: ValidationError) -> str:
@@ -174,7 +186,7 @@ async def zotero_action(
             case ZoteroAction.SYNC_COLLECTION:
                 sync_req = SyncCollectionRequest(**body)
                 project_id = UUID(sync_req.project_id)
-                await _assert_project_member(db, project_id, user.sub)
+                await _assert_project_reviewer(db, project_id, user.sub)
                 import_service = ZoteroImportService(
                     db=db,
                     user_id=user.sub,
@@ -184,6 +196,7 @@ async def zotero_action(
                 sync_run = await import_service.create_sync_run(
                     project_id=project_id,
                     collection_key=sync_req.collection_key,
+                    search=sync_req.search,
                 )
                 await db.commit()
                 _ = import_zotero_collection_task.delay(
@@ -200,6 +213,7 @@ async def zotero_action(
                         syncRunId=str(sync_run.id),
                         status="pending",
                         message="Sync started",
+                        searchRunId=str(sync_run.search_run_id) if sync_run.search_run_id else None,
                     ),
                     trace_id=trace_id,
                 )
@@ -220,6 +234,8 @@ async def zotero_action(
                 if not run:
                     raise NotFoundError(resource="sync_run", resource_id=status_req.sync_run_id)
                 await _assert_project_member(db, run.project_id, user.sub)
+                summary = run.failure_summary or {}
+                error_code = summary.get("error_code")
                 result = SyncStatusResponse(
                     syncRunId=str(run.id),
                     status=run.status,
@@ -235,6 +251,8 @@ async def zotero_action(
                     startedAt=run.started_at,
                     completedAt=run.completed_at,
                     traceId=trace_id or "",
+                    truncatedAt=summary.get("truncated_at"),
+                    errorCode=error_code if error_code in get_args(ZoteroSyncErrorCode) else None,
                 )
 
             case ZoteroAction.SYNC_RETRY_FAILED:
@@ -248,10 +266,11 @@ async def zotero_action(
                 run = await import_service.get_sync_status(UUID(retry_req.sync_run_id))
                 if not run:
                     raise NotFoundError(resource="sync_run", resource_id=retry_req.sync_run_id)
-                await _assert_project_member(db, run.project_id, user.sub)
+                await _assert_project_reviewer(db, run.project_id, user.sub)
                 retry_run = await import_service.create_sync_run(
                     project_id=run.project_id,
                     collection_key=run.source_collection_key,
+                    search_run_id=run.search_run_id,
                 )
                 await db.commit()
                 retry_failed_zotero_sync_task.delay(

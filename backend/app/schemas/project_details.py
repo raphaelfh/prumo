@@ -17,7 +17,13 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validat
 from app.schemas.project_protocol import EligibilityCriteria, ProtocolMetadata, StudyDesign
 
 ReviewTypeValue = Literal[
-    "interventional", "predictive_model", "diagnostic", "prognostic", "qualitative", "other"
+    "interventional",
+    "predictive_model",
+    "diagnostic",
+    "prognostic",
+    "qualitative",
+    "other",
+    "scoping",
 ]
 _NOT_NULL_COLUMNS = (
     "name",
@@ -42,7 +48,13 @@ class ProjectDetailsFields(BaseModel):
     search_strategy: str | None = None
     eligibility_criteria: EligibilityCriteria | None = None
     study_design: StudyDesign | None = None
-    protocol_metadata: ProtocolMetadata | None = None
+    protocol_metadata: ProtocolMetadata | None = Field(
+        default=None,
+        description=(
+            "Merged key by key: a key left out is kept, an explicit empty value clears it. "
+            "review_stage is merged by phase: not_started clears a phase, and {} changes nothing."
+        ),
+    )
     review_keywords: list[str] | None = None
     review_context: str | None = None
 

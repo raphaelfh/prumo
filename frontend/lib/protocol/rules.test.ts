@@ -39,7 +39,7 @@ describe('protocol rules', () => {
     const texts = KEYS.filter(
       (key) => !['tags', 'criteria', 'switch', 'stage', 'reviewType'].includes(PROTOCOL_FIELDS[key].control),
     );
-    expect(lists.length + texts.length).toBe(63);
+    expect(lists.length + texts.length).toBe(64);
     for (const key of texts) {
       const max = declared(key).maxLength;
       // no bound declared, no bound here

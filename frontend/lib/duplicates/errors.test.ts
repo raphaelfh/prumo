@@ -7,8 +7,10 @@ const apiError = (code: string, status: number) => new ApiError(code, code, stat
 
 describe('duplicatesErrorMessage', () => {
   it.each([
-    ['DUPLICATE_HAS_REVIEW_WORK', 409, 'This record already has full-text or extraction work, so keep it instead.'],
-    ['DUPLICATE_KEPT_IS_REMOVED', 409, 'The record you chose to keep was already removed as a duplicate.'],
+    ['DUPLICATE_GROUP_CHANGED', 409, 'This group changed. Nothing was saved.'],
+    ['DUPLICATE_CONFIRM_NEEDED', 409, 'Confirm what this removes, then answer again.'],
+    ['DUPLICATE_UNDO_CLOSED', 409, 'This can no longer be undone: something changed since.'],
+    ['DUPLICATE_NOT_REMOVED', 409, 'This record is not removed anymore.'],
     ['VALIDATION_ERROR', 422, 'Something went wrong. Try again.'],
   ])('maps %s', (code, status, message) => {
     expect(duplicatesErrorMessage(apiError(code, status))).toBe(message);

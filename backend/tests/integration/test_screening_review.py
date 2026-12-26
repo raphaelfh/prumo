@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import hashlib
+import json
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -13,9 +13,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
-from app.models.screening import FULL_TEXT, ScreeningAssignment, ScreeningDecision
-from app.repositories.project_repository import ProjectRepository
-from app.repositories.screening_repository import ScreeningRepository
+from app.models.screening import FULL_TEXT, ScreeningDecision
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.screening_fixtures import (
@@ -25,7 +23,8 @@ from tests.integration.helpers.screening_fixtures import (
     enroll_articles,
     make_screening_article,
     move_article,
-    set_reviewer_count,
+    queue_order,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -33,6 +32,16 @@ MANAGER = SEED.primary_profile
 REASONS = ["Wrong population", "Not ML"]
 JAN_1 = datetime(2026, 1, 1, tzinfo=UTC)
 JAN_2 = datetime(2026, 1, 2, tzinfo=UTC)
+# Spelled out, not imported: these are the reasons the screening spec names.
+USUAL_REASONS = [
+    "Wrong population",
+    "Wrong intervention or exposure",
+    "Wrong comparator",
+    "Wrong outcome",
+    "Wrong study design",
+    "Wrong publication type",
+    "Other",
+]
 
 
 def _assignment_path(assignment_id: UUID) -> str:
@@ -71,7 +80,7 @@ async def _decide(
 
 
 async def _project(
-    db: AsyncSession, *, rc: int | None, reviewers: int = 0, articles: int = 1
+    db: AsyncSession, *, rc: int, reviewers: int = 0, articles: int = 1
 ) -> tuple[UUID, list[UUID], list[UUID], list[UUID]]:
     """A project with the protocol's reasons, ``reviewers`` reviewers and ``articles`` enrolled.
 
@@ -85,8 +94,7 @@ async def _project(
     members = [await add_member(db, project_id, "reviewer") for _ in range(reviewers)]
     article_ids = [await make_screening_article(db, project_id) for _ in range(articles)]
     assignment_ids = await enroll_articles(db, project_id, article_ids, by=MANAGER)
-    if rc is not None:
-        await set_reviewer_count(db, project_id, rc)
+    await set_policy(db, project_id, title_abstract={1: "one_person", 2: "two_people"}[rc])
     return project_id, members, article_ids, assignment_ids
 
 
@@ -98,26 +106,17 @@ async def test_full_text_assignment_reads_by_id(db_session: AsyncSession) -> Non
     project_id = await make_project(db_session)
     reviewer = await add_member(db_session, project_id, "reviewer")
     article = await make_screening_article(db_session, project_id)
-    await ScreeningRepository(db_session).enroll(
-        project_id=project_id, enrolled_by=MANAGER, article_ids=[article], phase=FULL_TEXT
-    )
-    [assignment] = (
-        (
-            await db_session.execute(
-                select(ScreeningAssignment.id).where(ScreeningAssignment.project_id == project_id)
-            )
-        )
-        .scalars()
-        .all()
+    [assignment] = await enroll_articles(
+        db_session, project_id, [article], by=MANAGER, phase=FULL_TEXT
     )
 
-    unset = await _get(db_session, reviewer, _assignment_path(assignment))
-    assert unset.status_code == 200
-    assert unset.json()["data"]["outcome"] is None  # unconfigured reads as pending
+    unkept = await _get(db_session, reviewer, _assignment_path(assignment))
+    assert unkept.status_code == 404  # the record is not kept at title/abstract
 
-    await ProjectRepository(db_session).update_settings_key(
-        project_id, "screening", lambda old: {**(old or {}), "full_text_reviewer_count": 2}
-    )
+    await set_policy(db_session, project_id, title_abstract="two_people", full_text="two_people")
+    [title_abstract] = await enroll_articles(db_session, project_id, [article], by=MANAGER)
+    for member in [reviewer, await add_member(db_session, project_id, "reviewer")]:
+        await add_decision(db_session, title_abstract, member, "include")
     configured = await _get(db_session, reviewer, _assignment_path(assignment))
     assert configured.status_code == 200
     assert configured.json()["data"]["status"] == "awaiting_me"
@@ -147,7 +146,9 @@ async def test_dual_blind_until_consensus(db_session: AsyncSession) -> None:
         text("UPDATE public.profiles SET full_name = 'Reviewer B' WHERE id = :id"), {"id": str(b)}
     )
 
-    after_a = (await _decide(db_session, a, assignment, "include")).json()["data"]
+    first = await add_decision(db_session, assignment, a, "include")
+    after_a = (await _get(db_session, a, _assignment_path(assignment))).json()["data"]
+    assert after_a["my_decision"]["id"] == str(first)
     assert (after_a["status"], after_a["peer_decisions"], after_a["outcome"]) == (
         "awaiting_others",
         [],
@@ -161,7 +162,8 @@ async def test_dual_blind_until_consensus(db_session: AsyncSession) -> None:
         [],
     )
 
-    after_b = (await _decide(db_session, b, assignment, "include")).json()["data"]
+    await add_decision(db_session, assignment, b, "include")
+    after_b = (await _get(db_session, b, _assignment_path(assignment))).json()["data"]
     assert after_b["outcome"]["kind"] == "consensus"
     assert after_b["outcome"]["decision"] == "include"
 
@@ -177,38 +179,29 @@ async def test_dual_blind_until_consensus(db_session: AsyncSession) -> None:
     )
 
 
-async def test_conflict_is_hidden_from_reviewers_and_shown_to_arbitrators(
+async def test_conflict_is_shown_to_the_pair_and_arbitrators(
     db_session: AsyncSession,
 ) -> None:
-    _, (a, b), _, (assignment,) = await _project(db_session, rc=2, reviewers=2)
-    await _decide(db_session, a, assignment, "include")
-    await _decide(db_session, b, assignment, "exclude", "Not ML")
+    project_id, (a, b), _, (assignment,) = await _project(db_session, rc=2, reviewers=2)
+    await add_decision(db_session, assignment, a, "include")
+    await add_decision(db_session, assignment, b, "exclude", reason="Not ML")
 
-    for reviewer in (a, b):
+    for reviewer, peer in ((a, b), (b, a)):
         view = (await _get(db_session, reviewer, _assignment_path(assignment))).json()["data"]
-        assert (view["status"], view["peer_decisions"], view["outcome"]) == (
-            "awaiting_others",
-            [],
-            None,
-        )
+        assert (view["status"], view["outcome"]) == ("conflict", None)
+        assert [p["reviewer_id"] for p in view["peer_decisions"]] == [str(peer)]
+    third = await add_member(db_session, project_id, "reviewer")
+    view = (await _get(db_session, third, _assignment_path(assignment))).json()["data"]
+    assert (view["status"], view["peer_decisions"], view["outcome"]) == (
+        "awaiting_others",
+        [],
+        None,
+    )
 
     manager_view = (await _get(db_session, MANAGER, _assignment_path(assignment))).json()["data"]
     assert manager_view["status"] == "conflict"
     assert manager_view["my_decision"] is None
     assert {p["reviewer_id"] for p in manager_view["peer_decisions"]} == {str(a), str(b)}
-
-
-async def test_three_reviewers(db_session: AsyncSession) -> None:
-    _, (a, b, c), _, (assignment,) = await _project(db_session, rc=3, reviewers=3)
-    await _decide(db_session, a, assignment, "include")
-
-    after_b = (await _decide(db_session, b, assignment, "include")).json()["data"]
-    assert (after_b["status"], after_b["outcome"]) == ("awaiting_others", None)
-
-    after_c = (await _decide(db_session, c, assignment, "include")).json()["data"]
-    assert after_c["status"] == "decided"
-    assert after_c["outcome"]["kind"] == "consensus"
-    assert len(after_c["peer_decisions"]) == 2
 
 
 async def test_reviewer_beyond_cap_is_409(db_session: AsyncSession) -> None:
@@ -333,8 +326,8 @@ async def test_another_reviewer_on_a_solo_record_hits_the_cap(db_session: AsyncS
 async def test_a_reviewer_cannot_flip_a_conflict_to_consensus(db_session: AsyncSession) -> None:
     """The review's probe: A posting again after B disagreed is refused; the conflict stands."""
     project_id, (a, b), _, (assignment,) = await _project(db_session, rc=2, reviewers=2)
-    assert (await _decide(db_session, a, assignment, "include")).status_code == 200
-    assert (await _decide(db_session, b, assignment, "exclude", "Not ML")).status_code == 200
+    await add_decision(db_session, assignment, a, "include")
+    await add_decision(db_session, assignment, b, "exclude", reason="Not ML")
 
     refused = await _decide(db_session, a, assignment, "exclude", "Not ML")
 
@@ -343,7 +336,7 @@ async def test_a_reviewer_cannot_flip_a_conflict_to_consensus(db_session: AsyncS
     manager_view = (await _get(db_session, MANAGER, _assignment_path(assignment))).json()["data"]
     assert (manager_view["status"], manager_view["outcome"]) == ("conflict", None)
     assert await _statuses(db_session, MANAGER, project_id) == {str(assignment): "conflict"}
-    assert await _statuses(db_session, a, project_id) == {str(assignment): "waiting"}
+    assert await _statuses(db_session, a, project_id) == {str(assignment): "conflict"}
 
 
 async def test_viewer_reads_but_cannot_decide(db_session: AsyncSession) -> None:
@@ -396,14 +389,6 @@ async def test_reason_on_include_is_422(db_session: AsyncSession) -> None:
     assert response.status_code == 422
 
 
-async def test_unconfigured_project(db_session: AsyncSession) -> None:
-    _, (reviewer,), _, (assignment,) = await _project(db_session, rc=None, reviewers=1)
-
-    decided = await _decide(db_session, reviewer, assignment, "include")
-    assert decided.status_code == 409
-    assert _error_code(decided) == "SCREENING_NOT_CONFIGURED"
-
-
 async def test_deleted_article_assignment_is_404(db_session: AsyncSession) -> None:
     _, (reviewer,), (article,), (assignment,) = await _project(db_session, rc=1, reviewers=1)
     assert (await _get(db_session, reviewer, _assignment_path(assignment))).status_code == 200
@@ -418,17 +403,15 @@ async def test_deleted_article_assignment_is_404(db_session: AsyncSession) -> No
 async def test_moved_article_leaves_the_records_and_404s(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
     reviewer = await add_member(db_session, project_id, "reviewer")
-    await set_reviewer_count(db_session, project_id, 2)
+    await set_policy(db_session, project_id, title_abstract="two_people")
     moved = await make_screening_article(db_session, project_id)
-    (moved_assignment,) = await enroll_articles(
-        db_session, project_id, [moved], by=MANAGER, enrolled_at=JAN_1
-    )
+    (moved_assignment,) = await enroll_articles(db_session, project_id, [moved], by=MANAGER)
     rest = [await make_screening_article(db_session, project_id) for _ in range(2)]
-    await enroll_articles(db_session, project_id, rest, by=MANAGER, enrolled_at=JAN_2)
+    await enroll_articles(db_session, project_id, rest, by=MANAGER)
     other_project = await make_project(db_session)
 
     before = await _statuses(db_session, reviewer, project_id)
-    assert next(iter(before)) == str(moved_assignment)
+    assert before[str(moved_assignment)] == "to_screen"
     config_before = (
         await _get(db_session, MANAGER, f"/api/v1/projects/{project_id}/screening/config")
     ).json()["data"]
@@ -457,10 +440,6 @@ async def test_moved_article_leaves_the_records_and_404s(db_session: AsyncSessio
     assert config_after["enrolled"] == config_before["enrolled"] - 1
 
 
-def _md5_order(ids: list[UUID]) -> list[str]:
-    return [str(i) for i in sorted(ids, key=lambda i: hashlib.md5(str(i).encode()).hexdigest())]
-
-
 async def test_records_order_and_statuses(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
     await db_session.execute(
@@ -468,24 +447,20 @@ async def test_records_order_and_statuses(db_session: AsyncSession) -> None:
         {"e": '{"exclusion": ["Wrong population", "Not ML"]}', "p": str(project_id)},
     )
     a, b, c = [await add_member(db_session, project_id, "reviewer") for _ in range(3)]
-    await set_reviewer_count(db_session, project_id, 2)
-    first = [await make_screening_article(db_session, project_id) for _ in range(12)]
-    second = [await make_screening_article(db_session, project_id) for _ in range(13)]
-    first_ids = await enroll_articles(db_session, project_id, first, by=MANAGER, enrolled_at=JAN_1)
-    second_ids = await enroll_articles(
-        db_session, project_id, second, by=MANAGER, enrolled_at=JAN_2
-    )
+    await set_policy(db_session, project_id, title_abstract="two_people")
+    articles = [await make_screening_article(db_session, project_id) for _ in range(25)]
+    ids = await enroll_articles(db_session, project_id, articles, by=MANAGER)
 
     before = await _statuses(db_session, a, project_id)
     order = list(before)
-    assert order == _md5_order(first_ids) + _md5_order(second_ids)
+    assert order == [str(i) for i in queue_order(ids)]
     assert set(before.values()) == {"to_screen"}
     assert list(await _statuses(db_session, a, project_id)) == order
 
     one, two, three = (UUID(i) for i in order[:3])
     assert (await _decide(db_session, a, one, "include")).status_code == 200
-    assert (await _decide(db_session, b, two, "include")).status_code == 200
-    assert (await _decide(db_session, c, two, "include")).status_code == 200
+    await add_decision(db_session, two, b, "include")
+    await add_decision(db_session, two, c, "include")
     await add_ruling(db_session, three, MANAGER, "include")
 
     data = (await _get(db_session, a, _records_path(project_id))).json()["data"]
@@ -515,23 +490,34 @@ FT_REASONS = ["Wrong population", "Wrong outcome"]
 
 
 async def _ft_project(
-    db: AsyncSession, *, ta_rc: int = 2, ft_rc: int = 2, reviewers: int = 3
+    db: AsyncSession,
+    *,
+    ta_rc: int = 2,
+    ft_rc: int = 2,
+    reviewers: int = 3,
+    criteria: list[str] = FT_REASONS,
 ) -> tuple[UUID, list[UUID], UUID, UUID]:
-    """A project with TA and FT assignments on one article, the FT protocol reasons and both counts.
+    """A project with TA and FT assignments on one article, ``criteria`` as the protocol's
+    exclusions and both counts.
 
     Returns (project, reviewer ids, TA assignment id, FT assignment id).
     """
     project_id = await make_project(db)
     await db.execute(
         text("UPDATE public.projects SET eligibility_criteria = CAST(:e AS jsonb) WHERE id = :p"),
-        {"e": '{"exclusion": ["Wrong population", "Wrong outcome"]}', "p": str(project_id)},
+        {"e": json.dumps({"exclusion": criteria}), "p": str(project_id)},
     )
     members = [await add_member(db, project_id, "reviewer") for _ in range(reviewers)]
     article = await make_screening_article(db, project_id)
     (ta,) = await enroll_articles(db, project_id, [article], by=MANAGER)
     (ft,) = await enroll_articles(db, project_id, [article], by=MANAGER, phase=FULL_TEXT)
-    await set_reviewer_count(db, project_id, ta_rc)
-    await set_reviewer_count(db, project_id, ft_rc, key="full_text_reviewer_count")
+    await add_ruling(db, ta, MANAGER, "include")  # kept, with no title/abstract answer
+    await set_policy(
+        db,
+        project_id,
+        title_abstract={1: "one_person", 2: "two_people"}[ta_rc],
+        full_text={1: "one_person", 2: "two_people"}[ft_rc],
+    )
     return project_id, members, ta, ft
 
 
@@ -599,8 +585,8 @@ async def test_full_text_note_is_kept(db_session: AsyncSession) -> None:
 
 async def test_full_text_differing_reasons_conflict(db_session: AsyncSession) -> None:
     _, (a, b, c), _, ft = await _ft_project(db_session)
-    assert (await _decide(db_session, a, ft, "exclude", "Wrong population")).status_code == 200
-    assert (await _decide(db_session, b, ft, "exclude", "Wrong outcome")).status_code == 200
+    await add_decision(db_session, ft, a, "exclude", reason="Wrong population")
+    await add_decision(db_session, ft, b, "exclude", reason="Wrong outcome")
 
     third = (await _get(db_session, c, _assignment_path(ft))).json()["data"]
     manager = (await _get(db_session, MANAGER, _assignment_path(ft))).json()["data"]
@@ -632,8 +618,9 @@ async def test_full_text_uses_its_own_count(db_session: AsyncSession) -> None:
 async def test_title_abstract_re_decide_after_full_text_is_refused(
     db_session: AsyncSession,
 ) -> None:
-    _, (r, *_), ta, _ = await _ft_project(db_session, ta_rc=1)
+    _, (r, *_), ta, ft = await _ft_project(db_session, ta_rc=1)
     await add_decision(db_session, ta, r, "include", created_at=JAN_1)
+    await add_decision(db_session, ft, r, "include", created_at=JAN_1)
     before = await _rows_of(db_session, ta, r)
 
     refused = await _decide(db_session, r, ta, "exclude", "Wrong population")
@@ -668,29 +655,18 @@ async def test_assignment_read_carries_the_reading_fields(db_session: AsyncSessi
     ) == (["Sepsis", "Humans"], ["triage"], "Randomized Controlled Trial", "spa")
 
 
-async def test_peer_note_stays_hidden_from_seated_seats(db_session: AsyncSession) -> None:
+async def test_peer_note_stays_hidden_from_a_third_reviewer(db_session: AsyncSession) -> None:
     project_id, (a,), _, (assignment,) = await _project(db_session, rc=2, reviewers=1)
     b = await add_member(db_session, project_id, "consensus")
 
-    posted_a = await _request(
-        db_session,
-        a,
-        "POST",
-        _decision_path(assignment),
-        {"decision": "include", "rationale": "Adults only"},
+    await add_decision(db_session, assignment, a, "include", rationale="Adults only")
+    await add_decision(
+        db_session, assignment, b, "exclude", reason="Not ML", rationale="Not a model"
     )
-    posted_b = await _request(
-        db_session,
-        b,
-        "POST",
-        _decision_path(assignment),
-        {"decision": "exclude", "exclusion_reason": "Not ML", "rationale": "Not a model"},
-    )
-    assert (posted_a.status_code, posted_b.status_code) == (200, 200), posted_b.text
 
-    for seat in (a, b):
-        view = (await _get(db_session, seat, _assignment_path(assignment))).json()["data"]
-        assert view["peer_decisions"] == []
+    third = await add_member(db_session, project_id, "reviewer")
+    view = (await _get(db_session, third, _assignment_path(assignment))).json()["data"]
+    assert view["peer_decisions"] == []
 
     manager_view = (await _get(db_session, MANAGER, _assignment_path(assignment))).json()["data"]
     assert manager_view["status"] == "conflict"
@@ -698,3 +674,65 @@ async def test_peer_note_stays_hidden_from_seated_seats(db_session: AsyncSession
         str(a): "Adults only",
         str(b): "Not a model",
     }
+
+
+@pytest.mark.parametrize("reason", USUAL_REASONS)
+async def test_without_criteria_full_text_takes_a_usual_reason(
+    db_session: AsyncSession, reason: str
+) -> None:
+    project_id, (a, *_), _, ft = await _ft_project(db_session, criteria=[])
+
+    response = await _decide(db_session, a, ft, "exclude", reason)
+
+    assert response.status_code == 200, response.text
+    assert [(row[1], row[2]) for row in await _rows_of(db_session, ft, a)] == [("exclude", reason)]
+    assert response.json()["data"]["exclusion_reasons"] == USUAL_REASONS
+    records = await _get(
+        db_session, a, f"/api/v1/projects/{project_id}/screening/records?phase=full_text"
+    )
+    assert records.json()["data"]["exclusion_reasons"] == USUAL_REASONS
+
+
+@pytest.mark.parametrize(
+    ("reason", "code"),
+    [("Not ML", "SCREENING_UNKNOWN_EXCLUSION_REASON"), (None, "SCREENING_REASON_REQUIRED")],
+)
+async def test_without_criteria_full_text_still_needs_a_listed_reason(
+    db_session: AsyncSession, reason: str | None, code: str
+) -> None:
+    _, (a, *_), _, ft = await _ft_project(db_session, criteria=[])
+
+    refused = await _decide(db_session, a, ft, "exclude", reason)
+
+    assert refused.status_code == 409
+    assert _error_code(refused) == code
+    assert await _rows_of(db_session, ft, a) == []
+
+
+@pytest.mark.parametrize("reason", USUAL_REASONS)
+async def test_one_protocol_reason_replaces_the_usual_ones(
+    db_session: AsyncSession, reason: str
+) -> None:
+    _, (a, *_), _, ft = await _ft_project(db_session, criteria=["Not ML"])
+
+    refused = await _decide(db_session, a, ft, "exclude", reason)
+
+    assert refused.status_code == 409
+    assert _error_code(refused) == "SCREENING_UNKNOWN_EXCLUSION_REASON"
+    assert (await _get(db_session, a, _assignment_path(ft))).json()["data"][
+        "exclusion_reasons"
+    ] == ["Not ML"]
+
+
+async def test_without_criteria_title_abstract_offers_no_reason(db_session: AsyncSession) -> None:
+    project_id, (a, *_), ta, _ = await _ft_project(db_session, criteria=[])
+
+    read = await _get(db_session, a, _assignment_path(ta))
+    one_phase = await _get(db_session, a, _records_path(project_id))
+    both = await _get(db_session, a, f"/api/v1/projects/{project_id}/screening/records")
+    refused = await _decide(db_session, a, ta, "exclude", "Other")
+
+    assert [r.json()["data"]["exclusion_reasons"] for r in (read, one_phase, both)] == [[], [], []]
+    assert refused.status_code == 409
+    assert _error_code(refused) == "SCREENING_UNKNOWN_EXCLUSION_REASON"
+    assert await _rows_of(db_session, ta, a) == []

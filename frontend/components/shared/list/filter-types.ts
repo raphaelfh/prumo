@@ -16,6 +16,8 @@ export interface FilterFieldConfig {
     label: string;
     type: FilterFieldType;
     placeholder?: string;
+    /** categorical: the values are not known, so the field cannot be used */
+    disabled?: boolean;
     /** facetMultiSelect: when facets list is empty */
     facetNoDataMessage?: string;
     /** facetMultiSelect: when search has no matches */

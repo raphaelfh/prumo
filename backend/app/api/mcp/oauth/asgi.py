@@ -1,5 +1,5 @@
-"""ASGI plumbing for the OAuth routes: body buffering, THE rate-limit wrapper
-and its keys, and the public-client defaults for registration and revocation.
+"""ASGI plumbing for the OAuth routes: THE rate-limit wrapper and its keys,
+body rewriting and the public-client defaults for registration and revocation.
 
 ``Limited`` is the only rate limiter for OAuth routes (ADR 0022). It is a raw
 ASGI class, not a slowapi decorator: the SDK handlers are plain request ->
@@ -14,49 +14,15 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from mcp.server.transport_security import DEFAULT_MAX_REQUEST_BODY_SIZE
 from starlette.datastructures import Headers, QueryParams
 from starlette.responses import JSONResponse
 
 from app.utils.rate_limiter import client_ip, too_many
+from app.utils.request_body import read_body, replay
 
 if TYPE_CHECKING:
     from limits import RateLimitItem
-    from starlette.types import ASGIApp, Message, Receive, Scope, Send
-
-
-async def read_body(
-    receive: Receive, max_size: int = DEFAULT_MAX_REQUEST_BODY_SIZE
-) -> bytes | None:
-    """The whole request body, or ``None`` once it exceeds ``max_size``."""
-    chunks: list[bytes] = []
-    size = 0
-    while True:
-        message = await receive()
-        if message["type"] != "http.request":
-            break
-        chunk = message.get("body", b"")
-        size += len(chunk)
-        if size > max_size:
-            return None
-        chunks.append(chunk)
-        if not message.get("more_body", False):
-            break
-    return b"".join(chunks)
-
-
-def replay(body: bytes, receive: Receive) -> Receive:
-    """A ``receive`` that yields ``body`` once, then delegates to ``receive``."""
-    sent = False
-
-    async def replayed() -> Message:
-        nonlocal sent
-        if not sent:
-            sent = True
-            return {"type": "http.request", "body": body, "more_body": False}
-        return await receive()
-
-    return replayed
+    from starlette.types import ASGIApp, Receive, Scope, Send
 
 
 def ip_key(scope: Scope, body: bytes) -> str:  # noqa: ARG001 - the Limited key signature

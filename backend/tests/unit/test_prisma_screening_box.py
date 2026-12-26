@@ -28,7 +28,6 @@ def test_screening_box_counts_outcomes_only() -> None:
     ]
 
     assert screening_box(states) == ScreeningBox(
-        screened=9,
         decided=7,
         excluded=4,
         excluded_by_reason={"Not ML": 2},
@@ -40,7 +39,6 @@ def test_screening_box_counts_outcomes_only() -> None:
 
 def test_pending_and_conflict_are_indistinguishable() -> None:
     only_one = ScreeningBox(
-        screened=1,
         decided=0,
         excluded=0,
         excluded_by_reason={},
@@ -65,6 +63,7 @@ def test_prisma_payload_has_one_in_progress_flag_and_no_pending_or_conflict_coun
         "externally_selected",
         "externally_selected_groups",
         "screened",
+        "not_yet_screened",
         "screened_decided",
         "excluded",
         "excluded_by_reason",

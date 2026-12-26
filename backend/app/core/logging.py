@@ -75,6 +75,9 @@ def configure_logging() -> None:
     # At DEBUG these SDKs log every request body: prompts and pasted text.
     for sdk in ("openai", "anthropic"):
         logging.getLogger(sdk).setLevel(logging.INFO)
+    # Below WARNING they write each request's URL and headers.
+    for noisy in ("httpx", "httpcore"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
 
 
 def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:

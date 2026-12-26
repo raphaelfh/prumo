@@ -8,6 +8,12 @@ const render1 = (...changes: FieldChange[]) => render(<ChangeList changes={chang
 const row = (name: string) => screen.getByText(name).closest('li') as HTMLElement;
 
 describe('ChangeList', () => {
+  it('clamps a text of more than three lines, however short', () => {
+    render(<ClashSides fieldKey="review_rationale" theirs={'a\n'.repeat(59) + 'a'} mine={'b\nb\nb'} />);
+    expect(screen.getAllByRole('button', {name: 'Show more'})).toHaveLength(1);
+    expect(document.querySelector('.line-clamp-3')?.textContent).toMatch(/^a/);
+  });
+
   it('says "Order changed" for a list with the same items in another order', () => {
     render1({key: 'review_keywords', before: ['a', 'b'], after: ['b', 'a']});
     expect(within(row('Keywords')).getByText('Order changed')).toBeInTheDocument();
@@ -32,6 +38,12 @@ describe('ChangeList', () => {
       const heading = item.querySelector('p')?.textContent ?? '';
       expect((item.textContent ?? '').length, heading).toBeGreaterThan(heading.length);
     }
+  });
+
+  it('names the condition as the review type does', () => {
+    render(<ChangeList changes={[{key: 'condition_studied', before: '', after: 'Stroke'}]} labels={{condition_studied: 'Target condition'}} />);
+    expect(screen.getByText('Target condition')).toBeInTheDocument();
+    expect(screen.queryByText('Condition')).toBeNull();
   });
 
   it('says "Kept as it is" for a chosen field that reads the same, empty or not', () => {
@@ -114,7 +126,7 @@ describe('ClashSides', () => {
     expect(side('Theirs')).toHaveTextContent(/^TheirsNo$/);
     expect(side('Yours')).toHaveTextContent(/^YoursYes$/);
     rerender(<ClashSides fieldKey="review_type" theirs="diagnostic" mine={null} />);
-    expect(side('Theirs')).toHaveTextContent('Diagnostic Tests');
+    expect(side('Theirs')).toHaveTextContent('Diagnostic tests');
     expect(side('Yours')).toHaveTextContent('Empty');
   });
 

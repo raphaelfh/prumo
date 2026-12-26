@@ -8,13 +8,15 @@
  * Runs in `local-ui`.
  */
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 
-import { loginViaUi, loginViaUiAs } from "../_fixtures/auth";
+import { loginViaUi } from "../_fixtures/auth";
 import { loadE2EEnv } from "../_fixtures/env";
-import { FIXTURE_PASSWORD, OWNER_EMAIL, REVIEWER_B_EMAIL } from "../_fixtures/fixture-ids";
+import { REVIEWER_B_EMAIL } from "../_fixtures/fixture-ids";
 import { arrowDownTo } from "../_fixtures/keyboard";
-import { adminDelete, adminInsert } from "../_fixtures/supabase-admin";
+import { createProject, made, removeMade, uniqueName } from "../_fixtures/new-project";
+import { saveOnPage, sendSave, windowOf } from "../_fixtures/protocol-final";
+import { barFaults, setBarWidth, settled } from "../_fixtures/top-bar";
 
 /** The default review type's name for the outcomes element. */
 const OUTCOMES = "Outcome(s)";
@@ -22,30 +24,7 @@ const QUESTION = "In adults with heart failure, do machine-learning models predi
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 const EXCLUSION_NOTICE = "Decisions already made keep the reason as it was worded.";
 
-/** What this test made, removed after it whatever way it ended (tests of one worker run in turn). */
-const made = { names: new Set<string>(), ids: new Set<string>(), windows: new Set<BrowserContext>() };
-
-test.afterEach(async () => {
-  for (const context of made.windows) await context.close().catch(() => undefined);
-  for (const id of made.ids) await adminDelete("projects", `id=eq.${id}`).catch(() => undefined);
-  // A case that failed between "Create Project" and the address changing knows the name only.
-  for (const name of made.names) await adminDelete("projects", `name=eq.${encodeURIComponent(name)}`).catch(() => undefined);
-  made.windows.clear();
-  made.ids.clear();
-  made.names.clear();
-});
-
-async function createProject(page: Page, label: string): Promise<string> {
-  const name = `E2E board ${label} ${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
-  made.names.add(name);
-  await page.getByRole("button", { name: "New Project" }).first().click();
-  await page.getByPlaceholder(/Systematic Review on Type 2 Diabetes/).fill(name);
-  await page.getByRole("button", { name: "Create Project" }).click();
-  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
-  const projectId = /\/projects\/([0-9a-f-]{36})$/.exec(page.url())![1];
-  made.ids.add(projectId);
-  return projectId;
-}
+test.afterEach(removeMade);
 
 const boardUrl = (projectId: string) => `/projects/${projectId}?tab=protocol&protocolTab=board`;
 const documentUrl = (projectId: string) => `/projects/${projectId}?tab=protocol`;
@@ -67,12 +46,6 @@ async function openSaveDialog(page: Page): Promise<Locator> {
   return saveDialog(page);
 }
 
-async function save(page: Page): Promise<void> {
-  const dialog = await openSaveDialog(page);
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(dialog).toBeHidden();
-}
-
 /** Types one criterion into an add row, in the document or on the board (the buttons share a name). */
 async function addCriterion(page: Page, side: "include" | "exclude", owner: string, text: string): Promise<void> {
   await page.getByRole("button", { name: `Add ${side} criterion for ${owner}` }).click();
@@ -88,14 +61,14 @@ async function savedProtocol(
   label: string,
   criteria: [side: "include" | "exclude", owner: string, text: string][] = [],
 ): Promise<string> {
-  const projectId = await createProject(page, label);
+  const projectId = await createProject(page, uniqueName(`board ${label}`));
   await page.goto(documentUrl(projectId));
   // A cold dev server compiles the project route on its first visit.
   await page.getByLabel("Your question or idea").fill(QUESTION, { timeout: 30_000 });
   await page.getByRole("button", { name: "Fill it in myself" }).click();
   await page.getByLabel("Title", { exact: true }).fill("Base title");
   for (const [side, owner, text] of criteria) await addCriterion(page, side, owner, text);
-  await save(page);
+  await saveOnPage(page);
   return projectId;
 }
 
@@ -104,23 +77,10 @@ async function openBoard(page: Page, projectId: string): Promise<void> {
   await expect(column(page, "Population")).toBeVisible();
 }
 
-async function userIdOf(email: string): Promise<string> {
-  const env = loadE2EEnv();
-  const response = await fetch(`${env.supabaseUrl}/auth/v1/token?grant_type=password`, {
-    method: "POST",
-    headers: { apikey: env.supabaseAnonKey!, "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password: FIXTURE_PASSWORD }),
-  });
-  if (!response.ok) throw new Error(`login(${email}) failed: ${response.status}`);
-  return ((await response.json()) as { user: { id: string } }).user.id;
-}
-
-/** A fresh window of a person, signed in on the project's board: a new context, nothing shared. */
-async function freshWindow(browser: Browser, projectId: string, email = OWNER_EMAIL): Promise<Page> {
-  const context = await browser.newContext({ baseURL: loadE2EEnv().frontendUrl, viewport: { width: 1600, height: 900 } });
-  made.windows.add(context);
-  const page = await context.newPage();
-  await loginViaUiAs(page, email, FIXTURE_PASSWORD);
+/** A new window on the project's board: the owner's, or a reviewer's. */
+async function boardWindow(browser: Browser, projectId: string, reviewer?: string): Promise<Page> {
+  const { page } = await windowOf(browser, projectId, reviewer, reviewer ? "reviewer" : undefined);
+  await page.setViewportSize({ width: 1600, height: 900 });
   await openBoard(page, projectId);
   return page;
 }
@@ -147,11 +107,6 @@ async function tabTo(page: Page, target: Locator, key: "Tab" | "Shift+Tab" = "Ta
     await page.keyboard.press(key);
   }
   await expect(target, `${key} never reached it`).toBeFocused();
-}
-
-/** Nothing is moving or fading: menus zoom in and colours fade between themes (transition-colors). */
-async function settled(page: Page): Promise<void> {
-  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
 }
 
 async function setTheme(page: Page, scheme: "light" | "dark"): Promise<void> {
@@ -208,49 +163,6 @@ async function smallTargets(page: Page, roots: string[]): Promise<string[]> {
   }, roots);
 }
 
-/**
- * What is wrong with the top bar as painted: a control cut by the bar, two controls over each other,
- * or, where asked (a phone), a crumb painted with less than its whole name. A wider bar may truncate
- * a long project name.
- */
-async function barFaults(page: Page, { wholeCrumbs }: { wholeCrumbs: boolean }): Promise<string[]> {
-  await settled(page);
-  return page.evaluate((whole) => {
-    const header = document.querySelector("header")!;
-    const bar = header.getBoundingClientRect();
-    const painted = (element: Element) => {
-      const box = element.getBoundingClientRect();
-      return box.width > 1 && box.height > 1 && getComputedStyle(element).visibility !== "hidden";
-    };
-    const nameOf = (element: Element) => element.getAttribute("aria-label") || (element.textContent ?? "").trim() || element.tagName;
-    const controls = [...header.querySelectorAll("button, a, [role=tab]")].filter(painted);
-    const faults: string[] = [];
-    controls.forEach((control, at) => {
-      const a = control.getBoundingClientRect();
-      if (a.left < bar.left - 0.5 || a.right > bar.right + 0.5) faults.push(`${nameOf(control)} leaves the bar`);
-      // A button's transparent hit box widens its scroll size: only what clips can cut a name.
-      for (const part of [control, ...control.querySelectorAll("*")]) {
-        if (getComputedStyle(part).overflowX !== "visible" && painted(part) && part.scrollWidth > part.clientWidth + 1) {
-          faults.push(`${nameOf(control)} is cut`);
-        }
-      }
-      for (const other of controls.slice(at + 1)) {
-        if (control.contains(other) || other.contains(control)) continue;
-        const b = other.getBoundingClientRect();
-        if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) {
-          faults.push(`${nameOf(control)} over ${nameOf(other)}`);
-        }
-      }
-    });
-    for (const crumb of whole ? header.querySelectorAll("nav span, nav p, nav a") : []) {
-      if (crumb.children.length === 0 && (crumb.textContent ?? "").trim() && painted(crumb) && crumb.scrollWidth > crumb.clientWidth + 1) {
-        faults.push(`crumb "${crumb.textContent}" is a stub of ${crumb.clientWidth}px`);
-      }
-    }
-    return faults;
-  }, wholeCrumbs);
-}
-
 /** The read says screening has begun, so a save that removes an exclusion's wording has to say so. */
 async function screeningBegun(page: Page): Promise<void> {
   await page.route(/\/api\/v1\/projects\/[0-9a-f-]{36}\/protocol$/, async (route) => {
@@ -269,6 +181,12 @@ async function carry(page: Page, from: Locator, over: Locator): Promise<void> {
   await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
   await page.mouse.down();
   await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 20 });
+}
+
+/** Let go. The drag library swallows any click for 50ms after it, with nothing on the page to wait for. */
+async function drop(page: Page): Promise<void> {
+  await page.mouse.up();
+  await page.waitForTimeout(100);
 }
 
 test.describe("Criteria board", () => {
@@ -290,7 +208,7 @@ test.describe("Criteria board", () => {
     await dragged.focus();
     // Dropped over the Include list of the target column.
     await carry(page, dragged, criterion(page, `${OUTCOMES}: Include 1`));
-    await page.mouse.up();
+    await drop(page);
 
     await expect(criterion(page, `${OUTCOMES}: Exclude 1`)).toHaveValue("Children");
     await expect(criterion(page, `${OUTCOMES}: Include 1`)).toHaveValue("Mortality");
@@ -323,11 +241,11 @@ test.describe("Criteria board", () => {
       ["include", "Population", "Third"],
     ]);
     await openBoard(page, projectId);
-    const other = await freshWindow(browser, projectId);
+    const other = await boardWindow(browser, projectId);
 
     await carry(page, criterion(page, "Population: Include 2"), column(page, OUTCOMES));
     await other.getByRole("button", { name: "Remove item 1 from Population: Include" }).click();
-    await save(other);
+    await saveOnPage(other);
     // The page reads again when the network comes back; nothing is edited, so it takes what it reads.
     // (Coming back to the tab reads too, but dnd-kit drops the drag on that.)
     await page.evaluate(() => {
@@ -336,7 +254,7 @@ test.describe("Criteria board", () => {
     });
     await expect(criterion(page, "Population: Include 1")).toHaveValue("Second");
     await expect(criterion(page, "Population: Include 3")).toHaveCount(0);
-    await page.mouse.up();
+    await drop(page);
 
     await expect(criterion(page, `${OUTCOMES}: Include 1`)).toHaveValue("Second");
     await expect(criterion(page, "Population: Include 1")).toHaveValue("Third");
@@ -372,11 +290,8 @@ test.describe("Criteria board", () => {
     await page.keyboard.press("Enter");
     await expect(dialog).toBeHidden();
 
-    // The focus goes back to the bar, on More actions, which holds Versions at this width.
-    await expect(page.getByRole("button", { name: "More actions" })).toBeFocused();
-    await page.keyboard.press("Enter");
-    const versionsItem = page.getByRole("menuitem", { name: /^Versions/ });
-    await arrowDownTo(page, versionsItem);
+    // The focus goes back to the bar, on Versions, which is drawn at this width.
+    await expect(page.getByRole("button", { name: /^Versions/ })).toBeFocused();
     await page.keyboard.press("Enter");
     const items = page.getByRole("dialog", { name: "Versions" }).getByRole("list", { name: "Versions" }).getByRole("listitem");
     await expect(items.first()).toContainText("Edited");
@@ -386,18 +301,18 @@ test.describe("Criteria board", () => {
     await loginViaUi(page);
     const projectId = await savedProtocol(page, "clash", [["include", "Population", "Adults"]]);
     await openBoard(page, projectId);
-    const other = await freshWindow(browser, projectId);
+    const other = await boardWindow(browser, projectId);
     await expect(criterion(other, "Population: Include 1")).toHaveValue("Adults");
 
     await addCriterion(page, "include", OUTCOMES, "Mortality");
-    await save(page);
+    await saveOnPage(page);
 
     await moveButton(other, "Population: Include 1").click();
     await other.getByRole("menuitem", { name: OUTCOMES, exact: true }).click();
     await expect(criterion(other, `${OUTCOMES}: Include 1`)).toHaveValue("Adults");
     // A pointer's move stays in the column it worked in: no row took the place, so the side's Add.
     await expect(other.getByRole("button", { name: "Add include criterion for Population" })).toBeFocused();
-    await (await openSaveDialog(other)).getByRole("button", { name: "Save", exact: true }).click();
+    await sendSave(other);
     const notice = other.getByRole("group", { name: /^Someone else changed these fields/ });
     await expect(notice).toContainText(`${OUTCOMES}: Include`);
     await notice.getByRole("button", { name: "Load latest" }).click();
@@ -407,7 +322,7 @@ test.describe("Criteria board", () => {
     await expect(criterion(other, `${OUTCOMES}: Include 2`)).toHaveCount(0);
     await expect(other.getByRole("button", { name: "Save", exact: true }), "something is left unsaved").toHaveCount(0);
 
-    const reader = await freshWindow(browser, projectId);
+    const reader = await boardWindow(browser, projectId);
     await expect(criterion(reader, "Population: Include 1")).toHaveValue("Adults");
     await expect(criterion(reader, `${OUTCOMES}: Include 1`)).toHaveValue("Mortality");
   });
@@ -438,7 +353,7 @@ test.describe("Criteria board", () => {
     await expect(criterion(page, `${OUTCOMES}: Exclude 1`)).toHaveValue("From the board");
   });
 
-  for (const width of [320, 360, 375, 414]) {
+  for (const width of [320, 360, 375, 390, 414]) {
     test(`the bar at ${width}px: every control whole, none over another, with unsaved edits`, async ({ browser }) => {
       const page = await phone(browser, width);
       const projectId = await savedProtocol(page, `bar ${width}`);
@@ -451,14 +366,16 @@ test.describe("Criteria board", () => {
         await expect(viewTab(page, view)).toHaveAttribute("aria-selected", "true");
         await expect(viewTab(page, view)).toBeVisible();
         await expect(header.getByRole("button", { name: "Save", exact: true })).toBeVisible();
-        expect(await barFaults(page, { wholeCrumbs: true }), `${view} at ${width}px`).toEqual([]);
+        // By touch, under 340px, the page's name is cut beside Export, More actions and Save.
+        expect(await barFaults(page, { wholeCrumbs: width >= 340 }), `${view} at ${width}px`).toEqual([]);
         await expectNoSidewaysScroll(page, view);
-        if (width >= 400) await expect(total).toBeVisible();
-        else await expect(total).toBeHidden();
+        await expect(total).toBeHidden();
+        for (const name of ["Connect AI agent", /^Versions/]) {
+          await expect(header.getByRole("button", { name })).toBeVisible({ visible: width >= 440 });
+        }
         await header.getByRole("button", { name: "More actions" }).click();
         const items = page.getByRole("menuitem");
-        if (width >= 400) await expect(page.getByRole("menuitem", { name: /^\d+ left$/ })).toHaveCount(0);
-        else await expect(items.first()).toHaveText(/^\d+ left$/);
+        await expect(items.first()).toHaveText(/^\d+ left$/);
         await page.keyboard.press("Escape");
         await expect(items).toHaveCount(0);
         if (view === "Document") {
@@ -469,29 +386,20 @@ test.describe("Criteria board", () => {
     });
   }
 
-  test("the bar at 544, 768, 1088 and 1440px holds total, Versions and Save without overlap", async ({ page }) => {
+  test("the bar at 600, 768, 1088 and 1440px holds total, Versions and Save without overlap", async ({ page }) => {
     await loginViaUi(page);
     const projectId = await savedProtocol(page, "bar desktop");
     await openBoard(page, projectId);
     await addCriterion(page, "include", "Population", "Unsaved");
     const header = page.locator("header");
-    // The bar runs the whole width of the window, above the sidebar.
-    for (const bar of [544, 768, 1088, 1440]) {
-      await page.setViewportSize({ width: bar, height: 800 });
-      await expect.poll(async () => (await header.boundingBox())!.width, { message: `window of ${bar}px` }).toBe(bar);
+    for (const bar of [600, 768, 1088, 1440]) {
+      await setBarWidth(page, bar);
       await expect(viewTab(page, "Document")).toBeVisible();
       await expect(viewTab(page, "Criteria board")).toBeVisible();
       await expect(header.getByRole("button", { name: /^\d+ left$/ })).toBeVisible();
       await expect(header.getByRole("button", { name: "Save", exact: true })).toBeVisible();
-      if (bar >= 1440) {
-        await expect(header.getByRole("button", { name: /^Versions/ })).toBeVisible();
-      } else {
-        await header.getByRole("button", { name: "More actions" }).click();
-        await expect(page.getByRole("menuitem", { name: /^Versions/ })).toBeVisible();
-        await page.keyboard.press("Escape");
-        await expect(page.getByRole("menuitem")).toHaveCount(0);
-      }
-      expect(await barFaults(page, { wholeCrumbs: false }), `bar of ${bar}px`).toEqual([]);
+      await expect(header.getByRole("button", { name: /^Versions/ })).toBeVisible();
+      expect(await barFaults(page), `bar of ${bar}px`).toEqual([]);
       await expectNoSidewaysScroll(page, `bar of ${bar}px`);
     }
   });
@@ -505,7 +413,7 @@ test.describe("Criteria board", () => {
     const handle = page.getByRole("separator").first();
     const controlled = await handle.getAttribute("aria-controls");
     await expect(page.locator(`[id="${controlled}"]`)).toHaveCount(1);
-    await expect(page.locator(`[id="${controlled}"]`).getByRole("button", { name: /^Registration\s*, \d+ left$/ })).toBeVisible();
+    await expect(page.locator(`[id="${controlled}"]`).getByRole("button", { name: /^Registration\s*, \d+ to register$/ })).toBeVisible();
     await scanBoth(page, "sidebar", [`[id="${controlled}"]`], ["color-contrast"]);
 
     await page.setViewportSize({ width: 360, height: 740 });
@@ -543,9 +451,7 @@ test.describe("Criteria board", () => {
   test("read by a member who is not a manager", async ({ page, browser }) => {
     await loginViaUi(page);
     const projectId = await savedProtocol(page, "reader", [["include", "Population", "Adults"]]);
-    const reviewerId = await userIdOf(REVIEWER_B_EMAIL);
-    await adminInsert("project_members", [{ project_id: projectId, user_id: reviewerId, role: "reviewer" }]);
-    const reader = await freshWindow(browser, projectId, REVIEWER_B_EMAIL);
+    const reader = await boardWindow(browser, projectId, REVIEWER_B_EMAIL);
     await expect(reader.getByText("Only project managers can edit the protocol.")).toBeVisible();
     await expect(criterion(reader, "Population: Include 1")).toHaveValue("Adults");
     await expect(criterion(reader, "Population: Include 1")).toHaveAttribute("readonly", "");

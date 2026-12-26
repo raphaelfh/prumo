@@ -1,93 +1,94 @@
 """Facts for the Methods paragraph, read from stored rows only.
 
 ``prisma_counts`` is called once and returned whole, so every number in the
-paragraph is the diagram's number: source counts come from ``counts.identified``
-(this module only adds the import date range) and removed duplicates are the
-ones the live removal predicate names. The AI-assisted pre-screening statement is
+paragraph is the diagram's number: the sources, with their counts and dates,
+are ``counts.identified`` (``identified_by_source``) and removed duplicates are
+the ones the live removal predicate names. The per-phase figures are a recount of
+the derived assignment states. The AI-assisted pre-screening statement is
 not built here; the client composes it from the AI run state, which every member
-reads. Nothing below depends on a pending, conflict or peer decision.
+reads. Searches that brought no records are named beside those figures, never in
+them. Nothing below tells a pending, held or conflict record from another: one
+``waiting`` figure counts them together.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from datetime import datetime
+from collections import Counter
+from dataclasses import dataclass
 from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.models.article import Article
 from app.models.article_duplicate import ArticleDuplicateVerdict
-from app.models.project import ProjectMember, ProjectMemberRole
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
-from app.repositories.duplicate_predicates import current_duplicate_verdict
-from app.repositories.project_repository import ProjectRepository
+from app.repositories.duplicate_predicates import current_duplicate_verdict, in_project
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
-from app.repositories.screening_repository import ScreeningRepository
-from app.schemas.prisma import PrismaSourceCount
 from app.schemas.reporting_methods import (
     MethodsDedupBasis,
     MethodsEligibilityChanges,
     MethodsFactsRead,
-    MethodsSource,
+    MethodsPhaseFacts,
 )
+from app.schemas.screening import ScreeningPhase
+from app.services.external_selection_service import active_ids
 from app.services.prisma_service import prisma_counts
 from app.services.protocol_history import eligibility_changes_since
-from app.services.screening_settings import reviewer_count_of
+from app.services.screening_assignment_states import LoadedAssignments, load_assignments
+from app.services.screening_policy import ProjectPolicy, load_policy, screening_began_at
+from app.services.search.listing import searches_without_records
 
 MATCHED_AT_IMPORT = "matched_at_import"
-_MANUAL = "manual"
 
 
-async def _import_dates(db: AsyncSession, project_id: UUID) -> dict[str, tuple[datetime, datetime]]:
-    source = func.lower(func.coalesce(Article.ingestion_source, _MANUAL))
-    stmt = (
-        select(source.label("source"), func.min(Article.created_at), func.max(Article.created_at))
-        .where(Article.project_id == project_id)
-        .group_by(source)
-    )
-    return {row[0]: (row[1], row[2]) for row in (await db.execute(stmt)).all()}
+@dataclass(frozen=True)
+class _Removals:
+    """The removed articles, counted from the verdict that removed each."""
+
+    by_basis: dict[str, int]
+    by_rule: int
+    by_person: int
+    rule_version: int | None
 
 
-def sources_with_dates(
-    identified: Sequence[PrismaSourceCount], dates: dict[str, tuple[datetime, datetime]]
-) -> list[MethodsSource]:
-    """Each identified source with its import date range, or ``None`` dates when no article has it."""
-    out: list[MethodsSource] = []
-    for item in identified:
-        first, last = dates.get(item.source, (None, None))
-        out.append(
-            MethodsSource(
-                source=item.source, count=item.count, first_imported=first, last_imported=last
-            )
-        )
-    return out
-
-
-async def _verdict_bases(db: AsyncSession, project_id: UUID) -> dict[str, int]:
-    """Basis of each removed article's current ``duplicate`` verdict, counted per basis.
+async def _removals(db: AsyncSession, project_id: UUID) -> _Removals:
+    """Basis and author of each removed article's current ``duplicate`` verdict, counted.
 
     "Current" is ``current_duplicate_verdict`` (the row-level half of the removal
     predicate): a later duplicate row that a still later verdict supersedes never
     names the basis. An article with several current verdicts counts once, by its latest.
+    ``rule_version`` is the newest among the rule's.
     """
     verdict = aliased(ArticleDuplicateVerdict)
     latest = (
-        select(verdict.basis.label("basis"))
-        .join(Article, Article.id == verdict.article_id)
+        select(verdict.basis, verdict.rule_version)
         .where(
             verdict.project_id == project_id,
-            Article.project_id == project_id,
+            in_project(verdict.article_id, project_id),
             current_duplicate_verdict(verdict),
         )
         .distinct(verdict.article_id)
         .order_by(verdict.article_id, verdict.created_at.desc(), verdict.id.desc())
         .subquery()
     )
-    stmt = select(latest.c.basis, func.count()).group_by(latest.c.basis).order_by(latest.c.basis)
-    return dict((await db.execute(stmt)).tuples().all())
+    # A rule's row always has a version and a person's never (CHECKs one_author, rule_shape).
+    stmt = select(latest.c.basis, latest.c.rule_version, func.count()).group_by(
+        latest.c.basis, latest.c.rule_version
+    )
+    rows = (await db.execute(stmt)).tuples().all()
+    by_basis: Counter[str] = Counter()
+    by_version: Counter[int | None] = Counter()
+    for basis, version, count in rows:
+        by_basis[basis] += count
+        by_version[version] += count
+    by_person = by_version.pop(None, 0)
+    return _Removals(
+        by_basis=dict(by_basis),
+        by_rule=by_version.total(),
+        by_person=by_person,
+        rule_version=max((v for v in by_version if v is not None), default=None),
+    )
 
 
 def dedup_bases(by_basis: dict[str, int], duplicates_removed: int) -> list[MethodsDedupBasis]:
@@ -103,31 +104,11 @@ def dedup_bases(by_basis: dict[str, int], duplicates_removed: int) -> list[Metho
     return out
 
 
-async def _arbitrators(db: AsyncSession, project_id: UUID) -> int:
-    """Members who can resolve a disagreement.
-
-    The role set mirrors the SQL function ``public.is_project_arbitrator`` (migration
-    0025), the one the API gate (``ensure_project_arbitrator``) and RLS call; the
-    equivalence is pinned by ``test_arbitrators_match_the_sql_function``.
-    """
-    stmt = (
-        select(func.count())
-        .select_from(ProjectMember)
-        .where(
-            ProjectMember.project_id == project_id,
-            ProjectMember.role.in_(
-                [ProjectMemberRole.MANAGER.value, ProjectMemberRole.CONSENSUS.value]
-            ),
-        )
-    )
-    return int((await db.execute(stmt)).scalar_one())
-
-
 async def _eligibility_changes(
     db: AsyncSession, project_id: UUID
 ) -> MethodsEligibilityChanges | None:
     """Criteria and PICOTS changes since screening began; ``None`` while it has not."""
-    began = await ScreeningRepository(db).first_enrolled_at(project_id=project_id)
+    began = await screening_began_at(db, project_id)
     if began is None:
         return None
     history = await ProtocolVersionRepository(db).facts(project_id)
@@ -137,19 +118,60 @@ async def _eligibility_changes(
     )
 
 
+def _phase_facts(
+    loaded: LoadedAssignments, policy: ProjectPolicy, phase: ScreeningPhase, selected: set[UUID]
+) -> MethodsPhaseFacts:
+    """Recount one phase. A phase nobody screens now has no records, only its past changes."""
+    history = policy.phase(phase).history
+    screened = policy.has_full_text if phase == FULL_TEXT else policy.configured
+    counted: Counter[str] = Counter()
+    for snapshot in loaded.states(phase, policy).values() if screened else ():
+        outcome = snapshot.state.outcome
+        if outcome is None:
+            untouched = not snapshot.decisions and snapshot.ruling is None
+            counted["waiting"] += not (untouched and snapshot.article_id in selected)
+            continue
+        counted["decided_by_one" if len(snapshot.decisions) == 1 else "decided_by_two"] += 1
+        # A ruling can also settle a Maybe or a report found later, where nobody differed.
+        answers = {
+            (d.decision, d.exclusion_reason if phase == FULL_TEXT else None)
+            for d in snapshot.decisions
+        }
+        if snapshot.settled_after_merge:
+            counted["settled_after_merge"] += 1
+        elif outcome.kind == "arbitrated" and len(answers) > 1:
+            assert snapshot.ruling is not None  # only a ruling gives an arbitrated outcome
+            pair = snapshot.seats(snapshot.ruling.decided_by)
+            counted["settled_by_pair" if pair else "settled_by_other"] += 1
+    return MethodsPhaseFacts(
+        decided_by_one=counted["decided_by_one"],
+        decided_by_two=counted["decided_by_two"],
+        waiting=counted["waiting"],
+        settled_by_pair=counted["settled_by_pair"],
+        settled_by_other=counted["settled_by_other"],
+        settled_after_merge=counted["settled_after_merge"],
+        choice_changes=[choice.created_at for choice in history[1:]],
+    )
+
+
 async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
     counts = await prisma_counts(db, project_id)
-    project = await ProjectRepository(db).get_by_id(project_id)
-    settings = project.settings if project else None
+    policy = await load_policy(db, project_id)
+    removals = await _removals(db, project_id)
+    loaded = await load_assignments(db, project_id=project_id, phase=FULL_TEXT, every_phase=True)
+    selected = set(await active_ids(db, project_id))
     return MethodsFactsRead(
-        sources=sources_with_dates(counts.identified, await _import_dates(db, project_id)),
-        dedup_bases=dedup_bases(await _verdict_bases(db, project_id), counts.duplicates_removed),
-        title_abstract_reviewers=reviewer_count_of(settings, TITLE_ABSTRACT),
-        full_text_reviewers=reviewer_count_of(settings, FULL_TEXT),
-        arbitrators=await _arbitrators(db, project_id),
+        sources=counts.identified,
+        dedup_bases=dedup_bases(removals.by_basis, counts.duplicates_removed),
+        duplicates_by_rule=removals.by_rule,
+        duplicates_by_person=removals.by_person,
+        duplicate_rule_version=removals.rule_version,
+        title_abstract=_phase_facts(loaded, policy, TITLE_ABSTRACT, selected),
+        full_text=_phase_facts(loaded, policy, FULL_TEXT, selected),
         full_text_in_progress=counts.full_text_in_progress,
         reports_not_retrieved=counts.reports_not_retrieved,
         external_groups=counts.externally_selected_groups,
         eligibility_changes_after_screening=await _eligibility_changes(db, project_id),
         counts=counts,
+        searches_without_records=await searches_without_records(db, project_id),
     )

@@ -38,21 +38,20 @@ const MEMBER_KEY: CalibrationKeyRead = {
   disagreements_withheld: null,
 };
 
-const base = {reviewerCount: 2, aiVisibleSince: null, prefixSize: 10};
+const base = {aiVisibleSince: null, prefixSize: 10};
 
 describe('buildAiUseStatement', () => {
   it('is null when nothing was run', () => {
     expect(buildAiUseStatement({...base, keys: []})).toBeNull();
   });
 
-  it('names engine, prompt, dates, reviewers, conflict handling and the calibration figures', () => {
+  it('names engine, prompt, dates and the calibration figures, and not who screened', () => {
     const text = buildAiUseStatement({...base, keys: [KEY]}) ?? '';
-    expect(text).toContain('2 human reviewers per record');
+    expect(text).not.toMatch(/human reviewer|Disagreements/);
     expect(text).toContain('gpt-4o-mini, openai');
     expect(text).toContain('prompt "screening_title_abstract", version v1, protocol revision 2');
     expect(text).toContain('between 2026-12-01 and 2026-12-03');
     expect(text).toContain('were not shown to reviewers');
-    expect(text).toContain('resolved by an arbitrator');
     expect(text).toContain('blind sample of 10 records');
     expect(text).toContain('recall was 80.0% (95% interval 37.6% to 96.4%; 5 human includes)');
     expect(text).toContain('specificity was 60.0% (95% interval 23.1% to 88.2%)');
@@ -65,20 +64,9 @@ describe('buildAiUseStatement', () => {
     expect(text).not.toContain('were not shown to reviewers');
   });
 
-  it('says one reviewer and omits arbitration for a single reviewer', () => {
-    const text = buildAiUseStatement({...base, reviewerCount: 1, keys: [KEY]}) ?? '';
-    expect(text).toContain('one human reviewer per record');
-    expect(text).not.toContain('arbitrator');
-  });
-
   it('says "1 human include" in the singular', () => {
     const one = {...KEY, human_positive: 1, recall: {value: 1, low: 0.2, high: 1, n: 1}};
     expect(buildAiUseStatement({...base, keys: [one]})).toContain('1 human include)');
-  });
-
-  it('omits the reviewer sentence while the reviewer count is unknown', () => {
-    const text = buildAiUseStatement({...base, reviewerCount: null, keys: [KEY]}) ?? '';
-    expect(text).not.toContain('human reviewer');
   });
 
   it('states when a manager has no blind sample for a configuration', () => {

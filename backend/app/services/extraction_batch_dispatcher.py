@@ -57,7 +57,11 @@ from app.repositories.extraction_batch_repository import ExtractionBatchReposito
 from app.schemas.extraction import SectionExtractionRequest
 from app.schemas.extraction_batch import ATTEMPT_LIVE, ATTEMPT_LIVE_WINDOW, ENGINE_STOP_CODES
 from app.services.advisory_locks import engine_behind, session_advisory_lock
-from app.services.article_read_service import ArticleNotFoundError, owned_articles
+from app.services.article_read_service import (
+    ArticleNotFoundError,
+    ArticleRemovedDuplicateError,
+    owned_articles,
+)
 from app.services.extraction_attempt_service import ExtractionAttemptService
 from app.services.extraction_batch_agent_guard import agent_stop_reason
 from app.services.extraction_batch_guards import (
@@ -291,7 +295,12 @@ class ExtractionBatchDispatcher:
                 ctx.owner_id,
                 job_id=str(uuid4()),
             )
-        except (HITLSessionInputError, NotFoundError, ConflictError):
+        except (
+            HITLSessionInputError,
+            NotFoundError,
+            ConflictError,
+            ArticleRemovedDuplicateError,
+        ):
             await self._skip(item_id, "NO_LONGER_AVAILABLE", discard_writes=True)
             return
         except (InvalidStageTransitionError, RunWriteError):

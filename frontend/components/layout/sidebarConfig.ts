@@ -11,6 +11,7 @@ import {
     Folder,
     LayoutDashboard,
     ListChecks,
+    Search,
     Settings,
     ShieldCheck,
 } from 'lucide-react';
@@ -23,6 +24,7 @@ import {isBoard} from '@/lib/protocol/view';
 export type SidebarTabId =
     | 'overview'
     | 'protocol'
+    | 'search'
     | 'articles'
     | 'screening'
     | 'extraction'
@@ -69,6 +71,7 @@ export const sidebarSections: SidebarSection[] = [
     {
         title: t('layout', 'sectionReview'),
         items: [
+            {id: 'search', label: t('layout', 'navSearch'), icon: Search, shortcut: 'F'},
             {id: 'articles', label: t('layout', 'navArticles'), icon: FileText, shortcut: 'A'},
             {id: 'screening', label: t('layout', 'navScreening'), icon: ListChecks, shortcut: 'T'},
             {id: 'extraction', label: t('layout', 'navDataExtraction'), icon: ClipboardCheck, shortcut: 'E'},
@@ -87,6 +90,7 @@ export const sidebarItems: SidebarNavItem[] = sidebarSections.flatMap((s) =>
 export const tabIdToLabel: Record<string, string> = {
     overview: t('layout', 'navOverview'),
     protocol: t('layout', 'navProtocol'),
+    search: t('layout', 'navSearch'),
     articles: t('layout', 'navArticles'),
     screening: t('layout', 'navScreening'),
     extraction: t('layout', 'navDataExtraction'),
@@ -108,7 +112,7 @@ interface WorkspaceNavItem {
 export const workspaceSectionTitle = t('layout', 'sectionWorkspace');
 
 /**
- * `G H` is free — project shortcuts use O/P/C/A/T/E/Q/R (switcher uses G S). Settings deliberately
+ * `G H` is free — project shortcuts use O/P/C/F/A/T/E/Q/R (switcher uses G S). Settings deliberately
  * has none: `⌘,` is bound app-wide by `useGlobalShortcuts`, and this rail
  * neither registers nor owns it.
  */

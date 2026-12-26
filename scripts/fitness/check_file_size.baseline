@@ -3,7 +3,6 @@
 backend/app/seed.py:3249
 backend/app/services/extraction_export_service.py:1599
 frontend/components/articles/ArticleForm.tsx:822
-frontend/components/articles/ArticlesList.tsx:1277
 frontend/components/extraction/ArticleExtractionTable.tsx:888
 frontend/components/extraction/template-config/TemplateConfigGridPanel.test.tsx:917
 frontend/test/hooks/useAutoSaveProposals.test.tsx:932

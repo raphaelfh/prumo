@@ -31,6 +31,7 @@ import {SidebarFooter} from './SidebarFooter';
 import {deriveSidebarNav, isNestEntry, type SidebarNavEntry} from './sidebarConfig';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {useProtocolOutline} from '@/stores/protocolOutline';
+import {isRegistrationEntry} from '@/components/protocol/outline';
 import {useSidebar} from '@/contexts/SidebarContext';
 import {cn} from '@/lib/utils';
 import {t} from '@/lib/copy';
@@ -43,6 +44,8 @@ interface ProjectSidebarProps {
   switcherOpen?: boolean;
   onSwitcherOpenChange?: (open: boolean) => void;
   className?: string;
+  /** The shell pins its sidebar toggle over the header row, which leaves room for it. */
+  pinnedToggle?: boolean;
 }
 
 export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
@@ -52,6 +55,7 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
   switcherOpen,
   onSwitcherOpenChange,
   className,
+  pinnedToggle,
 }) => {
   const {sidebarCollapsed, toggleSidebar} = useSidebar();
   const navigate = useGuardedNavigate();
@@ -78,9 +82,9 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
     >
       <div className="flex flex-col h-full">
         {projectId !== null ? (
-          <SidebarHeader projectName={projectName} open={switcherOpen} onOpenChange={onSwitcherOpenChange} />
+          <SidebarHeader projectName={projectName} open={switcherOpen} onOpenChange={onSwitcherOpenChange} pinnedToggle={pinnedToggle} />
         ) : (
-          <SidebarBrandHeader />
+          <SidebarBrandHeader pinnedToggle={pinnedToggle} />
         )}
         <nav className="flex-1 p-2 space-y-0.5 overflow-y-auto">
           {groups.map((group) => (
@@ -94,6 +98,7 @@ export const ProjectSidebar: React.FC<ProjectSidebarProps> = ({
                     shortcut={entry.shortcut}
                     active={entry.active}
                     left={entry.left}
+                    toRegister={isRegistrationEntry(entry.id)}
                     onClick={() => navigate(entry.path, {state: entry.state})}
                   />
                 );

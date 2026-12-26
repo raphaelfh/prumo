@@ -1,0 +1,19 @@
+{
+ "studies": [
+  {
+   "protocolSection": {
+    "identificationModule": {
+     "nctId": "NCT00000001"
+    },
+    "descriptionModule": {
+     "briefSummary": "A summary."
+    },
+    "statusModule": {
+     "studyFirstPostDateStruct": {
+      "date": "2001-02-03"
+     }
+    }
+   }
+  }
+ ]
+}

@@ -45,6 +45,7 @@ class ReviewType(str, PyEnum):
     PROGNOSTIC = "prognostic"
     QUALITATIVE = "qualitative"
     OTHER = "other"
+    SCOPING = "scoping"
 
 
 class ProjectMemberRole(str, PyEnum):

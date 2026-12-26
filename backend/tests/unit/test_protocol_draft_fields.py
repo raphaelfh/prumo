@@ -56,7 +56,7 @@ def _accept(
 
 def test_every_registry_field_has_a_draft_rule() -> None:
     assert set(DRAFT_RULES) == {f.key for f in PROTOCOL_FIELDS}
-    assert Counter(DRAFT_RULES.values()) == {"idea": 24, "paste": 24, "quote": 16, "never": 3}
+    assert Counter(DRAFT_RULES.values()) == {"idea": 24, "paste": 24, "quote": 16, "never": 4}
 
 
 def test_a_question_has_no_place_for_a_fact_about_the_review() -> None:
@@ -69,6 +69,7 @@ def test_the_fields_no_draft_fills_are_in_neither_schema() -> None:
         "picots_enabled",
         "protocol_metadata.is_living_review",
         "protocol_metadata.review_stage",
+        "protocol_metadata.planned_ai_use",
     }
     assert _names(output_model("protocol", HINTS)) == {f.key for f in PROTOCOL_FIELDS} - never
 
@@ -166,3 +167,14 @@ def test_a_fact_not_in_the_text_is_left_out_and_named_and_the_rest_stays() -> No
 def test_a_quoted_fact_is_checked_before_its_limit() -> None:
     _, skipped = _accept({"protocol_metadata.country": "a" * 301}, source="protocol", text="Brazil")
     assert skipped == [SkippedField("protocol_metadata.country", "not_in_text")]
+
+
+def test_no_draft_can_fill_the_planned_use_of_ai() -> None:
+    sources: tuple[DraftSource, ...] = ("idea", "protocol")
+    for source in sources:
+        model = output_model(source, HINTS)
+        assert "protocol_metadata__planned_ai_use" not in model.model_json_schema()["properties"]
+        out = model.model_validate(
+            {"protocol_metadata__planned_ai_use": "Screening with AI", "review_title": "T"}
+        )
+        assert accepted_values(source, "Screening with AI", out) == ({"review_title": "T"}, [])

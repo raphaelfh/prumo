@@ -2,7 +2,7 @@
  * The protocol page's calls. Each returns `ErrorResult<T>`: no toast, no throw.
  * A refusal keeps its `ApiError`; `clashesOf` and `fieldErrorsOf` read it.
  */
-import {ApiError, apiClient} from '@/integrations/api/client';
+import {ApiError, apiBlobClient, apiClient} from '@/integrations/api/client';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
 import {
   isFieldKey,
@@ -15,6 +15,7 @@ import type {components} from '@/types/api/schema';
 
 export type ProtocolVersionPage = components['schemas']['ProtocolVersionPage'];
 export type ProtocolVersionDetail = components['schemas']['ProtocolVersionDetail'];
+export type ProtocolMarkRequest = components['schemas']['ProtocolMarkRequest'];
 
 const base = (projectId: string): string => `/api/v1/projects/${projectId}/protocol`;
 
@@ -48,6 +49,14 @@ export function fetchProtocolVersion(projectId: string, number: number): Promise
   );
 }
 
+/** Records the type the person saw as chosen. Nothing is recorded if it changed meanwhile: the read says. */
+export function confirmReviewType(projectId: string, seen: string): Promise<ErrorResult<ProtocolRead>> {
+  return toResult(
+    () => apiClient<ProtocolRead>(`${base(projectId)}/review-type/confirm`, {method: 'POST', body: {review_type: seen}}),
+    'protocolService.confirmReviewType',
+  );
+}
+
 /** `baseVersion` is the `base_version` of the read the page shows. */
 export function restoreProtocolVersion(
   projectId: string,
@@ -59,6 +68,33 @@ export function restoreProtocolVersion(
     'protocolService.restoreProtocolVersion',
     savedByAnother,
   );
+}
+
+/** Marks the protocol as final, records an amendment or takes the mark back, naming what the person saw. */
+export function markProtocol(projectId: string, body: ProtocolMarkRequest): Promise<ErrorResult<ProtocolRead>> {
+  return toResult(
+    () => apiClient<ProtocolRead>(`${base(projectId)}/marks`, {method: 'POST', body}),
+    'protocolService.markProtocol',
+    (error) => conflictOf(error) !== null,
+  );
+}
+
+/** The saved protocol as a Word file, with the name the server gives it. Given up after 60 seconds. */
+export function downloadProtocolWord(projectId: string): Promise<ErrorResult<{blob: Blob; filename: string}>> {
+  return toResult(
+    async () => {
+      const result = await apiBlobClient(`${base(projectId)}/word`, {signal: AbortSignal.timeout(60_000)}, 'protocol.docx');
+      if (result.kind !== 'sync') throw new ApiError('INVALID_RESPONSE', 'The Word file is never queued', 202);
+      return {blob: result.blob, filename: result.filename};
+    },
+    'protocolService.downloadProtocolWord',
+    (error) => conflictOf(error) !== null,
+  );
+}
+
+/** The code of a write refused with a 409, or null for any other outcome. */
+export function conflictOf(error: Error): string | null {
+  return error instanceof ApiError && error.status === 409 ? error.code : null;
 }
 
 /** The clashes of a save refused with 409 `FIELD_CLASH`, or null for any other outcome. */

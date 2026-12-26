@@ -87,6 +87,7 @@ const emptyFlat = (): Flat => Object.fromEntries(keys.map((key) => [key, emptyOf
 const NEEDED: [string, ProtocolNeed['section'], number][] = [
   ['review_title', 'question', 1],
   ['protocol_metadata.review_question', 'question', 1],
+  ['review_type', 'question', 1],
   ['condition_studied', 'question', 1],
   ['review_rationale', 'question', 1],
   ['review_keywords', 'question', 3],
@@ -95,6 +96,7 @@ const NEEDED: [string, ProtocolNeed['section'], number][] = [
   ['picots.outcomes.description', 'eligibility', 1],
   ['study_design.types', 'eligibility', 1],
   ['protocol_metadata.databases', 'searches', 1],
+  ['search_strategy', 'searches', 1],
   ['protocol_metadata.screening_plan', 'methods', 1],
   ['protocol_metadata.data_extraction_plan', 'methods', 1],
   ['protocol_metadata.rob_plan', 'methods', 1],
@@ -114,12 +116,33 @@ function itemsOf(value: FieldValue): number {
   return 0;
 }
 
-const needsOf = (values: Flat): ProtocolNeed[] =>
-  NEEDED.map(([key, section, minimum]) => ({key, section, minimum, missing: itemsOf(values[key]) < minimum}));
+/** `_NOT_NEEDED_BY_TYPE`: what a review type does without. */
+const NOT_NEEDED: Record<string, string[]> = {
+  scoping: ['picots.outcomes.description', 'protocol_metadata.rob_plan'],
+};
+
+/** `protocol_needs`: the type is missing while nobody chose it, not by what is stored. */
+const needsOf = (values: Flat, typeChosen: boolean = values.review_type != null): ProtocolNeed[] =>
+  NEEDED.filter(([key]) => !NOT_NEEDED[String(values.review_type)]?.includes(key)).map(([key, section, minimum]) => ({
+    key,
+    section,
+    minimum,
+    missing: key === 'review_type' ? !typeChosen : itemsOf(values[key]) < minimum,
+  }));
 
 const LABELS = Object.fromEntries(SLOTS.map((slot) => [slot, slot.replaceAll('_', ' ')]));
 
-/** A complete, valid read: all 21 needs, `can_edit`, `base_version: 3`. */
+/** `waiting_slots` and the page's labels, as the read derives them from the saved type. */
+export const framesOf = (type: unknown, labels: Record<string, string> = LABELS): Pick<ProtocolRead, 'more_slots' | 'labels'> => ({
+  more_slots: type === 'scoping' ? ['comparator_models', 'outcomes', 'timing'] : [],
+  labels: {
+    ...labels,
+    ...(type === 'scoping' ? {index_models: 'Concept', setting_and_intended_use: 'Context'} : {}),
+    ...(type === 'diagnostic' ? {condition_studied: 'Target condition'} : {}),
+  },
+});
+
+/** A complete, valid read: all 23 needs, `can_edit`, `base_version: 3`. */
 export function protocolRead(over: Partial<ProtocolRead> = {}): ProtocolRead {
   const values = emptyFlat();
   return {
@@ -129,11 +152,16 @@ export function protocolRead(over: Partial<ProtocolRead> = {}): ProtocolRead {
     revision: 7,
     can_edit: true,
     is_empty: false,
+    // The route's rule: a saved protocol that is not empty has a Word file.
+    word: !over.is_empty,
     ai_fields: [],
     labels: LABELS,
     preview: null,
     needs: needsOf(values),
     screening_began_at: null,
+    review_type_chosen: false,
+    more_slots: [],
+    marks: {last: null, final: null, can_withdraw: false},
     ...over,
   };
 }
@@ -141,7 +169,27 @@ export function protocolRead(over: Partial<ProtocolRead> = {}): ProtocolRead {
 /** The same read with these flat values laid over the empty document; needs follow. */
 export function protocolReadWith(values: Flat, over: Partial<ProtocolRead> = {}): ProtocolRead {
   const flat = {...emptyFlat(), ...values};
-  return protocolRead({document: nest(flat), needs: needsOf(flat), ...over});
+  return protocolRead({document: nest(flat), needs: needsOf(flat), review_type_chosen: flat.review_type != null, ...over});
+}
+
+/** A read of the API before the planned use of AI: its document has no such key. */
+export function readBeforeTexts(read: ProtocolRead = protocolRead()): ProtocolRead {
+  const metadata: Record<string, unknown> = {...read.document.protocol_metadata};
+  delete metadata.planned_ai_use;
+  return {...read, document: {...read.document, protocol_metadata: metadata}} as ProtocolRead;
+}
+
+/** What the previous API answers: its 21 needs, neither of the keys that announce the frames, no marks, no Word file and no planned use of AI. */
+export function previousRead(over: Partial<ProtocolRead> = {}): ProtocolRead {
+  const read: Partial<ProtocolRead> = readBeforeTexts(protocolRead(over));
+  delete read.review_type_chosen;
+  delete read.more_slots;
+  delete read.marks;
+  delete read.word;
+  const labels = {...read.labels};
+  delete labels.condition_studied;
+  const needs = (read.needs ?? []).filter((need) => need.key !== 'review_type' && need.key !== 'search_strategy');
+  return {...read, labels, needs} as ProtocolRead;
 }
 
 // ---- The fake server -------------------------------------------------------------------------
@@ -234,13 +282,36 @@ export interface RecordedRequest {
   body: Record<string, unknown> | null;
 }
 
+interface StoredMark {
+  number: number;
+  kind: 'final' | 'amendment' | 'withdrawn';
+  version: number;
+  reason: string | null;
+  date: string;
+  screening_begun: boolean;
+  author: string;
+  /** The text of the version marked. */
+  text: Flat;
+}
+
+/** When the fake server's marks are dated. */
+export const MARKED_AT = '2026-12-24T12:00:00Z';
+
+/** `_UNCOUNTED`: changes the marks never count. */
+const counted = (key: ProtocolFieldKey) =>
+  PROTOCOL_FIELDS[key].section !== 'registration' && PROTOCOL_FIELDS[key].control !== 'switch';
+
 /**
  * The stored protocol and its versions, answering the page's routes. `externalWrite` is a colleague
  * (or an agent) saving: it cuts a version. Every request is recorded with its parsed body.
  */
-export function createProtocolServer(initial: Flat = {}, projectId = 'p1') {
+export function createProtocolServer(initial: Flat = {}, projectId = 'p1', options: {chosen?: boolean; aiFields?: string[]} = {}) {
   let live: Flat = {...emptyFlat(), ...initial};
+  /** Somebody chose the stored type; `chosen: false` is a default nobody picked. */
+  let chosen = options.chosen ?? live.review_type != null;
   let latest = 3;
+  /** The fields an AI draft wrote and nobody has changed since. */
+  let ai = options.aiFields ?? [];
   /** The stored text was changed outside prumo (SQL): no version holds it yet. */
   let stale = false;
   const snapshots = new Map<number, Flat>([[3, structuredClone(live)]]);
@@ -248,9 +319,45 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1') {
   let hold: Promise<void> | null = null;
   let fail: 'network' | null = null;
   let midSave: (() => void) | null = null;
+  const marks: StoredMark[] = [];
+  let screeningBegan: string | null = null;
+  let loseMark = false;
+
+  /** `standing`: the mark in force and the amendments since its `final`. */
+  const standing = () => {
+    const last = marks.at(-1) ?? null;
+    if (!last || last.kind === 'withdrawn') return {last, final: null, amendment: null};
+    const first = [...marks].reverse().find((mark) => mark.kind === 'final') as StoredMark;
+    return {last, final: last, amendment: last.kind === 'amendment' ? last.number - first.number : null};
+  };
+  const changedSince = (text: Flat) => keys.filter((key) => counted(key) && !same(text[key], live[key]));
+  const marksRead = (): ProtocolRead['marks'] => {
+    const {last, final, amendment} = standing();
+    return {
+      last: last?.number ?? null,
+      final: final && {
+        version: final.version,
+        date: final.date,
+        amendment,
+        changed: changedSince(final.text),
+        screening_begun: final.screening_begun,
+      },
+      can_withdraw: final !== null && amendment === null && screeningBegan === null,
+    };
+  };
 
   const read = (): ProtocolRead =>
-    protocolRead({document: nest(live), needs: needsOf(live), version: latest, base_version: latest + (stale ? 1 : 0)});
+    protocolRead({
+      document: nest(live),
+      needs: needsOf(live, chosen),
+      review_type_chosen: chosen,
+      ...framesOf(live.review_type),
+      version: latest,
+      base_version: latest + (stale ? 1 : 0),
+      ai_fields: ai,
+      screening_began_at: screeningBegan,
+      marks: marksRead(),
+    });
 
   /** `versioned_write`: an outside change is kept as its own version before the write that follows it. */
   const recordOutside = () => {
@@ -262,12 +369,51 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1') {
 
   const cut = (values: Flat) => {
     recordOutside();
+    if ('review_type' in values && !same(values.review_type, live.review_type)) chosen = values.review_type != null;
+    ai = ai.filter((key) => !(key in values) || same(values[key], live[key]));
     live = {...live, ...values};
     latest += 1;
     snapshots.set(latest, structuredClone(live));
   };
 
   const route = `*/api/v1/projects/${projectId}/protocol`;
+  /** `mark_protocol`, by its rule and in its order; the answer is a refusal code, or null when it is done. */
+  const mark = (body: {kind: StoredMark['kind']; base_version: number; last_mark: number | null; reason?: string | null}, author = 'u1') => {
+    const reason = body.reason?.trim() ? body.reason : null;
+    const {last, final, amendment} = standing();
+    const base = latest + (stale ? 1 : 0);
+    const repeated =
+      last !== null &&
+      last.number === (body.last_mark ?? 0) + 1 &&
+      last.kind === body.kind &&
+      last.author === author &&
+      last.reason === reason &&
+      (body.kind === 'withdrawn' || last.version === body.base_version);
+    if (repeated) return null;
+    if (body.base_version !== base || body.last_mark !== (last?.number ?? null)) return 'PROTOCOL_CHANGED';
+    if (body.kind === 'final') {
+      if (final || keys.every((key) => same(live[key], emptyOf(key)))) return 'PROTOCOL_MARK_NOT_POSSIBLE';
+    } else if (body.kind === 'amendment') {
+      if (!final || changedSince(final.text).length === 0) return 'PROTOCOL_MARK_NOT_POSSIBLE';
+    } else {
+      if (!final || amendment !== null) return 'PROTOCOL_MARK_NOT_POSSIBLE';
+      if (screeningBegan !== null) return 'SCREENING_BEGUN';
+    }
+    const withdrawal = body.kind === 'withdrawn';
+    if (!withdrawal) recordOutside();
+    marks.push({
+      number: (last?.number ?? 0) + 1,
+      kind: body.kind,
+      version: withdrawal ? (final as StoredMark).version : latest,
+      reason,
+      date: MARKED_AT,
+      screening_begun: !withdrawal && screeningBegan !== null,
+      author,
+      text: structuredClone(live),
+    });
+    return null;
+  };
+
   const refusal = (code: string, clashes: ProtocolClash[]) =>
     HttpResponse.json(
       {ok: false, error: {code, message: code, details: {base_version: latest + (stale ? 1 : 0), clashes}}},
@@ -310,6 +456,34 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1') {
       if (Object.keys(edits).length > 0) cut(edits);
       return HttpResponse.json({ok: true, data: read()});
     }),
+    // R9: record the type the person saw as chosen; nothing when it changed or was chosen meanwhile.
+    http.post(`${route}/review-type/confirm`, async ({request}) => {
+      const body = (await request.json()) as {review_type: string};
+      requests.push({method: 'POST', path: 'review-type/confirm', body});
+      if (fail === 'network') return HttpResponse.error();
+      midSave?.();
+      if (live.review_type === body.review_type && !chosen) {
+        recordOutside();
+        chosen = true;
+        latest += 1;
+        snapshots.set(latest, structuredClone(live));
+      }
+      return HttpResponse.json({ok: true, data: read()});
+    }),
+    http.post(`${route}/marks`, async ({request}) => {
+      const body = (await request.json()) as Parameters<typeof mark>[0];
+      requests.push({method: 'POST', path: 'marks', body});
+      if (fail === 'network') return HttpResponse.error();
+      midSave?.();
+      // `last_mark` has no default: a body without it is refused before the service.
+      if (!('last_mark' in body)) return HttpResponse.json({ok: false, error: {code: 'VALIDATION_ERROR', message: 'last_mark'}}, {status: 422});
+      const code = mark(body);
+      if (loseMark) {
+        loseMark = false;
+        return HttpResponse.error();
+      }
+      return code ? refusal(code, []) : HttpResponse.json({ok: true, data: read()});
+    }),
     http.post(`${route}/versions/:number/restore`, async ({request, params}) => {
       const body = (await request.json()) as {base_version: number};
       requests.push({method: 'POST', path: `restore/${String(params.number)}`, body});
@@ -339,6 +513,25 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1') {
       stale = true;
     },
     versions: () => latest,
+    /** One version's text. Not among `handlers`: a test of the versions list brings its own. */
+    versionRead: http.get(`${route}/versions/:number`, ({params}) => {
+      const number = Number(params.number);
+      return HttpResponse.json({ok: true, data: {version: {number}, document: nest(snapshots.get(number) as Flat), changes: []}});
+    }),
+    /** The marks made, oldest first. */
+    marks: () => marks.map(({kind}) => kind),
+    /** A colleague's step on the marks, from what is stored now. */
+    externalMark: (kind: StoredMark['kind'], reason: string | null = null) => {
+      const refused = mark({kind, reason, base_version: latest + (stale ? 1 : 0), last_mark: marks.at(-1)?.number ?? null}, 'colleague');
+      if (refused) throw new Error(refused);
+    },
+    beginScreening: () => {
+      screeningBegan = '2026-12-25T08:00:00Z';
+    },
+    /** The next mark is stored and its answer never arrives. */
+    loseNextMarkAnswer: () => {
+      loseMark = true;
+    },
     /** The next GET answers what is stored now, but only after `release()`. */
     holdGets() {
       let release!: () => void;
@@ -350,7 +543,7 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1') {
       });
       return release;
     },
-    /** Runs while the next save or restore is in flight: after the request arrived, before the server merges. */
+    /** Runs while the next save, confirm or restore is in flight: after the request arrived, before the server merges. */
     duringSave: (run: (() => void) | null) => {
       midSave = run;
     },

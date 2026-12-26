@@ -10,6 +10,10 @@ export interface SectionView {
 }
 
 const sectionViews: Record<string, SectionView[]> = {
+  search: [
+    { value: 'strategy', label: t('navigation', 'tabStrategy'), urlParam: 'searchTab' },
+    { value: 'sources', label: t('navigation', 'tabSources'), urlParam: 'searchTab', isDefault: true },
+  ],
   extraction: [
     { value: 'extraction', label: t('extraction', 'tabWorklist'), urlParam: 'extractionTab' },
     { value: 'dashboard', label: t('extraction', 'tabDashboard'), urlParam: 'extractionTab' },
@@ -48,6 +52,14 @@ export function viewFromUrl(views: SectionView[], params: URLSearchParams): Sect
 
 export function getSectionViews(sectionId: string): SectionView[] {
   return sectionViews[sectionId] ?? [];
+}
+
+/**
+ * Tabs too wide for the bar's usual fold: Screening, for every role, so that a
+ * role read that arrives late moves nothing. Goes when Screening has four views.
+ */
+export function hasWideViews(sectionId: string): boolean {
+  return getSectionViews(sectionId).length > 4;
 }
 
 export const sectionDescriptionKey: Record<

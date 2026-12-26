@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any, get_args
 
 import pytest
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from app.models.base import POSTGRESQL_ENUM_VALUES
 from app.schemas.project_details import (
@@ -22,6 +22,7 @@ from app.schemas.project_protocol import (
     PicotsSlotsWrite,
     StudyDesign,
 )
+from app.schemas.protocol import ProtocolFieldsWrite
 
 _ELEVEN = {
     "name",
@@ -187,3 +188,10 @@ def test_picots_write_fills_every_slot() -> None:
     dumped = parsed.model_dump()
     assert set(dumped) == set(get_args(PicotsSlotKey))
     assert dumped["timing"] == {"description": "", "inclusion": [], "exclusion": []}
+
+
+@pytest.mark.parametrize("model", [ProjectDetailsFields, ProtocolFieldsWrite])
+def test_scoping_is_an_accepted_review_type(model: type[BaseModel]) -> None:
+    assert model.model_validate({"review_type": "scoping"}).model_dump()["review_type"] == "scoping"
+    with pytest.raises(ValidationError):
+        model.model_validate({"review_type": "mapping"})

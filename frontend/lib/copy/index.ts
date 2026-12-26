@@ -28,16 +28,29 @@ import {oauthConsent} from './oauthConsent';
 import {connectedApps} from './connectedApps';
 import {screening} from './screening';
 import {screeningAi} from './screeningAi';
+import {pubmedImport} from './pubmedImport';
 import {duplicates} from './duplicates';
 import {protocol} from './protocol';
 import {protocolFields} from './protocolFields';
 import {protocolStart} from './protocolStart';
+import {newProject} from './newProject';
 import {protocolBoard} from './protocolBoard';
 import {external} from './external';
 import {reporting} from './reporting';
 import {studies} from './studies';
 import {overview} from './overview';
 import {analysis} from './analysis';
+import {reviewTypes} from './reviewTypes';
+import {search} from './search';
+import {register} from './register';
+import {searchGuide} from './searchGuide';
+import {protocolFrames} from './protocolFrames';
+import {protocolAsk} from './protocolAsk';
+import {protocolTexts} from './protocolTexts';
+import {strategy} from './strategy';
+import {protocolAgain} from './protocolAgain';
+import {protocolFinal} from './protocolFinal';
+import {protocolExport} from './protocolExport';
 
 export {
     common,
@@ -76,16 +89,29 @@ const copy = {
     connectedApps,
     screening,
     screeningAi,
+    pubmedImport,
     duplicates,
     protocol,
     protocolFields,
     protocolStart,
+    newProject,
     protocolBoard,
     external,
     reporting,
     studies,
     overview,
     analysis,
+    reviewTypes,
+    search,
+    register,
+    searchGuide,
+    protocolFrames,
+    protocolAsk,
+    protocolTexts,
+    strategy,
+    protocolAgain,
+    protocolFinal,
+    protocolExport,
 } as const;
 
 export type CopyNamespace = keyof typeof copy;

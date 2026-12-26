@@ -2,16 +2,16 @@
  * The Articles tab's split layout: table left, article panel right.
  *
  * The panel toggle is NOT part of the `list` render prop anymore — it is
- * page-specific state that `ArticlesSplitShell` fills into Topbar's generic
- * header-actions slot (`HeaderActionsContext`), so every test here renders
+ * page-specific state that `ArticlesSplitShell` fills into the shell's
+ * panel-toggle slot (`HeaderActionsContext`), so every test here renders
  * through a `HeaderActionsProvider` and reads the toggle from there, the same
- * way the real Topbar does.
+ * way the real shell does.
  *
  * NOTE ON matchMedia: frontend/test/setup.ts stubs it to `matches: false` for
  * every query, so without an override every test here would silently exercise
  * the below-lg Sheet path. setDesktop()/setNarrow() make the choice explicit.
  */
-import {fireEvent, render, screen} from '@testing-library/react';
+import {act, fireEvent, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -23,15 +23,15 @@ vi.mock('@/components/articles/ArticleSidePanel', () => ({
 vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
 
 import {ArticlesSplitShell} from '@/components/articles/ArticlesSplitShell';
-import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
+import {HeaderActionsProvider, usePanelToggle} from '@/contexts/HeaderActionsContext';
 import {isMac, modifierLabel} from '@/lib/platform';
 
-function setMatches(matches: boolean) {
+function setMatches(matches: boolean, condition = 'min-width') {
     Object.defineProperty(window, 'matchMedia', {
         writable: true,
         value: (query: string) => ({
             // Desktop satisfies min-width only; a phone (max-width) query never matches there.
-            matches: matches && query.includes('min-width'),
+            matches: matches && query.includes(condition),
             media: query,
             onchange: null,
             addListener: () => {},
@@ -46,6 +46,8 @@ function setMatches(matches: boolean) {
 /** (min-width: 1024px) matches ⇒ desktop ⇒ docked split. */
 const setDesktop = () => setMatches(true);
 const setNarrow = () => setMatches(false);
+/** Under 640px: one pane, the panel over the list. */
+const setPhone = () => setMatches(true, 'max-width: 639px');
 
 const baseProps = {
     projectId: 'p1',
@@ -56,10 +58,10 @@ const baseProps = {
     onComplete: vi.fn(),
 };
 
-/** Renders whatever the current page filled into the header-actions slot —
- *  stands in for the real Topbar's `{headerActions}`. */
-function HeaderActionsOutlet() {
-    return <>{useHeaderActions()}</>;
+/** Renders whatever the current page filled into the panel-toggle slot —
+ *  stands in for the shell's pinned box. */
+function PanelToggleOutlet() {
+    return <>{usePanelToggle()}</>;
 }
 
 function defaultList({onArticleClick}: {onArticleClick: (id: string) => void}) {
@@ -86,13 +88,13 @@ function renderShell(overrides: Partial<Parameters<typeof ArticlesSplitShell>[0]
                 list={defaultList}
                 {...overrides}
             />
-            <HeaderActionsOutlet />
+            <PanelToggleOutlet />
         </HeaderActionsProvider>,
     );
     return {onSelectArticle, ...utils};
 }
 
-/** The header slot's toggle: `t()` is mocked to the raw key, so its
+/** The panel slot's toggle: `t()` is mocked to the raw key, so its
  *  accessible name is the `articles.panelToggle` key. */
 const getToggle = () => screen.getByRole('button', {name: 'panelToggle'});
 
@@ -210,7 +212,7 @@ describe('ArticlesSplitShell', () => {
                     onSelectArticle={vi.fn()}
                     list={defaultList}
                 />
-                <HeaderActionsOutlet />
+                <PanelToggleOutlet />
             </HeaderActionsProvider>,
         );
 
@@ -235,7 +237,7 @@ describe('ArticlesSplitShell', () => {
                     onSelectArticle={vi.fn()}
                     list={defaultList}
                 />
-                <HeaderActionsOutlet />
+                <PanelToggleOutlet />
             </HeaderActionsProvider>,
         );
 
@@ -297,5 +299,93 @@ describe('ArticlesSplitShell', () => {
             expect(tooltip).toHaveTextContent('panelToggle');
             expect(tooltip).toHaveTextContent(`${modifierLabel()}⇧B`);
         });
+    });
+});
+
+/** The panel covers the list there, so an empty one would hide the list behind nothing. */
+describe('ArticlesSplitShell when the selection goes', () => {
+    function Page({mode, articleId = null, onDismiss = () => {}}: {mode: 'add' | 'edit' | null; articleId?: string | null; onDismiss?: () => void}) {
+        return (
+            <HeaderActionsProvider>
+                <ArticlesSplitShell {...baseProps} onDismiss={onDismiss} mode={mode} articleId={articleId} list={defaultList}/>
+                <PanelToggleOutlet/>
+            </HeaderActionsProvider>
+        );
+    }
+    const list = () => screen.getByTestId('articles-shell-list');
+    const panel = () => screen.queryByTestId('articles-shell-panel');
+
+    it.each([
+        ['a new article is created or cancelled', <Page key="add" mode="add"/>],
+        ['an open article is saved or cancelled', <Page key="edit" mode="edit" articleId="a1"/>],
+    ])('on a phone the list is back when %s', (_case, open) => {
+        setPhone();
+        const view = render(<Page key={open.key} mode={null}/>);
+        const row = screen.getByRole('button', {name: 'row a2'});
+        act(() => row.focus());
+        view.rerender(open);
+        expect(list()).toHaveClass('invisible');
+        expect(panel()).toHaveFocus();
+
+        view.rerender(<Page key={open.key} mode={null}/>);
+        expect(panel()).not.toBeInTheDocument();
+        expect(list()).not.toHaveClass('invisible');
+        expect(list()).not.toHaveAttribute('inert');
+        expect(row).toHaveFocus();
+        expect(getToggle()).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('on a phone the panel stays when one article replaces another', () => {
+        setPhone();
+        const view = render(<Page mode="edit" articleId="a1"/>);
+        view.rerender(<Page mode="edit" articleId="a2"/>);
+        expect(screen.getByTestId('article-side-panel')).toHaveTextContent('a2:details');
+    });
+
+    it('on a wide screen the panel stays beside the list, with its hint', () => {
+        const view = render(<Page mode="add"/>);
+        view.rerender(<Page mode={null}/>);
+        expect(panel()).toHaveTextContent('panelPlaceholderTitle');
+        expect(getToggle()).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('an empty panel closes when a wide screen becomes narrow', () => {
+        const view = render(<Page mode="add"/>);
+        view.rerender(<Page mode={null}/>);
+        setPhone();
+        view.rerender(<Page mode={null} onDismiss={vi.fn()}/>); // a new prop: the width is read again
+        expect(panel()).not.toBeInTheDocument();
+        // Asked for, it opens.
+        fireEvent.click(getToggle());
+        expect(panel()).toBeInTheDocument();
+    });
+
+    it('on a phone Back to list lets the selection go, so Add article opens the form again', async () => {
+        setPhone();
+        const onDismiss = vi.fn();
+        const view = render(<Page mode="add" onDismiss={onDismiss}/>);
+        await userEvent.click(screen.getByRole('button', {name: 'backToList'}));
+        expect(panel()).not.toBeInTheDocument();
+        expect(onDismiss).toHaveBeenCalledOnce();
+        view.rerender(<Page mode={null}/>);
+        view.rerender(<Page mode="add"/>);
+        expect(screen.getByTestId('article-side-panel')).toHaveTextContent('none:details');
+    });
+
+    it('on a wide screen collapsing the panel keeps the selection', async () => {
+        const onDismiss = vi.fn();
+        render(<Page mode="edit" articleId="a1" onDismiss={onDismiss}/>);
+        await userEvent.click(getToggle());
+        expect(panel()).not.toBeInTheDocument();
+        expect(onDismiss).not.toHaveBeenCalled();
+    });
+
+    it('a collapsed panel opens for another selection, and only for another', async () => {
+        const view = render(<Page mode="edit" articleId="a1"/>);
+        await userEvent.click(getToggle());
+        view.rerender(<Page mode="edit" articleId="a1" onDismiss={vi.fn()}/>);
+        expect(panel()).not.toBeInTheDocument();
+        view.rerender(<Page mode="add"/>);
+        expect(screen.getByTestId('article-side-panel')).toHaveTextContent('none:details');
     });
 });

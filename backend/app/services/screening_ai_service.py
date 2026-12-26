@@ -5,9 +5,10 @@ the server derives ``ai_visible_at_decision`` from the same answer, so the flag 
 never under-report what the caller was shown. Hidden means never returned, to anyone,
 even after the outcome: there is no manager bypass.
 
-A manager who can review (every manager can) and has no decision of their own on the
+A manager who can review (every manager can) and has never answered the
 record is blinded like a reviewer, which keeps their decisions valid calibration data.
-A manager-arbitrator is never seated, so a ruling of theirs is stored hidden.
+A ruling by someone who never answered the record is therefore stored hidden; one by
+someone who did (a seated manager too) is flagged like their answers.
 """
 
 from __future__ import annotations
@@ -33,7 +34,8 @@ from app.services.screening_settings import ScreeningRoles, ai_visible_of
 
 @dataclass(frozen=True, slots=True)
 class Caller:
-    """Who asks: ``seated`` is a current decision of theirs on this assignment."""
+    """Who asks: ``seated`` is having ever answered this assignment, a withdrawn answer
+    included, so what was seen before an undo still marks the next answer."""
 
     user_id: UUID
     is_manager: bool

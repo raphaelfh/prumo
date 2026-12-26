@@ -57,6 +57,13 @@ async def delete_project_articles(
             )
         ).scalars()
     )
+    # In id order before the cascade, as ``DuplicateRepository.lock_articles`` takes them.
+    await db.execute(
+        select(Article.id)
+        .where(Article.id.in_(ids), Article.project_id == project_id)
+        .order_by(Article.id)
+        .with_for_update()
+    )
     result = await db.execute(
         delete(Article)
         .where(Article.id.in_(ids), Article.project_id == project_id)

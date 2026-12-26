@@ -12,7 +12,7 @@ import {useCopyToClipboard} from '@/hooks/useCopyToClipboard';
 import {t} from '@/lib/copy';
 import {buildAiUseStatement} from '@/lib/screening/aiStatement';
 
-export function AiUseStatement({projectId, reviewerCount}: {projectId: string; reviewerCount: number | null}) {
+export function AiUseStatement({projectId}: {projectId: string}) {
   const state = useAiState(projectId);
   const calibration = useCalibration(projectId);
   const {copied, copy} = useCopyToClipboard();
@@ -28,7 +28,6 @@ export function AiUseStatement({projectId, reviewerCount}: {projectId: string; r
   if (!state.isSuccess || !calibration.isSuccess) return null;
 
   const text = buildAiUseStatement({
-    reviewerCount,
     aiVisibleSince: state.data.ai_visible_since,
     prefixSize: calibration.data.prefix_size,
     keys: calibration.data.keys,

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -11,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
 from app.models.protocol_version import ProtocolVersion
+from app.models.user import Profile
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +51,18 @@ class ProtocolVersionRepository:
             )
         ).scalar_one_or_none()
 
+    async def saved_after(self, project_id: UUID, number: int, *, within: timedelta) -> bool | None:
+        """Of the first version after ``number``: whether it is younger than ``within``, by
+        the database's clock. ``None``: there is none."""
+        return (
+            await self.db.execute(
+                select(ProtocolVersion.created_at > func.clock_timestamp() - within)
+                .where(ProtocolVersion.project_id == project_id, ProtocolVersion.number > number)
+                .order_by(ProtocolVersion.number)
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+
     async def facts(self, project_id: UUID) -> list[VersionFacts]:
         """Every version of the project, oldest first, without loading the snapshots."""
         rows = await self.db.execute(
@@ -62,6 +77,17 @@ class ProtocolVersionRepository:
             .order_by(ProtocolVersion.number)
         )
         return [VersionFacts(*row) for row in rows]
+
+    async def snapshots(
+        self, project_id: UUID, numbers: Collection[int]
+    ) -> dict[int, dict[str, Any]]:
+        """The stored protocol of those versions of the project, by number."""
+        rows = await self.db.execute(
+            select(ProtocolVersion.number, ProtocolVersion.snapshot).where(
+                ProtocolVersion.project_id == project_id, ProtocolVersion.number.in_(numbers)
+            )
+        )
+        return dict(rows.tuples().all())
 
     async def page(
         self, project_id: UUID, *, before: int | None, limit: int
@@ -78,18 +104,14 @@ class ProtocolVersionRepository:
             stmt = stmt.where(ProtocolVersion.number < before)
         return list((await self.db.execute(stmt)).scalars())
 
-    async def authors_in_project(self, project_id: UUID, author_ids: set[UUID]) -> set[UUID]:
-        """Those authors who are members of the project now (the RLS predicate)."""
+    async def members_among(self, project_id: UUID, ids: set[UUID]) -> set[UUID]:
+        """Those of ``ids`` who are members of the project now (the RLS predicate)."""
         rows = await self.db.execute(
-            select(ProtocolVersion.author_id)
-            .where(
-                ProtocolVersion.project_id == project_id,
-                ProtocolVersion.author_id.in_(author_ids),
-                func.public.is_project_member(project_id, ProtocolVersion.author_id),
+            select(Profile.id).where(
+                Profile.id.in_(ids), func.public.is_project_member(project_id, Profile.id)
             )
-            .distinct()
         )
-        return {row for row in rows.scalars() if row is not None}
+        return set(rows.scalars())
 
     async def add(self, version: ProtocolVersion) -> None:
         self.db.add(version)

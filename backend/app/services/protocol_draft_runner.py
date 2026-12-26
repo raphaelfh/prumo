@@ -1,30 +1,39 @@
-"""One run of an AI protocol draft: claim, one model call, one write.
+"""One run of an AI protocol draft: claim, perhaps a question, one draft call, one write.
 
 The claim is committed before anything else and succeeds once, so a second delivery of
-the task finds nothing to do. The version, the filled fields and the draft's result are
-one transaction, under the project row lock every protocol writer takes: only a field
-that is empty there, and that nobody changed since the start, is written. A process that dies after the claim leaves an open
-draft, which reads as stopped at its deadline; nobody runs it again.
+the task finds nothing to do. An ``ask`` draft of an idea, over an empty protocol, first
+asks which question is meant (``protocol_draft_question``). A vague idea ends the run
+``asked``, unless the protocol got text meanwhile; in every other case the run goes on to
+the draft. A ``suggest`` run makes that one call, for other questions than the
+protocol's, and ends ``asked`` or ``failed``; it never drafts. The version, the filled fields and the draft's result are one transaction,
+under the project row lock every protocol writer takes: only a field that is empty there,
+and that nobody changed since the start, is written. A draft that may replace also writes
+over idea text (``protocol_draft_again.redraw``), and only while that is still offered,
+asked before its call and again under the lock, and never once the review question was
+changed since the start, put back or not. A process that dies after the claim leaves
+an open draft, which reads as stopped at its deadline; nobody runs it again.
 
-A counted draft that ends before its request was made gives its use back, in the
-transaction that closes it. From the moment the call begins the use stays taken.
+No transaction is open during a model call. The locks are always the project row, then
+the draft's or the person's.
 
-The pasted text and the reply are private. An error can quote both, so a failure is
+A counted draft that ends before its own request was made gives its use back, in the
+transaction that closes it. From the moment that call begins the use stays taken. A
+question's use is apart: once committed, it stays taken whatever happens.
+
+The pasted text and the replies are private. An error can quote them, so a failure is
 logged by its type and its code only.
 """
 
 from __future__ import annotations
 
 import asyncio
-import hashlib
-import json
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
 from functools import partial
 from typing import Any, cast
 from uuid import UUID
 
-import httpx
 from pydantic import BaseModel
 from pydantic_ai import UsageLimits
 from pydantic_ai.exceptions import UnexpectedModelBehavior, UsageLimitExceeded
@@ -33,33 +42,43 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.logging import get_logger
-from app.llm.extractor import (
-    OUTPUT_RETRIES_DEFAULT,
-    CallOptions,
-    LlmUsage,
-    StructuredCall,
-    UsageLedgerWriteError,
-    failed_usage,
-    recorded_settings,
-)
+from app.llm.extractor import CallOptions, LlmUsage, StructuredCall
 from app.llm.prompts import protocol_draft as prompt_module
+from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_draft_repository import ProtocolDraftRepository
 from app.repositories.protocol_draft_use_repository import ProtocolDraftUseRepository
 from app.schemas.llm_target import LlmTarget
 from app.schemas.protocol import ProtocolFieldValue
-from app.schemas.protocol_draft import DraftErrorCode
+from app.schemas.protocol_draft import DraftErrorCode, DraftKind
 from app.services.ai_usage_metering import UsageContext, UsageSink, metered
 from app.services.extraction_errors import classify_extraction_error
+from app.services.llm_connection_service import KeyScope
 from app.services.llm_engine_service import viewer_is_manager
 from app.services.project_protocol import write_project_columns
+from app.services.protocol_draft_again import Basis, again_basis, redraw
 from app.services.protocol_draft_fields import (
     DraftSource,
     SkippedField,
     accepted_values,
     output_model,
 )
+from app.services.protocol_draft_question import (
+    QUESTION_SECONDS,
+    Asked,
+    Ending,
+    ask_question,
+    call_record,
+    spent_usage,
+    timed_out,
+)
+from app.services.protocol_draft_uses import locked_full_until
 from app.services.protocol_fields import PROTOCOL_FIELDS, field_values, merged_columns
-from app.services.protocol_history import field_is_empty
+from app.services.protocol_history import (
+    changed_since,
+    field_is_empty,
+    protocol_is_empty,
+    was_chosen,
+)
 from app.services.protocol_page_service import LiveState, live_state
 from app.services.protocol_version_service import (
     VersionActor,
@@ -70,6 +89,14 @@ from app.services.screening_ai_runner import ModelFor
 
 logger = get_logger(__name__)
 
+_QUESTION = "protocol_metadata.review_question"
+#: How a suggestion that offers nothing ends, by how its call did.
+_NOT_SUGGESTED: Mapping[Ending, DraftErrorCode] = {
+    "limit": "PROTOCOL_QUESTION_LIMIT",
+    "timeout": "TIMEOUT",
+    "unusable": "INVALID_OUTPUT",
+    "failed": "DRAFT_FAILED",
+}
 RUN_SECONDS = 300
 LIMITS = UsageLimits(request_limit=3, total_tokens_limit=200_000)
 # 20,000 covers the largest draft plus the thinking that counts in it. Every field is
@@ -88,11 +115,6 @@ _ENGINE_PROBLEMS: tuple[DraftErrorCode, ...] = (
     "ENGINE_RETIRED",
     "LLM_ENDPOINT_UNAVAILABLE",
 )
-#: What a choice holds in a project where nobody made it, when that is not blank. For
-#: ``review_type``: the column's default and that of ``create_project_with_member``.
-_UNCHOSEN: Mapping[str, tuple[ProtocolFieldValue, ...]] = {
-    "review_type": (None, "interventional", "other")
-}
 
 
 class _GivenUpError(Exception):
@@ -116,6 +138,18 @@ class _Request:
     prompt: Mapping[str, Any]
     deployment_key: bool  # what the start promised: False, never the deployment's key
     seen_version: int  # the latest protocol version at the start
+    kind: DraftKind
+    chosen: Mapping[str, str] | None  # the candidate the draft was started from
+    may_replace: bool  # it was started to draw idea text again
+
+
+@dataclass(frozen=True, slots=True)
+class _Engine:
+    """What both calls of a run use."""
+
+    target: LlmTarget
+    model: Model
+    context: UsageContext
 
 
 @dataclass(slots=True)
@@ -139,6 +173,7 @@ async def run_protocol_draft(
     sink: UsageSink,
     model_for: ModelFor,
     run_seconds: float = RUN_SECONDS,
+    clock: Callable[[], float] = time.monotonic,
 ) -> None:
     """Run the draft if it is still waiting. Raises only when its end cannot be stored."""
     draft = await ProtocolDraftRepository(db).claim(draft_id, run_seconds)
@@ -146,6 +181,11 @@ async def run_protocol_draft(
     if draft is None:
         logger.info("protocol_draft.not_waiting", draft_id=str(draft_id))
         return
+    deadline = clock() + run_seconds
+
+    def seconds_left() -> float:
+        return deadline - clock()
+
     request = _Request(
         draft_id=draft.id,
         project_id=draft.project_id,
@@ -156,17 +196,33 @@ async def run_protocol_draft(
         prompt=draft.prompt,
         deployment_key=draft.deployment_key,
         seen_version=draft.seen_version,
+        kind=cast("DraftKind", draft.kind),
+        chosen=draft.choice["candidate"] if draft.choice else None,
+        may_replace=draft.may_replace,
     )
     trace = _Trace()
     try:
-        output = await _ask(
-            db, request, trace, llm=llm, sink=sink, model_for=model_for, run_seconds=run_seconds
+        engine = await _engine(db, request, model_for)
+        if request.kind == "suggest":
+            await _suggest(db, request, engine, llm=llm, sink=sink)
+            return
+        if request.kind == "ask":
+            asked = await _ask_which(db, request, engine, llm=llm, sink=sink)
+            if asked.ending == "vague" and await _end_as_asked(db, request):
+                return
+        output = await _draft(
+            db, request, trace, engine, llm=llm, sink=sink, seconds=seconds_left()
         )
         values, skipped = accepted_values(request.source, request.text, output)
-        filled = await _write(db, request, trace, values, skipped)
+        replied = set(values)  # before the choice adds its own two
+        if request.chosen is not None and values:
+            values, skipped = _as_chosen(request.chosen, values, skipped)
+            replied -= _chosen_fields(request.chosen).keys()
+        filled = await _write(db, request, trace, values, skipped, replied)
         await db.commit()
     except Exception as error:
-        code, error_type, spent = _code_of(error, trace), type(error).__name__, _spent(error)
+        code, error_type = _code_of(error, trace), type(error).__name__
+        spent = spent_usage(error)
     else:
         logger.info(
             "protocol_draft.finished",
@@ -190,25 +246,13 @@ async def run_protocol_draft(
     )
     if closed and trace.snapshot is None:
         # No request was made, and this draft can make none any more.
-        await ProtocolDraftUseRepository(db).remove(request.draft_id)
+        await ProtocolDraftUseRepository(db).remove_draft_use(request.draft_id)
     await db.commit()
 
 
-async def _ask(
-    db: AsyncSession,
-    request: _Request,
-    trace: _Trace,
-    *,
-    llm: StructuredCall,
-    sink: UsageSink,
-    model_for: ModelFor,
-    run_seconds: float,
-) -> BaseModel:
-    """The one model call, made with no transaction open."""
-    if not await viewer_is_manager(db, request.project_id, request.user_id):
-        raise _GivenUpError("ACCESS_LOST")
+async def _engine(db: AsyncSession, request: _Request, model_for: ModelFor) -> _Engine:
+    await _still_manager(db, request)
     target = LlmTarget.model_validate(request.engine)
-    model: Model
     model, key_scope = await model_for(
         target,
         user_id=request.user_id,
@@ -216,8 +260,6 @@ async def _ask(
         deployment_key=request.deployment_key,
     )
     await db.commit()
-    schema = output_model(request.source, prompt_module.FIELD_HINTS)
-    user_prompt = prompt_module.render_user_prompt(request.text)
     context = UsageContext(
         project_id=request.project_id,
         owner_id=request.user_id,
@@ -227,15 +269,193 @@ async def _ask(
         model=target.model,
         key_scope=key_scope,
     )
-    trace.snapshot = partial(
-        _generation_snapshot, target, request.prompt, schema, user_prompt, run_seconds
+    return _Engine(target, model, context)
+
+
+async def _still_manager(db: AsyncSession, request: _Request) -> None:
+    if not await viewer_is_manager(db, request.project_id, request.user_id):
+        raise _GivenUpError("ACCESS_LOST")
+
+
+async def _offered(db: AsyncSession, request: _Request) -> Basis:
+    """What a draft that may replace draws again from, or gives up with why not.
+
+    A question changed since the start stops it even when it was put back: ``redraw``
+    would keep the question and still replace the text written under it.
+    """
+    # No draft is named: no other idea draft can write while this one is open.
+    basis = await again_basis(db, request.project_id, user_id=request.user_id, draft_id=None)
+    if isinstance(basis, str):
+        raise _GivenUpError(basis)
+    if _QUESTION in changed_since(basis.state.history, request.seen_version):
+        raise _GivenUpError("QUESTION_CHANGED")
+    return basis
+
+
+async def _protocol_is_empty(db: AsyncSession, project_id: UUID) -> bool:
+    state = await live_state(db, project_id)
+    return protocol_is_empty(field_values(state.snapshot), state.history)
+
+
+async def _ask_which(
+    db: AsyncSession,
+    request: _Request,
+    engine: _Engine,
+    *,
+    llm: StructuredCall,
+    sink: UsageSink,
+) -> Asked:
+    """The question step of an ``ask`` draft; what it did is committed to the draft."""
+    asked = await _question(db, request, engine, llm=llm, sink=sink)
+    await _keep(db, request, asked)
+    return asked
+
+
+async def _suggest(
+    db: AsyncSession,
+    request: _Request,
+    engine: _Engine,
+    *,
+    llm: StructuredCall,
+    sink: UsageSink,
+) -> None:
+    """The whole run of a ``suggest`` draft: other questions, or why there are none."""
+    basis = await _offered(db, request)
+    current = str(field_values(basis.state.snapshot)[_QUESTION])
+    if not await _take_question_use(db, request, engine):
+        raise _GivenUpError(_NOT_SUGGESTED["limit"])
+    asked = await ask_question(
+        text=request.text,
+        current=current,
+        target=engine.target,
+        model=engine.model,
+        context=engine.context,
+        llm=llm,
+        sink=sink,
+        seconds=QUESTION_SECONDS,
     )
-    async with asyncio.timeout(run_seconds):
-        output, trace.usage = await metered(llm, sink, lambda: context)(
+    await _keep(db, request, asked)
+    if asked.ending != "vague":
+        raise _GivenUpError(_NOT_SUGGESTED[asked.ending])
+    await _end_as_asked(db, request)
+
+
+async def _keep(db: AsyncSession, request: _Request, asked: Asked) -> None:
+    """Commit what the question call did to the draft, or give up when it is over."""
+    kept = await ProtocolDraftRepository(db).keep_question(
+        request.project_id, request.draft_id, asked.record
+    )
+    await db.commit()
+    if not kept:
+        # Closed by somebody else, or past its deadline: no write of this run would be taken.
+        # Its own request is never made, and nobody else settles that use.
+        await ProtocolDraftUseRepository(db).remove_draft_use(request.draft_id)
+        await db.commit()
+        raise _GivenUpError("STOPPED")
+    logger.info(
+        "protocol_draft.asked",
+        draft_id=str(request.draft_id),
+        ending=asked.ending,
+        candidates=len(asked.candidates),
+    )
+
+
+async def _question(
+    db: AsyncSession,
+    request: _Request,
+    engine: _Engine,
+    *,
+    llm: StructuredCall,
+    sink: UsageSink,
+) -> Asked:
+    """Ask, when the draft qualifies and the deployment's key has a use left for it."""
+    if (
+        request.source != "idea"
+        or request.chosen is not None
+        or not await _protocol_is_empty(db, request.project_id)
+    ):
+        return Asked.without_a_call("skipped")
+    if not await _take_question_use(db, request, engine):
+        return Asked.without_a_call("limit")
+    return await ask_question(
+        text=request.text,
+        target=engine.target,
+        model=engine.model,
+        context=engine.context,
+        llm=llm,
+        sink=sink,
+        seconds=QUESTION_SECONDS,
+    )
+
+
+async def _take_question_use(db: AsyncSession, request: _Request, engine: _Engine) -> bool:
+    """Take one question use on the deployment's key; ``False`` when the person has none
+    left. Commits either way: no lock and no transaction is open during the call."""
+    if engine.context.key_scope == KeyScope.GLOBAL_SERVICE:
+        if await locked_full_until(db, request.user_id, kind="question") is not None:
+            # A start locks a draft row, then the person: let go before the row is written.
+            await db.commit()
+            return False
+        uses = ProtocolDraftUseRepository(db)
+        await uses.add(request.user_id, request.draft_id, kind="question")
+    # The use is taken for good.
+    await db.commit()
+    return True
+
+
+async def _end_as_asked(db: AsyncSession, request: _Request) -> bool:
+    """Close the draft with its questions; ``False`` when it may not end with them: an
+    ``ask`` draft whose protocol got text meanwhile."""
+    drafts = ProtocolDraftRepository(db)
+    await ProjectRepository(db).lock_for_update(request.project_id)
+    if await drafts.lock_open(request.draft_id) is None:
+        raise _GivenUpError("STOPPED")
+    await _still_manager(db, request)
+    if request.kind == "ask" and not await _protocol_is_empty(db, request.project_id):
+        await db.commit()  # lets both rows go before the draft's call
+        return False
+    await drafts.finish(
+        request.project_id,
+        request.draft_id,
+        outcome="asked",
+        seen_version=await latest_version_number(db, request.project_id) or 0,
+    )
+    # The draft's own request is never made.
+    await ProtocolDraftUseRepository(db).remove_draft_use(request.draft_id)
+    await db.commit()
+    return True
+
+
+async def _draft(
+    db: AsyncSession,
+    request: _Request,
+    trace: _Trace,
+    engine: _Engine,
+    *,
+    llm: StructuredCall,
+    sink: UsageSink,
+    seconds: float,
+) -> BaseModel:
+    """The draft's model call, in the ``seconds`` left, with no transaction open."""
+    await _still_manager(db, request)  # again: a question may have taken a while
+    if request.may_replace:
+        await _offered(db, request)  # a redraw that cannot be written costs no call
+    await db.commit()
+    if seconds <= 0:
+        raise _GivenUpError("TIMEOUT")
+    schema = output_model(request.source, prompt_module.FIELD_HINTS)
+    user_prompt = prompt_module.render_user_prompt(
+        request.text, request.chosen["question"] if request.chosen is not None else None
+    )
+    trace.snapshot = partial(
+        _generation_snapshot, engine.target, request.prompt, schema, user_prompt, seconds
+    )
+    async with asyncio.timeout(seconds):
+        output, trace.usage = await metered(llm, sink, lambda: engine.context)(
             output_model=schema,
             system_prompt=request.prompt["system_prompt"],
             user_prompt=user_prompt,
-            model=model,
+            model=engine.model,
             prompt_name=prompt_module.NAME,
             prompt_version=request.prompt["version"],
             usage_limits=LIMITS,
@@ -244,30 +464,55 @@ async def _ask(
     return output
 
 
+def _chosen_fields(chosen: Mapping[str, str]) -> dict[str, ProtocolFieldValue]:
+    return {
+        "protocol_metadata.review_question": chosen["question"],
+        "review_type": chosen["review_type"],
+    }
+
+
+def _as_chosen(
+    chosen: Mapping[str, str],
+    values: Mapping[str, ProtocolFieldValue],
+    skipped: list[SkippedField],
+) -> tuple[dict[str, ProtocolFieldValue], list[SkippedField]]:
+    """What the person chose stands, word for word, whatever the reply says of it."""
+    theirs = _chosen_fields(chosen)
+    return {**values, **theirs}, [item for item in skipped if item.key not in theirs]
+
+
 async def _write(
     db: AsyncSession,
     request: _Request,
     trace: _Trace,
     values: Mapping[str, ProtocolFieldValue],
     skipped: list[SkippedField],
+    replied: set[str],
 ) -> list[str]:
-    """Write what is still empty and close the draft; the caller commits both at once."""
+    """Write what is still empty, and for a redraw what it replaces, and close the draft;
+    the caller commits both at once."""
     drafts = ProtocolDraftRepository(db)
 
-    async def write() -> list[str]:
+    async def write() -> tuple[list[str], list[str] | None]:
         if await drafts.lock_open(request.draft_id) is None:
             raise _GivenUpError("STOPPED")
-        if not await viewer_is_manager(db, request.project_id, request.user_id):
-            raise _GivenUpError("ACCESS_LOST")
-        state = await live_state(db, request.project_id)
+        await _still_manager(db, request)
+        basis = await _offered(db, request) if request.may_replace else None
+        state = basis.state if basis else await live_state(db, request.project_id)
         edits = _still_empty(state, values, request.seen_version)
+        filled, kept = list(edits), None
+        if basis:
+            change = redraw(
+                basis, values, edits, replied=replied, seen_version=request.seen_version
+            )
+            edits, filled, kept = change.edits, change.filled, change.kept
         if edits:
             await write_project_columns(
                 db, state.project, columns=merged_columns(state.snapshot, edits)
             )
-        return list(edits)
+        return filled, kept
 
-    filled = await versioned_write(
+    filled, kept = await versioned_write(
         db,
         request.project_id,
         actor=VersionActor(user_id=request.user_id, origin="ai_draft"),
@@ -281,7 +526,11 @@ async def _write(
         seen_version=await latest_version_number(db, request.project_id) or 0,
         filled=filled,
         # Also the values a colleague's text kept out.
-        result={"values": dict(values), "skipped": [asdict(item) for item in skipped]},
+        result={
+            "values": dict(values),
+            "skipped": [asdict(item) for item in skipped],
+            **({} if kept is None else {"kept": kept}),
+        },
         snapshot=trace.snapshot(trace.usage),
     )
     return filled
@@ -295,24 +544,20 @@ def _still_empty(
     A field changed after ``seen_version``, or outside the versions, is left as it is:
     somebody who emptied it meanwhile meant it to be empty.
 
-    A choice can hold a value nobody chose, so it is empty only while nothing says
-    somebody did: no version changed it, and a new project starts with that value.
+    A choice is empty only while nothing says somebody chose its value (``was_chosen``).
     """
     current = field_values(state.snapshot)
-    changed = {key for version in state.history for key in version.changed_fields}
-    meanwhile = {
-        key
-        for version in state.history
-        if version.number > seen_version
-        for key in version.changed_fields
-    }.union(state.stale)
+    meanwhile = changed_since(state.history, seen_version).union(state.stale)
     edits: dict[str, ProtocolFieldValue] = {}
     for field in PROTOCOL_FIELDS:
         stored = current[field.key]
         if field.key not in values or field.key in meanwhile or values[field.key] == stored:
             continue
-        chosen = field.key in changed or stored not in _UNCHOSEN.get(field.key, ("",))
-        if field_is_empty(field, stored, was_set=chosen):
+        if field_is_empty(
+            field,
+            stored,
+            was_set=was_chosen(field.key, stored, history=state.history, stale=state.stale),
+        ):
             edits[field.key] = values[field.key]
     return edits
 
@@ -322,29 +567,10 @@ def _code_of(error: Exception, trace: _Trace) -> DraftErrorCode:
         return error.code
     if isinstance(error, (UnexpectedModelBehavior, UsageLimitExceeded)):
         return "INVALID_OUTPUT"
-    if trace.calling and _timed_out(error):  # not a slow database before or after it
+    if trace.calling and timed_out(error):  # not a slow database before or after it
         return "TIMEOUT"
     code = classify_extraction_error(error)[0].value
     return next((problem for problem in _ENGINE_PROBLEMS if problem == code), "DRAFT_FAILED")
-
-
-def _timed_out(error: Exception) -> bool:
-    """The whole run ran out of time, or its request did: a provider's client wraps that
-    one, and with the shorter limit it is the usual end of a slow engine."""
-    cause: BaseException | None = error
-    while cause is not None and not isinstance(cause, UsageLedgerWriteError):
-        if isinstance(cause, (TimeoutError, httpx.TimeoutException)):
-            return True
-        cause = cause.__cause__
-    return False
-
-
-def _spent(error: Exception) -> LlmUsage:
-    """What a failed call used; under ``asyncio.timeout`` the cause carries it."""
-    usage = failed_usage(error)
-    if usage == LlmUsage() and error.__cause__ is not None:
-        return failed_usage(error.__cause__)
-    return usage
 
 
 def _generation_snapshot(
@@ -355,29 +581,14 @@ def _generation_snapshot(
     run_seconds: float,
     usage: LlmUsage,
 ) -> dict[str, Any]:
-    """Constitution §IX: what produced these values, reproducibly (never the text itself)."""
-    canonical = json.dumps(schema.model_json_schema(), sort_keys=True, separators=(",", ":"))
-    return {
-        "engine": {
-            "provider": target.provider,
-            "model": target.model,
-            "mode_requested": target.mode_requested,
-            "connection_id": target.connection_id,
-        },
-        "prompt": {"name": prompt["name"], "version": prompt["version"]},
-        "params": {
-            **recorded_settings(target.provider, target.model, OPTIONS),
-            "output_retries": OUTPUT_RETRIES_DEFAULT,
-            "request_limit": LIMITS.request_limit,
-            "total_tokens_limit": LIMITS.total_tokens_limit,
-            "timeout_seconds": OPTIONS.timeout_seconds,
-            "run_seconds": run_seconds,
-        },
-        "schema_sha256": hashlib.sha256(canonical.encode()).hexdigest(),
-        "inputs_sha256": hashlib.sha256(user_prompt.encode()).hexdigest(),
-        "usage": {
-            "prompt_tokens": usage.prompt_tokens,
-            "completion_tokens": usage.completion_tokens,
-            "request_ids": list(usage.request_ids),
-        },
-    }
+    """What produced these values (never the text itself)."""
+    return call_record(
+        target,
+        prompt,
+        schema,
+        user_prompt,
+        usage,
+        options=OPTIONS,
+        limits=LIMITS,
+        run_seconds=run_seconds,
+    )

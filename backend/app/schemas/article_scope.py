@@ -20,8 +20,7 @@ class ArticleScopeRead(BaseModel):
         description="``unconfigured`` while title/abstract screening has no reviewer count."
     )
     awaiting_full_text: int = Field(
-        description="Reports whose title/abstract outcome is include or maybe and that are "
-        "not yet in full text; 0 with full text off."
+        description="Full-text records without an outcome; 0 with full text off."
     )
     external_selected: int = Field(
         description="Active, live external selections, overlaps included; the selector "

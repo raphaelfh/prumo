@@ -34,17 +34,23 @@ _FORBIDDEN = "Not a manager of the project, or no such project"
     response_model=ApiResponse[ProtocolDraftState],
     responses={
         status.HTTP_403_FORBIDDEN: {"description": _FORBIDDEN},
+        status.HTTP_404_NOT_FOUND: {
+            "description": "The chosen question is not one the caller can draft from"
+        },
         status.HTTP_409_CONFLICT: {
             "description": "No usable engine (MISSING_API_KEY, ENGINE_RETIRED, "
-            "LLM_ENDPOINT_UNAVAILABLE), or a draft is already running (PROTOCOL_DRAFT_ACTIVE)"
+            "LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), "
+            "or ``again`` names a draft that cannot be reconsidered (DRAFTED_AGAIN, "
+            "QUESTION_CHANGED, SCREENING_BEGUN, PROTOCOL_FINAL)"
         },
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "text is empty, too long or invalid"
+            "description": "neither a text nor a choice, both, or an invalid one"
         },
         status.HTTP_429_TOO_MANY_REQUESTS: {
             "description": "The caller used all their drafts on the deployment's key "
-            "(PROTOCOL_DRAFT_LIMIT; ``details.limit_until`` says when the next is free), or "
-            "sent too many requests in a minute"
+            "(PROTOCOL_DRAFT_LIMIT), or for ``suggest`` all their question suggestions "
+            "(PROTOCOL_QUESTION_LIMIT); ``details.limit_until`` says when the next is free. "
+            "Or they sent too many requests in a minute"
         },
         status.HTTP_503_SERVICE_UNAVAILABLE: {
             "description": "The background queue is unavailable. A draft this request "
@@ -60,7 +66,9 @@ async def start_protocol_draft(
     db: DbSession,
     manager: UUID = Depends(require_project_manager),
 ) -> JSONResponse | ApiResponse[ProtocolDraftState]:
-    """Keep the text as a draft and queue the run that fills the empty protocol fields.
+    """Keep the text, or the question chosen from an earlier idea, as a draft and queue
+    the run that fills the empty protocol fields; ``suggest`` queues the run that only
+    offers other questions.
 
     The same ``request_id`` again answers with the draft it already made, and queues that
     one again while no worker has taken it.
@@ -75,6 +83,9 @@ async def start_protocol_draft(
             request_id=body.request_id,
             text=body.text,
             engine=engine,
+            kind=body.kind,
+            choice=body.choice,
+            again=body.again,
         )
     except QueueUnavailableError:
         return queue_unavailable_response(str(trace_id))

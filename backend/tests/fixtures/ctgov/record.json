@@ -1,0 +1,22 @@
+{
+ "totalCount": 1,
+ "studies": [
+  {
+   "protocolSection": {
+    "identificationModule": {
+     "nctId": "NCT00000102",
+     "briefTitle": "Congenital Adrenal Hyperplasia: Calcium Channels as Therapeutic Targets"
+    },
+    "statusModule": {
+     "studyFirstPostDateStruct": {
+      "date": "1999-11-04"
+     }
+    },
+    "descriptionModule": {
+     "briefSummary": "This study will test the ability of extended release nifedipine (Procardia XL), a blood pressure medication, to permit a decrease in the dose of glucocorticoid medication children take to treat congenital adrenal hyperplasia (CAH)."
+    }
+   }
+  }
+ ],
+ "nextPageToken": "ZVd75sGOmvk2wRk2CJf6_LLhwYqWP8cod7KrgP4fmzyXv_8w"
+}

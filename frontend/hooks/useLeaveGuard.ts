@@ -18,14 +18,20 @@ import {anyStartText} from '@/stores/protocolStartText';
 
 /**
  * `stays(to)` says whether going to `to` keeps this page, as another view of
- * it does: that never asks. The latest function is the one called, so a new
- * identity on every render neither resets the guard nor drops a waiting exit.
+ * it does: that never asks. `confirmed(to)` hears *Leave without saving*, for
+ * a page that would otherwise save as it unmounts. The latest functions are the
+ * ones called, so a new identity on every render neither resets the guard nor
+ * drops a waiting exit.
  */
-export function useLeaveGuard(active: boolean, stays: (to: string) => boolean): void {
-  const latest = useRef(stays);
+export function useLeaveGuard(
+  active: boolean,
+  stays: (to: string) => boolean,
+  confirmed?: (to: string | null) => void,
+): void {
+  const latest = useRef({stays, confirmed});
   useEffect(() => {
-    latest.current = stays;
-  }, [stays]);
+    latest.current = {stays, confirmed};
+  }, [stays, confirmed]);
 
   // Declared before the guard: on unmount the waiting exit is forgotten first, so the release below
   // finds one only when the edits were saved.
@@ -33,7 +39,10 @@ export function useLeaveGuard(active: boolean, stays: (to: string) => boolean): 
 
   useEffect(() => {
     if (!active) return undefined;
-    const page: GuardedPage = {stays: (to) => latest.current(to)};
+    const page: GuardedPage = {
+      stays: (to) => latest.current.stays(to),
+      confirmed: (to) => latest.current.confirmed?.(to),
+    };
     useLeaveGuardStore.setState({page});
     return () => release(page);
   }, [active]);
@@ -63,7 +72,7 @@ function guard(to: string | null, run: () => void): void {
     run();
     return;
   }
-  useLeaveGuardStore.setState({waiting: {run, page: losing, endsSession}, asker: focusOrigin()});
+  useLeaveGuardStore.setState({waiting: {run, to, page: losing, endsSession}, asker: focusOrigin()});
 }
 
 /** What has focus, or the button of the menu it is in: a menu's items are gone once one is chosen. */
@@ -104,6 +113,7 @@ export function useGuardedAction(): (run: () => void) => void {
 export function confirmLeave(): void {
   const {waiting} = useLeaveGuardStore.getState();
   forgetExit();
+  waiting?.page?.confirmed?.(waiting.to);
   waiting?.run();
 }
 

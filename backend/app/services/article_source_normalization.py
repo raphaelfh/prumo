@@ -8,6 +8,7 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 
 def _clean(value: str | None) -> str | None:
@@ -24,11 +25,21 @@ def normalize_doi(doi: str | None) -> str | None:
     return cleaned.lower().removeprefix("https://doi.org/").removeprefix("doi:")
 
 
-def normalize_url(url: str | None) -> str | None:
-    cleaned = _clean(url)
+def http_url(value: str | None) -> str | None:
+    """The one rule for a stored link: trimmed; None unless http or https with a host."""
+    cleaned = _clean(value)
     if not cleaned:
         return None
-    return cleaned.rstrip("/")
+    try:
+        parts = urlsplit(cleaned)
+    except ValueError:
+        return None
+    return cleaned if parts.scheme in ("http", "https") and parts.hostname else None
+
+
+def normalize_url(url: str | None) -> str | None:
+    link = http_url(url)
+    return link.rstrip("/") if link else None
 
 
 def extract_year(date_value: str | None) -> int | None:

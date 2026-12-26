@@ -24,4 +24,23 @@ describe('route-level loading shapes', () => {
     expect(container.querySelector('.animate-spin')).toBeNull();
     expect(container.querySelector('.lg\\:block')).not.toBeNull();
   });
+
+  it('PageSkeleton is the section body only: no header bar of its own', () => {
+    const {container} = render(<PageSkeleton />);
+    expect(container.querySelector('.h-12')).toBeNull();
+  });
+
+  it('ShellSkeleton follows the frame: a full-height sidebar column beside header and body', () => {
+    render(<ShellSkeleton />);
+    const root = screen.getByRole('status');
+    expect(root).not.toHaveClass('flex-col');
+    const [sidebar, column] = Array.from(root.children);
+    expect(root.children).toHaveLength(2);
+    expect(sidebar).toHaveClass('hidden', 'w-[280px]', 'lg:flex');
+    // The 48px top row holds a block at the toggle's place.
+    expect(sidebar.firstElementChild).toHaveClass('h-12', 'px-3');
+    expect(sidebar.firstElementChild!.firstElementChild).toHaveClass('h-7', 'w-7');
+    expect(column).toHaveClass('flex-col');
+    expect(column.firstElementChild).toHaveClass('h-12', 'border-b');
+  });
 });

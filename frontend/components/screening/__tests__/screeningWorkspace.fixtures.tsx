@@ -2,7 +2,6 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen} from '@testing-library/react';
 import {http, HttpResponse} from 'msw';
-import {vi} from 'vitest';
 import {MemoryRouter, useLocation} from 'react-router';
 
 import {ScreeningWorkspace} from '@/components/screening/ScreeningWorkspace';
@@ -21,8 +20,6 @@ export const RECORDS_URL = '*/api/v1/projects/:projectId/screening/records';
 const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
 export const DECIDE_URL = '*/api/v1/screening/assignments/:assignmentId/decisions';
 export const ARBITRATE_URL = '*/api/v1/screening/assignments/:assignmentId/arbitration';
-export const ENROLL_URL = '*/api/v1/projects/:projectId/screening/enroll';
-export const DUPLICATES_URL = '*/api/v1/projects/:projectId/duplicates';
 
 export const ok = (data: unknown) => HttpResponse.json({ok: true, data});
 export const fail = (status: number, code: string) =>
@@ -36,6 +33,8 @@ export function row(overrides: Partial<ScreeningRecordRow> = {}): ScreeningRecor
     doi: null,
     first_author: 'Smith J',
     has_pdf: false,
+    held_as_duplicate: false,
+    selected_elsewhere: false,
     ingestion_source: 'pubmed',
     journal_title: 'Lancet',
     my_decision: null,
@@ -66,14 +65,6 @@ export const GAMMA = row({
   my_decision: 'include',
   outcome: 'include',
 });
-export const notEnrolled = (r: ScreeningRecordRow): ScreeningRecordRow => ({
-  ...r,
-  assignment_id: null,
-  status: 'not_enrolled',
-  my_decision: null,
-  outcome: null,
-});
-
 export const REVIEWER = {can_manage: false, can_review: true, can_arbitrate: false};
 export const MANAGER = {can_manage: true, can_review: true, can_arbitrate: true};
 export const CONSENSUS = {can_manage: false, can_review: true, can_arbitrate: true};
@@ -84,13 +75,9 @@ export function config(overrides: Partial<ScreeningConfigRead> = {}): ScreeningC
     ...REVIEWER,
     enrolled: 3,
     exclusion_reasons: [],
-    not_enrolled: 0,
     reviewer_capable: 2,
     reviewer_count: 2,
-    reviewer_count_locked: true,
     full_text_reviewer_count: null,
-    full_text_count_locked: false,
-    full_text_ready: 0,
     full_text_enrolled: 0,
     ...overrides,
   };
@@ -131,6 +118,9 @@ export function assignmentFor(r: ScreeningRecordRow): ScreeningAssignmentRead {
     outcome: null,
     peer_decisions: [],
     ai_suggestion: null,
+    can_change: false,
+    can_resolve: false,
+    copies_differ: false,
   };
 }
 
@@ -166,7 +156,7 @@ export function renderWorkspace({
     <QueryClientProvider client={client}>
       <HeaderActionsProvider>
         <MemoryRouter initialEntries={[path]}>
-          <ScreeningWorkspace projectId="p1" config={cfg} phase={phase} onOpenPubmedImport={vi.fn()} />
+          <ScreeningWorkspace projectId="p1" config={cfg} phase={phase} />
           <LocationProbe />
         </MemoryRouter>
       </HeaderActionsProvider>

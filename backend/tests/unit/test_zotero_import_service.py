@@ -1,10 +1,11 @@
-from unittest.mock import AsyncMock, MagicMock
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.zotero_import_service import ZoteroImportService
+from app.services.zotero_import_service import ZoteroImportResult, ZoteroImportService
 
 
 @pytest.fixture
@@ -53,45 +54,164 @@ async def test_import_collection_counts_created_items(
     assert result.failed == 0
 
 
-@pytest.mark.asyncio
-async def test_import_collection_skips_removal_on_truncated_fetch(
+# --- the collection is read page by page -------------------------------------------------
+
+
+def keys(first: int, last: int) -> list[str]:
+    return [f"K{n}" for n in range(first, last)]
+
+
+def pages(*page_keys: list[str] | Exception, totals: list[int] | None = None) -> AsyncMock:
+    """The ``fetch_items`` side effect: page ``n`` answers ``start = n * 100``."""
+
+    async def fetch(**request: int) -> dict:
+        number = request["start"] // 100
+        page = page_keys[number]
+        if isinstance(page, Exception):
+            raise page
+        everything = sum(len(p) for p in page_keys if not isinstance(p, Exception))
+        return {
+            "items": [{"key": key, "data": {"title": key}} for key in page],
+            "total_results": totals[number] if totals else everything,
+            "has_more": number < len(page_keys) - 1,
+        }
+
+    return AsyncMock(side_effect=fetch)
+
+
+def processed(*, item: dict, **_: object) -> MagicMock:
+    return MagicMock(success=True, error=None, zotero_key=item["key"])
+
+
+async def read(
+    service: ZoteroImportService,
+    fetch: AsyncMock,
+    *,
+    max_items: int = 1000,
+    process: object = processed,
+) -> ZoteroImportResult:
+    service._zotero.fetch_items = fetch  # type: ignore[method-assign]
+    service._process_item = AsyncMock(side_effect=process)  # type: ignore[method-assign]
+    service._sync_events.create_event = AsyncMock()  # type: ignore[method-assign]
+    return await service.import_collection(
+        project_id=uuid4(), collection_key="COLL", max_items=max_items, import_pdfs=False
+    )
+
+
+def last_update(service: ZoteroImportService):
+    return service._sync_runs.update_counts.await_args  # type: ignore[attr-defined]
+
+
+async def test_three_pages_with_one_failing_item_remove_nothing(
     stubbed_service: ZoteroImportService,
 ) -> None:
-    """A truncated (paged) fetch must NOT drive the removal reconciliation.
+    stored = set(keys(0, 250))
 
-    Zotero pages at 100 items regardless of ``max_items``; the returned page is
-    not the full collection, so ``_mark_removed_items`` would falsely tombstone
-    every previously-imported article that fell off the page window. Guard: skip
-    reconciliation whenever ``fetch_items`` reports ``has_more``.
-    """
-    service = stubbed_service
-    service._process_item = AsyncMock(  # type: ignore[method-assign]
-        return_value=MagicMock(success=True, error=None, zotero_key="A")
-    )
+    async def mark(*, seen_item_keys: set[str], **_: object) -> int:
+        return len(stored - seen_item_keys)
 
-    # Truncated page (has_more=True): reconciliation must be skipped.
-    service._zotero.fetch_items = AsyncMock(  # type: ignore[attr-defined]
-        return_value={"items": [{"key": "A", "data": {"title": "A"}}], "has_more": True}
-    )
-    await service.import_collection(
-        project_id=uuid4(),
-        collection_key="COLL",
-        max_items=1,
-        import_pdfs=False,
-    )
-    service._mark_removed_items.assert_not_called()
+    stubbed_service._mark_removed_items = AsyncMock(side_effect=mark)  # type: ignore[method-assign]
 
-    # Complete page (no has_more): reconciliation still runs.
-    service._zotero.fetch_items = AsyncMock(  # type: ignore[attr-defined]
-        return_value={"items": [{"key": "A", "data": {"title": "A"}}], "has_more": False}
-    )
-    await service.import_collection(
-        project_id=uuid4(),
-        collection_key="COLL",
-        max_items=10,
-        import_pdfs=False,
-    )
-    service._mark_removed_items.assert_called_once()
+    def fail_one(*, item: dict, **_: object) -> MagicMock:
+        if item["key"] == "K120":
+            raise RuntimeError("boom")
+        return processed(item=item)
+
+    fetch = pages(keys(0, 100), keys(100, 200), keys(200, 250))
+    result = await read(stubbed_service, fetch, process=fail_one)
+
+    assert [c.kwargs["start"] for c in fetch.await_args_list] == [0, 100, 200]
+    assert (result.total_items, result.failed, result.removed_at_source) == (250, 1, 0)
+    stubbed_service._mark_removed_items.assert_awaited_once()
+
+
+async def test_a_failed_second_page_keeps_the_first_and_removes_nothing(
+    stubbed_service: ZoteroImportService,
+) -> None:
+    result = await read(stubbed_service, pages(keys(0, 100), ValueError("Zotero API error: 500")))
+
+    assert result.imported == 100
+    stubbed_service._mark_removed_items.assert_not_awaited()
+    assert last_update(stubbed_service).args[2] == "failed"
+    assert last_update(stubbed_service).kwargs["failure_summary"] == {
+        "error_code": "ZOTERO_PAGE_FAILED"
+    }
+
+
+async def test_a_failed_first_page_ends_the_run_failed_and_removes_nothing(
+    stubbed_service: ZoteroImportService,
+) -> None:
+    result = await read(stubbed_service, pages(ValueError("Zotero API error: 500")))
+
+    assert (result.total_items, result.imported) == (0, 0)
+    stubbed_service._mark_removed_items.assert_not_awaited()
+    assert last_update(stubbed_service).args[2] == "failed"
+    assert last_update(stubbed_service).kwargs["failure_summary"] == {
+        "error_code": "ZOTERO_PAGE_FAILED"
+    }
+
+
+async def test_the_limit_cuts_is_stored_and_removes_nothing(
+    stubbed_service: ZoteroImportService,
+) -> None:
+    fetch = pages(keys(0, 100), keys(100, 200), keys(200, 300))
+    result = await read(stubbed_service, fetch, max_items=250)
+
+    assert result.total_items == 250
+    stubbed_service._mark_removed_items.assert_not_awaited()
+    assert last_update(stubbed_service).args[2] == "completed"
+    assert last_update(stubbed_service).kwargs["failure_summary"] == {"truncated_at": 250}
+
+
+async def test_a_collection_edited_while_read_removes_nothing(
+    stubbed_service: ZoteroImportService,
+) -> None:
+    await read(stubbed_service, pages(keys(0, 100), keys(100, 150), totals=[150, 149]))
+
+    stubbed_service._mark_removed_items.assert_not_awaited()
+
+
+async def test_a_page_of_notes_does_not_shift_the_next_page(
+    stubbed_service: ZoteroImportService,
+) -> None:
+    fetch = pages(keys(0, 40), keys(100, 150))  # 60 of the first 100 entries were notes
+    result = await read(stubbed_service, fetch)
+
+    assert [c.kwargs["start"] for c in fetch.await_args_list] == [0, 100]
+    assert result.total_items == 90
+
+
+async def test_a_key_seen_on_two_pages_is_processed_once(
+    stubbed_service: ZoteroImportService,
+) -> None:
+    result = await read(stubbed_service, pages(["A", "B"], ["B", "C"]))
+
+    calls = stubbed_service._process_item.await_args_list  # type: ignore[attr-defined]
+    assert [c.kwargs["item"]["key"] for c in calls] == ["A", "B", "C"]
+    assert result.total_items == 3
+
+
+async def test_the_time_budget_stops_between_items(
+    stubbed_service: ZoteroImportService,
+) -> None:
+    now = [0.0]
+
+    def slow_third(*, item: dict, **_: object) -> MagicMock:
+        if item["key"] == "K2":
+            now[0] = 2_701.0
+        return processed(item=item)
+
+    with patch(
+        "app.services.zotero_import_service.time", SimpleNamespace(monotonic=lambda: now[0])
+    ):
+        result = await read(stubbed_service, pages(keys(0, 5)), process=slow_third)
+
+    assert result.imported == 3
+    stubbed_service._mark_removed_items.assert_not_awaited()
+    assert last_update(stubbed_service).args[2] == "failed"
+    assert last_update(stubbed_service).kwargs["failure_summary"] == {
+        "error_code": "IMPORT_TIME_LIMIT"
+    }
 
 
 @pytest.mark.asyncio
@@ -216,3 +336,48 @@ async def test_a_different_filename_is_imported_alongside_existing_files(
     svc = _pdf_service(service, "new.pdf", existing=[MagicMock(original_filename="old.pdf")])
     with patch("app.services.zotero_import_service.ArticleFileIngestService"):
         assert await svc._import_pdf(uuid4(), uuid4(), "ITEM") is True
+
+
+async def test_a_pdf_the_article_already_has_is_not_downloaded_again(
+    service: ZoteroImportService,
+) -> None:
+    svc = _pdf_service(
+        service, "Smith 2020.pdf", existing=[MagicMock(original_filename="Smith 2020.pdf")]
+    )
+    svc._zotero.fetch_attachments.return_value["attachments"][0]["data"]["filename"] = (  # type: ignore[attr-defined]
+        "Smith 2020.pdf"
+    )
+
+    assert await svc._import_pdf(uuid4(), uuid4(), "ITEM") is False
+    svc._zotero.download_attachment.assert_not_awaited()  # type: ignore[attr-defined]
+
+
+async def test_the_attachment_filename_is_stored_so_the_next_sync_skips_the_download(
+    service: ZoteroImportService,
+) -> None:
+    # The header's name is cut at the apostrophe: it never equals the attachment's.
+    svc = _pdf_service(service, "O")
+    svc._zotero.fetch_attachments.return_value["attachments"][0]["data"]["filename"] = (  # type: ignore[attr-defined]
+        "O'Neil 2020.pdf"
+    )
+    with patch("app.services.zotero_import_service.ArticleFileIngestService"):
+        assert await svc._import_pdf(uuid4(), uuid4(), "ITEM") is True
+    row = svc._article_files.create.await_args.args[0]  # type: ignore[attr-defined]
+    assert row.original_filename == "O'Neil 2020.pdf"
+
+    svc._article_files.list_for_article_ordered.return_value = [row]  # type: ignore[attr-defined]
+    svc._zotero.download_attachment.reset_mock()  # type: ignore[attr-defined]
+    assert await svc._import_pdf(uuid4(), uuid4(), "ITEM") is False
+    svc._zotero.download_attachment.assert_not_awaited()  # type: ignore[attr-defined]
+
+
+async def test_a_file_stored_under_the_header_name_is_not_stored_again(
+    service: ZoteroImportService,
+) -> None:
+    svc = _pdf_service(service, "O", existing=[MagicMock(original_filename="O")])
+    svc._zotero.fetch_attachments.return_value["attachments"][0]["data"]["filename"] = (  # type: ignore[attr-defined]
+        "O'Neil 2020.pdf"
+    )
+
+    assert await svc._import_pdf(uuid4(), uuid4(), "ITEM") is False
+    svc._article_files.create.assert_not_awaited()  # type: ignore[attr-defined]

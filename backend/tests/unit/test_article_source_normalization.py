@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from app.services.article_source_normalization import (
+    http_url,
     normalize_pubmed_record,
     normalize_zotero_item,
 )
@@ -44,6 +45,23 @@ def test_normalize_zotero_item_preserves_identity() -> None:
     assert payload.canonical_identity["doi"] == "10.1000/xyz"
     assert payload.canonical_identity["url_landing"] == "https://example.org/paper"
     assert payload.article_fields["source_lineage"] == "zotero"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("javascript:alert(1)", None),
+        ("data:text/html,x", None),
+        ("ftp://x.org/a", None),
+        ("www.x.org", None),
+        ("http://[", None),
+        ("https:///no-host", None),
+        (None, None),
+        (" HTTPS://x.org/a/ ", "HTTPS://x.org/a/"),
+    ],
+)
+def test_only_http_links_are_kept(value: str | None, expected: str | None) -> None:
+    assert http_url(value) == expected
 
 
 def test_structured_abstract_record() -> None:  # PMID 42908551

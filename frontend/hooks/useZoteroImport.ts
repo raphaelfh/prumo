@@ -104,7 +104,18 @@ export function useZoteroImport() {
     }
 
     const importResult = result.data;
-    if (importResult.success) {
+    if (!importResult.success) {
+      toast.error(t('extraction', 'zoteroImportCompletedWithErrors'));
+    }
+    if (importResult.searchNotSaved) {
+      // Stays until closed: a minimised dialog shows nothing else.
+      toast.warning(t('extraction', 'zoteroSearchNotSaved'), {duration: Infinity});
+    }
+    if (importResult.truncatedAt !== undefined) {
+      toast.warning(
+        t('extraction', 'zoteroTruncated').replace('{{n}}', importResult.truncatedAt.toLocaleString('en-US')),
+      );
+    } else if (importResult.success && !importResult.searchNotSaved) {
       const pdfMsg = importResult.stats.pdfsDownloaded
         ? t('extraction', 'zoteroImportPdfsDownloaded').replace('{{n}}', String(importResult.stats.pdfsDownloaded))
         : '';
@@ -113,8 +124,6 @@ export function useZoteroImport() {
           .replace('{{imported}}', String(importResult.stats.imported))
           .replace('{{updated}}', String(importResult.stats.updated)) + pdfMsg
       );
-    } else {
-      toast.error(t('extraction', 'zoteroImportCompletedWithErrors'));
     }
 
     return importResult;

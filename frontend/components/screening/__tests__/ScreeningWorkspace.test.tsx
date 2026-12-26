@@ -18,7 +18,6 @@ vi.mock('sonner', () => ({toast: Object.assign(vi.fn(), {success: vi.fn(), error
 import {toast} from 'sonner';
 
 import {screeningKeys} from '@/lib/query-keys/screening';
-import type {ScreeningConfigRead} from '@/services/screeningService';
 import {server} from '@/test/mocks/server';
 
 import {
@@ -28,12 +27,9 @@ import {
   config,
   CONSENSUS,
   DECIDE_URL,
-  DUPLICATES_URL,
-  ENROLL_URL,
   fail,
   GAMMA,
   MANAGER,
-  notEnrolled,
   ok,
   panel,
   records,
@@ -81,94 +77,39 @@ describe('ScreeningWorkspace — list-level states', () => {
     expect(await screen.findByRole('button', {name: 'Alpha trial'})).toBeInTheDocument();
   });
 
-  it('shows "No articles yet" with the import button for a project with no articles', async () => {
-    serveRecords([]);
-    renderWorkspace({cfg: config({enrolled: 0})});
-    expect(await screen.findByText('No articles yet')).toBeInTheDocument();
-    expect(screen.getByText('Import articles to start screening.')).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Import from PubMed'})).toBeInTheDocument();
-  });
-
-  it('shows Not enrolled rows and "Enroll all articles" for a manager when nothing is enrolled', async () => {
-    serveRecords([notEnrolled(ALPHA), notEnrolled(BETA)]);
-    renderWorkspace({cfg: config({...MANAGER, enrolled: 0, not_enrolled: 2})});
-    expect(await screen.findByRole('button', {name: 'Alpha trial'})).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Beta cohort'})).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Enroll all articles'})).toBeInTheDocument();
-  });
-
-  it('tells a member that a manager enrolls articles', async () => {
-    serveRecords([notEnrolled(ALPHA)]);
-    renderWorkspace({cfg: config({enrolled: 0, not_enrolled: 1})});
-    expect(await screen.findByRole('button', {name: 'Alpha trial'})).toBeInTheDocument();
-    expect(screen.getByText('A manager enrolls articles')).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Enroll all articles'})).toBeNull();
-  });
-
-  const STATES: {name: string; serve: () => void; counts: Partial<ScreeningConfigRead>}[] = [
-    {name: 'loading', serve: () => server.use(http.get(RECORDS_URL, () => new Promise(() => {}))), counts: {}},
-    {name: 'error', serve: () => server.use(http.get(RECORDS_URL, () => fail(500, 'INTERNAL'))), counts: {}},
-    {name: 'no articles', serve: () => serveRecords([]), counts: {enrolled: 0}},
-    {name: 'nothing enrolled', serve: () => serveRecords([notEnrolled(ALPHA)]), counts: {enrolled: 0, not_enrolled: 1}},
-    {name: 'running', serve: () => serveRecords([ALPHA, BETA]), counts: {}},
-  ];
-  const MEMBERS = [
+  it.each([
     {role: 'reviewer', flags: REVIEWER},
     {role: 'manager', flags: MANAGER},
-  ];
+  ])('links a $role to Articles when the project has no records, without the toolbar', async ({flags}) => {
+    serveRecords([]);
+    renderWorkspace({cfg: config({...flags, enrolled: 0})});
+    expect(await screen.findByRole('heading', {name: 'No records yet'})).toBeInTheDocument();
+    expect(screen.getByText('Records you import in Articles or Search appear here.')).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Import records'})).toHaveAttribute('href', '/projects/p1?tab=articles');
+    expect(screen.queryByRole('button', {name: 'Keyboard shortcuts'})).toBeNull();
+  });
 
-  it.each(STATES.flatMap((state) => MEMBERS.map((member) => ({...state, ...member}))))(
-    'renders Import from PubMed for every non-viewer member in every state ($role, $name)',
-    async ({serve, counts, flags}) => {
-      serve();
-      renderWorkspace({cfg: config({...flags, ...counts})});
-      expect(await screen.findByRole('button', {name: 'Import from PubMed'})).toBeInTheDocument();
-    },
-  );
+  it('tells a viewer of a project with no records that a member imports them, with no link', async () => {
+    serveRecords([]);
+    renderWorkspace({cfg: config({...VIEWER, enrolled: 0})});
+    expect(await screen.findByRole('heading', {name: 'No records yet'})).toBeInTheDocument();
+    expect(screen.getByText('Records appear here once a team member imports them.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', {name: 'Import records'})).toBeNull();
+  });
 
-  it.each([
-    {name: 'nothing enrolled', rows: [notEnrolled(ALPHA)], counts: {enrolled: 0, not_enrolled: 1}},
-    {name: 'running', rows: [ALPHA, BETA], counts: {enrolled: 7, not_enrolled: 2}},
-  ])('a viewer sees no toolbar writes ($name)', async ({rows, counts}) => {
-    serveRecords(rows);
-    renderWorkspace({cfg: config({...VIEWER, ...counts})});
+  it('offers no import control once the project has records', async () => {
+    serveRecords([ALPHA, BETA]);
+    renderWorkspace({cfg: config(MANAGER)});
     expect(await screen.findByRole('button', {name: 'Alpha trial'})).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Import from PubMed'})).toBeNull();
-    expect(screen.queryByRole('button', {name: 'Enroll all articles'})).toBeNull();
-    expect(screen.queryByRole('button', {name: /^Enroll \d+ new$/})).toBeNull();
+    expect(screen.queryByRole('link', {name: 'Import records'})).toBeNull();
+    expect(screen.queryByRole('button', {name: /import/i})).toBeNull();
+  });
+
+  it('a viewer sees no toolbar writes', async () => {
+    serveRecords([ALPHA, BETA]);
+    renderWorkspace({cfg: config({...VIEWER, enrolled: 7})});
+    expect(await screen.findByRole('button', {name: 'Alpha trial'})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Start screening'})).toBeNull();
-  });
-});
-
-describe('ScreeningWorkspace — Enroll N new', () => {
-  it('shows "Enroll N new" only to a manager with enrolled and new articles', async () => {
-    serveRecords([ALPHA, notEnrolled(BETA)]);
-    let body: unknown = 'unset';
-    server.use(
-      http.get(DUPLICATES_URL, () => ok({open: [], resolved: []})),
-      http.post(ENROLL_URL, async ({request}) => {
-        body = await request.json();
-        return ok({enrolled: 2, already_enrolled: 0});
-      }),
-    );
-    const user = userEvent.setup();
-    renderWorkspace({cfg: config({...MANAGER, enrolled: 7, not_enrolled: 2})});
-    await screen.findByRole('button', {name: 'Alpha trial'});
-    await user.click(screen.getByRole('button', {name: 'Enroll 2 new'}));
-    await waitFor(() => expect(body).toEqual({}));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('2 articles enrolled'));
-  });
-
-  it.each([
-    {name: 'a reviewer', cfg: {...REVIEWER, enrolled: 7, not_enrolled: 2}},
-    {name: 'a manager with nothing new', cfg: {...MANAGER, enrolled: 7, not_enrolled: 0}},
-    {name: 'a manager with nothing enrolled', cfg: {...MANAGER, enrolled: 0, not_enrolled: 2}},
-  ])('hides "Enroll N new" for $name', async ({cfg}) => {
-    serveRecords([ALPHA, notEnrolled(BETA)]);
-    renderWorkspace({cfg: config(cfg)});
-    await screen.findByRole('button', {name: 'Alpha trial'});
-    expect(screen.queryByRole('button', {name: /^Enroll \d+ new$/})).toBeNull();
-    if (cfg.enrolled === 0) expect(screen.getByRole('button', {name: 'Enroll all articles'})).toBeInTheDocument();
   });
 });
 
@@ -176,11 +117,13 @@ describe('ScreeningWorkspace — status views', () => {
   const CONFLICT = row({article_id: 'art4', assignment_id: 'a4', queue_rank: 4, title: 'Delta', status: 'conflict'});
 
   it.each([
-    {role: 'manager', flags: MANAGER, rows: [ALPHA, CONFLICT], selected: /^All/},
-    {role: 'reviewer', flags: REVIEWER, rows: [ALPHA, CONFLICT], selected: /^To screen/},
-    {role: 'consensus with a conflict', flags: CONSENSUS, rows: [ALPHA, CONFLICT], selected: /^Reviewers disagree/},
+    {role: 'manager with a second look', flags: MANAGER, rows: [ALPHA, CONFLICT], selected: /^Second look/},
+    {role: 'manager without one', flags: MANAGER, rows: [ALPHA, GAMMA], selected: /^All/},
+    {role: 'reviewer with a second look', flags: REVIEWER, rows: [ALPHA, CONFLICT], selected: /^Second look/},
+    {role: 'reviewer without one', flags: REVIEWER, rows: [ALPHA, GAMMA], selected: /^To screen/},
+    {role: 'consensus with a second look', flags: CONSENSUS, rows: [ALPHA, CONFLICT], selected: /^Second look/},
     {role: 'consensus without a conflict', flags: CONSENSUS, rows: [ALPHA, GAMMA], selected: /^To screen/},
-    {role: 'viewer', flags: VIEWER, rows: [ALPHA, CONFLICT], selected: /^All/},
+    {role: 'viewer', flags: VIEWER, rows: [ALPHA, GAMMA], selected: /^All/},
   ])('defaults the status view by role ($role)', async ({flags, rows, selected}) => {
     serveRecords(rows);
     renderWorkspace({cfg: config(flags)});
@@ -271,15 +214,15 @@ describe('ScreeningWorkspace — selection', () => {
     expect(await screen.findByRole('heading', {name: 'Alpha trial'})).toBeInTheDocument();
   });
 
-  it('passes the protocol criteria from the records read to the panel', async () => {
+  it('passes the protocol criteria to the panel', async () => {
     server.use(
       http.get(RECORDS_URL, () =>
-        ok({...records([ALPHA, BETA]), inclusion_criteria: ['Adults'], exclusion_reasons: ['Not ML']}),
+        ok({...records([ALPHA, BETA]), inclusion_criteria: ['Adults'], exclusion_reasons: ['Other']}),
       ),
     );
     serveAssignments([ALPHA, BETA]);
     const user = userEvent.setup();
-    renderWorkspace();
+    renderWorkspace({cfg: config({exclusion_reasons: ['Not ML']})});
     await user.click(await screen.findByRole('button', {name: 'Beta cohort'}));
     expect(await screen.findByRole('button', {name: 'Criteria (2)'})).toBeInTheDocument();
     expect(screen.queryByRole('complementary', {name: 'Screening criteria'})).toBeNull();
@@ -288,12 +231,12 @@ describe('ScreeningWorkspace — selection', () => {
   it('passes maximized to the panel', async () => {
     server.use(
       http.get(RECORDS_URL, () =>
-        ok({...records([ALPHA, BETA]), inclusion_criteria: ['Adults'], exclusion_reasons: ['Not ML']}),
+        ok({...records([ALPHA, BETA]), inclusion_criteria: ['Adults'], exclusion_reasons: ['Other']}),
       ),
     );
     serveAssignments([ALPHA, BETA]);
     const user = userEvent.setup();
-    renderWorkspace();
+    renderWorkspace({cfg: config({exclusion_reasons: ['Not ML']})});
     await user.click(await screen.findByRole('button', {name: 'Start screening'}));
     expect(await screen.findByRole('complementary', {name: 'Screening criteria'})).toHaveTextContent('Not ML');
     expect(screen.queryByRole('button', {name: 'Criteria (2)'})).toBeNull();
@@ -304,6 +247,41 @@ describe('ScreeningWorkspace — selection', () => {
     renderWorkspace();
     await screen.findByRole('tab', {name: /^To screen/});
     expect(screen.queryByRole('button', {name: 'Start screening'})).toBeNull();
+  });
+
+  it('leaves a possible duplicate out of the queue, in All with its own chip', async () => {
+    serveRecords([{...ALPHA, held_as_duplicate: true}, BETA]);
+    serveAssignments([ALPHA, BETA]);
+    const user = userEvent.setup();
+    renderWorkspace();
+
+    expect(await screen.findByRole('tab', {name: /^To screen/})).toHaveTextContent('1');
+    expect(titleButton('Alpha trial')).toBeNull();
+    await user.click(screen.getByRole('tab', {name: /^All/}));
+    expect(within(titleButton('Alpha trial')!.closest('tr')!).getByText('Possible duplicate')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Start screening'}));
+    expect(search().get('article')).toBe('art2');
+  });
+
+  it.each([
+    ['skips a possible duplicate', ALPHA],
+    ['leaves a possible duplicate answered from All', {...ALPHA, held_as_duplicate: true}],
+  ])('auto-advance %s', async (_, first) => {
+    const third = {...GAMMA, status: 'to_screen' as const, my_decision: null, outcome: null};
+    const fourth = {...third, article_id: 'art4', assignment_id: 'a4', queue_rank: 4, title: 'Delta trial'};
+    const rows = [first, {...BETA, held_as_duplicate: true}, third, fourth];
+    serveRecords(rows);
+    const reads = serveAssignments(rows);
+    server.use(http.post(DECIDE_URL, () => ok({...assignmentFor(ALPHA), status: 'awaiting_others'})));
+    const user = userEvent.setup();
+    renderWorkspace({path: '/projects/p1?tab=screening&status=all&article=art1'});
+
+    await user.click(await screen.findByRole('button', {name: /Include/}));
+
+    await waitFor(() => expect(search().get('article')).toBe('art3'));
+    // Nor is it read ahead.
+    await waitFor(() => expect(reads.ids).toContain('a4'));
+    expect(reads.ids).not.toContain('a2');
   });
 
   it('strips ?assignment= and opens nothing', async () => {
@@ -408,126 +386,5 @@ describe('ScreeningWorkspace — unknown ?status=', () => {
     renderWorkspace({path: '/projects/p1?tab=screening&status=not_retrieved'});
     await waitFor(() => expect(search().get('status')).toBe('to_screen'));
     expect(screen.getByRole('tab', {name: /^To screen/})).toHaveAttribute('aria-selected', 'true');
-  });
-});
-
-function pairs(n: number) {
-  const side = (id: string) => ({
-    article_id: id,
-    authors: [],
-    doi: null,
-    has_abstract: true,
-    has_pdf: false,
-    has_review_work: false,
-    has_refusing_work: false,
-    ingestion_source: null,
-    journal_title: null,
-    pmid: null,
-    publication_year: 2020,
-    screening_decisions: 0,
-    title: `Title ${id}`,
-  });
-  return Array.from({length: n}, (_, i) => ({
-    article_id: `r${i}`,
-    basis: 'title',
-    kept: side(`k${i}`),
-    kept_article_id: `k${i}`,
-    match_label: 'title',
-    removed: side(`r${i}`),
-    tier: 'likely',
-  }));
-}
-
-function serveEnroll() {
-  const calls = {count: 0};
-  server.use(
-    http.post(ENROLL_URL, () => {
-      calls.count += 1;
-      return ok({enrolled: 2, already_enrolled: 0});
-    }),
-  );
-  return calls;
-}
-
-describe('ScreeningWorkspace — Enroll anyway?', () => {
-  const buttons = [
-    {name: 'Enroll all articles', cfg: () => config({...MANAGER, enrolled: 0, not_enrolled: 2})},
-    {name: 'Enroll 2 new', cfg: () => config({...MANAGER, enrolled: 7, not_enrolled: 2})},
-  ];
-
-  it.each(buttons)('asks before "$name" while open pairs exist', async ({name, cfg}) => {
-    serveRecords([ALPHA, notEnrolled(BETA)]);
-    server.use(http.get(DUPLICATES_URL, () => ok({open: pairs(23), resolved: []})));
-    const enroll = serveEnroll();
-    const user = userEvent.setup();
-    renderWorkspace({cfg: cfg()});
-    await screen.findByRole('button', {name: 'Alpha trial'});
-
-    await user.click(screen.getByRole('button', {name}));
-
-    const dialog = await screen.findByRole('alertdialog');
-    expect(within(dialog).getByText('Enroll anyway?')).toBeInTheDocument();
-    expect(within(dialog).getByText('23 possible duplicates not reviewed.')).toBeInTheDocument();
-    expect(enroll.count).toBe(0);
-
-    await user.click(within(dialog).getByRole('button', {name: 'Enroll anyway'}));
-    await waitFor(() => expect(enroll.count).toBe(1));
-  });
-
-  it('words one open pair in the singular', async () => {
-    serveRecords([ALPHA, notEnrolled(BETA)]);
-    server.use(http.get(DUPLICATES_URL, () => ok({open: pairs(1), resolved: []})));
-    serveEnroll();
-    const user = userEvent.setup();
-    renderWorkspace({cfg: config({...MANAGER, enrolled: 0, not_enrolled: 2})});
-    await screen.findByRole('button', {name: 'Alpha trial'});
-
-    await user.click(screen.getByRole('button', {name: 'Enroll all articles'}));
-
-    const dialog = await screen.findByRole('alertdialog');
-    expect(within(dialog).getByText('1 possible duplicate not reviewed.')).toBeInTheDocument();
-  });
-
-  it.each(buttons)('enrolls "$name" without asking when no pair is open', async ({name, cfg}) => {
-    serveRecords([ALPHA, notEnrolled(BETA)]);
-    server.use(http.get(DUPLICATES_URL, () => ok({open: [], resolved: pairs(3)})));
-    const enroll = serveEnroll();
-    const user = userEvent.setup();
-    renderWorkspace({cfg: cfg()});
-    await screen.findByRole('button', {name: 'Alpha trial'});
-
-    await user.click(screen.getByRole('button', {name}));
-
-    await waitFor(() => expect(enroll.count).toBe(1));
-    expect(screen.queryByRole('alertdialog')).toBeNull();
-  });
-
-  it('enrolls directly when the duplicates fetch fails', async () => {
-    serveRecords([ALPHA, notEnrolled(BETA)]);
-    server.use(http.get(DUPLICATES_URL, () => fail(500, 'INTERNAL_ERROR')));
-    const enroll = serveEnroll();
-    const user = userEvent.setup();
-    renderWorkspace({cfg: config({...MANAGER, enrolled: 7, not_enrolled: 2})});
-    await screen.findByRole('button', {name: 'Alpha trial'});
-
-    await user.click(screen.getByRole('button', {name: 'Enroll 2 new'}));
-
-    await waitFor(() => expect(enroll.count).toBe(1));
-    expect(screen.queryByRole('alertdialog')).toBeNull();
-  });
-
-  it('"Review duplicates" switches to the Duplicates sub-view without enrolling', async () => {
-    serveRecords([ALPHA, notEnrolled(BETA)]);
-    server.use(http.get(DUPLICATES_URL, () => ok({open: pairs(2), resolved: []})));
-    const enroll = serveEnroll();
-    const user = userEvent.setup();
-    renderWorkspace({cfg: config({...MANAGER, enrolled: 7, not_enrolled: 2})});
-    await screen.findByRole('button', {name: 'Alpha trial'});
-
-    await user.click(screen.getByRole('button', {name: 'Enroll 2 new'}));
-    await user.click(await screen.findByRole('button', {name: 'Review duplicates'}));
-
-    await waitFor(() => expect(search().get('screeningTab')).toBe('duplicates'));
-    expect(enroll.count).toBe(0);
   });
 });

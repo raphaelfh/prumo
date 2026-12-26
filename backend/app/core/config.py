@@ -302,8 +302,10 @@ class Settings(BaseSettings):
     ALLOW_PRIVATE_LLM_ENDPOINTS: bool = False
 
     # =================== NCBI (PubMed E-utilities) ===================
-    # Sent as `email` with `tool=prumo` on every E-utilities call; a non-dry-run
-    # PubMed import refuses while unset.
+    # Sent as `email` with `tool=prumo` on every E-utilities call: a shared address, never
+    # a person's. Unset on the web process, checking, running and retrying a PubMed search
+    # and a non-dry-run PMID import answer 503; unset on the worker, every import fails.
+    # Set it on both.
     NCBI_EMAIL: str | None = None
 
     # =================== FEEDBACK / LINEAR ===================

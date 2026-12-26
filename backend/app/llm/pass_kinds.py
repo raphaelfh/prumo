@@ -11,6 +11,7 @@ from app.llm import entailment, verify
 from app.llm.prompts import (
     entry_identification,
     protocol_draft,
+    protocol_question,
     quality_assessment,
     screening_title_abstract,
     section_extraction,
@@ -26,4 +27,5 @@ PASS_KIND_BY_PROMPT: dict[str, PassKind] = {
     entailment.NAME: "entailment",
     screening_title_abstract.NAME: "screen",
     protocol_draft.NAME: "draft",
+    protocol_question.NAME: "draft",
 }

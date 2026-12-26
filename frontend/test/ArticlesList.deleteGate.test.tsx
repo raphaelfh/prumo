@@ -98,6 +98,15 @@ describe("ArticlesList delete gate", () => {
         vi.clearAllMocks();
     });
 
+    it("names the row menu items in English", async () => {
+        asRole(true);
+        const user = userEvent.setup();
+        renderList();
+
+        await openRowMenu(user);
+        expect(screen.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["View details", "Attach file", "Delete"]);
+    });
+
     it("hides every Delete control from a non-manager", async () => {
         asRole(false);
         const user = userEvent.setup();

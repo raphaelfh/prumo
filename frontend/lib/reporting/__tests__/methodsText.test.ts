@@ -1,4 +1,9 @@
-import {describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+
+// Import days are the reader's own: pin the zone before the date formatters are made.
+vi.hoisted(() => {
+  process.env.TZ = 'UTC';
+});
 
 import {buildMethodsText, type MethodsFacts} from '@/lib/reporting/methodsText';
 
@@ -7,6 +12,7 @@ const COUNTS = {
   identified_total: 10,
   duplicates_removed: 2,
   screened: 8,
+  not_yet_screened: 0,
   externally_selected: 2,
   externally_selected_groups: [{source: 'Registry', selected_on: '2026-12-01', count: 2}],
 };
@@ -14,9 +20,13 @@ const COUNTS = {
 const FACTS = {
   sources: [{source: 'pubmed', count: 10, first_imported: '2026-11-01T00:00:00Z', last_imported: '2026-11-03T00:00:00Z'}],
   dedup_bases: [{basis: 'doi', count: 1}, {basis: 'matched_at_import', count: 1}],
-  title_abstract_reviewers: 2,
-  full_text_reviewers: 2,
-  arbitrators: 1,
+  duplicates_by_rule: 0,
+  duplicates_by_person: 1,
+  duplicate_rule_version: null,
+  title_abstract: {decided_by_one: 2, decided_by_two: 5, waiting: 1, settled_by_pair: 2, settled_by_other: 1,
+    choice_changes: ['2026-12-02T09:00:00Z', '2026-12-02T11:00:00Z', '2026-12-05T09:00:00Z']},
+  full_text: {decided_by_one: 1, decided_by_two: 0, waiting: 0, settled_by_pair: 0, settled_by_other: 0,
+    choice_changes: []},
   full_text_in_progress: false,
   reports_not_retrieved: 1,
   external_groups: [{source: 'Registry', selected_on: '2026-12-01', count: 2}],
@@ -33,12 +43,69 @@ describe('buildMethodsText', () => {
     expect(text).toContain('Records identified: 10');
     expect(text).toContain('Records screened: 8');
     expect(text).toContain('2 duplicates were removed (DOI: 1, matched at import: 1)');
-    expect(text).toContain('Each title and abstract was screened by 2 reviewers');
-    expect(text).toContain('Each full text was assessed by 2 reviewers');
-    expect(text).toContain('Disagreements were resolved by an arbitrator');
+    expect(text.split('\n')).toContain(
+      'At title and abstract, one person decided 2 records and two people, without seeing each other\'s answers, decided 5. ' +
+        '1 record still waits. ' +
+        'Differences were settled by the two people themselves in 2 records and by another team member in 1. ' +
+        'Who decides at title and abstract was changed on Dec 2, 2026; Dec 5, 2026 (UTC).',
+    );
+    expect(text.split('\n')).toContain('At full text, one person decided 1 record.');
     expect(text).toContain('1 report could not be retrieved');
     expect(text).toContain('2 reports were selected outside prumo (Registry, 2 reports, selected Dec 1, 2026)');
     expect(text).toContain(`AI use: ${NO_AI}`);
+  });
+
+  // A half-done deploy: the new page reads the old server's response.
+  it('leaves the phase sentences out when the response has no phase facts', () => {
+    const old = {...FACTS, title_abstract: undefined, full_text: undefined} as unknown as MethodsFacts;
+    const text = buildMethodsText(old, NO_AI, null);
+    expect(text).toContain('Records screened: 8');
+    expect(text).not.toContain('At title and abstract');
+    expect(text).not.toContain('undefined');
+  });
+
+  it.each([[{first_imported: null, last_imported: null}], [{}]])('names a source without import dates %o', (dates) => {
+    const undated = {...FACTS, sources: [{source: 'pubmed', count: 1, ...dates}]} as unknown as MethodsFacts;
+    expect(buildMethodsText(undated, NO_AI, null)).toMatch(/PubMed \(n = 1\)/);
+  });
+
+  const sourcesSentence = (...sources: Record<string, unknown>[]) =>
+    buildMethodsText({...FACTS, sources} as unknown as MethodsFacts, NO_AI, null).split('\n')[0];
+
+  const EMBASE = {
+    source: 'embase',
+    count: 812,
+    first_imported: '2026-03-02T00:00:00Z',
+    last_imported: '2026-03-02T09:00:00Z',
+  };
+
+  it('puts the day of the search before the import day', () => {
+    expect(sourcesSentence({...EMBASE, first_searched_on: '2026-03-01', last_searched_on: '2026-03-01'})).toBe(
+      'Sources and import dates: Embase (n = 812, searched Mar 1, 2026, imported Mar 2, 2026).',
+    );
+  });
+
+  it('gives a range when the search dates differ, and the name of an "other" source', () => {
+    const source = {...EMBASE, source: 'other', label: 'PsycINFO', first_searched_on: '2026-02-20',
+      last_searched_on: '2026-03-01', last_imported: '2026-03-05T00:00:00Z'};
+    expect(sourcesSentence(source)).toBe(
+      'Sources and import dates: PsycINFO (n = 812, searched Feb 20, 2026 to Mar 1, 2026, imported Mar 2, 2026 to Mar 5, 2026).',
+    );
+  });
+
+  it('without search dates reads exactly as before', () => {
+    expect(sourcesSentence({...EMBASE, first_searched_on: null, last_searched_on: null})).toBe(
+      'Sources and import dates: Embase (n = 812, imported Mar 2, 2026).',
+    );
+  });
+
+  it('keeps the search date of a source without import dates', () => {
+    const source = {...EMBASE, first_imported: null, last_imported: null, first_searched_on: '2026-03-01',
+      last_searched_on: '2026-03-01'};
+    expect(sourcesSentence(source)).toBe('Sources and import dates: Embase (n = 812, searched Mar 1, 2026).');
+    expect(sourcesSentence({...source, last_searched_on: '2026-03-04'})).toBe(
+      'Sources and import dates: Embase (n = 812, searched Mar 1, 2026 to Mar 4, 2026).',
+    );
   });
 
   it('uses the singular forms', () => {
@@ -46,8 +113,10 @@ describe('buildMethodsText', () => {
       ...FACTS,
       sources: [{source: 'ris', count: 1, first_imported: '2026-11-01T00:00:00Z', last_imported: '2026-11-01T09:00:00Z'}],
       dedup_bases: [{basis: 'pmid', count: 1}],
-      title_abstract_reviewers: 1,
-      arbitrators: 0,
+      title_abstract: {decided_by_one: 0, decided_by_two: 1, waiting: 2, settled_by_pair: 1, settled_by_other: 0,
+        choice_changes: []},
+      full_text: {decided_by_one: 0, decided_by_two: 0, waiting: 3, settled_by_pair: 0, settled_by_other: 2,
+        choice_changes: ['2026-12-02T09:00:00Z']},
       counts: {...COUNTS, duplicates_removed: 1, externally_selected: 1,
         externally_selected_groups: [{source: 'Registry', selected_on: null, count: 1}]},
       external_groups: [{source: 'Registry', selected_on: null, count: 1}],
@@ -55,25 +124,73 @@ describe('buildMethodsText', () => {
     const text = buildMethodsText(one, NO_AI, null);
     expect(text).toContain('RIS (n = 1, imported Nov 1, 2026)');
     expect(text).toContain('1 duplicate was removed (PMID: 1)');
-    expect(text).toContain('Each title and abstract was screened by 1 reviewer.');
+    expect(text).toContain(
+      'At title and abstract, two people, without seeing each other\'s answers, decided 1 record. 2 records still wait. ' +
+        'Differences were settled by the two people themselves in 1 record.',
+    );
+    expect(text).toContain(
+      'At full text, 3 records still wait. Differences were settled by another team member in 2 records. ' +
+        'Who decides at full text was changed on Dec 2, 2026 (UTC).',
+    );
     expect(text).toContain('1 report was selected outside prumo (Registry, 1 report)');
-    expect(text).not.toContain('Disagreements');
   });
 
-  it('says nothing about disagreements with one reviewer, or without an arbitrator', () => {
-    const solo = {...FACTS, title_abstract_reviewers: 1, full_text_reviewers: 1} as unknown as MethodsFacts;
-    expect(buildMethodsText(solo, NO_AI, null)).not.toContain('Disagreements');
-    const none = {...FACTS, arbitrators: 0} as unknown as MethodsFacts;
-    expect(buildMethodsText(none, NO_AI, null)).not.toContain('Disagreements');
+  it('tells removals by rule from removals by a person, with the rule version', () => {
+    const removed = (over: Partial<MethodsFacts>) =>
+      buildMethodsText({...FACTS, ...over, counts: {...FACTS.counts, duplicates_removed: 44}}, NO_AI, null);
+    expect(removed({duplicates_by_rule: 41, duplicates_by_person: 3, duplicate_rule_version: 1})).toContain(
+      '41 duplicate records were removed automatically by matching rules (version 1) and 3 by a person.',
+    );
+    expect(removed({duplicates_by_rule: 1, duplicates_by_person: 0, duplicate_rule_version: 2})).toContain(
+      '1 duplicate record was removed automatically by matching rules (version 2) and 0 by a person.',
+    );
+  });
+
+  it('says nothing of rules when none removed a record', () => {
+    expect(buildMethodsText(FACTS, NO_AI, null)).not.toContain('matching rules');
+  });
+
+  it('states what people removed also when no rule removed anything', () => {
+    const text = (n: number) => buildMethodsText({...FACTS, duplicates_by_person: n}, NO_AI, null);
+    expect(text(1)).toContain('1 duplicate record was removed by a person.');
+    expect(text(3)).toContain('3 duplicate records were removed by a person.');
+    expect(text(0)).not.toContain('by a person');
+  });
+
+  it('states the records decided again after a merge, apart from settled differences', () => {
+    const text = (n: number | undefined) =>
+      buildMethodsText(
+        {...FACTS, full_text: {...FACTS.full_text, settled_after_merge: n}} as MethodsFacts, NO_AI, null,
+      ).split('\n').find((line) => line.startsWith('At full text'));
+    expect(text(2)).toBe(
+      'At full text, one person decided 1 record. 2 records whose copies had different answers were decided again.',
+    );
+    expect(text(1)).toContain('1 record whose copies had different answers was decided again.');
+    expect(text(0)).not.toContain('copies');
+    expect(text(undefined)).not.toContain('copies'); // an older server
+  });
+
+  it('says only how many duplicates were removed when an older server sends no more', () => {
+    const {duplicates_by_rule, duplicates_by_person, duplicate_rule_version, ...older} = FACTS;
+    const line = buildMethodsText(older as MethodsFacts, NO_AI, null)
+      .split('\n')
+      .find((each) => each.startsWith('Deduplication'));
+    expect(line).toBe('Deduplication: 2 duplicates were removed (DOI: 1, matched at import: 1).');
+  });
+
+  it('says nothing of a phase whose figures are all zero', () => {
+    const none = {decided_by_one: 0, decided_by_two: 0, waiting: 0, settled_by_pair: 0, settled_by_other: 0,
+      settled_after_merge: 0, choice_changes: []};
+    const text = buildMethodsText({...FACTS, title_abstract: none, full_text: none}, NO_AI, null);
+    expect(text).not.toMatch(/title and abstract|full text,|decided|wait|Differences|Who decides/);
   });
 
   it('prints "not recorded" for every fact with no stored row', () => {
-    const empty = {...FACTS, sources: [], dedup_bases: [], title_abstract_reviewers: null,
-      full_text_reviewers: null, reports_not_retrieved: null, external_groups: []} as unknown as MethodsFacts;
+    const empty = {...FACTS, sources: [], dedup_bases: [], reports_not_retrieved: null,
+      external_groups: []} as unknown as MethodsFacts;
     const text = buildMethodsText(empty, NO_AI, null);
     expect(text).toContain('Sources and import dates: not recorded.');
     expect(text).toContain('Deduplication: not recorded.');
-    expect(text).toContain('Reviewers per record: not recorded.');
     expect(text).toContain('Full-text retrieval: not recorded.');
     expect(text).not.toContain('External selection');
   });
@@ -92,9 +209,9 @@ describe('buildMethodsText', () => {
     expect(text).toContain('AI use: First paragraph.\n\nSecond paragraph.');
   });
 
-  it('never mentions pending, conflict or disagreement counts', () => {
+  it('counts what waits as one number: nothing tells a held record from a disagreement', () => {
     const text = buildMethodsText(FACTS, NO_AI, null);
-    expect(text).not.toMatch(/pending|in conflict|\d+ conflicts?|\d+ disagreements?/i);
+    expect(text).not.toMatch(/pending|held|in conflict|\d+ conflicts?|\d+ disagreements?/i);
   });
 });
 
@@ -152,7 +269,7 @@ describe('buildMethodsText: eligibility changes after screening began', () => {
   it('comes after the reviewers and before retrieval', () => {
     const lines = changes(0, [], EARLY).split('\n');
     const at = lines.findIndex((l) => l.startsWith(P));
-    expect(lines[at - 1]).toBe('Disagreements were resolved by an arbitrator.');
+    expect(lines[at - 1]).toMatch(/^At full text/);
     expect(lines[at + 1]).toMatch(/^Full-text retrieval/);
   });
 
@@ -162,5 +279,64 @@ describe('buildMethodsText: eligibility changes after screening began', () => {
     // The day recording began may be the day screening began; no other part may name it.
     expect(sentence?.replace(/Recording of changes began during [^;]+;/, '')).not.toContain('Nov 20, 2026');
     expect(sentence).not.toMatch(/decision|reviewer|record(s)? screened|by /i);
+  });
+
+  it('searches without records get their own sentence', () => {
+    const without = [
+      {source: 'ictrp', label: null, searched_on: '2026-12-24', reported_count: 37, reason: 'no format prumo reads'},
+      {source: 'lilacs', label: null, searched_on: '2026-12-20', reported_count: 0, reason: null},
+      {source: 'other', label: 'PsycINFO', searched_on: '2026-12-02', reported_count: null, reason: 'no export'},
+      {source: 'embase', label: null, searched_on: '2026-12-03', reported_count: 1, reason: 'print only'},
+    ];
+    const facts = {...FACTS, searches_without_records: without} as unknown as MethodsFacts;
+    expect(buildMethodsText(facts, NO_AI, null).split('\n')[1]).toBe(
+      'Also searched, with no record imported: ICTRP (37 results, searched Dec 24, 2026; not imported: no format prumo reads); ' +
+        'LILACS (0 results, searched Dec 20, 2026); ' +
+        'PsycINFO (number of results not recorded, searched Dec 2, 2026; not imported: no export); ' +
+        'Embase (1 result, searched Dec 3, 2026; not imported: print only).',
+    );
+  });
+
+  it.each([[{searches_without_records: []}], [{}]])('adds nothing for %o', (without) => {
+    const facts = {...FACTS, ...without} as unknown as MethodsFacts;
+    expect(buildMethodsText(facts, NO_AI, null)).toBe(
+      [
+        'Sources and import dates: PubMed (n = 10, imported Nov 1, 2026 to Nov 3, 2026).',
+        ...buildMethodsText(FACTS, NO_AI, null).split('\n').slice(1),
+      ].join('\n'),
+    );
+    expect(buildMethodsText(facts, NO_AI, null).split('\n')[1]).toBe('Records identified: 10.');
+  });
+});
+
+describe('import days in the reader\'s time zone', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  /** 01:30 UTC on Dec 25 is still the evening of Dec 24 in Sao Paulo. */
+  async function inSaoPaulo(first: string, last: string): Promise<string> {
+    vi.stubEnv('TZ', 'America/Sao_Paulo');
+    vi.resetModules();
+    const {buildMethodsText: build} = await import('@/lib/reporting/methodsText');
+    const source = {source: 'embase', count: 3, first_searched_on: '2026-12-24', last_searched_on: '2026-12-24',
+      first_imported: first, last_imported: last};
+    return build({...FACTS, sources: [source]} as unknown as MethodsFacts, NO_AI, null).split('\n')[0];
+  }
+
+  it('dates the import and keeps the searched day as written', async () => {
+    expect(await inSaoPaulo('2026-12-25T01:30:00Z', '2026-12-25T01:30:00Z')).toContain(
+      'searched Dec 24, 2026, imported Dec 24, 2026)',
+    );
+  });
+
+  it('compares the two import days there too', async () => {
+    // Two UTC days, one day there.
+    expect(await inSaoPaulo('2026-12-24T23:00:00Z', '2026-12-25T01:30:00Z')).toContain('imported Dec 24, 2026)');
+    // One UTC day, two days there.
+    expect(await inSaoPaulo('2026-12-25T01:30:00Z', '2026-12-25T12:00:00Z')).toContain(
+      'imported Dec 24, 2026 to Dec 25, 2026)',
+    );
   });
 });

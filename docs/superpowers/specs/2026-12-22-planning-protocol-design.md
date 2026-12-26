@@ -1,6 +1,6 @@
 ---
 status: approved
-last_reviewed: 2026-12-23
+last_reviewed: 2026-12-26
 owner: '@raphaelfh'
 ---
 
@@ -138,12 +138,21 @@ Fill it in myself                            [Draft my protocol]
 ```
 
 Two example questions sit under it. **Fill it in myself** opens the document
-with whatever was typed as the review question. Today's
+with whatever was typed as the review question. A text over 4,000 characters
+stays beside the empty document, with Copy. The New project dialog leads to the
+same two ways. Today's
 links to the protocol (Overview next action, "Plan eligibility first") open this
 tab, so they reach the box while the protocol is empty; when they appear does not
 change.
 
 ### 6.3 The draft
+
+> **Since 2026-12-24** a draft of a short idea may first ask which question is
+> meant, and end with two or three to choose from. Such a draft gives its draft
+> use back; the question has a limit of its own. See the
+> [ideation design](2026-12-24-protocol-ideation-design.md), 4.2. The author of
+> the last idea draft may also have another question drawn, which may replace
+> text an idea draft wrote (same section, "Try another question").
 
 - The AI fills only empty fields, in one go. There is no accept step. For a
   PICOTS slot the description, the Include list and the Exclude list are three
@@ -165,6 +174,8 @@ change.
   only when it can be read one way. A review status is read only from a labelled
   entry. The review stage is not drafted: it is a set of states, not words, and
   the page asks for it.
+- No draft fills the planned use of AI
+  ([protocol ideation design](2026-12-24-protocol-ideation-design.md), 4.4).
 - A field filled by an AI carries a small **AI draft** mark, one per field as
   defined above. It goes when a person changes that field.
 - While it runs, the page says so and stays usable; leaving does not cancel it.
@@ -226,7 +237,13 @@ Nothing stored today loses its place. Rarely used fields sit behind "More
 details" at the end of each section when empty **[call]**. The "send to AI"
 switch and its preview stay, at the end of Eligibility.
 
+Since 2026-12-24 Similar reviews is always in view, and a scoping review keeps
+some elements behind "More details" ([protocol ideation design](2026-12-24-protocol-ideation-design.md), 4.4 and 4.5).
+Planned use of AI is a field of Methods (the same design, 4.4).
+
 **Copy for PROSPERO** and **Export .md** stay.
+
+Since 2026-12-26 both sit in one **Export** menu with **Download Word** ([protocol ideation design](2026-12-24-protocol-ideation-design.md), 4.7).
 
 ### 6.5 What is missing
 
@@ -237,6 +254,9 @@ rationale, at least three keywords, the descriptions of the population, index
 and outcomes slots, study designs (one or more) and the risk-of-bias plan
 **[call]**. The comparator is asked for, not needed. The
 Overview card uses the same list. Missing fields never block anything.
+
+Since 2026-12-24 what is needed depends on the review type, and what registration
+needs is counted apart ([protocol ideation design](2026-12-24-protocol-ideation-design.md), 4.5 and 4.6).
 
 ### 6.6 The board
 
@@ -249,6 +269,9 @@ column has **Include** and **Exclude**.
 - A move never changes Include into Exclude or back.
 - Add, edit and remove work as in the document.
 - On a phone the columns scroll sideways.
+
+Since 2026-12-24 a scoping review's empty waiting columns sit behind a toggle
+([protocol ideation design](2026-12-24-protocol-ideation-design.md), 4.5).
 
 Population, Index, Comparator and Outcomes each have a quiet colour; Timing,
 Setting and General stay grey. The colour marks the label only, always with its
@@ -286,6 +309,9 @@ name, and is the same in the document and the board **[call]**.
   new; today only switching tabs inside Protocol asks.
 
 Everyone on the project reads versions. Managers save and restore.
+
+Since 2026-12-26 a manager can also mark a version as final and record later changes as
+amendments ([protocol ideation design](2026-12-24-protocol-ideation-design.md), 4.7).
 
 ### 6.8 Connect my Claude
 

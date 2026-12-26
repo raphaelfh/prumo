@@ -120,7 +120,7 @@ def _slot_fields() -> list[ProtocolField]:
 PROTOCOL_FIELDS: tuple[ProtocolField, ...] = (
     _plain("review_title", "question", needed=1),
     *_meta("question", ("review_question",), needed={"review_question": 1}),
-    _plain("review_type", "question", "choice"),
+    _plain("review_type", "question", "choice", needed=1),
     _plain("condition_studied", "question", needed=1),
     _plain("review_rationale", "question", needed=1),
     _plain("review_keywords", "question", "list", needed=3),
@@ -158,7 +158,7 @@ PROTOCOL_FIELDS: tuple[ProtocolField, ...] = (
         {"databases": "list"},
         {"databases": 1},
     ),
-    _plain("search_strategy", "searches"),
+    _plain("search_strategy", "searches", needed=1),
     *_meta("searches", ("published_search_url",)),
     *_meta(
         "methods",
@@ -170,6 +170,7 @@ PROTOCOL_FIELDS: tuple[ProtocolField, ...] = (
             "subgroups",
             "reporting_bias",
             "certainty",
+            "planned_ai_use",
         ),
         needed=dict.fromkeys(
             ("screening_plan", "data_extraction_plan", "rob_plan", "data_synthesis_strategy"), 1
@@ -281,10 +282,12 @@ DRAFT_RULES: Mapping[str, DraftRule] = {
         "same_author_existing_review",
     ),
     **_rule("never", "picots_enabled"),
-    **_meta_rule("never", "is_living_review", "review_stage"),
+    **_meta_rule("never", "is_living_review", "review_stage", "planned_ai_use"),
 }
 
 #: The ``projects`` columns a snapshot carries (the switch lives in ``settings``).
+#: A column added later: restoring an older snapshot keeps the current text, so ``_replay``
+#: in ``protocol_history.py`` must keep that field's provenance.
 SNAPSHOT_COLUMNS: tuple[str, ...] = (
     "review_title",
     "condition_studied",

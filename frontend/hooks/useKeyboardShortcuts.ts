@@ -19,6 +19,8 @@ type ChordBinding = {
   allowInDialogs?: boolean;
   /** Leave the key to a focused button or link: a bare Enter there is its click. */
   yieldToControls?: boolean;
+  /** A held key does nothing. */
+  ignoreRepeat?: boolean;
 };
 
 type SequenceBinding = {
@@ -110,7 +112,7 @@ export function useKeyboardShortcuts({
         clearPending();
         if (!b.allowInDialogs && isDialogOpen()) return true;
         e.preventDefault();
-        b.handler();
+        if (!(b.ignoreRepeat && e.repeat)) b.handler();
         return true;
       }
       return false;

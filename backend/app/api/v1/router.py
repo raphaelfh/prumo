@@ -42,10 +42,14 @@ from app.api.v1.endpoints import (
     project_templates,
     protocol_draft,
     pubmed_import,
+    pubmed_searches,
     quality_summary,
+    register_searches,
     reporting_methods,
     screening,
     screening_ai,
+    search_runs,
+    search_strategies,
     section_extraction,
     studies,
     template_catalogue,
@@ -214,6 +218,30 @@ api_router.include_router(
     article_ris_import.router,
     prefix="/projects",
     tags=["articles"],
+)
+
+api_router.include_router(
+    pubmed_searches.router,
+    prefix="/projects",
+    tags=["searches"],
+)
+
+api_router.include_router(
+    register_searches.router,
+    prefix="/projects",
+    tags=["searches"],
+)
+
+api_router.include_router(
+    search_runs.router,
+    prefix="/projects",
+    tags=["searches"],
+)
+
+api_router.include_router(
+    search_strategies.router,
+    prefix="/projects",
+    tags=["searches"],
 )
 
 api_router.include_router(

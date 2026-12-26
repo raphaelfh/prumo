@@ -6,12 +6,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-MAX_PMIDS = 10_000
+from app.schemas.search_run import ImportRunErrorCode, ImportRunStatus, ImportSearch
 
-ImportRunStatus = Literal["pending", "running", "completed", "failed"]
-# Why a run failed, when known: NCBI kept failing, the task hit its time
-# limit, or the run stayed live past the stale cutoff.
-ImportRunErrorCode = Literal["NCBI_UNAVAILABLE", "IMPORT_TIME_LIMIT", "IMPORT_STALE"]
+MAX_PMIDS = 10_000
 
 
 class PubmedImportRequest(BaseModel):
@@ -23,6 +20,10 @@ class PubmedImportRequest(BaseModel):
         min_length=1, max_length=MAX_PMIDS
     )
     dry_run: bool = False
+    search: ImportSearch | None = Field(
+        default=None,
+        description="The search these PMIDs come from; a dry run writes nothing of it.",
+    )
 
 
 class PubmedDryRunRead(BaseModel):
@@ -50,13 +51,14 @@ PubmedImportResult = Annotated[PubmedDryRunRead | PubmedImportStarted, Field(dis
 class ImportRunRead(BaseModel):
     """One import run's status and counts.
 
-    ``failed`` is the stored total of ``not_found`` plus ``fetch_failed``
-    (NCBI unavailable or an unparseable record); ``unchanged`` matched an
-    article and filled nothing.
+    For a run a task imports (PubMed, ClinicalTrials.gov) ``failed`` is the stored
+    total of ``not_found`` plus ``fetch_failed`` (the source unavailable or an
+    unparseable record); both are 0 for the other sources. ``unchanged`` matched
+    an article and filled nothing.
     """
 
     sync_run_id: UUID
-    source: Literal["pubmed", "zotero"]
+    source: Literal["pubmed", "clinicaltrials", "zotero", "ris"]
     status: ImportRunStatus
     total_received: int
     persisted: int

@@ -2,7 +2,7 @@
  * The board over the real hook and the fake server, inside the body that chooses the view.
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {MemoryRouter, useLocation, useNavigate} from 'react-router';
@@ -27,11 +27,12 @@ vi.mock('@/hooks/protocol/useProtocolField', async (importOriginal) => {
   };
 });
 
+import {removeButtonId} from '@/components/protocol/CriteriaField';
 import {ProtocolBody} from '@/components/protocol/ProtocolBody';
 import {useProtocolDocument, type ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {editsOf, type ProtocolRead} from '@/lib/protocol/fields';
 import {protocolKeys} from '@/lib/query-keys/protocol';
-import {createProtocolServer, protocolReadWith} from '@/test/helpers/protocolFixtures';
+import {createProtocolServer, framesOf, previousRead, protocolReadWith} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 
 const LABELS = {
@@ -73,7 +74,7 @@ function mount(values: Parameters<typeof protocolReadWith>[0] = {}, over: Partia
     </QueryClientProvider>,
   );
   const edits = () => editsOf((probe.doc as ProtocolDocumentApi).form.getValues(), read);
-  return {fake, read, edits};
+  return {fake, read, edits, queryClient};
 }
 
 const column = (name: string) => within(screen.getByRole('region', {name}));
@@ -447,5 +448,173 @@ describe('ProtocolBoard', () => {
     await userEvent.type(screen.getByDisplayValue('Stroke'), ' x');
     expect(renders.length).toBeGreaterThan(0);
     expect(new Set(renders)).toEqual(new Set(['picots.population.inclusion']));
+  });
+});
+
+describe('a board whose review type keeps elements waiting', () => {
+  const scoping = framesOf('scoping', LABELS);
+  const SCOPING = {review_type: 'scoping'} as const;
+  const SHOWN = ['Population', 'Concept', 'Context', 'General criteria'];
+  const ALL = ['Population', 'Concept', 'Comparators', 'Outcomes', 'Timing', 'Context', 'General criteria'];
+  const drawn = () => within(screen.getByRole('region', {name: 'Criteria by element'})).getAllByRole('heading', {level: 2}).map((h) => h.textContent?.replace(/^[A-Z](?=[A-Z])/, ''));
+  const toggle = () => screen.getByRole('button', {name: 'More details'});
+  const otherSaves = async (context: ReturnType<typeof mount>, values: Record<string, string>, type: string) => {
+    context.fake.externalWrite(values);
+    act(() => void context.queryClient.setQueryData(protocolKeys.document('p1'), {...context.fake.read(), ...framesOf(type, LABELS)}));
+    // The query tells its readers on a later tick.
+    await screen.findByRole('region', {name: framesOf(type, LABELS).labels.index_models});
+  };
+
+  it('three elements and General, the rest behind More details; open, six in their usual order', async () => {
+    mount(SCOPING, scoping);
+    expect(drawn()).toEqual(SHOWN);
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle().getAttribute('aria-controls')).toBe(screen.getByRole('region', {name: 'Criteria by element'}).id);
+    await userEvent.click(toggle());
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    expect(drawn()).toEqual(ALL);
+    await userEvent.click(toggle());
+    expect(drawn()).toEqual(SHOWN);
+  });
+
+  it('a waiting element that holds something is drawn, and a toggle is there only when one waits', () => {
+    mount({...SCOPING, 'picots.outcomes.exclusion': ['Cost']}, scoping);
+    expect(drawn()).toEqual(['Population', 'Concept', 'Outcomes', 'Context', 'General criteria']);
+    expect(toggle()).toBeInTheDocument();
+    cleanup();
+    mount({...SCOPING, 'picots.outcomes.exclusion': ['Cost'], 'picots.timing.description': 'x', 'picots.comparator_models.description': 'y'}, scoping);
+    expect(screen.queryByRole('button', {name: 'More details'})).toBeNull();
+  });
+
+  it('Move to… offers the drawn columns only', async () => {
+    mount({...SCOPING, 'picots.population.inclusion': ['Adults']}, scoping);
+    await userEvent.click(moveButton('Population: Include 1'));
+    const items = (await screen.findAllByRole('menuitem')).map((item) => item.textContent?.replace(/^[A-Z](?=[A-Z])/, ''));
+    expect(items).toEqual(['Concept', 'Context', 'General criteria']);
+  });
+
+  it('closing More details keeps a column that got a criterion', async () => {
+    mount({...SCOPING, 'picots.population.inclusion': ['Adults']}, scoping);
+    await userEvent.click(toggle());
+    await pointerMove('Population: Include 1', 'Outcomes');
+    await userEvent.click(toggle());
+    expect(drawn()).toEqual(['Population', 'Concept', 'Outcomes', 'Context', 'General criteria']);
+  });
+
+  it('Undo of a move out of a column closed since opens it again', async () => {
+    mount(SCOPING, scoping);
+    await userEvent.click(toggle());
+    await userEvent.click(column('Outcomes').getByRole('button', {name: 'Add include criterion for Outcomes'}));
+    await userEvent.keyboard('Death{Enter}');
+    await userEvent.click(column('Population').getByRole('button', {name: 'Add include criterion for Population'}));
+    await pointerMove('Outcomes: Include 1', 'Population');
+    await userEvent.click(toggle());
+    expect(screen.queryByRole('region', {name: 'Outcomes'})).toBeNull();
+    await undo();
+    expect(column('Outcomes').getByDisplayValue('Death')).toBeInTheDocument();
+  });
+
+  it.each(['comparator_models', 'outcomes', 'timing'])('a column with the focus stays drawn when the waiting list changes (%s)', async (slot) => {
+    const context = mount({review_type: 'other'});
+    const name = LABELS[slot as keyof typeof LABELS];
+    const add = column(name).getByRole('button', {name: `Add include criterion for ${name}`});
+    act(() => add.focus());
+    await otherSaves(context, SCOPING, 'scoping');
+    expect(column(name).getByRole('button', {name: `Add include criterion for ${name}`})).toBe(add);
+    expect(add).toHaveFocus();
+    expect(drawn()).toEqual(['Population', 'Concept', name, 'Context', 'General criteria']);
+  });
+
+  it('the way back keeps the column and its focus, and the toggle goes', async () => {
+    const context = mount(SCOPING, scoping);
+    await userEvent.click(toggle());
+    const add = column('Outcomes').getByRole('button', {name: 'Add include criterion for Outcomes'});
+    act(() => add.focus());
+    await otherSaves(context, {review_type: 'interventional'}, 'interventional');
+    expect(column('Outcomes').getByRole('button', {name: 'Add include criterion for Outcomes'})).toBe(add);
+    expect(add).toHaveFocus();
+    expect(drawn()).toEqual(['Population', 'Index models', 'Comparators', 'Outcomes', 'Timing', 'Setting', 'General criteria']);
+    expect(screen.queryByRole('button', {name: 'More details'})).toBeNull();
+  });
+
+  const addInclude = (name: string) => column(name).getByRole('button', {name: `Add include criterion for ${name}`});
+
+  it('a focused X that removes its row leaves no hold: the empty column goes', async () => {
+    const context = mount({review_type: 'other', 'picots.comparator_models.inclusion': ['Placebo']});
+    await userEvent.click(document.getElementById(removeButtonId('picots.comparator_models.inclusion', 0)) as HTMLElement);
+    act(() => probe.doc?.form.setValue('review_type', 'scoping'));
+    await saveOnBoard();
+    expect(context.fake.stored('review_type')).toBe('scoping');
+    // The saved read names the elements its own way: Comparator, Outcomes and Timing are the ones gone.
+    expect(drawn().slice(1)).toEqual(SHOWN.slice(1));
+  });
+
+  it('a window that loses the focus keeps the hold', async () => {
+    const context = mount({review_type: 'other'});
+    const add = addInclude('Outcomes');
+    act(() => add.focus());
+    fireEvent.focusOut(add);
+    await otherSaves(context, SCOPING, 'scoping');
+    expect(addInclude('Outcomes')).toBe(add);
+    fireEvent.focusIn(add);
+    expect(add).toHaveFocus();
+  });
+
+  it('a textarea with a caret keeps the focus and the selection', async () => {
+    const context = mount({review_type: 'other', 'picots.comparator_models.inclusion': ['Placebo tablets']});
+    const box = screen.getByDisplayValue('Placebo tablets') as HTMLTextAreaElement;
+    act(() => box.focus());
+    box.setSelectionRange(2, 5);
+    await otherSaves(context, SCOPING, 'scoping');
+    expect(screen.getByDisplayValue('Placebo tablets')).toBe(box);
+    expect(box).toHaveFocus();
+    expect([box.selectionStart, box.selectionEnd]).toEqual([2, 5]);
+  });
+
+  it('Add moves the focus inside the column and keeps the hold', async () => {
+    const context = mount({review_type: 'other'});
+    act(() => addInclude('Outcomes').focus());
+    await userEvent.keyboard('{Enter}');
+    const row = document.activeElement as HTMLElement;
+    expect(row).toHaveAttribute('data-add-row');
+    await otherSaves(context, SCOPING, 'scoping');
+    expect(row).toBeInTheDocument();
+    expect(row).toHaveFocus();
+  });
+
+  it('an open Move to menu keeps its column', async () => {
+    const context = mount({review_type: 'other', 'picots.comparator_models.inclusion': ['Placebo']});
+    await userEvent.click(moveButton('Comparators: Include 1'));
+    const menu = await screen.findByRole('menu');
+    context.fake.externalWrite(SCOPING);
+    act(() => void context.queryClient.setQueryData(protocolKeys.document('p1'), {...context.fake.read(), ...scoping}));
+    await waitFor(() => expect(within(menu).queryByRole('menuitem', {name: /Outcomes/})).toBeNull());
+    expect(menu).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await settle();
+    expect(moveButton('Comparators: Include 1')).toHaveFocus();
+  });
+
+  it('a column filled by another save stays behind the toggle, which counts it', async () => {
+    const context = mount(SCOPING, scoping);
+    context.fake.externalWrite({'picots.outcomes.exclusion': ['Cost']});
+    act(() => void context.queryClient.setQueryData(protocolKeys.document('p1'), {...context.fake.read(), ...scoping}));
+    const counted = await screen.findByRole('button', {name: 'More details (1 filled)'});
+    expect(drawn()).toEqual(SHOWN);
+    await userEvent.click(counted);
+    expect(drawn()).toEqual(ALL);
+    expect(counted).toHaveAccessibleName('More details');
+  });
+
+  it('a reader has the toggle too', async () => {
+    mount(SCOPING, {...scoping, can_edit: false});
+    await userEvent.click(toggle());
+    expect(drawn()).toEqual(ALL);
+  });
+
+  it('no more_slots: as today', () => {
+    mount({review_type: 'other'}, {...previousRead({labels: LABELS}), needs: [], unknown: 1} as never);
+    expect(drawn()).toEqual(COLUMNS);
+    expect(screen.queryByRole('button', {name: 'More details'})).toBeNull();
   });
 });

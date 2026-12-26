@@ -32,6 +32,12 @@ Headers should be thin (h-12 / 48px) and serve as a navigation anchor, not just 
 - **Background:** `bg-background/80` with `backdrop-blur-md`.
 - **Border:** `border-b border-border/40`.
 - **Typography:** `text-[13px] font-medium`.
+- **Place:** in the content column, beside the sidebar, which has the window's
+  full height. One header per page, 48px with its border.
+- **Order, from the left:** breadcrumb, the section's views, then at the right
+  edge the page's actions, the bell and the panel toggle. The views start at a
+  fixed place, whatever the names, the active view or the panel (`Topbar`,
+  `VIEWS_START`).
 
 ### The "Professional" Sidebar
 
@@ -42,7 +48,8 @@ Sidebars should feel integrated into the window, not like a separate drawer.
 - **Active State:** A subtle `bg-muted` or `bg-primary/5`, never a heavy highlight.
 - **Icons:** Always `h-4 w-4` with `strokeWidth={1.5}`.
 - **Collapse is binary:** fully visible or fully hidden (width 0, no icon rail,
-  no border, no hover-peek). ⌘B or the topbar `PanelLeftOpen` toggle reopens it.
+  no border, no hover-peek). ⌘B or its toggle opens and closes it. The toggle
+  is one button that `AppShell` pins at the window's corner: it never moves.
 
 ## 3. Component Specifications
 
@@ -159,6 +166,20 @@ shown on a coarse pointer.
    **Move to…**; the grip is hidden on a coarse pointer and is no tab stop).
    What a drop may not change is not a parameter of the move: a criterion's drop
    takes a column, never Include or Exclude, so no gesture can flip it.
+
+**The protocol start box with questions** (`components/protocol/AskedQuestions.tsx`).
+When a draft ends with questions, they take the place of the box and its hint: the
+idea as sent, one card per question with **Draft from this question**, then
+**Draft from my own words**, **Change my idea** and **Fill it in myself**. Once the
+document is open, one line says the questions are waiting and opens them in place
+(`ProtocolNotices`). One idea stands in one place: it is not also offered as a kept
+text. A card's texts are the model's: plain text, no score, and no link but the
+search for existing reviews.
+
+**A panel under a field** (`components/protocol/TryAnother.tsx`): a quiet-underline
+link below the field opens it in the page's flow, never as a popup, and **Close**
+returns focus to the link. **The kept list** (`components/protocol/DraftOutcome.tsx`)
+is one sentence, then the field names as links with the quiet underline (`QUIET_LINK`).
 
 ## 5. Responsive Behaviour
 
@@ -278,7 +299,12 @@ cancel lifecycle is a route, not a popup. A popup is right only when:
 |---|---|
 | `AlertDialog` | A decision blocks the page: confirm, discard, delete. |
 | `Dialog` | A short, one-step form or a transient picker. |
-| `Sheet` | Persistent context beside a page that stays readable (inspector, history, diff). |
+| `Sheet` | Publishing review (diff), the phone menu, batch details; and the inspector and history sheets until they become views. |
+
+**Persistent context beside a page is a view of the right panel** (`components/layout/SidePanel`
+with `useSidePanel`), not a new `Sheet` and not a second split: one panel per page, a portal into
+`AppShell`, so the page keeps its state. A page has a split shell or `SidePanel`, never both (same
+shortcut). Rules: `docs/superpowers/design-system/sidebar-and-panels.md` § 10.
 
 **One frame, three sizes — never a width, height or padding class on the content**
 (`check_ui_primitives.py` gates it):
@@ -296,7 +322,9 @@ cancel lifecycle is a route, not a popup. A popup is right only when:
 - Footer: Cancel (`outline`, `sm`) immediately left of the primary
   (`default` or `destructive`, `sm`), right-aligned; a tertiary action sits
   far left (`sm:justify-between`). A destructive `AlertDialogAction` takes
-  `variant="destructive"`; Radix focuses Cancel, so Enter never destroys.
+  `variant="destructive"`; Radix focuses Cancel, so Enter never destroys. Exception, also
+  to the footer line in § 3: a dialog whose actions are different ways on (New project) has no Cancel;
+  X, Escape and a click outside close it.
 - Motion is 150/100 ms (sheets 200/150), fade plus a 2% scale, off under
   `prefers-reduced-motion`. Below `sm` every dialog is a bottom sheet.
 - Surface: hairline `border-border/40`; light mode a soft two-layer shadow
@@ -345,11 +373,19 @@ without saying so. Each rule is checkable; the gates are named.
    Enter also adds. Removable rows keep their tint with `text-foreground`.
 10. **Header actions never clip.** Page actions live in the top bar's slot
     (`useSetHeaderActions`) at every width. A label folds to `sr-only` on the
-    `@[48rem]/headerbar` container query (icon stays, `title`
+    `@[46.25rem]/headerbar` (740px) container query (icon stays, `title`
     carries the hover text; never `aria-label`, which replaces the composed
     name); the primary action is `shrink-0`. A section rail (`w-56`) becomes a
     horizontal strip below a `42rem` container, as `ProjectSettings` does. A page whose
     sections are in the app sidebar (`ProtocolDocument`) draws no second rail.
+    **Protocol's final mark** (`components/protocol/final/useFinalActions.tsx`) adds a
+    state label in muted text ("Final · v14 · …") and at most one outline button, **Mark as final**
+    or, once something changed, **Record amendment**; **Withdraw final mark** is in More
+    actions. The label is in the bar from `61.75rem`, in More actions below, and the other
+    actions' words fold later beside it (`FOLD` in `components/protocol/headerAction.tsx`).
+    **Export** (`components/protocol/export/ExportMenu.tsx`) is one button that opens Download
+    Word (only when the protocol read says `word`), Copy for PROSPERO and Export .md. It is in
+    the bar at every width, and not on the start box.
 11. **Status color.** Icons are neutral (`text-muted-foreground`, `text-foreground` when active)
     unless they show a status, AI or a PICO letter: navigation and template icons take
     no hue. Fills (`bg-|border-|ring-destructive|warning|info|success`)
@@ -368,7 +404,9 @@ without saying so. Each rule is checkable; the gates are named.
 13. **A document page.** A page that reads as one document (`ProtocolDocument`) puts the label
     above the field and the field's question as its placeholder. A rarely used field that is
     empty sits behind "More details"; the loaded value decides, never what is typed, so a field
-    does not move under the cursor.
+    does not move under the cursor. Elements the review type does not use wait there too:
+    decided on load and when the type is saved, never while a type is only chosen. A starting
+    text is added after what is there, never by itself, and lands on its first blank.
 
 **What the gates can and cannot see.** `field-affordance` in
 `check_ui_primitives.py` is a lint over literal tag attributes. It cannot see
@@ -399,9 +437,9 @@ A phone is a first-class target (390 wide), not a squeezed desktop. Rules, each 
 1. **Breakpoint.** The app is "mobile" below `lg` (1024): hamburger + `MobileSidebar` sheet replace the sidebar. A *page* reacts to the room it is given (container queries), never to the viewport.
 2. **One column.** A sectioned page (`ProtocolDocument`, Configuration, User settings) is a single column below 42rem of room. Its section rail becomes a horizontally scrolling strip on top of the body, the active item scrolled to the middle, with no second pane. The pattern lives once, in `components/settings/SectionLayout.tsx` (`items`, `activeId`, `onSelect`, `ariaLabel`, `tabs`, plus `status` on an item for what is left in it, `current`, the `aria-current` of a page that scrolls through its sections, and `listedInSidebar`, for a page whose sections the app sidebar lists: a strip at every width, and none while the sidebar shows them). A page never hand-rolls a rail: `check_ui_primitives.py` (`section-rail-fork`) fails a `w-56` switched on `@[42rem]` anywhere else.
 3. **44px targets on a coarse pointer** (`[@media(pointer:coarse)]:`, never a viewport prefix): the Button scale and pills reach it through the transparent `after:` hit box of `ui/touch.ts` while painting 36/32px (painted size and target are separate); rail rows, `SectionNavRail` and disclosure rows are rows and carry `min-h-11`; `Checkbox` and `Switch` keep their visual size and grow the hit area with an `after:` pseudo-element. A new bespoke clickable gets the same class.
-4. **Headers.** Page actions go in the top bar's slot (`useSetHeaderActions`), never in a second bar reserved for them. Action labels fold with `sr-only @[48rem]/headerbar:not-sr-only`, never `hidden`; the primary action is `shrink-0`. In the top bar the right slot is content-sized below 48rem so the left slot (breadcrumb) gets the room.
-5. **Breadcrumb.** On a compact bar (below 34rem of bar) the project crumb folds to `sr-only` beside a section crumb (a two-letter stub is no name), and the view switcher keeps its full label: when room runs out, the more specific label wins (view name, then section crumb, which truncates last-but-one). From 34rem the project crumb is capped only by `max-w-none` and the section crumb is `shrink-0`. Never fold a crumb with `hidden`.
+4. **Headers.** Page actions go in the top bar's slot (`useSetHeaderActions`), never in a second bar reserved for them. The bar folds at three widths of its own, not of the window: under 800 (`50rem`) the project crumb, under 740 (`46.25rem`) the words of the actions and the info button, under 600 (`37.5rem`) the views, which become one menu. On a coarse pointer, and in Screening, the menu stays up to 740, because the tabs do not fit. Action labels fold with `sr-only @[46.25rem]/headerbar:not-sr-only`, never `hidden`. The right slot is always as wide as its content. The bell and the panel toggle never fold. Protocol has widths of its own (`FOLD`, `DRAWN` and `MENU_GONE` in `components/protocol/headerAction.tsx`). Drawn in the bar: Connect and Versions from 440 (`27.5rem`), Mark as final or Record amendment from 492 (`30.75rem`), the missing total from 600 (`37.5rem`), "Nothing missing" from 620 (`38.75rem`), the final label from 988 (`61.75rem`). Below its width each is an item of More actions, except "Nothing missing". More actions goes once it would be empty; with Withdraw final mark it stays at every width. Export is drawn at every width. Words appear: Save from 740 (`46.25rem`); Connect and Versions from 824 (`51.5rem`), from 956 (`59.75rem`) beside Mark as final, and from 1440 (`90rem`) beside the final label (956 for who cannot edit); Mark as final from 1048 (`65.5rem`); Record amendment from 1120 (`70rem`); Export from 956, from 1048 beside Mark as final, and from 1440 beside the final label (956 for who cannot edit). Two rules for controls that are not built yet: the counts of the inactive views and the word of Back fold under 740 (Back keeps its icon), and the views' menu shows the counts.
+5. **Breadcrumb.** Under 800 of bar the project crumb folds to `sr-only` beside a section crumb (a two-letter stub is no name). From a 1024 window up it is also folded while the sidebar is open, because the sidebar shows the name; "Project name unavailable" and "Unknown project" stay, since only the bar says them. In Screening the name waits for a 1024 window. When room runs out the project crumb gives way first, then the section crumb truncates; beside views both stay inside a slot of fixed width, so the views do not move. Without views the breadcrumb takes the free width. Never fold a crumb with `hidden`.
 6. **Overlays.** Below `sm` a dialog is a bottom sheet; the nav drawer and every Radix sheet close on backdrop tap and Escape. No gesture library: swipe-to-close is not offered.
 7. **Safe areas.** The viewport meta carries `viewport-fit=cover`; anything pinned to the bottom pads with `env(safe-area-inset-bottom)` (`overlayFooter` does: `pb-[max(1.25rem,env(safe-area-inset-bottom))]`).
 8. **No horizontal page scroll.** At 360, 390 and 430 wide `document.documentElement.scrollWidth <= innerWidth` on every page. Check it in the browser loop (Playwright `isMobile: true, hasTouch: true`, which also makes `pointer: coarse` match) and list targets under 44x44 with the target census of § 6.
-9. **One-pane master-detail.** On a phone in either orientation (`useIsPhone`: below `sm`, or touch with a short viewport, so turning it never remounts an unsaved edit) a list + record screen (`ListDetailSplitShell`: Articles, Screening, Duplicates) shows ONE pane at a time. Opening a record replaces the list, toolbar and status strip with the record at full height under a Back bar (labelled ghost button, copy `layout.backToList`); there is no resize handle and no half-height record. The list stays mounted but `invisible` + `inert` and still laid out, so its scroll position, filters, search and checked rows survive; Back, Escape (where the shell owns Escape) and the Topbar panel toggle close the record and focus returns to the cursor row. Between `sm` and `lg` the stacked resizable split stays; from `lg` the docked split. The browser back gesture is not wired: the selection lives in the URL with `replace`, so it leaves the page, not the record.
+9. **One-pane master-detail.** On a phone in either orientation (`useIsPhone`: below `sm`, or touch with a short viewport, so turning it never remounts an unsaved edit) a list + record screen (`ListDetailSplitShell`: Articles, Screening) shows ONE pane at a time. Opening a record replaces the list, toolbar and status strip with the record at full height under a Back bar (labelled ghost button, copy `layout.backToList`); there is no resize handle and no half-height record. The list stays mounted but `invisible` + `inert` and still laid out, so its scroll position, filters, search and checked rows survive; Back, Escape (where the shell owns Escape) and the panel toggle at the right end of the top bar (§2) close the record and focus returns to the cursor row. Between `sm` and `lg` the stacked resizable split stays; from `lg` the docked split. The browser back gesture is not wired: the selection lives in the URL with `replace`, so it leaves the page, not the record.

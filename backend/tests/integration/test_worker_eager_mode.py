@@ -20,11 +20,13 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from itertools import product
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
+import structlog
 
 from app.worker.celery_app import celery_app
 
@@ -38,6 +40,14 @@ def eager_mode(monkeypatch: pytest.MonkeyPatch) -> None:
     """Run every Celery task synchronously in the pytest process."""
     monkeypatch.setattr(celery_app.conf, "task_always_eager", True)
     monkeypatch.setattr(celery_app.conf, "task_eager_propagates", True)
+
+
+@pytest.fixture(autouse=True)
+def asked_check(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """What the import tasks ask for once their records are committed."""
+    ask = AsyncMock()
+    monkeypatch.setattr("app.worker.tasks.import_tasks.request_check_after_import", ask)
+    return ask
 
 
 class _FakeAsyncSession:
@@ -273,7 +283,9 @@ def test_export_articles_task_signature_and_kwargs_alignment() -> None:
 # ----------------------------------------------------------------------
 
 
-def test_import_zotero_collection_task_signature_and_kwargs_alignment() -> None:
+def test_import_zotero_collection_task_signature_and_kwargs_alignment(
+    asked_check: AsyncMock,
+) -> None:
     """The Zotero collection import — service returns a dataclass with
     a ``results`` list; the task flattens it into a JSON-safe dict.
     """
@@ -283,7 +295,9 @@ def test_import_zotero_collection_task_signature_and_kwargs_alignment() -> None:
     )
     from app.worker.tasks.import_tasks import import_zotero_collection_task
 
-    session = _FakeAsyncSession()
+    order: list[str] = []
+    session = _recording_session(order)
+    asked_check.side_effect = lambda *_: order.append("ask")
     fake_service = MagicMock()
     fake_service.import_collection = AsyncMock(
         return_value=ZoteroImportResult(
@@ -341,7 +355,202 @@ def test_import_zotero_collection_task_signature_and_kwargs_alignment() -> None:
     assert result["imported"] == 1
     assert result["results"][0]["zotero_key"] == "KEY1"
     fake_service.import_collection.assert_awaited_once()
-    session.commit.assert_awaited()  # task commits on the happy path
+    assert order == ["commit", "ask"]  # one duplicate check, after the task's own commit
+
+
+def test_retry_failed_zotero_sync_task_asks_for_a_check_after_its_commit(
+    asked_check: AsyncMock,
+) -> None:
+    from uuid import UUID
+
+    from app.worker.tasks.import_tasks import retry_failed_zotero_sync_task
+
+    order: list[str] = []
+    session = _recording_session(order)
+    asked_check.side_effect = lambda *_: order.append("ask")
+    result = MagicMock(imported=1, updated=0, failed=0, skipped=0)
+    fake_service = MagicMock(retry_failed_items=AsyncMock(return_value=(None, result)))
+    project_id = str(uuid4())
+
+    with (
+        patch("app.services.zotero_import_service.ZoteroImportService", return_value=fake_service),
+        patch("app.core.factories.create_storage_adapter", return_value=MagicMock()),
+        patch("app.worker._session.worker_session", new=_session_factory_returning(session)),
+        patch("app.core.deps.get_supabase_client", return_value=MagicMock()),
+    ):
+        payload = retry_failed_zotero_sync_task.apply(
+            kwargs={
+                "project_id": project_id,
+                "source_sync_run_id": str(uuid4()),
+                "user_id": str(uuid4()),
+                "sync_run_id": str(uuid4()),
+            }
+        ).get(timeout=5)
+
+    assert payload["imported"] == 1
+    assert order == ["commit", "ask"]
+    asked_check.assert_awaited_once_with(session, UUID(project_id))
+
+
+class _RetryAsked(Exception):
+    """Stands in for Celery's ``Retry``."""
+
+
+@pytest.mark.parametrize("task_name", ["import", "retry"])
+def test_a_zotero_task_that_fails_asks_for_a_check(asked_check: AsyncMock, task_name: str) -> None:
+    """The items before the failure are committed one by one, so they still need a check."""
+    from uuid import UUID
+
+    from app.worker.tasks import import_tasks
+
+    order: list[str] = []
+    session = _recording_session(order)
+    asked_check.side_effect = lambda *_: order.append("ask")
+    failure = RuntimeError("Zotero went away")
+    fake_service = MagicMock(
+        import_collection=AsyncMock(side_effect=failure),
+        retry_failed_items=AsyncMock(side_effect=failure),
+    )
+    project_id = str(uuid4())
+    kwargs = {"project_id": project_id, "user_id": str(uuid4()), "sync_run_id": str(uuid4())}
+    if task_name == "import":
+        task = import_tasks.import_zotero_collection_task
+        kwargs["collection_key"] = "ABCD1234"
+    else:
+        task = import_tasks.retry_failed_zotero_sync_task
+        kwargs["source_sync_run_id"] = str(uuid4())
+
+    with (
+        patch("app.services.zotero_import_service.ZoteroImportService", return_value=fake_service),
+        patch("app.core.factories.create_storage_adapter", return_value=MagicMock()),
+        patch("app.worker._session.worker_session", new=_session_factory_returning(session)),
+        patch("app.core.deps.get_supabase_client", return_value=MagicMock()),
+        patch.object(task, "retry", side_effect=_RetryAsked) as retry,
+        pytest.raises(_RetryAsked),
+    ):
+        task.apply(kwargs=kwargs).get(timeout=5)
+
+    assert order == ["rollback", "ask"]
+    asked_check.assert_awaited_once_with(session, UUID(project_id))
+    retry.assert_called_once_with(exc=failure)
+
+
+@pytest.mark.parametrize("has_run", [True, False])
+def test_zotero_task_at_its_time_limit_fails_the_run(asked_check: AsyncMock, has_run: bool) -> None:
+    from uuid import UUID
+
+    from celery.exceptions import SoftTimeLimitExceeded
+
+    from app.worker.tasks.import_tasks import import_zotero_collection_task
+
+    order: list[str] = []
+    session = _recording_session(order)
+    asked_check.side_effect = lambda *_: order.append("ask")
+    zotero = MagicMock()
+    zotero.import_collection = AsyncMock(side_effect=SoftTimeLimitExceeded())
+    service_cls, service = _fake_pubmed_service(order)
+    kwargs = {
+        "project_id": str(uuid4()),
+        "collection_key": "ABCD1234",
+        "user_id": str(uuid4()),
+        "sync_run_id": str(uuid4()) if has_run else None,
+    }
+
+    with (
+        patch("app.services.zotero_import_service.ZoteroImportService", return_value=zotero),
+        patch("app.services.pubmed_import_service.PubmedImportService", new=service_cls),
+        patch("app.core.factories.create_storage_adapter", return_value=MagicMock()),
+        patch("app.core.deps.get_supabase_client", return_value=MagicMock()),
+        patch("app.worker._session.worker_session", new=_session_factory_returning(session)),
+        patch.object(import_zotero_collection_task, "retry") as retry,
+    ):
+        result = import_zotero_collection_task.apply(kwargs=kwargs).get(timeout=5)
+
+    assert result == {"sync_run_id": kwargs["sync_run_id"], "status": "failed"}
+    zotero.import_collection.assert_awaited_once()
+    retry.assert_not_called()
+    asked_check.assert_awaited_once_with(session, UUID(kwargs["project_id"]))
+    if not has_run:
+        service.mark_failed.assert_not_awaited()
+        assert order == ["ask"]
+        return
+    service.mark_failed.assert_awaited_once_with(
+        project_id=UUID(kwargs["project_id"]),
+        sync_run_id=UUID(kwargs["sync_run_id"]),
+        error_code="IMPORT_TIME_LIMIT",
+    )
+    assert order == ["mark_failed", "commit", "ask"]
+
+
+def _zotero_task(task_name: str) -> tuple[Any, dict[str, Any]]:
+    from app.worker.tasks import import_tasks
+
+    kwargs = {"project_id": str(uuid4()), "user_id": str(uuid4()), "sync_run_id": str(uuid4())}
+    if task_name == "import":
+        return import_tasks.import_zotero_collection_task, kwargs | {"collection_key": "ABCD1234"}
+    return import_tasks.retry_failed_zotero_sync_task, kwargs | {"source_sync_run_id": str(uuid4())}
+
+
+@pytest.mark.parametrize(
+    ("task_name", "case"),
+    [
+        *product(("import", "retry"), ("marked", "retries-left", "no-database")),
+        ("import", "no-run"),  # only an import may come without its run
+    ],
+)
+def test_a_zotero_run_is_failed_when_its_retries_are_used_up(task_name: str, case: str) -> None:
+    """The browser waits while the run is pending; whatever happens, the task ends with its error."""
+    from uuid import UUID
+
+    from celery.exceptions import Retry
+
+    order: list[str] = []
+    session = _recording_session(order)
+    failure = RuntimeError("the cause")
+    zotero = MagicMock(
+        import_collection=AsyncMock(side_effect=failure),
+        retry_failed_items=AsyncMock(side_effect=failure),
+    )
+    service_cls, service = _fake_pubmed_service(order)
+    if case == "no-database":
+        service.mark_failed.side_effect = ConnectionError("database is down")
+    task, kwargs = _zotero_task(task_name)
+    if case == "no-run":
+        kwargs["sync_run_id"] = None
+
+    with (
+        patch("app.services.zotero_import_service.ZoteroImportService", return_value=zotero),
+        patch("app.services.pubmed_import_service.PubmedImportService", new=service_cls),
+        patch("app.core.factories.create_storage_adapter", return_value=MagicMock()),
+        patch("app.core.deps.get_supabase_client", return_value=MagicMock()),
+        patch("app.worker._session.worker_session", new=_session_factory_returning(session)),
+        structlog.testing.capture_logs() as logs,
+    ):
+        if case == "retries-left":
+            stop = patch.object(task, "retry", side_effect=Retry())
+            with stop, pytest.raises(Retry):
+                task.apply(kwargs=kwargs, retries=task.max_retries - 1)
+        else:
+            with pytest.raises(RuntimeError) as raised:
+                task.apply(kwargs=kwargs, retries=task.max_retries)
+            assert raised.value is failure
+
+    if case in ("retries-left", "no-run"):
+        service.mark_failed.assert_not_awaited()
+        return
+    service.mark_failed.assert_awaited_once_with(
+        project_id=UUID(kwargs["project_id"]),
+        sync_run_id=UUID(kwargs["sync_run_id"]),
+        error_code="IMPORT_STALE",
+    )
+    if case == "marked":
+        assert order[-2:] == ["mark_failed", "commit"]
+    else:
+        assert [
+            (line["error_type"], line["cause"])
+            for line in logs
+            if line["event"] == "zotero_import.run_not_marked_failed"
+        ] == [("ConnectionError", "RuntimeError")]
 
 
 # ----------------------------------------------------------------------
@@ -376,7 +585,7 @@ def _recording_session(order: list[str]) -> _FakeAsyncSession:
 
 
 def test_import_pubmed_task_signature_and_kwargs_alignment(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, asked_check: AsyncMock
 ) -> None:
     import json
     from uuid import UUID
@@ -387,6 +596,7 @@ def test_import_pubmed_task_signature_and_kwargs_alignment(
 
     monkeypatch.setattr(settings, "NCBI_EMAIL", "dev@prumo.test")
     order: list[str] = []
+    asked_check.side_effect = lambda *_: order.append("ask")
     session = _recording_session(order)
     service_cls, service = _fake_pubmed_service(order)
     kwargs = _pubmed_kwargs()
@@ -406,12 +616,13 @@ def test_import_pubmed_task_signature_and_kwargs_alignment(
     assert call["pmids"] == ["42908551"]
     assert isinstance(call["client"], PubMedClient)
     assert isinstance(call["client"]._gate, RedisIntervalGate)  # one gate for every worker
-    session.commit.assert_awaited()
+    assert order == ["commit", "ask"]
+    asked_check.assert_awaited_once_with(session, UUID(kwargs["project_id"]))
     service.mark_failed.assert_not_awaited()
 
 
 def test_import_pubmed_task_fails_the_run_when_run_import_raises(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, asked_check: AsyncMock
 ) -> None:
     from uuid import UUID
 
@@ -420,6 +631,7 @@ def test_import_pubmed_task_fails_the_run_when_run_import_raises(
 
     monkeypatch.setattr(settings, "NCBI_EMAIL", "dev@prumo.test")
     order: list[str] = []
+    asked_check.side_effect = lambda *_: order.append("ask")
     session = _recording_session(order)
     service_cls, service = _fake_pubmed_service(
         order, run_import=AsyncMock(side_effect=RuntimeError("db went away"))
@@ -434,7 +646,7 @@ def test_import_pubmed_task_fails_the_run_when_run_import_raises(
         result = import_pubmed_task.apply(kwargs=kwargs).get(timeout=5)
 
     assert result == {"sync_run_id": kwargs["sync_run_id"], "status": "failed"}
-    assert order == ["rollback", "mark_failed", "commit"]
+    assert order == ["rollback", "mark_failed", "commit", "ask"]
     service.mark_failed.assert_awaited_once_with(
         project_id=UUID(kwargs["project_id"]),
         sync_run_id=UUID(kwargs["sync_run_id"]),
@@ -471,7 +683,7 @@ def test_import_pubmed_task_without_ncbi_email_fails_the_run(
 
 
 def test_import_pubmed_task_fails_the_run_at_the_soft_time_limit(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, asked_check: AsyncMock
 ) -> None:
     from uuid import UUID
 
@@ -482,6 +694,7 @@ def test_import_pubmed_task_fails_the_run_at_the_soft_time_limit(
 
     monkeypatch.setattr(settings, "NCBI_EMAIL", "dev@prumo.test")
     order: list[str] = []
+    asked_check.side_effect = lambda *_: order.append("ask")
     session = _recording_session(order)
     service_cls, service = _fake_pubmed_service(
         order, run_import=AsyncMock(side_effect=SoftTimeLimitExceeded())
@@ -495,7 +708,7 @@ def test_import_pubmed_task_fails_the_run_at_the_soft_time_limit(
         result = import_pubmed_task.apply(kwargs=kwargs).get(timeout=5)
 
     assert result == {"sync_run_id": kwargs["sync_run_id"], "status": "failed"}
-    assert order[-2:] == ["mark_failed", "commit"]
+    assert order[-3:] == ["mark_failed", "commit", "ask"]
     service.mark_failed.assert_awaited_once_with(
         project_id=UUID(kwargs["project_id"]),
         sync_run_id=UUID(kwargs["sync_run_id"]),
@@ -504,7 +717,7 @@ def test_import_pubmed_task_fails_the_run_at_the_soft_time_limit(
 
 
 def test_import_pubmed_task_fails_the_run_when_the_soft_limit_signal_lands_mid_await(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, asked_check: AsyncMock
 ) -> None:
     """Prefork delivers the soft limit by signal: it escapes ``asyncio.run``."""
     import asyncio
@@ -518,6 +731,7 @@ def test_import_pubmed_task_fails_the_run_when_the_soft_limit_signal_lands_mid_a
 
     monkeypatch.setattr(settings, "NCBI_EMAIL", "dev@prumo.test")
     order: list[str] = []
+    asked_check.side_effect = lambda *_: order.append("ask")
     session = _recording_session(order)
 
     async def awaits_io(**_: Any) -> str:
@@ -548,7 +762,7 @@ def test_import_pubmed_task_fails_the_run_when_the_soft_limit_signal_lands_mid_a
         sync_run_id=UUID(kwargs["sync_run_id"]),
         error_code="IMPORT_TIME_LIMIT",
     )
-    assert order[-2:] == ["mark_failed", "commit"]
+    assert order[-3:] == ["mark_failed", "commit", "ask"]
 
 
 def test_import_pubmed_task_never_retries() -> None:
@@ -561,3 +775,51 @@ def test_import_pubmed_task_never_retries() -> None:
         import_pubmed_task.time_limit
         < celery_app.conf.broker_transport_options["visibility_timeout"]
     )
+
+
+def test_the_register_task_uses_the_register_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``RedisIntervalGate`` keeps PubMed's defaults, so each task has to say its own."""
+    import asyncio
+
+    import httpx
+
+    from app.core.config import settings
+    from app.services.clinicaltrials_client import GATE_INTERVAL_S, GATE_KEY, ClinicalTrialsClient
+    from app.services.pubmed_client import (
+        GATE_LOCK_KEY,
+        MIN_REQUEST_INTERVAL_S,
+        RedisIntervalGate,
+    )
+    from app.worker.tasks.import_tasks import import_pubmed_task, import_register_task
+
+    monkeypatch.setattr(settings, "NCBI_EMAIL", "dev@prumo.test")
+    session = _FakeAsyncSession()
+    register_cls, register = _fake_pubmed_service([])
+    pubmed_cls, pubmed = _fake_pubmed_service([])
+
+    with (
+        patch("app.services.register_import_service.RegisterImportService", new=register_cls),
+        patch("app.services.pubmed_import_service.PubmedImportService", new=pubmed_cls),
+        patch("app.worker._session.worker_session", new=_session_factory_returning(session)),
+    ):
+        kwargs = _pubmed_kwargs()
+        import_pubmed_task.apply(kwargs=kwargs).get(timeout=5)
+        del kwargs["pmids"]
+        kwargs["nct_ids"] = ["NCT00000001"]
+        import_register_task.apply(kwargs=kwargs).get(timeout=5)
+
+    pubmed_gate = pubmed.run_import.await_args.kwargs["client"]._gate
+    assert (pubmed_gate._key, pubmed_gate._interval_s) == (GATE_LOCK_KEY, MIN_REQUEST_INTERVAL_S)
+
+    client = register.run_import.await_args.kwargs["client"]
+    assert isinstance(client, ClinicalTrialsClient)
+    assert isinstance(client._gate, RedisIntervalGate)
+    # One request through it, with no network and no Redis: the gate it takes is the register's.
+    redis = MagicMock()
+    redis.lock.return_value.acquire = AsyncMock(return_value=True)
+    client._gate._redis = redis
+    client._transport = httpx.MockTransport(lambda _: httpx.Response(200, json={"studies": []}))
+    assert asyncio.run(client.studies(["NCT00000001"])) == {}
+    redis.lock.assert_called_once()
+    assert redis.lock.call_args.args == (GATE_KEY,)
+    assert redis.lock.call_args.kwargs["timeout"] == GATE_INTERVAL_S

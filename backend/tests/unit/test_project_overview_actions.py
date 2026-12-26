@@ -33,11 +33,8 @@ def facts(**over: Any) -> OverviewFacts:
         can_arbitrate=True,
         total_references=10,
         inclusion_criteria=2,
-        exclusion_reasons=2,
         screening_configured=True,
-        not_enrolled=0,
         full_text_enabled=True,
-        awaiting_send=0,
         missing_pdfs=0,
         to_screen_title_abstract=0,
         to_screen_full_text=0,
@@ -58,12 +55,6 @@ MANAGER_STEPS = [
     ({"total_references": 0}, ("import_references", "?tab=articles")),
     ({"inclusion_criteria": 0}, ("plan_eligibility", "?tab=protocol&section=eligibility")),
     ({"screening_configured": False}, ("set_up_screening", "?tab=screening&screeningTab=settings")),
-    ({"not_enrolled": 4}, ("enroll_references", _TA)),
-    ({"awaiting_send": 3}, ("send_to_full_text", _TA)),
-    (
-        {"awaiting_send": 3, "exclusion_reasons": 0},
-        ("plan_eligibility", "?tab=protocol&section=eligibility"),
-    ),
     ({"missing_pdfs": 2}, ("attach_missing_pdfs", f"{_FT}&pdf=missing&status=all")),
     (
         {"in_scope": 5, "extraction_templates": 0},
@@ -89,8 +80,6 @@ def test_earlier_manager_steps_win_over_later_ones() -> None:
         total_references=0,
         inclusion_criteria=0,
         screening_configured=False,
-        not_enrolled=9,
-        awaiting_send=3,
         missing_pdfs=3,
         in_scope=3,
         extraction_templates=0,
@@ -104,7 +93,7 @@ def test_earlier_manager_steps_win_over_later_ones() -> None:
         pick(
             replace(everything, total_references=5, inclusion_criteria=1, screening_configured=True)
         )[0]
-        == "enroll_references"
+        == "attach_missing_pdfs"
     )
 
 
@@ -130,7 +119,7 @@ def test_a_reviewer_who_is_not_a_manager_never_gets_a_manager_step() -> None:
     assert pick(reviewer) is None
 
 
-def test_an_unseated_arbitrator_resolves_conflicts_before_screening_her_own_queue() -> None:
+def test_conflicts_come_before_the_callers_own_queue() -> None:
     consensus = facts(
         can_manage=False, can_arbitrate=True, conflicts_full_text=1, to_screen_title_abstract=5
     )
@@ -139,15 +128,18 @@ def test_an_unseated_arbitrator_resolves_conflicts_before_screening_her_own_queu
     assert pick(only_ta) == ("resolve_conflicts", f"{_TA}&status=conflict")
 
 
-def test_a_caller_who_cannot_arbitrate_is_never_sent_to_conflicts() -> None:
+def test_a_reviewer_with_a_conflict_of_their_own_is_sent_to_it() -> None:
     reviewer = facts(
-        can_manage=False, can_arbitrate=False, conflicts_full_text=3, conflicts_title_abstract=3
+        can_manage=False,
+        can_arbitrate=False,
+        conflicts_title_abstract=1,
+        to_screen_title_abstract=5,
     )
-    assert pick(reviewer) is None
+    assert pick(reviewer) == ("resolve_conflicts", f"{_TA}&status=conflict")
 
 
 def test_personal_work_outranks_a_manager_step() -> None:
-    manager = facts(can_arbitrate=False, not_enrolled=4, to_screen_title_abstract=2)
+    manager = facts(can_arbitrate=False, missing_pdfs=4, to_screen_title_abstract=2)
     assert pick(manager) == ("screen_title_abstract", f"{_TA}&status=to_screen")
 
 
@@ -169,5 +161,11 @@ def test_every_action_key_has_one_href_and_every_href_names_a_valid_tab() -> Non
     for href in every:
         assert href.startswith("?"), href
         assert parse_qs(href[1:])["tab"][0] in _TABS, href
-    assert HREFS["enroll_references"] == HREFS["send_to_full_text"]
-    assert len(set(every)) == len(every) - 1
+    assert len(set(every)) == len(every)
+
+
+@pytest.mark.parametrize("phase", ["title_abstract", "full_text"])
+def test_a_plain_reviewer_is_offered_their_own_conflict(phase: str) -> None:
+    mine = facts(can_manage=False, can_arbitrate=False, **{f"conflicts_{phase}": 1})
+    action = choose_next_action(mine)
+    assert action is not None and action.label_key == "resolve_conflicts"

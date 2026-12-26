@@ -8,6 +8,9 @@ from uuid import UUID, uuid4
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.repositories.duplicate_repository import DuplicateRepository
+from tests.integration.conftest import SEED
+
 
 async def make_article(db: AsyncSession, project_id: UUID, title: str = "batch article") -> UUID:
     article_id = uuid4()
@@ -18,6 +21,20 @@ async def make_article(db: AsyncSession, project_id: UUID, title: str = "batch a
         {"id": str(article_id), "pid": str(project_id), "t": title},
     )
     return article_id
+
+
+async def remove_as_duplicate(
+    db: AsyncSession, project_id: UUID, article_id: UUID, *, kept: UUID | None = None
+) -> None:
+    """Remove the article as a duplicate (of a new record), whatever work it already has."""
+    await DuplicateRepository(db).add_verdict(
+        project_id=project_id,
+        article_id=article_id,
+        kept_article_id=kept or await make_article(db, project_id, "kept record"),
+        verdict="duplicate",
+        basis="manual",
+        decided_by=SEED.primary_profile,
+    )
 
 
 async def make_batch(

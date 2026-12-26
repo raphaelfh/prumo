@@ -21,14 +21,10 @@ const CONFIG: ScreeningConfigRead = {
   can_review: true,
   enrolled: 2,
   exclusion_reasons: [],
-  full_text_count_locked: false,
   full_text_enrolled: 0,
-  full_text_ready: 0,
   full_text_reviewer_count: null,
-  not_enrolled: 0,
   reviewer_capable: 2,
   reviewer_count: 1,
-  reviewer_count_locked: false,
 } as ScreeningConfigRead;
 
 function row(articleId: string, status: ScreeningRecordRow['status']): ScreeningRecordRow {
@@ -39,6 +35,8 @@ function row(articleId: string, status: ScreeningRecordRow['status']): Screening
     doi: null,
     first_author: null,
     has_pdf: false,
+    held_as_duplicate: false,
+    selected_elsewhere: false,
     ingestion_source: null,
     journal_title: null,
     my_decision: null,
@@ -103,8 +101,9 @@ describe('useArticleScreeningStages', () => {
     expect(on.result.current.stageOf('a1')?.prefix).toBe('tabTitleAbstract');
   });
 
-  it('does not call records while screening is unconfigured', async () => {
-    const counts = serve({reviewer_count: null}, records([row('a1', 'included')]));
+  // Every article has an assignment from the start, so `enrolled` alone says nothing.
+  it('shows no chip in a project that does not screen', async () => {
+    const counts = serve({reviewer_count: null, enrolled: 2}, records([row('a1', 'to_screen')]));
     const hook = renderHook(() => useArticleScreeningStages('p1'), {wrapper: createQueryWrapper().wrapper});
     await waitFor(() => expect(counts.config).toBe(1));
     await act(async () => {

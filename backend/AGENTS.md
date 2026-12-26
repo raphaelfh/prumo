@@ -77,35 +77,64 @@ guard that drifted or was never made.
   assignment, then checks membership on the assignment's own project
   (404 missing / 403 non-member) and returns `ScreeningAssignmentRef`, not
   the ORM row. Decision and arbitration routes then run
-  `ensure_project_reviewer` / `ensure_project_arbitrator` on
-  `ref.project_id`. Assignment state and articles are read only through
-  `screening_review_service.assignment_states` and
+  `ensure_project_reviewer` on `ref.project_id`; who may rule is the service's
+  `may_rule` (seated or arbitrator, else 403). Assignment state and articles are read only through
+  `screening_assignment_states.assignment_states` and
   `screening_repository.live_assignments`, whose article join also matches
   `articles.project_id`.
 - **An article in the project's review scope** →
   `screening_review_service.included_article_ids` (the ONE included-set rule,
-  built on `assignment_states`; `article_scope_service.resolve_scope` wraps it
-  for `GET /projects/{id}/articles/scope`). Extraction, Quality, AI batches
+  built on `screening_assignment_states.assignment_states`, which returns a full-text
+  assignment only while the project has a full-text step and the record is kept at title/abstract;
+  `article_scope_service.resolve_scope` wraps it for `GET /projects/{id}/articles/scope`). Extraction, Quality, AI batches
   and export ask it for "is this article in scope" — never re-derive the rule
   from `assignment_states`, a client-supplied id list or `articleStage.ts`.
   Include is `screening_outcome.is_include`; PRISMA's `reports_box` uses the
   same test. The external scope is `external_selection_service.external_scope_ids`
   (selected, still in the project, minus `screening_review_service.excluded_article_ids`,
   whose test is `screening_outcome.is_exclude`). Outcomes only: nothing a peer
-  decided leaves it. The Overview (`project_overview_service.build_overview`)
+  decided leaves it. PRISMA's external box is
+  `external_selection_service.unanswered_groups`: selected, with no answer. The Overview (`project_overview_service.build_overview`)
   counts screening only through `assignment_states` + `screening_outcome.caller_status`
-  and reads the included set through `resolve_scope`, so its figures never exceed what
+  and reads the included set through `included_article_ids`, so its figures never exceed what
   the records list shows the same role; it adds no predicate. Export
   (`exports/extraction/run.resolve_request_ids`) and batch start
   (`ExtractionBatchService.create`) re-resolve it; the export `scope` and
   batch `scope` fields are the only client inputs.
 - **"Nobody can still change this outcome"** →
-  `screening_review_service.outcome_is_final`, built on `may_redecide` (the
-  `decide` guard: solo, no ruling) and `may_rule` (the `arbitrate` guard:
-  conflict, re-ruling, full-text PDF found later). Anything that shows a
+  `screening_assignment_states.outcome_is_final`: decided, in no waiting group
+  of duplicates, `may_rule` closed to an
+  arbitrator, and more than one answer (a single answer may be re-decided whenever one
+  person decides, so it is open whatever the current choice). Anything that shows a
   manager AI-derived data about a decided record (calibration disagreements)
   asks it; never re-derive it. Blind review: a record a manager can still
   re-decide must not have shown them the AI verdict.
+- **Who decides** is read through `screening_policy.load_policy` and written only by
+  `ScreeningPolicyService.set` and, for the default, by the first title/abstract answer
+  (`ScreeningReviewService.decide`). "Screening has begun" is
+  `screening_policy.screening_began_at`; an answer that counts is
+  `screening_repository.counted_answer`.
+- **Assignments are created by the database** (the `enter_title_abstract` and `enter_full_text`
+  triggers); never insert one.
+- **Who may start screening** where articles already have extraction or quality data
+  (`ScreeningPolicyRepository.leaving_at_start`): a manager, in Who decides, who confirms the count.
+  A first answer there is refused.
+- **Changing what was answered** → `screening_assignment_states.may_undo`, `may_redecide`
+  and `may_rule` are the only change rules; `may_join` says who may still add an answer.
+  `held` is decided only in `screening_outcome.derive_state`. Undo compares the client's
+  decision id with the caller's newest counted answer, never looks it up.
+- **"A removed copy was answered differently"** → `screening_merged_answers`, asked only by
+  `LoadedAssignments.states`: the record reads `conflict` with `copies_differ` until a ruling made
+  while the copy was merged into it (`ruled_while_merged`). A read serves `copies_differ` only to
+  a caller whose status is `conflict`, and never the copy's answer.
+- **Screening lock order:** project row, then the article's key
+  (`DuplicateRepository.lock_articles`), then the title/abstract assignment, then the
+  full-text one. Answer, undo, ruling and extraction creation take the project
+  `FOR SHARE` (`settings_for_share`), setting a choice and the first answer, which stores
+  one, `FOR UPDATE`; never upgrade in one
+  transaction. Read the policy after the share lock returns.
+- **Extraction work starts** through `article_read_service.hold_for_extraction`, before
+  any other lock (ADR 0029).
 - **Row-in-parent** → the named guard for that pair:
   `project_template_active_service.owned_template`,
   `template_section_service.owned_section`,
@@ -121,7 +150,10 @@ guard that drifted or was never made.
   project-scope connection in its project), `pat_service.owned_token` (a
   personal access token or OAuth connection in its owner; `kind` is part
   of the predicate), `screening_review_service.owned_decisions` (screening
-  decisions in their assignment), `external_selection_service.owned_selections`
+  decisions in their assignment), `duplicate_answer_service.owned_verdicts` (duplicate
+  rulings in their author and their project, an Undo's own rows left out; any missing,
+  foreign or another person's raises `NotFoundError`, answered 404),
+  `external_selection_service.owned_selections`
   (ACTIVE external selections of articles in their project; any missing, foreign
   or removed raises `ExternalSelectionNotFoundError`, answered 404),
   `study_service.owned_study` (a study in its project) and
@@ -134,8 +166,14 @@ guard that drifted or was never made.
   the only copy of the predicate),
   `protocol_version_service.owned_protocol_version` (a protocol version, by
   number, in its project; missing or foreign raise `NotFoundError`, answered 404),
+  `protocol_draft_service.owned_asked_draft` (a draft that ended `asked`, in its project
+  and its author; missing, foreign, another person's or not asked raise `NotFoundError`,
+  answered 404; `protocol_draft_repository._by_id` is the only copy of a draft's
+  `{id, project_id}` predicate),
   `ExtractionAttemptRepository.get_owned` (a section attempt by request id in its
-  owner) and `ArticleRepository.get_owned_run` / `run_in_project` (a Zotero or
+  owner), `search.runs.owned_search_run` (a search run in its project; `for_update` for
+  writers; missing or foreign raise `NotFoundError`, answered 404)
+  and `ArticleRepository.get_owned_run` / `run_in_project` (a Zotero or
   import sync run in its requester, or in its project). Need a new pair? Add
   ONE guard and import it — never copy a sibling. This list is load-bearing:
   the CI gate matches WHERE-clause shapes, so it cannot see a
@@ -143,20 +181,54 @@ guard that drifted or was never made.
 - **Writing a protocol column** → `protocol_version_service.versioned_write`, once per
   transaction, wrapping the writer; `project_protocol.write_project_columns` is the
   only column writer. Never set a protocol column or `protocol_revision` anywhere else.
+  A details or MCP write merges `protocol_metadata` key by key
+  (`project_details_service.merged_metadata`); a new metadata key needs a registry
+  entry, a draft rule and its place in `fields.ts`.
+- **Reading the protocol from another module** → `protocol_facts_service.protocol_facts`
+  (`docs/reference/protocol-facts.md`). It checks no membership: the caller has passed
+  the gate. Only the modules named in `scripts/fitness/check_protocol_boundary.py` read
+  the columns or call `snapshot_of`; its list only shrinks. The first general criteria are
+  written by `protocol_facts_service.set_criteria`, which refuses a protocol that has any.
+- **Counting a query in a source** → `search.preview.preview_search`
+  (`docs/reference/search-preview.md`); it checks the reviewer role and the person's quota
+  itself, and never commits the caller's session.
+- **The search strategy** is read and written only through `search.strategy`
+  (`docs/reference/current-strategy.md`); its query text is made only by
+  `search/render/pubmed.py`.
+- **"Somebody chose this value"** → `protocol_history.was_chosen`; a stored
+  `interventional` or `other` alone does not say so. Confirming a stored type is
+  `protocol_version_service.record_review_type`, a version with no text changed. A mark
+  (`record_state`) also writes one with no save behind it: the starting point, or an outside
+  change.
+- **Whether a protocol is final, and what changed since** → `protocol_marks.standing` and
+  `changes_since`; never re-derived. Marks are written only by `protocol_mark_service`, and
+  a trigger (migration 0113) refuses to change or delete one. Their kinds are enumerated in
+  `schemas/protocol_mark.ProtocolMarkKind` and the `kind` check of `models/protocol_mark.py`.
 - **A protocol draft** is started only through `protocol_draft_service.start_draft`
   and run only by `protocol_draft_runner`; its engine, and whose key it runs on, is
   `protocol_draft_engine.draft_engine` (ADR 0028), never the kickoff gate below; which fields it may fill is
-  `protocol_fields.DRAFT_RULES`; its text is returned only to its author.
+  `protocol_fields.DRAFT_RULES`; its text is returned only to its author. The question step
+  runs only in `protocol_draft_runner`; the person's lock and both limits are
+  `protocol_draft_uses`. The questions are read by their author only, through the state read.
+- **Whether a protocol may be redrawn, and which text is an idea draft's** →
+  `protocol_draft_again.again_basis`; never re-derived. Only a start that names the
+  draft may replace.
+- **"Who last wrote a protocol field"** → `protocol_history.last_writes`. Which fields an
+  AI drafted, over the whole history → `protocol_history.ai_drafts`, which keeps the draft
+  after a person's edit.
+- **The protocol's Word file** → `protocol_word_service.protocol_word` reads it into blocks
+  and checks no membership; `services/exports/protocol/docx_file.render` makes the bytes. That
+  module is the only one in `app/` that imports `docx`, and it cleans every string.
 - **What a trace records** → `app/llm/observability.py`, whose docstring states what
   is left out and what is not (AI prompts, log-line fields, headers). A log line's
   request path, query and validation errors go through `app/core/redaction.py`.
   A new free-text path parameter fails `test_request_trace_privacy.py`.
-- **What a protocol still needs** → `protocol_needs.protocol_needs`, asked by the page and
-  the Overview; never re-derive it.
+- **What a protocol still needs** → `protocol_needs.protocol_needs`, by review type, asked
+  by the page and the Overview; never re-derive it.
 - **"May THIS caller see the AI suggestion for this assignment"** →
   `screening_ai_service.visible_suggestion` (title/abstract only, `ai_visible`
   on, only `ok` rows, a manager who can review is blinded on a record they have
-  not decided; no manager bypass). The assignment read, `decide` and `arbitrate`
+  never answered, a withdrawn answer counting as answered; no manager bypass). The assignment read, `decide` and `arbitrate`
   ask it and `ai_visible_at_decision` is derived from its answer; never
   re-derive it from the settings or the suggestion tables.
 - **"The outcome was made with the AI hidden"** →
@@ -181,6 +253,9 @@ guard that drifted or was never made.
   endpoint passes the manager gate, commits, then kicks `screening_ai_tasks`.
 - **The screening queue order** → `screening_repository.QUEUE_ORDER`: the queue, the
   AI run selection and the calibration prefix all use it; never re-derive it.
+- **"Selected elsewhere, so nobody is asked about it"** →
+  `screening_assignment_states.selected_without_outcome` (the records list and the Overview);
+  in SQL, `screening_repository.selected_elsewhere`. It never asks whether somebody answered.
 - **An MCP tool's project** → the `@agent_tool(requires=…, project_arg=…)`
   choke point in `app/api/mcp/server.py`, in order: token scope, per-token
   rate limit, project resolution (`get_article_project_id` for
@@ -199,6 +274,21 @@ guard that drifted or was never made.
   its editor's name).
 - Endpoints may not reach a repository, so an api-layer guard calls the
   service wrapper (`assert_instance_in_coordinate`), not the repo.
+- **The groups of copies that wait** → `duplicate_read_service.waiting_groups`, the one
+  reader: what is shown, counted and answered is grouped by it. Never read the stored pairs
+  as groups.
+- **A duplicate ruling in its author and project** → `duplicate_answer_service.owned_verdicts`
+  (Undo; missing, foreign, another person's or itself an Undo: one 404).
+- **A possible duplicate kept out of the queue** → `duplicate_read_service.held_copies` with
+  `duplicate_groups.held_in_phase`, asked per phase; chosen without answers, it blocks nothing.
+- **"A removed copy was answered differently"** → `AssignmentSnapshot.copies_differ`, read
+  from `assignment_states` and never re-derived.
+- **Asking for a duplicate check** → `DuplicateCheckService.request`, commit, then
+  `kick_duplicate_check` when it answered True, through `asyncio.to_thread` in async code
+  (an import: `request_check_after_import`).
+  A rule's removal is written only by `DuplicateCheckService.run`, and put back as it was
+  when a Restore is undone (`DuplicateAnswerService.undo`); a new writer that
+  protects a record from it takes the project row for share first (ADR 0029).
 
 CI: `scripts/fitness/check_scope_guards.py` — a second implementation of
 an existing predicate fails the gate. Grandfathering needs a baseline

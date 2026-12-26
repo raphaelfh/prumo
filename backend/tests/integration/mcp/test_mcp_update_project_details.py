@@ -3,6 +3,8 @@ client, so handler lines register coverage (the ASGI blind spot)."""
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
@@ -545,3 +547,72 @@ async def test_the_expected_argument_advertises_the_loose_schema(mcp_client, pat
     expected_elig = props["expected"]["properties"]["eligibility_criteria"]
     assert "inclusion" in str(fields_elig)
     assert "inclusion" not in str(expected_elig)
+
+
+async def test_a_metadata_write_keeps_the_keys_it_leaves_out(
+    mcp_client, pat_primary_rw, db_session: AsyncSession
+):
+    stored = {"funding": "A", "databases": ["X"], "review_stage": {"searching": "started"}}
+    await db_session.execute(
+        text("UPDATE public.projects SET protocol_metadata = CAST(:m AS jsonb) WHERE id = :id"),
+        {"m": json.dumps(stored), "id": str(P)},
+    )
+    await db_session.flush()
+
+    body = structured(
+        await call_tool(
+            mcp_client,
+            pat_primary_rw,
+            "update_project_details",
+            {
+                "project_id": str(P),
+                "fields": {"protocol_metadata": {"funding": "B"}},
+                "expected": {"protocol_metadata": stored},
+            },
+        )
+    )
+
+    merged = {**stored, "funding": "B"}
+    assert body["before"] == {"protocol_metadata": stored}
+    assert body["after"] == {"protocol_metadata": merged}
+    assert (await _current(db_session, "protocol_metadata"))["protocol_metadata"] == merged
+    rows = await versions_of(db_session, P)
+    assert rows[-1]["origin"] == "agent"
+    assert rows[-1]["changed_fields"] == ["protocol_metadata.funding"]
+
+
+async def test_the_tool_says_what_leaving_a_key_out_means(mcp_client, pat_primary_rw):
+    async with mcp_client(pat_primary_rw) as client:
+        tools = {t.name: t for t in (await client.list_tools()).tools}
+    description = tools["update_project_details"].description
+    assert "a key left out is kept" in description
+    assert "not_started clears one" in description
+
+
+async def test_planned_ai_use_survives_a_write_that_leaves_it_out(
+    mcp_client, pat_primary_rw, db_session: AsyncSession
+):
+    async def write(metadata: dict[str, str]) -> dict:
+        expected = (await _current(db_session, "protocol_metadata"))["protocol_metadata"]
+        return structured(
+            await call_tool(
+                mcp_client,
+                pat_primary_rw,
+                "update_project_details",
+                {
+                    "project_id": str(P),
+                    "fields": {"protocol_metadata": metadata},
+                    "expected": {"protocol_metadata": expected},
+                },
+            )
+        )
+
+    await write({"planned_ai_use": "Screening"})
+    version = (await versions_of(db_session, P))[-1]
+    assert version["origin"] == "agent"
+    assert version["changed_fields"] == ["protocol_metadata.planned_ai_use"]
+    body = await write({"funding": "X"})
+
+    assert body["after"]["protocol_metadata"]["planned_ai_use"] == "Screening"
+    stored = (await _current(db_session, "protocol_metadata"))["protocol_metadata"]
+    assert (stored["planned_ai_use"], stored["funding"]) == ("Screening", "X")

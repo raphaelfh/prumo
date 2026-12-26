@@ -4,7 +4,8 @@ Local only: it refuses any database that is not on this machine, and it is
 never called from ``app.seed``, which runs on every production boot
 (the ``backend/Dockerfile`` ``CMD``). It creates no auth users: it seats
 existing local profiles. It grows per slice: S2 duplicate pairs (#15/#16 an
-open exact PMID pair, #17/#18 a merged DOI pair with #18 removed); S3 full-text
+open exact PMID pair that a new check would remove, #17/#18 a merged DOI pair with
+#18 removed); S3 full-text
 records, one with a PDF uploaded to the local ``articles`` bucket.
 
 The project is rebuilt, not duplicated: a second run deletes the first.
@@ -16,11 +17,12 @@ import argparse
 import asyncio
 import contextlib
 from collections.abc import Sequence
+from datetime import timedelta
 from typing import Any
 from urllib.parse import urlparse
 from uuid import NAMESPACE_URL, UUID, uuid5
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,14 +32,19 @@ from app.core.deps import AsyncSessionLocal, get_supabase_client
 from app.core.error_handler import NotFoundError
 from app.core.factories import create_storage_adapter
 from app.models.article import Article, ArticleFile
-from app.models.article_duplicate import ArticleDuplicateVerdict
+from app.models.article_duplicate import (
+    ArticleDuplicateCheck,
+    ArticleDuplicatePair,
+    ArticleDuplicateVerdict,
+)
 from app.models.project import Project, ProjectMember
-from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
+from app.models.screening import FULL_TEXT, TITLE_ABSTRACT, ScreeningDecision
 from app.models.user import Profile
-from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
+from app.schemas.screening import ScreeningPolicyWrite
+from app.services.duplicate_rules import RULE_VERSION
 from app.services.project_delete_service import delete_project_row
-from app.services.screening_config_service import ScreeningConfigService
+from app.services.screening_policy_service import ScreeningPolicyService
 
 PROJECT_ID = uuid5(NAMESPACE_URL, "prumo:seed-screening")
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1"})
@@ -55,7 +62,7 @@ SEED_PDF_BYTES = (
 )
 _ARTICLES_BUCKET = "articles"
 
-# (title, authors, journal, year); the first twelve are enrolled, the last two are not.
+# (title, authors, journal, year).
 _ARTICLES = (
     ("Early antibiotics in adult sepsis", ["Silva A", "Costa B"], "Critical Care", 2019),
     ("Fluid resuscitation volumes in septic shock", ["Moreau C"], "Intensive Care Med", 2020),
@@ -72,9 +79,8 @@ _ARTICLES = (
     ("Long-term outcomes after sepsis", ["Dubois P"], "BMJ", 2019),
     ("Cost of sepsis care in adults", ["Rossi Q", "Bianchi R"], "Health Econ", 2021),
 )
-_ENROLLED = 12
 _PDF_ARTICLE_INDEX = 11  # a full-text record
-# (title, authors, journal, year, pmid, doi), never enrolled: #15/#16 share a
+# (title, authors, journal, year, pmid, doi): #15/#16 share a
 # PMID (an open exact pair); #17/#18 share a DOI and title (#18 merged into #17).
 _DUPLICATE_ARTICLES = (
     (
@@ -145,6 +151,21 @@ def assert_local_storage(url: str) -> None:
         raise SystemExit(f"seed_screening is local only; refusing storage host {host!r}")
 
 
+def _answer(
+    assignment_id: UUID, reviewer: UUID, decision: str, reason: str | None, rationale: str | None
+) -> ScreeningDecision:
+    """A seeded answer, dated an hour back: an answer given a while ago, not one just made."""
+    return ScreeningDecision(
+        assignment_id=assignment_id,
+        reviewer_id=reviewer,
+        decision=decision,
+        exclusion_reason=reason,
+        rationale=rationale,
+        ai_visible_at_decision=False,
+        created_at=func.clock_timestamp() - timedelta(hours=1),
+    )
+
+
 async def build(db: AsyncSession, *, manager_id: UUID, reviewer_ids: tuple[UUID, UUID]) -> UUID:
     """(Re)build the seed project; flush only. Returns its id."""
     bind = db.get_bind()
@@ -200,28 +221,46 @@ async def build(db: AsyncSession, *, manager_id: UUID, reviewer_ids: tuple[UUID,
     ]
     db.add_all(duplicates)
     await db.flush()
-    db.add(
-        ArticleDuplicateVerdict(
-            project_id=PROJECT_ID,
-            article_id=duplicates[3].id,
-            kept_article_id=duplicates[2].id,
-            verdict="duplicate",
-            basis="doi",
-            decided_by=manager_id,
-        )
+    db.add_all(
+        [
+            ArticleDuplicateVerdict(
+                project_id=PROJECT_ID,
+                article_id=duplicates[3].id,
+                kept_article_id=duplicates[2].id,
+                verdict="duplicate",
+                basis="doi",
+                decided_by=manager_id,
+            ),
+            ArticleDuplicatePair(
+                project_id=PROJECT_ID,
+                article_id=duplicates[1].id,
+                kept_article_id=duplicates[0].id,
+                certain=True,
+                label="pmid",
+                score=0.75,
+            ),
+            # Already checked: opening Screening must not send the open pair to the rules.
+            ArticleDuplicateCheck(
+                project_id=PROJECT_ID,
+                status="done",
+                requested_at=func.clock_timestamp(),
+                started_at=func.clock_timestamp(),
+                finished_at=func.clock_timestamp(),
+                rule_version=RULE_VERSION,
+            ),
+        ]
     )
     await db.flush()
     screening = ScreeningRepository(db)
-    await screening.enroll(
-        project_id=PROJECT_ID,
-        enrolled_by=manager_id,
-        article_ids=[a.id for a in articles[:_ENROLLED]],
-        phase=TITLE_ABSTRACT,
-    )
-    await ProjectRepository(db).update_settings_key(
+    await ScreeningPolicyService(db).set(
         PROJECT_ID,
-        "screening",
-        lambda old: {**(old or {}), "reviewer_count": 2, "full_text_reviewer_count": 2},
+        manager_id,
+        ScreeningPolicyWrite(
+            title_abstract="two_people",
+            full_text="two_people",
+            expected_title_abstract_id=None,
+            expected_full_text_id=None,
+        ),
     )
     assignment_of = await screening.live_assignment_ids_by_article(
         project_id=PROJECT_ID, phase=TITLE_ABSTRACT
@@ -234,22 +273,18 @@ async def build(db: AsyncSession, *, manager_id: UUID, reviewer_ids: tuple[UUID,
         (2, r1, "exclude", "Not a primary study", None),  # consensus exclude
         (2, r2, "exclude", "Not a primary study", None),
         (3, r1, "include", None, None),  # one of two reviewers
-        (10, r1, "include", None, None),  # two more consensus includes, sent to full text below
+        (10, r1, "include", None, None),  # two more consensus includes, kept for full text
         (10, r2, "include", None, None),
         (11, r1, "include", None, None),
         (11, r2, "include", None, None),
     )
     for index, reviewer, decision, reason, rationale in decisions:
-        await screening.add_decision(
-            assignment_of[articles[index].id], reviewer, decision, reason, rationale
-        )
-    await ScreeningConfigService(db).enroll(PROJECT_ID, manager_id, None, FULL_TEXT)
+        db.add(_answer(assignment_of[articles[index].id], reviewer, decision, reason, rationale))
+    await db.flush()
     full_text_of = await screening.live_assignment_ids_by_article(
         project_id=PROJECT_ID, phase=FULL_TEXT
     )
-    await screening.add_decision(
-        full_text_of[articles[10].id], r1, "exclude", "Wrong outcome", None
-    )
+    db.add(_answer(full_text_of[articles[10].id], r1, "exclude", "Wrong outcome", None))
     db.add(
         ArticleFile(
             project_id=PROJECT_ID,

@@ -8,6 +8,7 @@
  * route proves the same render path does produce the project state.
  */
 import {render, screen, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -29,20 +30,7 @@ vi.mock('@/pages/NotFound', () => ({default: () => <div>not found page</div>}));
 vi.mock('@/components/layout/SidebarFooter', () => ({
     SidebarFooter: () => <div data-testid="sidebar-footer" />,
 }));
-// The Topbar's FIRST statement is `useUserProfile()`, which issues a real
-// Supabase read against the stubbed URL; until it settles the bar renders a
-// skeleton with no breadcrumb, no toggles and no view switcher. Unmocked, every
-// Topbar assertion (Task 7 appends six) races a connection-refused round trip
-// inside findBy*'s 1000 ms budget. NotificationCenter likewise starts
-// background-job polling. Both are stubbed so the bar renders synchronously.
-vi.mock('@/hooks/useNavigation', () => ({
-    useUserProfile: () => ({
-        user: {id: 'u1', name: 'Test User', email: 't@example.com', initials: 'T'},
-        isLoading: false,
-        error: null,
-        refreshProfile: vi.fn(),
-    }),
-}));
+// NotificationCenter starts background-job polling.
 vi.mock('@/components/navigation/NotificationCenter', () => ({
     NotificationCenter: () => <div data-testid="notification-center" />,
 }));
@@ -59,6 +47,7 @@ vi.mock('@/hooks/useProjectMemberRole', () => ({
 }));
 
 import App from '@/App';
+import {deriveSidebarNav, isNestEntry} from '@/components/layout/sidebarConfig';
 
 function renderAt(path: string) {
     window.history.pushState({}, '', path);
@@ -170,13 +159,27 @@ describe('AppShell', () => {
     it('drops the Topbar brand block — the sidebar header owns brand now', async () => {
         renderAt('/');
         const shell = await screen.findByTestId('app-shell');
-        // NON-VACUITY GUARD: "exactly one Prumo" would also hold while the
-        // Topbar is showing its loading skeleton (the single match then coming
-        // from the sidebar brand header alone). Assert the breadcrumb in the
-        // same render so the count is only meaningful once the real bar is up.
+        // NON-VACUITY GUARD: the breadcrumb in the same render proves the bar
+        // is up, so the count below covers it too.
         expect(within(shell).getByRole('navigation', {name: 'Breadcrumb'})).toBeInTheDocument();
         // Exactly one "Prumo" in the shell: the sidebar brand header.
         expect(within(shell).getAllByText('Prumo')).toHaveLength(1);
+    });
+
+    it('opens every sidebar entry at its path and keeps the shell mounted', async () => {
+        const user = userEvent.setup();
+        renderAt('/projects/p1?tab=articles');
+        const shell = await screen.findByTestId('app-shell');
+        const entries = deriveSidebarNav({projectId: 'p1', activeTab: '', pathname: '', search: ''})
+            .flatMap((group) => group.items.flatMap((item) => (isNestEntry(item) ? item.children : [item])));
+        expect(entries.length).toBeGreaterThan(8);
+
+        for (const entry of entries) {
+            const sidebar = document.getElementById('sidebar')!;
+            await user.click(within(sidebar).getByRole('button', {name: entry.label}));
+            expect(`${window.location.pathname}${window.location.search}`).toBe(entry.path);
+            expect(screen.getByTestId('app-shell')).toBe(shell);
+        }
     });
 
     it('keeps the QA view-switcher testid on a quality route', async () => {

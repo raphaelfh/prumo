@@ -15,7 +15,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-_Criterion = Annotated[str, StringConstraints(min_length=1, max_length=500)]
+Criterion = Annotated[str, StringConstraints(min_length=1, max_length=500)]
+CriteriaList = Annotated[list[Criterion], Field(max_length=50)]
 _SlotCriterion = Annotated[str, StringConstraints(max_length=500)]
 _DesignType = Annotated[str, StringConstraints(max_length=100)]
 
@@ -32,8 +33,8 @@ PicotsSlotKey = Literal[
 class EligibilityCriteria(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    inclusion: list[_Criterion] = Field(default_factory=list, max_length=50)
-    exclusion: list[_Criterion] = Field(default_factory=list, max_length=50)
+    inclusion: CriteriaList = Field(default_factory=list)
+    exclusion: CriteriaList = Field(default_factory=list)
     notes: str = Field(default="", max_length=2000)
 
 
@@ -123,6 +124,7 @@ class ProtocolMetadata(BaseModel):
     subgroups: str = Field(default="", max_length=4000)
     reporting_bias: str = Field(default="", max_length=2000)
     certainty: str = Field(default="", max_length=2000)
+    planned_ai_use: str = Field(default="", max_length=4000)
 
     # 5. Timeline & Stage
     start_date: str = Field(default="", max_length=50)

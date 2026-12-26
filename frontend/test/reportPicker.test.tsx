@@ -8,10 +8,10 @@ import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/hooks/shared/useLibraryArticlesQuery', () => ({useLibraryArticlesQuery: vi.fn()}));
-vi.mock('@/hooks/screening/useDuplicates', () => ({useDuplicates: vi.fn()}));
+vi.mock('@/hooks/screening/useDuplicateGroups', () => ({useRemovedDuplicateIds: vi.fn()}));
 
 import {ReportPicker} from '@/components/articles/ReportPicker';
-import {useDuplicates} from '@/hooks/screening/useDuplicates';
+import {useRemovedDuplicateIds} from '@/hooks/screening/useDuplicateGroups';
 import {useLibraryArticlesQuery} from '@/hooks/shared/useLibraryArticlesQuery';
 
 const ARTICLES = [
@@ -22,13 +22,7 @@ const ARTICLES = [
   {id: 'a5', title: 'Unrelated cohort', doi: null, pmid: null, authors: null, publication_year: 2020},
 ];
 
-const DUPLICATES = {
-  open: [],
-  resolved: [
-    {verdict: 'duplicate', article_id: 'a3', removed: {article_id: 'a3'}, kept: {article_id: 'a1'}},
-    {verdict: 'distinct', article_id: 'a5', removed: {article_id: 'a5'}, kept: {article_id: 'a1'}},
-  ],
-};
+const DUPLICATES = {article_ids: ['a3']};
 
 const read = (over: Record<string, unknown> = {}) => ({
   data: undefined,
@@ -60,7 +54,7 @@ describe('ReportPicker', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(useLibraryArticlesQuery).mockReturnValue(read({data: ARTICLES}) as never);
-    vi.mocked(useDuplicates).mockReturnValue(read({data: DUPLICATES}) as never);
+    vi.mocked(useRemovedDuplicateIds).mockReturnValue(read({data: DUPLICATES}) as never);
   });
 
   it('asks for a search first and lists nothing', () => {
@@ -80,7 +74,7 @@ describe('ReportPicker', () => {
   it('reads the cached library and the duplicates of the project, nothing else', () => {
     setup();
     expect(useLibraryArticlesQuery).toHaveBeenCalledWith('p1');
-    expect(useDuplicates).toHaveBeenCalledWith('p1', true);
+    expect(useRemovedDuplicateIds).toHaveBeenCalledWith('p1');
   });
 
   it('leaves out the current report and a report removed as a duplicate', async () => {
@@ -153,7 +147,7 @@ describe('ReportPicker', () => {
   });
 
   it('shows a busy region while either read loads', () => {
-    vi.mocked(useDuplicates).mockReturnValue(read({isPending: true}) as never);
+    vi.mocked(useRemovedDuplicateIds).mockReturnValue(read({isPending: true}) as never);
     setup();
     expect(screen.getByRole('status', {name: 'Loading project reports'})).toHaveAttribute('aria-busy', 'true');
     expect(screen.queryByRole('searchbox')).toBeNull();
@@ -168,9 +162,19 @@ describe('ReportPicker', () => {
     expect(refetch).toHaveBeenCalled();
   });
 
+  it('leaves out a removed record past the hundredth', async () => {
+    const ids = Array.from({length: 150}, (_, i) => `gone${i}`);
+    vi.mocked(useRemovedDuplicateIds).mockReturnValue(read({data: {article_ids: [...ids, 'a2']}}) as never);
+    setup();
+    await search('acme');
+    const list = await screen.findByRole('list', {name: 'Matching reports'});
+    expect(within(list).queryByText('ACME conference abstract')).toBeNull();
+    expect(within(list).getByText('ACME removed copy')).toBeInTheDocument();
+  });
+
   it('retries the duplicates read when that is the one that failed', async () => {
     const refetch = vi.fn();
-    vi.mocked(useDuplicates).mockReturnValue(read({isError: true, refetch}) as never);
+    vi.mocked(useRemovedDuplicateIds).mockReturnValue(read({isError: true, refetch}) as never);
     setup();
     await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
     expect(refetch).toHaveBeenCalled();

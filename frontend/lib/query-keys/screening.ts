@@ -8,14 +8,32 @@
 import type {QueryClient} from '@tanstack/react-query';
 
 import type {ListScope} from '@/lib/scope';
+import type {DuplicateGroupsRequest} from '@/services/duplicateGroupsService';
 import type {components} from '@/types/api/schema';
 
 type ScreeningPhase = components['schemas']['ScreeningRecordRow']['phase'];
+type ScreeningPolicyChange = components['schemas']['ScreeningPolicyChange'];
 
 export const screeningKeys = {
   all: ['screening'] as const,
   project: (projectId: string) => [...screeningKeys.all, 'project', projectId] as const,
   config: (projectId: string) => [...screeningKeys.project(projectId), 'config'] as const,
+  /** Who decides: the stored choices and, per pair of choices, what saving them would move. */
+  policy: (projectId: string) => [...screeningKeys.project(projectId), 'policy'] as const,
+  policyPreview: (projectId: string, change: ScreeningPolicyChange | null) =>
+    [...screeningKeys.policy(projectId), 'preview', change] as const,
+  /** Mutation key of every write that answers a record: while one runs, the others wait. */
+  answer: (projectId: string) => [...screeningKeys.project(projectId), 'answer'] as const,
+  /** The project's searches: under `project`, so every import, correction and withdrawal refreshes the list. */
+  searches: (projectId: string) => [...screeningKeys.project(projectId), 'searches'] as const,
+  /** The search strategy: under `project`, so it is read again with the searches. A save writes it here itself. */
+  strategy: (projectId: string) => [...screeningKeys.project(projectId), 'strategy'] as const,
+  /**
+   * PubMed's answer about a query text. Outside `project`: a screening write does not change it, and
+   * reading it again would spend the person's quota.
+   */
+  pubmedCheck: (projectId: string, queryText: string | null) =>
+    [...screeningKeys.all, 'pubmed-check', projectId, queryText] as const,
   importRun: (projectId: string, syncRunId: string) =>
     [...screeningKeys.project(projectId), 'import-run', syncRunId] as const,
   records: (projectId: string, phase?: ScreeningPhase) =>
@@ -35,6 +53,11 @@ export const screeningKeys = {
   /** The facts the Methods text is built from: under `project`, so every screening write refreshes it. */
   methods: (projectId: string) => [...screeningKeys.project(projectId), 'methods'] as const,
   duplicates: (projectId: string) => [...screeningKeys.project(projectId), 'duplicates'] as const,
+  duplicateStatus: (projectId: string) => [...screeningKeys.duplicates(projectId), 'status'] as const,
+  duplicateGroups: (projectId: string, request: DuplicateGroupsRequest) =>
+    [...screeningKeys.duplicates(projectId), 'groups', request] as const,
+  duplicatesRemoved: (projectId: string) => [...screeningKeys.duplicates(projectId), 'removed'] as const,
+  duplicatesRemovedIds: (projectId: string) => [...screeningKeys.duplicates(projectId), 'removed-ids'] as const,
   /** The review-scope read: under `project`, so every screening write refreshes it. */
   scope: (projectId: string, scope: ListScope) => [...screeningKeys.project(projectId), 'scope', scope] as const,
   /** What an export of `request` would include; refreshed with every screening write. */

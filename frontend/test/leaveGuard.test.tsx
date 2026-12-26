@@ -6,6 +6,7 @@
  * Unsaved edits belong to a page: leaving it asks. Start-box text is kept in memory per project:
  * only signing out and closing the tab lose it, from any route.
  */
+import {QueryClient} from '@tanstack/react-query';
 import {act, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {toast} from 'sonner';
@@ -18,7 +19,9 @@ const auth = vi.hoisted(() => ({
   emit: (_event: string, _session: unknown): void => undefined,
 }));
 /** The stand-in Protocol page: `edit(true)` holds unsaved edits, `edit(false)` is a finished save. */
-const page = vi.hoisted(() => ({edit: (_dirty: boolean): void => undefined}));
+const page = vi.hoisted(() => ({edit: (_dirty: boolean): void => undefined, rewrite: (): void => undefined}));
+/** While set, the settings page's code is still on its way. */
+const settingsCode = vi.hoisted(() => ({loading: null as null | Promise<void>}));
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
@@ -40,6 +43,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 vi.mock('@/pages/ProjectView', async () => {
   const {useState} = await import('react');
+  const {useNavigate} = await import('react-router');
   const {useLeaveGuard} = await import('@/hooks/useLeaveGuard');
   const {useShellLocation} = await import('@/hooks/useShellLocation');
   function Protocol() {
@@ -50,14 +54,25 @@ vi.mock('@/pages/ProjectView', async () => {
     return <button type="button">on protocol</button>;
   }
   function ProjectView() {
+    'use no memo'; // hands its rewrite to the test
     const {activeSection} = useShellLocation();
+    const navigate = useNavigate();
+    // The same section written another way, over the same history entry.
+    page.rewrite = () => navigate(`/projects/p1?tab=${activeSection}&from=link`, {replace: true});
     return activeSection === 'protocol' ? <Protocol /> : <button type="button">{`on ${activeSection}`}</button>;
   }
   return {default: ProjectView};
 });
 vi.mock('@/pages/ExtractionFullScreen', () => ({default: () => <button type="button">on run</button>}));
 vi.mock('@/pages/Dashboard', () => ({default: () => <p>on hub</p>}));
-vi.mock('@/pages/UserSettings', () => ({default: () => <p>on settings page</p>}));
+vi.mock('@/pages/UserSettings', async () => {
+  const {use} = await import('react');
+  function UserSettings() {
+    if (settingsCode.loading) use(settingsCode.loading);
+    return <p>on settings page</p>;
+  }
+  return {default: UserSettings};
+});
 vi.mock('@/pages/Auth', () => ({default: () => <p>on auth</p>}));
 vi.mock('@/hooks/useNavigation', () => ({
   useUserProfile: () => ({user: {name: 'Raphael', email: 'r@x.dev', initials: 'R'}, isLoading: false}),
@@ -86,11 +101,12 @@ vi.mock('@/services/projectsService', async (importOriginal) => ({
 
 import App from '@/App';
 import {layout} from '@/lib/copy/layout';
-import {project as projectCopy} from '@/lib/copy/project';
+import {newProject} from '@/lib/copy/newProject';
+import {protocolStart} from '@/lib/copy/protocolStart';
 import {modifierKey} from '@/lib/platform';
 import {createProject} from '@/services/projectsService';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
-import {clearAllStartText, keepStartText, startTextOf} from '@/stores/protocolStartText';
+import {clearAllStartText, keepStartText, startTextOf, takeArrival} from '@/stores/protocolStartText';
 
 const MOD = modifierKey() === 'metaKey' ? 'Meta' : 'Control';
 const TEXT = 'Do statins help?';
@@ -106,8 +122,8 @@ type Loss = 'edits' | 'text' | 'edits and text' | null;
 
 const WORDING: Record<Exclude<Loss, null>, string> = {
   edits: 'Your unsaved edits on this page will be lost.',
-  text: 'The text you started for a protocol is not saved and will be lost.',
-  'edits and text': 'Your unsaved edits on this page, and the text you started for a protocol, will be lost.',
+  text: 'The text you typed for a new project or protocol is not saved and will be lost.',
+  'edits and text': 'Your unsaved edits on this page, and the text you typed for a new project or protocol, will be lost.',
 };
 
 const url = () => window.location.pathname + window.location.search;
@@ -141,7 +157,7 @@ interface Exit {
   name: string;
   go: (place: Place) => Promise<unknown>;
   /** Where focus belongs after "Keep editing". */
-  asker: ((place: Place) => HTMLElement) | null;
+  asker: (place: Place) => HTMLElement;
   lands: string;
 }
 
@@ -170,10 +186,11 @@ const CREATE: Exit = {
   go: async () => {
     await userEvent.click(switcher());
     await userEvent.click(await screen.findByRole('menuitem', {name: layout.createNewProject}));
-    await userEvent.type(await screen.findByPlaceholderText(projectCopy.addDialogNamePlaceholder), 'New');
-    await userEvent.click(screen.getByRole('button', {name: projectCopy.addDialogCreateProject}));
+    await userEvent.click(await screen.findByRole('button', {name: newProject.records}));
+    await userEvent.type(screen.getByRole('textbox', {name: newProject.nameLabel}), 'New');
+    await userEvent.click(screen.getByRole('button', {name: newProject.create}));
   },
-  asker: null, // the form that asked is gone: the project exists
+  asker: switcher, // the form that asked is gone: the project exists
   lands: '/projects/new-1',
 };
 
@@ -223,6 +240,7 @@ beforeEach(() => {
   auth.session = {user: {id: 'u1'}};
   auth.error = null;
   auth.signOuts = 0;
+  settingsCode.loading = null;
 });
 
 describe('leave guard: exits by what would be lost', () => {
@@ -238,8 +256,7 @@ describe('leave guard: exits by what would be lost', () => {
 
       await answer(layout.leaveStay);
       await waitFor(() => expect(questions()).toHaveLength(0));
-      const {asker} = exit;
-      if (asker) await waitFor(() => expect(asker(place)).toHaveFocus());
+      await waitFor(() => expect(exit.asker(place)).toHaveFocus());
       expect([url(), auth.signOuts]).toEqual([start, 0]);
 
       await exit.go(place);
@@ -389,6 +406,209 @@ describe('leave guard: while the question is open', () => {
     await answer(layout.leaveStay);
     await waitFor(() => expect(questions()).toHaveLength(0));
     expect(await ask(move, place)).toHaveTextContent(WORDING.edits);
+  });
+});
+
+describe('leave guard: a new project from the sidebar', () => {
+  const IDEA = 'Does exercise help back pain?';
+  const newFromSidebar = async () => {
+    await userEvent.click(switcher());
+    await userEvent.click(await screen.findByRole('menuitem', {name: layout.createNewProject}));
+    await userEvent.type(await screen.findByRole('textbox', {name: protocolStart.label}), IDEA);
+  };
+  const draftWithEdits = async () => {
+    await mount('protocol', 'edits');
+    await newFromSidebar();
+    await userEvent.click(screen.getByRole('button', {name: protocolStart.draft}));
+  };
+
+  it('a draft asked for from a page with edits: Keep editing leaves the text in the new project and starts nothing', async () => {
+    await draftWithEdits();
+
+    await answer(layout.leaveStay);
+
+    await waitFor(() => expect(switcher()).toHaveFocus());
+    expect(url()).toBe(PLACES.protocol.path);
+    expect(startTextOf('new-1')).toBe(IDEA);
+    expect(takeArrival('new-1', 'draft')).toBe(false);
+  });
+
+  it('…and Leave opens the new protocol to draft', async () => {
+    await draftWithEdits();
+
+    await answer(layout.leaveConfirm);
+
+    await waitFor(() => expect(url()).toBe('/projects/new-1?tab=protocol'));
+    await waitFor(() => expect(questions()).toHaveLength(0));
+    expect(takeArrival('new-1', 'draft')).toBe(true);
+    expect(switcher()).not.toHaveFocus();
+  });
+
+  it('with records from the sidebar: Articles opens and the switcher has the focus', async () => {
+    await mount('overview', 'nothing');
+
+    await CREATE.go('overview');
+
+    await waitFor(() => expect(url()).toBe('/projects/new-1'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(switcher()).toHaveFocus());
+  });
+
+  it.each(['idea', 'name'])('an %s left in the closed dialog is asked about when signing out, not when moving', async (left) => {
+    const [signOut] = SIGN_OUTS; // from the user menu: the page it started on is left
+    await mount('overview', 'nothing');
+    if (left === 'idea') await newFromSidebar();
+    else {
+      await userEvent.click(switcher());
+      await userEvent.click(await screen.findByRole('menuitem', {name: layout.createNewProject}));
+      await userEvent.click(await screen.findByRole('button', {name: newProject.records}));
+      await userEvent.type(screen.getByRole('textbox', {name: newProject.nameLabel}), 'My records');
+    }
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await userEvent.click(rail());
+    await waitFor(() => expect(url()).toBe(SHARED_MOVES[0].lands));
+    expect(questions()).toHaveLength(0);
+    expect(closingAsks()).toBe(true);
+
+    await signOut.go('overview');
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(WORDING.text);
+  });
+});
+
+describe('leave guard: leaving while a project is created takes the press back', () => {
+  const IDEA = 'Does exercise help back pain?';
+  const START = PLACES.overview.path;
+  const BEFORE = '/projects/p2?tab=overview';
+  type How = 'draft' | 'hand' | 'records';
+  type When = 'the create call' | 'the list reload';
+
+  /** The press is made and its answer held: `land` lets it arrive. */
+  async function pressAndHold(how: How, when: When = 'the create call') {
+    window.history.pushState({}, '', BEFORE); // where Back goes
+    await mount('overview', 'nothing');
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const created = {ok: true as const, data: {projectId: 'new-1'}};
+    if (when === 'the create call') vi.mocked(createProject).mockReturnValueOnce(held.then(() => created));
+    else vi.spyOn(QueryClient.prototype, 'invalidateQueries').mockReturnValueOnce(held);
+    const toasted = vi.spyOn(toast, 'success').mockClear();
+
+    await userEvent.click(switcher());
+    await userEvent.click(await screen.findByRole('menuitem', {name: layout.createNewProject}));
+    if (how === 'records') {
+      await userEvent.type(await screen.findByRole('textbox', {name: protocolStart.label}), IDEA);
+      await userEvent.click(screen.getByRole('button', {name: newProject.records}));
+      await userEvent.type(screen.getByRole('textbox', {name: newProject.nameLabel}), 'My records');
+      await userEvent.click(screen.getByRole('button', {name: newProject.create}));
+    } else {
+      await userEvent.type(await screen.findByRole('textbox', {name: protocolStart.label}), IDEA);
+      await userEvent.click(screen.getByRole('button', {name: how === 'draft' ? protocolStart.draft : protocolStart.fillMyself}));
+    }
+    const land = async () => {
+      await act(async () => release());
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(toasted).toHaveBeenCalled();
+    };
+    return {land};
+  }
+  const close = async () => {
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  };
+  const back = async () => {
+    await act(async () => window.history.back());
+    await waitFor(() => expect(url()).toBe(BEFORE));
+  };
+  const LEAVES = {
+    'a rail item': async () => {
+      await userEvent.click(rail());
+      await waitFor(() => expect(url()).toBe('/projects/p1?tab=articles'));
+    },
+    'another project': async () => {
+      await userEvent.click(switcher());
+      await userEvent.click(await screen.findByRole('menuitem', {name: /Beta/}));
+      await waitFor(() => expect(url()).toBe('/projects/p2'));
+    },
+    Back: back,
+    'away and back again': async () => {
+      await userEvent.click(rail());
+      await userEvent.click(screen.getByRole('button', {name: 'Overview'}));
+      await waitFor(() => expect(url()).toBe(START));
+    },
+    'a page whose code still loads': async () => {
+      settingsCode.loading = new Promise(() => undefined);
+      body('overview').focus();
+      await userEvent.keyboard(`{${MOD}>},{/${MOD}}`);
+      expect(url()).toBe('/settings');
+      expect(body('overview')).toBeInTheDocument(); // the old page is still on screen
+    },
+  };
+
+  /** Nothing moved, nothing will start, and the text is in the project. */
+  async function expectTakenBack(land: () => Promise<void>) {
+    const [left, focused] = [url(), document.activeElement];
+    await land();
+    expect(url()).toBe(left);
+    expect(document.activeElement).toBe(focused);
+    expect(takeArrival('new-1', 'draft')).toBe(false);
+    expect(takeArrival('new-1', 'hand')).toBe(false);
+    expect(startTextOf('new-1')).toBe(IDEA);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  }
+
+  const ROWS = (['draft', 'records'] as const).flatMap((how) =>
+    (['the create call', 'the list reload'] as const).flatMap((when) =>
+      (['a rail item', 'another project', 'Back'] as const).map((leave) => ({how, when, leave})),
+    ),
+  );
+  it.each([
+    ...ROWS,
+    {how: 'hand' as const, when: 'the create call' as const, leave: 'a rail item' as const},
+    {how: 'draft' as const, when: 'the create call' as const, leave: 'away and back again' as const},
+    {how: 'draft' as const, when: 'the create call' as const, leave: 'a page whose code still loads' as const},
+  ])('$how, $leave during $when', async ({how, when, leave}) => {
+    const {land} = await pressAndHold(how, when);
+    await close();
+    await LEAVES[leave]();
+    await expectTakenBack(land);
+  });
+
+  it('Back with the dialog still open', async () => {
+    const {land} = await pressAndHold('draft');
+    await back();
+    await land();
+    expect(url()).toBe(BEFORE);
+    expect(takeArrival('new-1', 'draft')).toBe(false);
+    expect(startTextOf('new-1')).toBe(IDEA);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it.each(['closed and stayed', 'the address written another way'])('%s: the protocol still opens to draft', async (how) => {
+    const {land} = await pressAndHold('draft');
+    await close();
+    if (how !== 'closed and stayed') {
+      await act(async () => page.rewrite());
+      expect(url()).toBe('/projects/p1?tab=overview&from=link');
+    }
+    await land();
+    await waitFor(() => expect(url()).toBe('/projects/new-1?tab=protocol'));
+    expect(takeArrival('new-1', 'draft')).toBe(true);
+  });
+
+  it('the next press is not held to an earlier departure', async () => {
+    const {land} = await pressAndHold('draft');
+    await close();
+    await LEAVES['a rail item']();
+    await land();
+
+    await userEvent.click(switcher());
+    await userEvent.click(await screen.findByRole('menuitem', {name: layout.createNewProject}));
+    await userEvent.type(await screen.findByRole('textbox', {name: protocolStart.label}), IDEA);
+    await userEvent.click(screen.getByRole('button', {name: protocolStart.draft}));
+
+    await waitFor(() => expect(url()).toBe('/projects/new-1?tab=protocol'));
   });
 });
 

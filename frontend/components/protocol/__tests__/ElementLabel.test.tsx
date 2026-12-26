@@ -33,6 +33,17 @@ describe('ElementLabel', () => {
     expect(container.innerHTML).not.toContain('pico');
   });
 
+  it.each([
+    ['index_models', 'Concept', 'C', 'text-pico-index'],
+    ['setting_and_intended_use', 'Context', 'C', 'text-foreground'],
+    ['index_models', 'Index test', 'I', 'text-pico-index'],
+    ['setting_and_intended_use', 'Setting and intended use', 'S', 'text-foreground'],
+  ] as const)('%s named %s has the letter %s', (slot, label, letter, colour) => {
+    const {container} = render(<ElementLabel slot={slot} label={label} />);
+    expect(chipOf(container).textContent).toBe(letter);
+    expect(chipOf(container)).toHaveClass(colour);
+  });
+
   it('a block that is not an element has no letter', () => {
     const {container} = render(<ElementLabel label="General criteria" />);
     expect(chipOf(container)).toBeEmptyDOMElement();

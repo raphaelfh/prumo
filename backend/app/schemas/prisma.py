@@ -2,20 +2,38 @@
 
 Deliberately no pending or in-conflict count: the payload is served to every
 member, and a reviewer must not learn that a peer disagreed. The one exception
-is ``full_text_in_progress``, which merges pending and conflict (and records not
-yet sent) and is never split.
+is ``full_text_in_progress``, which merges pending and conflict and is never split.
 """
 
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
 
 class PrismaSourceCount(BaseModel):
+    """Records identified from one source, with when it was searched and imported."""
+
     source: str
     count: int
+    label: str | None = Field(
+        default=None, description="The name the source was given; only with source `other`."
+    )
+    kind: Literal["database", "register"] | None = Field(
+        default=None, description="Null when no logged search names this source."
+    )
+    first_searched_on: date | None = None
+    last_searched_on: date | None = None
+    first_imported: datetime | None = Field(
+        default=None,
+        description="Earliest import of a record of this source; null when only an import "
+        "without a logged search matched it.",
+    )
+    last_imported: datetime | None = Field(
+        default=None, description="Latest import of a record of this source; null as above."
+    )
 
 
 class PrismaReasonCount(BaseModel):
@@ -38,11 +56,15 @@ class PrismaCountsRead(BaseModel):
     records_not_found: int
     other_removed: int
     externally_selected: int = Field(
-        description="Active selections of live reports never enrolled in screening; "
-        "taken out of other_removed."
+        description="Active selections of live reports with no title/abstract answer or "
+        "ruling; counted here, not in other_removed or not_yet_screened."
     )
     externally_selected_groups: list[PrismaExternalGroup]
-    screened: int
+    screened: int = Field(description="Title/abstract records with an answer or a ruling.")
+    not_yet_screened: int = Field(
+        description="Records at title/abstract with neither, and not selected elsewhere; "
+        "0 until screening began."
+    )
     screened_decided: int = Field(
         description="Title/abstract assignments that have an outcome: "
         "`excluded + sought_for_retrieval`."

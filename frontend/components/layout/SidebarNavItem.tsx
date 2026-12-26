@@ -22,6 +22,8 @@ interface SidebarNavItemProps {
   active: boolean;
   /** Needed fields still open: shown in the place of the shortcut. */
   left?: number;
+  /** `left` is what remains to register, and says so. */
+  toRegister?: boolean;
   onClick: () => void;
 }
 
@@ -31,6 +33,7 @@ export const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
   shortcut,
   active,
   left,
+  toRegister,
   onClick,
 }) => (
   <button
@@ -48,7 +51,7 @@ export const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
   >
     <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-foreground' : 'group-hover:text-foreground/80')} strokeWidth={1.5} />
     <span className="text-[13px] flex-1 text-left truncate">{label}</span>
-    {left !== undefined && <SectionStatus left={left} />}
+    {left !== undefined && <SectionStatus left={left} toRegister={toRegister} />}
     {left === undefined && shortcut !== undefined && (
       <KbdBadge
         keys={['G', shortcut]}

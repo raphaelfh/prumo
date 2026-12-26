@@ -61,6 +61,16 @@
       "authenticated": [],
       "public": []
     },
+    "enter_full_text()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "enter_title_abstract()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
     "find_user_id_by_email(text,uuid)": {
       "anon": [],
       "authenticated": [
@@ -114,6 +124,11 @@
       "public": []
     },
     "refuse_append_only_change()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "refuse_protocol_mark_change()": {
       "anon": [],
       "authenticated": [],
       "public": []
@@ -199,6 +214,16 @@
         "SELECT",
         "UPDATE"
       ],
+      "public": []
+    },
+    "article_duplicate_checks": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "article_duplicate_pairs": {
+      "anon": [],
+      "authenticated": [],
       "public": []
     },
     "article_duplicate_verdicts": {
@@ -484,6 +509,11 @@
       "authenticated": [],
       "public": []
     },
+    "protocol_marks": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
     "protocol_versions": {
       "anon": [],
       "authenticated": [],
@@ -512,6 +542,25 @@
     "screening_decisions": {
       "anon": [],
       "authenticated": [],
+      "public": []
+    },
+    "screening_policies": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "search_runs": {
+      "anon": [],
+      "authenticated": [
+        "SELECT"
+      ],
+      "public": []
+    },
+    "search_strategies": {
+      "anon": [],
+      "authenticated": [
+        "SELECT"
+      ],
       "public": []
     },
     "studies": {

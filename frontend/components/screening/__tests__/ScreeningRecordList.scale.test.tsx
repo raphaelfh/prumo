@@ -33,6 +33,8 @@ function rows(decidedEvery: number): ScreeningRecordRow[] {
     doi: null,
     first_author: `Author ${index}`,
     has_pdf: false,
+    held_as_duplicate: false,
+    selected_elsewhere: false,
     ingestion_source: 'pubmed',
     journal_title: `Journal ${index % 40}`,
     my_decision: null,
@@ -66,13 +68,9 @@ const CONFIG: ScreeningConfigRead = {
   can_review: true,
   enrolled: ROWS,
   exclusion_reasons: [],
-  not_enrolled: 0,
   reviewer_capable: 2,
   reviewer_count: 2,
-  reviewer_count_locked: true,
   full_text_reviewer_count: null,
-  full_text_count_locked: false,
-  full_text_ready: 0,
   full_text_enrolled: 0,
 };
 
@@ -84,7 +82,6 @@ const noop = () => {};
 function List({data, status, onStatusChange}: {data: ScreeningRecordsRead; status: StatusView; onStatusChange: (s: StatusView) => void}) {
   return (
     <ScreeningRecordList
-      projectId="p1"
       read={data}
       config={CONFIG}
       status={status}

@@ -1,4 +1,7 @@
 
+import type {ImportSearch} from '@/lib/search/sources';
+import type {components} from '@/types/api/schema';
+
 export interface ZoteroIntegration {
   id: string;
   user_id: string;
@@ -57,6 +60,8 @@ export interface ImportOptions {
   updateExisting: boolean;
   importTags: boolean;
   conflictResolution: 'skip' | 'update' | 'ask';
+  /** The search the collection came from; unset when not recorded. */
+  search?: ImportSearch;
 }
 
 export interface ImportProgress {
@@ -74,6 +79,10 @@ export interface ImportProgress {
       reactivated?: number;
       pdfsDownloaded?: number; // Count of PDFs downloaded
   };
+  /** Items read before the collection was cut; unset when it was read whole. */
+  truncatedAt?: number;
+  /** The import names a search that the API did not save. */
+  searchNotSaved?: true;
 }
 
 export interface ImportError {
@@ -96,6 +105,8 @@ export interface ImportResult {
   };
   errors: ImportError[];
   duration: number;
+  truncatedAt?: number;
+  searchNotSaved?: true;
 }
 
 interface ZoteroSyncCounts {
@@ -108,7 +119,8 @@ interface ZoteroSyncCounts {
     reactivated: number;
 }
 
-export interface ZoteroSyncStatus {
+export interface ZoteroSyncStatus
+    extends Pick<components['schemas']['SyncStatusResponse'], 'truncatedAt' | 'errorCode'> {
     syncRunId: string;
     status: 'pending' | 'running' | 'completed' | 'failed' | 'cancelled';
     counts: ZoteroSyncCounts;

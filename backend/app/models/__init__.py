@@ -21,7 +21,11 @@ from app.models.article_author import (
     ArticleSyncEvent,
     ArticleSyncRun,
 )
-from app.models.article_duplicate import ArticleDuplicateVerdict
+from app.models.article_duplicate import (
+    ArticleDuplicateCheck,
+    ArticleDuplicatePair,
+    ArticleDuplicateVerdict,
+)
 from app.models.base import Base, BaseModel, TimestampMixin, UUIDMixin
 from app.models.external_selection import ExternalSelection
 from app.models.extraction import (
@@ -65,9 +69,17 @@ from app.models.mcp_oauth import McpOAuthClient, McpOAuthRequest, McpOAuthToken
 from app.models.personal_access_token import PersonalAccessToken
 from app.models.project import Project, ProjectMember, ProjectMemberRole, ReviewType
 from app.models.protocol_draft import ProtocolDraft, ProtocolDraftUse
+from app.models.protocol_mark import ProtocolMark
 from app.models.protocol_version import ProtocolVersion
-from app.models.screening import ScreeningArbitration, ScreeningAssignment, ScreeningDecision
+from app.models.screening import (
+    ScreeningArbitration,
+    ScreeningAssignment,
+    ScreeningDecision,
+    ScreeningPolicy,
+)
 from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
+from app.models.search_run import SearchRun
+from app.models.search_strategy import SearchStrategy
 from app.models.study import Study, StudyOverlapFlag, StudyReport
 
 # Models without dependencies (or with minimal dependencies)
@@ -121,16 +133,22 @@ __all__ = [
     "UUIDMixin",
     "AgentAction",
     "AiUsageLedger",
+    "ArticleDuplicateCheck",
+    "ArticleDuplicatePair",
     "ArticleDuplicateVerdict",
     "ExternalSelection",
     "ProtocolDraft",
     "ProtocolDraftUse",
+    "ProtocolMark",
     "ProtocolVersion",
     "ScreeningAiRun",
     "ScreeningAiSuggestion",
     "ScreeningArbitration",
     "ScreeningAssignment",
     "ScreeningDecision",
+    "ScreeningPolicy",
+    "SearchRun",
+    "SearchStrategy",
     "Study",
     "StudyOverlapFlag",
     "StudyReport",

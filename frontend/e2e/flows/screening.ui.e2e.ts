@@ -1,23 +1,28 @@
 /**
  * Title/abstract screening end to end on the list-first workspace, on its own
  * project (SCREENING_PROJECT_ID): the owner lands on Settings (first run),
- * sets two reviewers per record, merges the exact-PMID duplicate pair on the
- * Duplicates sub-view (merge, undo, merge again) and enrolls the three remaining
- * records from the Title/abstract list;
- * reviewer B starts screening and includes all three records by keyboard (the
- * panel auto-advances); reviewer C decides by API (agreeing on Alpha and
- * Gamma, disagreeing on Beta); the owner opens the conflict view, rules Beta with
- * reviewer C's decision ("Reviewer B", the second decision in server order);
- * then the owner turns full text on (one reviewer) and sends the two
- * title/abstract includes there; reviewer B opens the first report with its
- * PDF and excludes it with a reason, rules the report without a PDF "not
- * retrieved"; the same reviewer opens the Missing PDFs deep link and attaches
- * a PDF to the not-retrieved report from its Abstract view (the outcome stays);
- * the PRISMA tab counts the outcomes of both phases. The last test seeds an AI pre-screen by service
- * role and covers the owner's Calibration sub-view and the one-way visibility switch. The trailing
- * test links two reports into one study from the Related view, reads it as a reviewer and the PRISMA
- * "Unique studies" line, and reverses the link. The last test reads the Reporting outputs (diagram,
- * methods text, audit log, quality summary) on the clean state and proves the audit log is
+ * picks two people at title/abstract and no full-text step, removes the exact-PMID
+ * copy on the Duplicates sub-view by keyboard (S, U, S again), which leaves
+ * four records in the queue (nobody enrolls: an article is in screening from the
+ * moment it exists); reviewer B includes all four by keyboard, from the one after
+ * Delta in queue order so Delta comes last (the panel auto-advances), takes the last
+ * answer back and gives it again;
+ * reviewer C decides by API, Delta last (agreeing on Alpha and Gamma, disagreeing
+ * on Beta); reviewer B, one of the pair, opens Second look and records reviewer C's
+ * answer on Beta. Alpha, Beta and Gamma are released by their authors' later answer;
+ * Delta still reads waiting. Then the owner turns full text on (one person) through
+ * Who decides, and the two title/abstract includes are already there; reviewer B opens the
+ * first report with its PDF and excludes it with a reason, rules the report without
+ * a PDF "not retrieved"; the same reviewer opens the Missing PDFs deep link and
+ * attaches a PDF to the not-retrieved report from its Abstract view (the outcome
+ * stays); the PRISMA tab counts the outcomes of both phases. The AI test seeds an AI
+ * pre-screen by service role and covers the owner's Calibration sub-view and the
+ * one-way visibility switch. The Duplicates tests cover a rule's removal with Restore on a
+ * phone, a group of three, a confirmation, a copy held out of the queue and the layout. Another types
+ * an article in the browser form and finds it in To screen. The next one links two reports into one study from the
+ * Related view, reads it as a reviewer and the PRISMA "Unique studies" line, and
+ * reverses the link. The last test reads the Reporting outputs (diagram, methods
+ * text, audit log, quality summary) on the clean state and proves the audit log is
  * manager-only.
  *
  * Runs in `local-ui` (CI's "Frontend E2E (ephemeral stack)"). Serial: the
@@ -26,7 +31,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 
-import { authHeaders, parseEnvelope } from "../_fixtures/api";
+import { authHeaders } from "../_fixtures/api";
 import { pdfBytes } from "../_fixtures/article-pdf";
 import { loginViaUiAs } from "../_fixtures/auth";
 import { login } from "../_fixtures/ensure-fixtures";
@@ -41,47 +46,34 @@ import {
 } from "../_fixtures/fixture-ids";
 import { resetScreeningProject } from "../_fixtures/screening";
 import { seedAiPrescreen } from "../_fixtures/screening-ai";
+import {
+  answerByKey,
+  apiGet,
+  decideByApi,
+  DUPLICATES_URL,
+  groupHeading,
+  pastKeyGuard,
+  PRISMA_URL,
+  type RecordsResponse,
+  SCREENING_URL,
+} from "../_fixtures/screening-page";
+import { duplicatesTests } from "./screening.duplicates";
 
-const [ALPHA, BETA, GAMMA, ALPHA_DUPLICATE] = SCREENING_ARTICLES;
-const SCREENING_URL = `/projects/${SCREENING_PROJECT_ID}?tab=screening`;
-const DUPLICATES_URL = `${SCREENING_URL}&screeningTab=duplicates`;
+const [ALPHA, BETA, GAMMA, , DELTA] = SCREENING_ARTICLES;
 const FULL_TEXT_URL = `${SCREENING_URL}&screeningTab=full_text`;
 const CALIBRATION_URL = `${SCREENING_URL}&screeningTab=calibration`;
 const SETTINGS_URL = `${SCREENING_URL}&screeningTab=settings`;
-const PRISMA_URL = `/projects/${SCREENING_PROJECT_ID}?tab=prisma`;
-const RECORD_TITLE = /^E2E Screening (Alpha|Beta|Gamma)$/;
-
-interface RecordsResponse {
-  rows: Array<{ article_id: string; assignment_id: string | null }>;
-}
+const RECORD_TITLE = /^E2E Screening (Alpha|Beta|Gamma|Delta)$/;
 
 interface ConfigResponse {
   reviewer_count: number | null;
   enrolled: number;
-  not_enrolled: number;
 }
 
 interface PrismaResponse {
   screened: number;
+  not_yet_screened: number;
   other_removed: number;
-}
-
-async function apiGet<T>(path: string, token: string): Promise<T> {
-  const res = await fetch(`${loadE2EEnv().apiUrl}/api/v1${path}`, {
-    headers: authHeaders(token, createTraceId("e2e-screening")),
-  });
-  const body = await parseEnvelope<T>(res);
-  expect(res.status, JSON.stringify(body.error)).toBe(200);
-  return body.data;
-}
-
-async function decideByApi(token: string, assignmentId: string, decision: "include" | "exclude") {
-  const res = await fetch(`${loadE2EEnv().apiUrl}/api/v1/screening/assignments/${assignmentId}/decisions`, {
-    method: "POST",
-    headers: authHeaders(token, createTraceId("e2e-screening-decide")),
-    body: JSON.stringify({ decision }),
-  });
-  expect(res.status, await res.clone().text()).toBe(200);
 }
 
 /** Wait for the next decision POST of the screening panel. */
@@ -107,9 +99,23 @@ async function openRecordTitle(page: Page, after?: string): Promise<string> {
  */
 async function includeOpenRecord(page: Page) {
   await expect(page.getByRole("button", { name: "Include", exact: true })).toBeEnabled();
+  await pastKeyGuard(page);
   const saved = decisionSaved(page);
   await page.keyboard.press("1");
   expect((await saved).status()).toBe(200);
+}
+
+async function whoDecides(page: Page, phase: "title and abstract" | "full text", option: string) {
+  await page
+    .getByRole("radiogroup", { name: `Who decides: ${phase}` })
+    .getByRole("radio", { name: option, exact: true })
+    .check();
+}
+
+/** Save is enabled only once the server has said what the change moves. */
+async function saveWhoDecides(page: Page) {
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Saved who decides")).toBeVisible();
 }
 
 test.describe.configure({ mode: "serial" });
@@ -118,63 +124,81 @@ test.beforeAll(async () => {
   await resetScreeningProject();
 });
 
-test("screens, resolves a conflict and reads PRISMA", async ({ browser }) => {
+test("screens as a pair, settles a second look and reads PRISMA", async ({ browser }) => {
   test.setTimeout(180_000);
 
-  // 1. Owner: the first run lands on Settings; two reviewers per record; merge
-  //    the duplicate pair (Alpha is the oldest, so the suggested keeper); then
-  //    enroll the three remaining articles from the Title/abstract list.
+  // 1. Owner: the first run lands on Settings; two people at title/abstract, no
+  //    full-text step; merge the duplicate pair (Alpha is the oldest, so the
+  //    suggested keeper), which leaves four records in the queue.
   const ownerContext = await browser.newContext();
   const owner = await ownerContext.newPage();
   await loginViaUiAs(owner, OWNER_EMAIL, FIXTURE_PASSWORD);
   await owner.goto(SCREENING_URL);
   await expect(owner).toHaveURL(/[?&]screeningTab=settings\b/);
-  await owner.getByRole("radio", { name: "2 reviewers" }).check();
-  await owner.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(owner.getByText("Screening is set up")).toBeVisible();
+  await whoDecides(owner, "title and abstract", "Two people decide, without seeing each other's answers");
+  await whoDecides(owner, "full text", "No full-text step");
+  await saveWhoDecides(owner);
 
   await owner.goto(DUPLICATES_URL);
-  await expect(owner.getByRole("tab", { name: "Open 1", exact: true })).toBeVisible();
-  await expect(owner.getByText("PMID", { exact: true })).toBeVisible();
-  const openPair = () => owner.getByRole("button", { name: ALPHA_DUPLICATE.title }).click();
-  await openPair();
-  await owner.getByRole("button", { name: "Merge, keep selected" }).click();
-  await expect(owner.getByText("Merged", { exact: true })).toBeVisible();
-  await expect(owner.getByRole("tab", { name: "Open 0", exact: true })).toBeVisible();
-  await owner.getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(owner.getByRole("tab", { name: "Open 1", exact: true })).toBeVisible();
-  await openPair();
-  await owner.getByRole("button", { name: "Merge, keep selected" }).click();
-  await expect(owner.getByRole("tab", { name: "Open 0", exact: true })).toBeVisible();
-  await expect(owner.getByRole("tab", { name: "Resolved 1", exact: true })).toBeVisible();
+  await expect(owner.getByRole("tab", { name: "Duplicates 1", exact: true })).toBeVisible();
+  await expect(groupHeading(owner, 1, 1)).toBeVisible();
+  await expect(owner.getByRole("group", { name: "Kept, Manual" })).toContainText(ALPHA.title);
+  await answerByKey(owner, "s");
+  await expect(owner.getByText("No duplicates to compare.")).toBeVisible();
+  await expect(owner.getByRole("tab", { name: "Duplicates", exact: true })).toBeVisible();
+  await owner.keyboard.press("u");
+  await expect(groupHeading(owner, 1, 1)).toBeVisible();
+  await answerByKey(owner, "s");
+  await expect(owner.getByText("No duplicates to compare.")).toBeVisible();
 
-  await owner.getByRole("tab", { name: "Title/abstract" }).click();
-  // No open pair is left, so no "Enroll anyway?" prompt interrupts.
-  await owner.getByRole("button", { name: "Enroll all articles" }).click();
-  await expect(owner.getByRole("tab", { name: "To screen 3", exact: true })).toBeVisible();
-  await expect(owner.getByRole("tab", { name: "All 3", exact: true })).toBeVisible();
+  await owner.goto(SCREENING_URL);
+  await expect(owner.getByRole("tab", { name: "To screen 4", exact: true })).toBeVisible();
+  await expect(owner.getByRole("tab", { name: "All 4", exact: true })).toBeVisible();
 
-  // 2. Reviewer B: "Start screening" opens the first record; "1" includes it
-  //    and the panel advances; two more times, nothing left.
+  // 2. Reviewer B: "Start screening" opens the first record of the queue. Its order is
+  //    md5 of the assignment id, new on every run, so B reads it and starts on the record
+  //    after Delta: "1" includes, the panel advances and wraps, and Delta is answered
+  //    last, so it is the one answer still held at the end of step 3.
+  const reviewerToken = await login(REVIEWER_B_EMAIL, FIXTURE_PASSWORD);
+  const { rows } = await apiGet<RecordsResponse>(
+    `/projects/${SCREENING_PROJECT_ID}/screening/records?phase=title_abstract`,
+    reviewerToken,
+  );
+  const queue = [...rows]
+    .sort((a, b) => a.queue_rank - b.queue_rank)
+    .map((row): string => SCREENING_ARTICLES.find((article) => article.id === row.article_id)!.title);
+  expect(queue).toHaveLength(4);
+  const fromAfterDelta = queue.indexOf(DELTA.title) + 1;
+  const order = [...queue.slice(fromAfterDelta), ...queue.slice(0, fromAfterDelta)];
   const reviewerContext = await browser.newContext();
   const reviewer = await reviewerContext.newPage();
   await loginViaUiAs(reviewer, REVIEWER_B_EMAIL, FIXTURE_PASSWORD);
   await reviewer.goto(SCREENING_URL);
   await reviewer.getByRole("button", { name: "Start screening" }).click();
-  const first = await openRecordTitle(reviewer);
+  expect(await openRecordTitle(reviewer)).toBe(queue[0]);
+  await reviewer.getByRole("button", { name: "Toggle the record panel" }).click();
+  await reviewer.getByRole("button", { name: order[0], exact: true }).click();
+  await expect(reviewer.getByRole("heading", { name: order[0], exact: true })).toBeVisible();
+  let current = order[0];
   await includeOpenRecord(reviewer);
-  const next = await openRecordTitle(reviewer, first);
-  expect(next).not.toBe(first);
-  await expect(reviewer.getByTestId("next-record-announcement")).toHaveText(`Next record: ${next}`);
-  await includeOpenRecord(reviewer);
-  await openRecordTitle(reviewer, next);
+  current = await openRecordTitle(reviewer, current);
+  await expect(reviewer.getByTestId("next-record-announcement")).toHaveText(`Next record: ${current}`);
+  for (const title of order.slice(1, -1)) {
+    expect(current).toBe(title);
+    await includeOpenRecord(reviewer);
+    current = await openRecordTitle(reviewer, current);
+  }
+  expect(current).toBe(DELTA.title);
   await includeOpenRecord(reviewer);
   // The panel opened maximized over the list; closing it shows the progress strip.
   await reviewer.getByRole("button", { name: "Toggle the record panel" }).click();
   await expect(reviewer.getByText(/you: 0 left/)).toBeVisible();
-  await reviewerContext.close();
+  // Undo opens the last record again; B gives the same answer.
+  await reviewer.getByRole("button", { name: "Undo last answer", exact: true }).click();
+  await expect(reviewer.getByRole("heading", { name: DELTA.title, exact: true })).toBeVisible();
+  await includeOpenRecord(reviewer);
 
-  // 3. Reviewer C by API: agrees on Alpha and Gamma, disagrees on Beta.
+  // 3. Reviewer C by API: agrees on Alpha and Gamma, disagrees on Beta, Delta last.
   const reviewerCToken = await login(REVIEWER_C_EMAIL, FIXTURE_PASSWORD);
   const records = await apiGet<RecordsResponse>(
     `/projects/${SCREENING_PROJECT_ID}/screening/records?phase=title_abstract`,
@@ -182,41 +206,51 @@ test("screens, resolves a conflict and reads PRISMA", async ({ browser }) => {
   );
   const assignmentOf = (articleId: string) => {
     const row = records.rows.find((r) => r.article_id === articleId);
-    expect(row?.assignment_id, `no assignment for ${articleId}`).toBeTruthy();
-    return row!.assignment_id!;
+    expect(row, `no record for ${articleId}`).toBeTruthy();
+    return row!.assignment_id;
   };
   await decideByApi(reviewerCToken, assignmentOf(ALPHA.id), "include");
   await decideByApi(reviewerCToken, assignmentOf(GAMMA.id), "include");
   await decideByApi(reviewerCToken, assignmentOf(BETA.id), "exclude");
+  await decideByApi(reviewerCToken, assignmentOf(DELTA.id), "include");
+  const after = await apiGet<RecordsResponse>(
+    `/projects/${SCREENING_PROJECT_ID}/screening/records?phase=title_abstract`,
+    reviewerCToken,
+  );
+  const statusOf = (articleId: string) => after.rows.find((r) => r.article_id === articleId)?.status;
+  expect([ALPHA, BETA, GAMMA, DELTA].map((a) => statusOf(a.id))).toEqual([
+    "included",
+    "conflict",
+    "included",
+    "waiting",
+  ]);
 
-  // 4. Owner: open the conflict view and Beta, rule with reviewer C's
-  //    decision. Reviewers are lettered in server order: B decided first
-  //    ("Reviewer A"), C second ("Reviewer B").
-  await owner.reload();
-  await owner.getByRole("tab", { name: "Reviewers disagree 1", exact: true }).click();
-  await owner.getByRole("button", { name: BETA.title, exact: true }).click();
-  const panel = owner.getByTestId("screening-shell-panel");
+  // 4. Reviewer B, one of the pair: Second look is now the view they land on.
+  //    Their own answer is "You", reviewer C's "Reviewer A"; B records C's.
+  await reviewer.goto(SCREENING_URL);
+  await expect(reviewer.getByRole("tab", { name: "Second look 1", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await reviewer.getByRole("button", { name: BETA.title, exact: true }).click();
+  const panel = reviewer.getByTestId("screening-shell-panel");
   await expect(panel.getByRole("heading", { name: BETA.title, exact: true })).toBeVisible();
-  await panel.getByRole("button", { name: "Use Reviewer B's decision" }).click();
-  await expect(owner.getByText("Conflict resolved")).toBeVisible();
+  await expect(panel.getByText("You", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Use Reviewer A's decision" }).click();
+  await expect(reviewer.getByText("Saved what was agreed")).toBeVisible();
   await expect(panel.getByText("Excluded", { exact: true })).toBeVisible();
+  await reviewerContext.close();
 
-  // 5. Owner: full text on with one reviewer; the strip offers the two
-  //    title/abstract includes, "Send 2 to full text" enrolls them.
+  // 5. Owner: the full-text step turns on through Who decides; the two
+  //    title/abstract includes are in full text by themselves.
   await owner.goto(SETTINGS_URL);
-  await owner.getByRole("radio", { name: "Title/abstract, then full text" }).check();
-  await owner
-    .getByRole("radiogroup", { name: "Reviewers per article — full text" })
-    .getByRole("radio", { name: "1 reviewer" })
-    .check();
-  await owner.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(owner.getByText("Screening is set up")).toBeVisible();
+  await whoDecides(owner, "full text", "One person decides");
+  await saveWhoDecides(owner);
   await owner.getByRole("tab", { name: "Title/abstract" }).click();
-  await expect(owner.getByText("2 to full text →")).toBeVisible();
+  await expect(owner.getByText("2 in full text →")).toBeVisible();
   await owner.getByRole("tab", { name: "Full text" }).click();
   await expect(owner).toHaveURL(/[?&]screeningTab=full_text\b/);
-  await owner.getByRole("button", { name: "Send 2 to full text" }).first().click();
-  await expect(owner.getByText("Sent 2 to full text")).toBeVisible();
+  await expect(owner.getByRole("tab", { name: "All 2", exact: true })).toBeVisible();
 
   // 6. Reviewer B at full text: the first report opens maximized. The one
   //    with a PDF shows the viewer and is excluded with a reason by key "2";
@@ -226,12 +260,15 @@ test("screens, resolves a conflict and reads PRISMA", async ({ browser }) => {
   await loginViaUiAs(ftReviewer, REVIEWER_B_EMAIL, FIXTURE_PASSWORD);
   await ftReviewer.goto(FULL_TEXT_URL);
   await ftReviewer.getByRole("button", { name: "Start screening" }).click();
+  let answered: string | undefined;
   for (let report = 0; report < 2; report++) {
-    const title = await openRecordTitle(ftReviewer);
+    const title = await openRecordTitle(ftReviewer, answered);
+    answered = title;
     expect([ALPHA.title, GAMMA.title]).toContain(title);
     if (title === ALPHA.title) {
       await expect(ftReviewer.locator("canvas").first()).toBeVisible({ timeout: 30_000 });
       await expect(ftReviewer.getByRole("button", { name: "Include", exact: true })).toBeEnabled();
+      await pastKeyGuard(ftReviewer);
       await ftReviewer.keyboard.press("2");
       const saved = decisionSaved(ftReviewer);
       await ftReviewer.getByRole("button", { name: "Wrong outcome" }).click();
@@ -282,14 +319,15 @@ test("screens, resolves a conflict and reads PRISMA", async ({ browser }) => {
   // 7. Owner: PRISMA counts the outcomes of both phases.
   await owner.goto(PRISMA_URL);
   await expect(owner.getByRole("heading", { name: "PRISMA counts" })).toBeVisible();
-  // total = 4 articles, removed = 1 (the merged duplicate), enrolled = 3.
+  // total = 5 articles, removed = 1 (the merged duplicate), in screening = 4.
   for (const name of [
-    "Manual 4", // every project article is manual-sourced, removed ones included
-    "Records identified 4", // identified_total = sum of the source counts = total
-    "Duplicates removed 1", // identified_total - total + removed = 4 - 4 + 1
-    "Records screened 3", // enrolled records with an assignment
+    "Manual 5", // every project article is manual-sourced, removed ones included
+    "Records identified 5", // identified_total = sum of the source counts = total
+    "Duplicates removed 1", // identified_total - total + removed = 5 - 5 + 1
+    "Records screened 4", // records with an answer, Delta's held pair included
+    "Not yet screened 0",
     "Records excluded 1", // Beta, ruled exclude
-    "Reports sought for retrieval 2", // Alpha and Gamma, included by both
+    "Reports sought for retrieval 2", // Alpha and Gamma, included by both; Delta still waits
     "Reports not retrieved 1",
     "Reports excluded 1",
     "Reports included 0",
@@ -305,17 +343,19 @@ test("a reset after the full flow starts clean", async () => {
 
   const config = await apiGet<ConfigResponse>(`/projects/${SCREENING_PROJECT_ID}/screening/config`, ownerToken);
   expect(config.reviewer_count).toBeNull();
-  expect(config.enrolled).toBe(0);
-  expect(config.not_enrolled).toBe(4); // total 4, none removed after the reset
+  expect(config.enrolled).toBe(5); // every article is in title/abstract screening
 
   const prisma = await apiGet<PrismaResponse>(`/projects/${SCREENING_PROJECT_ID}/prisma`, ownerToken);
   expect(prisma.screened).toBe(0);
-  expect(prisma.other_removed).toBe(4); // total - enrolled - removed = 4 - 0 - 0
+  expect(prisma.not_yet_screened).toBe(0); // nothing has begun: nothing waits to be screened
+  expect(prisma.other_removed).toBe(5); // total - screened - removed = 5 - 0 - 0
 });
+
+duplicatesTests();
 
 /**
  * External selection, on the clean state the reset test above just proved:
- * the four articles exist, none is enrolled, excluded or removed, so Beta
+ * the five articles exist, nothing has begun and none is excluded or removed, so Beta
  * previews as "will enter". The owner marks it with a source, the Articles
  * toolbar shows "External selection (1)", PRISMA lists it on its own line
  * with the literal "Not recorded"; reviewer B sees the entry but no mark
@@ -411,23 +451,23 @@ test("the AI pre-screen stays hidden until a manager shows it, and reports each 
     return { status: res.status, text: await res.clone().text() };
   };
 
-  // One reviewer per record; enroll the three records that are not a duplicate.
-  const configured = await send(ownerToken, "PUT", `/projects/${SCREENING_PROJECT_ID}/screening/config`, {
-    reviewer_count: 1,
+  // One person per record; the run covers three records that are not a duplicate.
+  const configured = await send(ownerToken, "PUT", `/projects/${SCREENING_PROJECT_ID}/screening/policy`, {
+    title_abstract: "one_person",
+    full_text: "one_person",
+    expected_title_abstract_id: null,
+    expected_full_text_id: null,
+    confirmed_affected: null,
   });
   expect(configured.status, configured.text).toBe(200);
-  const enrolled = await send(ownerToken, "POST", `/projects/${SCREENING_PROJECT_ID}/screening/enroll`, {
-    article_ids: [ALPHA.id, BETA.id, GAMMA.id],
-  });
-  expect(enrolled.status, enrolled.text).toBe(200);
   const records = await apiGet<RecordsResponse>(
     `/projects/${SCREENING_PROJECT_ID}/screening/records?phase=title_abstract`,
     reviewerToken,
   );
   const assignmentOf = (articleId: string) => {
     const row = records.rows.find((r) => r.article_id === articleId);
-    expect(row?.assignment_id, `no assignment for ${articleId}`).toBeTruthy();
-    return row!.assignment_id!;
+    expect(row, `no record for ${articleId}`).toBeTruthy();
+    return row!.assignment_id;
   };
   const [okId, failedId, unprocessedId] = [ALPHA, BETA, GAMMA].map((a) => assignmentOf(a.id));
   await seedAiPrescreen({ ok: okId, failed: failedId, unprocessed: unprocessedId });
@@ -499,6 +539,58 @@ test("the AI pre-screen stays hidden until a manager shows it, and reports each 
   });
   expect(stale.status, stale.text).toBe(409);
 });
+
+/**
+ * An article typed in the browser form is written straight to the database, past the API: the
+ * database itself puts it in screening. A project that screens (one person, set here) lists it in
+ * To screen on the next load, with no other step. The copy of the waiting duplicate pair is held
+ * out of the queue, so the five fixture articles leave four there, and the typed one is the fifth.
+ */
+for (const [width, height, touch] of [
+  [1440, 900, false],
+  [390, 844, true],
+] as const) {
+  test(`an article typed in the browser form is in To screen on the next load, at ${width}`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    await resetScreeningProject();
+    const title = "E2E Screening Typed In The Form";
+    const ownerToken = await login(OWNER_EMAIL, FIXTURE_PASSWORD);
+    const configured = await fetch(`${loadE2EEnv().apiUrl}/api/v1/projects/${SCREENING_PROJECT_ID}/screening/policy`, {
+      method: "PUT",
+      headers: authHeaders(ownerToken, createTraceId("e2e-screening-typed")),
+      body: JSON.stringify({
+        title_abstract: "one_person",
+        full_text: "one_person",
+        expected_title_abstract_id: null,
+        expected_full_text_id: null,
+      }),
+    });
+    expect(configured.status, await configured.clone().text()).toBe(200);
+
+    const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+    const page = await context.newPage();
+    await loginViaUiAs(page, OWNER_EMAIL, FIXTURE_PASSWORD);
+    await page.goto(`${SCREENING_URL}&screeningTab=title_abstract`);
+    await expect(page.getByRole("tab", { name: "To screen 4", exact: true })).toBeVisible();
+    await page.goto(`/projects/${SCREENING_PROJECT_ID}?tab=articles`);
+    await page.getByRole("button", { name: "Add article", exact: true }).click();
+    await page.getByRole("button", { name: "Title *", exact: true }).click();
+    await page.getByRole("textbox", { name: "Title *", exact: true }).fill(title);
+    await page.getByRole("button", { name: "Create article", exact: true }).click();
+    // The form is gone once the article is saved: on a phone its panel closes, elsewhere it is empty.
+    const panel = page.getByTestId("articles-shell-panel");
+    const saved = { timeout: 15_000 };
+    if (touch) await expect(panel).toHaveCount(0, saved);
+    else await expect(panel).toContainText("No article selected", saved);
+    await expect(page.getByTestId("articles-shell-list").getByText(title, { exact: true })).toBeVisible();
+
+    await page.goto(`${SCREENING_URL}&screeningTab=title_abstract`);
+    await expect(page.getByRole("tab", { name: "To screen 5", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: title, exact: true })).toBeVisible();
+    await context.close();
+    await resetScreeningProject();
+  });
+}
 
 /**
  * Related publications, last of the file and on its own clean state (its own reset first, which also
@@ -621,7 +713,7 @@ test("links related reports into one study, verifies the unique-studies count an
 
 /**
  * The Reporting outputs, last of the file and on its own clean state (its own reset first): nothing is
- * screened, so the counts are the four unenrolled articles. The CI stack has no Celery worker, so
+ * screened and nothing has begun, so the counts are the five articles. The CI stack has no Celery worker, so
  * nothing here waits on a job; every step is a read. The server-side facts are asserted through the
  * API first (a drifting count then names itself, not a locator): the PRISMA read carries no invariant
  * violation and a `screened_decided`, the Methods facts carry the same identified total, the quality

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 from collections import Counter
 from datetime import UTC, datetime
 from typing import Any
@@ -15,9 +14,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
 from app.models.article import ArticleFile
+from app.models.article_duplicate import ArticleDuplicateCheck
 from app.models.screening import FULL_TEXT
+from app.services.duplicate_rules import RULE_VERSION
+from app.services.prisma_service import prisma_counts
+from app.services.screening_assignment_states import assignment_states
+from app.services.screening_policy import load_policy
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
+from tests.integration.helpers.screening_ai_fixtures import request
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
@@ -25,10 +30,13 @@ from tests.integration.helpers.screening_fixtures import (
     enroll_articles,
     make_screening_article,
     move_article,
+    queue_order,
     remove_duplicate,
-    set_reviewer_count,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
+from tests.integration.test_duplicate_answers import _answer, _articles, _ok, _restore, _undo, _wait
+from tests.integration.test_project_overview_service import _overview
 
 MANAGER = SEED.primary_profile
 JAN_1 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -57,6 +65,8 @@ _WIRE_FIELDS = {
     "ta_outcome",
     "ta_outcome_kind",
     "ta_reviewer_count",
+    "held_as_duplicate",
+    "selected_elsewhere",
 }
 
 
@@ -91,10 +101,6 @@ async def _set_eligibility(db: AsyncSession, project_id: UUID, eligibility: str)
     )
 
 
-def _md5_order(ids: list[UUID]) -> list[str]:
-    return [str(i) for i in sorted(ids, key=lambda i: hashlib.md5(str(i).encode()).hexdigest())]
-
-
 @pytest.mark.parametrize("query", ["?phase=title_abstract", ""], ids=["ta", "no_phase"])
 async def test_records_role_matrix(db_session: AsyncSession, query: str) -> None:
     db = db_session
@@ -103,7 +109,7 @@ async def test_records_role_matrix(db_session: AsyncSession, query: str) -> None
     a, b, c = [await add_member(db, project_id, "reviewer") for _ in range(3)]
     k, k2 = [await add_member(db, project_id, "consensus") for _ in range(2)]
     v = await add_member(db, project_id, "viewer")
-    await set_reviewer_count(db, project_id, 2)
+    await set_policy(db, project_id, title_abstract="two_people")
     x, x2, y, w, z = [await make_screening_article(db, project_id) for _ in range(5)]
     ax, ax2, ay, aw = await enroll_articles(db, project_id, [x, x2, y, w], by=MANAGER)
     await add_decision(db, ax, a, "include")
@@ -115,10 +121,10 @@ async def test_records_role_matrix(db_session: AsyncSession, query: str) -> None
     await add_decision(db, aw, b, "include")
 
     expected = {
-        a: ("waiting", "waiting", "waiting"),
+        a: ("conflict", "conflict", "waiting"),
         c: ("in_review", "in_review", "to_screen"),
         k: ("conflict", "conflict", "to_screen"),
-        k2: ("conflict", "waiting", "to_screen"),
+        k2: ("conflict", "conflict", "to_screen"),
         MANAGER: ("conflict", "conflict", "to_screen"),
         v: ("in_review", "in_review", "in_review"),
     }
@@ -137,7 +143,7 @@ async def test_records_role_matrix(db_session: AsyncSession, query: str) -> None
             sx2,
             sy,
             "included",
-            "not_enrolled",
+            "in_review" if caller == v else "to_screen",
         ], caller
         assert all(set(row) == _WIRE_FIELDS for row in rows.values())
         assert (rows[str(w)]["outcome"], rows[str(w)]["outcome_kind"]) == ("include", "consensus")
@@ -150,14 +156,15 @@ async def test_records_role_matrix(db_session: AsyncSession, query: str) -> None
     assert _by_article(await _records(db, c, project_id, query))[str(x)]["my_decision"] is None
 
 
-async def test_records_counts_and_anti_join(db_session: AsyncSession) -> None:
+async def test_records_counts(db_session: AsyncSession) -> None:
     db = db_session
     project_id = await make_project(db)
     a, b, c = [await add_member(db, project_id, "reviewer") for _ in range(3)]
-    await set_reviewer_count(db, project_id, 2)
+    await set_policy(db, project_id, title_abstract="two_people", full_text="two_people")
     enrolled = [await make_screening_article(db, project_id) for _ in range(7)]
     r1, r2, r3, r4, r5, r6, r7 = await enroll_articles(db, project_id, enrolled, by=MANAGER)
-    not_enrolled = {str(await make_screening_article(db, project_id)) for _ in range(2)}
+    for _ in range(2):  # nobody was asked to add these: the database did
+        await make_screening_article(db, project_id)
     await add_decision(db, r3, a, "include")
     await add_decision(db, r4, b, "include")
     await add_decision(db, r4, c, "exclude", reason="Not ML")
@@ -171,17 +178,14 @@ async def test_records_counts_and_anti_join(db_session: AsyncSession) -> None:
     rows = (await _records(db, a, project_id))["rows"]
 
     assert Counter(row["status"] for row in rows) == {
-        "to_screen": 2,
+        "to_screen": 4,
         "waiting": 1,
         "in_review": 1,
         "included": 1,
         "excluded": 1,
         "maybe": 1,
-        "not_enrolled": 2,
     }
-    assert {row["article_id"] for row in rows[7:]} == not_enrolled
-    assert all(row["assignment_id"] is None for row in rows[7:])
-    assert all(row["assignment_id"] is not None for row in rows[:7])
+    assert all(row["assignment_id"] is not None for row in rows)
     assert [row["queue_rank"] for row in rows] == list(range(9))
     excluded = next(row for row in rows if row["status"] == "excluded")
     assert (excluded["outcome"], excluded["outcome_exclusion_reason"]) == ("exclude", "Not ML")
@@ -190,21 +194,19 @@ async def test_records_counts_and_anti_join(db_session: AsyncSession) -> None:
 async def test_records_follow_queue_order(db_session: AsyncSession) -> None:
     db = db_session
     project_id = await make_project(db)
-    await set_reviewer_count(db, project_id, 1)
-    first = [await make_screening_article(db, project_id) for _ in range(3)]
-    second = [await make_screening_article(db, project_id) for _ in range(2)]
-    second_ids = await enroll_articles(db, project_id, second, by=MANAGER, enrolled_at=JAN_2)
-    first_ids = await enroll_articles(db, project_id, first, by=MANAGER, enrolled_at=JAN_1)
+    await set_policy(db, project_id, title_abstract="one_person")
+    articles = [await make_screening_article(db, project_id) for _ in range(5)]
+    ids = await enroll_articles(db, project_id, articles, by=MANAGER)
 
     rows = (await _records(db, MANAGER, project_id))["rows"]
 
-    assert [row["assignment_id"] for row in rows] == _md5_order(first_ids) + _md5_order(second_ids)
+    assert [row["assignment_id"] for row in rows] == [str(i) for i in queue_order(ids)]
 
 
 async def test_records_carry_the_bibliographic_fields(db_session: AsyncSession) -> None:
     db = db_session
     project_id = await make_project(db)
-    await set_reviewer_count(db, project_id, 1)
+    await set_policy(db, project_id, title_abstract="one_person")
     article = await make_screening_article(
         db,
         project_id,
@@ -245,7 +247,7 @@ async def test_records_unconfigured_is_409(db_session: AsyncSession) -> None:
 
 async def test_records_phase_is_optional_and_closed(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
-    await set_reviewer_count(db_session, project_id, 1)
+    await set_policy(db_session, project_id, title_abstract="one_person")
 
     no_phase = await _get(db_session, MANAGER, _path(project_id, ""))
     assert no_phase.status_code == 200, no_phase.text
@@ -256,7 +258,7 @@ async def test_records_phase_is_optional_and_closed(db_session: AsyncSession) ->
     assert off.status_code == 409
     assert off.json()["error"]["code"] == "SCREENING_NOT_CONFIGURED"
 
-    await set_reviewer_count(db_session, project_id, 2, key="full_text_reviewer_count")
+    await set_policy(db_session, project_id, title_abstract="one_person", full_text="two_people")
     on = await _get(db_session, MANAGER, _path(project_id, "?phase=full_text"))
     assert on.status_code == 200
     assert on.json()["data"]["phase"] == "full_text"
@@ -265,7 +267,7 @@ async def test_records_phase_is_optional_and_closed(db_session: AsyncSession) ->
 
 async def test_records_non_member_is_403(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
-    await set_reviewer_count(db_session, project_id, 1)
+    await set_policy(db_session, project_id, title_abstract="one_person")
     outsider = await add_member(db_session, await make_project(db_session), "reviewer")
 
     assert (await _get(db_session, outsider, _path(project_id))).status_code == 403
@@ -274,7 +276,7 @@ async def test_records_non_member_is_403(db_session: AsyncSession) -> None:
 async def test_has_pdf_only_with_a_main_file(db_session: AsyncSession) -> None:
     db = db_session
     project_id = await make_project(db)
-    await set_reviewer_count(db, project_id, 1)
+    await set_policy(db, project_id, title_abstract="one_person")
     bare, supplement, main = [await make_screening_article(db, project_id) for _ in range(3)]
     for article_id, role in ((supplement, "SUPPLEMENT"), (main, "MAIN")):
         db.add(
@@ -297,7 +299,7 @@ async def test_moved_article_drops_out(db_session: AsyncSession) -> None:
     db = db_session
     old, new = await make_project(db), await make_project(db)
     for project_id in (old, new):
-        await set_reviewer_count(db, project_id, 1)
+        await set_policy(db, project_id, title_abstract="one_person")
     moved, stays = [await make_screening_article(db, old) for _ in range(2)]
     await enroll_articles(db, old, [moved, stays], by=MANAGER)
     await move_article(db, moved, new)
@@ -307,14 +309,14 @@ async def test_moved_article_drops_out(db_session: AsyncSession) -> None:
 
     assert set(old_rows) == {str(stays)}
     assert new_row["article_id"] == str(moved)
-    assert new_row["status"] == "not_enrolled"
-    assert new_row["assignment_id"] is None
+    assert new_row["status"] == "to_screen"
+    assert new_row["assignment_id"] is not None
 
 
 async def test_records_carry_the_protocol_criteria(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
     await _set_eligibility(db_session, project_id, _ELIGIBILITY)
-    await set_reviewer_count(db_session, project_id, 2)
+    await set_policy(db_session, project_id, title_abstract="two_people")
 
     data = await _records(db_session, MANAGER, project_id)
 
@@ -337,13 +339,27 @@ async def _ft_records(db: AsyncSession, user: UUID, project_id: UUID) -> dict[st
 async def _ft_project(db: AsyncSession, *, ta: int = 2, ft: int = 2) -> UUID:
     project_id = await make_project(db)
     await _set_eligibility(db, project_id, _ELIGIBILITY)
-    await set_reviewer_count(db, project_id, ta)
-    await set_reviewer_count(db, project_id, ft, key="full_text_reviewer_count")
+    await set_policy(
+        db,
+        project_id,
+        title_abstract={1: "one_person", 2: "two_people"}[ta],
+        full_text={1: "one_person", 2: "two_people"}[ft],
+    )
     return project_id
 
 
 async def _ft_enroll(db: AsyncSession, project_id: UUID, articles: list[UUID]) -> list[UUID]:
-    """Full-text assignments in input order (explicit, distinct enrolment times)."""
+    """Full-text assignments in input order (explicit, distinct enrolment times).
+
+    A record nobody answered or ruled on is ruled include, so it is kept.
+    """
+    policy = await load_policy(db, project_id)
+    states = await assignment_states(
+        db, project_id=project_id, phase="title_abstract", policy=policy
+    )
+    for record in states.values():
+        if record.article_id in articles and not (record.decisions or record.ruling):
+            await add_ruling(db, record.assignment_id, MANAGER, "include")
     return [
         (
             await enroll_articles(
@@ -360,7 +376,7 @@ async def _ft_enroll(db: AsyncSession, project_id: UUID, articles: list[UUID]) -
 
 
 _FT_MATRIX = {
-    "a": ["waiting", "waiting", "not_retrieved", "to_screen"],
+    "a": ["conflict", "waiting", "not_retrieved", "to_screen"],
     "c": ["in_review", "to_screen", "not_retrieved", "to_screen"],
     "k": ["conflict", "to_screen", "not_retrieved", "to_screen"],
     "manager": ["conflict", "to_screen", "not_retrieved", "to_screen"],
@@ -410,13 +426,16 @@ async def test_full_text_rows_are_full_text_assignments_only(db_session: AsyncSe
     db = db_session
     project_id = await _ft_project(db)
     sent, ta_only, bare = [await make_screening_article(db, project_id) for _ in range(3)]
-    await enroll_articles(db, project_id, [sent, ta_only], by=MANAGER)
+    ta_sent, _ = await enroll_articles(db, project_id, [sent, ta_only], by=MANAGER)
+    await add_ruling(db, ta_sent, MANAGER, "include")
     later, earlier = [await make_screening_article(db, project_id) for _ in range(2)]
-    await _ft_enroll(db, project_id, [later, earlier, sent])
+    reports = [later, earlier, sent]
+    enrolled = await _ft_enroll(db, project_id, reports)
+    of = dict(zip(enrolled, reports, strict=True))
 
     rows = (await _ft_records(db, MANAGER, project_id))["rows"]
 
-    assert [r["article_id"] for r in rows] == [str(later), str(earlier), str(sent)]
+    assert [r["article_id"] for r in rows] == [str(of[i]) for i in queue_order(enrolled)]
     assert [r["queue_rank"] for r in rows] == [0, 1, 2]
     assert {str(ta_only), str(bare)}.isdisjoint(r["article_id"] for r in rows)
 
@@ -435,14 +454,16 @@ async def test_full_text_rows_carry_the_title_abstract_outcome(db_session: Async
     await add_decision(db, ta_split, a, "include")
     await add_decision(db, ta_split, b, "exclude", reason="Not ML")
     await add_ruling(db, ta_split, k, "maybe")
+    await add_decision(db, ta_pending, a, "include")
     await _ft_enroll(db, project_id, [agreed, split, pending])
 
     rows = _by_article(await _ft_records(db, MANAGER, project_id))
 
     assert [
         (r["ta_outcome"], r["ta_outcome_kind"], r["ta_reviewer_count"])
-        for r in (rows[str(i)] for i in (agreed, split, pending))
-    ] == [("include", "consensus", 2), ("maybe", "arbitrated", 2), (None, None, 2)]
+        for r in (rows[str(i)] for i in (agreed, split))
+    ] == [("include", "consensus", 2), ("maybe", "arbitrated", 2)]
+    assert str(pending) not in rows  # in full text already, but not kept yet
 
 
 async def test_title_abstract_rows_have_no_ta_fields(db_session: AsyncSession) -> None:
@@ -518,7 +539,7 @@ async def test_no_phase_role_matrix_full_text(db_session: AsyncSession) -> None:
         ), role
         assert (rows[str(n)]["phase"], rows[str(n)]["status"]) == (
             "title_abstract",
-            "not_enrolled",
+            "in_review" if role == "v" else "to_screen",
         ), role
         assert all(set(row) == _WIRE_FIELDS for row in rows.values())
 
@@ -570,7 +591,7 @@ async def test_no_phase_lists_removed_duplicates(db_session: AsyncSession) -> No
 async def test_no_phase_full_text_off_has_no_full_text_rows(db_session: AsyncSession) -> None:
     db = db_session
     project_id = await make_project(db)
-    await set_reviewer_count(db, project_id, 1)
+    await set_policy(db, project_id, title_abstract="one_person")
     ta, ft = [await make_screening_article(db, project_id) for _ in range(2)]
     await enroll_articles(db, project_id, [ta], by=MANAGER)
     await _ft_enroll(db, project_id, [ft])
@@ -581,3 +602,204 @@ async def test_no_phase_full_text_off_has_no_full_text_rows(db_session: AsyncSes
     rows = response.json()["data"]["rows"]
     assert {r["article_id"] for r in rows} == {str(ta), str(ft)}
     assert all(r["phase"] == "title_abstract" for r in rows)
+
+
+# --- a possible duplicate waits outside the queue ---------------------------------
+
+
+async def _copies(db: AsyncSession, count: int, choice: str = "two_people") -> list[UUID]:
+    """The project, then ``count`` enrolled records; the one made first is kept."""
+    project_id = await make_project(db)
+    await set_policy(db, project_id, title_abstract=choice)
+    articles = await _articles(db, project_id, count)
+    await enroll_articles(db, project_id, articles, by=MANAGER)
+    return [project_id, *articles]
+
+
+async def _held(db: AsyncSession, user: UUID, project_id: UUID, query: str = "") -> set[UUID]:
+    rows = (await _records(db, user, project_id, query))["rows"]
+    held = [row for row in rows if row["held_as_duplicate"]]
+    assert all(row["status"] == "to_screen" for row in held)
+    return {UUID(row["article_id"]) for row in held}
+
+
+async def test_a_copy_that_matches_the_kept_record_is_held(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id, kept, direct, through, removed, moved, alone = await _copies(db, 6)
+    viewer = await add_member(db, project_id, "viewer")
+    await remove_duplicate(db, project_id, removed, kept)
+    await _wait(db, project_id, (direct, kept), (through, direct), (moved, removed))
+
+    assert await _held(db, MANAGER, project_id) == {direct}
+    assert await _held(db, MANAGER, project_id, "?phase=title_abstract") == {direct}
+    # Nobody asks a viewer to screen it.
+    assert await _held(db, viewer, project_id) == set()
+    rows = _by_article(await _records(db, MANAGER, project_id))
+    assert {UUID(a) for a in rows} == {kept, direct, through, moved, alone}
+
+
+@pytest.mark.parametrize("status", ["done", "running"])
+async def test_nothing_is_held_on_pairs_of_other_rules(
+    db_session: AsyncSession, status: str
+) -> None:
+    """Version 1 stored a pair already moved: the copy may share nothing with the kept record."""
+    db = db_session
+    project_id, kept, copy = await _copies(db, 2)
+    await _wait(db, project_id, (copy, kept))
+    now = datetime.now(UTC)
+    check = ArticleDuplicateCheck(
+        project_id=project_id, status=status, requested_at=now, started_at=now, rule_version=1
+    )
+    db.add(check)
+    await db.flush()
+
+    assert await _held(db, MANAGER, project_id) == set()
+
+    check.rule_version = RULE_VERSION
+    await db.flush()
+    assert await _held(db, MANAGER, project_id) == {copy}
+
+
+async def test_a_full_text_report_is_held_too(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await _ft_project(db, ta=1, ft=1)
+    kept, copy = await _articles(db, project_id, 2)
+    await _ft_enroll(db, project_id, [kept, copy])
+    await _wait(db, project_id, (copy, kept))
+
+    assert await _held(db, MANAGER, project_id, "?phase=full_text") == {copy}
+
+
+async def test_a_full_text_copy_is_asked_while_the_kept_record_is_not_in_full_text(
+    db_session: AsyncSession,
+) -> None:
+    """Excluded at title/abstract, with a full-text assignment left behind.
+
+    Else nobody would be asked about either record.
+    """
+    db = db_session
+    project_id = await _ft_project(db, ta=1, ft=1)
+    kept, copy = await _articles(db, project_id, 2)
+    (ta,) = await enroll_articles(db, project_id, [kept], by=MANAGER)
+    await add_ruling(db, ta, MANAGER, "exclude", reason="Not ML")
+    await enroll_articles(db, project_id, [kept], by=MANAGER, phase=FULL_TEXT)
+    await _ft_enroll(db, project_id, [copy])
+    await _wait(db, project_id, (copy, kept))
+
+    for query in ("", "?phase=full_text"):
+        assert await _held(db, MANAGER, project_id, query) == set()
+    card = (await _overview(db, MANAGER, project_id)).full_text.progress
+    assert card is not None and card.personal is not None
+    assert card.personal.to_screen == 1
+
+
+async def test_a_held_copy_can_be_answered_and_is_then_not_held(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id, kept, copy = await _copies(db, 2)
+    a, b = [await add_member(db, project_id, "reviewer") for _ in range(2)]
+    await _wait(db, project_id, (copy, kept))
+    held = _by_article(await _records(db, a, project_id))[str(copy)]
+
+    _ok(
+        await request(
+            db,
+            a,
+            "POST",
+            f"/api/v1/screening/assignments/{held['assignment_id']}/decisions",
+            {"decision": "include"},
+        )
+    )
+
+    row = _by_article(await _records(db, a, project_id))[str(copy)]
+    assert (row["status"], row["held_as_duplicate"]) == ("waiting", False)
+    assert await _held(db, b, project_id) == {copy}
+
+
+@pytest.mark.parametrize("same", [True, False], ids=["same", "different"])
+async def test_settling_ends_the_hold_and_undo_brings_it_back(
+    db_session: AsyncSession, same: bool
+) -> None:
+    db = db_session
+    project_id, kept, copy = await _copies(db, 2)
+    await _wait(db, project_id, (copy, kept))
+
+    settled = await _answer(db, project_id, **{"same" if same else "different": [copy]})
+
+    assert await _held(db, MANAGER, project_id) == set()
+    rows = _by_article(await _records(db, MANAGER, project_id))
+    assert (str(copy) in rows) is not same
+    _ok(await _undo(db, project_id, settled["verdict_ids"]))
+    assert await _held(db, MANAGER, project_id) == {copy}
+
+
+async def test_a_restored_record_is_not_held(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id, kept, copy = await _copies(db, 2)
+    await _wait(db, project_id, (copy, kept))
+    await _answer(db, project_id, same=[copy])
+
+    restored = await _restore(db, project_id, copy)
+
+    assert await _held(db, MANAGER, project_id) == set()
+    assert str(copy) in _by_article(await _records(db, MANAGER, project_id))
+    _ok(await _undo(db, project_id, [restored]))
+    assert str(copy) not in _by_article(await _records(db, MANAGER, project_id))
+
+
+async def test_a_colleagues_answer_does_not_show_in_what_is_held(
+    db_session: AsyncSession,
+) -> None:
+    """With an answer the Duplicates screen keeps the other record; the queue must not tell."""
+    db = db_session
+    project_id, kept, copy = await _copies(db, 2)
+    me, colleague = [await add_member(db, project_id, "reviewer") for _ in range(2)]
+    await _wait(db, project_id, (copy, kept))
+    rows = _by_article(await _records(db, me, project_id))
+    ids = {article: UUID(rows[str(article)]["assignment_id"]) for article in (kept, copy)}
+
+    async def seen() -> tuple[Any, ...]:
+        reads = [await _records(db, me, project_id, q) for q in ("", "?phase=title_abstract")]
+        return *reads, await _overview(db, me, project_id)
+
+    unanswered = await seen()
+    assert await _held(db, me, project_id) == {copy}
+    assert unanswered[-1].screening.title_abstract.personal.to_screen == 1
+    for answered in ([kept], [copy], [kept, copy]):
+        for decision, reason in (("include", None), ("maybe", None), ("exclude", "Not ML")):
+            async with db.begin_nested() as answers:
+                for article in answered:
+                    await add_decision(db, ids[article], colleague, decision, reason=reason)
+                assert await seen() == unanswered, (answered, decision)
+                await answers.rollback()
+
+
+async def test_a_stored_usual_reason_stays_after_the_protocol_gains_its_own(
+    db_session: AsyncSession,
+) -> None:
+    project_id = await make_project(db_session)
+    reviewer = await add_member(db_session, project_id, "reviewer")
+    article = await make_screening_article(db_session, project_id)
+    await set_policy(db_session, project_id, title_abstract="one_person", full_text="one_person")
+    [title_abstract] = await enroll_articles(db_session, project_id, [article], by=MANAGER)
+    await add_decision(db_session, title_abstract, reviewer, "include")
+    [full_text] = await enroll_articles(
+        db_session, project_id, [article], by=MANAGER, phase=FULL_TEXT
+    )
+    answered = await request(
+        db_session,
+        reviewer,
+        "POST",
+        f"/api/v1/screening/assignments/{full_text}/decisions",
+        {"decision": "exclude", "exclusion_reason": "Wrong comparator"},
+    )
+    assert answered.status_code == 200, answered.text
+
+    await _set_eligibility(db_session, project_id, _ELIGIBILITY)
+
+    data = await _records(db_session, reviewer, project_id, _FT)
+    assert data["exclusion_reasons"] == ["Wrong population", "Not ML"]
+    assert [r["my_exclusion_reason"] for r in data["rows"]] == ["Wrong comparator"]
+    counts = await prisma_counts(db_session, project_id)
+    assert [r.model_dump() for r in counts.reports_excluded_by_reason or []] == [
+        {"reason": "Wrong comparator", "count": 1}
+    ]

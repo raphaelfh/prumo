@@ -7,40 +7,18 @@
  * Runs in `local-ui`.
  */
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { loginViaUi, loginViaUiAs } from "../_fixtures/auth";
+import { loginViaUi } from "../_fixtures/auth";
 import { loadE2EEnv } from "../_fixtures/env";
-import { FIXTURE_PASSWORD, OWNER_EMAIL, REVIEWER_B_EMAIL } from "../_fixtures/fixture-ids";
-import { adminDelete, adminInsert } from "../_fixtures/supabase-admin";
+import { REVIEWER_B_EMAIL } from "../_fixtures/fixture-ids";
+import { createProject, made, removeMade, uniqueName } from "../_fixtures/new-project";
+import { saveOnPage, sendSave, windowOf } from "../_fixtures/protocol-final";
 
 const QUESTION = "In adults with heart failure, do machine-learning models predict 30-day readmission better than the LACE index?";
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
-/** What this test made, removed after it whatever way it ended (tests of one worker run in turn). */
-const made = { names: new Set<string>(), ids: new Set<string>(), windows: new Set<BrowserContext>() };
-
-test.afterEach(async () => {
-  for (const context of made.windows) await context.close().catch(() => undefined);
-  for (const id of made.ids) await adminDelete("projects", `id=eq.${id}`).catch(() => undefined);
-  // A case that failed between "Create Project" and the address changing knows the name only.
-  for (const name of made.names) await adminDelete("projects", `name=eq.${encodeURIComponent(name)}`).catch(() => undefined);
-  made.windows.clear();
-  made.ids.clear();
-  made.names.clear();
-});
-
-async function createProject(page: Page, label: string): Promise<string> {
-  const name = `E2E protocol ${label} ${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
-  made.names.add(name);
-  await page.getByRole("button", { name: "New Project" }).first().click();
-  await page.getByPlaceholder(/Systematic Review on Type 2 Diabetes/).fill(name);
-  await page.getByRole("button", { name: "Create Project" }).click();
-  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
-  const projectId = /\/projects\/([0-9a-f-]{36})$/.exec(page.url())![1];
-  made.ids.add(projectId);
-  return projectId;
-}
+test.afterEach(removeMade);
 
 async function openProtocol(page: Page): Promise<void> {
   // A cold dev server compiles the project route on its first visit.
@@ -70,42 +48,13 @@ async function startDocument(page: Page, question = QUESTION): Promise<void> {
   await expect(page.getByLabel("Title", { exact: true })).toBeVisible();
 }
 
-async function save(page: Page, note?: string): Promise<void> {
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Save changes" });
-  if (note) await dialog.getByLabel(/What changed\?/).fill(note);
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(dialog).toBeHidden();
-}
-
-async function userIdOf(email: string): Promise<string> {
-  const env = loadE2EEnv();
-  const response = await fetch(`${env.supabaseUrl}/auth/v1/token?grant_type=password`, {
-    method: "POST",
-    headers: { apikey: env.supabaseAnonKey!, "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password: FIXTURE_PASSWORD }),
-  });
-  if (!response.ok) throw new Error(`login(${email}) failed: ${response.status}`);
-  return ((await response.json()) as { user: { id: string } }).user.id;
-}
-
-/** A fresh window of a person, signed in on the project's protocol: a new context, nothing shared. */
-async function freshWindow(browser: Browser, projectId: string, email = OWNER_EMAIL): Promise<Page> {
-  const context = await browser.newContext({ baseURL: loadE2EEnv().frontendUrl });
-  made.windows.add(context);
-  const page = await context.newPage();
-  await loginViaUiAs(page, email, FIXTURE_PASSWORD);
-  await page.goto(`/projects/${projectId}?tab=protocol`);
-  return page;
-}
-
 /** A project with a started, saved protocol: the title is saved as "Base title". */
 async function savedProtocol(page: Page, label: string): Promise<string> {
-  const projectId = await createProject(page, label);
+  const projectId = await createProject(page, uniqueName(`protocol ${label}`));
   await openProtocol(page);
   await startDocument(page);
   await page.getByLabel("Title", { exact: true }).fill("Base title");
-  await save(page);
+  await saveOnPage(page);
   return projectId;
 }
 
@@ -167,10 +116,9 @@ async function smallTargets(page: Page, roots: string[]): Promise<string[]> {
   }, roots);
 }
 
-/** Versions is a button on a wide bar only; on this window it is an item of More actions. */
+/** Versions is a button of the bar at this window; on a phone it is an item of More actions. */
 async function openVersions(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "More actions" }).click();
-  await page.getByRole("menuitem", { name: /^Versions/ }).click();
+  await page.getByRole("button", { name: /^Versions/ }).click();
 }
 
 test.describe("Protocol page", () => {
@@ -181,7 +129,7 @@ test.describe("Protocol page", () => {
 
   test("from a question to a saved protocol, by keyboard alone", async ({ page }) => {
     await loginViaUi(page);
-    await createProject(page, "keyboard");
+    await createProject(page, uniqueName("protocol keyboard"));
     await openProtocol(page);
     await tabTo(page, page.getByLabel("Your question or idea"));
     await page.keyboard.type(QUESTION);
@@ -222,16 +170,15 @@ test.describe("Protocol page", () => {
   test("two windows: the clash names the field and the other edit survives", async ({ page, browser }) => {
     await loginViaUi(page);
     const projectId = await savedProtocol(page, "clash");
-    const other = await freshWindow(browser, projectId);
+    const { page: other } = await windowOf(browser, projectId);
     await expect(other.getByLabel("Title", { exact: true })).toHaveValue("Base title");
     // B types first, A saves the title meanwhile.
     await other.getByLabel("Title", { exact: true }).fill("B title");
     await other.getByLabel("Condition", { exact: true }).fill("B condition");
     await page.getByLabel("Title", { exact: true }).fill("A title");
-    await save(page);
+    await saveOnPage(page);
 
-    await other.getByRole("button", { name: "Save", exact: true }).click();
-    await other.getByRole("dialog", { name: "Save changes" }).getByRole("button", { name: "Save", exact: true }).click();
+    await sendSave(other);
     const banner = clashNotice(other);
     await expect(banner).toContainText("Title");
     await expect(banner).not.toContainText("Condition");
@@ -247,7 +194,7 @@ test.describe("Protocol page", () => {
     await expect(banner).toBeHidden();
 
     // What is stored, read by a window that has seen none of it.
-    const reader = await freshWindow(browser, projectId);
+    const { page: reader } = await windowOf(browser, projectId);
     await expect(reader.getByLabel("Title", { exact: true })).toHaveValue("B title");
     await expect(reader.getByLabel("Condition", { exact: true })).toHaveValue("B condition");
   });
@@ -261,14 +208,14 @@ test.describe("Protocol page", () => {
       await window.keyboard.press("Enter");
     };
     await add(page, "Adults");
-    await save(page);
-    const other = await freshWindow(browser, projectId);
+    await saveOnPage(page);
+    const { page: other } = await windowOf(browser, projectId);
     await expect(other.getByLabel("Population: Include 1")).toHaveValue("Adults");
     await add(other, "Outpatients");
     await add(page, "Inpatients");
-    await save(page);
+    await saveOnPage(page);
 
-    await save(other);
+    await sendSave(other);
     const notice = clashNotice(other);
     await expect(notice.getByRole("group", { name: "Theirs" })).toHaveText("TheirsInpatients");
     await expect(notice.getByRole("group", { name: "Yours" })).toHaveText("YoursOutpatients");
@@ -319,7 +266,7 @@ test.describe("Protocol page", () => {
     await survivesTheShortcut(keywords, "heart");
     await saveByKeyboard();
 
-    const reader = await freshWindow(browser, projectId);
+    const { page: reader } = await windowOf(browser, projectId);
     await expect(reader.getByLabel("Population: Include 1")).toHaveValue("Adults over 18 more");
     await expect(reader.getByRole("listitem").filter({ hasText: "heart more" })).toBeVisible();
   });
@@ -329,7 +276,7 @@ test.describe("Protocol page", () => {
     await savedProtocol(page, "restore");
     const title = page.getByLabel("Title", { exact: true });
     await title.fill("Second title");
-    await save(page);
+    await saveOnPage(page);
 
     await openVersions(page);
     const versions = page.getByRole("dialog", { name: "Versions" });
@@ -388,7 +335,7 @@ test.describe("Protocol page", () => {
 
   test("start-box text survives Overview, and signing out asks", async ({ page }) => {
     await loginViaUi(page);
-    await createProject(page, "start text");
+    await createProject(page, uniqueName("protocol start text"));
     await openProtocol(page);
     await page.getByLabel("Your question or idea").fill(QUESTION);
     const shell = page.getByTestId("app-shell");
@@ -412,7 +359,7 @@ test.describe("Protocol page", () => {
   test("start-box text is asked about on a full-screen run page too", async ({ page }) => {
     const env = loadE2EEnv();
     await loginViaUi(page);
-    await createProject(page, "run page");
+    await createProject(page, uniqueName("protocol run page"));
     await openProtocol(page);
     await page.getByLabel("Your question or idea").fill(QUESTION);
 
@@ -430,7 +377,7 @@ test.describe("Protocol page", () => {
     await page.keyboard.press("Control+Shift+Q");
     const ask = page.getByRole("alertdialog", { name: "Leave without saving?" });
     await expect(ask).toBeVisible();
-    await expect(ask).toContainText("The text you started for a protocol is not saved and will be lost.");
+    await expect(ask).toContainText("The text you typed for a new project or protocol is not saved and will be lost.");
     await ask.getByRole("button", { name: "Keep editing" }).click();
     await expect(ask).toBeHidden();
     await expect(page).toHaveURL(new RegExp(`${runPath}$`));
@@ -439,9 +386,7 @@ test.describe("Protocol page", () => {
   test("a reviewer reads the page with no way to edit", async ({ page, browser }) => {
     await loginViaUi(page);
     const projectId = await savedProtocol(page, "reader");
-    const reviewerId = await userIdOf(REVIEWER_B_EMAIL);
-    await adminInsert("project_members", [{ project_id: projectId, user_id: reviewerId, role: "reviewer" }]);
-    const reader = await freshWindow(browser, projectId, REVIEWER_B_EMAIL);
+    const { page: reader } = await windowOf(browser, projectId, REVIEWER_B_EMAIL, "reviewer");
     await expect(reader.getByText("Only project managers can edit the protocol.")).toBeVisible();
     const title = reader.getByLabel("Title", { exact: true });
     await expect(title).toHaveValue("Base title");
@@ -455,9 +400,8 @@ test.describe("Protocol page", () => {
     for (const field of await reader.locator("main textarea, main input[type=text], main input:not([type])").all()) {
       if (await field.isVisible()) await expect(field).toHaveAttribute("readonly", "");
     }
-    await reader.getByRole("button", { name: "More actions" }).click();
-    await expect(reader.getByRole("menuitem", { name: "Copy for PROSPERO" })).toBeVisible();
-    await expect(reader.getByRole("menuitem", { name: "Export .md" })).toBeVisible();
+    await reader.getByRole("button", { name: "Export", exact: true }).click();
+    await expect(reader.getByRole("menuitem")).toHaveText(["Download Word", "Copy for PROSPERO", "Export .md"]);
   });
 
   test("old links land on their heading", async ({ page }) => {
@@ -494,7 +438,7 @@ test.describe("Protocol page", () => {
     made.windows.add(context);
     const page = await context.newPage();
     await loginViaUi(page);
-    const projectId = await createProject(page, "phone");
+    const projectId = await createProject(page, uniqueName("protocol phone"));
     await page.goto(`/projects/${projectId}?tab=protocol`);
     const surface = ["main", "header"];
 
@@ -509,17 +453,21 @@ test.describe("Protocol page", () => {
     await expectNoSidewaysScroll(page, "document");
     expect(await smallTargets(page, surface), "document targets").toEqual([]);
 
-    // The bar: Save stays; below 400px the missing total is the first item of the menu, with the rest.
+    // The bar: Save stays; on a phone the missing total is the first item of the menu, with the rest.
     await expect(page.getByRole("button", { name: /^\d+ left$/ })).toBeHidden();
     await expect(page.getByRole("button", { name: "Save", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Versions/ })).toBeHidden();
     await page.getByRole("button", { name: "More actions" }).click();
     await expect(page.getByRole("menuitem").first()).toHaveText(/^\d+ left$/);
-    for (const name of ["Copy for PROSPERO", "Export .md", /^Versions/]) {
-      await expect(page.getByRole("menuitem", { name })).toBeVisible();
-    }
+    await expect(page.getByRole("menuitem", { name: /^Versions/ })).toBeVisible();
     await settled(page); // the menu zooms in: measure it settled
     expect(await smallTargets(page, ['[role="menu"]']), "menu targets").toEqual([]);
+    await page.keyboard.press("Escape");
+    // The exports have their own button, on a phone too. Nothing is saved yet: no Word file.
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Copy for PROSPERO", "Export .md"]);
+    await settled(page);
+    expect(await smallTargets(page, ['[role="menu"]']), "export menu targets").toEqual([]);
     await page.keyboard.press("Escape");
 
     // The save dialog, then the versions dialog.
@@ -554,7 +502,7 @@ test.describe("Protocol page", () => {
 
   test("axe is clean in light and dark", async ({ page }) => {
     await loginViaUi(page);
-    await createProject(page, "axe");
+    await createProject(page, uniqueName("protocol axe"));
     /** The same state in both themes, back to light after. */
     const scanBoth = async (state: string) => {
       expect(await violations(page), `${state}, light`).toEqual([]);

@@ -1,7 +1,10 @@
 import {AiMark, describedBy, FieldError} from '@/components/protocol/FieldNotes';
 import {CriteriaField} from '@/components/protocol/CriteriaField';
 import {ElementLabel} from '@/components/protocol/ElementLabel';
+import {ReviewTypeField} from '@/components/protocol/ReviewTypeField';
 import {StageField} from '@/components/protocol/StageField';
+import {StartingTextMenu} from '@/components/protocol/StartingTextMenu';
+import {TryAnother} from '@/components/protocol/TryAnother';
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
@@ -23,8 +26,9 @@ import {
   type ProtocolFieldKey,
 } from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
+import {announcesTexts} from '@/lib/protocol/frames';
+import {isStartingField} from '@/lib/protocol/startingTexts';
 import {cn} from '@/lib/utils';
-import {REVIEW_TYPES, type ReviewType} from '@/types/project';
 
 /** A date the native control can show: ISO-shaped and on the calendar ("2026-02-30" is not). */
 function isRealDate(text: string): boolean {
@@ -43,6 +47,7 @@ export function ProtocolField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldK
   const control = PROTOCOL_FIELDS[fieldKey].control;
   if (control === 'criteria') return <CriteriaField doc={doc} fieldKey={fieldKey} />;
   if (control === 'stage') return <StageField doc={doc} fieldKey={fieldKey} />;
+  if (control === 'reviewType') return <ReviewTypeField doc={doc} />;
   return <ValueField doc={doc} fieldKey={fieldKey} />;
 }
 
@@ -82,9 +87,13 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
     <Label htmlFor={id}>{label}</Label>
   );
   const head = (
-    <div className="flex items-baseline gap-2">
+    // The row wraps: on a narrow page the menu goes under the label, never over it.
+    <div className="flex flex-wrap items-baseline gap-2">
       {heading}
       {aiDraft && <AiMark id={id} />}
+      {isStartingField(fieldKey) && canEdit && announcesTexts(doc.ledger.read) && (
+        <StartingTextMenu doc={doc} fieldKey={fieldKey} label={label} />
+      )}
     </div>
   );
 
@@ -134,12 +143,8 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
           <FieldError id={id} message={error} />
         </div>
       );
-    case 'reviewType':
     case 'status': {
-      const options: (readonly [string, string])[] =
-        spec.control === 'reviewType'
-          ? (Object.keys(REVIEW_TYPES) as ReviewType[]).map((type) => [type, REVIEW_TYPES[type].label])
-          : REVIEW_STATUSES.map(([option, copy]) => [option, t('protocol', copy)]);
+      const options = REVIEW_STATUSES.map(([option, copy]) => [option, t('protocol', copy)] as const);
       const current = typeof value === 'string' ? value : '';
       return (
         <div className="space-y-1.5">
@@ -154,7 +159,8 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
             >
               <SelectValue placeholder={ask} />
             </SelectTrigger>
-            <SelectContent>
+            {/* Never wider than the room there is. */}
+            <SelectContent className="max-w-[var(--radix-select-content-available-width)]">
               {options.map(([option, name]) => (
                 <SelectItem key={option} value={option}>
                   {name}
@@ -198,6 +204,8 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
             onChange={(event) => setValue(event.target.value)}
           />
           <FieldError id={id} message={error} />
+          {/* `aiDraft` is false while the question has an unsaved edit. */}
+          {fieldKey === 'protocol_metadata.review_question' && <TryAnother doc={doc} offered={aiDraft} />}
         </div>
       );
     default: {

@@ -1,33 +1,25 @@
 """Facts behind the Methods paragraph: stored rows only, never a pending or conflict signal.
 
+``waiting`` is one number, so an unanswered record, a held one and a disagreement read alike.
 A fact with no stored row is ``None`` or an empty list; the client prints "not
 recorded". The nested ``counts`` is the one ``prisma_counts`` read, so every
-number in the paragraph is the diagram's number.
+number in the paragraph is the diagram's number. A search that brought no records
+is named beside those figures and is in none of them.
 """
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
-from app.schemas.prisma import PrismaCountsRead, PrismaExternalGroup
-
-
-class MethodsSource(BaseModel):
-    source: str
-    count: int = Field(description="Records identified from this source (`counts.identified`).")
-    first_imported: datetime | None = Field(
-        description="Earliest created_at of the project's articles from this source; null if none."
-    )
-    last_imported: datetime | None = Field(
-        description="Latest created_at of the project's articles from this source; null if none."
-    )
+from app.schemas.prisma import PrismaCountsRead, PrismaExternalGroup, PrismaSourceCount
+from app.schemas.search_run import SearchSource
 
 
 class MethodsDedupBasis(BaseModel):
     basis: str = Field(
-        description="How a duplicate was matched: a manager verdict basis (pmid, doi, title, "
+        description="How a duplicate was matched: a verdict's basis (pmid, doi, title, "
         "manual), or `matched_at_import` for removals no verdict row explains."
     )
     count: int
@@ -44,21 +36,73 @@ class MethodsEligibilityChanges(BaseModel):
     )
 
 
+class MethodsPhaseFacts(BaseModel):
+    """One screening phase, counted from its records; all zero while the phase is not screened."""
+
+    decided_by_one: int = Field(description="Decided records that one person answered.")
+    decided_by_two: int = Field(
+        description="Decided records that two or more people answered, without seeing each "
+        "other's answers."
+    )
+    waiting: int = Field(
+        description="Records with no outcome: unanswered, waiting for another person or in "
+        "disagreement. Unanswered records selected outside prumo are not counted."
+    )
+    settled_by_pair: int = Field(
+        description="Records with differing answers, settled by one of the people who gave them."
+    )
+    settled_by_other: int = Field(
+        description="Records with differing answers, settled by somebody who did not answer."
+    )
+    settled_after_merge: int = Field(
+        description="Records the answers had decided, decided again because a removed copy was "
+        "answered differently. They are in neither `settled_by_pair` nor `settled_by_other`."
+    )
+    choice_changes: list[datetime] = Field(
+        description="When who decides was changed after the first choice, oldest first."
+    )
+
+
+class MethodsSearchWithoutRecords(BaseModel):
+    """A live search that brought no records: zero results, or records left out for a reason.
+
+    It never enters a figure: not `counts`, not the sources, and not their labels or dates.
+    """
+
+    source: SearchSource
+    label: str | None = Field(description="The name of an `other` source; null for the rest.")
+    searched_on: date
+    reported_count: int | None = Field(
+        description="The results the source reported; null when nobody recorded them."
+    )
+    reason: str | None = Field(
+        description="Why its records were not imported; null when no reason was recorded."
+    )
+
+
 class MethodsFactsRead(BaseModel):
-    sources: list[MethodsSource]
+    sources: list[PrismaSourceCount] = Field(description="The same rows as `counts.identified`.")
     dedup_bases: list[MethodsDedupBasis] = Field(
         description="Removed duplicates by decision basis, plus a `matched_at_import` "
         "remainder when the diagram removes more than the verdicts explain. A remainder "
         "that would be negative is omitted, so the entries may then sum to more than "
         "`counts.duplicates_removed`."
     )
-    title_abstract_reviewers: int | None = Field(
-        description="Reviewers per record at title/abstract; null when not configured."
+    duplicates_by_rule: int = Field(
+        description="Removed duplicates whose current verdict a matching rule wrote."
     )
-    full_text_reviewers: int | None = Field(
-        description="Reviewers per record at full text; null when not configured (full text off)."
+    duplicates_by_person: int = Field(
+        description="Removed duplicates whose current verdict a person wrote."
     )
-    arbitrators: int = Field(description="Members who resolve disagreements: manager or consensus.")
+    duplicate_rule_version: int | None = Field(
+        description="The newest rule version among `duplicates_by_rule`; null when there is none."
+    )
+    title_abstract: MethodsPhaseFacts
+    full_text: MethodsPhaseFacts
+    # Delete these three the release after this one: a page loaded before it reads them.
+    title_abstract_reviewers: None = Field(default=None, description="Retired; always null.")
+    full_text_reviewers: None = Field(default=None, description="Retired; always null.")
+    arbitrators: int = Field(default=0, description="Retired; always 0.")
     full_text_in_progress: bool | None
     reports_not_retrieved: int | None
     external_groups: list[PrismaExternalGroup]
@@ -68,3 +112,7 @@ class MethodsFactsRead(BaseModel):
         "not recorded."
     )
     counts: PrismaCountsRead
+    searches_without_records: list[MethodsSearchWithoutRecords] = Field(
+        description="Searches that brought no records, oldest search date first. None of them "
+        "is in `counts` or `sources`."
+    )

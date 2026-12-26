@@ -6,7 +6,8 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, Text
+from sqlalchemy import DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer, Text
+from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -90,6 +91,9 @@ class ArticleSyncRun(BaseModel):
     removed_at_source: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     reactivated: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     failure_summary: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    search_run_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True))
+    file_name: Mapped[str | None] = mapped_column(Text)
+    file_sha256: Mapped[str | None] = mapped_column(Text)
 
     events: Mapped[list["ArticleSyncEvent"]] = relationship(
         "ArticleSyncEvent",
@@ -99,6 +103,15 @@ class ArticleSyncRun(BaseModel):
 
     __table_args__ = (
         Index("idx_article_sync_runs_status", "status"),
+        # Same project as the search; checked at commit, so a project deletes both.
+        ForeignKeyConstraint(
+            ["project_id", "search_run_id"],
+            ["public.search_runs.project_id", "public.search_runs.id"],
+            name="article_sync_runs_search_run_fkey",
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+        Index("ix_article_sync_runs_project_search", "project_id", "search_run_id"),
         {"schema": "public"},
     )
 
@@ -124,6 +137,7 @@ class ArticleSyncEvent(BaseModel):
         index=True,
     )
     zotero_item_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_record_id: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, nullable=False)
     authority_rule_applied: Mapped[str | None] = mapped_column(Text, nullable=True)
     error_code: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -136,5 +150,12 @@ class ArticleSyncEvent(BaseModel):
 
     __table_args__ = (
         Index("idx_article_sync_events_status", "status"),
+        Index("ix_article_sync_events_article_id", "article_id"),
+        Index(
+            "ix_article_sync_events_project_record",
+            "project_id",
+            "source_record_id",
+            postgresql_where=sql_text("source_record_id IS NOT NULL"),
+        ),
         {"schema": "public"},
     )

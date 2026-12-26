@@ -32,6 +32,12 @@ const numbers = (entries: ReturnType<typeof versionEntries>): string[] =>
   });
 
 describe('versionEntries', () => {
+  it('never folds a marked version into a group', () => {
+    const items = [version(4, 3), version(3, 2), version(2, 1), version(1, 0)];
+    expect(numbers(versionEntries(items, null, true, [2]))).toEqual(['g4+3', 'v2', 'v1']);
+    expect(numbers(versionEntries(items, null, true, [3]))).toEqual(['v4', 'v3', 'g2+1']);
+  });
+
   it('groups writes of one connection at most ten minutes apart', () => {
     // newest first: 13, 4 and 0 minutes after the first write
     const items = [version(3, 13), version(2, 4), version(1, 0)];

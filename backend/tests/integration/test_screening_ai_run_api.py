@@ -31,6 +31,8 @@ from tests.integration.helpers.screening_fixtures import (
     add_member,
     enroll_articles,
     make_screening_article,
+    queue_order,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -80,6 +82,7 @@ async def _project(
         for i, a in enumerate(abstracts or ["abstract one", "abstract two"])
     ]
     assignments = await enroll_articles(db, project_id, articles, by=MANAGER)
+    await set_policy(db, project_id, title_abstract="one_person")
     await db.commit()
     return project_id, assignments
 
@@ -131,7 +134,7 @@ async def test_a_manager_starts_a_run_that_pins_engine_prompt_and_selection(
     ]
     assert run.prompt["protocol_revision"] == 1
     assert run.prompt["version"] == prompt_module.VERSION
-    assert set(run.assignment_ids) == set(assignments) and len(run.assignment_ids) == 2
+    assert run.assignment_ids == queue_order(assignments)
     assert run.created_by == MANAGER
     assert kicks == [run.id]
     assert "created_by" not in json.dumps(response.json())
@@ -336,6 +339,31 @@ async def test_nothing_to_run_is_409(db_session: AsyncSession) -> None:
     response = await request(db_session, MANAGER, "POST", _prescreen(project_id))
 
     assert response.status_code == 409 and _code(response) == "SCREENING_AI_NOTHING_TO_RUN"
+
+
+@pytest.mark.usefixtures("kicks")
+async def test_nothing_to_run_does_not_claim_a_suggestion_for_records_selected_elsewhere(
+    db_session: AsyncSession,
+) -> None:
+    project_id, ids = await _project(db_session)
+    for assignment_id in ids:
+        await db_session.execute(
+            text(
+                "INSERT INTO public.external_selections "
+                "(project_id, article_id, source, created_by) "
+                "SELECT project_id, article_id, 'Another tool', :by "
+                "FROM public.screening_assignments WHERE id = :id"
+            ),
+            {"by": str(MANAGER), "id": str(assignment_id)},
+        )
+
+    response = await request(db_session, MANAGER, "POST", _prescreen(project_id))
+
+    assert response.status_code == 409 and _code(response) == "SCREENING_AI_NOTHING_TO_RUN"
+    assert response.json()["error"]["message"] == (
+        "No records left to read: each one already has a suggestion from this engine "
+        "and protocol, or is selected elsewhere."
+    )
 
 
 async def test_a_run_over_the_cap_is_409_with_the_count_and_the_limit(

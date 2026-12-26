@@ -3,8 +3,9 @@
  * (Task 7) does not exist yet: `Harness` stands in for it, mounting what the page will mount.
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, fireEvent, render, screen, within} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {http, HttpResponse} from 'msw';
 import {Profiler, type ReactNode} from 'react';
 import {MemoryRouter} from 'react-router';
 import {describe, expect, it, vi} from 'vitest';
@@ -50,8 +51,9 @@ import {
   type ProtocolRead,
 } from '@/lib/protocol/fields';
 import {protocolKeys} from '@/lib/query-keys/protocol';
-import {createProtocolServer, protocolReadWith, sampleValue} from '@/test/helpers/protocolFixtures';
+import {createProtocolServer, protocolReadWith, readBeforeTexts, sampleValue} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
+import {REVIEW_TYPES, type ReviewType} from '@/types/project';
 
 const ALL_KEYS = Object.keys(PROTOCOL_FIELDS) as ProtocolFieldKey[];
 const LABELS = {
@@ -90,8 +92,18 @@ function mount(values: Parameters<typeof protocolReadWith>[0] = {}, over: Partia
     </QueryClientProvider>,
   );
   const edits = () => editsOf((probe.doc as ProtocolDocumentApi).form.getValues(), read);
-  return {probe, read, edits};
+  return {probe, read, edits, fake, queryClient};
 }
+
+const TYPE_LINES: Record<ReviewType, string> = {
+  interventional: 'Whether a treatment or another action works, and how safe it is.',
+  predictive_model: 'How well a model tells what will happen to a person.',
+  diagnostic: 'How well a test finds a condition that is there now.',
+  prognostic: 'Which factors go together with how people with a condition do later.',
+  qualitative: 'What people say about their experiences, views and reasons.',
+  scoping: 'A map of what has been studied, before a narrower question.',
+  other: 'None of these, or not decided yet.',
+};
 
 const region = (name: string) => screen.getByRole('region', {name});
 const byId = (key: ProtocolFieldKey) => document.getElementById(fieldId(key)) as HTMLElement;
@@ -116,7 +128,7 @@ describe('ProtocolDocument', () => {
       expect(el).toHaveAttribute('aria-checked', String(value));
       await userEvent.click(el);
     } else if (control === 'reviewType' || control === 'status') {
-      expect(el).toHaveTextContent(control === 'reviewType' ? 'Diagnostic Tests' : 'Ongoing');
+      expect(el).toHaveTextContent(control === 'reviewType' ? 'Diagnostic tests' : 'Ongoing');
       await userEvent.click(el);
       await userEvent.click(await screen.findByRole('option', {name: control === 'reviewType' ? 'Interventions' : 'Discontinued'}));
     } else if (control === 'stage') {
@@ -166,6 +178,56 @@ describe('ProtocolDocument', () => {
   it('an unknown stored status is still shown', () => {
     mount({'protocol_metadata.review_status': 'paused by the team'});
     expect(screen.getByRole('combobox', {name: 'Status'})).toHaveTextContent('paused by the team');
+  });
+
+  it.each(Object.keys(REVIEW_TYPES) as ReviewType[])('%s: its line is under the field, in the list, and in neither name', async (type) => {
+    mount({review_type: type});
+    const {label} = REVIEW_TYPES[type];
+    const field = byId('review_type');
+    expect(field.textContent).toBe(label);
+    expect(field).toHaveAccessibleDescription(TYPE_LINES[type]);
+    expect(screen.getByText(TYPE_LINES[type])).toBeInTheDocument();
+    await userEvent.click(field);
+    const option = await screen.findByRole('option', {name: label});
+    expect(option).toHaveAccessibleDescription(TYPE_LINES[type]);
+    expect(within(option).getByText(TYPE_LINES[type])).toBeInTheDocument();
+  });
+
+  it('a type drafted by the AI is described by the mark and by its line', () => {
+    mount({review_type: 'diagnostic'}, {ai_fields: ['review_type']});
+    const field = byId('review_type');
+    expect(field).toHaveAccessibleDescription(`AI draft ${TYPE_LINES.diagnostic}`);
+  });
+
+  it('choosing another type changes the line at once', async () => {
+    mount({review_type: 'diagnostic'});
+    await userEvent.click(byId('review_type'));
+    await userEvent.click(await screen.findByRole('option', {name: 'Interventions'}));
+    expect(byId('review_type')).toHaveAccessibleDescription(
+      `${TYPE_LINES.interventional} The elements and what is left follow the new type once you save.`,
+    );
+    expect(screen.queryByText(TYPE_LINES.diagnostic)).toBeNull();
+  });
+
+  it.each(['', 'a type from elsewhere'])('no line for the stored type "%s"', (stored) => {
+    mount({review_type: stored});
+    expect(document.getElementById(`${fieldId('review_type')}-hint`)).toBeNull();
+    expect(byId('review_type')).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('the status field has no line, under it or in its list', async () => {
+    mount({'protocol_metadata.review_status': 'ongoing'});
+    const status = byId('protocol_metadata.review_status');
+    expect(document.getElementById(`${status.id}-hint`)).toBeNull();
+    expect(status).not.toHaveAttribute('aria-describedby');
+    await userEvent.click(status);
+    for (const option of await screen.findAllByRole('option')) expect(option).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('a reader sees the line too', () => {
+    mount({review_type: 'qualitative'}, {can_edit: false});
+    expect(byId('review_type')).toBeDisabled();
+    expect(byId('review_type')).toHaveAccessibleDescription(TYPE_LINES.qualitative);
   });
 
   it('criteria are added, edited in place and removed', async () => {
@@ -345,6 +407,7 @@ describe('ProtocolDocument', () => {
       condition_studied: 'C',
       review_rationale: 'R',
       review_keywords: ['a', 'b', 'c'],
+      review_type: 'diagnostic',
     });
     const rail = screen.getByRole('navigation', {name: 'Protocol outline'});
     expect(within(rail).getByRole('button', {name: /Research question/})).toHaveTextContent('Done');
@@ -353,6 +416,22 @@ describe('ProtocolDocument', () => {
     expect(within(rail).getByRole('button', {name: /Methods/})).toHaveTextContent('3 left');
     fireEvent.change(screen.getByLabelText('Title'), {target: {value: ''}});
     expect(within(rail).getByRole('button', {name: /Research question/})).toHaveTextContent('1 left');
+  });
+
+  it('the outline counts registration apart: to register, then Done', () => {
+    mount();
+    const registration = () =>
+      within(screen.getByRole('navigation', {name: 'Protocol outline'})).getByRole('button', {name: /^Registration/});
+    expect(registration().textContent).toBe('Registration, 7 to register');
+    fireEvent.change(screen.getByLabelText('Contact name'), {target: {value: 'Ana Souza'}});
+    expect(registration().textContent).toBe('Registration, 6 to register');
+  });
+
+  it('a registration with nothing open says Done', () => {
+    const keys = protocolReadWith({}).needs.filter((need) => need.section === 'registration').map((need) => need.key as ProtocolFieldKey);
+    mount(Object.fromEntries(keys.map((key) => [key, sampleValue(key)])));
+    const rail = screen.getByRole('navigation', {name: 'Protocol outline'});
+    expect(within(rail).getByRole('button', {name: /^Registration/}).textContent).toBe('Registration, Done');
   });
 
   it('an outline item scrolls to its heading and focuses it', async () => {
@@ -467,6 +546,86 @@ describe('ProtocolDocument', () => {
     mount({}, {}, (doc) => <Go doc={doc} />);
     act(() => screen.getByRole('button', {name: 'go'}).click());
     expect(screen.getByLabelText('Funding')).toHaveFocus();
+  });
+});
+
+describe('the planned use of AI', () => {
+  const LABEL = 'Planned use of AI';
+  const methods = () => within(region('Methods'));
+  const save = (probe: Probe) =>
+    act(async () => {
+      await (probe.doc as ProtocolDocumentApi).save('');
+    });
+
+  it('asks for the planned use of AI at the end of Methods, in view while empty', () => {
+    mount();
+    const field = methods().getByLabelText(LABEL);
+    expect(field).toHaveAttribute('placeholder', 'Which steps will use AI, with which tool, and who checks it?');
+    const boxes = methods().getAllByRole('textbox');
+    expect(boxes[boxes.length - 1]).toBe(field);
+    // in view: the rare fields of Methods are still behind More details
+    expect(methods().queryByLabelText('Certainty of evidence')).toBeNull();
+  });
+
+  it('saves it: the request carries that leaf alone', async () => {
+    const {probe, fake} = mount();
+    fireEvent.change(methods().getByLabelText(LABEL), {target: {value: 'Screening, checked by two people.'}});
+    await save(probe);
+    expect(fake.saves().map((body) => body.fields)).toEqual([
+      {protocol_metadata: {planned_ai_use: 'Screening, checked by two people.'}},
+    ]);
+    expect(fake.stored('protocol_metadata.planned_ai_use')).toBe('Screening, checked by two people.');
+  });
+
+  it('an API that does not know it: no field, and a save of another field works', async () => {
+    const {probe} = mount({}, {document: readBeforeTexts().document});
+    const sent: unknown[] = [];
+    const after = readBeforeTexts(protocolReadWith({'protocol_metadata.funding': 'CNPq'}, {labels: LABELS, version: 4, base_version: 4}));
+    server.use(
+      http.patch('*/api/v1/projects/p1/protocol', async ({request}) => {
+        sent.push(((await request.json()) as {fields: unknown}).fields);
+        return HttpResponse.json({ok: true, data: after});
+      }),
+    );
+    expect(methods().getByLabelText('Risk of bias')).toBeInTheDocument();
+    expect(screen.queryByLabelText(LABEL)).toBeNull();
+    await userEvent.click(methods().getByRole('button', {name: 'More details'}));
+    expect(screen.queryByLabelText(LABEL)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Funding'), {target: {value: 'CNPq'}});
+    await save(probe);
+    expect(sent).toEqual([{protocol_metadata: {funding: 'CNPq'}}]);
+    expect((probe.doc as ProtocolDocumentApi).ledger.read.base_version).toBe(4);
+    expect(screen.getByLabelText('Funding')).toHaveValue('CNPq');
+    expect(screen.queryByLabelText(LABEL)).toBeNull();
+  });
+
+  it('it appears when a newer read brings it', async () => {
+    const {probe, queryClient} = mount({}, {document: readBeforeTexts().document});
+    expect(screen.queryByLabelText(LABEL)).toBeNull();
+    act(() => {
+      queryClient.setQueryData(
+        protocolKeys.document('p1'),
+        protocolReadWith({'protocol_metadata.planned_ai_use': 'Screening'}, {labels: LABELS, version: 4, base_version: 4}),
+      );
+    });
+    expect(await methods().findByLabelText(LABEL)).toHaveValue('Screening');
+    expect(editsOf((probe.doc as ProtocolDocumentApi).form.getValues(), (probe.doc as ProtocolDocumentApi).ledger.read)).toEqual({});
+  });
+});
+
+describe('a starting text', () => {
+  it('two databases: Other sources opens from "More details" with its text, focused on the first blank', async () => {
+    mount();
+    const searches = within(region('Searches'));
+    expect(searches.queryByLabelText('Other sources')).toBeNull();
+    await userEvent.click(searches.getByRole('button', {name: 'Insert a starting text: Databases'}));
+    await userEvent.click(await screen.findByRole('menuitem', {name: /^Shortcut: two databases/}));
+
+    const other = (await searches.findByLabelText('Other sources')) as HTMLTextAreaElement;
+    await waitFor(() => expect(other).toHaveFocus());
+    expect(other.value).toContain('only two bibliographic databases will be searched');
+    expect(other.value.slice(other.selectionStart, other.selectionEnd)).toBe('[name the two]');
+    expect(searches.getByRole('button', {name: 'More details (1 filled)'})).toHaveAttribute('aria-expanded', 'true');
   });
 });
 

@@ -8,33 +8,63 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import AsyncIterator
-from uuid import UUID
+from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import timedelta
+from functools import partial
+from typing import Any
+from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import Delete, func, select, text, update
+from sqlalchemy import delete as sql_delete
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.article import Article
+from app.models.article_duplicate import ArticleDuplicatePair
+from app.models.extraction import TemplateKind
+from app.models.extraction_instance import ExtractionInstance
 from app.models.project import Project
-from app.models.screening import ScreeningAssignment, ScreeningDecision
-from app.repositories.duplicate_predicates import removed_duplicate
+from app.models.screening import ScreeningArbitration, ScreeningAssignment, ScreeningDecision
+from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
-from app.schemas.duplicates import DuplicateVerdictCreate
-from app.schemas.screening import ScreeningConfigUpdate, ScreeningDecisionCreate
-from app.services.duplicate_service import DuplicateService
+from app.schemas.duplicates import DuplicateAnswerCreate
+from app.schemas.external_selection import ExternalSelectionResult, ExternalSelectionWrite
+from app.schemas.screening import (
+    ScreeningArbitrationCreate,
+    ScreeningDecisionCreate,
+    ScreeningPolicyWrite,
+    ScreeningUndo,
+)
+from app.schemas.study import OverlapFlagCreate, StudyCreate, StudyReportWrite
+from app.services import external_selection_service, study_service
+from app.services.advisory_locks import take_advisory_xact_lock
+from app.services.article_delete_service import delete_project_articles
+from app.services.article_read_service import ArticleNotFoundError, ArticleRemovedDuplicateError
+from app.services.current_run import CurrentRunResolver
+from app.services.duplicate_answer_service import DuplicateAnswerService
+from app.services.duplicate_check_service import DuplicateCheckService
+from app.services.duplicate_read_service import waiting_groups
+from app.services.duplicate_rules import FoundPair
+from app.services.entry_hierarchy_service import EntryHierarchyService
+from app.services.hitl_session_service import HITLSessionService
+from app.services.run_lifecycle_service import RunLifecycleService
+from app.services.screening_assignment_states import assignment_states
 from app.services.screening_config_service import ScreeningConfigService
 from app.services.screening_errors import ScreeningStateError
-from app.services.screening_outcome import Outcome
-from app.services.screening_review_service import ScreeningReviewService, assignment_states
-from app.services.screening_settings import reviewer_count_of
+from app.services.screening_policy import load_policy
+from app.services.screening_policy_service import ScreeningPolicyService
+from app.services.screening_review_service import AssignmentNotFoundError, ScreeningReviewService
+from app.services.template_versioning import TemplateVersionService
+from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
 from tests.integration.helpers.screening_fixtures import (
+    add_decision,
     add_member,
     enroll_articles,
     make_screening_article,
-    set_reviewer_count,
+    remove_duplicate,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import throwaway_project
 
@@ -45,9 +75,10 @@ INCLUDE = ScreeningDecisionCreate(decision="include")
 
 @contextlib.asynccontextmanager
 async def _screening(
-    factory: Factory, *, reviewers: int, reviewer_count: int = 2
+    factory: Factory, *, reviewers: int, reviewer_count: int | None = 2
 ) -> AsyncIterator[tuple[UUID, list[UUID], UUID]]:
-    """A committed project with ``reviewer_count``, ``reviewers`` reviewers and one enrolled article.
+    """A committed project with ``reviewer_count`` (``None``: no choice stored), ``reviewers``
+    reviewers and one enrolled article.
 
     Yields (project, reviewer ids, assignment id); the users are deleted after the project.
     """
@@ -60,7 +91,9 @@ async def _screening(
                 )
                 article = await make_screening_article(s, project_id)
                 (assignment,) = await enroll_articles(s, project_id, [article], by=MANAGER)
-                await set_reviewer_count(s, project_id, reviewer_count)
+                if reviewer_count is not None:
+                    decides = {1: "one_person", 2: "two_people"}[reviewer_count]
+                    await set_policy(s, project_id, title_abstract=decides)
                 await s.commit()
             yield project_id, users, assignment
     finally:
@@ -89,21 +122,16 @@ async def _decision_rows(factory: Factory, assignment: UUID) -> int:
         return int((await s.execute(stmt)).scalar_one())
 
 
-async def test_two_reviewers_deciding_at_once_reach_consensus(session_factory: Factory) -> None:
+async def test_two_reviewers_deciding_at_once_are_both_kept_and_held(
+    session_factory: Factory,
+) -> None:
     async with _screening(session_factory, reviewers=2) as (project_id, (a, b), assignment):
         await asyncio.gather(
             _decide(session_factory, assignment, a), _decide(session_factory, assignment, b)
         )
 
-        async with session_factory() as s:
-            states = await assignment_states(
-                s,
-                project_id=project_id,
-                phase="title_abstract",
-                reviewer_count=2,
-                assignment_ids=[assignment],
-            )
-        assert states[assignment].state.outcome == Outcome("consensus", "include", None, False)
+        assert await _decision_rows(session_factory, assignment) == 2
+        assert await _state(session_factory, project_id, assignment) == "held"
 
 
 async def test_cap_holds_when_three_reviewers_decide_at_once(session_factory: Factory) -> None:
@@ -117,45 +145,6 @@ async def test_cap_holds_when_three_reviewers_decide_at_once(session_factory: Fa
         assert isinstance(errors[0], ScreeningStateError)
         assert errors[0].code == "SCREENING_REVIEWER_CAP"
         assert await _decision_rows(session_factory, assignment) == 2
-
-
-async def test_reviewer_count_change_racing_the_first_decision_is_frozen(
-    session_factory: Factory,
-) -> None:
-    async with _screening(session_factory, reviewers=2) as (project_id, (a, _), assignment):
-        decided, put_done = asyncio.Event(), asyncio.Event()
-        recorded: list[str] = []
-
-        async def decide() -> None:
-            async with session_factory() as s1:
-                await ScreeningReviewService(s1).decide(assignment, a, INCLUDE)
-                decided.set()
-                with contextlib.suppress(TimeoutError):
-                    await asyncio.wait_for(put_done.wait(), timeout=1)
-                await s1.commit()
-
-        async def put() -> None:
-            await decided.wait()
-            async with session_factory() as s2:
-                try:
-                    await ScreeningConfigService(s2).set_config(
-                        project_id, MANAGER, ScreeningConfigUpdate(reviewer_count=1)
-                    )
-                    await s2.commit()
-                except ScreeningStateError as exc:
-                    recorded.append(exc.code)
-                finally:
-                    put_done.set()
-
-        await asyncio.gather(decide(), put())
-
-        assert recorded == ["SCREENING_CONFIG_FROZEN"]
-        async with session_factory() as s:
-            settings = (
-                await s.execute(select(Project.settings).where(Project.id == project_id))
-            ).scalar_one()
-        assert reviewer_count_of(settings, "title_abstract") == 2
-        assert await _decision_rows(session_factory, assignment) == 1
 
 
 async def test_one_reviewer_posting_twice_at_once_writes_one_decision(
@@ -231,9 +220,9 @@ async def test_solo_re_decide_racing_a_ruling_is_refused(session_factory: Factor
 async def _current_decision_of(factory: Factory, project: UUID, assignment: UUID, who: UUID) -> str:
     async with factory() as s:
         rows = await ScreeningRepository(s).current_decisions(
-            project_id=project, assignment_ids=[assignment]
+            project_id=project, assignment_ids=[assignment], hold=timedelta(0)
         )
-    return next(d.decision for d in rows if d.reviewer_id == who)
+    return next(d.decision for d, _ in rows if d.reviewer_id == who)
 
 
 async def _latest_ruling_of(factory: Factory, project: UUID, assignment: UUID) -> str:
@@ -283,13 +272,13 @@ async def test_latest_ruling_is_the_last_committed_not_the_first_started(
 
 
 @contextlib.asynccontextmanager
-async def _sendable(factory: Factory) -> AsyncIterator[UUID]:
+async def _kept(factory: Factory) -> AsyncIterator[UUID]:
     """A committed project with two solo-included articles, full text on and protocol reasons set."""
     async with _screening(factory, reviewers=1, reviewer_count=1) as (project_id, (r,), first):
         async with factory() as s:
             second_article = await make_screening_article(s, project_id)
             (second,) = await enroll_articles(s, project_id, [second_article], by=MANAGER)
-            await set_reviewer_count(s, project_id, 1, key="full_text_reviewer_count")
+            await set_policy(s, project_id, title_abstract="one_person", full_text="one_person")
             await s.execute(
                 text(
                     "UPDATE public.projects SET eligibility_criteria = CAST(:e AS jsonb) WHERE id = :p"
@@ -302,187 +291,246 @@ async def _sendable(factory: Factory) -> AsyncIterator[UUID]:
         yield project_id
 
 
-async def _send(factory: Factory, project_id: UUID):
-    async with factory() as s:
-        result = await ScreeningConfigService(s).enroll(project_id, MANAGER, None, "full_text")
-        await s.commit()
-        return result
+async def _save(s: AsyncSession, project_id: UUID, title_abstract: str, full_text: str) -> None:
+    """A manager saves who decides over the choices stored now; the caller commits."""
+    service = ScreeningPolicyService(s)
+    read = await service.read(project_id)
+    await service.set(
+        project_id,
+        MANAGER,
+        ScreeningPolicyWrite(
+            title_abstract=title_abstract,
+            full_text=full_text,
+            expected_title_abstract_id=read.title_abstract and read.title_abstract.id,
+            expected_full_text_id=read.full_text and read.full_text.id,
+        ),
+    )
 
 
-async def _full_text_rows(factory: Factory, project_id: UUID) -> int:
-    async with factory() as s:
-        stmt = (
-            select(func.count())
-            .select_from(ScreeningAssignment)
-            .where(
-                ScreeningAssignment.project_id == project_id,
-                ScreeningAssignment.phase == "full_text",
-            )
-        )
-        return int((await s.execute(stmt)).scalar_one())
+Step = Callable[[AsyncSession], Awaitable[object]]
 
 
-async def test_two_sends_enroll_once(session_factory: Factory) -> None:
-    """The project lock serializes sends: the second sees the first's rows and has nothing to send."""
-    async with _sendable(session_factory) as project_id:
-        first, second = await asyncio.gather(
-            _send(session_factory, project_id), _send(session_factory, project_id)
-        )
+async def _in_turn(factory: Factory, first: Step, second: Step) -> BaseException | None:
+    """``first`` keeps its locks, uncommitted, until ``second`` is parked on one of them.
 
-        assert sorted((first.enrolled, second.enrolled)) == [0, 2]
-        assert first.already_enrolled == second.already_enrolled == 0
-        assert await _full_text_rows(session_factory, project_id) == 2
+    Returns what refused ``second``, else ``None`` once both committed.
+    """
+    done = asyncio.Event()
+    saw_waiter: list[bool] = []
 
-
-async def test_full_text_enroll_and_config_serialize(session_factory: Factory) -> None:
-    """A send parked behind a config change that turns full text off is refused, not half-applied."""
-    async with _sendable(session_factory) as project_id:
-        locked = asyncio.Event()
-        saw_waiter: list[bool] = []
-
-        async def turn_off() -> None:
-            async with session_factory() as s1:
-                await ProjectRepository(s1).update_settings_key(
-                    project_id,
-                    "screening",
-                    lambda old: {k: v for k, v in old.items() if k != "full_text_reviewer_count"},
-                )
-                locked.set()
-                saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
-                await s1.commit()
-
-        async def send() -> None:
-            await locked.wait()
-            await _send(session_factory, project_id)
-
-        results = await asyncio.gather(turn_off(), send(), return_exceptions=True)
-
-        assert saw_waiter == [True]
-        assert results[0] is None
-        assert isinstance(results[1], ScreeningStateError)
-        assert results[1].code == "SCREENING_NOT_CONFIGURED"
-        assert await _full_text_rows(session_factory, project_id) == 0
-
-
-async def test_title_abstract_re_decide_and_full_text_send_serialize(
-    session_factory: Factory,
-) -> None:
-    """A TA re-decide parked on the project's FOR SHARE lock sees the committed send and is refused."""
-    async with _sendable(session_factory) as project_id:
-        async with session_factory() as s:
-            first = (
-                await s.execute(
-                    select(ScreeningAssignment.id, ScreeningAssignment.article_id).where(
-                        ScreeningAssignment.project_id == project_id
-                    )
-                )
-            ).first()
-            assert first is not None
-            assignment = first.id
-            reviewer = (
-                await s.execute(
-                    select(ScreeningDecision.reviewer_id).where(
-                        ScreeningDecision.assignment_id == assignment
-                    )
-                )
-            ).scalar_one()
-        locked = asyncio.Event()
-        saw_waiter: list[bool] = []
-
-        async def send() -> None:
-            async with session_factory() as s1:
-                await s1.execute(
-                    text("SELECT id FROM public.projects WHERE id = :p FOR UPDATE"),
-                    {"p": str(project_id)},
-                )
-                locked.set()
-                saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
-                await ScreeningConfigService(s1).enroll(project_id, MANAGER, None, "full_text")
-                await s1.commit()
-
-        async def redecide() -> None:
-            await locked.wait()
-            async with session_factory() as s2:
-                await ScreeningReviewService(s2).decide(
-                    assignment,
-                    reviewer,
-                    ScreeningDecisionCreate(
-                        decision="exclude", exclusion_reason="Wrong population"
-                    ),
-                )
-                await s2.commit()
-
-        results = await asyncio.gather(send(), redecide(), return_exceptions=True)
-
-        assert saw_waiter == [True]
-        assert results[0] is None
-        assert isinstance(results[1], ScreeningStateError)
-        assert results[1].code == "SCREENING_PHASE_ADVANCED"
-        assert (
-            await _current_decision_of(session_factory, project_id, assignment, reviewer)
-            == "include"
-        )
-
-
-@pytest.mark.parametrize(
-    ("second", "expected"),
-    [("AC", None), ("CB", "DUPLICATE_KEPT_IS_REMOVED")],
-    ids=["chain_sees_the_first", "kept_removed_by_the_first"],
-)
-async def test_concurrent_batches_serialize_on_the_project_lock(
-    session_factory: Factory, second: str, expected: str | None
-) -> None:
-    """Two managers merge overlapping pairs: the second batch parks on the project lock
-    and then reads the first's removal of B."""
-    async with throwaway_project(session_factory) as project_id:
-        async with session_factory() as s:
-            ids = {
-                name: await make_screening_article(s, project_id, title=name, pmid="77")
-                for name in "ABC"
-            }
+    async def hold() -> None:
+        async with factory() as s:
+            await first(s)
+            done.set()
+            saw_waiter.append(await _wait_for_a_lock_waiter(factory))
             await s.commit()
 
-        def item(pair: str) -> DuplicateVerdictCreate:
-            return DuplicateVerdictCreate(
-                article_id=ids[pair[0]], kept_article_id=ids[pair[1]], verdict="duplicate"
-            )
+    async def follow() -> None:
+        await done.wait()
+        async with factory() as s:
+            await second(s)
+            await s.commit()
 
-        locked = asyncio.Event()
-        saw_waiter: list[bool] = []
+    held, refused = await asyncio.gather(hold(), follow(), return_exceptions=True)
+    assert held is None and saw_waiter == [True], (held, saw_waiter)
+    return refused
 
-        async def first() -> None:
-            async with session_factory() as s1:
-                await DuplicateService(s1).write_verdicts(project_id, MANAGER, [item("BA")])
-                locked.set()
-                saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
-                await s1.commit()
 
-        async def then() -> None:
-            await locked.wait()
-            async with session_factory() as s2:
-                await DuplicateService(s2).write_verdicts(project_id, MANAGER, [item(second)])
-                await s2.commit()
+def _answer(assignment: UUID, reviewer: UUID, **body: str) -> Step:
+    decision = ScreeningDecisionCreate(**(body or {"decision": "include"}))
 
-        results = await asyncio.gather(first(), then(), return_exceptions=True)
+    async def step(s: AsyncSession) -> None:
+        await ScreeningReviewService(s).decide(assignment, reviewer, decision)
 
-        assert saw_waiter == [True]
-        assert results[0] is None
-        if expected is None:
-            assert results[1] is None
-        else:
-            assert isinstance(results[1], ScreeningStateError)
-            assert results[1].code == expected
+    return step
+
+
+def _choose(project_id: UUID, title_abstract: str, full_text: str = "none") -> Step:
+    async def step(s: AsyncSession) -> None:
+        await _save(s, project_id, title_abstract, full_text)
+
+    return step
+
+
+async def _state(factory: Factory, project_id: UUID, assignment: UUID) -> str:
+    async with factory() as s:
+        states = await assignment_states(
+            s,
+            project_id=project_id,
+            phase="title_abstract",
+            policy=await load_policy(s, project_id),
+        )
+    return states[assignment].state.phase
+
+
+@pytest.mark.parametrize("answer_first", [True, False])
+async def test_a_choice_and_an_answer_take_turns(
+    session_factory: Factory, answer_first: bool
+) -> None:
+    """Each parks on the other's hold of the project row, whichever takes it first."""
+    async with _screening(session_factory, reviewers=2, reviewer_count=1) as (
+        project_id,
+        (a, _),
+        assignment,
+    ):
+        steps = [_answer(assignment, a), _choose(project_id, "two_people")]
+        if not answer_first:
+            steps.reverse()
+
+        assert await _in_turn(session_factory, *steps) is None
+
+        expected = "decided" if answer_first else "pending"
+        assert await _state(session_factory, project_id, assignment) == expected
+
+
+async def _choices(factory: Factory, project_id: UUID) -> tuple[list[str], list[str]]:
+    """Every choice stored for title/abstract and for full text, oldest first."""
+    async with factory() as s:
+        policy = await load_policy(s, project_id)
+    title_abstract, full_text = policy.title_abstract.history, policy.full_text.history
+    return [c.decides for c in title_abstract], [c.decides for c in full_text]
+
+
+async def test_two_first_answers_at_once_store_one_choice(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both read that there is no choice before either locks the project. One that already held
+    it for share would deadlock here."""
+    both_read = asyncio.Barrier(2)
+    lock = ProjectRepository.lock_for_update
+
+    async def lock_once_both_read(self: ProjectRepository, project_id: UUID) -> Project | None:
+        await both_read.wait()
+        return await lock(self, project_id)
+
+    async with _screening(session_factory, reviewers=2, reviewer_count=None) as (
+        project_id,
+        (a, b),
+        first,
+    ):
         async with session_factory() as s:
-            removed = set(
-                (
-                    await s.execute(
-                        select(Article.title).where(
-                            Article.project_id == project_id, removed_duplicate(Article)
-                        )
-                    )
-                ).scalars()
+            article = await make_screening_article(s, project_id)
+            [second] = await enroll_articles(s, project_id, [article], by=MANAGER)
+            await s.commit()
+        monkeypatch.setattr(ProjectRepository, "lock_for_update", lock_once_both_read)
+
+        async with asyncio.timeout(20):
+            await asyncio.gather(
+                _decide(session_factory, first, a), _decide(session_factory, second, b)
             )
-        assert removed == ({"A", "B"} if expected is None else {"B"})
+
+        assert await _choices(session_factory, project_id) == (["one_person"], ["one_person"])
+        for assignment in (first, second):
+            assert await _state(session_factory, project_id, assignment) == "decided"
+
+
+@pytest.mark.parametrize("answer_first", [True, False])
+async def test_a_first_answer_and_a_first_save_take_turns(
+    session_factory: Factory, answer_first: bool
+) -> None:
+    async with _screening(session_factory, reviewers=1, reviewer_count=None) as (
+        project_id,
+        (reviewer,),
+        assignment,
+    ):
+        answer, save = _answer(assignment, reviewer), _choose(project_id, "two_people")
+        steps = (answer, save) if answer_first else (save, answer)
+        refused = await _in_turn(session_factory, *steps)
+
+        if answer_first:
+            assert isinstance(refused, ScreeningStateError)
+            assert refused.code == "SCREENING_POLICY_CHANGED"
+            assert await _choices(session_factory, project_id) == (["one_person"], ["one_person"])
+            assert await _state(session_factory, project_id, assignment) == "decided"
+        else:
+            assert refused is None
+            assert await _choices(session_factory, project_id) == (["two_people"], ["none"])
+            assert await _state(session_factory, project_id, assignment) == "pending"
+
+
+async def test_an_answer_that_waits_for_a_choice_is_judged_by_it(
+    session_factory: Factory,
+) -> None:
+    """``load_policy`` runs after the project row is held: read before, the one-person choice
+    the save replaced would still let this person answer again."""
+    async with _screening(session_factory, reviewers=2, reviewer_count=1) as (
+        project_id,
+        (a, _),
+        assignment,
+    ):
+        await _decide(session_factory, assignment, a)
+
+        error = await _in_turn(
+            session_factory, _choose(project_id, "two_people"), _answer(assignment, a)
+        )
+
+        assert isinstance(error, ScreeningStateError)
+        assert error.code == "SCREENING_DECISION_FINAL"
+        assert await _decision_rows(session_factory, assignment) == 1
+
+
+@pytest.mark.parametrize("answer_first", [True, False])
+async def test_a_second_answer_on_a_decided_record_is_refused_whatever_the_order(
+    session_factory: Factory, answer_first: bool
+) -> None:
+    async with _screening(session_factory, reviewers=2, reviewer_count=1) as (
+        project_id,
+        (a, b),
+        assignment,
+    ):
+        await _decide(session_factory, assignment, a)
+        steps = [_answer(assignment, b), _choose(project_id, "two_people")]
+
+        if answer_first:  # refused at once, so it holds nothing for the save to wait on
+            with pytest.raises(ScreeningStateError) as refused:
+                await _decide(session_factory, assignment, b)
+            async with session_factory() as s:
+                await steps[1](s)
+                await s.commit()
+            error: BaseException | None = refused.value
+        else:
+            error = await _in_turn(session_factory, steps[1], steps[0])
+
+        assert isinstance(error, ScreeningStateError)
+        assert error.code == "SCREENING_REVIEWER_CAP"
+        assert await _decision_rows(session_factory, assignment) == 1
+        assert await _state(session_factory, project_id, assignment) == "decided"
+
+
+@pytest.mark.parametrize("full_text_first", [True, False])
+async def test_a_title_abstract_change_and_a_full_text_answer_refuse_one_of_them(
+    session_factory: Factory, full_text_first: bool
+) -> None:
+    """Both hold the project FOR SHARE; the title/abstract assignment lock puts them in turn."""
+    async with _kept(session_factory) as project_id:
+        async with session_factory() as s:
+            repo = ScreeningRepository(s)
+            ta_of = await repo.live_assignment_ids_by_article(
+                project_id=project_id, phase="title_abstract"
+            )
+            ft_of = await repo.live_assignment_ids_by_article(
+                project_id=project_id, phase="full_text"
+            )
+            article, assignment = next(iter(ta_of.items()))
+            [(decision, _)] = await repo.current_decisions(
+                project_id=project_id, assignment_ids=[assignment], hold=timedelta(0)
+            )
+        reviewer = decision.reviewer_id
+        full_text = _answer(ft_of[article], reviewer)
+        change = _answer(
+            assignment, reviewer, decision="exclude", exclusion_reason="Wrong population"
+        )
+
+        if full_text_first:
+            error = await _in_turn(session_factory, full_text, change)
+            assert isinstance(error, ScreeningStateError)
+            assert error.code == "SCREENING_PHASE_ADVANCED"
+        else:
+            error = await _in_turn(session_factory, change, full_text)
+            assert isinstance(error, AssignmentNotFoundError)
+
+        assert await _decision_rows(session_factory, assignment) == (1 if full_text_first else 2)
+        assert await _decision_rows(session_factory, ft_of[article]) == int(full_text_first)
 
 
 async def test_turning_the_ai_on_waits_for_an_in_flight_decision(session_factory: Factory) -> None:
@@ -533,3 +581,1291 @@ async def test_turning_the_ai_on_waits_for_an_in_flight_decision(session_factory
             ).scalar_one()
         assert list(flags) == [False]
         assert settings["screening"]["ai_visible"] is True
+
+
+@contextlib.asynccontextmanager
+async def _checkable(factory: Factory) -> AsyncIterator[tuple[UUID, UUID, UUID, UUID]]:
+    """A requested check over two enrolled records with one PMID.
+
+    Yields (project, reviewer, the copy, the copy's assignment); the older record is kept.
+    """
+    async with _screening(factory, reviewers=1) as (project_id, (reviewer,), first):
+        async with factory() as s:
+            older = select(ScreeningAssignment.article_id).where(ScreeningAssignment.id == first)
+            await s.execute(
+                update(Article).where(Article.id == older.scalar_subquery()).values(pmid="77")
+            )
+            copy = await make_screening_article(s, project_id, title="Copy", pmid="77")
+            (assignment,) = await enroll_articles(s, project_id, [copy], by=MANAGER)
+            await DuplicateCheckService(s).request(project_id)
+            await s.commit()
+        yield project_id, reviewer, copy, assignment
+
+
+async def _check_duplicates(factory: Factory, project_id: UUID) -> None:
+    async with factory() as s:
+        await DuplicateCheckService(s).run(project_id)
+
+
+async def _removed_ids(factory: Factory, project_id: UUID) -> list[UUID]:
+    async with factory() as s:
+        return await ScreeningRepository(s).removed_duplicate_ids(project_id=project_id)
+
+
+async def test_an_answer_that_beats_the_check_to_the_lock_keeps_its_record(
+    session_factory: Factory,
+) -> None:
+    """The check compared the records, parks on the project lock behind an uncommitted answer,
+    and reads again once it has the lock: the answered copy is now the one it keeps."""
+    async with _checkable(session_factory) as (project_id, reviewer, copy, assignment):
+        decided = asyncio.Event()
+        saw_waiter: list[bool] = []
+
+        async def decide() -> None:
+            async with session_factory() as s1:
+                await ScreeningReviewService(s1).decide(assignment, reviewer, INCLUDE)
+                decided.set()
+                saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
+                await s1.commit()
+
+        async def check() -> None:
+            await decided.wait()
+            await _check_duplicates(session_factory, project_id)
+
+        await asyncio.gather(decide(), check())
+
+        assert saw_waiter == [True]
+        removed = await _removed_ids(session_factory, project_id)
+        assert len(removed) == 1 and copy not in removed
+        assert await _decision_rows(session_factory, assignment) == 1
+
+
+def _hold_the_check(
+    monkeypatch: pytest.MonkeyPatch, factory: Factory
+) -> tuple[asyncio.Event, list[bool]]:
+    """Once its removals are written the check sets the event and, still holding the project
+    lock, waits until someone is parked on a lock; the list says whether anyone was."""
+    applied = asyncio.Event()
+    saw_waiter: list[bool] = []
+    finish = DuplicateCheckService._finish
+
+    async def finish_late(self: DuplicateCheckService, *args: Any) -> bool:
+        applied.set()
+        saw_waiter.append(await _wait_for_a_lock_waiter(factory))
+        return await finish(self, *args)
+
+    monkeypatch.setattr(DuplicateCheckService, "_finish", finish_late)
+    return applied, saw_waiter
+
+
+async def test_an_answer_that_waits_for_the_check_is_refused_on_a_removed_copy(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The check has written its removals and still holds the lock: the parked answer then
+    finds the copy gone, so no answer lands on a record nobody will see."""
+    async with _checkable(session_factory) as (project_id, reviewer, copy, assignment):
+        applied, saw_waiter = _hold_the_check(monkeypatch, session_factory)
+
+        async def decide() -> None:
+            await applied.wait()
+            await _decide(session_factory, assignment, reviewer)
+
+        results = await asyncio.gather(
+            _check_duplicates(session_factory, project_id), decide(), return_exceptions=True
+        )
+
+        assert saw_waiter == [True]
+        assert results[0] is None
+        assert isinstance(results[1], AssignmentNotFoundError)
+        assert await _removed_ids(session_factory, project_id) == [copy]
+        assert await _decision_rows(session_factory, assignment) == 0
+
+
+async def test_the_comparison_holds_no_lock(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An answer commits while the records are being compared, without waiting."""
+    async with _checkable(session_factory) as (project_id, reviewer, copy, assignment):
+        find = DuplicateCheckService._find
+
+        async def find_then_decide(self: DuplicateCheckService, pid: UUID) -> list[FoundPair]:
+            pairs = await find(self, pid)
+            async with asyncio.timeout(5):
+                await _decide(session_factory, assignment, reviewer)
+            return pairs
+
+        monkeypatch.setattr(DuplicateCheckService, "_find", find_then_decide)
+        await _check_duplicates(session_factory, project_id)
+
+        removed = await _removed_ids(session_factory, project_id)
+        assert len(removed) == 1 and copy not in removed
+
+
+# --- a selection or a study link racing the check ----------------------------------
+
+Write = Callable[[AsyncSession], Awaitable[object]]
+
+
+async def _select(db: AsyncSession, project_id: UUID, copy: UUID) -> object:
+    body = ExternalSelectionWrite(article_ids=[copy], source="Rayyan")
+    return await external_selection_service.select_articles(db, project_id, MANAGER, body)
+
+
+async def _writer(factory: Factory, name: str, project_id: UUID, copy: UUID) -> Write:
+    """The named writer on the copy, with what it needs already committed."""
+    link = StudyReportWrite(article_id=copy, justification="Same registry number")
+    if name == "create_study":
+        body = StudyCreate(label="Trial", reports=[link])
+        return lambda db: study_service.create_study(db, project_id, MANAGER, body)
+    async with factory() as s:
+        if name == "link_report":
+            other = await make_screening_article(s, project_id, title="Another report")
+            first = StudyReportWrite(article_id=other, justification="The trial")
+            study = await study_service.create_study(
+                s, project_id, MANAGER, StudyCreate(label="Trial", reports=[first])
+            )
+            await s.commit()
+            return lambda db: study_service.link_report(db, project_id, study.id, MANAGER, link)
+        if name == "select_again":
+            await _select(s, project_id, copy)
+            await external_selection_service.remove(s, project_id, [copy], MANAGER)
+            await s.commit()
+    return lambda db: _select(db, project_id, copy)
+
+
+WRITERS = ["select", "select_again", "create_study", "link_report"]
+
+
+@pytest.mark.parametrize("name", WRITERS)
+async def test_a_record_selected_or_linked_before_the_check_has_the_lock_is_kept(
+    session_factory: Factory, name: str
+) -> None:
+    async with _checkable(session_factory) as (project_id, _, copy, _assignment):
+        write = await _writer(session_factory, name, project_id, copy)
+        written = asyncio.Event()
+        saw_waiter: list[bool] = []
+
+        async def person() -> None:
+            async with session_factory() as s1:
+                await write(s1)
+                written.set()
+                saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
+                await s1.commit()
+
+        async def check() -> None:
+            await written.wait()
+            await _check_duplicates(session_factory, project_id)
+
+        async with asyncio.timeout(20):
+            await asyncio.gather(person(), check())
+
+        assert saw_waiter == [True]
+        removed = await _removed_ids(session_factory, project_id)
+        assert len(removed) == 1 and copy not in removed
+
+
+@pytest.mark.parametrize("name", WRITERS)
+async def test_a_record_the_check_just_removed_is_refused(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    async with _checkable(session_factory) as (project_id, _, copy, _assignment):
+        write = await _writer(session_factory, name, project_id, copy)
+        applied, saw_waiter = _hold_the_check(monkeypatch, session_factory)
+
+        async def person() -> object:
+            await applied.wait()
+            async with session_factory() as s:
+                result = await write(s)
+                await s.commit()
+                return result
+
+        async with asyncio.timeout(20):
+            checked, answer = await asyncio.gather(
+                _check_duplicates(session_factory, project_id), person(), return_exceptions=True
+            )
+
+        assert saw_waiter == [True]
+        assert checked is None
+        assert await _removed_ids(session_factory, project_id) == [copy]
+        if name.startswith("select"):
+            assert isinstance(answer, ExternalSelectionResult)
+            assert answer.selected == 0
+            assert [(s.article_id, s.reason) for s in answer.skipped] == [
+                (copy, "removed_duplicate")
+            ]
+        else:
+            assert isinstance(answer, ArticleNotFoundError)
+
+
+async def test_an_overlap_flag_on_a_record_the_check_just_removed_is_refused(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with _checkable(session_factory) as (project_id, _, copy, _assignment):
+        async with session_factory() as s:
+            other = await make_screening_article(s, project_id, title="Another report")
+            await s.commit()
+        body = OverlapFlagCreate(article_a=copy, article_b=other, reason="Same cohort")
+        applied, saw_waiter = _hold_the_check(monkeypatch, session_factory)
+
+        async def person() -> None:
+            await applied.wait()
+            async with session_factory() as s:
+                await study_service.create_flag(s, project_id, MANAGER, body)
+                await s.commit()
+
+        async with asyncio.timeout(20):
+            checked, answer = await asyncio.gather(
+                _check_duplicates(session_factory, project_id), person(), return_exceptions=True
+            )
+
+        assert saw_waiter == [True]
+        assert checked is None
+        assert isinstance(answer, ArticleNotFoundError)
+
+
+# --- extraction racing the check ---------------------------------------------------
+
+
+@pytest.mark.parametrize("work", ["run", "instance"])
+async def test_a_record_whose_extraction_is_in_flight_before_the_check_has_the_lock_is_kept(
+    session_factory: Factory, work: str
+) -> None:
+    """Even a writer that asks for no lock by name: the foreign key to ``projects`` holds the
+    project row for key share until the commit, and the check's lock for update waits."""
+    async with _checkable(session_factory) as (project_id, _, copy, _assignment):
+        async with session_factory() as s:
+            factory = TemplateFactory(s, project_id, MANAGER)
+            template = await factory.create()
+            section = await factory.add_study_section(template, name="study")
+            await s.commit()
+
+        async def write(db: AsyncSession) -> None:
+            if work == "run":
+                await RunLifecycleService(db).create_run(
+                    project_id=project_id,
+                    article_id=copy,
+                    project_template_id=template,
+                    user_id=MANAGER,
+                )
+                return
+            db.add(
+                ExtractionInstance(
+                    project_id=project_id,
+                    article_id=copy,
+                    template_id=template,
+                    entity_type_id=section,
+                    label="Study",
+                    created_by=MANAGER,
+                )
+            )
+            await db.flush()
+
+        written = asyncio.Event()
+        saw_waiter: list[bool] = []
+
+        async def person() -> None:
+            async with session_factory() as s1:
+                await write(s1)
+                written.set()
+                saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
+                await s1.commit()
+
+        async def check() -> None:
+            await written.wait()
+            await _check_duplicates(session_factory, project_id)
+
+        async with asyncio.timeout(20):
+            await asyncio.gather(person(), check())
+
+        assert saw_waiter == [True]
+        removed = await _removed_ids(session_factory, project_id)
+        assert len(removed) == 1 and copy not in removed
+
+
+async def _extraction_template(factory: Factory, project_id: UUID) -> tuple[UUID, UUID]:
+    """A committed template with one study section and one repeating one: (template, group)."""
+    async with factory() as s:
+        templates = TemplateFactory(s, project_id, MANAGER)
+        template = await templates.create()
+        await templates.add_study_section(template, name="study")
+        group = await templates.add_container(template)
+        await s.commit()
+    return template, group
+
+
+def _extraction_work(
+    work: str, project_id: UUID, article: UUID, template: UUID, group: UUID
+) -> Write:
+    """One way extraction work starts on a record."""
+    on = {"project_id": project_id, "article_id": article, "user_id": MANAGER}
+
+    async def write(db: AsyncSession) -> None:
+        if work == "session":
+            await HITLSessionService(db).open_or_resume(
+                kind=TemplateKind.EXTRACTION, project_template_id=template, **on
+            )
+        elif work == "run":
+            await RunLifecycleService(db).create_run(project_template_id=template, **on)
+        elif work == "ai_run":
+            await CurrentRunResolver(db).resolve_or_create_extract(template_id=template, **on)
+        else:
+            await EntryHierarchyService(db).create_entry(
+                template_id=template,
+                entity_type_id=group,
+                parent_instance_id=None,
+                label="Model",
+                entity_key=None,
+                **on,
+            )
+
+    return write
+
+
+EXTRACTION_WORK = ["session", "run", "entry"]
+
+
+@pytest.mark.parametrize("work", EXTRACTION_WORK)
+async def test_extraction_work_started_before_the_check_has_the_lock_keeps_its_record(
+    session_factory: Factory, work: str
+) -> None:
+    async with _checkable(session_factory) as (project_id, _, copy, _assignment):
+        template, group = await _extraction_template(session_factory, project_id)
+        write = _extraction_work(work, project_id, copy, template, group)
+        written = asyncio.Event()
+        saw_waiter: list[bool] = []
+
+        async def person() -> None:
+            async with session_factory() as s1:
+                await write(s1)
+                written.set()
+                saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
+                await s1.commit()
+
+        async def check() -> None:
+            await written.wait()
+            await _check_duplicates(session_factory, project_id)
+
+        async with asyncio.timeout(20):
+            await asyncio.gather(person(), check())
+
+        assert saw_waiter == [True]
+        removed = await _removed_ids(session_factory, project_id)
+        assert len(removed) == 1 and copy not in removed
+
+
+@pytest.mark.parametrize("work", [*EXTRACTION_WORK, "ai_run"])
+async def test_extraction_work_that_waits_for_the_check_is_refused_on_a_removed_copy(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch, work: str
+) -> None:
+    async with _checkable(session_factory) as (project_id, _, copy, _assignment):
+        template, group = await _extraction_template(session_factory, project_id)
+        write = _extraction_work(work, project_id, copy, template, group)
+        applied, saw_waiter = _hold_the_check(monkeypatch, session_factory)
+
+        async def person() -> None:
+            await applied.wait()
+            async with session_factory() as s:
+                await write(s)
+                await s.commit()
+
+        async with asyncio.timeout(20):
+            checked, answer = await asyncio.gather(
+                _check_duplicates(session_factory, project_id), person(), return_exceptions=True
+            )
+
+        assert saw_waiter == [True]
+        assert checked is None
+        assert isinstance(answer, ArticleRemovedDuplicateError)
+        assert await _removed_ids(session_factory, project_id) == [copy]
+
+
+@pytest.mark.parametrize("creator", ["open_for_session", "resolve_or_create_extract"])
+async def test_a_run_creator_takes_the_project_before_the_coordinate(
+    session_factory: Factory, creator: str
+) -> None:
+    """Parked on the project, it holds no advisory lock that the project's holder could want."""
+    async with _checkable(session_factory) as (project_id, _, copy, _assignment):
+        template, _group = await _extraction_template(session_factory, project_id)
+
+        async def create() -> None:
+            async with session_factory() as s:
+                await getattr(CurrentRunResolver(s), creator)(
+                    project_id=project_id,
+                    article_id=copy,
+                    template_id=template,
+                    user_id=MANAGER,
+                    parameters={},
+                )
+                await s.commit()
+
+        async with session_factory() as holding:
+            await ProjectRepository(holding).lock_for_update(project_id)
+            creating = asyncio.create_task(create())
+            assert await _wait_for_a_lock_waiter(session_factory)
+            async with asyncio.timeout(5):
+                await take_advisory_xact_lock(holding, copy, template)
+            await holding.commit()
+        async with asyncio.timeout(20):
+            await creating
+
+
+# --- an article deleted while the check applies --------------------------------------
+
+
+@contextlib.asynccontextmanager
+async def _waiting_pair(factory: Factory) -> AsyncIterator[tuple[UUID, UUID, UUID]]:
+    """(project, one record, the other) of a pair a first check left waiting, a second asked."""
+    async with throwaway_project(factory) as project_id:
+        async with factory() as s:
+            title = "Machine learning for sepsis prediction in adults"
+            pair = [await make_screening_article(s, project_id, title=title) for _ in range(2)]
+            await DuplicateCheckService(s).request(project_id)
+            await s.commit()
+        await _check_duplicates(factory, project_id)
+        async with factory() as s:
+            await DuplicateCheckService(s).request(project_id)
+            await s.commit()
+        yield project_id, pair[0], pair[1]
+
+
+async def _delete_article(factory: Factory, project_id: UUID, article_id: UUID) -> None:
+    async with factory() as s:
+        await delete_project_articles(s, project_id=project_id, article_ids=[article_id])
+        await s.commit()
+
+
+async def _pairs_and_status(factory: Factory, project_id: UUID) -> tuple[int, str]:
+    async with factory() as s:
+        count = select(func.count()).where(ArticleDuplicatePair.project_id == project_id)
+        pairs = int((await s.execute(count)).scalar_one())
+        return pairs, (await DuplicateCheckService(s).read(project_id)).status
+
+
+async def test_deleting_an_article_while_the_check_replaces_its_pairs_is_no_deadlock(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The deletion starts right after the check took the pair rows away: it must already be
+    waiting for the article, not hold it while it waits for the pair."""
+    async with _waiting_pair(session_factory) as (project_id, article, _):
+        deletions: list[asyncio.Task[None]] = []
+        saw_waiter: list[bool] = []
+
+        async with session_factory() as checking:
+            execute = checking.execute
+
+            async def execute_then_delete(statement: Any, *args: Any, **kwargs: Any) -> Any:
+                result = await execute(statement, *args, **kwargs)
+                if isinstance(statement, Delete) and not deletions:
+                    deletions.append(
+                        asyncio.create_task(_delete_article(session_factory, project_id, article))
+                    )
+                    saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
+                return result
+
+            monkeypatch.setattr(checking, "execute", execute_then_delete)
+            async with asyncio.timeout(20):
+                results = await asyncio.gather(
+                    DuplicateCheckService(checking).run(project_id), return_exceptions=True
+                )
+                results += await asyncio.gather(*deletions, return_exceptions=True)
+
+        assert saw_waiter == [True]
+        assert results == [False, None]
+        assert await _pairs_and_status(session_factory, project_id) == (0, "done")
+
+
+async def test_a_check_that_waits_for_a_deletion_plans_without_the_article(
+    session_factory: Factory,
+) -> None:
+    async with _waiting_pair(session_factory) as (project_id, article, _):
+        saw_waiter: list[bool] = []
+        async with session_factory() as deleting:
+            await delete_project_articles(deleting, project_id=project_id, article_ids=[article])
+            check = asyncio.create_task(_check_duplicates(session_factory, project_id))
+            saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
+            await deleting.commit()
+        async with asyncio.timeout(20):
+            await check
+
+        assert saw_waiter == [True]
+        assert await _pairs_and_status(session_factory, project_id) == (0, "done")
+
+
+async def test_a_deletion_of_several_articles_locks_them_in_id_order(
+    session_factory: Factory,
+) -> None:
+    """The order the check takes them in: parked on the lowest, it holds no other."""
+    async with throwaway_project(session_factory) as project_id:
+        async with session_factory() as s:
+            low, *rest = sorted(uuid4() for _ in range(5))
+            for article_id in (*reversed(rest), low):
+                await make_screening_article(s, project_id, id=article_id)
+            await s.commit()
+
+        async def delete_all() -> None:
+            async with session_factory() as s:
+                await delete_project_articles(
+                    s, project_id=project_id, article_ids=[*reversed(rest), low]
+                )
+                await s.commit()
+
+        async with session_factory() as holding:
+            one = select(Article.id).where(Article.id == low)
+            await holding.execute(one.with_for_update(read=True, key_share=True))
+            deletion = asyncio.create_task(delete_all())
+            saw_waiter = await _wait_for_a_lock_waiter(session_factory)
+            others = select(Article.id).where(Article.id.in_(rest))
+            free = await holding.execute(
+                others.with_for_update(read=True, key_share=True, skip_locked=True)
+            )
+            assert set(free.scalars()) == set(rest)
+            await holding.commit()
+        async with asyncio.timeout(20):
+            await deletion
+        assert saw_waiter
+
+
+async def test_every_writer_at_once_ends_without_a_deadlock(session_factory: Factory) -> None:
+    """The check, a group settled, that taken back, a record restored, an answer, a selection, a
+    study link, an import's request, extraction work, a template republish and a choice being
+    set, together and several times over: none of them deadlocks."""
+    async with _checkable(session_factory) as (project_id, reviewer, copy, assignment):
+        link = await _writer(session_factory, "create_study", project_id, copy)
+        template, group = await _extraction_template(session_factory, project_id)
+
+        async def republish(db: AsyncSession) -> None:
+            await TemplateVersionService(db).republish(
+                project_id=project_id, project_template_id=template, user_id=MANAGER
+            )
+
+        async def committed(write: Write) -> None:
+            async with session_factory() as s:
+                await write(s)
+                await s.commit()
+
+        async def import_batch(db: AsyncSession) -> None:
+            await make_screening_article(db, project_id, title="Imported", pmid="77")
+            await db.commit()
+            await DuplicateCheckService(db).request(project_id)
+
+        async def settle(db: AsyncSession) -> None:
+            for waiting in await waiting_groups(db, project_id):
+                body = DuplicateAnswerCreate(
+                    version=waiting.version,
+                    kept_article_id=waiting.copies[0].article_id,
+                    same=[c.article_id for c in waiting.copies[1:]],
+                    different=[],
+                )
+                await DuplicateAnswerService(db).answer(project_id, MANAGER, body)
+
+        async def take_back(db: AsyncSession) -> None:
+            latest = await DuplicateRepository(db).latest_verdicts(project_id=project_id)
+            for ruling in latest:
+                if ruling.decided_by == MANAGER and ruling.verdict != "cleared":
+                    await DuplicateAnswerService(db).undo(project_id, MANAGER, [ruling.id])
+
+        for turn in range(5):
+            # A new section each turn, so the republish has instances to write.
+            async with session_factory() as s:
+                await TemplateFactory(s, project_id, MANAGER).add_study_section(
+                    template, name=f"section_{turn}", sort_order=turn + 1
+                )
+                await s.commit()
+            async with asyncio.timeout(30):
+                results = await asyncio.gather(
+                    _check_duplicates(session_factory, project_id),
+                    committed(import_batch),
+                    committed(lambda db: _select(db, project_id, copy)),
+                    committed(link),
+                    committed(settle),
+                    committed(take_back),
+                    committed(
+                        lambda db: DuplicateAnswerService(db).restore(project_id, MANAGER, copy)
+                    ),
+                    _decide(session_factory, assignment, reviewer),
+                    committed(_extraction_work("session", project_id, copy, template, group)),
+                    committed(_extraction_work("ai_run", project_id, copy, template, group)),
+                    committed(_extraction_work("entry", project_id, copy, template, group)),
+                    committed(republish),
+                    committed(_choose(project_id, "one_person", ("none", "one_person")[turn % 2])),
+                    return_exceptions=True,
+                )
+            # A refusal is an answer; a deadlock or any other database error is not.
+            refusals = (
+                ScreeningStateError,
+                AssignmentNotFoundError,
+                ArticleNotFoundError,
+                ArticleRemovedDuplicateError,
+                study_service.StudyConflictError,
+            )
+            unexpected = [
+                r for r in results if isinstance(r, BaseException) and not isinstance(r, refusals)
+            ]
+            assert unexpected == []
+
+
+def _undo(project_id: UUID, reviewer: UUID, decision_id: UUID) -> Step:
+    body = ScreeningUndo(phase="title_abstract", decision_id=decision_id)
+
+    async def step(s: AsyncSession) -> None:
+        await ScreeningReviewService(s).undo(project_id, reviewer, body)
+
+    return step
+
+
+async def _counted(factory: Factory, project_id: UUID) -> list[tuple[UUID, UUID]]:
+    """(reviewer, decision id) of every answer that counts."""
+    async with factory() as s:
+        rows = await ScreeningRepository(s).current_decisions(
+            project_id=project_id, hold=timedelta(0)
+        )
+    return [(row.reviewer_id, row.id) for row, _ in rows]
+
+
+@pytest.mark.parametrize("undo_first", [True, False])
+async def test_an_undo_and_the_colleagues_answer_take_turns(
+    session_factory: Factory, undo_first: bool
+) -> None:
+    """Both succeed whatever the order: an answer that lands first leaves the record held."""
+    async with _screening(session_factory, reviewers=2) as (project_id, (a, b), assignment):
+        await _decide(session_factory, assignment, a)
+        [(_, mine)] = await _counted(session_factory, project_id)
+        steps = [_undo(project_id, a, mine), _answer(assignment, b)]
+        if not undo_first:
+            steps.reverse()
+
+        assert await _in_turn(session_factory, *steps) is None
+
+        assert [who for who, _ in await _counted(session_factory, project_id)] == [b]
+        assert await _state(session_factory, project_id, assignment) == "pending"
+
+
+async def test_the_same_undo_twice_at_once_withdraws_one_answer(session_factory: Factory) -> None:
+    async with _screening(session_factory, reviewers=1, reviewer_count=1) as (
+        project_id,
+        (a,),
+        assignment,
+    ):
+        await _decide(session_factory, assignment, a)
+        await _decide(session_factory, assignment, a)
+        newest = (await _counted(session_factory, project_id))[0][1]
+
+        error = await _in_turn(
+            session_factory, _undo(project_id, a, newest), _undo(project_id, a, newest)
+        )
+
+        assert isinstance(error, ScreeningStateError)
+        assert error.code == "SCREENING_NOT_LAST_ANSWER"
+        assert await _decision_rows(session_factory, assignment) == 3
+
+
+async def test_an_undo_that_beats_the_check_to_the_lock_frees_its_record(
+    session_factory: Factory,
+) -> None:
+    """The check waits on the project row, then finds neither copy answered: the newer goes."""
+    async with _checkable(session_factory) as (project_id, reviewer, copy, assignment):
+        await _decide(session_factory, assignment, reviewer)
+        [(_, mine)] = await _counted(session_factory, project_id)
+        undone = asyncio.Event()
+        saw_waiter: list[bool] = []
+
+        async def undo() -> None:
+            async with session_factory() as s1:
+                await _undo(project_id, reviewer, mine)(s1)
+                undone.set()
+                saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
+                await s1.commit()
+
+        async def check() -> None:
+            await undone.wait()
+            await _check_duplicates(session_factory, project_id)
+
+        await asyncio.gather(undo(), check())
+
+        assert saw_waiter == [True]
+        assert await _removed_ids(session_factory, project_id) == [copy]
+
+
+async def test_an_undo_that_waits_for_the_check_still_finds_its_record(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The check keeps the answered copy; the undo waits, then withdraws on it."""
+    async with _checkable(session_factory) as (project_id, reviewer, copy, assignment):
+        await _decide(session_factory, assignment, reviewer)
+        [(_, mine)] = await _counted(session_factory, project_id)
+        applied, saw_waiter = _hold_the_check(monkeypatch, session_factory)
+
+        async def undo() -> None:
+            await applied.wait()
+            async with session_factory() as s:
+                await _undo(project_id, reviewer, mine)(s)
+                await s.commit()
+
+        await asyncio.gather(_check_duplicates(session_factory, project_id), undo())
+
+        assert saw_waiter == [True]
+        removed = await _removed_ids(session_factory, project_id)
+        assert len(removed) == 1 and copy not in removed
+        assert await _counted(session_factory, project_id) == []
+
+
+async def test_both_of_a_pair_resolving_at_once_keep_both_final_answers(
+    session_factory: Factory,
+) -> None:
+    async with _screening(session_factory, reviewers=2) as (project_id, pair, assignment):
+        async with session_factory() as s:
+            ids = [
+                await add_decision(s, assignment, who, decision)
+                for who, decision in zip(pair, ("include", "exclude"), strict=True)
+            ]
+            await s.commit()
+
+        async def resolve(who: UUID, selected: UUID) -> None:
+            async with session_factory() as s:
+                await ScreeningReviewService(s).arbitrate(
+                    assignment,
+                    who,
+                    ScreeningArbitrationCreate(
+                        ruled_on_decision_ids=ids, selected_decision_id=selected
+                    ),
+                )
+                await s.commit()
+
+        await asyncio.gather(*(resolve(who, mine) for who, mine in zip(pair, ids, strict=True)))
+
+        async with session_factory() as s:
+            stmt = select(ScreeningArbitration.decided_by).where(
+                ScreeningArbitration.assignment_id == assignment
+            )
+            assert set((await s.execute(stmt)).scalars()) == set(pair)
+        assert await _state(session_factory, project_id, assignment) == "decided"
+
+
+# --- a group settled while someone else writes ----------------------------------------
+
+
+@contextlib.asynccontextmanager
+async def _askable(
+    factory: Factory,
+) -> AsyncIterator[tuple[UUID, UUID, UUID, UUID, Callable[..., Step]]]:
+    """Two enrolled records a check left waiting: (project, reviewer, copy, its assignment, how
+    to answer the group as it was shown)."""
+    async with _screening(factory, reviewers=1, reviewer_count=1) as (project_id, (r,), first):
+        async with factory() as s:
+            title = "Machine learning for sepsis prediction in adults"
+            await s.execute(
+                update(Article).where(Article.project_id == project_id).values(title=title)
+            )
+            copy = await make_screening_article(s, project_id, title=title)
+            (assignment,) = await enroll_articles(s, project_id, [copy], by=MANAGER)
+            await DuplicateCheckService(s).request(project_id)
+            await s.commit()
+        await _check_duplicates(factory, project_id)
+        async with factory() as s:
+            (group,) = await waiting_groups(s, project_id)
+        kept, asked = (c.article_id for c in group.copies)
+        assert asked == copy
+
+        def answer(**lists: list[UUID]) -> Step:
+            body = DuplicateAnswerCreate(
+                version=group.version,
+                kept_article_id=kept,
+                **{"same": [], "different": [], **lists},
+            )
+
+            async def step(s: AsyncSession) -> None:
+                await DuplicateAnswerService(s).answer(project_id, MANAGER, body)
+
+            return step
+
+        yield project_id, r, copy, assignment, answer
+
+
+def _group_changed(refused: BaseException | None) -> bool:
+    return isinstance(refused, ScreeningStateError) and refused.code == "DUPLICATE_GROUP_CHANGED"
+
+
+@pytest.mark.parametrize("first", ["same", "different"])
+async def test_two_managers_settle_one_group_once(session_factory: Factory, first: str) -> None:
+    second = {"same": "different", "different": "same"}[first]
+    async with _askable(session_factory) as (project_id, _, copy, _assignment, answer):
+        refused = await _in_turn(
+            session_factory, answer(**{first: [copy]}), answer(**{second: [copy]})
+        )
+
+        assert _group_changed(refused)
+        removed = await _removed_ids(session_factory, project_id)
+        assert removed == ([copy] if first == "same" else [])
+
+
+async def _import_and_ask(factory: Factory, project_id: UUID) -> UUID:
+    """A third record like the two, and a check of it requested."""
+    async with factory() as s:
+        title = "Machine learning for sepsis prediction in adults"
+        new = await make_screening_article(s, project_id, title=title)
+        await DuplicateCheckService(s).request(project_id)
+        await s.commit()
+    return new
+
+
+async def test_a_check_that_waits_for_an_answer_keeps_it(session_factory: Factory) -> None:
+    async with _askable(session_factory) as (project_id, _, copy, _assignment, answer):
+        new = await _import_and_ask(session_factory, project_id)
+
+        async def check(s: AsyncSession) -> None:
+            await DuplicateCheckService(s).run(project_id)
+
+        assert await _in_turn(session_factory, answer(same=[copy]), check) is None
+
+        assert await _removed_ids(session_factory, project_id) == [copy]
+        async with session_factory() as s:
+            (group,) = await waiting_groups(s, project_id)
+        assert [c.article_id for c in group.copies][1:] == [new]
+
+
+async def test_an_answer_that_waits_for_the_check_is_judged_by_the_new_group(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with _askable(session_factory) as (project_id, _, copy, _assignment, answer):
+        await _import_and_ask(session_factory, project_id)
+        applied, saw_waiter = _hold_the_check(monkeypatch, session_factory)
+
+        async def settle() -> None:
+            await applied.wait()
+            async with session_factory() as s:
+                await answer(same=[copy])(s)
+                await s.commit()
+
+        async with asyncio.timeout(20):
+            checked, refused = await asyncio.gather(
+                _check_duplicates(session_factory, project_id), settle(), return_exceptions=True
+            )
+
+        assert (checked, saw_waiter) == (None, [True])
+        assert _group_changed(refused)
+        assert await _removed_ids(session_factory, project_id) == []
+
+
+@pytest.mark.parametrize("settled_first", [True, False])
+@pytest.mark.parametrize("work", ["screening", "extraction"])
+async def test_a_group_settled_and_work_on_its_copy_take_turns(
+    session_factory: Factory, work: str, settled_first: bool
+) -> None:
+    async with _askable(session_factory) as (project_id, r, copy, assignment, answer):
+        template, group = await _extraction_template(session_factory, project_id)
+        write = {
+            "screening": _answer(assignment, r),
+            "extraction": _extraction_work("run", project_id, copy, template, group),
+        }[work]
+        steps = [answer(same=[copy]), write]
+
+        refused = await _in_turn(session_factory, *(steps if settled_first else reversed(steps)))
+
+        if settled_first:
+            gone = {
+                "screening": AssignmentNotFoundError,
+                "extraction": ArticleRemovedDuplicateError,
+            }[work]
+            assert isinstance(refused, gone)
+            assert await _removed_ids(session_factory, project_id) == [copy]
+        else:
+            # The copy is now the one with work, so it is the one to keep.
+            assert _group_changed(refused)
+            assert await _removed_ids(session_factory, project_id) == []
+
+
+async def test_an_answer_holds_its_records_against_a_deletion(session_factory: Factory) -> None:
+    async with _askable(session_factory) as (project_id, _, copy, _assignment, answer):
+
+        async def delete(s: AsyncSession) -> None:
+            await delete_project_articles(s, project_id=project_id, article_ids=[copy])
+
+        refused = await _in_turn(session_factory, delete, answer(same=[copy]))
+        assert isinstance(refused, ArticleNotFoundError)
+    async with _askable(session_factory) as (project_id, _, copy, _assignment, answer):
+
+        async def delete_next(s: AsyncSession) -> None:
+            await delete_project_articles(s, project_id=project_id, article_ids=[copy])
+
+        assert await _in_turn(session_factory, answer(same=[copy]), delete_next) is None
+        assert await _removed_ids(session_factory, project_id) == []
+
+
+async def test_a_selection_that_waited_for_the_restore_closes_its_undo(
+    session_factory: Factory,
+) -> None:
+    """The selection is dated by the start of its transaction, before the Restore it waited for."""
+    async with _askable(session_factory) as (project_id, _, copy, _assignment, answer):
+        async with session_factory() as s:
+            await answer(same=[copy])(s)
+            await s.commit()
+        async with session_factory() as selecting, session_factory() as restoring:
+            await selecting.execute(text("SELECT now()"))
+            restored = await DuplicateAnswerService(restoring).restore(project_id, MANAGER, copy)
+            selection = asyncio.create_task(_select(selecting, project_id, copy))
+            assert await _wait_for_a_lock_waiter(session_factory)
+            await restoring.commit()
+            async with asyncio.timeout(5):
+                await selection
+            await selecting.commit()
+
+        async with session_factory() as s:
+            with pytest.raises(ScreeningStateError) as refused:
+                await DuplicateAnswerService(s).undo(project_id, MANAGER, [restored.verdict_id])
+        assert refused.value.code == "DUPLICATE_UNDO_CLOSED"
+
+
+# --- a record deleted while somebody answers it ---------------------------------------
+
+
+@pytest.mark.parametrize("write", ["answer", "ruling", "undo"])
+async def test_an_answer_that_waits_for_a_deletion_finds_no_record(
+    session_factory: Factory, write: str
+) -> None:
+    """The deletion holds the article and not yet its assignment. A write that took the
+    assignment first would deadlock with the cascade."""
+    async with _screening(session_factory, reviewers=2) as (project_id, (a, b), assignment):
+        async with session_factory() as s:
+            row = await s.get(ScreeningAssignment, assignment)
+            assert row is not None
+            article_id = row.article_id
+            answers = []
+            if write != "answer":
+                answers.append(await add_decision(s, assignment, a, "include"))
+            if write == "ruling":
+                answers.append(await add_decision(s, assignment, b, "exclude"))
+            await s.commit()
+
+        async def rule(s: AsyncSession) -> None:
+            body = ScreeningArbitrationCreate(decision="include", ruled_on_decision_ids=answers)
+            await ScreeningReviewService(s).arbitrate(assignment, MANAGER, body)
+
+        step = {
+            "answer": lambda: _answer(assignment, a),
+            "ruling": lambda: rule,
+            "undo": lambda: _undo(project_id, a, answers[0]),
+        }[write]()
+
+        async def write_it() -> None:
+            async with session_factory() as s:
+                await step(s)
+                await s.commit()
+
+        async with session_factory() as deleting:
+            one = select(Article.id).where(Article.id == article_id)
+            await deleting.execute(one.with_for_update())
+            writing = asyncio.create_task(write_it())
+            saw_waiter = await _wait_for_a_lock_waiter(session_factory)
+            await delete_project_articles(deleting, project_id=project_id, article_ids=[article_id])
+            await deleting.commit()
+        async with asyncio.timeout(20):
+            [refused] = await asyncio.gather(writing, return_exceptions=True)
+
+        assert saw_waiter
+        if write == "undo":
+            assert isinstance(refused, ScreeningStateError)
+            assert refused.code == "SCREENING_NOT_LAST_ANSWER"
+        else:
+            assert isinstance(refused, AssignmentNotFoundError)
+
+
+async def _full_text_in(s: AsyncSession, article_id: UUID) -> int:
+    rows = select(ScreeningAssignment.id).where(
+        ScreeningAssignment.article_id == article_id, ScreeningAssignment.phase == "full_text"
+    )
+    return len((await s.execute(rows)).all())
+
+
+@pytest.mark.parametrize("write", ["answer", "ruling"])
+async def test_keeping_a_record_while_its_article_is_deleted_is_no_deadlock(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch, write: str
+) -> None:
+    """The write came first: it holds the record, and the full-text row it adds needs the
+    article. The deletion must be waiting for the article, not hold it while it waits for the
+    record. The other order is the test above."""
+    async with _screening(session_factory, reviewers=2) as (project_id, (a, b), assignment):
+        async with session_factory() as s:
+            row = await s.get(ScreeningAssignment, assignment)
+            assert row is not None
+            article_id = row.article_id
+            answers = []
+            if write == "ruling":
+                # Only its removed copy was kept, so the ruling is what enters it in full text.
+                copy = await make_screening_article(s, project_id)
+                [copied] = await enroll_articles(s, project_id, [copy], by=MANAGER)
+                for person in (a, b):
+                    answers.append(await add_decision(s, assignment, person, "exclude"))
+                    await add_decision(s, copied, person, "include")
+                await remove_duplicate(s, project_id, copy, article_id)
+            await s.commit()
+
+        deletions: list[asyncio.Task[None]] = []
+        saw_waiter: list[bool] = []
+        name = {"answer": "add_decision", "ruling": "add_arbitration"}[write]
+        add = getattr(ScreeningRepository, name)
+
+        async def delete_then_add(*args: Any, **kwargs: Any) -> Any:
+            deletions.append(
+                asyncio.create_task(_delete_article(session_factory, project_id, article_id))
+            )
+            saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
+            return await add(*args, **kwargs)
+
+        monkeypatch.setattr(ScreeningRepository, name, delete_then_add)
+        async with asyncio.timeout(20), session_factory() as s:
+            service = ScreeningReviewService(s)
+            if write == "answer":
+                await service.decide(assignment, a, INCLUDE)
+            else:
+                body = ScreeningArbitrationCreate(decision="include", ruled_on_decision_ids=answers)
+                await service.arbitrate(assignment, MANAGER, body)
+            assert await _full_text_in(s, article_id) == 1
+            await s.commit()
+            results = await asyncio.gather(*deletions, return_exceptions=True)
+
+        assert (saw_waiter, results) == ([True], [None])
+        async with session_factory() as s:
+            assert await _full_text_in(s, article_id) == 0
+
+
+# --- starting beside other writers -------------------------------------------------------------
+
+
+async def _work_on(factory: Factory, project_id: UUID, *articles: UUID) -> None:
+    """Committed extraction work on each article."""
+    template, group = await _extraction_template(factory, project_id)
+    async with factory() as s:
+        for article in articles:
+            await _extraction_work("session", project_id, article, template, group)(s)
+        await s.commit()
+
+
+async def _article_of(factory: Factory, assignment: UUID) -> UUID:
+    async with factory() as s:
+        row = await s.get(ScreeningAssignment, assignment)
+        assert row is not None
+        return row.article_id
+
+
+def _start_marking(project_id: UUID, confirmed: int) -> Step:
+    """The first save, confirmed, that also marks the articles with data."""
+
+    async def step(s: AsyncSession) -> None:
+        body = ScreeningPolicyWrite(
+            title_abstract="one_person",
+            full_text="none",
+            expected_title_abstract_id=None,
+            expected_full_text_id=None,
+            confirmed_affected=confirmed,
+            mark_selected=True,
+        )
+        await ScreeningPolicyService(s).set(project_id, MANAGER, body)
+
+    return step
+
+
+async def _take_back(db: AsyncSession, project_id: UUID, article: UUID) -> None:
+    await external_selection_service.remove(db, project_id, [article], MANAGER)
+
+
+async def _selected(factory: Factory, project_id: UUID) -> list[UUID]:
+    async with factory() as s:
+        return await external_selection_service.active_ids(s, project_id)
+
+
+FIRST_WRITERS = ["extraction", "selection", "import", "deletion", "request"]
+
+
+@pytest.mark.parametrize("answer_first", [True, False])
+@pytest.mark.parametrize("name", FIRST_WRITERS)
+async def test_a_first_answer_and_another_writer_take_turns(
+    session_factory: Factory, name: str, answer_first: bool
+) -> None:
+    """Whoever is second waits, and a choice is stored if and only if the answer is."""
+    async with _screening(session_factory, reviewers=1, reviewer_count=None) as (
+        project_id,
+        (reviewer,),
+        assignment,
+    ):
+        article = await _article_of(session_factory, assignment)
+        template, group = await _extraction_template(session_factory, project_id)
+
+        async def add_article(s: AsyncSession) -> None:
+            await make_screening_article(s, project_id, title="Imported")
+            await DuplicateCheckService(s).request(project_id)
+
+        async def delete(s: AsyncSession) -> None:
+            await delete_project_articles(s, project_id=project_id, article_ids=[article])
+
+        writer: Step = {
+            "extraction": _extraction_work("session", project_id, article, template, group),
+            "selection": lambda s: _select(s, project_id, article),
+            "import": add_article,
+            "deletion": delete,
+            "request": lambda s: DuplicateCheckService(s).request(project_id),
+        }[name]
+        steps = [_answer(assignment, reviewer), writer]
+        if not answer_first:
+            steps.reverse()
+
+        async with asyncio.timeout(20):
+            refused = await _in_turn(session_factory, *steps)
+
+        answered = answer_first or name not in ("extraction", "deletion")
+        if answered:
+            assert refused is None
+        elif name == "extraction":
+            assert isinstance(refused, ScreeningStateError)
+            assert refused.code == "SCREENING_CONFIRM_NEEDED"
+        else:
+            assert isinstance(refused, AssignmentNotFoundError)
+        stored = ["one_person"] if answered else []
+        assert await _choices(session_factory, project_id) == (stored, stored)
+        kept = answered and name != "deletion"
+        assert await _decision_rows(session_factory, assignment) == int(kept)
+
+
+async def test_first_answers_beside_every_writer_end_without_a_deadlock(
+    session_factory: Factory,
+) -> None:
+    """Two first answers, a first save that marks, extraction work, a selection and its removal,
+    the check, an import and a deletion, together in a project that has not begun."""
+    refusals = (
+        ScreeningStateError,
+        AssignmentNotFoundError,
+        ArticleNotFoundError,
+        ArticleRemovedDuplicateError,
+        external_selection_service.ExternalSelectionNotFoundError,
+    )
+    for _ in range(5):
+        async with _screening(session_factory, reviewers=2, reviewer_count=None) as (
+            project_id,
+            (a, b),
+            first,
+        ):
+            async with session_factory() as s:
+                worked, doomed, copy = [
+                    await make_screening_article(s, project_id, title=t, pmid=p)
+                    for t, p in (("Worked", "1"), ("Doomed", "2"), ("Copy", "1"))
+                ]
+                [second] = await enroll_articles(s, project_id, [copy], by=MANAGER)
+                await DuplicateCheckService(s).request(project_id)
+                await s.commit()
+            await _work_on(session_factory, project_id, worked, doomed)
+            async with session_factory() as s:
+                await _select(s, project_id, copy)
+                await s.commit()
+            template, group = await _extraction_template(session_factory, project_id)
+
+            async def committed(step: Step) -> None:
+                async with session_factory() as s:
+                    await step(s)
+                    await s.commit()
+
+            async def add_article(s: AsyncSession) -> None:
+                await make_screening_article(s, project_id, title="Imported", pmid="1")
+                await DuplicateCheckService(s).request(project_id)
+
+            async with asyncio.timeout(30):
+                results = await asyncio.gather(
+                    committed(_answer(first, a)),
+                    committed(_answer(second, b)),
+                    committed(_start_marking(project_id, 2)),
+                    committed(_start_marking(project_id, 1)),
+                    committed(_extraction_work("run", project_id, copy, template, group)),
+                    committed(partial(_select, project_id=project_id, copy=worked)),
+                    committed(partial(_take_back, project_id=project_id, article=copy)),
+                    _check_duplicates(session_factory, project_id),
+                    committed(add_article),
+                    _delete_article(session_factory, project_id, doomed),
+                    return_exceptions=True,
+                )
+            unexpected = [
+                r for r in results if isinstance(r, BaseException) and not isinstance(r, refusals)
+            ]
+            assert unexpected == []
+            title_abstract, full_text = await _choices(session_factory, project_id)
+            assert len(title_abstract) == len(full_text) <= 1
+
+
+async def test_a_start_that_marks_waits_for_a_deletion_and_asks_again(
+    session_factory: Factory,
+) -> None:
+    """The article being deleted is one the manager confirmed: the count is another now."""
+    async with _screening(session_factory, reviewers=0, reviewer_count=None) as (
+        project_id,
+        _,
+        assignment,
+    ):
+        doomed = await _article_of(session_factory, assignment)
+        async with session_factory() as s:
+            stays = await make_screening_article(s, project_id)
+            await s.commit()
+        await _work_on(session_factory, project_id, doomed, stays)
+
+        async def delete(s: AsyncSession) -> None:
+            await delete_project_articles(s, project_id=project_id, article_ids=[doomed])
+
+        refused = await _in_turn(session_factory, delete, _start_marking(project_id, 2))
+
+        assert isinstance(refused, ScreeningStateError), repr(refused)
+        assert refused.code == "SCREENING_CONFIRM_NEEDED"
+        assert refused.details == {"affected": 1}
+        assert await _choices(session_factory, project_id) == ([], [])
+        assert await _selected(session_factory, project_id) == []
+
+
+async def test_a_start_marks_only_what_was_confirmed(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A selection taken back between the confirmed count and the mark must not be made again."""
+    async with _screening(session_factory, reviewers=0, reviewer_count=None) as (
+        project_id,
+        _,
+        assignment,
+    ):
+        confirmed = await _article_of(session_factory, assignment)
+        async with session_factory() as s:
+            taken_back = await make_screening_article(s, project_id)
+            await _select(s, project_id, taken_back)
+            await s.commit()
+        await _work_on(session_factory, project_id, confirmed, taken_back)
+        removals: list[asyncio.Task[None]] = []
+
+        async def take_back() -> None:
+            async with session_factory() as s:
+                await _take_back(s, project_id, taken_back)
+                await s.commit()
+
+        mark = ScreeningPolicyService._mark_selected
+
+        async def mark_late(self: ScreeningPolicyService, *args: Any) -> None:
+            removals.append(asyncio.create_task(take_back()))
+            # Either it waits for this save, or it is through before the mark.
+            await asyncio.wait(removals, timeout=1)
+            await mark(self, *args)
+
+        monkeypatch.setattr(ScreeningPolicyService, "_mark_selected", mark_late)
+        async with asyncio.timeout(20), session_factory() as s:
+            await _start_marking(project_id, 1)(s)
+            await s.commit()
+            await asyncio.gather(*removals)
+
+        assert await _selected(session_factory, project_id) == [confirmed]
+
+
+async def test_a_first_answer_that_waits_for_the_projects_deletion_finds_no_record(
+    session_factory: Factory,
+) -> None:
+    async with _screening(session_factory, reviewers=1, reviewer_count=None) as (
+        project_id,
+        (reviewer,),
+        assignment,
+    ):
+
+        async def delete(s: AsyncSession) -> None:
+            await s.execute(sql_delete(Project).where(Project.id == project_id))
+
+        refused = await _in_turn(session_factory, delete, _answer(assignment, reviewer))
+
+        assert isinstance(refused, AssignmentNotFoundError), repr(refused)

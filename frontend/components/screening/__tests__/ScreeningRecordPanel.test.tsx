@@ -1,11 +1,11 @@
 /**
  * ScreeningRecordPanel — every panel state (spec §4.4, §4.6 panel list): the
- * placeholder, not enrolled, the assignment read's loading / error / not in
+ * placeholder, the assignment read's loading / error / not in
  * phase, deciding (once per settle), the solo re-decide, the in-panel ruling
  * and the read-only body.
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -31,11 +31,11 @@ import type {
   ScreeningRecordRow,
 } from '@/services/screeningService';
 import {server} from '@/test/mocks/server';
+import {passKeyGuard} from '@/test/helpers/keyGuard';
 
 const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
 const DECIDE_URL = '*/api/v1/screening/assignments/:assignmentId/decisions';
 const ARBITRATION_URL = '*/api/v1/screening/assignments/:assignmentId/arbitration';
-const ENROLL_URL = '*/api/v1/projects/:projectId/screening/enroll';
 const FILES_URL = '*/api/v1/articles/:articleId/files';
 
 const ok = (data: unknown) => HttpResponse.json({ok: true, data});
@@ -50,6 +50,8 @@ function row(overrides: Partial<ScreeningRecordRow> = {}): ScreeningRecordRow {
     doi: null,
     first_author: 'Smith J',
     has_pdf: false,
+    held_as_duplicate: false,
+    selected_elsewhere: false,
     ingestion_source: 'pubmed',
     journal_title: 'Lancet',
     my_decision: null,
@@ -76,13 +78,9 @@ function config(overrides: Partial<ScreeningConfigRead> = {}): ScreeningConfigRe
     can_review: true,
     enrolled: 3,
     exclusion_reasons: [],
-    not_enrolled: 0,
     reviewer_capable: 2,
     reviewer_count: 2,
-    reviewer_count_locked: true,
     full_text_reviewer_count: null,
-    full_text_count_locked: false,
-    full_text_ready: 0,
     full_text_enrolled: 0,
     ...overrides,
   };
@@ -131,6 +129,9 @@ function assignment(overrides: Partial<ScreeningAssignmentRead> = {}): Screening
     outcome: null,
     peer_decisions: [],
     ai_suggestion: null,
+    can_change: false,
+    can_resolve: false,
+    copies_differ: false,
     ...overrides,
   };
 }
@@ -170,7 +171,6 @@ function renderPanel({
   const tree = (current: ScreeningRecordRow | null) => (
     <QueryClientProvider client={client}>
       <ScreeningRecordPanel
-        projectId="p1"
         phase={phase}
         row={current}
         config={c}
@@ -262,6 +262,7 @@ describe('ScreeningRecordPanel', () => {
     );
     const {client, onDecided} = renderPanel();
     await screen.findByRole('button', {name: /Include/});
+    passKeyGuard();
 
     fireEvent.keyDown(window, {key: '1'});
     fireEvent.keyDown(window, {key: '1'});
@@ -305,6 +306,7 @@ describe('ScreeningRecordPanel', () => {
       status: 'decided',
       my_decision: {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'},
       outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false},
+      can_change: true,
     });
     serveAssignment(decided);
     let body: unknown = null;
@@ -326,7 +328,7 @@ describe('ScreeningRecordPanel', () => {
   });
 
   it('rules on a conflict in the panel, reviewers labelled by letter', async () => {
-    serveAssignment(assignment({status: 'conflict', peer_decisions: [PEER_A, PEER_B]}));
+    serveAssignment(assignment({status: 'conflict', peer_decisions: [PEER_A, PEER_B], can_resolve: true}));
     let body: unknown = null;
     server.use(
       http.post(ARBITRATION_URL, async ({request}) => {
@@ -340,7 +342,7 @@ describe('ScreeningRecordPanel', () => {
     await user.click(await screen.findByRole('button', {name: "Use Reviewer A's decision"}));
     expect(screen.queryByText('Ana Lima')).toBeNull();
     await waitFor(() => expect(body).toEqual({ruled_on_decision_ids: ['dA', 'dB'], selected_decision_id: 'dA'}));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Conflict resolved'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Saved what was agreed'));
   });
 
   it.each([
@@ -373,34 +375,6 @@ describe('ScreeningRecordPanel', () => {
     await screen.findByRole('heading', {name: 'Deep learning for sepsis'});
     expect(screen.queryByRole('button', {name: /Include/})).toBeNull();
     expect(screen.queryByRole('button', {name: /Exclude/})).toBeNull();
-  });
-
-  it('not enrolled: a manager enrolls that id', async () => {
-    let body: unknown = null;
-    server.use(
-      http.post(ENROLL_URL, async ({request}) => {
-        body = await request.json();
-        return ok({enrolled: 1, already_enrolled: 0});
-      }),
-    );
-    const user = userEvent.setup();
-    renderPanel({
-      row: row({article_id: 'art9', assignment_id: null, status: 'not_enrolled', pmid: '12345', doi: '10.1/x'}),
-      config: config({can_manage: true}),
-    });
-    expect(screen.getByRole('heading', {name: 'Deep learning for sepsis'})).toBeInTheDocument();
-    expect(screen.getByText('Smith J · Lancet · 2021')).toBeInTheDocument();
-    expect(screen.getByText(/12345/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', {name: 'Enroll'}));
-    await waitFor(() => expect(body).toEqual({article_ids: ['art9']}));
-  });
-
-  it('not enrolled: a reviewer sees metadata only', () => {
-    renderPanel({row: row({assignment_id: null, status: 'not_enrolled'}), criteria: CRITERIA, maximized: true});
-    expect(screen.queryByRole('complementary', {name: 'Screening criteria'})).toBeNull();
-    expect(screen.getByRole('heading', {name: 'Deep learning for sepsis'})).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Enroll'})).toBeNull();
-    expect(screen.getByText('A manager enrolls articles')).toBeInTheDocument();
   });
 
   it('docked shows the criteria disclosure and no rail', async () => {
@@ -533,6 +507,7 @@ describe('ScreeningRecordPanel', () => {
         status: 'decided',
         my_decision: {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'},
         outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false},
+        can_change: true,
       });
       serveAssignment(decided);
       const bodies = captureDecide(decided);
@@ -544,7 +519,7 @@ describe('ScreeningRecordPanel', () => {
     });
 
     it('the conflict branch has no reviewer note field', async () => {
-      serveAssignment(assignment({status: 'conflict', peer_decisions: [PEER_A, PEER_B]}));
+      serveAssignment(assignment({status: 'conflict', peer_decisions: [PEER_A, PEER_B], can_resolve: true}));
       renderPanel({row: row({status: 'conflict'}), config: config({can_arbitrate: true, can_manage: true})});
       await screen.findByRole('button', {name: "Use Reviewer A's decision"});
       expect(screen.queryByRole('button', {name: 'Add note'})).toBeNull();
@@ -583,7 +558,7 @@ describe('ScreeningRecordPanel at full text', () => {
   });
 
   it('not retrieved: an unseated arbitrator gets the ruling form', async () => {
-    serveAssignment(assignment(NOT_RETRIEVED_DECIDED));
+    serveAssignment(assignment({...NOT_RETRIEVED_DECIDED, can_resolve: true}));
     let body: unknown = null;
     server.use(
       http.post(ARBITRATION_URL, async ({request}) => {
@@ -607,6 +582,30 @@ describe('ScreeningRecordPanel at full text', () => {
     await waitFor(() => expect(body).toEqual({ruled_on_decision_ids: ['dA', 'dB'], decision: 'include'}));
   });
 
+  it.each([
+    ['one person', []],
+    ['a pair', [{...PEER_B, decision: 'include' as const, exclusion_reason: null}]],
+  ])('says why a report is asked again after a merge: %s', async (_, peers) => {
+    const SENTENCE = 'A removed copy of this record was answered differently.';
+    const mine = {id: 'dA', decision: 'include' as const, exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'};
+    const asked = {status: 'conflict', my_decision: mine, peer_decisions: peers, can_resolve: true} as const;
+    const panel = {
+      row: row({...FT_ROW, status: 'conflict', my_decision: 'include'}),
+      config: config({can_review: true, full_text_reviewer_count: 2}),
+      phase: 'full_text' as const,
+    };
+    serveAssignment(assignment({...asked, copies_differ: true}));
+    renderPanel(panel);
+    expect(await screen.findByText(SENTENCE)).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Use your answer'})).toBeInTheDocument();
+
+    cleanup();
+    serveAssignment(assignment(asked));
+    renderPanel(panel);
+    await screen.findByRole('button', {name: 'Use your answer'});
+    expect(screen.queryByText(SENTENCE)).toBeNull();
+  });
+
   it('not retrieved: a reviewer sees it read-only', async () => {
     serveAssignment(
       assignment({
@@ -626,12 +625,13 @@ describe('ScreeningRecordPanel at full text', () => {
     expect(screen.queryByRole('button', {name: /Include/})).toBeNull();
   });
 
-  it('full text solo re-decide uses the full-text count', async () => {
+  it('full text: an answer that may change is offered again', async () => {
     serveAssignment(
       assignment({
         status: 'decided',
         my_decision: {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'},
         outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false},
+        can_change: true,
       }),
     );
     renderPanel({

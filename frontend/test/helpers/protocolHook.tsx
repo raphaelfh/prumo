@@ -16,8 +16,11 @@ export const COND = 'condition_studied';
 export const FUNDING = 'protocol_metadata.funding';
 export const ROUTE = '*/api/v1/projects/p1/protocol';
 
-export function setup(initial: Parameters<typeof createProtocolServer>[0] = {}) {
-  const fake = createProtocolServer(initial);
+export function setup(
+  initial: Parameters<typeof createProtocolServer>[0] = {},
+  options: Parameters<typeof createProtocolServer>[2] = {},
+) {
+  const fake = createProtocolServer(initial, 'p1', options);
   server.use(...fake.handlers);
   const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
   const first = fake.read();

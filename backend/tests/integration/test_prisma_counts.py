@@ -9,32 +9,45 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from httpx import Response
-from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import delete, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.main import app
-from app.models.article_author import ArticleSyncEvent
+from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
 from app.models.article_duplicate import ArticleDuplicateVerdict
 from app.repositories.article_repository import ArticleSyncRunRepository
+from app.schemas.article_import import RisArticleRecord, RisImportFile, RisImportRequest
 from app.schemas.prisma import PrismaCountsRead
 from app.services import study_service
+from app.services.article_ris_import_service import ArticleRisImportService
 from app.services.prisma_service import prisma_counts
 from app.services.pubmed_import_service import PubmedImportService
-from app.services.screening_config_service import ScreeningConfigService
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
+    add_ruling,
     enroll_articles,
     make_screening_article,
     move_article,
-    set_reviewer_count,
+    set_policy,
+    withdraw_decision,
 )
-from tests.integration.helpers.shared_fixtures import fixture_client, make_project
+from tests.integration.helpers.search_events import (
+    add_event,
+    add_run,
+    add_search,
+    withdraw_search,
+)
+from tests.integration.helpers.shared_fixtures import (
+    fixture_client,
+    make_project,
+    throwaway_project,
+)
 
 MANAGER = SEED.primary_profile
 FOUND = ["42908551", "42875467", "42706533"]
@@ -52,12 +65,8 @@ async def _import(db: AsyncSession, project_id: UUID, pmids: list[str]) -> None:
     )
 
 
-async def _enroll_all(db: AsyncSession, project_id: UUID) -> None:
-    await ScreeningConfigService(db).enroll(project_id, MANAGER, None)
-
-
 def _identified(counts: PrismaCountsRead) -> list[dict[str, Any]]:
-    return [item.model_dump() for item in counts.identified]
+    return [item.model_dump(include={"source", "count"}) for item in counts.identified]
 
 
 async def _get_prisma(db: AsyncSession, user: UUID, project_id: UUID) -> Response:
@@ -68,17 +77,17 @@ async def _get_prisma(db: AsyncSession, user: UUID, project_id: UUID) -> Respons
         app.dependency_overrides.clear()
 
 
-async def test_pubmed_only_import_identified_equals_screened(db_session: AsyncSession) -> None:
+async def test_pubmed_only_import_identified_equals_enrolled(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
+    await set_policy(db_session, project_id, title_abstract="one_person")
     await _import(db_session, project_id, FOUND)
-    await _enroll_all(db_session, project_id)
 
     counts = await prisma_counts(db_session, project_id)
 
     assert _identified(counts) == [{"source": "pubmed", "count": 3}]
     assert counts.identified_total == 3
     assert counts.duplicates_removed == 0
-    assert counts.screened == 3
+    assert (counts.screened, counts.not_yet_screened) == (0, 3)
     assert counts.records_not_found == 0
     assert counts.other_removed == 0
 
@@ -87,6 +96,7 @@ async def test_pubmed_matching_a_ris_article_counts_one_duplicate(
     db_session: AsyncSession,
 ) -> None:
     project_id = await make_project(db_session)
+    await set_policy(db_session, project_id, title_abstract="one_person")
     await make_screening_article(
         db_session,
         project_id,
@@ -94,7 +104,6 @@ async def test_pubmed_matching_a_ris_article_counts_one_duplicate(
         ingestion_source="RIS",
     )
     await _import(db_session, project_id, ["42908551"])
-    await _enroll_all(db_session, project_id)
 
     counts = await prisma_counts(db_session, project_id)
 
@@ -104,7 +113,7 @@ async def test_pubmed_matching_a_ris_article_counts_one_duplicate(
     ]
     assert counts.identified_total == 2
     assert counts.duplicates_removed == 1
-    assert counts.screened == 1
+    assert counts.not_yet_screened == 1
 
 
 async def test_unchanged_pubmed_record_counts_like_a_resolved_one(
@@ -127,7 +136,6 @@ async def test_unchanged_pubmed_record_counts_like_a_resolved_one(
         pages="3",
     )
     await _import(db_session, project_id, ["42706533"])  # complete: recorded unchanged
-    await _enroll_all(db_session, project_id)
 
     counts = await prisma_counts(db_session, project_id)
 
@@ -142,11 +150,9 @@ async def test_unchanged_pubmed_record_counts_like_a_resolved_one(
 async def test_reimporting_the_same_file_changes_nothing(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
     await _import(db_session, project_id, FOUND)
-    await _enroll_all(db_session, project_id)
     first = await prisma_counts(db_session, project_id)
 
     await _import(db_session, project_id, FOUND)
-    await _enroll_all(db_session, project_id)
 
     assert await prisma_counts(db_session, project_id) == first
 
@@ -154,7 +160,6 @@ async def test_reimporting_the_same_file_changes_nothing(db_session: AsyncSessio
 async def test_not_found_pmids_are_not_duplicates(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
     await _import(db_session, project_id, ["42908551", "49999999", "49999999"])
-    await _enroll_all(db_session, project_id)
 
     counts = await prisma_counts(db_session, project_id)
 
@@ -163,25 +168,34 @@ async def test_not_found_pmids_are_not_duplicates(db_session: AsyncSession) -> N
     assert counts.identified_total == 1
 
 
-async def test_imported_but_not_enrolled_is_identified_and_removed_for_other_reasons(
+async def test_a_withdrawn_search_takes_its_not_found_records_with_it(
     db_session: AsyncSession,
 ) -> None:
     project_id = await make_project(db_session)
+    search = await add_search(db_session, project_id, "pubmed")
+    logged = await add_run(db_session, project_id, "pubmed", search=search)
+    await add_event(db_session, logged, None, "not_found", "9", "9")
+    assert (await prisma_counts(db_session, project_id)).records_not_found == 1
+
+    await withdraw_search(db_session, search)
+    assert (await prisma_counts(db_session, project_id)).records_not_found == 0
+
+    unlogged = await add_run(db_session, project_id, "pubmed")
+    await add_event(db_session, unlogged, None, "not_found", pmid="9")
+    assert (await prisma_counts(db_session, project_id)).records_not_found == 1
+
+
+async def test_imported_records_wait_to_be_screened(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    await set_policy(db_session, project_id, title_abstract="one_person")
     await _import(db_session, project_id, FOUND)
-    first = (
-        await db_session.execute(
-            text("SELECT id FROM public.articles WHERE project_id = :p ORDER BY id LIMIT 1"),
-            {"p": str(project_id)},
-        )
-    ).scalar_one()
-    await ScreeningConfigService(db_session).enroll(project_id, MANAGER, [first])
 
     counts = await prisma_counts(db_session, project_id)
 
     assert counts.identified_total == 3
     assert counts.duplicates_removed == 0
-    assert counts.other_removed == 2
-    assert counts.screened == 1
+    assert counts.other_removed == 0
+    assert counts.not_yet_screened == 3
 
 
 async def test_deleted_article_is_not_counted_as_not_found(db_session: AsyncSession) -> None:
@@ -206,13 +220,13 @@ async def test_moved_article_is_not_counted(db_session: AsyncSession) -> None:
     kept = await make_screening_article(db_session, p)
     moved = await make_screening_article(db_session, p)
     await enroll_articles(db_session, p, [kept, moved], by=MANAGER)
-    await set_reviewer_count(db_session, p, 1)
+    await set_policy(db_session, p, title_abstract="one_person")
     await move_article(db_session, moved, to_project=q)
 
     in_p = await prisma_counts(db_session, p)
     in_q = await prisma_counts(db_session, q)
 
-    assert (in_p.identified_total, in_p.screened, in_p.other_removed) == (1, 1, 0)
+    assert (in_p.identified_total, in_p.not_yet_screened, in_p.other_removed) == (1, 1, 0)
     assert (in_q.identified_total, in_q.screened, in_q.other_removed) == (1, 0, 1)
 
 
@@ -224,7 +238,7 @@ async def test_screening_box_from_rows(db_session: AsyncSession) -> None:
     included, excluded, conflict, pending = await enroll_articles(
         db_session, project_id, articles, by=MANAGER
     )
-    await set_reviewer_count(db_session, project_id, 2)
+    await set_policy(db_session, project_id, title_abstract="two_people")
     for reviewer in (a, b):
         await add_decision(db_session, included, reviewer, "include")
         await add_decision(db_session, excluded, reviewer, "exclude", reason="Not ML")
@@ -243,6 +257,30 @@ async def test_screening_box_from_rows(db_session: AsyncSession) -> None:
     assert counts.excluded_without_reason == 0
 
 
+async def test_screened_counts_records_with_an_answer_or_a_ruling(
+    db_session: AsyncSession,
+) -> None:
+    project_id = await make_project(db_session)
+    a = await add_member(db_session, project_id, "reviewer")
+    articles = [await make_screening_article(db_session, project_id) for _ in range(3)]
+    answered, ruled, _untouched = await enroll_articles(
+        db_session, project_id, articles, by=MANAGER
+    )
+    await set_policy(db_session, project_id, title_abstract="two_people")
+    first = await add_decision(db_session, answered, a, "include")
+    await add_ruling(db_session, ruled, MANAGER, "include")
+
+    counts = await prisma_counts(db_session, project_id)
+
+    assert (counts.screened, counts.not_yet_screened, counts.other_removed) == (2, 1, 0)
+
+    await withdraw_decision(db_session, answered, a, first)
+    undone = await prisma_counts(db_session, project_id)
+
+    assert (undone.screened, undone.not_yet_screened, undone.other_removed) == (1, 2, 0)
+    assert undone.invariant_violations == []
+
+
 async def test_reviewer_prisma_is_blind_to_a_peer_decision(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
     await db_session.execute(
@@ -253,7 +291,7 @@ async def test_reviewer_prisma_is_blind_to_a_peer_decision(db_session: AsyncSess
     b = await add_member(db_session, project_id, "reviewer")
     articles = [await make_screening_article(db_session, project_id) for _ in range(2)]
     x, _y = await enroll_articles(db_session, project_id, articles, by=MANAGER)
-    await set_reviewer_count(db_session, project_id, 2)
+    await set_policy(db_session, project_id, title_abstract="two_people")
     await study_service.set_reconciliation(db_session, project_id, True)
 
     async def decide(user: UUID, decision: str, reason: str | None = None) -> None:
@@ -275,7 +313,7 @@ async def test_reviewer_prisma_is_blind_to_a_peer_decision(db_session: AsyncSess
     await decide(b, "exclude", "Not ML")  # X is now in conflict
     snap2 = (await _get_prisma(db_session, a, project_id)).json()["data"]
 
-    assert snap1["screened"] == 2
+    assert (snap1["screened"], snap1["not_yet_screened"]) == (1, 1)
     assert snap1["screened_decided"] == 0
     assert snap1 == snap2
     # The study fields are outcome-only: verified, and nothing a peer decided moves them.
@@ -296,7 +334,7 @@ async def test_a_final_include_with_a_peer_pending_elsewhere_is_blind(
     b = await add_member(db_session, project_id, "reviewer")
     articles = [await make_screening_article(db_session, project_id) for _ in range(2)]
     final, other = await enroll_articles(db_session, project_id, articles, by=MANAGER)
-    await set_reviewer_count(db_session, project_id, 2)
+    await set_policy(db_session, project_id, title_abstract="two_people")
     await study_service.set_reconciliation(db_session, project_id, True)
     await add_decision(db_session, final, a, "include")
     await add_decision(db_session, final, b, "include")  # the final record: outcome include
@@ -336,9 +374,8 @@ async def _ta_and_ft(
     Returns the project, the TA assignment ids and the FT assignment ids.
     """
     project_id = await make_project(db)
-    await set_reviewer_count(db, project_id, 1)
-    if ft_count is not None:
-        await set_reviewer_count(db, project_id, ft_count, key="full_text_reviewer_count")
+    full_text = {None: "none", 1: "one_person", 2: "two_people"}[ft_count]
+    await set_policy(db, project_id, title_abstract="one_person", full_text=full_text)
     articles = [await make_screening_article(db, project_id) for _ in ta]
     ta_ids = await enroll_articles(db, project_id, articles, by=MANAGER)
     for assignment_id, decision in zip(ta_ids, ta, strict=True):
@@ -402,7 +439,7 @@ async def test_full_text_off_payload(db_session: AsyncSession) -> None:
     counts = await prisma_counts(db_session, project_id)
 
     assert counts.ta_included == 1
-    assert counts.ta_maybe == 1
+    assert counts.ta_maybe == 0  # with no full-text step a maybe waits for a ruling
     assert counts.reports_not_retrieved is None
     assert counts.reports_assessed is None
     assert counts.reports_excluded_by_reason is None
@@ -524,7 +561,7 @@ async def test_screened_decided_is_the_decided_set_and_invariants_hold(
     included, excluded, conflict, pending = await enroll_articles(
         db_session, project_id, articles, by=MANAGER
     )
-    await set_reviewer_count(db_session, project_id, 2)
+    await set_policy(db_session, project_id, title_abstract="two_people")
     for reviewer in (a, b):
         await add_decision(db_session, included, reviewer, "include")
         await add_decision(db_session, excluded, reviewer, "exclude", reason="Not ML")
@@ -551,7 +588,7 @@ async def test_pending_and_conflict_projects_return_identical_payloads(
         b = await add_member(db_session, project_id, "reviewer")
         articles = [await make_screening_article(db_session, project_id) for _ in range(2)]
         done, open_ = await enroll_articles(db_session, project_id, articles, by=MANAGER)
-        await set_reviewer_count(db_session, project_id, 2)
+        await set_policy(db_session, project_id, title_abstract="two_people")
         for reviewer in (a, b):
             await add_decision(db_session, done, reviewer, "include")
         await add_decision(db_session, open_, a, "include")
@@ -585,6 +622,7 @@ async def test_duplicates_removed_counts_a_record_once_whatever_links_it(
     duplicate that is itself a survivor of another, and a superseded verdict each
     leave ``duplicates_removed`` equal to the number of removed ARTICLES."""
     project_id = await make_project(db_session)
+    await set_policy(db_session, project_id, title_abstract="one_person")
     a, b, c, d = [
         await make_screening_article(db_session, project_id, ingestion_source="RIS")
         for _ in range(4)
@@ -602,5 +640,76 @@ async def test_duplicates_removed_counts_a_record_once_whatever_links_it(
     assert counts.identified_total == 4
     assert counts.duplicates_removed == 2  # A and B, not 3 verdict rows
     assert counts.other_removed == 0
-    assert counts.screened == 2
+    assert counts.not_yet_screened == 2
     assert counts.invariant_violations == []
+
+
+async def test_ris_events_change_no_figure(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    records = [
+        RisArticleRecord(title="A new record", ris_fields={}),
+        RisArticleRecord(title="Already from PubMed", pmid="42908551", ris_fields={}),
+        RisArticleRecord(title="", ris_fields={}),
+    ]
+    body = RisImportRequest(
+        records=records,
+        first_index=0,
+        file=RisImportFile(name="a.ris", sha256="a" * 64, total_records=3, import_id=uuid4()),
+    )
+    async with throwaway_project(session_factory) as pid:
+        async with session_factory() as s:
+            await _import(s, pid, ["42908551"])
+        async with session_factory() as s:
+            result = await ArticleRisImportService(s).import_batch(pid, MANAGER, body)
+        assert (result.created, result.skipped, len(result.failed)) == (1, 1, 1)
+
+        async with session_factory() as s:
+            counts = await prisma_counts(s, pid)
+            assert _identified(counts) == [
+                {"source": "pubmed", "count": 1},
+                {"source": "ris", "count": 1},
+            ]
+            assert (counts.duplicates_removed, counts.records_not_found) == (0, 0)
+            # the scope in this WHERE is not optional: the database is shared
+            await s.execute(
+                delete(ArticleSyncRun).where(
+                    ArticleSyncRun.project_id == pid, ArticleSyncRun.source == "ris"
+                )
+            )
+            assert await prisma_counts(s, pid) == counts  # its events went with it
+
+
+async def test_prisma_shows_the_register_apart_from_databases(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    for source, channel, ids in (
+        ("pubmed", "pubmed", {"pmid": "11"}),
+        ("clinicaltrials", "clinicaltrials", {"nct": "NCT00000001"}),
+    ):
+        article = await make_screening_article(db_session, project_id, ingestion_source=channel)
+        search = await add_search(db_session, project_id, source)
+        run = await add_run(db_session, project_id, channel, search=search)
+        await add_event(db_session, run, article, "inserted", next(iter(ids.values())), **ids)
+
+    counts = await prisma_counts(db_session, project_id)
+
+    lines = [line.model_dump(include={"source", "count", "kind"}) for line in counts.identified]
+    assert lines == [
+        {"source": "pubmed", "count": 1, "kind": "database"},
+        {"source": "clinicaltrials", "count": 1, "kind": "register"},
+    ]
+    assert counts.identified_total == 2
+
+
+async def test_a_study_not_returned_does_not_change_records_not_found(
+    db_session: AsyncSession,
+) -> None:
+    """The figure counts PMIDs."""
+    project_id = await make_project(db_session)
+    pubmed = await add_run(db_session, project_id, "pubmed")
+    await add_event(db_session, pubmed, None, "not_found", pmid="9")
+    search = await add_search(db_session, project_id, "clinicaltrials")
+    register = await add_run(db_session, project_id, "clinicaltrials", search=search)
+    await add_event(db_session, register, None, "not_found", "NCT00000009", nct="NCT00000009")
+
+    assert (await prisma_counts(db_session, project_id)).records_not_found == 1

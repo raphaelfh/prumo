@@ -20,16 +20,16 @@ const KEYS = Object.keys(PROTOCOL_FIELDS) as ProtocolFieldKey[];
 const STAGE = {pilot: 'completed', searching: 'started', screening: 'not_started', extraction: 'not_started', rob: 'not_started', synthesis: 'not_started'};
 
 describe('protocol fields', () => {
-  it('has a place for all 67 fields, in the sections of the spec', () => {
+  it('has a place for all 68 fields, in the sections of the spec', () => {
     const count = (section: string) => KEYS.filter((key) => PROTOCOL_FIELDS[key].section === section).length;
-    expect(KEYS).toHaveLength(67);
+    expect(KEYS).toHaveLength(68);
     expect({
       question: count('question'),
       eligibility: count('eligibility'),
       searches: count('searches'),
       methods: count('methods'),
       registration: count('registration'),
-    }).toEqual({question: 9, eligibility: 27, searches: 8, methods: 7, registration: 16});
+    }).toEqual({question: 9, eligibility: 27, searches: 8, methods: 8, registration: 16});
   });
 
   it('nests only the edited leaves and sends the stage whole', () => {
@@ -63,7 +63,16 @@ describe('protocol fields', () => {
     expect(open({review_keywords: ['one', 'two', 'three']})).not.toContain('review_keywords');
     expect(open({})).not.toContain('review_title');
     expect(open({review_title: '   '})).toContain('review_title');
-    expect(openNeeds({}, read)).toHaveLength(20);
+    expect(openNeeds({}, read)).toHaveLength(22);
+  });
+
+  it('an unedited field takes the server\'s word, an edited one is counted', () => {
+    const read = protocolReadWith({review_type: 'interventional'}, {review_type_chosen: false});
+    read.needs = read.needs.map((need) => (need.key === 'review_type' ? {...need, missing: true} : need));
+    const typeOpen = (edits: Parameters<typeof openNeeds>[0]) => openNeeds(edits, read).some((need) => need.key === 'review_type');
+    expect(typeOpen({})).toBe(true);
+    expect(typeOpen({review_type: 'diagnostic'})).toBe(false);
+    expect(typeOpen({review_type: null})).toBe(true);
   });
 
   it('compares by content: blank and padded list items and the stage key order are ignored', () => {

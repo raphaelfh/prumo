@@ -27,9 +27,9 @@ export function OverviewPhaseGroups({phaseLabel, phase}: {phaseLabel: string; ph
           <p className="text-[13px] text-foreground">
             {count('toScreen', personal.to_screen)}
           </p>
-          {personal.conflicts_for_you !== null && personal.conflicts_for_you > 0 && (
+          {personal.conflicts_for_you > 0 && (
             <p className="text-[13px] text-foreground">
-              {count('conflictsToResolve', personal.conflicts_for_you, 'conflictsToResolveOne')}
+              {count('forSecondLook', personal.conflicts_for_you)}
             </p>
           )}
         </div>

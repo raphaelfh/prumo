@@ -58,7 +58,7 @@ export function ArticleSidePanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="article-side-panel">
-      {/* Show/hide is the Topbar toggle's job (ArticlesSplitShell, ⌘⇧B); the
+      {/* Show/hide is the pinned panel toggle's job (ArticlesSplitShell, ⌘⇧B); the
           strip carries only the view switch. */}
       <div className="flex h-8 shrink-0 items-center border-b border-border/40 px-2">
         <div className="flex items-center gap-0.5" role="group">

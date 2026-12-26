@@ -1,0 +1,392 @@
+/** The Search section as the shell mounts it: a real history, the header slot and the leave guard. */
+import {act, render} from '@testing-library/react';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {BrowserRouter, useLocation, useSearchParams} from 'react-router';
+import {http, HttpResponse} from 'msw';
+
+import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
+import {SearchTab} from '@/components/search/SearchTab';
+import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
+import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
+import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
+import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
+import {server} from '@/test/mocks/server';
+import type {PubmedCheckRead, SearchRow, SearchStarted} from '@/services/searchService';
+import type {StrategyDocument, Term} from '@/lib/search/strategyDocument';
+import type {StrategyPageRead, StrategyRead} from '@/services/strategyService';
+import type {components} from '@/types/api/schema';
+
+type TermCount = components['schemas']['TermCount'];
+type RegisterCheck = components['schemas']['RegisterCheck'];
+type RegisterPick = components['schemas']['RegisterPick'];
+type RegisterRunQuery = components['schemas']['RegisterRunQuery'];
+type RegisterWordCount = components['schemas']['RegisterWordCount'];
+
+export const SEARCHES_URL = '*/api/v1/projects/:projectId/searches';
+export const LIST_PATH = '/projects/p1?tab=search';
+
+export const searchRow = (over: Partial<SearchRow> = {}): SearchRow => ({
+  id: 's1',
+  source: 'embase',
+  source_label: null,
+  searched_on: '2026-12-01',
+  kind: 'database',
+  platform: null,
+  query_text: null,
+  query_origin: 'pasted',
+  limits_note: null,
+  reported_count: 812,
+  not_imported_reason: null,
+  reading: null,
+  skipped: [],
+  imported: 812,
+  refused: 0,
+  files: [],
+  import_run: null,
+  register_run: null,
+  not_found_count: 0,
+  not_found: [],
+  unreadable_count: 0,
+  unreadable: [],
+  created_at: '2026-12-01T10:00:00Z',
+  created_by_name: 'Ana',
+  corrected_at: null,
+  withdrawn_at: null,
+  withdrawn_by_name: null,
+  strategy: null,
+  can_change: false,
+  ...over,
+});
+
+/** Serves the list; counts its reads. `hold` keeps the next answers back until it is called. */
+export function serveSearches(searches: () => SearchRow[], canReview = true) {
+  let gate: Promise<void> | null = null;
+  const reads = {
+    count: 0,
+    hold(): () => void {
+      let open = () => {};
+      gate = new Promise<void>((resolve) => (open = resolve));
+      return () => {
+        gate = null;
+        open();
+      };
+    },
+  };
+  server.use(
+    http.get(SEARCHES_URL, async () => {
+      reads.count += 1;
+      await gate;
+      return HttpResponse.json({ok: true, data: {searches: searches(), can_review: canReview}});
+    }),
+  );
+  return reads;
+}
+
+export const STRATEGY_URL = '*/api/v1/projects/:projectId/search-strategy';
+export const STRATEGY_PATH = `${LIST_PATH}&searchTab=strategy`;
+
+export const textStrategy = (query_text = 'asthma', over: object = {}) =>
+  ({
+    version: 1,
+    mode: 'text',
+    query_text,
+    limits_note: null,
+    known_articles: [],
+    reused: [],
+    ...over,
+  }) as unknown as StrategyDocument;
+
+/** A small stand-in for the server's renderer: enough for the query to change when a term does. */
+const queryOf = (document: StrategyDocument): string =>
+  document.mode === 'text'
+    ? document.query_text
+    : document.concepts
+        .filter((concept) => concept.terms.length > 0)
+        .map((concept) => `(${concept.terms.map(renderedTerm).join(' OR ')})`)
+        .join(' AND ');
+
+const renderedTerm = (term: Term) =>
+  term.kind === 'mesh' ? `"${term.heading}"[mh]` : `"${term.text}"[tiab${term.kind === 'nearby' ? ':~0' : ''}]`;
+
+export const blocksStrategy = (...terms: Term[]) =>
+  ({
+    version: 1,
+    mode: 'blocks',
+    concepts: [{id: 'c1', name: 'Population', element: null, terms}],
+    limits: {dates: null, languages: null, types: null, humans: null},
+    known_articles: [],
+    reused: [],
+  }) as StrategyDocument;
+
+export const word = (text: string): Term => ({kind: 'word', text});
+
+export const CHECK_URL = '*/api/v1/projects/:projectId/searches/pubmed/check';
+export const COUNTS_URL = '*/api/v1/projects/:projectId/search-strategy/term-counts';
+export const RUN_URL = '*/api/v1/projects/:projectId/searches/pubmed';
+
+export const checkRead = (over: Partial<PubmedCheckRead> = {}): PubmedCheckRead => ({
+  count: 812,
+  reading: 'read by PubMed',
+  skipped: [],
+  warnings: [],
+  limit: 9999,
+  ...over,
+});
+
+export const termCount = (over: Partial<TermCount> = {}): TermCount => ({
+  status: 'counted',
+  count: 40,
+  skipped: false,
+  ...over,
+});
+
+/**
+ * The check and the term counts. `answer` and `countOf` decide what is said;
+ * a `Response` is sent as it is. `hold` keeps the next answers of one route back.
+ */
+export function servePubmed() {
+  const gates: {check: Promise<void> | null; counts: Promise<void> | null} = {check: null, counts: null};
+  const pubmed = {
+    checks: [] as string[],
+    counted: [] as string[][],
+    answer: (_query: string): PubmedCheckRead | Response => checkRead(),
+    countOf: (_term: string): TermCount => termCount(),
+    countsFail: null as null | (() => Response),
+    hold(route: 'check' | 'counts'): () => void {
+      let open = () => {};
+      gates[route] = new Promise<void>((resolve) => (open = resolve));
+      return () => {
+        gates[route] = null;
+        open();
+      };
+    },
+  };
+  server.use(
+    http.post(CHECK_URL, async ({request}) => {
+      const {query_text} = (await request.json()) as {query_text: string};
+      pubmed.checks.push(query_text);
+      await gates.check;
+      const answer = pubmed.answer(query_text);
+      return answer instanceof Response ? answer : HttpResponse.json({ok: true, data: answer});
+    }),
+    http.post(COUNTS_URL, async ({request}) => {
+      const {terms} = (await request.json()) as {terms: Term[]};
+      const texts = terms.map((term) => (term.kind === 'mesh' ? term.heading : term.text));
+      pubmed.counted.push(texts);
+      await gates.counts;
+      if (pubmed.countsFail) return pubmed.countsFail();
+      return HttpResponse.json({ok: true, data: {counts: texts.map((text) => pubmed.countOf(text))}});
+    }),
+  );
+  return pubmed;
+}
+
+export const refusal = (status: number, code: string) =>
+  HttpResponse.json({ok: false, error: {code, message: code}}, {status});
+
+export const strategyRead = (document: StrategyDocument = textStrategy(), row_version = 1): StrategyRead => ({
+  row_version,
+  document,
+  query_text: queryOf(document),
+  updated_at: '2026-12-20T12:00:00Z',
+  updated_by_name: 'Bia',
+});
+
+const failure = (status: number, code: string, details: unknown = null) =>
+  HttpResponse.json({ok: false, error: {code, message: code, details}}, {status});
+
+/** A 500: no answer the client can trust. */
+export const lostAnswer = () => failure(500, 'INTERNAL_ERROR');
+
+/**
+ * The strategy routes, answering as the server does: a save over another
+ * version is a 409 with the stored one, unless the two documents are equal.
+ * `projectId` serves that project alone, over one served for all.
+ */
+export function serveStrategy(
+  initial: StrategyRead | null = null,
+  {canReview = true, concepts = [] as StrategyPageRead['concepts'], keywords = [] as string[], projectId = ':projectId'} = {},
+) {
+  const url = STRATEGY_URL.replace(':projectId', projectId);
+  let gate: Promise<void> | null = null;
+  const server_ = {
+    stored: initial,
+    gets: 0,
+    puts: [] as {row_version: number | null; document: StrategyDocument}[],
+    /** Answers the next save instead of the server, after storing it when `store`. */
+    next: null as null | {response: () => Response; store?: boolean},
+    /** Keeps the next answers back until the returned function is called; each was read before the wait. */
+    hold(): () => void {
+      let open = () => {};
+      gate = new Promise<void>((resolve) => (open = resolve));
+      return () => {
+        gate = null;
+        open();
+      };
+    },
+  };
+  server.use(
+    http.get(url, async () => {
+      server_.gets += 1;
+      const data = {strategy: server_.stored, concepts, keywords, can_review: canReview};
+      await gate;
+      return HttpResponse.json({ok: true, data});
+    }),
+    http.put(url, async ({request}) => {
+      const body = (await request.json()) as {row_version: number | null; document: StrategyDocument};
+      server_.puts.push(body);
+      await gate;
+      const next = server_.next;
+      server_.next = null;
+      if (next && !next.store) return next.response();
+      const {stored} = server_;
+      const matches = body.row_version === (stored?.row_version ?? null);
+      const equal = JSON.stringify(stored?.document) === JSON.stringify(body.document);
+      if (!matches && !stored) return failure(409, 'STRATEGY_CHANGED');
+      if (!matches && !equal) {
+        return failure(409, 'STRATEGY_CHANGED', {current: stored, your_query_text: queryOf(body.document)});
+      }
+      if (matches) server_.stored = strategyRead(body.document, (body.row_version ?? 0) + 1);
+      if (next) return next.response();
+      return HttpResponse.json({ok: true, data: server_.stored});
+    }),
+  );
+  return server_;
+}
+
+/** Two presses before React can render: `user.dblClick` lets it render in between. */
+export const clickTwice = (element: HTMLElement) =>
+  act(async () => {
+    element.click();
+    element.click();
+  });
+
+function Shell() {
+  const actions = useHeaderActions();
+  const go = useGuardedNavigate();
+  const projectId = useLocation().pathname.split('/')[2];
+  const [params, setParams] = useSearchParams();
+  // As `SectionViewSwitcher` does it.
+  const setView = (view: string) => {
+    const next = new URLSearchParams(params);
+    next.set('searchTab', view);
+    setParams(next, {replace: true});
+  };
+  return (
+    <>
+      <header>{actions}</header>
+      <nav>
+        <button type="button" onClick={() => setView('strategy')}>
+          Strategy view
+        </button>
+        <button type="button" onClick={() => setView('sources')}>
+          Sources view
+        </button>
+        <button type="button" onClick={() => go('/projects/p1?tab=prisma')}>
+          Go to PRISMA
+        </button>
+        <button type="button" onClick={() => go('/projects/p2?tab=search&searchTab=strategy')}>
+          Go to another project
+        </button>
+        <button type="button" onClick={() => go(`${LIST_PATH}&searchPanel=paste`)}>
+          Go to the paste panel
+        </button>
+        <button type="button" onClick={() => go(`${LIST_PATH}&searchPanel=log`)}>
+          Go to another panel
+        </button>
+      </nav>
+      {/* Keyed as `ProjectView` does it. */}
+      {params.get('tab') === 'search' && <SearchTab key={projectId} projectId={projectId} />}
+      <LeaveGuardDialog />
+    </>
+  );
+}
+
+/** The history starts at `path`, after one entry outside the project; no draft is kept from before. */
+export function renderSearch(path: string = LIST_PATH) {
+  clearAllStrategyDrafts();
+  usePubmedImportRuns.setState({refusedQueries: {}});
+  window.history.replaceState(null, '', '/dashboard');
+  window.history.pushState(null, '', path);
+  const queryClient = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter>
+        <HeaderActionsProvider>
+          <Shell />
+        </HeaderActionsProvider>
+      </BrowserRouter>
+    </QueryClientProvider>,
+  );
+}
+
+export const REGISTER_URL = '*/api/v1/projects/:projectId/searches/clinicaltrials';
+export const REGISTER_PATH = `${LIST_PATH}&searchPanel=register`;
+
+export const registerCheck = (over: Partial<RegisterCheck> = {}): RegisterCheck => ({
+  expression: '("heart failure") AND ("readmission")',
+  count: 1410,
+  words: [
+    {concept_id: 'c1', text: 'heart failure'},
+    {concept_id: 'c2', text: 'readmission'},
+  ],
+  left_out: [],
+  as_phrase: [],
+  ...over,
+});
+
+export const searchStarted = (over: Partial<SearchStarted> = {}): SearchStarted => ({
+  search_id: 'new',
+  sync_run_id: 'r1',
+  import_status: 'pending',
+  count: 1410,
+  ...over,
+});
+
+/**
+ * The register's three routes. `answer`, `countOf` and `started` decide what is
+ * said; a `Response` is sent as it is. `hold` keeps the next answers of one route back.
+ */
+export function serveRegister() {
+  type Route = 'check' | 'words' | 'run';
+  const gates: Partial<Record<Route, Promise<void>>> = {};
+  const register = {
+    checks: [] as RegisterPick[],
+    asked: [] as string[][],
+    runs: [] as RegisterRunQuery[],
+    answer: (_pick: RegisterPick): RegisterCheck | Response => registerCheck(),
+    countOf: (_word: string): RegisterWordCount => ({status: 'counted', count: 40}),
+    wordsFail: null as null | (() => Response),
+    started: (): SearchStarted | Response => searchStarted(),
+    hold(route: Route): () => void {
+      let open = () => {};
+      gates[route] = new Promise<void>((resolve) => (open = resolve));
+      return () => {
+        delete gates[route];
+        open();
+      };
+    },
+  };
+  const answered = (answer: object) =>
+    answer instanceof Response ? answer : HttpResponse.json({ok: true, data: answer});
+  server.use(
+    http.post(`${REGISTER_URL}/check`, async ({request}) => {
+      const pick = (await request.json()) as RegisterPick;
+      register.checks.push(pick);
+      await gates.check;
+      return answered(register.answer(pick));
+    }),
+    http.post(`${REGISTER_URL}/words`, async ({request}) => {
+      const {words} = (await request.json()) as {words: string[]};
+      register.asked.push(words);
+      await gates.words;
+      return register.wordsFail?.() ?? answered({counts: words.map((text) => register.countOf(text))});
+    }),
+    http.post(REGISTER_URL, async ({request}) => {
+      register.runs.push((await request.json()) as RegisterRunQuery);
+      await gates.run;
+      return answered(register.started());
+    }),
+  );
+  return register;
+}

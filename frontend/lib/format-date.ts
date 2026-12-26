@@ -21,6 +21,13 @@ export function formatTimestamp(iso: string): string {
   return TIMESTAMP.format(new Date(iso));
 }
 
+const LOCAL_DATE = new Intl.DateTimeFormat('en-US', {dateStyle: 'medium'});
+
+/** `Dec 12, 2026`: the day a moment had in the reader's own time zone. */
+export function formatLocalDate(iso: string): string {
+  return LOCAL_DATE.format(new Date(iso));
+}
+
 const NEXT_MINUTE = new Intl.DateTimeFormat('en-US', {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'});
 
 /** `Dec 23, 2:05 PM` in the reader's own time zone, never before the moment: 14:04:30 is shown as 2:05 PM. */

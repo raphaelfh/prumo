@@ -15,7 +15,7 @@ import {clearAllStartText, keepStartText, startTextOf, useDismissedDrafts} from 
 import {aDraft, draftState} from '@/test/helpers/protocolDraft';
 import {server} from '@/test/mocks/server';
 
-import {box, closingAsks, draftButton, fillButton, mountDraft, typeIn} from './draftPage';
+import {box, closingAsks, draftButton, fillButton, HOUR, mountDraft, onAMovableClock, typeIn} from './draftPage';
 
 beforeEach(() => {
   clearAllStartText();
@@ -67,7 +67,7 @@ describe('the start box: asking for a draft', () => {
     const wait = await screen.findByText(WAIT);
     expect(wait).toHaveTextContent('Drafting your protocol.');
     await waitFor(() => expect(wait).toHaveFocus());
-    expect(fake.posts).toEqual([{text: 'Do statins help?', request_id: expect.any(String)}]);
+    expect(fake.posts).toEqual([{text: 'Do statins help?', request_id: expect.any(String), kind: 'ask'}]);
     expect(screen.queryByLabelText('Your question or idea')).toBeNull();
     expect(screen.queryByRole('button', {name: 'Draft my protocol'})).toBeNull();
     expect(startTextOf('p1')).toBe('');
@@ -105,6 +105,15 @@ describe('the start box: asking for a draft', () => {
     expect(startTextOf('p1')).toHaveLength(60_001);
   });
 
+  it('over 4,000 characters, Fill it in myself opens the document and the notice offers the text', async () => {
+    mountDraft();
+    await typeIn('x'.repeat(4001));
+    await userEvent.click(fillButton());
+    expect(await screen.findByRole('button', {name: 'Copy it'})).toBeInTheDocument();
+    expect(screen.getByLabelText('Review question')).toHaveValue('');
+    expect(startTextOf('p1')).toHaveLength(4001);
+  });
+
   it('gives both limits the same count', async () => {
     mountDraft();
     await typeIn(`${'x '.repeat(30_500)}`);
@@ -126,7 +135,7 @@ describe('the start box: asking for a draft', () => {
     await ready();
     expect(screen.getByText('The review question holds 4,000 characters. You have 4,001.')).toBeInTheDocument();
     expect(await box()).not.toHaveAttribute('aria-invalid');
-    expect(fillButton()).toBeDisabled();
+    expect(fillButton()).toBeEnabled();
     await userEvent.click(draftButton());
     await screen.findByText(WAIT);
     expect(fake.posts[0].text).toHaveLength(4001);
@@ -341,10 +350,14 @@ describe('the start box: today\'s drafts are used', () => {
   });
 
   it('asks again once the time has come, without a reload', async () => {
-    const {fake} = mountDraft({state: {...limited, limit_until: new Date(Date.now() + 300).toISOString()}});
-    await screen.findByText(/^You have used today's AI drafts./);
-    fake.state = draftState();
-    await waitFor(() => expect(draftButton()).toBeInTheDocument(), {timeout: 3000});
+    const inAnHour = new Date(Date.now() + HOUR).toISOString();
+    await onAMovableClock(async (pass) => {
+      const {fake} = mountDraft({state: {...limited, limit_until: inAnHour}});
+      await screen.findByText(/^You have used today's AI drafts./);
+      fake.state = draftState();
+      await pass(HOUR + 1000);
+      await waitFor(() => expect(draftButton()).toBeInTheDocument());
+    });
   });
 });
 
@@ -373,7 +386,7 @@ describe('the start box: a draft that gave nothing', () => {
     await waitFor(async () => expect(await box()).toHaveValue('Do statins help?'));
     await userEvent.click(draftButton());
     await screen.findByText(WAIT);
-    expect(fake.posts).toEqual([{text: 'Do statins help?', request_id: expect.any(String)}]);
+    expect(fake.posts).toEqual([{text: 'Do statins help?', request_id: expect.any(String), kind: 'ask'}]);
   });
 
   it('a failed draft brings the text back after a reload', async () => {

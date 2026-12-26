@@ -221,7 +221,9 @@ describe('ProtocolPage: the start box', () => {
     await userEvent.paste('x'.repeat(4001));
     expect(await screen.findByText('The review question holds 4,000 characters. You have 4,001.')).toBeInTheDocument();
     expect(box).toHaveValue('x'.repeat(4001));
-    expect(screen.getByRole('button', {name: 'Fill it in myself'})).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', {name: 'Fill it in myself'}));
+    expect(await screen.findByRole('button', {name: 'Copy it'})).toBeInTheDocument();
+    expect(startTextOf('p1')).toHaveLength(4001);
   });
 });
 
@@ -404,7 +406,7 @@ describe('ProtocolPage: the header', () => {
     const user = userEvent.setup();
     mount({values: {review_title: 'Stored title'}});
     await edit('Title', 'Typed title');
-    await user.click(slot().getByRole('button', {name: 'More actions'}));
+    await user.click(slot().getByRole('button', {name: 'Export'}));
     await user.click(await screen.findByRole('menuitem', {name: 'Copy for PROSPERO'}));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('PROSPERO protocol copied to clipboard'));
     const copied = await navigator.clipboard.readText();
@@ -417,7 +419,7 @@ describe('ProtocolPage: the header', () => {
       return 'blob:x';
     });
     URL.revokeObjectURL = vi.fn();
-    await user.click(slot().getByRole('button', {name: 'More actions'}));
+    await user.click(slot().getByRole('button', {name: 'Export'}));
     await user.click(await screen.findByRole('menuitem', {name: 'Export .md'}));
     expect(await blobs[0].text()).toContain('Typed title');
     expect(toast.success).toHaveBeenCalledWith('PROSPERO protocol exported');
@@ -611,17 +613,17 @@ describe('ProtocolPage: the outline', () => {
     mount();
     await title();
     const outline = within(screen.getByRole('navigation', {name: 'Protocol outline'}));
-    expect(outline.getByRole('button', {name: /^Research question/}).textContent).toBe('Research question, 5 left');
+    expect(outline.getByRole('button', {name: /^Research question/}).textContent).toBe('Research question, 6 left');
   });
 });
 
 describe('ProtocolPage: the header', () => {
-  it('keeps Copy and Export in the More actions menu, with Versions beside the total', async () => {
+  it('keeps Copy and Export in the Export menu, with Versions beside the total', async () => {
     mount();
     await title();
     expect(slot().queryByRole('button', {name: 'Copy for PROSPERO'})).toBeNull();
     expect(slot().queryByRole('button', {name: 'Export .md'})).toBeNull();
-    await userEvent.click(slot().getByRole('button', {name: 'More actions'}));
+    await userEvent.click(slot().getByRole('button', {name: 'Export'}));
     expect(await screen.findByRole('menuitem', {name: 'Copy for PROSPERO'})).toBeInTheDocument();
     expect(screen.getByRole('menuitem', {name: 'Export .md'})).toBeInTheDocument();
   });
@@ -739,7 +741,7 @@ describe('ProtocolPage: Versions is offered once', () => {
     await title();
     expect(slot().getByRole('button', {name: 'Versions v3'})).toBeInTheDocument();
     await userEvent.click(slot().getByRole('button', {name: 'More actions'}));
-    await screen.findByRole('menuitem', {name: 'Copy for PROSPERO'});
+    await screen.findByRole('menu');
     expect(screen.queryByRole('menuitem', {name: 'Versions v3'})).toBeNull();
   });
 });

@@ -2,7 +2,7 @@
  * Multi-step dialog for importing articles from Zotero
  */
 
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,} from '@/components/ui/dialog';
 import {
     AlertDialog,
@@ -20,6 +20,7 @@ import {Label} from '@/components/ui/label';
 import {Progress} from '@/components/ui/progress';
 import {ScrollArea} from '@/components/ui/scroll-area';
 import {Alert, AlertDescription} from '@/components/ui/alert';
+import {ImportSearchFields} from '@/components/search/ImportSearchFields';
 import {
     AlertCircle,
     Check,
@@ -39,6 +40,7 @@ import {useBackgroundJobs} from '@/stores/useBackgroundJobs';
 import {useProject} from '@/contexts/ProjectContext';
 import {createZoteroImportJob} from '@/types/background-jobs';
 import type {ImportOptions} from '@/types/zotero';
+import {emptySearchDraft, searchDraftProblem, toImportSearch} from '@/lib/search/sources';
 import {cn} from '@/lib/utils';
 import {toast} from 'sonner';
 import {t} from '@/lib/copy';
@@ -46,6 +48,7 @@ import {t} from '@/lib/copy';
 interface ZoteroImportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
   projectId: string;
   onImportComplete?: () => void;
 }
@@ -55,6 +58,7 @@ type Step = 'select-collection' | 'configure-options' | 'importing';
 export function ZoteroImportDialog({
   open,
   onOpenChange,
+  onCloseAutoFocus,
   projectId,
   onImportComplete,
 }: ZoteroImportDialogProps) {
@@ -83,6 +87,11 @@ export function ZoteroImportDialog({
     importTags: true,
     conflictResolution: 'update',
   });
+  const [draft, setDraft] = useState(() => emptySearchDraft());
+  const searchProblem = searchDraftProblem(draft);
+  // One sync per press of Start import: `importing` disables the button only from the next render.
+  // Not held until the sync ends, which a minimised one would do to the next.
+  const startPressed = useRef(false);
 
     // Reset the wizard when the dialog opens or projectId changes (during
     // render, so the effect below never sets local state synchronously).
@@ -92,6 +101,7 @@ export function ZoteroImportDialog({
     if (open) {
       setCurrentStep('select-collection');
       setSelectedCollection(null);
+      setDraft(emptySearchDraft());
     }
   }
 
@@ -114,6 +124,7 @@ export function ZoteroImportDialog({
 
   const handleNext = () => {
     if (currentStep === 'select-collection' && selectedCollection) {
+      startPressed.current = false;
       setCurrentStep('configure-options');
     }
   };
@@ -125,7 +136,8 @@ export function ZoteroImportDialog({
   };
 
   const handleStartImport = async () => {
-    if (!selectedCollection) return;
+    if (!selectedCollection || startPressed.current) return;
+    startPressed.current = true;
 
     const selectedCollectionData = collections.find(c => c.key === selectedCollection);
 
@@ -145,11 +157,14 @@ export function ZoteroImportDialog({
 
     setCurrentStep('importing');
 
+    // Taken now: a minimised dialog can be reopened, which resets the draft.
+    const search = toImportSearch(draft);
+
       // Start import with callback to update job
     const result = await startImport(
       projectId, 
       selectedCollection, 
-      importOptions,
+      search ? {...importOptions, search} : importOptions,
       job.id,
       (updatedProgress) => {
           // Update job with progress
@@ -162,19 +177,28 @@ export function ZoteroImportDialog({
       }
     );
 
-      // Update job with final result
+    // A failed run can still have changed articles: this is the only refresh
+    // of the article and screening lists. Items skipped by a sync that names a
+    // search count under that search too.
+    if (result) {
+      const {imported, updated, skipped, reactivated = 0, removedAtSource = 0} = result.stats;
+      if (imported + updated + reactivated + removedAtSource > 0 || (search && skipped > 0)) {
+        onImportComplete?.();
+      }
+    }
+
+    // Update job with final result
     if (result?.success) {
       updateJob(job.id, {
         status: 'completed',
         completedAt: Date.now(),
         stats: result.stats,
       });
-      onImportComplete?.();
     } else {
       updateJob(job.id, {
         status: 'failed',
         completedAt: Date.now(),
-          error: result?.errors?.[0]?.error || t('articles', 'zoteroImportError'),
+        error: result?.errors?.[0]?.error || t('articles', 'zoteroImportError'),
       });
     }
   };
@@ -213,6 +237,7 @@ export function ZoteroImportDialog({
   };
 
   const canProceed = selectedCollection !== null;
+  const ended = progress?.phase === 'complete' || progress?.phase === 'error';
   const progressPercentage = progress
       ? progress.total > 0
           ? Math.round((progress.current / progress.total) * 100)
@@ -222,13 +247,13 @@ export function ZoteroImportDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={handleClose}>
-        <DialogContent size="lg">
+        <DialogContent size="lg" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
             <DialogTitle>{t('articles', 'zoteroTitle')}</DialogTitle>
           <DialogDescription>
               {currentStep === 'select-collection' && t('articles', 'zoteroSelectCollection')}
               {currentStep === 'configure-options' && t('articles', 'zoteroConfigureOptions')}
-              {currentStep === 'importing' && t('articles', 'zoteroImportingArticles')}
+              {currentStep === 'importing' && t('articles', ended ? 'zoteroImportFinished' : 'zoteroImportingArticles')}
           </DialogDescription>
         </DialogHeader>
 
@@ -311,6 +336,8 @@ export function ZoteroImportDialog({
                     {t('articles', 'zoteroStep2Desc')}
                 </AlertDescription>
               </Alert>
+
+              <ImportSearchFields value={draft} onChange={setDraft}/>
 
               <div className="space-y-4">
                 <div className="flex items-start space-x-3 p-4 rounded-lg border">
@@ -396,7 +423,8 @@ export function ZoteroImportDialog({
             <div className="space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-sm gap-2">
-                  <span className="truncate flex-1">{progress.message}</span>
+                  {/* A failure is told once, by the alert below. */}
+                  <span className="truncate flex-1">{progress.phase === 'error' ? null : progress.message}</span>
                   <span className="text-muted-foreground shrink-0">
                     {progress.total > 0 ? `${progress.current}/${progress.total}` : "—"}
                   </span>
@@ -466,7 +494,14 @@ export function ZoteroImportDialog({
                 </div>
               )}
 
-              {progress.phase === 'complete' && (
+              {progress.searchNotSaved && (
+                <Alert className="[&>svg]:text-warning">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>{t('extraction', 'zoteroSearchNotSaved')}</AlertDescription>
+                </Alert>
+              )}
+
+              {progress.phase === 'complete' && !progress.searchNotSaved && (
                 <Alert>
                   <CheckCircle2 className="h-4 w-4" />
                   <AlertDescription>
@@ -483,17 +518,31 @@ export function ZoteroImportDialog({
                   </AlertDescription>
                 </Alert>
               )}
+
+              {progress.truncatedAt !== undefined && (
+                <Alert>
+                  <Info className="h-4 w-4" />
+                  <AlertDescription>
+                    {t('extraction', 'zoteroTruncated').replace('{{n}}', progress.truncatedAt.toLocaleString('en-US'))}
+                  </AlertDescription>
+                </Alert>
+              )}
             </div>
           )}
         </DialogBody>
 
         <DialogFooter className="sm:justify-between">
-          <div>
+          <div className="flex items-center gap-2">
             {currentStep === 'configure-options' && (
               <Button variant="outline" size="sm" onClick={handleBack} disabled={importing}>
                 <ChevronLeft className="mr-2 h-4 w-4" />
                   {t('articles', 'zoteroBack')}
               </Button>
+            )}
+            {currentStep === 'configure-options' && searchProblem && (
+              <p id="zotero-search-problem" className="text-[13px] text-muted-foreground">
+                {searchProblem}
+              </p>
             )}
           </div>
 
@@ -517,7 +566,12 @@ export function ZoteroImportDialog({
             )}
 
             {currentStep === 'configure-options' && (
-              <Button size="sm" onClick={handleStartImport} disabled={importing}>
+              <Button
+                size="sm"
+                onClick={handleStartImport}
+                disabled={importing || searchProblem !== null}
+                aria-describedby={searchProblem ? 'zotero-search-problem' : undefined}
+              >
                 {importing ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />

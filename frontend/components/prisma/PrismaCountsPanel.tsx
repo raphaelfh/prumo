@@ -10,7 +10,6 @@ import {AiUseStatement} from '@/components/prisma/AiUseStatement';
 import {StudiesReconciliation} from '@/components/prisma/StudiesReconciliation';
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {LoadingState, Notice} from '@/components/screening/ScreeningParts';
-import {useScreeningConfig} from '@/hooks/screening/useScreeningConfig';
 import {usePrismaCounts} from '@/hooks/screening/usePrismaCounts';
 import {t} from '@/lib/copy';
 import {formatCalendarDate} from '@/lib/format-date';
@@ -42,13 +41,13 @@ function CountsSection({title, lines}: {title: string; lines: Line[]}) {
               <th
                 scope="row"
                 className={cn(
-                  'py-1.5 text-left font-normal',
+                  'wrap-anywhere py-1.5 text-left font-normal',
                   line.nested ? 'pl-4 text-muted-foreground' : 'text-foreground',
                 )}
               >
                 {line.label}
               </th>
-              <td className="py-1.5 text-right font-medium tabular-nums text-foreground">{line.count}</td>
+              <td className="whitespace-nowrap py-1.5 pl-3 text-right font-medium tabular-nums text-foreground">{line.count}</td>
             </tr>
           ))}
         </tbody>
@@ -80,7 +79,12 @@ function externalLines(counts: PrismaCountsRead): Line[] {
 
 function identificationLines(counts: PrismaCountsRead): Line[] {
   return [
-    ...counts.identified.map(({source, count}) => ({id: `source:${source}`, label: prismaSourceLabel(source), count, nested: true})),
+    ...counts.identified.map(({source, label, count}) => ({
+      id: `source:${source}:${label ?? ''}`,
+      label: prismaSourceLabel(source, label),
+      count,
+      nested: true,
+    })),
     {id: 'total', label: t('screening', 'prismaIdentifiedTotal'), count: counts.identified_total},
     {id: 'duplicates', label: t('screening', 'prismaDuplicates'), count: counts.duplicates_removed},
     {id: 'not-retrieved', label: t('screening', 'prismaRecordsNotFound'), count: counts.records_not_found},
@@ -97,13 +101,13 @@ function screeningLines(counts: PrismaCountsRead): Line[] {
   ].filter((line) => line.count > 0);
   return [
     {id: 'screened', label: t('screening', 'prismaScreened'), count: counts.screened},
+    // An older server sends no such count.
+    ...(counts.not_yet_screened === undefined
+      ? []
+      : [{id: 'not-yet-screened', label: t('screening', 'prismaNotYetScreened'), count: counts.not_yet_screened}]),
     {id: 'excluded', label: t('screening', 'prismaExcluded'), count: counts.excluded},
     ...breakdown,
     {id: 'ta-included', label: t('screening', 'prismaTaIncluded'), count: counts.ta_included},
-    // Full text off: the maybes are never assessed; with it on they went to full text.
-    ...(counts.reports_assessed === null
-      ? [{id: 'ta-maybe', label: t('screening', 'prismaTaMaybe'), count: counts.ta_maybe}]
-      : []),
   ];
 }
 
@@ -127,21 +131,8 @@ function reportsLines(counts: PrismaCountsRead): Line[] {
   ];
 }
 
-function methodLine(config: {reviewer_count: number | null; full_text_reviewer_count: number | null}): string | null {
-  const ta = config.reviewer_count;
-  if (ta === null) return null;
-  const head = t('screening', ta === 1 ? 'prismaMethodTaOne' : 'prismaMethodTaMany').replace('{{n}}', String(ta));
-  const ft =
-    config.full_text_reviewer_count === null
-      ? ''
-      : t('screening', 'prismaMethodFtClause').replace('{{n}}', String(config.full_text_reviewer_count));
-  return head + ft + t('screening', 'prismaMethodArbitrator');
-}
-
 export function PrismaCountsPanel({projectId}: {projectId: string}) {
   const query = usePrismaCounts(projectId);
-  // The method line is a nicety: omitted while the config loads or errors.
-  const config = useScreeningConfig(projectId).data;
 
   if (query.isPending) return <LoadingState />;
   if (query.isError) {
@@ -155,8 +146,7 @@ export function PrismaCountsPanel({projectId}: {projectId: string}) {
   }
 
   const counts = query.data;
-  const method = config ? methodLine(config) : null;
-  if (counts.screened === 0) {
+  if (counts.screened === 0 && !counts.not_yet_screened) {
     return (
       <Notice title={t('screening', 'prismaEmptyTitle')} body={t('screening', 'prismaEmptyBody')}>
         {counts.other_removed > 0 && (
@@ -185,8 +175,7 @@ export function PrismaCountsPanel({projectId}: {projectId: string}) {
         <CountsSection title={t('screening', 'prismaFullText')} lines={reportsLines(counts)} />
       )}
       <StudiesReconciliation projectId={projectId} counts={counts} />
-      {method && <p className="text-xs text-muted-foreground">{method}</p>}
-      <AiUseStatement projectId={projectId} reviewerCount={config?.reviewer_count ?? null} />
+      <AiUseStatement projectId={projectId} />
     </div>
   );
 }

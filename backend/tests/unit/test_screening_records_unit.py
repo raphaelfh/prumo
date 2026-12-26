@@ -6,6 +6,7 @@ records endpoint is called here with the service patched.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
@@ -21,7 +22,9 @@ from app.schemas.screening import (
     ScreeningRecordsRead,
 )
 from app.services import screening_review_service as module
-from app.services.screening_outcome import Outcome
+from app.services.screening_assignment_states import AssignmentSnapshot
+from app.services.screening_outcome import AssignmentState, Outcome
+from app.services.screening_policy import PhasePolicy, PolicyChoice, ProjectPolicy
 from app.services.screening_settings import ScreeningRoles
 from app.utils.rate_limiter import limiter
 
@@ -50,6 +53,8 @@ _WIRE_FIELDS = {
     "ta_outcome",
     "ta_outcome_kind",
     "ta_reviewer_count",
+    "held_as_duplicate",
+    "selected_elsewhere",
 }
 
 
@@ -134,13 +139,16 @@ async def test_records_handler_passes_no_phase(monkeypatch: pytest.MonkeyPatch) 
 
 
 ART_A, ART_B = uuid4(), uuid4()
+_INCLUDE = Outcome(
+    kind="consensus", decision="include", exclusion_reason=None, reasons_differ=False
+)
 ROLES = ScreeningRoles(can_manage=False, can_review=True, can_arbitrate=False)
 
 
 def _source(article_id: UUID) -> RecordSource:
     return RecordSource(
         article_id=article_id,
-        assignment_id=None,
+        assignment_id=article_id,  # any id: ``_Every`` answers by it
         title=f"T-{article_id}",
         authors=None,
         publication_year=None,
@@ -152,6 +160,31 @@ def _source(article_id: UUID) -> RecordSource:
     )
 
 
+def _policy(counts: dict[str, int | None]) -> ProjectPolicy:
+    def of(phase: str) -> PhasePolicy:
+        count = counts.get(phase)
+        decides = {None: "none", 1: "one_person", 2: "two_people"}[count]
+        return PhasePolicy((PolicyChoice(uuid4(), decides, datetime(2026, 1, 1, tzinfo=UTC)),))
+
+    return ProjectPolicy(of("title_abstract"), of("full_text"))
+
+
+def _snapshot(assignment_id: UUID) -> AssignmentSnapshot:
+    return AssignmentSnapshot(
+        assignment_id, assignment_id, (), None, AssignmentState("pending", None)
+    )
+
+
+class _Every(dict[UUID, AssignmentSnapshot]):
+    """Lists every row as a record nobody answered."""
+
+    def __contains__(self, key: object) -> bool:
+        return True
+
+    def __missing__(self, key: UUID) -> AssignmentSnapshot:
+        return _snapshot(key)
+
+
 def _service(
     monkeypatch: pytest.MonkeyPatch,
     *,
@@ -159,18 +192,19 @@ def _service(
     sources: dict[str, list[UUID]],
     removed: list[UUID] | None = None,
 ) -> module.ScreeningReviewService:
-    """A service whose collaborators answer per phase: reviewer counts and record sources."""
+    """A service whose collaborators answer per phase: who decides and record sources."""
     service = module.ScreeningReviewService(MagicMock())
-    monkeypatch.setattr(
-        service, "_reviewer_count", AsyncMock(side_effect=lambda _p, phase: counts[phase])
-    )
+    monkeypatch.setattr(module, "load_policy", AsyncMock(return_value=_policy(counts)))
     monkeypatch.setattr(module, "screening_roles", AsyncMock(return_value=ROLES))
-    monkeypatch.setattr(module, "assignment_states", AsyncMock(return_value={}))
+    monkeypatch.setattr(module, "held_copies", AsyncMock(return_value={}))
+    monkeypatch.setattr(module, "assignment_states", AsyncMock(return_value=_Every()))
+    monkeypatch.setattr(module, "selected_without_outcome", AsyncMock(return_value=set()))
     monkeypatch.setattr(module, "load_inclusion_criteria", AsyncMock(return_value=["Adults"]))
-    monkeypatch.setattr(module, "load_exclusion_reasons", AsyncMock(return_value=["Not ML"]))
+    monkeypatch.setattr(module, "exclusion_reasons_for", AsyncMock(return_value=["Not ML"]))
     service.screening = MagicMock(
         record_rows=AsyncMock(side_effect=lambda **kw: [_source(a) for a in sources[kw["phase"]]]),
         removed_duplicate_ids=AsyncMock(return_value=removed or []),
+        newest_answer=AsyncMock(return_value=None),
     )
     return service
 
@@ -181,12 +215,14 @@ async def test_records_no_phase_merges_full_text_rows_and_lists_removed(
     removed = [uuid4()]
     service = _service(
         monkeypatch,
-        counts={"title_abstract": 2, "full_text": 3},
+        counts={"title_abstract": 2, "full_text": 2},
         sources={"title_abstract": [ART_A, ART_B], "full_text": [ART_B]},
         removed=removed,
     )
     monkeypatch.setattr(
-        service, "_title_abstract_outcomes", AsyncMock(return_value=(2, {ART_B: None}))
+        service,
+        "_title_abstract_outcomes",
+        AsyncMock(return_value={ART_B: (_INCLUDE, 2)}),
     )
 
     read = await service.records(PROJECT, CALLER, None)
@@ -241,15 +277,14 @@ async def test_phase_rows_full_text_carries_the_title_abstract_outcome(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     service = _service(monkeypatch, counts={}, sources={"full_text": [ART_A]})
-    outcome = Outcome(
-        kind="consensus", decision="include", exclusion_reason=None, reasons_differ=False
-    )
-    ta = AsyncMock(return_value=(2, {ART_A: outcome}))
+    ta = AsyncMock(return_value={ART_A: (_INCLUDE, 2)})
     monkeypatch.setattr(service, "_title_abstract_outcomes", ta)
 
-    rows = await service._phase_rows(PROJECT, CALLER, "full_text", 3, ROLES)
+    policy = _policy({"title_abstract": 2, "full_text": 2})
 
-    ta.assert_awaited_once_with(PROJECT)
+    rows = await service._phase_rows(PROJECT, CALLER, "full_text", policy, ROLES, {})
+
+    ta.assert_awaited_once_with(PROJECT, policy)
     assert (rows[0].ta_outcome, rows[0].ta_outcome_kind, rows[0].ta_reviewer_count) == (
         "include",
         "consensus",
@@ -264,7 +299,9 @@ async def test_phase_rows_title_abstract_skips_the_title_abstract_lookup(
     ta = AsyncMock()
     monkeypatch.setattr(service, "_title_abstract_outcomes", ta)
 
-    rows = await service._phase_rows(PROJECT, CALLER, "title_abstract", 2, ROLES)
+    rows = await service._phase_rows(
+        PROJECT, CALLER, "title_abstract", _policy({"title_abstract": 2}), ROLES, {}
+    )
 
     ta.assert_not_awaited()
     assert rows[0].ta_outcome is None
@@ -281,4 +318,6 @@ def test_merge_phases_appends_a_full_text_row_without_a_title_abstract_row() -> 
 
 
 def _row(article_id: UUID, phase: ScreeningPhase) -> ScreeningRecordRow:
-    return module._record_row(0, phase, _source(article_id), None, CALLER, ROLES)
+    return module._record_row(
+        0, phase, _source(article_id), _snapshot(article_id), CALLER, ROLES, set(), set()
+    )

@@ -8,6 +8,7 @@ import {describe, expect, it, vi} from 'vitest';
 
 import {DecisionButtons} from '@/components/screening/DecisionButtons';
 import type {ScreeningDecisionCreate, ScreeningPhase} from '@/services/screeningService';
+import {passKeyGuard} from '@/test/helpers/keyGuard';
 
 vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
 
@@ -30,12 +31,23 @@ function renderButtons(
       recordedReason={recordedReason}
     />,
   );
+  passKeyGuard();
   return onDecide;
 }
 
 const REASONS = ['Wrong population', 'Not ML'];
 
 describe('DecisionButtons', () => {
+  it('ignores a key in the first moments of a record', () => {
+    const onDecide = vi.fn<(body: ScreeningDecisionCreate) => void>();
+    render(<DecisionButtons reasons={[]} disabled={false} onDecide={onDecide} phase="title_abstract" />);
+    fireEvent.keyDown(window, {key: '1'});
+    expect(onDecide).not.toHaveBeenCalled();
+    passKeyGuard();
+    fireEvent.keyDown(window, {key: '1'});
+    expect(onDecide).toHaveBeenCalledWith({decision: 'include'});
+  });
+
   it('draws the recorded decision with the success ring', () => {
     renderButtons('include');
     const include = screen.getByRole('button', {name: /decisionInclude/});

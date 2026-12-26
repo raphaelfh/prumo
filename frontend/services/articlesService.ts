@@ -330,19 +330,29 @@ export function uploadArticleFile(params: UploadFileParams): Promise<ErrorResult
 // ---------------------------------------------------------------------------
 
 /**
- * Fetches article_ids that have a MAIN file, given a list of article IDs.
+ * The ids of the project's articles that have a MAIN file. Read by project,
+ * page by page: a list of ids in the URL is refused from about 200 ids, and an
+ * unpaged read stops at 1,000 rows without saying so. `id` orders the pages
+ * because it is unique.
  */
 export function fetchArticleIdsWithMainFile(
-  articleIds: string[],
+  projectId: string,
 ): Promise<ErrorResult<string[]>> {
   return toResult(async () => {
-    const {data, error} = await supabase
-      .from('article_files')
-      .select('article_id')
-      .in('article_id', articleIds)
-      .eq('file_role', 'MAIN');
-    if (error) throw error;
-    return (data ?? []).map((f: {article_id: string}) => f.article_id);
+    const ids: string[] = [];
+    for (let from = 0; ; from += POSTGREST_PAGE) {
+      const {data, error} = await supabase
+        .from('article_files')
+        .select('article_id')
+        .eq('project_id', projectId)
+        .eq('file_role', 'MAIN')
+        .order('id')
+        .range(from, from + POSTGREST_PAGE - 1);
+      if (error) throw error;
+      const page: {article_id: string}[] = data ?? [];
+      ids.push(...page.map((file) => file.article_id));
+      if (page.length < POSTGREST_PAGE) return ids;
+    }
   }, 'articlesService.fetchArticleIdsWithMainFile');
 }
 
@@ -389,7 +399,7 @@ export function fetchArticlePdfSignedUrl(articleId: string): Promise<ErrorResult
  * PostgREST hosted default max-rows. A short page is the last one; a project
  * cap below this would truncate at the cap again.
  */
-const ARTICLES_PAGE = 1000;
+const POSTGREST_PAGE = 1000;
 
 /**
  * Read every article of a project, newest first.
@@ -412,14 +422,14 @@ export async function selectAllProjectArticles<T extends {id: string}>(
 ): Promise<T[]> {
   const rows: T[] = [];
   const seen = new Set<string>();
-  for (let from = 0; ; from += ARTICLES_PAGE) {
+  for (let from = 0; ; from += POSTGREST_PAGE) {
     const {data, error} = await supabase
       .from('articles')
       .select(columns)
       .eq('project_id', projectId)
       .order('created_at', {ascending: false})
       .order('id')
-      .range(from, from + ARTICLES_PAGE - 1);
+      .range(from, from + POSTGREST_PAGE - 1);
 
     if (error) throw error;
 
@@ -429,7 +439,7 @@ export async function selectAllProjectArticles<T extends {id: string}>(
       seen.add(row.id);
       rows.push(row);
     }
-    if (page.length < ARTICLES_PAGE) return rows;
+    if (page.length < POSTGREST_PAGE) return rows;
   }
 }
 

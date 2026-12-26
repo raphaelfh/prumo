@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any, TypeVar, cast
 from uuid import UUID
 
@@ -19,10 +20,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import NotFoundError
+from app.models.project import Project
 from app.models.protocol_version import ProtocolVersion
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
-from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.protocol import (
     ProtocolFieldChange,
     ProtocolOrigin,
@@ -32,6 +33,8 @@ from app.schemas.protocol import (
 )
 from app.services.profile_names import profile_names
 from app.services.protocol_fields import changed_keys, document_of, field_values, snapshot_of
+from app.services.protocol_history import review_type_chosen
+from app.services.screening_policy import screening_began_at
 
 T = TypeVar("T")
 
@@ -70,6 +73,13 @@ async def latest_version_number(db: AsyncSession, project_id: UUID) -> int | Non
     return await ProtocolVersionRepository(db).latest_number(project_id)
 
 
+async def saved_after(
+    db: AsyncSession, project_id: UUID, number: int, *, within: timedelta
+) -> bool | None:
+    """See :meth:`ProtocolVersionRepository.saved_after`."""
+    return await ProtocolVersionRepository(db).saved_after(project_id, number, within=within)
+
+
 def _row(
     project_id: UUID,
     number: int,
@@ -85,6 +95,41 @@ def _row(
         snapshot=snapshot,
         changed_fields=changed_fields,
         protocol_revision=protocol_revision,
+    )
+
+
+async def _keep_the_state_before(
+    versions: ProtocolVersionRepository,
+    project_id: UUID,
+    latest: ProtocolVersion | None,
+    before: dict[str, Any],
+    counter_before: int,
+) -> int:
+    """Make the history end at ``before``, and return the number it ends at.
+
+    With no version yet, ``before`` is recorded as the starting point (``baseline``);
+    a change the latest version does not hold is recorded as ``external``.
+    """
+    if latest is None:
+        await versions.add(_row(project_id, 1, "baseline", before, [], counter_before))
+        return 1
+    outside = changed_keys(latest.snapshot, before)
+    if not outside:
+        return latest.number
+    number = latest.number + 1
+    await versions.add(_row(project_id, number, "external", before, outside, counter_before))
+    return number
+
+
+async def record_state(
+    db: AsyncSession, project: Project, latest: ProtocolVersion | None, live: dict[str, Any]
+) -> int:
+    """Record the starting point or an outside change alone, through ``_keep_the_state_before``.
+
+    The caller holds the project lock. Returns the number the history ends at.
+    """
+    return await _keep_the_state_before(
+        ProtocolVersionRepository(db), project.id, latest, live, project.protocol_revision
     )
 
 
@@ -116,17 +161,7 @@ async def versioned_write(
         return result
     versions = ProtocolVersionRepository(db)
     latest = await versions.latest(project_id)
-    if latest is None:
-        number = 1
-        await versions.add(_row(project_id, number, "baseline", before, [], counter_before))
-    else:
-        number = latest.number
-        outside = changed_keys(latest.snapshot, before)
-        if outside:
-            number += 1
-            await versions.add(
-                _row(project_id, number, "external", before, outside, counter_before)
-            )
+    number = await _keep_the_state_before(versions, project_id, latest, before, counter_before)
     version = _row(project_id, number + 1, actor.origin, after, changed, project.protocol_revision)
     version.author_id = actor.user_id
     version.note = (note or "").strip() or None
@@ -137,15 +172,43 @@ async def versioned_write(
     return result
 
 
+async def record_review_type(
+    db: AsyncSession, project_id: UUID, *, actor: VersionActor, seen: str
+) -> bool:
+    """Record the stored review type as chosen, text unchanged. False, and nothing recorded,
+    when the stored type is not ``seen`` or somebody chose it already.
+
+    Everything is read under the project row lock. The counter stays: the text the AI
+    gets is the same.
+    """
+    project = await ProjectRepository(db).lock_for_update(project_id)
+    if project is None:
+        return False
+    snapshot = snapshot_of(project)
+    versions = ProtocolVersionRepository(db)
+    latest = await versions.latest(project_id)
+    history = await versions.facts(project_id)
+    stale = changed_keys(latest.snapshot, snapshot) if latest else []
+    value = field_values(snapshot)["review_type"]
+    if value != seen or review_type_chosen(value, history=history, stale=stale):
+        return False
+    counter = project.protocol_revision
+    number = await _keep_the_state_before(versions, project_id, latest, snapshot, counter)
+    version = _row(project_id, number + 1, actor.origin, snapshot, ["review_type"], counter)
+    version.author_id = actor.user_id
+    version.agent_connection_id = actor.agent_connection_id
+    version.agent_name = actor.agent_name
+    await versions.add(version)
+    return True
+
+
 async def _reads(
     db: AsyncSession, project_id: UUID, versions: Sequence[ProtocolVersion]
 ) -> list[ProtocolVersionRead]:
     authors = {v.author_id for v in versions if v.author_id is not None}
     names = await profile_names(db, authors) if authors else {}
     members = (
-        await ProtocolVersionRepository(db).authors_in_project(project_id, authors)
-        if authors
-        else set()
+        await ProtocolVersionRepository(db).members_among(project_id, authors) if authors else set()
     )
     return [
         ProtocolVersionRead(
@@ -175,7 +238,7 @@ async def list_versions(
     return ProtocolVersionPage(
         items=await _reads(db, project_id, shown),
         next_before=shown[-1].number if len(rows) > limit else None,
-        screening_began_at=await ScreeningRepository(db).first_enrolled_at(project_id=project_id),
+        screening_began_at=await screening_began_at(db, project_id),
     )
 
 

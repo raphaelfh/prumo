@@ -21,6 +21,7 @@ celery_app = Celery(
         "app.worker.tasks.screening_ai_tasks",
         "app.worker.tasks.protocol_draft_tasks",
         "app.worker.tasks.import_tasks",
+        "app.worker.tasks.duplicate_tasks",
         "app.worker.tasks.export_tasks",
         "app.worker.tasks.extraction_export_tasks",
         "app.worker.tasks.feedback_tasks",
@@ -82,6 +83,8 @@ celery_app.conf.update(
         "app.worker.tasks.screening_ai_tasks.*": {"queue": "extractions"},
         "app.worker.tasks.protocol_draft_tasks.*": {"queue": "extractions"},
         "app.worker.tasks.import_tasks.*": {"queue": "imports"},
+        # The duplicate check follows an import.
+        "app.worker.tasks.duplicate_tasks.*": {"queue": "imports"},
         # Keep CPU-bound XLSX builds off the LLM-heavy `extractions` queue
         # so a long-running extraction can't starve a user-initiated export.
         "app.worker.tasks.extraction_export_tasks.*": {"queue": "exports"},
@@ -207,6 +210,14 @@ def _refuse_placeholder_encryption_key(**_kwargs: Any) -> None:
     from app.core.security import check_encryption_key
 
     check_encryption_key()
+
+
+@worker_init.connect(weak=False)
+def _wait_for_the_schema(**_kwargs: Any) -> None:
+    """Hold the worker in the parent, before it connects to the broker (``schema_gate``)."""
+    from app.worker import schema_gate
+
+    schema_gate.wait_for_schema()
 
 
 @heartbeat_sent.connect(weak=False)

@@ -37,7 +37,7 @@ async def test_viewer_reads_the_scope(db_session: AsyncSession) -> None:
     assert set(data["ids"]) == {str(i) for i in scope.included}
     assert data["count"] == 2
     assert data["screening"] == "configured"
-    assert data["awaiting_full_text"] == 1
+    assert data["awaiting_full_text"] == 2
 
 
 async def test_response_carries_outcomes_only(db_session: AsyncSession) -> None:

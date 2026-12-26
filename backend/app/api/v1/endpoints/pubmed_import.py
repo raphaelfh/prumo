@@ -10,8 +10,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
-from app.api.deps.security import require_project_scope
+from app.api.deps.security import ensure_project_reviewer, require_project_scope
 from app.core.deps import DbSession
+from app.core.logging import get_logger
 from app.schemas.common import ApiResponse
 from app.schemas.pubmed_import import (
     ImportRunRead,
@@ -19,15 +20,55 @@ from app.schemas.pubmed_import import (
     PubmedImportResult,
     PubmedImportStarted,
 )
-from app.services.pubmed_import_service import (
+from app.services.pubmed_import_service import PubmedImportService
+from app.services.queued_import_service import (
     ImportQueueUnavailableError,
     ImportRunNotFoundError,
-    PubmedImportService,
 )
 from app.utils.rate_limiter import limiter
-from app.worker.tasks.import_tasks import import_pubmed_task
+from app.worker.tasks.import_tasks import import_pubmed_task, import_register_task
+
+logger = get_logger(__name__)
 
 router = APIRouter()
+
+
+async def enqueue_import(
+    db: DbSession,
+    *,
+    project_id: UUID,
+    sync_run_id: UUID,
+    source: str,
+    ids: list[str],
+    trace_id: str | None,
+) -> bool:
+    """Queue a committed run on the task of its ``source``: PubMed or ClinicalTrials.gov.
+
+    False when it could not be: the run is then failed, committed.
+    Raises only when the run could be neither queued nor failed.
+    """
+    run: dict[str, str | None] = {
+        "project_id": str(project_id),
+        "sync_run_id": str(sync_run_id),
+        "trace_id": trace_id,
+    }
+    try:
+        if source == "clinicaltrials":
+            import_register_task.delay(**run, nct_ids=ids)
+        else:
+            import_pubmed_task.delay(**run, pmids=ids)
+    except Exception as exc:
+        logger.error(
+            "import_enqueue_failed",
+            source=source,
+            sync_run_id=str(sync_run_id),
+            error_type=type(exc).__name__,
+        )
+        # Failing a run is the same on every channel.
+        await PubmedImportService(db).mark_failed(project_id=project_id, sync_run_id=sync_run_id)
+        await db.commit()
+        return False
+    return True
 
 
 @router.post(
@@ -35,6 +76,7 @@ router = APIRouter()
     status_code=status.HTTP_202_ACCEPTED,
     responses={
         200: {"description": "Dry run: counts only, nothing written"},
+        404: {"description": "No such search in this project"},
         503: {"description": "Task queue unavailable or NCBI_EMAIL unset"},
     },
 )
@@ -47,6 +89,7 @@ async def import_pubmed(
     db: DbSession,
     user_sub: UUID = Depends(require_project_scope),
 ) -> ApiResponse[PubmedImportResult]:
+    await ensure_project_reviewer(db, project_id, user_sub)
     trace_id = getattr(request.state, "trace_id", None)
     service = PubmedImportService(db)
     if body.dry_run:
@@ -54,19 +97,17 @@ async def import_pubmed(
         counts = await service.dry_run(project_id, body.pmids)
         return ApiResponse.success(counts, trace_id=trace_id)
 
-    run_id = await service.start(project_id, user_sub)
+    run_id = await service.start(project_id, user_sub, body.search)
     await db.commit()
-    try:
-        import_pubmed_task.delay(
-            project_id=str(project_id),
-            sync_run_id=str(run_id),
-            pmids=body.pmids,
-            trace_id=trace_id,
-        )
-    except Exception as exc:
-        await service.mark_failed(project_id=project_id, sync_run_id=run_id)
-        await db.commit()
-        raise ImportQueueUnavailableError() from exc
+    if not await enqueue_import(
+        db,
+        project_id=project_id,
+        sync_run_id=run_id,
+        source="pubmed",
+        ids=body.pmids,
+        trace_id=trace_id,
+    ):
+        raise ImportQueueUnavailableError()
     started = PubmedImportStarted(kind="started", sync_run_id=run_id, status="pending")
     return ApiResponse.success(started, trace_id=trace_id)
 

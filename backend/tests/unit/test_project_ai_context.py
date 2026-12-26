@@ -346,3 +346,148 @@ def test_one_cap_governs_the_whole_block() -> None:
     assert rendered.endswith("…")
     assert rendered.startswith("- Population: ppp")
     assert "\nEligibility:\n  Include: eee" in rendered
+
+
+_PINNED_ELIGIBILITY = {
+    "inclusion": ["Peer-reviewed reports"],
+    "exclusion": ["Conference abstracts"],
+    "notes": "",
+}
+_PINNED_DESIGN = {"types": ["Cohort study"], "notes": ""}
+
+
+@pytest.mark.parametrize(
+    ("review_type", "expected"),
+    [
+        (
+            "interventional",
+            "- Population: Adults hospitalised with acute heart failure, EF <= 40%\n"
+            "  Include: NYHA II-IV\n"
+            "  Exclude: paediatric cohorts\n"
+            "- Intervention: Multimodal ML models combining imaging and EHR\n"
+            "- Comparator: EHR-only models; established clinical risk scores\n"
+            "- Outcome(s): 30-day all-cause readmission\n"
+            "- Timing: Predicted at discharge (T0); 30-day prediction horizon\n"
+            "- Setting and intended use: Tertiary hospital discharge planning\n"
+            "Eligibility:\n"
+            "  Include: Peer-reviewed reports\n"
+            "  Exclude: Conference abstracts\n"
+            "Eligible study designs: Cohort study",
+        ),
+        (
+            "predictive_model",
+            "- Population: Adults hospitalised with acute heart failure, EF <= 40%\n"
+            "  Include: NYHA II-IV\n"
+            "  Exclude: paediatric cohorts\n"
+            "- Index model(s): Multimodal ML models combining imaging and EHR\n"
+            "- Comparator model(s): EHR-only models; established clinical risk scores\n"
+            "- Outcome(s): 30-day all-cause readmission\n"
+            "- Timing: Predicted at discharge (T0); 30-day prediction horizon\n"
+            "- Setting and intended use: Tertiary hospital discharge planning\n"
+            "Eligibility:\n"
+            "  Include: Peer-reviewed reports\n"
+            "  Exclude: Conference abstracts\n"
+            "Eligible study designs: Cohort study",
+        ),
+        (
+            "diagnostic",
+            "- Population: Adults hospitalised with acute heart failure, EF <= 40%\n"
+            "  Include: NYHA II-IV\n"
+            "  Exclude: paediatric cohorts\n"
+            "- Index test: Multimodal ML models combining imaging and EHR\n"
+            "- Reference standard: EHR-only models; established clinical risk scores\n"
+            "- Outcome(s): 30-day all-cause readmission\n"
+            "- Timing: Predicted at discharge (T0); 30-day prediction horizon\n"
+            "- Setting and intended use: Tertiary hospital discharge planning\n"
+            "Eligibility:\n"
+            "  Include: Peer-reviewed reports\n"
+            "  Exclude: Conference abstracts\n"
+            "Eligible study designs: Cohort study",
+        ),
+        (
+            "prognostic",
+            "- Population: Adults hospitalised with acute heart failure, EF <= 40%\n"
+            "  Include: NYHA II-IV\n"
+            "  Exclude: paediatric cohorts\n"
+            "- Prognostic factor: Multimodal ML models combining imaging and EHR\n"
+            "- Comparator: EHR-only models; established clinical risk scores\n"
+            "- Outcome(s): 30-day all-cause readmission\n"
+            "- Timing: Predicted at discharge (T0); 30-day prediction horizon\n"
+            "- Setting and intended use: Tertiary hospital discharge planning\n"
+            "Eligibility:\n"
+            "  Include: Peer-reviewed reports\n"
+            "  Exclude: Conference abstracts\n"
+            "Eligible study designs: Cohort study",
+        ),
+        (
+            "qualitative",
+            "- Population: Adults hospitalised with acute heart failure, EF <= 40%\n"
+            "  Include: NYHA II-IV\n"
+            "  Exclude: paediatric cohorts\n"
+            "- Phenomenon: Multimodal ML models combining imaging and EHR\n"
+            "- Comparator: EHR-only models; established clinical risk scores\n"
+            "- Outcome(s): 30-day all-cause readmission\n"
+            "- Timing: Predicted at discharge (T0); 30-day prediction horizon\n"
+            "- Setting and intended use: Tertiary hospital discharge planning\n"
+            "Eligibility:\n"
+            "  Include: Peer-reviewed reports\n"
+            "  Exclude: Conference abstracts\n"
+            "Eligible study designs: Cohort study",
+        ),
+        (
+            "other",
+            "- Population: Adults hospitalised with acute heart failure, EF <= 40%\n"
+            "  Include: NYHA II-IV\n"
+            "  Exclude: paediatric cohorts\n"
+            "- Intervention: Multimodal ML models combining imaging and EHR\n"
+            "- Comparator: EHR-only models; established clinical risk scores\n"
+            "- Outcome(s): 30-day all-cause readmission\n"
+            "- Timing: Predicted at discharge (T0); 30-day prediction horizon\n"
+            "- Setting and intended use: Tertiary hospital discharge planning\n"
+            "Eligibility:\n"
+            "  Include: Peer-reviewed reports\n"
+            "  Exclude: Conference abstracts\n"
+            "Eligible study designs: Cohort study",
+        ),
+        (
+            None,
+            "- Population: Adults hospitalised with acute heart failure, EF <= 40%\n"
+            "  Include: NYHA II-IV\n"
+            "  Exclude: paediatric cohorts\n"
+            "- Intervention: Multimodal ML models combining imaging and EHR\n"
+            "- Comparator: EHR-only models; established clinical risk scores\n"
+            "- Outcome(s): 30-day all-cause readmission\n"
+            "- Timing: Predicted at discharge (T0); 30-day prediction horizon\n"
+            "- Setting and intended use: Tertiary hospital discharge planning\n"
+            "Eligibility:\n"
+            "  Include: Peer-reviewed reports\n"
+            "  Exclude: Conference abstracts\n"
+            "Eligible study designs: Cohort study",
+        ),
+    ],
+)
+def test_the_text_of_every_existing_type_is_unchanged(review_type, expected) -> None:
+    """Pinned from the tree before "scoping" existed: what extraction and screening receive."""
+    assert (
+        render_review_question(FULL_PICOTS, review_type, _PINNED_ELIGIBILITY, _PINNED_DESIGN)
+        == expected
+    )
+
+
+_SCOPING_PICOTS = {
+    "population": _item("P"),
+    "index_models": _item("C"),
+    "setting_and_intended_use": _item("X"),
+}
+
+
+def test_a_scoping_review_reads_population_concept_context() -> None:
+    assert _picots_only(_SCOPING_PICOTS, "scoping") == (
+        "- Population: P\n- Concept: C\n- Context: X"
+    )
+
+
+def test_a_scoping_review_still_sends_an_outcome_that_was_written() -> None:
+    assert _picots_only({**_SCOPING_PICOTS, "outcomes": _item("O")}, "scoping") == (
+        "- Population: P\n- Concept: C\n- Outcome(s): O\n- Context: X"
+    )

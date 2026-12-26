@@ -16,14 +16,16 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import settings
 from app.core.error_handler import AppError
 from app.repositories.protocol_draft_repository import ProtocolDraftRepository
+from app.repositories.protocol_draft_use_repository import ProtocolDraftUseRepository
 from app.schemas.llm_target import LlmTarget
-from app.services import project_delete_service
+from app.services import project_delete_service, protocol_draft_uses
 from app.services import protocol_draft_service as service
 from app.services.protocol_draft_engine import DraftEngine
 from app.worker import queue_health
 from app.worker.queue_health import QueueUnavailableError
 from tests.integration.conftest import SEED
 from tests.integration.helpers.committed_project import session_factory  # noqa: F401 - fixture
+from tests.integration.helpers.protocol_drafted import drafted
 from tests.integration.helpers.shared_fixtures import make_project, throwaway_project
 
 _CLAUDE = LlmTarget(provider="anthropic", model="claude-sonnet-5-6")
@@ -65,16 +67,33 @@ async def _start(
     )
 
 
-async def _used(db: AsyncSession, count: int, *, age: timedelta, user: UUID = _USER) -> None:
-    """``count`` uses, the oldest ``age`` ago and each next one a minute later."""
+async def _used(
+    db: AsyncSession, count: int, *, age: timedelta, user: UUID = _USER, kind: str | None = None
+) -> None:
+    """``count`` uses, the oldest ``age`` ago and each next one a minute later. Without a
+    ``kind``, the row the previous API writes."""
+    column, value = (", kind", ", :kind") if kind else ("", "")
     await db.execute(
         text(
-            "INSERT INTO public.protocol_draft_uses (draft_id, user_id, created_at) "
+            f"INSERT INTO public.protocol_draft_uses (draft_id, user_id, created_at{column}) "
             "SELECT gen_random_uuid(), :u, clock_timestamp() - CAST(:age AS interval) "
-            "+ n * interval '1 minute' FROM generate_series(0, CAST(:count AS int) - 1) AS n"
+            f"+ n * interval '1 minute'{value} "
+            "FROM generate_series(0, CAST(:count AS int) - 1) AS n"
         ),
-        {"u": str(user), "age": age, "count": count},
+        {"u": str(user), "age": age, "count": count, **({"kind": kind} if kind else {})},
     )
+
+
+async def _full_until(db: AsyncSession, kind: str, user: UUID = _USER) -> datetime | None:
+    return await protocol_draft_uses.locked_full_until(db, user, kind=kind)
+
+
+async def _kinds(db: AsyncSession, user: UUID = _USER) -> list[str]:
+    rows = await db.execute(
+        text("SELECT kind FROM public.protocol_draft_uses WHERE user_id = :u ORDER BY kind"),
+        {"u": str(user)},
+    )
+    return list(rows.scalars())
 
 
 async def _uses(db: AsyncSession, user: UUID = _USER) -> list[datetime]:
@@ -282,6 +301,89 @@ async def test_the_row_keeps_whose_key_was_promised(db_session: AsyncSession) ->
     assert kept == [True, False]
 
 
+# =================== EACH KIND ITS OWN ===================
+
+
+async def test_each_kind_counts_its_own(db_session: AsyncSession) -> None:
+    await _used(db_session, 10, age=timedelta(hours=5), kind="draft")
+    oldest = (await _uses(db_session))[0]
+    await _used(db_session, 20, age=timedelta(hours=5), user=_OTHER, kind="question")
+
+    assert await _full_until(db_session, "draft") == oldest + _DAY
+    assert await _full_until(db_session, "question") is None
+    assert await _full_until(db_session, "draft", _OTHER) is None
+    assert await _full_until(db_session, "question", _OTHER) is not None
+    pid = await make_project(db_session)
+    assert await _start(db_session, pid, user=_OTHER) is not None
+
+
+@pytest.mark.parametrize(("used", "full"), [(19, False), (20, True)])
+async def test_question_uses_are_per_person(
+    db_session: AsyncSession, used: int, full: bool
+) -> None:
+    await _used(db_session, used, age=timedelta(hours=5), kind="question")
+
+    assert (await _full_until(db_session, "question") is not None) is full
+    assert await _full_until(db_session, "question", _OTHER) is None
+
+
+async def test_giving_the_draft_back_keeps_the_question_use(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    draft_id = await _start(db_session, pid)
+    assert draft_id is not None
+    await db_session.execute(
+        text(
+            "INSERT INTO public.protocol_draft_uses (draft_id, user_id, kind) "
+            "VALUES (:d, :u, 'question')"
+        ),
+        {"d": str(draft_id), "u": str(_USER)},
+    )
+    assert await _kinds(db_session) == ["draft", "question"]
+
+    await service.close_unqueued(db_session, pid, draft_id)
+
+    assert await _kinds(db_session) == ["question"]
+
+
+@pytest_asyncio.fixture
+async def nineteen_questions(session_factory: Sessions) -> AsyncGenerator[None, None]:  # noqa: F811
+    """Nineteen committed question uses; all gone at the end."""
+
+    async def clear() -> None:
+        async with session_factory() as db:
+            await db.execute(
+                text("DELETE FROM public.protocol_draft_uses WHERE user_id = :u"),
+                {"u": str(_USER)},
+            )
+            await db.commit()
+
+    await clear()
+    async with session_factory() as db:
+        await _used(db, 19, age=timedelta(hours=1), kind="question")
+        await db.commit()
+    try:
+        yield
+    finally:
+        await clear()
+
+
+@pytest.mark.usefixtures("nineteen_questions")
+async def test_two_takers_of_the_last_question_use(
+    session_factory: Sessions,  # noqa: F811
+) -> None:
+    async with session_factory() as a, session_factory() as b:
+        assert await _full_until(a, "question") is None
+        await ProtocolDraftUseRepository(a).add(_USER, uuid4(), kind="question")
+        waiting = asyncio.create_task(_full_until(b, "question"))
+        try:
+            await asyncio.sleep(0.3)
+            assert not waiting.done(), "the second taker did not wait for the first"
+            await a.commit()
+            assert await asyncio.wait_for(waiting, timeout=10) is not None
+        finally:
+            waiting.cancel()
+
+
 # =================== TWO STARTS AT ONCE ===================
 
 
@@ -339,3 +441,54 @@ async def test_two_starts_at_once_never_pass_the_limit_together(
             waiting.cancel()
     async with session_factory() as db:
         assert len(await _uses(db)) == 10
+
+
+# =================== SUGGESTIONS ===================
+
+
+async def _suggest(db: AsyncSession, pid: UUID, again: UUID, engine: DraftEngine) -> UUID | None:
+    return await service.start_draft(
+        db,
+        pid,
+        user_id=_USER,
+        request_id=uuid4(),
+        text="my words",
+        engine=engine,
+        kind="suggest",
+        again=again,
+    )
+
+
+async def test_a_suggestion_takes_no_draft_use(db_session: AsyncSession) -> None:
+    """Not at its start, and drafts used up do not stop it."""
+    pid = await make_project(db_session)
+    before = await drafted(db_session, pid)
+    await _used(db_session, 10, age=timedelta(hours=5), kind="draft")
+
+    assert await _suggest(db_session, pid, before, _COUNTED) is not None
+
+    assert await _kinds(db_session) == ["draft"] * 10
+
+
+async def test_the_21st_suggestion_is_refused_before_any_call(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    before = await drafted(db_session, pid)
+    await _used(db_session, 20, age=timedelta(hours=5), kind="question")
+    oldest, drafts = (await _uses(db_session))[0], await _drafts(db_session, pid)
+
+    with pytest.raises(AppError) as refused:
+        await _suggest(db_session, pid, before, _COUNTED)
+
+    error = refused.value
+    assert (error.code, error.status_code) == ("PROTOCOL_QUESTION_LIMIT", 429)
+    assert error.details == {"limit_until": (oldest + _DAY).isoformat()}
+    assert await _drafts(db_session, pid) == drafts
+    assert await _kinds(db_session) == ["question"] * 20
+
+
+async def test_own_key_is_never_refused_for_questions(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    before = await drafted(db_session, pid)
+    await _used(db_session, 20, age=timedelta(hours=5), kind="question")
+
+    assert await _suggest(db_session, pid, before, _OWN) is not None

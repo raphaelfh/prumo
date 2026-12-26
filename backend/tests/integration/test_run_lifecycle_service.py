@@ -8,12 +8,14 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.extraction import ExtractionRunStage
+from app.services.article_read_service import ArticleRemovedDuplicateError
 from app.services.run_lifecycle_service import (
     EmptyFinalizeError,
     InvalidStageTransitionError,
     RunLifecycleService,
 )
 from tests.integration.conftest import SEED
+from tests.integration.helpers.batch_fixtures import make_article, remove_as_duplicate
 
 
 async def _fixtures(db: AsyncSession) -> tuple[UUID, UUID, UUID, UUID] | None:
@@ -1523,4 +1525,43 @@ async def test_qa_single_user_export_not_blank_after_advance(
     )
     assert value_map, "single-user QA export must not be blank after materialization"
     assert "final answer" in " ".join(str(v.value_text) for v in value_map.values())
+    await db_session.rollback()
+
+
+@pytest.mark.asyncio
+async def test_a_removed_duplicate_takes_no_new_run(db_session: AsyncSession) -> None:
+    project_id, _, template_id, profile_id = await _fixtures(db_session)
+    article_id = await make_article(db_session, project_id)
+    await remove_as_duplicate(db_session, project_id, article_id)
+
+    with pytest.raises(ArticleRemovedDuplicateError):
+        await RunLifecycleService(db_session).create_run(
+            project_id=project_id,
+            article_id=article_id,
+            project_template_id=template_id,
+            user_id=profile_id,
+        )
+    await db_session.rollback()
+
+
+@pytest.mark.asyncio
+async def test_a_removed_duplicate_with_an_old_run_still_takes_one(
+    db_session: AsyncSession,
+) -> None:
+    project_id, _, template_id, profile_id = await _fixtures(db_session)
+    article_id = await make_article(db_session, project_id)
+    service = RunLifecycleService(db_session)
+    coordinate = {
+        "project_id": project_id,
+        "article_id": article_id,
+        "project_template_id": template_id,
+        "user_id": profile_id,
+    }
+    old = await service.create_run(**coordinate)
+    await service.advance_stage(
+        run_id=old.id, target_stage=ExtractionRunStage.CANCELLED, user_id=profile_id
+    )
+    await remove_as_duplicate(db_session, project_id, article_id)
+
+    assert (await service.create_run(**coordinate)).id != old.id
     await db_session.rollback()

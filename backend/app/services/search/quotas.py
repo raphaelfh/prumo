@@ -1,0 +1,41 @@
+"""Quotas of the search module, per person: every token and browser of one share them."""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+from limits import RateLimitItem, parse
+
+from app.core.error_handler import RateLimitError
+from app.utils.rate_limiter import hit_shared, retry_after
+
+CHECKS = parse("30/minute")
+#: Runs of every source and their retries together.
+RUNS = parse("5/minute")
+#: MeSH headings looked up at NLM.
+LOOKUPS = parse("30/minute")
+#: Counts of an expression on ClinicalTrials.gov.
+REGISTER_CHECKS = parse("10/minute")
+#: Words counted alone on ClinicalTrials.gov.
+REGISTER_WORDS = parse("30/minute")
+#: ESearch calls that count a term or test known articles.
+TERM_COUNTS = parse("60/minute")
+
+_COUNTED = {
+    "check": "PubMed checks",
+    "run": "searches",
+    "register_check": "ClinicalTrials.gov checks",
+    "register_words": "ClinicalTrials.gov word counts",
+    "mesh": "MeSH lookups",
+    "term": "PubMed term counts",
+}
+
+
+def spend(quota: RateLimitItem, name: str, user_id: UUID) -> None:
+    """Consume one unit of the person's ``quota``; 429 with ``retry_after`` when none is left."""
+    keys = ("search", name, str(user_id))
+    if not hit_shared(quota, *keys):
+        raise RateLimitError(
+            f"Too many {_COUNTED[name]}. Try again in a minute.",
+            retry_after=retry_after(quota, *keys),
+        )

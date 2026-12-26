@@ -8,7 +8,7 @@
  * inert, still laid out) so its scroll position, filters, search and checked
  * rows survive; Back returns focus to the cursor row.
  *
- * The shell owns the layout, the Topbar panel toggle, the shortcuts (⌘⇧B,
+ * The shell owns the layout, the pinned panel toggle, the shortcuts (⌘⇧B,
  * opt-in ⇧⌘\ maximize, opt-in Escape chain) and, unless the caller passes
  * `maximized`, the maximized flag. The caller owns whether the panel is open,
  * the selection, the panel content and any guard on closing (Articles asks
@@ -25,7 +25,7 @@ import {type ReactNode, useEffect, useLayoutEffect, useRef, useState} from 'reac
 import {PanelToggleButton} from '@/components/layout/PanelToggleButton';
 import {Button} from '@/components/ui/button';
 import {ResizableHandle, ResizablePanel, ResizablePanelGroup} from '@/components/ui/resizable';
-import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
+import {useSetPanelToggle} from '@/contexts/HeaderActionsContext';
 import {useIsBelowDesktop, useIsPhone} from '@/hooks/use-mobile';
 import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
@@ -36,11 +36,11 @@ export interface ListDetailSplitShellProps {
   panel: ReactNode;
   /** Controlled: the caller owns open state (Articles guards close behind a discard dialog). */
   panelOpen: boolean;
-  /** Every open/close request: Topbar toggle, ⌘⇧B, Esc's panel step, ⇧⌘\ on a closed panel. */
+  /** Every open/close request: panel toggle, ⌘⇧B, Esc's panel step, ⇧⌘\ on a closed panel. */
   onPanelOpenChange: (open: boolean) => void;
   /** Panel ids `${idPrefix}-list` and `${idPrefix}-panel` (also their data-testid). */
   idPrefix: string;
-  /** Accessible name + tooltip of the Topbar PanelToggleButton. */
+  /** Accessible name + tooltip of the pinned PanelToggleButton. */
   toggleLabel: string;
   /** ⇧⌘\ maximizes the panel (list stays mounted, hidden). Default false. */
   maximizable?: boolean;
@@ -165,7 +165,7 @@ export function ListDetailSplitShell({
     target?.focus();
   }, [panelOpen, phone]);
 
-  useSetHeaderActions(
+  useSetPanelToggle(
     <PanelToggleButton
       side={belowDesktop ? 'bottom' : 'right'}
       pressed={panelOpen}

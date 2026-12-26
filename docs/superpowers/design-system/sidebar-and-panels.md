@@ -1,16 +1,16 @@
 ---
 status: stable
-last_reviewed: 2026-12-22
+last_reviewed: 2026-12-25
 owner: '@raphaelfh'
 ---
 
-> **Status:** Stable · Last reviewed: 2026-12-22 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-25 · Owner: @raphaelfh
 
 # Side Panels — Design System
 
-**Last updated:** 2026-12-22
+**Last updated:** 2026-12-25
 
-This document is the **single source of truth** for any side panel in Prumo: the main project sidebar, future article-detail panels, filter panels, inspector panels, etc. All such panels MUST follow these rules to keep behavior and look consistent.
+This document is the **single source of truth** for any side panel in Prumo: the main project sidebar, the page's right panel, inspector panels, etc. All such panels MUST follow these rules to keep behavior and look consistent. Where §1 and §10 differ, §10 holds for the right panel.
 
 ## 1. Behavior model
 
@@ -24,7 +24,7 @@ This document is the **single source of truth** for any side panel in Prumo: the
     ~400 ms delay: `Click to collapse · Drag to resize` plus the toggle shortcut
     chip (e.g. `⌘B`). The label is supplied by the caller via copy.
 - **Keyboard:** every persistent panel has a toggle shortcut. The main sidebar uses `⌘B` (industry standard). Secondary panels define their own (e.g. `⌘\` for an inspector, or the run form's section rail); the Articles panel and the run screens' source (PDF) panel, both on the opposite edge, use `⌘⇧B`.
-- **One toggle per panel, and it says its shortcut.** A panel is shown/hidden from ONE header button (`PanelToggleButton`) — never a second copy inside the panel. Its `shortcut` prop renders the label + chord chip in a tooltip on hover and focus AND sets `aria-keyshortcuts`, from the same keys.
+- **One toggle per panel, at a fixed place, and it says its shortcut.** A panel is shown/hidden from ONE button (`PanelToggleButton`), never a second copy inside the panel. In the app shell, `AppShell` draws it once, pinned 12 px from the window's corner, over the 48 px row of whichever side is there: the panel's when it is open, the header's when it is closed. It is the same node in both states, so it never moves and keeps its focus. A page hands its panel's toggle to the shell with `useSetPanelToggle`. Under 1024 px the hamburger replaces the sidebar's toggle. The run screens draw theirs in `RunHeader`. The `shortcut` prop renders the label + chord chip in a tooltip on hover and focus AND sets `aria-keyshortcuts`, from the same keys.
 - **Persistence:** width and collapsed state persist in `localStorage` under `prumo:<panel-id>:{width,collapsed}`. Cross-tab sync via the `storage` event.
 
 ## 2. Sizing
@@ -32,7 +32,7 @@ This document is the **single source of truth** for any side panel in Prumo: the
 | Panel | Default width | Min | Max | Snap-collapse |
 |---|---:|---:|---:|---:|
 | Main sidebar | 280 px | 240 | 400 | 150 |
-| Article detail (future) | 420 px | 320 | 640 | 280 |
+| Page right panel (§10) | 360 px | 320 | 640, or half the room | none |
 | Filters / inspector (future) | 280 px | 240 | 400 | 200 |
 
 Anything new must declare these four values explicitly in its `<ResizablePanel>` props.
@@ -43,7 +43,7 @@ Anything new must declare these four values explicitly in its `<ResizablePanel>`
 |---|---|
 | Background | `bg-[#fafafa] dark:bg-[#0c0c0c]` |
 | Border | `border-border/40` |
-| Header height | `h-12` (48 px) with `border-b border-border/40` |
+| Header row | `h-12`: 48 px, its `border-b border-border/40` included, so it lines up with the top bar beside it. It leaves room for the pinned toggle (§1) by padding (`components/layout/pinRoom.ts`), and nothing else goes under it |
 | Footer | `border-t border-border/40`, padding `p-2` |
 | Panel motion | Symmetric on **both** expand and collapse — the same motion in reverse. Width leads on the `aside` (`transition-[width] duration-200 ease-out`); the content fades on the inner wrapper (`duration-150 delay-75` on expand so it trails the width, `duration-100` on collapse so it leads). The inner content keeps a fixed width (= open width) and is clipped by `overflow-hidden`, so rows slide/clip cleanly instead of squishing. `motion-reduce:duration-0` both ways; no entry animation on first mount. |
 
@@ -124,7 +124,7 @@ All shortcut handlers MUST use the shared `useKeyboardShortcuts` hook so input-f
 ## 8. Accessibility
 
 - Drag handle: `role="separator" aria-orientation="vertical" aria-controls={panelId} aria-valuemin aria-valuemax aria-valuenow`, where `panelId` is the panel element's own `id`, so the handle always controls something. Arrow keys adjust ±16 px when focused; Enter/Space toggles collapse.
-- Focus management: collapsing via shortcut returns focus to the topbar toggle; expanding moves focus to the first nav item.
+- Focus management: toggling leaves focus where it is, and opening the sidebar moves nothing. Closing it with focus inside, by any route, returns focus to its toggle. A focused breadcrumb that folds hands focus to the toggle, or to the hamburger under 1024 px. Focus never drops to the body.
 - Reduced motion: when `prefers-reduced-motion: reduce`, all transitions become `duration-0`.
 
 ## 9. When you build a new panel
@@ -134,3 +134,38 @@ All shortcut handlers MUST use the shared `useKeyboardShortcuts` hook so input-f
 3. Pick a `⌘<letter>` toggle shortcut not already used.
 4. Use `<NavItem>` and `<SidebarSection>` for any nav inside it (or document why you can't).
 5. Reference this file in your component's top-of-file comment.
+
+
+## 10. The page's right panel
+
+`components/layout/SidePanel.tsx` with `hooks/useSidePanel.ts`. Design:
+`docs/superpowers/specs/2026-12-24-layout-standard-design.md`.
+
+```tsx
+const panel = useSidePanel('duplicates'); // page type
+<SidePanel panel={panel} views={[{id, label, icon, shortcut, content}]} />
+```
+
+- **One panel per page, one view at a time.** `AppShell` holds the slot; the page's content goes
+  there through a portal and keeps the page's context and state. `panel.show(id)` opens a view for
+  an action that asks for it. It never opens by itself. A page without views has no toggle.
+- **Top row**, level with the header: the view's name, a menu of the views, and the shell's pinned
+  toggle over its end (`PIN_ROOM.panelRow`). While it is docked the header leaves no room for the
+  toggle. Nothing chosen: the views as a list with icon, name and key, never a count.
+- **Size:** 360, 320 to 640 or half the room it shares with the content. The content keeps 480,
+  measured live; when the narrowest panel cannot leave that, the sidebar steps aside while the
+  panel is open (`sidebarAside`, never saved). `mod+B` then opens the sidebar and closes the panel.
+- **Resizer:** named; drag, arrows in the visual direction, Home and End, double-click resets.
+  A click, Enter, Space or a drag never closes: only the toggle, `mod+Shift+B`, Escape and Close do.
+  44 px on a coarse pointer.
+- **Remembered** per person and page type, in this browser: open state, view, width.
+- **Focus:** toggling leaves it alone. Choosing a view focuses its heading. Closing with the focus
+  inside returns it to the toggle. Escape closes, except in a field or under an overlay or tooltip.
+- **Role** `complementary`, not a dialog: page keys stay live, so a page pauses its own where a
+  view asks for that.
+- **Under 800 px, or a phone on its side** (`useIsPanelCover`): the view covers everything below
+  the header, with **Close**. One content tree on both sides of the switch. The page behind is
+  `inert`, the focus moves into the panel, and closing returns it to what opened it, else to the
+  toggle. It never loads already open there; a wide window still opens as remembered.
+- **A view stays mounted** once shown, also while closed. A view that must not request anything
+  unseen checks `panel.open` and `panel.view`.

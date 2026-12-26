@@ -22,8 +22,17 @@ import {fillCopy} from '@/lib/protocol/fillCopy';
 /** The most a save note holds. */
 export const NOTE_LIMIT = 500;
 
+/** The reason of an amendment holds this much, as the API declares. */
+export const REASON_LIMIT = 2000;
+
 /** What reaches the AI of the review question: where the backend's renderer cuts it (`MAX_REVIEW_CONTEXT_CHARS`). */
 export const AI_CONTEXT_LIMIT = 4000;
+
+/** The review question's own limit. */
+export const QUESTION_LIMIT = 4000;
+
+/** "Similar reviews": what "Add today's check" must not pass. */
+export const CHECK_SIMILAR_LIMIT = 4000;
 
 interface ListBound {
   /** Most items; none when the API declares none. */
@@ -42,8 +51,8 @@ const TEXT: Partial<Record<ProtocolFieldKey, number>> = {
   'eligibility_criteria.notes': 2000,
   'study_design.notes': 2000,
   'protocol_metadata.original_language_title': 1000,
-  'protocol_metadata.review_question': 4000,
-  'protocol_metadata.check_similar': 4000,
+  'protocol_metadata.review_question': QUESTION_LIMIT,
+  'protocol_metadata.check_similar': CHECK_SIMILAR_LIMIT,
   'protocol_metadata.additional_outcomes': 4000,
   'protocol_metadata.study_date_restrictions': 1000,
   'protocol_metadata.search_date_from': 50,
@@ -59,6 +68,7 @@ const TEXT: Partial<Record<ProtocolFieldKey, number>> = {
   'protocol_metadata.subgroups': 4000,
   'protocol_metadata.reporting_bias': 2000,
   'protocol_metadata.certainty': 2000,
+  'protocol_metadata.planned_ai_use': 4000,
   'protocol_metadata.start_date': 50,
   'protocol_metadata.completion_date': 50,
   'protocol_metadata.publication_plans': 2000,

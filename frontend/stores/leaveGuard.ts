@@ -12,10 +12,14 @@ import {create} from 'zustand';
 export interface GuardedPage {
   /** Does going to `to` keep this page, as another view of it does? */
   stays: (to: string) => boolean;
+  /** The person answered *Leave without saving* about going to `to`; the exit has yet to run. */
+  confirmed?: (to: string | null) => void;
 }
 
 interface WaitingExit {
   run: () => void;
+  /** Where it goes; null for sign-out. */
+  to: string | null;
   /** The page whose edits it would lose, until that page saves them. */
   page: GuardedPage | null;
   /** Whether it ends what is kept in memory too (sign-out), so start-box text would be lost. */

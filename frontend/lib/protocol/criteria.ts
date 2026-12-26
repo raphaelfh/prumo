@@ -3,6 +3,7 @@
  * Pure. A move never changes Include into Exclude: it takes a destination column, never a side.
  */
 import {
+  contentCount,
   listItems,
   PROTOCOL_FIELDS,
   PROTOCOL_KEYS,
@@ -38,6 +39,13 @@ export const CRITERIA_COLUMNS: readonly CriteriaColumn[] = (() => {
   }
   return [...columns.values()] as CriteriaColumn[];
 })();
+
+/** The fields of one column: its description, when it has one, and its two lists. */
+export const columnKeys = ({description, inclusion, exclusion}: CriteriaColumn): ProtocolFieldKey[] => [
+  ...(description ? [description] : []),
+  inclusion,
+  exclusion,
+];
 
 /** The column a description, Include or Exclude field belongs to. */
 export function columnOf(key: ProtocolFieldKey): CriteriaColumn | undefined {
@@ -100,4 +108,14 @@ export function moveCriterion(
     target,
     index: target.findIndex((entry) => entry.trim() === text),
   };
+}
+
+/** The columns of `slots` that hold nothing in this document: no description, no include, no exclude. */
+export function emptyColumns(document: ProtocolDocument, slots: readonly SlotKey[]): ColumnId[] {
+  return CRITERIA_COLUMNS.filter(
+    (column) =>
+      column.slot &&
+      slots.includes(column.slot) &&
+      columnKeys(column).every((key) => contentCount(readValue(document, key)) === 0),
+  ).map((column) => column.id);
 }

@@ -1,0 +1,215 @@
+/**
+ * The strategy document as the browser handles it. `documentToSave` writes the
+ * form the server stores (`backend/app/schemas/search_strategy.py`), so a
+ * document it sends back can be told from somebody else's.
+ */
+import {hashKey} from '@tanstack/react-query';
+
+import {t} from '@/lib/copy';
+import {fill} from '@/lib/reporting/fill';
+import type {components} from '@/types/api/schema';
+
+export type StrategyDocument = components['schemas']['StrategyRead']['document'];
+export type BlocksStrategy = components['schemas']['BlocksStrategy'];
+export type TextStrategy = components['schemas']['TextStrategy'];
+type Concept = components['schemas']['Concept'];
+export type Term = Concept['terms'][number];
+type ConceptProposal = components['schemas']['ConceptProposal'];
+
+const NO_LIMITS = {dates: null, languages: null, types: null, humans: null};
+
+/** In a term or heading a run of spaces is one; everywhere else only the ends are trimmed. */
+export const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+const termToSave = (term: Term): Term =>
+  term.kind === 'mesh'
+    ? {...term, heading: collapse(term.heading), narrower: term.narrower ?? true}
+    : {...term, text: collapse(term.text)};
+
+const reasoned = <T extends {reason: string}>(limit: T | null | undefined) =>
+  limit ? {...limit, reason: limit.reason.trim()} : null;
+
+export function documentToSave(document: StrategyDocument): StrategyDocument {
+  const shared = {
+    known_articles: document.known_articles.map((article) =>
+      article.kind === 'doi' ? {...article, value: article.value.toLowerCase()} : article,
+    ),
+    reused: document.reused.map((source) => ({
+      ...source,
+      note: source.note.trim(),
+      reference: source.reference.trim(),
+    })),
+  };
+  if (document.mode === 'text') {
+    return {...document, ...shared, limits_note: document.limits_note?.trim() || null};
+  }
+  const {dates, languages, types, humans} = {...NO_LIMITS, ...document.limits};
+  return {
+    ...document,
+    ...shared,
+    concepts: document.concepts.map((concept) => ({
+      ...concept,
+      name: concept.name.trim(),
+      element: concept.element ?? null,
+      terms: concept.terms.map(termToSave),
+    })),
+    limits: {
+      dates: dates ? reasoned({...dates, from_date: dates.from_date ?? null, to_date: dates.to_date ?? null}) : null,
+      languages: reasoned(languages),
+      types: reasoned(types),
+      humans: reasoned(humans),
+    },
+  };
+}
+
+/** Whether the server would store the two the same; the order of keys does not count. */
+export function sameDocument(a: StrategyDocument, b: StrategyDocument): boolean {
+  return hashKey([documentToSave(a)]) === hashKey([documentToSave(b)]);
+}
+
+/** Whether there is anything to search PubMed for. */
+export const hasQuery = (document: StrategyDocument | null): boolean =>
+  document?.mode === 'blocks'
+    ? document.concepts.some((concept) => concept.terms.length > 0)
+    : Boolean(document?.query_text.trim());
+
+/** The bounds of `BlocksStrategy` and `Concept`. */
+export const MAX_CONCEPTS = 10;
+export const MAX_TERMS = 100;
+/** `Label` and `TermText`, counted in code points as the server does. */
+const MAX_TEXT_LENGTH = 200;
+const tooLong = (text: string) => [...text].length > MAX_TEXT_LENGTH;
+
+/** What a one-line box takes: no control character or line separator, which the server refuses. */
+export const oneLine = (text: string) => text.replace(/[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/gu, ' ');
+
+export function nameProblem(name: string): 'empty' | 'long' | null {
+  if (!name.trim()) return 'empty';
+  return tooLong(name.trim()) ? 'long' : null;
+}
+
+/** The rule of `NearbyTerm`: two words or more, each with a letter or digit, and no `*`. */
+export function canBeNearby(text: string): boolean {
+  return !text.includes('*') && text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length >= 2;
+}
+
+const PROBLEM_COPY = {
+  empty: 'termEmpty',
+  long: 'termLong',
+  characters: 'termCharacters',
+  nearby: 'nearbyRefused',
+} as const;
+type TermProblem = keyof typeof PROBLEM_COPY;
+
+/** What the person reads under the box of a refused term. */
+export const termProblemMessage = (problem: TermProblem): string => t('strategy', PROBLEM_COPY[problem]);
+
+export function termProblem(text: string, kind: 'word' | 'nearby'): TermProblem | null {
+  const term = collapse(text);
+  if (/["[\]]/.test(term)) return 'characters';
+  if (!/[\p{L}\p{N}]/u.test(term)) return 'empty';
+  if (tooLong(term)) return 'long';
+  return kind === 'nearby' && !canBeNearby(term) ? 'nearby' : null;
+}
+
+/** A heading is its descriptor, with or without the narrower ones; a text has no case in PubMed. */
+export function sameTerm(a: Term, b: Term): boolean {
+  if (a.kind === 'mesh') return b.kind === 'mesh' && a.descriptor === b.descriptor;
+  return a.kind === b.kind && collapse(a.text).toLowerCase() === collapse(b.text).toLowerCase();
+}
+
+const newConcept = (name: string, element: Concept['element']): Concept => ({
+  id: crypto.randomUUID(),
+  name,
+  element,
+  terms: [],
+});
+
+const numbered = (n: number) => fill(t('strategy', 'numberedConcept'), {n});
+
+/* Each edit answers the document it was given when it changes nothing. */
+
+export function addConcept(document: BlocksStrategy, proposal: ConceptProposal | null): BlocksStrategy {
+  if (document.concepts.length >= MAX_CONCEPTS) return document;
+  let n = 1;
+  while (document.concepts.some((concept) => concept.name.trim() === numbered(n))) n += 1;
+  const added = newConcept(proposal?.name ?? numbered(n), proposal?.element ?? null);
+  return {...document, concepts: [...document.concepts, added]};
+}
+
+export function removeConcept(document: BlocksStrategy, id: string): BlocksStrategy {
+  const concepts = document.concepts.filter((concept) => concept.id !== id);
+  return concepts.length === document.concepts.length ? document : {...document, concepts};
+}
+
+/**
+ * Puts a removed concept back: before the first of those that followed it and is
+ * still there, else at the place it had.
+ */
+export function restoreConcept(
+  document: BlocksStrategy,
+  concept: Concept,
+  index: number,
+  followers: string[],
+): BlocksStrategy {
+  const {concepts} = document;
+  if (concepts.length >= MAX_CONCEPTS || concepts.some((other) => other.id === concept.id)) return document;
+  const next = concepts.findIndex((other) => followers.includes(other.id));
+  const at = next >= 0 ? next : index;
+  return {...document, concepts: [...concepts.slice(0, at), concept, ...concepts.slice(at)]};
+}
+
+function changeConcept(document: BlocksStrategy, id: string, change: (concept: Concept) => Concept): BlocksStrategy {
+  let changed = false;
+  const concepts = document.concepts.map((concept) => {
+    if (concept.id !== id) return concept;
+    const next = change(concept);
+    changed = next !== concept;
+    return next;
+  });
+  return changed ? {...document, concepts} : document;
+}
+
+export function renameConcept(document: BlocksStrategy, id: string, name: string): BlocksStrategy {
+  return changeConcept(document, id, (concept) => (concept.name === name ? concept : {...concept, name}));
+}
+
+export function addTerm(document: BlocksStrategy, conceptId: string, term: Term): BlocksStrategy {
+  return changeConcept(document, conceptId, (concept) =>
+    concept.terms.length >= MAX_TERMS || concept.terms.some((other) => sameTerm(other, term))
+      ? concept
+      : {...concept, terms: [...concept.terms, term]},
+  );
+}
+
+export function removeTerm(document: BlocksStrategy, conceptId: string, index: number): BlocksStrategy {
+  return changeConcept(document, conceptId, (concept) => ({
+    ...concept,
+    terms: concept.terms.filter((_, i) => i !== index),
+  }));
+}
+
+export function replaceTerm(document: BlocksStrategy, conceptId: string, index: number, term: Term): BlocksStrategy {
+  return changeConcept(document, conceptId, (concept) => ({
+    ...concept,
+    // With the new one already there, the changed one goes and that one stays.
+    terms: concept.terms.some((other, i) => i !== index && sameTerm(other, term))
+      ? concept.terms.filter((_, i) => i !== index)
+      : concept.terms.map((other, i) => (i === index ? term : other)),
+  }));
+}
+
+/** *Build a search*: the concepts the protocol suggests, or one to name when it has none. */
+export function newBlocksStrategy(proposals: ConceptProposal[]): BlocksStrategy {
+  const concepts = proposals.length
+    ? proposals.filter((proposal) => proposal.suggested).map(({name, element}) => ({name, element}))
+    : [{name: numbered(1), element: null}];
+  return {
+    version: 1,
+    mode: 'blocks',
+    concepts: concepts.map(({name, element}) => newConcept(name, element)),
+    limits: NO_LIMITS,
+    known_articles: [],
+    reused: [],
+  };
+}
