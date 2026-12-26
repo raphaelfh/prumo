@@ -6,6 +6,7 @@
  */
 import type {Answer} from '@/components/screening/title/AnswerMark';
 import {t} from '@/lib/copy';
+import type {RuledOn} from '@/lib/screening/answerQueue';
 import {whoDecides} from '@/lib/screening/home';
 import type {ScreeningAssignmentRead, ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
 
@@ -13,8 +14,8 @@ export type RecordMode =
   | {is: 'answer'}
   /** `keep`: the answer that stands. */
   | {is: 'change'; keep: Answer}
-  /** A ruling on the decisions `ruledOn`, the ones shown. `keep`: what was agreed before. */
-  | {is: 'settle'; keep: Answer | undefined; offered: readonly Answer[]; ruledOn: string[]}
+  /** A ruling `on` the decisions shown, and on what was agreed before, which is `keep`. */
+  | {is: 'settle'; keep: Answer | undefined; offered: readonly Answer[]; on: RuledOn}
   /** `sentence`: why my answer cannot change; null where I gave none. */
   | {is: 'read_only'; sentence: string | null};
 
@@ -43,7 +44,10 @@ export function recordMode(read: ScreeningAssignmentRead, config: ScreeningConfi
       keep: asAnswer(read.outcome?.decision),
       // Without a full-text step a Maybe settles nothing, and the server refuses it.
       offered: hasFullText ? ['exclude', 'maybe', 'include'] : ['exclude', 'include'],
-      ruledOn: [read.my_decision, ...read.peer_decisions].flatMap((decision) => (decision ? [decision.id] : [])),
+      on: {
+        ruledOn: [read.my_decision, ...read.peer_decisions].flatMap((decision) => (decision ? [decision.id] : [])),
+        seen: read.ruling_id,
+      },
     };
   }
   if (read.status === 'awaiting_me' && config.can_review) return {is: 'answer'};

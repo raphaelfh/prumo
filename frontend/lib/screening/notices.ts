@@ -4,14 +4,7 @@
  */
 import {t} from '@/lib/copy';
 import type {AnswerNotice} from '@/lib/screening/answerQueue';
-import {answerErrorMessage} from '@/lib/screening/errors';
-
-const ANSWERS = {
-  include: 'decisionInclude',
-  exclude: 'decisionExclude',
-  maybe: 'decisionMaybe',
-  not_retrieved: 'decisionNotRetrieved',
-} as const;
+import {answerErrorMessage, answerWord} from '@/lib/screening/errors';
 
 const TEXT = {
   saved: 'saidSaved',
@@ -24,6 +17,6 @@ const TEXT = {
 export function noticeText(notice: AnswerNotice): string {
   return t('screeningRead', TEXT[notice.kind])
     .replace('{{record}}', () => notice.record.name)
-    .replace('{{answer}}', () => (notice.kind === 'saved' ? t('screening', ANSWERS[notice.decision]) : ''))
+    .replace('{{answer}}', () => (notice.kind === 'saved' ? answerWord(notice.decision) : ''))
     .replace('{{reason}}', () => ('error' in notice ? answerErrorMessage(notice.error) : ''));
 }

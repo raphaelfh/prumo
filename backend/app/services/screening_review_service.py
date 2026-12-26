@@ -514,7 +514,8 @@ class ScreeningReviewService:
     ) -> ScreeningAssignmentRead:
         """Append a ruling on exactly the current decisions; a re-ruling is a new row.
 
-        By one of those who answered the record, or an arbitrator.
+        By one of those who answered the record, or an arbitrator. A ruling that was made
+        since the caller read the record is not overridden, when they say which one they saw.
         """
         ref = await get_assignment_ref(self.db, assignment_id)
         policy = await self._policy_for_write(ref.project_id, ref.phase)
@@ -559,6 +560,21 @@ class ScreeningReviewService:
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_DECISION_NOT_IN_PHASE,
                 "Maybe cannot settle a record: there is no full-text step.",
+            )
+        stands = snapshot.ruling
+        if "seen_ruling_id" in body.model_fields_set and body.seen_ruling_id != (
+            stands and stands.id
+        ):
+            if stands is not None and (
+                stands.decided_by,
+                stands.decision,
+                stands.exclusion_reason,
+                stands.rationale,
+            ) == (arbitrator_id, decision, reason, body.rationale):
+                return await self._read(ref, arbitrator_id, policy)  # sent twice: one row
+            raise ScreeningStateError(
+                ApiErrorCode.SCREENING_STALE_DECISIONS,
+                "This record was settled since you opened it. Reload it.",
             )
         # A manager who never answered is blinded by the predicate, so their ruling
         # is stored hidden; one who answered and undid it may have seen the suggestion.
@@ -766,6 +782,9 @@ class ScreeningReviewService:
         may_write = roles.can_review and not (
             ref.phase == TITLE_ABSTRACT and await self._answered_at_full_text(ref)
         )
+        can_resolve = may_write and may_rule(
+            snapshot, ref.phase, seated=seated, is_arbitrator=roles.can_arbitrate
+        )
         status = caller_status(
             state,
             seated=seated,
@@ -796,6 +815,6 @@ class ScreeningReviewService:
             exclusion_reasons=await exclusion_reasons_for(self.db, project_id, ref.phase),
             ai_suggestion=ai_suggestion,
             can_change=may_write and may_redecide(snapshot, policy.phase(ref.phase), viewer_id),
-            can_resolve=may_write
-            and may_rule(snapshot, ref.phase, seated=seated, is_arbitrator=roles.can_arbitrate),
+            can_resolve=can_resolve,
+            ruling_id=snapshot.ruling.id if can_resolve and snapshot.ruling else None,
         )

@@ -12743,6 +12743,11 @@ export interface components {
             rationale?: string | null;
             /** Ruled On Decision Ids */
             ruled_on_decision_ids: string[];
+            /**
+             * Seen Ruling Id
+             * @description The `ruling_id` the client showed, null when it showed none. Another ruling made since is not overridden: 409 (SCREENING_STALE_DECISIONS). Left out, nothing is checked.
+             */
+            seen_ruling_id?: string | null;
             /** Selected Decision Id */
             selected_decision_id?: string | null;
         };
@@ -12817,6 +12822,11 @@ export interface components {
              * Format: uuid
              */
             project_id: string;
+            /**
+             * Ruling Id
+             * @description The ruling that stands, for a caller with `can_resolve`: send it back as `seen_ruling_id`. Null when there is none.
+             */
+            ruling_id?: string | null;
             /**
              * Status
              * @enum {string}
@@ -22336,7 +22346,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Screening not set up, the record is not in conflict, the decisions changed since it was opened, the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED) */
+            /** @description Screening not set up, the record is not in conflict, the decisions changed since it was opened or another ruling was made since (`seen_ruling_id`), the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED) */
             409: {
                 headers: {
                     [name: string]: unknown;

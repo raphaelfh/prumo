@@ -269,6 +269,11 @@ class ScreeningAssignmentRead(BaseModel):
     ai_suggestion: ScreeningAiSuggestionRead | None
     can_change: bool = Field(description="The caller may answer again, replacing their answer.")
     can_resolve: bool = Field(description="The caller may record what was agreed.")
+    ruling_id: UUID | None = Field(
+        default=None,
+        description="The ruling that stands, for a caller with `can_resolve`: send it back as "
+        "`seen_ruling_id`. Null when there is none.",
+    )
     copies_differ: bool = Field(
         description="A removed copy of this record was answered differently, so it needs a second "
         "look. True only for a caller whose status is `conflict`; it never says what the copy's "
@@ -299,6 +304,13 @@ class ScreeningArbitrationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     ruled_on_decision_ids: list[UUID] = Field(min_length=1, max_length=3)
+    seen_ruling_id: UUID | None = Field(
+        None,
+        description=(
+            "The `ruling_id` the client showed, null when it showed none. Another ruling made "
+            "since is not overridden: 409 (SCREENING_STALE_DECISIONS). Left out, nothing is checked."
+        ),
+    )
     selected_decision_id: UUID | None = None
     decision: ScreeningDecisionValue | None = None
     exclusion_reason: str | None = Field(None, max_length=1000)

@@ -297,7 +297,8 @@ export const screening = {
   errorForbidden: 'You do not have permission to do this.',
   errorNotFound: 'This record no longer exists.',
   errorGeneric: 'Something went wrong. Please try again.',
-  // An answer that was not taken: `answerErrorMessage` fills the count.
+  // An answer that was not taken: `answerErrorMessage` fills the count, or the answer.
+  errSettledDifferently: 'A colleague settled this record as {{answer}} meanwhile.',
   errConfirmStart:
     'Some articles already have extraction or quality data. A manager confirms the start in Who decides.',
   errConfirmStartOne:

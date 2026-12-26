@@ -44,6 +44,9 @@ function fakeServer() {
     settled: new Map<string, ScreeningArbitrationCreate>(),
     /** Records whose ruling a colleague made. */
     settledByColleague: new Set<string>(),
+    /** The ruling that stands, by record. */
+    rulingIds: new Map<string, string>(),
+    canResolve: false,
     suggestion: null as string | null,
     failures: [] as Array<Failure | null>,
     /** How many reads of a record fail from now on. */
@@ -61,7 +64,8 @@ function fakeServer() {
         my_decision: mine,
         status: taken || ruling || mine ? 'decided' : 'awaiting_me',
         can_change: mine !== null && !server.twoPeople && !ruling,
-        can_resolve: false,
+        can_resolve: server.canResolve,
+        ruling_id: server.rulingIds.get(id) ?? null,
         outcome: ruling
           ? {
               kind: 'arbitrated',
@@ -102,6 +106,21 @@ function fakeServer() {
         created_at: 'now',
       });
       server.order = [...server.order.filter((other) => other !== id), id];
+      return server.read(id);
+    },
+    /** A colleague records what was agreed. */
+    colleagueRules(id: string, decision: Decision['decision']) {
+      server.settled.set(id, {decision, ruled_on_decision_ids: ['d1', 'd2']});
+      server.settledByColleague.add(id);
+      server.rulingIds.set(id, `theirs${server.rulingIds.size + 1}`);
+    },
+    rule(id: string, body: ScreeningArbitrationCreate) {
+      const stands = server.rulingIds.get(id) ?? null;
+      if (body.seen_ruling_id !== undefined && body.seen_ruling_id !== stands) throw refusal('SCREENING_STALE_DECISIONS');
+      server.settled.set(id, body);
+      server.settledByColleague.delete(id);
+      server.log.push(`${id}:ruled ${body.decision}`);
+      server.rulingIds.set(id, `mine${server.log.length}`);
       return server.read(id);
     },
     withdraw(decisionId: string) {
@@ -156,11 +175,7 @@ function start(options: {started?: boolean} = {}) {
       ),
     undo: (decisionId) => server.request('undo', () => server.withdraw(decisionId)),
     rule: (id, body) =>
-      server.request(`rule ${id}`, () => {
-        server.settled.set(id, body);
-        server.log.push(`${id}:ruled ${body.decision}`);
-        return server.read(id);
-      }),
+      server.request(`rule ${id}`, () => server.rule(id, body)),
     now: () => Date.now(),
     wrote: () => undefined,
     readList: () => server.reads.push(Date.now()),
@@ -815,6 +830,74 @@ describe('a change and a ruling', () => {
     expect(answerErrorMessage(notice && 'error' in notice && notice.error)).toBe(
       'A colleague settled this record the same way. Your note was not stored.',
     );
+  });
+
+  describe('a colleague settles the record differently meanwhile', () => {
+    const wording = () => {
+      const {failed} = queue.snapshot();
+      return failed && answerErrorMessage(failed.error);
+    };
+    beforeEach(() => {
+      server.canResolve = true;
+    });
+
+    it.each(['the first try', 'Retry'])('%s does not override it: it says how, and the choice stays', async (sent) => {
+      if (sent === 'Retry') server.failures = [{error: offline()}];
+      queue.keepNote('r1', 'We talked');
+      void queue.rule(ref('r1'), {decision: 'include', note: 'We talked', ruledOn: ['d1', 'd2'], seen: null});
+      server.colleagueRules('r1', 'exclude');
+      await pass(600);
+      if (sent === 'Retry') {
+        void queue.retry();
+        await pass(900);
+      }
+      expect(server.log).toEqual(['r1:exclude']);
+      expect(queue.snapshot()).toMatchObject({
+        failed: {kind: 'ruling', decision: 'include', retry: false},
+        notes: {r1: 'We talked'},
+        unsaved: true,
+      });
+      expect(wording()).toBe('A colleague settled this record as Exclude meanwhile.');
+
+      // With their ruling in view, mine is given again.
+      const again = queue.rule(ref('r1'), {decision: 'include', note: 'We talked', ruledOn: ['d1', 'd2'], seen: 'theirs1'});
+      await pass(600);
+      await expect(again).resolves.toBe(true);
+      expect(server.log).toEqual(['r1:exclude', 'r1:ruled include']);
+    });
+
+    it('…or the same way, before the first try arrives: it is theirs', async () => {
+      void queue.rule(ref('r1'), {decision: 'include', ruledOn: ['d1', 'd2'], seen: null});
+      server.colleagueRules('r1', 'include');
+      await pass(600);
+      const {failed, notice} = queue.snapshot();
+      expect(failed).toBeNull();
+      expect(notice).toMatchObject({kind: 'refused'});
+      expect(answerErrorMessage(notice && 'error' in notice && notice.error)).toBe(
+        'A colleague settled this record the same way.',
+      );
+    });
+
+    it('a ruling given again over one of theirs that was seen is not taken as theirs', async () => {
+      server.colleagueRules('r1', 'include');
+      server.failures = [{error: offline()}];
+      void queue.rule(ref('r1'), {decision: 'include', ruledOn: ['d1', 'd2'], seen: 'theirs1'});
+      await pass(300);
+      const retried = queue.retry();
+      await pass(600);
+      await expect(retried).resolves.toBe(true);
+      expect(server.log).toEqual(['r1:exclude', 'r1:ruled include']);
+    });
+
+    it('another choice after a ruling of mine that did arrive replaces it', async () => {
+      server.failures = [{error: offline(), stored: true}];
+      void queue.rule(ref('r1'), {decision: 'include', ruledOn: ['d1', 'd2'], seen: null});
+      await pass(300);
+      const other = queue.rule(ref('r1'), {decision: 'exclude', ruledOn: ['d1', 'd2'], seen: null});
+      await pass(600);
+      await expect(other).resolves.toBe(true);
+      expect(server.log).toEqual(['r1:exclude', 'r1:ruled include', 'r1:ruled exclude']);
+    });
   });
 
   it('Keep after a ruling that failed drops it: what stood still stands, whoever settled it', async () => {

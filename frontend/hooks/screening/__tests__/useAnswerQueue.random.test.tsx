@@ -81,7 +81,9 @@ function serverOf(random: Random, twoPeople: boolean, chosenAtStart: boolean, co
   const log: string[] = [];
   /** Records whose two answers differ and show: nobody undoes them any more. */
   const differ = new Set<string>();
-  const rulings = new Map<string, {decision: Decision; mine: boolean}>();
+  const rulings = new Map<string, {id: string; decision: Decision; mine: boolean}>();
+  /** The colleague's rulings that mine replaced. */
+  const overruled: string[] = [];
   const ruled: string[] = [];
   /** Each stored write in full: what, with which note, on which suggestion. */
   const stored: string[] = [];
@@ -107,6 +109,7 @@ function serverOf(random: Random, twoPeople: boolean, chosenAtStart: boolean, co
         ...common,
         status: ruling ? 'decided' : 'conflict',
         can_resolve: true,
+        ruling_id: ruling?.id ?? null,
         peer_decisions: [{id: peerOf(id)} as ScreeningAssignmentRead['peer_decisions'][number]],
         outcome: ruling
           ? {kind: 'arbitrated', decision: ruling.decision, exclusion_reason: null, reasons_differ: false, settled_by_me: ruling.mine}
@@ -171,10 +174,13 @@ function serverOf(random: Random, twoPeople: boolean, chosenAtStart: boolean, co
   const rule = (id: string, body: ScreeningArbitrationCreate) => {
     if (!differ.has(id)) throw refuse('SCREENING_NOT_IN_CONFLICT');
     if (body.ruled_on_decision_ids.join() !== [mine.get(id)!.id, peerOf(id)].join()) throw refuse('SCREENING_STALE_DECISIONS');
+    const stands = rulings.get(id);
+    if (body.seen_ruling_id !== (stands?.id ?? null)) throw refuse('SCREENING_STALE_DECISIONS');
     if (body.ai_suggestion_id !== suggestionOf(id)) throw refuse('SCREENING_AI_SUGGESTION_STALE');
+    if (stands && !stands.mine) overruled.push(stands.id);
     ruled.push(`${id}:${body.decision}`);
     stored.push(inFull('ruling', id, body));
-    rulings.set(id, {decision: body.decision!, mine: true});
+    rulings.set(id, {id: `mine-${ruled.length}`, decision: body.decision!, mine: true});
     return read(id);
   };
   const undo = (decisionId: string) => {
@@ -224,7 +230,7 @@ function serverOf(random: Random, twoPeople: boolean, chosenAtStart: boolean, co
     state.sent.push(`${auth.userId} undo`);
     return request(() => undo(body.decision_id), true);
   });
-  return {state, log, mine, theirs, differ, rulings, ruled, stored, again, read, undoable, list};
+  return {state, log, mine, theirs, differ, rulings, overruled, ruled, stored, again, read, undoable, list};
 }
 
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
@@ -265,6 +271,8 @@ async function run(seed: number, {accountChange = false} = {}) {
   const noted = new Map<string, string>();
   const settled = new Map<string, Decision>();
   const settlings: string[] = [];
+  /** The rulings that were on screen when the person settled a record. */
+  const seenRulings = new Set<string>();
   /** Everything the person gave, in full, with the suggestion that was on screen. */
   const given = new Set<string>();
   const story: string[] = [];
@@ -409,12 +417,14 @@ async function run(seed: number, {accountChange = false} = {}) {
     ruleOn(id, decision, [mine!.id, ...peers.map((peer) => peer.id)]);
   };
   const ruleOn = (id: string, decision: Decision, ruledOn: string[]) => {
+    const seen = cached(id)!.ruling_id;
+    if (seen) seenRulings.add(seen);
     const before = settled.get(id);
     settled.set(id, decision);
     settlings.push(`${id}:${decision}`);
     act(() => {
       void queue
-        .rule(refOf(id), {...give('ruling', id, decision, queue.snapshot().notes[id] ?? ''), ruledOn})
+        .rule(refOf(id), {...give('ruling', id, decision, queue.snapshot().notes[id] ?? ''), ruledOn, seen})
         .then((stored) => {
           story.push(`${Date.now()} settled ${stored}`);
           if (stored || queue.snapshot().failed?.record.id === id) return;
@@ -429,7 +439,7 @@ async function run(seed: number, {accountChange = false} = {}) {
     const {failed} = queue.snapshot();
     if (!failed || failed.kind === 'answer') return;
     const {id} = failed.record;
-    const {my_decision: mine, outcome, peer_decisions: peers, can_change: canChange} = cached(id)!;
+    const {my_decision: mine, outcome, peer_decisions: peers, can_change: canChange, ruling_id: seen} = cached(id)!;
     if (failed.kind === 'change' && canChange) {
       choose(id, mine!.decision, false);
       noted.set(id, mine!.rationale ?? '');
@@ -439,7 +449,8 @@ async function run(seed: number, {accountChange = false} = {}) {
       settled.set(id, outcome.decision);
       settlings.push(`${id}:${outcome.decision}`);
       const ruledOn = [mine!.id, ...peers.map((peer) => peer.id)];
-      act(() => void queue.rule(refOf(id), {...give('ruling', id, outcome.decision, ''), ruledOn, keeps: true}));
+      if (seen) seenRulings.add(seen);
+      act(() => void queue.rule(refOf(id), {...give('ruling', id, outcome.decision, ''), ruledOn, seen, keeps: true}));
     }
     story.push(`${Date.now()} keep ${id}`);
   };
@@ -496,7 +507,7 @@ async function run(seed: number, {accountChange = false} = {}) {
       } else if (what < 116) {
         const shown = [...server.differ].at(-1);
         if (shown && random.chance(0.5)) server.again(`p ${shown}`);
-        else if (shown) server.rulings.set(shown, {decision: random.of(['include', 'exclude']), mine: false});
+        else if (shown) server.rulings.set(shown, {id: `theirs-${step}`, decision: random.of(['include', 'exclude']), mine: false});
         story.push(`${Date.now()} colleague on ${shown}`);
       } else if (what < 118) {
         server.state.confirmed = true;
@@ -576,6 +587,7 @@ async function run(seed: number, {accountChange = false} = {}) {
     expect(ruling.decision, problem(`${id} is not settled as it was last`)).toBe(decision);
   });
   for (const each of server.stored) expect([...given], problem('stored, but never given like that')).toContain(each);
+  for (const id of server.overruled) expect([...seenRulings], problem('overruled a colleague unseen')).toContain(id);
   expect(dropped, problem('an answer was dropped')).toEqual([]);
   // In order, and nothing that was never chosen.
   let at = 0;

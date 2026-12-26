@@ -99,7 +99,7 @@ type Refusal = () => HttpResponse<never> | ReturnType<typeof fail>;
 function backend(reads: Record<number, Partial<ScreeningAssignmentRead>>, {fullText = [] as ScreeningRecordRow[]} = {}) {
   const state = {
     reads: new Map(
-      Object.entries(reads).map(([n, read]) => [`a${n}` as string, {...assignmentFor(listRow(Number(n))), ...read}] as const),
+      Object.entries(reads).map(([n, read]) => [`a${n}` as string, {...assignmentFor(listRow(Number(n))), ruling_id: null, ...read}] as const),
     ),
     decisions: [] as Array<ScreeningDecisionCreate & {id: string}>,
     rulings: [] as Array<ScreeningArbitrationCreate & {id: string}>,
@@ -158,8 +158,16 @@ function backend(reads: Record<number, Partial<ScreeningAssignmentRead>>, {fullT
       const body = (await request.json()) as ScreeningArbitrationCreate;
       const refused = await write();
       if (refused) return refused;
+      if (body.seen_ruling_id !== (state.reads.get(id)!.ruling_id ?? null)) return fail(409, 'SCREENING_STALE_DECISIONS');
       state.rulings.push({id, ...body});
-      return ok(patch(id, {status: 'decided', can_resolve: true, outcome: outcome('arbitrated', body.decision!, true)}));
+      return ok(
+        patch(id, {
+          status: 'decided',
+          can_resolve: true,
+          ruling_id: `mine${state.rulings.length}`,
+          outcome: outcome('arbitrated', body.decision!, true),
+        }),
+      );
     }),
     http.post(UNDO_URL, async ({request}) => {
       state.undone.push(await request.json());
@@ -674,7 +682,7 @@ describe('OpenedRecord: what was not stored stays', () => {
     act(() => noteField().blur());
     await userEvent.click(button('Include'));
     await screen.findByRole('button', {name: 'Retry'});
-    patch('a1', {status: 'decided', outcome: outcome('arbitrated', 'include', false)});
+    patch('a1', {status: 'decided', ruling_id: 'r9', outcome: outcome('arbitrated', 'include', false)});
     await userEvent.click(button('Retry'));
     expect(
       await screen.findByText('A colleague settled this record the same way. Your note was not stored.'),
@@ -686,6 +694,78 @@ describe('OpenedRecord: what was not stored stays', () => {
     // Sent again, it is a ruling of mine.
     await userEvent.click(button('Retry'));
     await waitFor(() => expect(state.rulings).toMatchObject([{decision: 'include', rationale: 'We talked'}]));
+  });
+});
+
+describe('OpenedRecord: a colleague settles the record differently meanwhile', () => {
+  const SAID = 'A colleague settled this record as Exclude meanwhile.';
+  const theirs = {status: 'decided', ruling_id: 'r9', outcome: outcome('arbitrated', 'exclude')} as const;
+
+  it.each(['the first try', 'Retry'])('%s does not override it: how it was settled shows, and the choice and note stay', async (sent) => {
+    const {state, patch} = backend({1: DIFFER, 2: DIFFER});
+    if (sent === 'Retry') state.refusals = [offline];
+    mount(TWO, 'second_look&article=art1');
+    await reading('Barros');
+    await userEvent.click(button('Note'));
+    await userEvent.type(noteField(), 'We talked');
+    act(() => noteField().blur());
+    if (sent === 'Retry') {
+      await userEvent.click(button('Include'));
+      await screen.findByRole('button', {name: 'Retry'});
+    }
+    patch('a1', theirs);
+    await userEvent.click(button(sent === 'Retry' ? 'Retry' : 'Include'));
+
+    expect(await screen.findByText(SAID)).toBeInTheDocument();
+    expect(live()).toHaveTextContent(SAID);
+    expect(state.rulings).toEqual([]);
+    expect(address()).toBe('second_look&article=art1');
+    expect(answers()).toEqual(['Keep Exclude', 'Maybe', 'Include']);
+    expect(button('Include')).toHaveAccessibleDescription('Not saved.');
+    expect(noteField()).toHaveValue('We talked');
+    expect(screen.queryByRole('button', {name: 'Retry'})).toBeNull();
+
+    // Decided again with theirs in view.
+    await pause(370);
+    await userEvent.click(button('Include'));
+    await waitFor(() =>
+      expect(state.rulings).toMatchObject([{decision: 'include', rationale: 'We talked', seen_ruling_id: 'r9'}]),
+    );
+  });
+
+  it('…and Keep takes theirs, and sends nothing', async () => {
+    const {state, patch} = backend({1: DIFFER});
+    mount(TWO, 'second_look&article=art1');
+    await reading('Barros');
+    patch('a1', theirs);
+    key('i');
+    await screen.findByText(SAID);
+    await pause(370);
+    await userEvent.click(screen.getByRole('button', {name: /^Keep Exclude/}));
+    await waitFor(() => expect(address()).toBe('second_look'));
+    expect(state.rulings).toEqual([]);
+  });
+
+  it('a ruling that had to wait for another answer is sent as it was given, though the list was read since', async () => {
+    const {state, patch} = backend({1: {}, 2: DIFFER, 3: {}});
+    state.refusals = [offline];
+    mount(TWO, 'title_abstract&read=1');
+    await reading('Barros');
+    key('e');
+    await screen.findByRole('button', {name: 'Retry'});
+    cleanup();
+    mount(TWO, 'second_look&article=art2');
+    await reading('Costa');
+    key('i');
+    await pause(50);
+    await userEvent.click(button('Retry')); // the other record's
+    await screen.findByText('Another answer had to be saved first. Send this one again.');
+    patch('a2', theirs);
+    await act(() => client.invalidateQueries());
+    await screen.findByRole('button', {name: /^Keep Exclude/});
+    await userEvent.click(button('Retry'));
+    expect(await screen.findByText(SAID)).toBeInTheDocument();
+    expect(state.rulings).toEqual([]);
   });
 });
 

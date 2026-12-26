@@ -244,6 +244,74 @@ async def test_settled_by_me_is_the_author_of_the_ruling_that_stands(
     assert [await settled_by_me(who) for who in (a, b, MANAGER)] == [False, True, False]
 
 
+async def _seen(db: AsyncSession, caller: UUID, assignment: UUID) -> str | None:
+    """The ruling ``caller`` reads as the one that stands."""
+    read = await _request(db, caller, "GET", _assignment_path(assignment))
+    return read.json()["data"]["ruling_id"]
+
+
+async def test_a_ruling_never_overrides_one_its_author_had_not_seen(
+    db_session: AsyncSession,
+) -> None:
+    _, a, b, (a1,) = await _project(db_session)
+    ids = list(await _conflict(db_session, a1, a, b))
+    assert await _seen(db_session, a, a1) is None
+    theirs = await _rule(db_session, b, a1, ids, decision="exclude", seen_ruling_id=None)
+    assert theirs.status_code == 200, theirs.text
+
+    unseen = await _rule(db_session, a, a1, ids, decision="include", seen_ruling_id=None)
+
+    assert (unseen.status_code, _error_code(unseen)) == (409, "SCREENING_STALE_DECISIONS")
+    assert await _rulings(db_session, a1) == 1
+
+    seen = await _seen(db_session, a, a1)
+    assert seen is not None
+    again = await _rule(db_session, a, a1, ids, decision="include", seen_ruling_id=seen)
+    assert again.status_code == 200, again.text
+    assert again.json()["data"]["outcome"]["decision"] == "include"
+    # B's view is now the old one.
+    old = await _rule(db_session, b, a1, ids, decision="maybe", seen_ruling_id=seen)
+    assert (old.status_code, _error_code(old)) == (409, "SCREENING_STALE_DECISIONS")
+    assert await _rulings(db_session, a1) == 2
+
+
+async def test_the_same_ruling_sent_twice_is_one_row(db_session: AsyncSession) -> None:
+    """A first try whose response was lost: the second knows no ruling."""
+    _, a, b, (a1,) = await _project(db_session)
+    ids = list(await _conflict(db_session, a1, a, b))
+    same = {"decision": "include", "rationale": "We talked", "seen_ruling_id": None}
+
+    for _ in range(2):
+        ruled = await _rule(db_session, a, a1, ids, **same)
+        assert ruled.status_code == 200, ruled.text
+    other_note = await _rule(db_session, a, a1, ids, **{**same, "rationale": "Twice"})
+    by_b = await _rule(db_session, b, a1, ids, **same)
+
+    assert [_error_code(r) for r in (other_note, by_b)] == ["SCREENING_STALE_DECISIONS"] * 2
+    assert await _rulings(db_session, a1) == 1
+
+
+async def test_a_ruling_that_settles_nothing_is_still_named(db_session: AsyncSession) -> None:
+    """A ruled Maybe with no full-text step leaves the record in conflict, with no outcome."""
+    project_id, a, b, (a1,) = await _project(db_session)
+    ids = list(await _conflict(db_session, a1, a, b))
+    ruling = await add_ruling(db_session, a1, MANAGER, "maybe", created_at=JAN_3)
+    await set_policy(db_session, project_id, title_abstract="two_people", full_text="none")
+
+    assert await _seen(db_session, a, a1) == str(ruling)
+    ruled = await _rule(db_session, a, a1, ids, decision="include", seen_ruling_id=ruling)
+    assert ruled.status_code == 200, ruled.text
+
+
+async def test_who_may_not_rule_reads_no_ruling(db_session: AsyncSession) -> None:
+    project_id, a, b, (a1,) = await _project(db_session)
+    await _conflict(db_session, a1, a, b)
+    await add_ruling(db_session, a1, MANAGER, "include", created_at=JAN_3)
+    others = [await add_member(db_session, project_id, role) for role in ("reviewer", "viewer")]
+
+    assert [await _seen(db_session, who, a1) for who in others] == [None, None]
+
+
 async def test_rule_by_override(db_session: AsyncSession) -> None:
     _, a, b, (a1,) = await _project(db_session)
     d_a, d_b = await _conflict(db_session, a1, a, b)

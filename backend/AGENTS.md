@@ -121,7 +121,8 @@ guard that drifted or was never made.
   A first answer there is refused.
 - **Changing what was answered** → `screening_assignment_states.may_undo`, `may_redecide`
   and `may_rule` are the only change rules; `may_join` says who may still add an answer.
-  `held` is decided only in `screening_outcome.derive_state`. Undo compares the client's
+  A ruling carries the `ruling_id` its author saw (`seen_ruling_id`); `arbitrate` refuses it when
+  another one stands. `held` is decided only in `screening_outcome.derive_state`. Undo compares the client's
   decision id with the caller's newest counted answer, never looks it up.
 - **"A removed copy was answered differently"** → `screening_merged_answers`, asked only by
   `LoadedAssignments.states`: the record reads `conflict` with `copies_differ` until a ruling made

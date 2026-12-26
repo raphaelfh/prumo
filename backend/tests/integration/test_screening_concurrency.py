@@ -1371,6 +1371,39 @@ async def test_both_of_a_pair_resolving_at_once_keep_both_final_answers(
         assert await _state(session_factory, project_id, assignment) == "decided"
 
 
+async def test_two_rulings_at_once_that_saw_none_keep_the_first(
+    session_factory: Factory,
+) -> None:
+    async with _screening(session_factory, reviewers=2) as (_, pair, assignment):
+        async with session_factory() as s:
+            ids = [
+                await add_decision(s, assignment, who, decision)
+                for who, decision in zip(pair, ("include", "exclude"), strict=True)
+            ]
+            await s.commit()
+
+        def rule(who: UUID, selected: UUID) -> Step:
+            body = ScreeningArbitrationCreate(
+                ruled_on_decision_ids=ids, selected_decision_id=selected, seen_ruling_id=None
+            )
+
+            async def step(s: AsyncSession) -> None:
+                await ScreeningReviewService(s).arbitrate(assignment, who, body)
+
+            return step
+
+        steps = [rule(who, mine) for who, mine in zip(pair, ids, strict=True)]
+        refused = await _in_turn(session_factory, *steps)
+
+        assert isinstance(refused, ScreeningStateError)
+        assert refused.code == "SCREENING_STALE_DECISIONS"
+        async with session_factory() as s:
+            stmt = select(ScreeningArbitration.decided_by).where(
+                ScreeningArbitration.assignment_id == assignment
+            )
+            assert list((await s.execute(stmt)).scalars()) == [pair[0]]
+
+
 # --- a group settled while someone else writes ----------------------------------------
 
 

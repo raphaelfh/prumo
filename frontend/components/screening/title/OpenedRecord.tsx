@@ -18,7 +18,7 @@ import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
-import {recordName} from '@/lib/screening/answerQueue';
+import {recordName, type RuledOn} from '@/lib/screening/answerQueue';
 import type {ScreeningView} from '@/lib/screening/place';
 import {recordMode, recordStatus} from '@/lib/screening/recordMode';
 import {secondLookRows} from '@/lib/screening/records';
@@ -41,8 +41,8 @@ function backLabel(view: ScreeningView): string {
 /** An answer the queue did not keep. */
 interface Tried {
   decision: Answer;
-  /** The decisions it was a ruling on; null for an answer of mine. */
-  ruledOn: string[] | null;
+  /** What it was a ruling on; null for an answer of mine. */
+  on: RuledOn | null;
   /** Null when it was not sent, because another one had to be saved first. */
   error: unknown;
 }
@@ -113,7 +113,8 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
   const at = looks.findIndex((look) => look.assignment_id === id);
   const next = inSecondLook && at >= 0 ? looks[at + 1] : undefined;
 
-  const send = (decision: Answer) => {
+  /** Retry sends what was given, on what was seen `then`; an answer pressed now is given on what shows now. */
+  const send = (decision: Answer, then?: Tried) => {
     if (!row || !read || !mode) return;
     const {assignment_id, first_author, publication_year, title, queue_rank} = row;
     const ref = {
@@ -129,13 +130,14 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
       note: keeps ? kept : note,
       aiSuggestionId: read.ai_suggestion?.id,
     };
-    let ruledOn: string[] | null = null;
-    if (mode.is === 'settle') ruledOn = mode.ruledOn;
+    let on: RuledOn | null = null;
+    if (then) on = then.on;
+    else if (mode.is === 'settle') on = mode.on;
     // The record takes nothing more: what was not saved is sent as what it was, an answer or a ruling.
-    else if (mode.is === 'read_only') ruledOn = (here ? failed.ruledOn : tried?.ruledOn) ?? null;
+    else if (mode.is === 'read_only') on = (here ? failed.on : tried?.on) ?? null;
     setTried(null);
-    const stored = ruledOn ? queue.rule(ref, {...given, ruledOn, keeps}) : queue.change(ref, {...given, keeps});
-    void stored.then((isStored) => ended(isStored, {decision, ruledOn}));
+    const stored = on ? queue.rule(ref, {...given, ...on, keeps}) : queue.change(ref, {...given, keeps});
+    void stored.then((isStored) => ended(isStored, {decision, on}));
   };
 
   const ended = (isStored: boolean, sent: Omit<Tried, 'error'>) => {
@@ -149,15 +151,18 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
     const now = queue.snapshot();
     if (now.failed?.record.id === id) return;
     const isRefused = now.notice?.kind === 'refused' && now.notice.record.id === id;
-    setTried({...sent, error: isRefused && now.notice && 'error' in now.notice ? now.notice.error : null});
+    const error = isRefused && now.notice && 'error' in now.notice ? now.notice.error : null;
+    // Told of a colleague's ruling, the person has now seen it.
+    const told = error instanceof ApiError ? error.details?.ruling : undefined;
+    setTried({...sent, on: sent.on && typeof told === 'string' ? {...sent.on, seen: told} : sent.on, error});
     if (isRefused) void record.refetch();
   };
 
   const retryFailed = () => {
     if (!failed) return;
-    const {decision, ruledOn} = failed;
+    const {decision, on} = failed;
     void queue.retry().then((isStored) => {
-      if (here) ended(isStored, {decision: decision as Answer, ruledOn});
+      if (here) ended(isStored, {decision: decision as Answer, on});
       else if (mounted.current) setTurn((previous) => previous + 1);
     });
   };
@@ -168,7 +173,7 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
     // It is given again on its own page.
     const place: Record<string, string> = failed.kind === 'answer' ? {read: '1'} : {article: failed.record.articleId};
     retry = () => go('title_abstract', place);
-  } else if (!failed && tried) retry = () => send(tried.decision);
+  } else if (!failed && tried) retry = () => send(tried.decision, tried);
 
   const undo = () =>
     void queue.undo().then((undone) => {

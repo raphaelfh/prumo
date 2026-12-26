@@ -43,12 +43,12 @@ describe('recordMode', () => {
   });
 
   it('settles on exactly the answers shown', () => {
-    const differ = read({status: 'conflict', my_decision: mine, peer_decisions: [peer('d2', 'include')], can_resolve: true});
+    const differ = read({status: 'conflict', my_decision: mine, peer_decisions: [peer('d2', 'include')], can_resolve: true, ruling_id: null});
     expect(recordMode(differ, TWO)).toEqual({
       is: 'settle',
       keep: undefined,
       offered: ['exclude', 'maybe', 'include'],
-      ruledOn: ['d1', 'd2'],
+      on: {ruledOn: ['d1', 'd2'], seen: null},
     });
   });
 
@@ -58,13 +58,14 @@ describe('recordMode', () => {
       my_decision: mine,
       peer_decisions: [peer('d2', 'include')],
       can_resolve: true,
+      ruling_id: 'r1',
       outcome: outcome('arbitrated', 'include'),
     });
     expect(recordMode(settled, config({...MANAGER, full_text_reviewer_count: null}))).toEqual({
       is: 'settle',
       keep: 'include',
       offered: ['exclude', 'include'],
-      ruledOn: ['d1', 'd2'],
+      on: {ruledOn: ['d1', 'd2'], seen: 'r1'},
     });
   });
 

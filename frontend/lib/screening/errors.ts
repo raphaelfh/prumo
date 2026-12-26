@@ -22,6 +22,8 @@ export type AnswerFailure = 'go_on' | 'stay' | 'look_again' | 'send_again' | 'wa
 
 /** Not a server code: a Retry found that a colleague had recorded the same agreed answer. */
 export const SETTLED_BY_COLLEAGUE = 'SETTLED_BY_COLLEAGUE';
+/** Nor this one: a colleague settled it another way since the person read the record. */
+export const SETTLED_DIFFERENTLY = 'SETTLED_DIFFERENTLY';
 
 // Every screening 422 (config, decision, arbitration, import) shares
 // `errorValidation`: generic on purpose.
@@ -74,6 +76,15 @@ export function answerFailure(error: unknown): AnswerFailure {
   return error.status === 0 || error.status === 408 || error.status >= 500 ? 'send_again' : 'stay';
 }
 
+const ANSWERS = {
+  include: 'decisionInclude',
+  exclude: 'decisionExclude',
+  maybe: 'decisionMaybe',
+  not_retrieved: 'decisionNotRetrieved',
+} as const;
+
+export const answerWord = (decision: keyof typeof ANSWERS): string => t('screening', ANSWERS[decision]);
+
 const COUNT = new Intl.NumberFormat('en-US');
 
 /**
@@ -89,6 +100,10 @@ export function answerErrorMessage(error: unknown): string {
   }
   if (error instanceof ApiError && error.code === SETTLED_BY_COLLEAGUE && error.details?.note) {
     return t('screening', 'errSettledByColleagueNote');
+  }
+  if (error instanceof ApiError && error.code === SETTLED_DIFFERENTLY) {
+    const answer = answerWord(error.details?.decision as keyof typeof ANSWERS);
+    return t('screening', 'errSettledDifferently').replace('{{answer}}', answer);
   }
   return screeningErrorMessage(error);
 }

@@ -13,13 +13,16 @@
  *   something that changed: answer again.
  * - **refused**: the record takes no answer any more. Said once, dropped, and the queue goes on.
  *
+ * A ruling names the one its author saw, and the server refuses it when a colleague has made another
+ * since: theirs is said, and stands until the person, who now sees it, decides again.
+ *
  * An undo, a change and a ruling run alone: from the press no answer is taken, what is pending ends,
  * then they are sent. The first answer of a project keeps its record open until it is stored,
  * because that save is what starts screening. `close` (another account) drops everything: nothing
  * more is sent, and a late response changes nothing.
  */
 import {ApiError} from '@/integrations/api/client';
-import {answerFailure, SETTLED_BY_COLLEAGUE} from '@/lib/screening/errors';
+import {answerFailure, SETTLED_BY_COLLEAGUE, SETTLED_DIFFERENTLY} from '@/lib/screening/errors';
 import type {
   ScreeningArbitrationCreate,
   ScreeningAssignmentRead,
@@ -71,6 +74,16 @@ export interface GivenAgain extends GivenAnswer {
   keeps?: boolean;
 }
 
+/** What a ruling is made on, as it stood on screen. */
+export interface RuledOn {
+  /** The decisions. */
+  ruledOn: string[];
+  /** The ruling that stood, null for none; left out when the server did not say. */
+  seen?: string | null;
+}
+
+export type GivenRuling = GivenAgain & RuledOn;
+
 /** What a write, or a read made for one, says about a record. */
 export interface RecordChange {
   read: ScreeningAssignmentRead;
@@ -108,8 +121,8 @@ export interface FailedAnswer {
   kind: 'answer' | 'change' | 'ruling';
   record: RecordRef;
   decision: Decision;
-  /** The decisions a ruling was made on; null for an answer of mine. */
-  ruledOn: string[] | null;
+  /** What a ruling was made on; null for an answer of mine. */
+  on: RuledOn | null;
   error: unknown;
   /** Retry can store it; else it has to be given again. */
   retry: boolean;
@@ -149,7 +162,7 @@ export interface AnswerQueue {
   /** Answers a record outside the queue, or replaces the answer given to it. True once it is stored. */
   change(record: RecordRef, given: GivenAgain): Promise<boolean>;
   /** Records what was agreed, on the decisions `ruledOn`. True once it is stored. */
-  rule(record: RecordRef, given: GivenAgain & {ruledOn: string[]}): Promise<boolean>;
+  rule(record: RecordRef, given: GivenRuling): Promise<boolean>;
   /** Takes back the last answer, one still being saved included. True once its record is open. */
   undo(): Promise<boolean>;
   retry(): Promise<boolean>;
@@ -229,6 +242,18 @@ function hasArrived(write: Write, read: ScreeningAssignmentRead): boolean {
   return read.outcome?.kind === 'arbitrated' && read.outcome.decision === write.body.decision;
 }
 
+/** What to say when a colleague has settled the record and this ruling was given without seeing it. */
+function settledByColleague(write: Write, {outcome, ruling_id}: ScreeningAssignmentRead): ApiError | null {
+  if (write.kind !== 'ruling' || outcome?.kind !== 'arbitrated' || outcome.settled_by_me !== false) return null;
+  if (ruling_id && ruling_id === write.body.seen_ruling_id) return null;
+  return outcome.decision === write.body.decision
+    ? new ApiError(SETTLED_BY_COLLEAGUE, 'settled the same way', 409, undefined, {
+        note: Boolean(write.body.rationale),
+        ruling: ruling_id,
+      })
+    : new ApiError(SETTLED_DIFFERENTLY, 'settled differently', 409, undefined, {decision: outcome.decision});
+}
+
 function canTake(write: Write, read: ScreeningAssignmentRead): boolean {
   if (write.kind === 'ruling') return read.can_resolve;
   return read.can_change || read.status === 'awaiting_me';
@@ -298,7 +323,10 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
         kind: failed.write.kind,
         record: failed.write.record,
         decision: failed.write.body.decision,
-        ruledOn: failed.write.kind === 'ruling' ? failed.write.body.ruled_on_decision_ids : null,
+        on:
+          failed.write.kind === 'ruling'
+            ? {ruledOn: failed.write.body.ruled_on_decision_ids, seen: failed.write.body.seen_ruling_id}
+            : null,
         error: failed.error,
         retry: !failed.again,
       },
@@ -387,14 +415,18 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     const {id} = write.record;
     if (write.check) {
       const read = await patiently(() => deps.check(id));
+      const isTheirs = write.kind === 'ruling' && !write.keeps && read.outcome?.settled_by_me === false;
       if (hasArrived(write, read)) {
-        if (write.kind === 'ruling' && !write.keeps && read.outcome?.settled_by_me === false) {
+        const theirs = isTheirs ? settledByColleague(write, read) : null;
+        if (theirs) {
           deps.wrote({read});
-          throw new ApiError(SETTLED_BY_COLLEAGUE, 'settled by a colleague', 409, undefined, {
-            note: Boolean(write.body.rationale),
-          });
+          throw theirs;
         }
-        if (write.kind !== 'ruling' || !write.renoted) return {read, kept: write.keeps};
+        if (write.kind !== 'ruling' || !(write.renoted || isTheirs)) return {read, kept: write.keeps};
+      }
+      // An earlier try of mine did arrive: this one replaces it.
+      if (write.kind === 'ruling' && read.outcome?.settled_by_me && read.ruling_id) {
+        write.body = {...write.body, seen_ruling_id: read.ruling_id};
       }
       const mine = read.my_decision;
       // An earlier try did arrive and the person chose another answer since. Where an answer cannot be
@@ -469,7 +501,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       if (write.kind !== 'ruling' && answerFailure(error) === 'send_again') write.lost.push(write.body);
       const verdict = await judge(write, error);
       sending = null;
-      if (!closed && verdict.is === 'refused') onRefused(write, error);
+      if (!closed && verdict.is === 'refused') onRefused(write, verdict.error);
       else if (!closed) onFailed(write, verdict.error, verdict.is === 'again');
     }
     if (closed) {
@@ -493,7 +525,9 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       const read = await patiently(() => deps.check(write.record.id));
       if (closed) return {is: 'failed', error};
       deps.wrote({read});
-      return {is: canTake(write, read) ? 'again' : 'refused', error};
+      const theirs = settledByColleague(write, read);
+      const isDone = theirs?.code === SETTLED_BY_COLLEAGUE || !canTake(write, read);
+      return {is: isDone ? 'refused' : 'again', error: theirs ?? error};
     } catch (unreadable) {
       // Not read again, so nobody may be told that it was. Retry reads it first.
       return {is: 'failed', error: unreadable};
@@ -640,11 +674,15 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       return true;
     },
     change: (record, given) => runAlone(decisionWrite('change', record, given)),
-    rule: (record, {ruledOn, ...given}) =>
+    rule: (record, {ruledOn, seen, ...given}) =>
       runAlone({
         ...unsent(record, given.keeps),
         kind: 'ruling',
-        body: {...bodyOf(given), ruled_on_decision_ids: ruledOn},
+        body: {
+          ...bodyOf(given),
+          ruled_on_decision_ids: ruledOn,
+          ...(seen === undefined ? {} : {seen_ruling_id: seen}),
+        },
         renoted: false,
       }),
     undo() {
