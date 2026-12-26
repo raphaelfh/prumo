@@ -118,6 +118,11 @@
       "authenticated": [],
       "public": []
     },
+    "refuse_protocol_mark_change()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
     "refuse_protocol_version_change()": {
       "anon": [],
       "authenticated": [],
@@ -490,6 +495,11 @@
       "public": []
     },
     "protocol_drafts": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "protocol_marks": {
       "anon": [],
       "authenticated": [],
       "public": []

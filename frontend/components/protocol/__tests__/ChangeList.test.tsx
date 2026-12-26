@@ -8,6 +8,12 @@ const render1 = (...changes: FieldChange[]) => render(<ChangeList changes={chang
 const row = (name: string) => screen.getByText(name).closest('li') as HTMLElement;
 
 describe('ChangeList', () => {
+  it('clamps a text of more than three lines, however short', () => {
+    render(<ClashSides fieldKey="review_rationale" theirs={'a\n'.repeat(59) + 'a'} mine={'b\nb\nb'} />);
+    expect(screen.getAllByRole('button', {name: 'Show more'})).toHaveLength(1);
+    expect(document.querySelector('.line-clamp-3')?.textContent).toMatch(/^a/);
+  });
+
   it('says "Order changed" for a list with the same items in another order', () => {
     render1({key: 'review_keywords', before: ['a', 'b'], after: ['b', 'a']});
     expect(within(row('Keywords')).getByText('Order changed')).toBeInTheDocument();

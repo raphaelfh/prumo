@@ -34,6 +34,7 @@ DraftErrorCode = Literal[
     "DRAFTED_AGAIN",
     "QUESTION_CHANGED",
     "SCREENING_BEGUN",
+    "PROTOCOL_FINAL",
     "PROTOCOL_QUESTION_LIMIT",
 ]
 DraftKind = Literal["ask", "draft", "suggest"]

@@ -20,6 +20,7 @@ import { createTraceId, loadE2EEnv } from "../_fixtures/env";
 import { arrowDownTo } from "../_fixtures/keyboard";
 import { createProject, made, removeMade, uniqueName } from "../_fixtures/new-project";
 import { expectFitsPhone, settled } from "../_fixtures/phone";
+import { saveOnPage } from "../_fixtures/protocol-final";
 
 const PUBMED = "MEDLINE (via PubMed)";
 const OWN_TEXT = "We screen in pairs where we can.";
@@ -91,13 +92,6 @@ const selectionInSight = (area: Locator): Promise<boolean> =>
     const onScreen = box.top + field.clientTop + top - field.scrollTop;
     return top >= field.scrollTop && top + height <= field.scrollTop + field.clientHeight && onScreen >= 0 && onScreen + height <= window.innerHeight;
   });
-
-async function save(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Save changes" });
-  await dialog.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(dialog).toBeHidden();
-}
 
 /** The `fields` of every save the page sends from now on. */
 function savesOf(page: Page): Record<string, Record<string, unknown>>[] {
@@ -230,7 +224,7 @@ test.describe("Starting texts", () => {
     expect(writes).toEqual([]);
     page.off("request", note);
 
-    await save(page);
+    await saveOnPage(page);
     expect(saves.length).toBeGreaterThan(0);
     for (const fields of saves) expect(Object.keys(fields)).toEqual(["protocol_metadata"]);
   });
@@ -280,7 +274,7 @@ test.describe("Starting texts", () => {
     await expect(other).toHaveValue(protocolTexts.dbShortText);
     await expect(page.getByText(`Added to Databases: ${PUBMED}, Embase. Its limit is in Other sources.`)).toBeVisible();
 
-    await save(page);
+    await saveOnPage(page);
     expect(saves).toEqual([{ protocol_metadata: { databases: [PUBMED, "Embase"], other_id_methods: protocolTexts.dbShortText } }]);
     await page.reload();
     await expect(databases(page)).toHaveText([PUBMED, "Embase"]);
@@ -292,7 +286,7 @@ test.describe("Starting texts", () => {
     const projectId = await createProject(page, uniqueName("texts ai use"));
     await openByHand(page, projectId);
     await field(page, "Planned use of AI").fill(AI_USE);
-    await save(page);
+    await saveOnPage(page);
 
     await page.getByRole("button", { name: "More actions" }).click();
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "Export .md" }).click()]);
@@ -336,7 +330,7 @@ test.describe("Starting texts", () => {
     };
     await nothingNew();
     await field(page, "Title").fill("Saved by hand");
-    await save(page);
+    await saveOnPage(page);
     await expect(page.getByText(/^Saved as v\d+$/)).toBeVisible();
     await page.reload();
     await expect(field(page, "Title")).toHaveValue("Saved by hand");

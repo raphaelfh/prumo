@@ -14,7 +14,7 @@ from uuid import UUID
 from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.error_handler import AppError
+from app.core.error_handler import AppError, NotFoundError
 from app.repositories.protocol_version_repository import ProtocolVersionRepository, VersionFacts
 from app.schemas.common import ApiErrorCode
 from app.schemas.project_overview import OverviewProtocol
@@ -24,6 +24,7 @@ from app.schemas.protocol_facts import (
     ProtocolCriterion,
     ProtocolElement,
     ProtocolFacts,
+    ProtocolFinal,
     ProtocolGeneralCriteria,
     ProtocolSearchDates,
 )
@@ -36,6 +37,7 @@ from app.services.protocol_fields import (
     merged_columns,
 )
 from app.services.protocol_history import review_type_chosen
+from app.services.protocol_marks import Standing, changes_since, standing
 from app.services.protocol_needs import protocol_needs
 from app.services.protocol_page_service import live_state
 from app.services.protocol_version_service import (
@@ -85,6 +87,7 @@ def facts_of(
     revision: int,
     history: Sequence[VersionFacts],
     stale: Collection[str] = (),
+    final: ProtocolFinal | None = None,
 ) -> ProtocolFacts:
     """The facts of ``snapshot``. ``history`` and ``stale`` say what somebody chose."""
     document = document_of(snapshot)
@@ -119,6 +122,7 @@ def facts_of(
     return ProtocolFacts(
         version=version,
         revision=revision,
+        final=final,
         review_type=review_type,
         title=_written(document.review_title),
         question=_written(metadata.review_question),
@@ -140,13 +144,30 @@ def facts_of(
     )
 
 
+def _final(current: Standing, live: Mapping[str, Any]) -> ProtocolFinal | None:
+    mark = current.final
+    if mark is None or current.marked is None:
+        return None
+    return ProtocolFinal(
+        version=mark.version,
+        date=mark.created_at,
+        amendment=current.amendment,
+        changed_since=len(changes_since(current.marked, live)),
+    )
+
+
 async def protocol_facts(
-    db: AsyncSession, project_id: UUID, at: int | None = None
+    db: AsyncSession, project_id: UUID, at: int | Literal["final"] | None = None
 ) -> ProtocolFacts:
-    """The facts of the live text, or of the saved version ``at``. Never writes.
+    """The facts of the live text, of the saved version ``at``, or of the final one. Never writes.
 
     No membership is checked here: the caller has already passed the project's gate
     (the facts route, or a service's own endpoint).
+
+    ``at="final"`` reads the version of the mark in force: after an amendment, the
+    amendment's. With nothing final (never marked, or withdrawn) it is a
+    ``NotFoundError``; it never reads the live text instead. ``final`` on the result is
+    the present mark, whichever text is read.
 
     The live text can be newer than ``version``: a save that lands during the read, or a
     change made outside the versions, gives a later text with the earlier number. The read
@@ -159,6 +180,13 @@ async def protocol_facts(
       and works from that text. A saved version never changes, so this pair is always
       exact. Over HTTP (``?version=<n>``) it is the only way.
     """
+    # The marks first, as on the page: one that lands during the read is then missing for
+    # one read, and never paired with an older text.
+    current = await standing(db, project_id)
+    if at == "final":
+        if current.final is None:
+            raise NotFoundError("Final protocol version")
+        at = current.final.version
     if at is None:
         state = await live_state(db, project_id)
         return facts_of(
@@ -167,15 +195,24 @@ async def protocol_facts(
             revision=state.project.protocol_revision,
             history=state.history,
             stale=state.stale,
+            final=_final(current, state.snapshot),
         )
-    saved = await owned_protocol_version(db, project_id=project_id, number=at)
-    history = await ProtocolVersionRepository(db).facts(project_id)
+    saved = current.row
+    if saved is None or saved.number != at:
+        saved = await owned_protocol_version(db, project_id=project_id, number=at)
+    if current.final is None:
+        history, final = await ProtocolVersionRepository(db).facts(project_id), None
+    else:
+        # ``changed_since`` is of the live text, not of the version read; its history serves both.
+        state = await live_state(db, project_id)
+        history, final = state.history, _final(current, state.snapshot)
     return facts_of(
         saved.snapshot,
         version=at,
         revision=saved.protocol_revision,
         # What was chosen later was not chosen then.
         history=[version for version in history if version.number <= at],
+        final=final,
     )
 
 

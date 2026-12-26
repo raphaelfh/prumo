@@ -22,11 +22,14 @@ import {protocolKeys} from '@/lib/query-keys/protocol';
 import {
   clashesOf,
   confirmReviewType,
+  conflictOf,
   fetchProtocol,
   fieldErrorsOf,
   isStale,
+  markProtocol,
   restoreProtocolVersion,
   saveProtocol,
+  type ProtocolMarkRequest,
 } from '@/services/protocolService';
 import {
   AccountChanged,
@@ -66,6 +69,16 @@ export function useProtocolRead(projectId: string): UseQueryResult<ProtocolRead,
 /** `busy`: another operation was in flight, nothing was sent. */
 export type SaveOutcome = 'saved' | 'clash' | 'invalid' | 'failed' | 'busy';
 
+/** `refused`: the server answered 409; nothing was recorded, and the page says why. */
+type MarkOutcome = 'marked' | 'refused' | 'failed' | 'busy';
+
+/** What a refused step on the marks says, by the server's code; any other code is "no longer possible". */
+const markRefusal = (code: string): string => {
+  if (code === 'PROTOCOL_CHANGED') return t('protocolFinal', 'changed');
+  if (code === 'SCREENING_BEGUN') return t('protocolFinal', 'begun');
+  return t('protocolFinal', 'notPossible');
+};
+
 export interface ProtocolDocumentApi {
   projectId: string;
   form: UseFormReturn<ProtocolDocument, {read: ProtocolRead}>;
@@ -89,6 +102,11 @@ export interface ProtocolDocumentApi {
   restore(number: number, shownBase: number): Promise<'restored' | 'stale' | 'failed' | 'busy'>;
   /** Records the saved review type as chosen. `changed`: somebody changed it meanwhile, and theirs shows. */
   confirmType(): Promise<'confirmed' | 'changed' | 'failed' | 'busy'>;
+  /** A step on the marks. `seen`: the `base_version` and `marks.last` of the read on screen at the click. */
+  mark(
+    step: Pick<ProtocolMarkRequest, 'kind' | 'reason'>,
+    seen: {base: number; last: number | null},
+  ): Promise<MarkOutcome>;
 }
 
 /**
@@ -97,7 +115,7 @@ export interface ProtocolDocumentApi {
  *
  * The form holds the text; the ledger (changes on load, save, refusal and choice, never on a
  * keystroke) holds the read it stands on. One operation runs at a time: save, Keep mine, Load latest,
- * restore and confirm share one guard, set before the first await. While one runs no background read is
+ * restore, confirm and mark share one guard, set before the first await. While one runs no background read is
  * taken; a newer one is taken when it ends, or when the edits become empty.
  */
 export function useProtocolDocument(projectId: string, initial: ProtocolRead): ProtocolDocumentApi {
@@ -154,14 +172,15 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
   const exclusive = async <T,>(
     busyAs: T,
     failedAs: T,
-    failure: 'saveFailed' | 'loadLatestFailed' | 'restoreFailed' | 'confirmFailed',
+    /** What a rejection says, in the operation's own words. */
+    failure: string,
     operation: () => Promise<T>,
   ): Promise<T> => {
     if (busy.current) return busyAs;
     busy.current = true;
     setSaving(true);
     const result = await operation().catch((error: unknown) => {
-      if (!(error instanceof AccountChanged)) toast.error(t('protocolFields', failure));
+      if (!(error instanceof AccountChanged)) toast.error(failure);
       return failedAs;
     });
     busy.current = false;
@@ -199,13 +218,16 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
   const fetchFresh = async (): Promise<ProtocolRead | null> => {
     const result = await forThisAccount(fetchProtocol(projectId));
     if (!result.ok || result.data.base_version < latest.current.read.base_version) return null;
+    // A background read asked before this one can answer after it, with the same base and an older mark.
+    await forThisAccount(queryClient.cancelQueries({queryKey: documentKey}));
     return keepNewest(result.data);
   };
 
-  const reload = async (asked: Edits): Promise<boolean> => {
+  /** `asked` is Load latest's alone: theirs for every waiting clash. A refused write leaves them waiting. */
+  const reload = async (asked?: Edits): Promise<boolean> => {
     const read = await fetchFresh();
     if (!read) return false;
-    const rebased = rebase(latest.current, edits(), read, {asked});
+    const rebased = asked ? rebase(latest.current, edits(), read, {asked}) : settle(latest.current, edits(), read, {});
     const shown = structuredClone(form.getValues());
     form.reset(rebased.values);
     commit(rebased.ledger);
@@ -269,10 +291,10 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     return 'failed';
   };
 
-  const save = (note: string) => exclusive<SaveOutcome>('busy', 'failed', 'saveFailed', () => transmit(note));
+  const save = (note: string) => exclusive<SaveOutcome>('busy', 'failed', t('protocolFields', 'saveFailed'), () => transmit(note));
 
   const keepMine = () =>
-    exclusive<SaveOutcome | 'kept'>('busy', 'failed', 'saveFailed', async () => {
+    exclusive<SaveOutcome | 'kept'>('busy', 'failed', t('protocolFields', 'saveFailed'), async () => {
       const refused = latest.current.refused;
       commit(keep(latest.current));
       // A clash the page found itself only settles the choice: nobody pressed Save for that text.
@@ -280,22 +302,21 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     });
 
   const loadLatest = () =>
-    exclusive(false, false, 'loadLatestFailed', async () => {
+    exclusive(false, false, t('protocolFields', 'loadLatestFailed'), async () => {
       const loaded = await reload(edits());
       if (!loaded) toast.error(t('protocolFields', 'loadLatestFailed'));
       return loaded;
     });
 
   const restore = (number: number, shownBase: number) =>
-    exclusive<'restored' | 'stale' | 'failed' | 'busy'>('busy', 'failed', 'restoreFailed', async () => {
-      const asked = edits();
+    exclusive<'restored' | 'stale' | 'failed' | 'busy'>('busy', 'failed', t('protocolFields', 'restoreFailed'), async () => {
       const result = await forThisAccount(restoreProtocolVersion(projectId, number, shownBase));
       if (result.ok) {
         await land(result.data, {});
         return 'restored';
       }
       if (isStale(result.error)) {
-        if (!(await reload(asked))) toast.error(t('protocolFields', 'restoreReloadFailed'));
+        if (!(await reload())) toast.error(t('protocolFields', 'restoreReloadFailed'));
         return 'stale';
       }
       toast.error(t('protocolFields', 'restoreFailed'));
@@ -303,7 +324,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     });
 
   const confirmType = () =>
-    exclusive<'confirmed' | 'changed' | 'failed' | 'busy'>('busy', 'failed', 'confirmFailed', async () => {
+    exclusive<'confirmed' | 'changed' | 'failed' | 'busy'>('busy', 'failed', t('protocolFields', 'confirmFailed'), async () => {
       // The saved type, never the typed one: it is what the person saw beside the button.
       const seen = latest.current.read.document.review_type;
       const result = seen ? await forThisAccount(confirmReviewType(projectId, seen)) : null;
@@ -318,6 +339,32 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
       }
       toast.success(t('protocolFrames', 'confirmed'));
       return 'confirmed';
+    });
+
+  const mark: ProtocolDocumentApi['mark'] = (step, seen) =>
+    exclusive<MarkOutcome>('busy', 'failed', t('protocolFinal', 'failed'), async () => {
+      const body = {...step, base_version: seen.base, last_mark: seen.last};
+      const result = await forThisAccount(markProtocol(projectId, body));
+      // "Try another question" depends on the mark, and a mark usually adds no version to tell by.
+      const readDraftAgain = () => void queryClient.invalidateQueries({queryKey: protocolKeys.draft(projectId)});
+      if (result.ok) {
+        readDraftAgain();
+        await land(result.data, {});
+        return 'marked';
+      }
+      const code = conflictOf(result.error);
+      if (code === null) {
+        toast.error(t('protocolFinal', 'failed'));
+        return 'failed';
+      }
+      readDraftAgain();
+      // A reload that rejects is one that failed: the refusal stands.
+      const loaded = await reload().catch((error: unknown) => {
+        if (error instanceof AccountChanged) throw error;
+        return false;
+      });
+      toast.error(loaded ? markRefusal(code) : t('protocolFinal', 'reloadFailed'));
+      return 'refused';
     });
 
   const discard = () => {
@@ -378,5 +425,6 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     backToStart,
     restore,
     confirmType,
+    mark,
   };
 }
