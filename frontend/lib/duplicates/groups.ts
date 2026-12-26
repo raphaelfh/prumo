@@ -38,6 +38,7 @@ export function equalRows(copies: DuplicateCopyRead[]): GroupField[] {
 
 const SOURCE_LABEL = {
   pubmed: 'prismaSourcePubmed',
+  clinicaltrials: 'prismaSourceClinicaltrials',
   zotero: 'prismaSourceZotero',
   ris: 'prismaSourceRis',
   manual: 'prismaSourceManual',

@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.models.search_run import SearchRun
+from app.repositories.article_repository import asked_id
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.prisma import (
@@ -133,9 +134,8 @@ async def _records_not_found(db: AsyncSession, project_id: UUID) -> int:
     Status-based: deleting an article later does not turn its PMID into one. The
     imports of a withdrawn search do not count, neither as found nor as not found.
     """
-    pmid = ArticleSyncEvent.event_payload["pmid"].astext
-    per_pmid = (
-        select(pmid.label("pmid"))
+    events = (
+        select(asked_id().label("pmid"), ArticleSyncEvent.status)
         .select_from(ArticleSyncEvent)
         .join(ArticleSyncRun, ArticleSyncRun.id == ArticleSyncEvent.sync_run_id)
         .outerjoin(SearchRun, SearchRun.id == ArticleSyncRun.search_run_id)
@@ -143,10 +143,15 @@ async def _records_not_found(db: AsyncSession, project_id: UUID) -> int:
             ArticleSyncRun.project_id == project_id,
             ArticleSyncRun.source == PUBMED,
             SearchRun.withdrawn_at.is_(None),
-            pmid.is_not(None),
         )
-        .group_by(pmid)
-        .having(func.bool_and(ArticleSyncEvent.status.not_in(_FOUND_STATUSES)))
+        .subquery()
+    )
+    # Grouped outside: the id is an expression, and Postgres cannot tell its two copies are one.
+    per_pmid = (
+        select(events.c.pmid)
+        .where(events.c.pmid.is_not(None))
+        .group_by(events.c.pmid)
+        .having(func.bool_and(events.c.status.not_in(_FOUND_STATUSES)))
         .subquery()
     )
     return int((await db.execute(select(func.count()).select_from(per_pmid))).scalar_one())

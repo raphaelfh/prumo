@@ -694,3 +694,38 @@ async def test_ris_events_change_no_figure(
                 )
             )
             assert await prisma_counts(s, pid) == counts  # its events went with it
+
+
+async def test_prisma_shows_the_register_apart_from_databases(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    for source, channel, ids in (
+        ("pubmed", "pubmed", {"pmid": "11"}),
+        ("clinicaltrials", "clinicaltrials", {"nct": "NCT00000001"}),
+    ):
+        article = await make_screening_article(db_session, project_id, ingestion_source=channel)
+        search = await add_search(db_session, project_id, source)
+        run = await add_run(db_session, project_id, channel, search=search)
+        await add_event(db_session, run, article, "inserted", next(iter(ids.values())), **ids)
+
+    counts = await prisma_counts(db_session, project_id)
+
+    lines = [line.model_dump(include={"source", "count", "kind"}) for line in counts.identified]
+    assert lines == [
+        {"source": "pubmed", "count": 1, "kind": "database"},
+        {"source": "clinicaltrials", "count": 1, "kind": "register"},
+    ]
+    assert counts.identified_total == 2
+
+
+async def test_a_study_not_returned_does_not_change_records_not_found(
+    db_session: AsyncSession,
+) -> None:
+    """The figure counts PMIDs."""
+    project_id = await make_project(db_session)
+    pubmed = await add_run(db_session, project_id, "pubmed")
+    await add_event(db_session, pubmed, None, "not_found", pmid="9")
+    search = await add_search(db_session, project_id, "clinicaltrials")
+    register = await add_run(db_session, project_id, "clinicaltrials", search=search)
+    await add_event(db_session, register, None, "not_found", "NCT00000009", nct="NCT00000009")
+
+    assert (await prisma_counts(db_session, project_id)).records_not_found == 1

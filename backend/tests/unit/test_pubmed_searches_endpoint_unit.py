@@ -17,7 +17,7 @@ import pytest
 from app.api.v1.endpoints import pubmed_searches as ep
 from app.core.error_handler import ExternalServiceError
 from app.schemas.pubmed_search import PubmedQuery, PubmedRunQuery, QueryWarning, SourcePreview
-from app.services.search.pubmed_run import QueuedImport
+from app.services.search.queued_run import QueuedImport
 
 
 async def _call(monkeypatch: pytest.MonkeyPatch, answer: SourcePreview) -> Any:
@@ -96,7 +96,9 @@ async def test_a_pubmed_that_failed_is_a_502(monkeypatch: pytest.MonkeyPatch) ->
 async def test_a_saved_import_is_queued_or_said_to_have_failed(
     monkeypatch: pytest.MonkeyPatch, route: str, queued: bool, import_status: str
 ) -> None:
-    saved = QueuedImport(search_id=uuid4(), sync_run_id=uuid4(), count=2, pmids=["1", "2"])
+    saved = QueuedImport(
+        search_id=uuid4(), sync_run_id=uuid4(), count=2, source="pubmed", ids=["1", "2"]
+    )
     service, enqueue = AsyncMock(return_value=saved), AsyncMock(return_value=queued)
     monkeypatch.setattr(ep, "enqueue_import", enqueue)
     project_id, user_sub, today = uuid4(), uuid4(), datetime.now(UTC).date()
@@ -125,7 +127,7 @@ async def test_a_saved_import_is_queued_or_said_to_have_failed(
             open_client="opener",
         )
     else:
-        monkeypatch.setattr(ep, "retry_pubmed_search", service)
+        monkeypatch.setattr(ep, "retry_search", service)
         response = await ep.retry_pubmed_import.__wrapped__(search_run_id=saved.search_id, **common)
         service.assert_awaited_once_with(
             "db", project_id=project_id, user_id=user_sub, search_run_id=saved.search_id
@@ -135,7 +137,8 @@ async def test_a_saved_import_is_queued_or_said_to_have_failed(
         "db",
         project_id=project_id,
         sync_run_id=saved.sync_run_id,
-        pmids=["1", "2"],
+        source="pubmed",
+        ids=["1", "2"],
         trace_id="t-1",
     )
     assert response.trace_id == "t-1"
@@ -150,8 +153,10 @@ async def test_a_saved_import_is_queued_or_said_to_have_failed(
 async def test_a_run_that_could_not_be_failed_is_told_as_failed(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    saved = QueuedImport(search_id=uuid4(), sync_run_id=uuid4(), count=1, pmids=["1"])
-    monkeypatch.setattr(ep, "retry_pubmed_search", AsyncMock(return_value=saved))
+    saved = QueuedImport(
+        search_id=uuid4(), sync_run_id=uuid4(), count=1, source="pubmed", ids=["1"]
+    )
+    monkeypatch.setattr(ep, "retry_search", AsyncMock(return_value=saved))
     monkeypatch.setattr(ep, "enqueue_import", AsyncMock(side_effect=OSError("database gone")))
 
     response = await ep.retry_pubmed_import.__wrapped__(
@@ -166,7 +171,7 @@ async def test_a_run_that_could_not_be_failed_is_told_as_failed(
 
 
 async def test_zero_results_queue_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    saved = QueuedImport(search_id=uuid4(), sync_run_id=None, count=0, pmids=[])
+    saved = QueuedImport(search_id=uuid4(), sync_run_id=None, count=0, source="pubmed", ids=[])
     enqueue = AsyncMock()
     monkeypatch.setattr(ep, "run_pubmed_search", AsyncMock(return_value=saved))
     monkeypatch.setattr(ep, "enqueue_import", enqueue)

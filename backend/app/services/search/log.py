@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.search_run import SearchRun
 from app.schemas.search_run import SearchLog, SearchRunRead
 from app.services.advisory_locks import take_advisory_xact_lock
-from app.services.pubmed_import_service import PUBMED_IMPORT_LOCK
+from app.services.queued_import_service import IMPORT_LOCK
 from app.services.search.runs import kind_of
 
 
@@ -21,7 +21,7 @@ async def log_search(
     db: AsyncSession, *, project_id: UUID, user_id: UUID, body: SearchLog
 ) -> SearchRunRead:
     """Store the search and commit."""
-    await take_advisory_xact_lock(db, project_id, PUBMED_IMPORT_LOCK)
+    await take_advisory_xact_lock(db, project_id, IMPORT_LOCK)
     search = SearchRun(
         project_id=project_id,
         created_by=user_id,

@@ -38,15 +38,12 @@ from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.article_delete_service import delete_project_articles
 from app.services.prisma_service import prisma_counts
 from app.services.pubmed_client import PubMedFetchError, PubMedSearch
-from app.services.pubmed_import_service import PUBMED_IMPORT_LOCK, PubmedImportService
-from app.services.search import pubmed_run
+from app.services.pubmed_import_service import PubmedImportService
+from app.services.queued_import_service import IMPORT_LOCK
+from app.services.search import queued_run
 from app.services.search.identified import identified_by_source
-from app.services.search.pubmed_run import (
-    QueuedImport,
-    outstanding_ids,
-    retry_pubmed_search,
-    run_pubmed_search,
-)
+from app.services.search.pubmed_run import run_pubmed_search
+from app.services.search.queued_run import QueuedImport, outstanding_ids, retry_search
 from app.services.search.quotas import CHECKS, RUNS, spend
 from app.worker import queue_health
 from tests.integration.helpers.engine_setup import client_as
@@ -428,12 +425,12 @@ async def test_no_connection_waits_on_the_queue_and_the_quota(
             spend(*args)
 
         monkeypatch.setattr(queue_health, "is_queue_available", ping)
-        monkeypatch.setattr(pubmed_run, "spend", counted)
+        monkeypatch.setattr(queued_run, "spend", counted)
         ids = {"project_id": project.pid, "user_id": project.user}
         if route == "run":
             await run_pubmed_search(db, **ids, query="asthma", open_client=project.pubmed.open)
         else:
-            await retry_pubmed_search(db, **ids, search_run_id=search_id)
+            await retry_search(db, **ids, search_run_id=search_id)
 
     assert seen == [("queue", False, 0), ("quota", False, 0)]
 
@@ -479,9 +476,9 @@ async def test_who_lost_the_role_while_a_retry_waited_saves_nothing(
         spend(*args)
         past_the_first_check.set()
 
-    monkeypatch.setattr(pubmed_run, "spend", counted)
+    monkeypatch.setattr(queued_run, "spend", counted)
     async with project.factory() as holder:
-        await take_advisory_xact_lock(holder, project.pid, PUBMED_IMPORT_LOCK)
+        await take_advisory_xact_lock(holder, project.pid, IMPORT_LOCK)
         retrying = asyncio.create_task(project.retry(search_id))
         await asyncio.wait_for(past_the_first_check.wait(), 10)
         await run_sql(project.factory, text(_DOWNGRADED.format(pid=project.pid, user=project.user)))
@@ -587,7 +584,7 @@ async def test_two_retries_at_once_make_one_import(project: _Project) -> None:
 
     async def retry(user: UUID) -> QueuedImport:
         async with project.factory() as db:
-            return await retry_pubmed_search(
+            return await retry_search(
                 db, project_id=project.pid, user_id=user, search_run_id=search_id
             )
 
@@ -718,9 +715,10 @@ async def test_a_run_that_cannot_be_failed_is_still_a_saved_search(
     data = response.json()["data"]
     assert (response.status_code, data["import_status"]) == (202, "failed")
     assert data["search_id"] == str((await project.searches())[0].id)
-    [told] = [log for log in logs if log["event"] == "pubmed_import_not_marked_failed"]
-    assert (told["log_level"], told["sync_run_id"], told["error_type"]) == (
+    [told] = [log for log in logs if log["event"] == "import_not_marked_failed"]
+    assert (told["log_level"], told["source"], told["sync_run_id"], told["error_type"]) == (
         "error",
+        "pubmed",
         data["sync_run_id"],
         "OSError",
     )
@@ -768,7 +766,7 @@ async def test_runs_and_retries_share_one_quota(project: _Project) -> None:
         assert _error(refused) == (
             429,
             "RATE_LIMIT_EXCEEDED",
-            "Too many PubMed searches. Try again in a minute.",
+            "Too many searches. Try again in a minute.",
         )
         assert refused.json()["error"]["details"]["retry_after"] >= 1
 

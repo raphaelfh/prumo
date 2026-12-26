@@ -18,6 +18,8 @@ worker contract.
 
 from __future__ import annotations
 
+import inspect
+
 import pytest
 
 from app.worker.celery_app import celery_app
@@ -68,3 +70,19 @@ def test_module_has_explicit_task_route(module: str, _sample_task: str) -> None:
         f"task_routes. Add e.g. `{pattern!r}: {{'queue': 'celery'}}` "
         f"explicitly so the test guarantees no drift."
     )
+
+
+def test_import_register_task_is_registered_and_routed() -> None:
+    from app.worker.tasks import import_tasks  # noqa: F401 - registers the tasks
+
+    name = "app.worker.tasks.import_tasks.import_register_task"
+    assert name in celery_app.tasks
+    assert celery_app.amqp.router.route({}, name)["queue"].name == "imports"
+
+
+def test_import_pubmed_task_keeps_its_argument_names() -> None:
+    """A message queued before a deploy is read by the worker after it."""
+    from app.worker.tasks.import_tasks import import_pubmed_task
+
+    names = list(inspect.signature(import_pubmed_task.run).parameters)
+    assert names == ["project_id", "sync_run_id", "pmids", "trace_id"]

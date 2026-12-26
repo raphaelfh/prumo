@@ -26,9 +26,9 @@ export function ActiveFilterChips({
                 {filters.map(({column, label, value}) => (
                     <span
                         key={`${column}-${value}`}
-                        className="inline-flex items-center gap-1 rounded-md border border-border/50 bg-muted/40 px-2 py-1 text-[11px] text-foreground"
+                        className="inline-flex max-w-full items-center gap-1 rounded-md border border-border/50 bg-muted/40 px-2 py-1 text-[11px] text-foreground"
                     >
-                        <span className="truncate max-w-[120px]">
+                        <span title={`${label}: ${value}`} className="min-w-0 max-w-60 truncate">
                             {label}: {value}
                         </span>
                         <IconButton

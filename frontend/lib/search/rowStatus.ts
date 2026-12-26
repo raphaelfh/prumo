@@ -2,6 +2,7 @@
 import {t} from '@/lib/copy';
 import {formatCalendarDate, formatLocalDate} from '@/lib/format-date';
 import {fill} from '@/lib/reporting/fill';
+import {searchSourceLabel} from '@/lib/search/sources';
 import type {SearchRow} from '@/services/searchService';
 
 export interface RowStatus {
@@ -12,9 +13,18 @@ export interface RowStatus {
 
 const number = (n: number) => n.toLocaleString('en-US');
 
-/** The line for the PMIDs PubMed did not return: the row's note and its details say the same. */
-export function notReturned(count: number): string {
-  return count === 1 ? t('search', 'statusNotReturnedOne') : fill(t('search', 'statusNotReturned'), {n: number(count)});
+/** The line for the records a source did not return: the row's note and its details say the same. */
+export function notReturned(source: string, count: number): string {
+  return count === 1
+    ? fill(t('search', 'statusNotReturnedOne'), {source})
+    : fill(t('search', 'statusNotReturned'), {source, n: number(count)});
+}
+
+/** The line for the records that came back in a form prumo cannot read, in both places too. */
+export function notRead(source: string, count: number): string {
+  return count === 1
+    ? fill(t('search', 'statusUnreadableOne'), {source})
+    : fill(t('search', 'statusUnreadable'), {source, n: number(count)});
 }
 
 function statusText(row: SearchRow): string {
@@ -52,7 +62,9 @@ export function rowStatus(row: SearchRow): RowStatus {
       notes.push(fill(t('search', 'statusFileOpen'), {file: file.file_name ?? t('search', 'unnamedFile')}));
     }
   }
-  if (row.not_found_count > 0) notes.push(notReturned(row.not_found_count));
+  const source = searchSourceLabel(row.source, row.source_label);
+  if (row.not_found_count > 0) notes.push(notReturned(source, row.not_found_count));
+  if (row.unreadable_count > 0) notes.push(notRead(source, row.unreadable_count));
   return {text: statusText(row), notes};
 }
 

@@ -22,9 +22,11 @@ SearchSource = Literal[
 SearchKind = Literal["database", "register"]
 QueryOrigin = Literal["run_here", "as_copied", "changed", "pasted", "not_recorded"]
 ImportRunStatus = Literal["pending", "running", "completed", "failed"]
-# Why a run failed, when known: NCBI kept failing, the task hit its time
-# limit, or the run stayed live past the stale cutoff.
-ImportRunErrorCode = Literal["NCBI_UNAVAILABLE", "IMPORT_TIME_LIMIT", "IMPORT_STALE"]
+# Why a run failed, when known: NCBI or ClinicalTrials.gov kept failing, the task
+# hit its time limit, or the run stayed live past the stale cutoff.
+ImportRunErrorCode = Literal[
+    "NCBI_UNAVAILABLE", "REGISTER_UNAVAILABLE", "IMPORT_TIME_LIMIT", "IMPORT_STALE"
+]
 CorrectableField = Literal[
     "source",
     "source_label",
@@ -215,7 +217,18 @@ class SearchImportRead(BaseModel):
     error_code: ImportRunErrorCode | None
     done: int = Field(description="Records of the search that got an answer.")
     total: int = Field(description="Records the search found.")
-    can_retry: bool = Field(description="Whether the caller may import the rest again.")
+    can_retry: bool = Field(
+        description="Whether the caller may import the rest again, and it may still come."
+    )
+
+
+class RegisterRunRead(BaseModel):
+    """What a search run on ClinicalTrials.gov sent, and the data it read."""
+
+    concepts: list[str] = Field(description="Names of the picked concepts.")
+    left_out: list[str] = Field(description="Terms with * that were not sent.")
+    api_version: str
+    data_timestamp: str
 
 
 class SearchRow(SearchRunRef):
@@ -234,8 +247,17 @@ class SearchRow(SearchRunRef):
     refused: int
     files: list[SearchFileRead]
     import_run: SearchImportRead | None = Field(description="Only for a search run in prumo.")
+    register_run: RegisterRunRead | None = Field(
+        description="Only for a search run on ClinicalTrials.gov."
+    )
     not_found_count: int
-    not_found: list[str] = Field(description="PMIDs PubMed did not return; the first 200.")
+    not_found: list[str] = Field(
+        description="PMIDs or NCT numbers the source did not return; the first 200."
+    )
+    unreadable_count: int = Field(
+        description="Records of a search run in prumo that came back and could not be read."
+    )
+    unreadable: list[str] = Field(description="Their PMIDs or NCT numbers; the first 200.")
     created_at: datetime
     created_by_name: str | None
     corrected_at: datetime | None

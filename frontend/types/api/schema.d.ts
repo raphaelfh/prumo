@@ -2070,6 +2070,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/searches/clinicaltrials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Register Query
+         * @description Run the picked concepts on ClinicalTrials.gov, save the search and import every study.
+         */
+        post: operations["run_register_query_api_v1_projects__project_id__searches_clinicaltrials_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/searches/clinicaltrials/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Register Search
+         * @description The expression of the picked concepts and how many studies it finds. Nothing is saved.
+         */
+        post: operations["check_register_search_api_v1_projects__project_id__searches_clinicaltrials_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/searches/clinicaltrials/words": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count Register Words
+         * @description How many studies each word finds alone. The words go to the register and are not stored.
+         */
+        post: operations["count_register_words_api_v1_projects__project_id__searches_clinicaltrials_words_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/searches/pubmed": {
         parameters: {
             query?: never;
@@ -4775,23 +4835,6 @@ export interface components {
              */
             trace_id?: string | null;
         };
-        /** ApiResponse[PubmedSearchStarted] */
-        ApiResponse_PubmedSearchStarted_: {
-            /** @description Response data */
-            data?: components["schemas"]["PubmedSearchStarted"] | null;
-            /** @description Error details */
-            error?: components["schemas"]["ErrorDetail"] | null;
-            /**
-             * Ok
-             * @description Whether the operation succeeded
-             */
-            ok: boolean;
-            /**
-             * Trace Id
-             * @description Trace identifier
-             */
-            trace_id?: string | null;
-        };
         /** ApiResponse[QualitySummaryRead] */
         ApiResponse_QualitySummaryRead_: {
             /** @description Response data */
@@ -4813,6 +4856,40 @@ export interface components {
         ApiResponse_ReconciliationRead_: {
             /** @description Response data */
             data?: components["schemas"]["ReconciliationRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[RegisterCheck] */
+        ApiResponse_RegisterCheck_: {
+            /** @description Response data */
+            data?: components["schemas"]["RegisterCheck"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[RegisterWordsRead] */
+        ApiResponse_RegisterWordsRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["RegisterWordsRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -5187,6 +5264,23 @@ export interface components {
         ApiResponse_SearchRunRead_: {
             /** @description Response data */
             data?: components["schemas"]["SearchRunRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[SearchStarted] */
+        ApiResponse_SearchStarted_: {
+            /** @description Response data */
+            data?: components["schemas"]["SearchStarted"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -8034,15 +8128,16 @@ export interface components {
          * ImportRunRead
          * @description One import run's status and counts.
          *
-         *     For a PubMed run ``failed`` is the stored total of ``not_found`` plus
-         *     ``fetch_failed`` (NCBI unavailable or an unparseable record); both are 0
-         *     for the other sources. ``unchanged`` matched an article and filled nothing.
+         *     For a run a task imports (PubMed, ClinicalTrials.gov) ``failed`` is the stored
+         *     total of ``not_found`` plus ``fetch_failed`` (the source unavailable or an
+         *     unparseable record); both are 0 for the other sources. ``unchanged`` matched
+         *     an article and filled nothing.
          */
         ImportRunRead: {
             /** Completed At */
             completed_at: string | null;
             /** Error Code */
-            error_code: ("NCBI_UNAVAILABLE" | "IMPORT_TIME_LIMIT" | "IMPORT_STALE") | null;
+            error_code: ("NCBI_UNAVAILABLE" | "REGISTER_UNAVAILABLE" | "IMPORT_TIME_LIMIT" | "IMPORT_STALE") | null;
             /** Failed */
             failed: number;
             /** Fetch Failed */
@@ -8057,7 +8152,7 @@ export interface components {
              * Source
              * @enum {string}
              */
-            source: "pubmed" | "zotero" | "ris";
+            source: "pubmed" | "clinicaltrials" | "zotero" | "ris";
             /**
              * Started At
              * Format: date-time
@@ -11523,32 +11618,6 @@ export interface components {
              */
             strategy_version?: number | null;
         };
-        /**
-         * PubmedSearchStarted
-         * @description A saved PubMed search and the state of its import.
-         */
-        PubmedSearchStarted: {
-            /**
-             * Count
-             * @description The records PubMed found; for a retry, those asked again.
-             */
-            count: number;
-            /**
-             * Import Status
-             * @description ``failed``: saved, but not queued; null without a run.
-             */
-            import_status: ("pending" | "failed") | null;
-            /**
-             * Search Id
-             * Format: uuid
-             */
-            search_id: string;
-            /**
-             * Sync Run Id
-             * @description Null when there is nothing to import.
-             */
-            sync_run_id: string | null;
-        };
         /** QualityCell */
         QualityCell: {
             /** Label */
@@ -11654,6 +11723,122 @@ export interface components {
         ReconciliationWrite: {
             /** Reconciled */
             reconciled: boolean;
+        };
+        /**
+         * RegisterCheck
+         * @description What would be sent and how many studies it finds; nothing is saved.
+         */
+        RegisterCheck: {
+            /**
+             * As Phrase
+             * @description Nearby-words terms, sent as a phrase.
+             */
+            as_phrase: components["schemas"]["RegisterWord"][];
+            /** Count */
+            count: number;
+            /** Expression */
+            expression: string;
+            /**
+             * Left Out
+             * @description Terms with *, which are not sent.
+             */
+            left_out: components["schemas"]["RegisterWord"][];
+            /**
+             * Words
+             * @description Sent, in the order of the expression.
+             */
+            words: components["schemas"]["RegisterWord"][];
+        };
+        /**
+         * RegisterPick
+         * @description Concepts of the saved strategy; their order does not matter.
+         */
+        RegisterPick: {
+            /** Concept Ids */
+            concept_ids: string[];
+            /**
+             * Strategy Version
+             * @description The saved strategy the concepts are of.
+             */
+            strategy_version: number;
+        };
+        /**
+         * RegisterRunQuery
+         * @description The picked concepts to run now, and the day it is where the person runs them.
+         */
+        RegisterRunQuery: {
+            /** Concept Ids */
+            concept_ids: string[];
+            /**
+             * Searched On
+             * @description The person's own date, at most a day from the UTC date; the UTC date without it.
+             */
+            searched_on?: string | null;
+            /**
+             * Strategy Version
+             * @description The saved strategy the concepts are of.
+             */
+            strategy_version: number;
+        };
+        /**
+         * RegisterRunRead
+         * @description What a search run on ClinicalTrials.gov sent, and the data it read.
+         */
+        RegisterRunRead: {
+            /** Api Version */
+            api_version: string;
+            /**
+             * Concepts
+             * @description Names of the picked concepts.
+             */
+            concepts: string[];
+            /** Data Timestamp */
+            data_timestamp: string;
+            /**
+             * Left Out
+             * @description Terms with * that were not sent.
+             */
+            left_out: string[];
+        };
+        /**
+         * RegisterWord
+         * @description A term of a concept, as it is or would be sent.
+         */
+        RegisterWord: {
+            /** Concept Id */
+            concept_id: string;
+            /** Text */
+            text: string;
+        };
+        /**
+         * RegisterWordCount
+         * @description How many studies one word finds; 0 means the service does not know it.
+         */
+        RegisterWordCount: {
+            /** Count */
+            count: number | null;
+            /**
+             * Status
+             * @description not_counted: the quota or the time ended first.
+             * @enum {string}
+             */
+            status: "counted" | "failed" | "not_counted";
+        };
+        /** RegisterWordsRead */
+        RegisterWordsRead: {
+            /**
+             * Counts
+             * @description One per word, in the order asked.
+             */
+            counts: components["schemas"]["RegisterWordCount"][];
+        };
+        /**
+         * RegisterWordsRequest
+         * @description Words to count on ClinicalTrials.gov, each on its own, as one phrase.
+         */
+        RegisterWordsRequest: {
+            /** Words */
+            words: string[];
         };
         /**
          * RepublishTemplateVersionRequest
@@ -13099,7 +13284,7 @@ export interface components {
         SearchImportRead: {
             /**
              * Can Retry
-             * @description Whether the caller may import the rest again.
+             * @description Whether the caller may import the rest again, and it may still come.
              */
             can_retry: boolean;
             /**
@@ -13108,7 +13293,7 @@ export interface components {
              */
             done: number;
             /** Error Code */
-            error_code: ("NCBI_UNAVAILABLE" | "IMPORT_TIME_LIMIT" | "IMPORT_STALE") | null;
+            error_code: ("NCBI_UNAVAILABLE" | "REGISTER_UNAVAILABLE" | "IMPORT_TIME_LIMIT" | "IMPORT_STALE") | null;
             /**
              * Status
              * @enum {string}
@@ -13216,7 +13401,7 @@ export interface components {
             limits_note: string | null;
             /**
              * Not Found
-             * @description PMIDs PubMed did not return; the first 200.
+             * @description PMIDs or NCT numbers the source did not return; the first 200.
              */
             not_found: string[];
             /** Not Found Count */
@@ -13236,6 +13421,8 @@ export interface components {
             reading: string | null;
             /** Refused */
             refused: number;
+            /** @description Only for a search run on ClinicalTrials.gov. */
+            register_run: components["schemas"]["RegisterRunRead"] | null;
             /** Reported Count */
             reported_count: number | null;
             /**
@@ -13257,6 +13444,16 @@ export interface components {
              * @description Whether the strategy it ran still gives the same query; null for a search made without one, or when the saved strategy cannot be read.
              */
             strategy: ("current" | "earlier") | null;
+            /**
+             * Unreadable
+             * @description Their PMIDs or NCT numbers; the first 200.
+             */
+            unreadable: string[];
+            /**
+             * Unreadable Count
+             * @description Records of a search run in prumo that came back and could not be read.
+             */
+            unreadable_count: number;
             /** Withdrawn At */
             withdrawn_at: string | null;
             /** Withdrawn By Name */
@@ -13336,6 +13533,32 @@ export interface components {
             source: "pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other";
             /** Source Label */
             source_label: string | null;
+        };
+        /**
+         * SearchStarted
+         * @description A saved search and the state of its import.
+         */
+        SearchStarted: {
+            /**
+             * Count
+             * @description The records the source found; for a retry, those asked again.
+             */
+            count: number;
+            /**
+             * Import Status
+             * @description ``failed``: saved, but not queued; null without a run.
+             */
+            import_status: ("pending" | "failed") | null;
+            /**
+             * Search Id
+             * Format: uuid
+             */
+            search_id: string;
+            /**
+             * Sync Run Id
+             * @description Null when there is nothing to import.
+             */
+            sync_run_id: string | null;
         };
         /**
          * SectionCreateRequest
@@ -19827,6 +20050,210 @@ export interface operations {
             };
         };
     };
+    run_register_query_api_v1_projects__project_id__searches_clinicaltrials_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterRunQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_SearchStarted_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No saved strategy, or not the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No concept or over ten, one listed twice, an unknown field, or an expression that cannot be sent (REGISTER_EXPRESSION_REFUSED); a date over a day from the UTC date; or more studies than one search can bring in (SEARCH_TOO_LARGE) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 5 searches a minute, retries included */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ClinicalTrials.gov did not answer, did not list every study, or changed its data twice (details.reason is data_changed) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Task queue unavailable or a strategy saved by a newer version of prumo; nothing was saved */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    check_register_search_api_v1_projects__project_id__searches_clinicaltrials_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterPick"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_RegisterCheck_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No saved strategy, or not the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No concept or over ten, one listed twice, an unknown field, or an expression that cannot be sent (REGISTER_EXPRESSION_REFUSED) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 10 checks a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description ClinicalTrials.gov did not answer, or answered with an error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A strategy saved by a newer version of prumo */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    count_register_words_api_v1_projects__project_id__searches_clinicaltrials_words_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterWordsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_RegisterWordsRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No word, more than 5, an unknown field, or a word that cannot be sent */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 60 requests a minute; a spent quota of word counts is told per word instead */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     run_pubmed_query_api_v1_projects__project_id__searches_pubmed_post: {
         parameters: {
             query?: never;
@@ -19848,7 +20275,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse_PubmedSearchStarted_"];
+                    "application/json": components["schemas"]["ApiResponse_SearchStarted_"];
                 };
             };
             /** @description A member without a reviewer role */
@@ -20036,7 +20463,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse_PubmedSearchStarted_"];
+                    "application/json": components["schemas"]["ApiResponse_SearchStarted_"];
                 };
             };
             /** @description A member without a reviewer role */
@@ -20074,7 +20501,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description NCBI_EMAIL unset or task queue unavailable; nothing was saved */
+            /** @description NCBI_EMAIL unset (a PubMed search) or task queue unavailable; nothing was saved */
             503: {
                 headers: {
                     [name: string]: unknown;

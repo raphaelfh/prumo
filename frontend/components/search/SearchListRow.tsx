@@ -11,7 +11,7 @@ import {useRetrySearchImport} from '@/hooks/search/usePubmedSearch';
 import {t} from '@/lib/copy';
 import {formatCalendarDate, formatLocalDate} from '@/lib/format-date';
 import {fill} from '@/lib/reporting/fill';
-import {importUnderWay, lastSearched, notReturned, rowStatus} from '@/lib/search/rowStatus';
+import {importUnderWay, lastSearched, notRead, notReturned, rowStatus} from '@/lib/search/rowStatus';
 import {searchErrorMessage} from '@/lib/search/searchErrors';
 import {localToday, searchSourceLabel} from '@/lib/search/sources';
 import {cn} from '@/lib/utils';
@@ -28,7 +28,36 @@ const Text = ({children}: {children: string}) => (
   <p className="max-h-64 max-w-[36em] overflow-y-auto whitespace-pre-wrap break-words">{children}</p>
 );
 
+/** What a run on the register was built from, and the data it read. */
+function RegisterRun({run}: {run: NonNullable<SearchRow['register_run']>}) {
+  return (
+    <div className="max-w-[36em] break-words text-muted-foreground">
+      <p>{fill(t('register', 'usedConcepts'), {names: run.concepts.join(', ')})}</p>
+      {run.left_out.length > 0 && <p>{fill(t('register', 'notSent'), {words: run.left_out.join(', ')})}</p>}
+      <p>
+        {fill(t('register', 'dataOf'), {
+          date: formatCalendarDate(run.data_timestamp.slice(0, 10)),
+          version: run.api_version,
+        })}
+      </p>
+    </div>
+  );
+}
+
+/** The ids of records that did not come in; the server lists only the first of many. */
+function MissingIds({label, ids, count}: {label: string; ids: string[]; count: number}) {
+  return (
+    <Detail label={label}>
+      <Text>{ids.join(', ')}</Text>
+      {count > ids.length && (
+        <p className="text-muted-foreground">{fill(t('search', 'notReturnedFirst'), {n: ids.length})}</p>
+      )}
+    </Detail>
+  );
+}
+
 function Details({row}: {row: SearchRow}) {
+  const source = searchSourceLabel(row.source, row.source_label);
   return (
     <div className="space-y-2 pb-1 pt-1">
       {row.query_text ? (
@@ -62,15 +91,12 @@ function Details({row}: {row: SearchRow}) {
           </ul>
         </Detail>
       )}
+      {row.register_run && <RegisterRun run={row.register_run} />}
       {row.not_found.length > 0 && (
-        <Detail label={notReturned(row.not_found_count)}>
-          <Text>{row.not_found.join(', ')}</Text>
-          {row.not_found_count > row.not_found.length && (
-            <p className="text-muted-foreground">
-              {fill(t('search', 'notReturnedFirst'), {n: row.not_found.length})}
-            </p>
-          )}
-        </Detail>
+        <MissingIds label={notReturned(source, row.not_found_count)} ids={row.not_found} count={row.not_found_count} />
+      )}
+      {row.unreadable_count > 0 && (
+        <MissingIds label={notRead(source, row.unreadable_count)} ids={row.unreadable} count={row.unreadable_count} />
       )}
       {row.created_by_name && (
         <p className="text-muted-foreground">{fill(t('search', 'loggedBy'), {name: row.created_by_name})}</p>
