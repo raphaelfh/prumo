@@ -13,6 +13,7 @@ import {SynonymList} from '@/components/search/strategy/SynonymList';
 import {TermRow} from '@/components/search/strategy/TermRow';
 import {Input} from '@/components/ui/input';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
+import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {
@@ -48,6 +49,7 @@ interface ConceptBlockProps {
   autoFocus: boolean;
   onChange: ChangeBlocks;
   onRemove: () => void;
+  onUnfinished: OnUnfinished;
 }
 
 /** Stable while a term changes how it is matched, so its row keeps the focus. */
@@ -62,7 +64,8 @@ function rowKeys(terms: Term[]): string[] {
 }
 
 export function ConceptBlock(props: ConceptBlockProps) {
-  const {projectId, concept, protocolText, saved, countOf, canReview, locked, autoFocus, onChange, onRemove} = props;
+  const {projectId, concept, protocolText, saved, countOf, canReview, locked, autoFocus, onChange, onRemove} =
+    props;
   const errorId = useId();
   const fullId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -76,6 +79,8 @@ export function ConceptBlock(props: ConceptBlockProps) {
   const [offered, setOffered] = useState<string[] | null>(null);
 
   const problem = nameProblem(name);
+  // An empty one needs no question: the last name comes back as the box is left.
+  useUnfinished(canReview && problem === 'long', props.onUnfinished);
   // A saved name comes back trimmed: the spaces alone are no news.
   const stale = seen.name.trim() !== concept.name.trim();
   if (stale && (locked || (!typing && !problem))) {

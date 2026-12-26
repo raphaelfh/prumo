@@ -75,7 +75,13 @@ export function PastePubmedPanel({projectId, text, onTextChange, onSaved, onClos
         <p className="text-muted-foreground">{t('search', 'sentToPubmed')}</p>
       </div>
 
-      {result && <PubmedCheckResult result={result} askedAt={check.submittedAt} outdated={outdated} />}
+      {result && (
+        <PubmedCheckResult
+          result={result}
+          askedAt={check.submittedAt}
+          outdated={outdated ? t('search', 'resultOutdated') : null}
+        />
+      )}
       {error && (
         <p role="alert" className="max-w-[36em] break-words text-destructive">
           {error}

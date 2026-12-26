@@ -3,6 +3,10 @@ import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 
+/** The strategy is no longer the version the request was about, whoever saved the newer one. */
+export const isStrategyChanged = (error: unknown): boolean =>
+  error instanceof ApiError && error.code === 'STRATEGY_CHANGED';
+
 /** A 5xx with one of these is the server's answer: it knows nothing was saved. */
 const ANSWERED = ['EXTERNAL_SERVICE_ERROR', 'SERVICE_UNAVAILABLE', 'NCBI_EMAIL_NOT_CONFIGURED'];
 
@@ -43,6 +47,24 @@ export function checkFailureMessage(error: unknown, otherwise = searchErrorMessa
 
 export function tooLargeMessage(count: number, limit: number): string {
   return fill(t('search', 'tooMany'), {count: count.toLocaleString('en-US'), limit: limit.toLocaleString('en-US')});
+}
+
+const isUnavailable = (error: unknown): error is ApiError =>
+  error instanceof ApiError && error.code === 'SERVICE_UNAVAILABLE';
+
+/** Why the strategy could not be read. */
+export function strategyReadMessage(error: unknown): string {
+  // The server says there that a newer prumo saved it, and what to do.
+  return isUnavailable(error) ? error.message : t('search', 'loadErrorMessage');
+}
+
+/** Why the strategy was not saved. */
+export function strategySaveMessage(error: unknown): string {
+  if (isAnswerLost(error)) return t('strategy', 'leftNoAnswer');
+  if (isUnavailable(error)) return error.message;
+  // By status: its code speaks of a run.
+  if (error instanceof ApiError && error.status === 409) return t('strategy', 'leftConflict');
+  return changeErrorMessage(error);
 }
 
 /** A refused correction or withdrawal says why in the server's own words. */

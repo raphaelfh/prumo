@@ -13,6 +13,7 @@ import {Textarea} from '@/components/ui/textarea';
 import {ToggleGroup, ToggleGroupItem} from '@/components/ui/toggle-group';
 import {SECTION_HEADING} from '@/components/ui/typography';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
+import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur} from '@/lib/dialogOpener';
 import {fill} from '@/lib/reporting/fill';
@@ -31,9 +32,10 @@ interface ReusedSourcesProps {
   canReview: boolean;
   locked: boolean;
   onEdit: StrategyDraft['edit'];
+  onUnfinished: OnUnfinished;
 }
 
-export function ReusedSources({document, canReview, locked, onEdit}: ReusedSourcesProps) {
+export function ReusedSources({document, canReview, locked, onEdit, onUnfinished}: ReusedSourcesProps) {
   const id = useId();
   const section = useRef<HTMLElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -42,11 +44,17 @@ export function ReusedSources({document, canReview, locked, onEdit}: ReusedSourc
   const [missing, setMissing] = useState(false);
   const sources = document.reused;
   const full = sources.length >= MAX_SOURCES;
+  useUnfinished(canReview && (written.note.trim() !== '' || written.reference.trim() !== ''), onUnfinished);
   if (!canReview && sources.length === 0) return null;
 
   const write = (change: Partial<Source>) => {
     setWritten((now) => ({...now, ...change}));
     setMissing(false);
+  };
+  /** The message under the form is about each box still empty. */
+  const refusal = (text: string) => {
+    const invalid = missing && text.trim() === '';
+    return {'aria-invalid': invalid, 'aria-describedby': invalid ? `${id}-missing` : undefined};
   };
   const add = () => {
     if (locked || full) return;
@@ -138,6 +146,7 @@ export function ReusedSources({document, canReview, locked, onEdit}: ReusedSourc
                 <Label htmlFor={`${id}-note`}>{t('strategy', 'reusedNote')}</Label>
                 <Textarea
                   id={`${id}-note`}
+                  {...refusal(written.note)}
                   size="sm"
                   maxLength={MAX_NOTE_LENGTH}
                   readOnly={locked}
@@ -149,6 +158,7 @@ export function ReusedSources({document, canReview, locked, onEdit}: ReusedSourc
                 <Label htmlFor={`${id}-reference`}>{t('strategy', 'reusedReference')}</Label>
                 <Input
                   id={`${id}-reference`}
+                  {...refusal(written.reference)}
                   size="sm"
                   maxLength={MAX_NOTE_LENGTH}
                   readOnly={locked}
@@ -157,7 +167,7 @@ export function ReusedSources({document, canReview, locked, onEdit}: ReusedSourc
                 />
               </div>
               {missing && (
-                <p role="alert" className="text-destructive">
+                <p id={`${id}-missing`} role="alert" className="text-destructive">
                   {t('strategy', 'needSource')}
                 </p>
               )}

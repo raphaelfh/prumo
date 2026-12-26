@@ -148,7 +148,7 @@ describe('StrategyView', () => {
     const user = userEvent.setup();
     const {dialog} = await conflicted();
     expect(within(dialog).getByText(/Bia saved it on Dec 20, 2026/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('textbox', {name: 'Their query'})).toHaveValue('theirs');
+    expect(within(dialog).getByRole('textbox', {name: 'The other query'})).toHaveValue('theirs');
     expect(within(dialog).getByRole('textbox', {name: 'Your query'})).toHaveValue('asthma mine');
     const write = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('denied'));
     await user.click(within(dialog).getByRole('button', {name: 'Copy mine'}));
@@ -162,9 +162,9 @@ describe('StrategyView', () => {
     const {api, dialog} = await conflicted();
     await userEvent.click(within(dialog).getByRole('button', {name: 'Close'}));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    const open = screen.getByRole('button', {name: 'See their version'});
+    const open = screen.getByRole('button', {name: 'See the other version'});
     await waitFor(() => expect(open).toHaveFocus());
-    expect(screen.getByText('Not saved: someone else changed this strategy.')).toBeInTheDocument();
+    expect(screen.getByText('Not saved: this strategy was changed elsewhere.')).toBeInTheDocument();
     expect(box()).toHaveAttribute('readonly');
     await afterDelay();
     expect(api.puts).toHaveLength(1);
@@ -175,12 +175,12 @@ describe('StrategyView', () => {
     await waitFor(() => expect(open).toHaveFocus());
   });
 
-  it('Use theirs shows their query and returns the focus to the view', async () => {
+  it('Use the other version shows their query and returns the focus to the view', async () => {
     const {dialog} = await conflicted();
-    await userEvent.click(within(dialog).getByRole('button', {name: 'Use theirs'}));
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Use the other version'}));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(box()).toHaveValue('theirs');
-    expect(screen.queryByRole('button', {name: 'See their version'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'See the other version'})).toBeNull();
     expect(document.activeElement).not.toBe(document.body);
   });
 
@@ -226,6 +226,29 @@ describe('StrategyView', () => {
     expect(api.puts.map((put) => put.row_version)).toEqual([1]);
     expect(api.stored).toMatchObject({row_version: 2, document: {query_text: 'theirs'}});
     act(() => focusManager.setFocused(undefined));
+  });
+
+  it('a first strategy pasted and saved, then cleared over a newer version, says why, and the next text is a conflict', async () => {
+    const api = start(STRATEGY_PATH, null as never);
+    await screen.findByText('Start a search strategy');
+    await press('Paste a PubMed query');
+    await userEvent.paste('asthma');
+    await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    const reads = api.gets;
+    api.stored = strategyRead(textStrategy('theirs'), 2);
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await waitFor(() => expect(api.gets).toBeGreaterThan(reads));
+    // The answer has landed, under a box that keeps its own text.
+    await afterDelay();
+    act(() => focusManager.setFocused(undefined));
+    await userEvent.clear(box());
+    expect(screen.getByRole('alert')).toHaveTextContent('Write or paste a query.');
+    await userEvent.type(box(), 'mine');
+    expect(await screen.findByRole('dialog', {}, {timeout: 3000})).toBeInTheDocument();
+    expect(api.puts.map((put) => put.row_version)).toEqual([null, 1]);
+    expect(api.stored).toMatchObject({row_version: 2, document: {query_text: 'theirs'}});
   });
 
   it('an empty or too long query says why and keeps the last one', async () => {
@@ -351,7 +374,7 @@ describe('StrategyView', () => {
     const again = await screen.findByRole('dialog');
     expect(within(again).getByRole('textbox', {name: 'Your query'})).toHaveValue('asthma mine');
     expect(api.puts).toHaveLength(1);
-    await userEvent.click(within(again).getByRole('button', {name: 'Use theirs'}));
+    await userEvent.click(within(again).getByRole('button', {name: 'Use the other version'}));
     expect(box()).toHaveValue('theirs');
   });
 

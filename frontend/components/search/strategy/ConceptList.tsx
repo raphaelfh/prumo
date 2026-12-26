@@ -10,6 +10,7 @@ import {Button} from '@/components/ui/button';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
+import type {OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {
@@ -38,9 +39,11 @@ interface ConceptListProps {
   /** A conflict waits for its answer: the controls stay, and do nothing. */
   locked: boolean;
   onEdit: StrategyDraft['edit'];
+  onUnfinished: OnUnfinished;
 }
 
-export function ConceptList({projectId, document, page, saved, countOf, locked, onEdit}: ConceptListProps) {
+export function ConceptList(props: ConceptListProps) {
+  const {projectId, document, page, saved, countOf, locked, onEdit, onUnfinished} = props;
   const canReview = page.can_review;
   const [added, setAdded] = useState<string | null>(null);
   const [refused, setRefused] = useState<ReturnType<typeof termProblem>>(null);
@@ -130,6 +133,7 @@ export function ConceptList({projectId, document, page, saved, countOf, locked, 
               autoFocus={added === concept.id}
               onChange={change}
               onRemove={() => remove(index)}
+              onUnfinished={onUnfinished}
             />
           </li>
         ))}

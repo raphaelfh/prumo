@@ -355,7 +355,7 @@ describe('the strategy a search ran', () => {
     expect(await screen.findByText(EARLIER)).toBeVisible();
   });
 
-  it('after Use theirs with another query, Sources says so too', async () => {
+  it('after Use the other version with another query, Sources says so too', async () => {
     const {api, ran} = serveBoth();
     await userEvent.click(await screen.findByRole('button', {name: /^Run and import/}));
     await screen.findByRole('region', {name: 'Databases'});
@@ -364,7 +364,7 @@ describe('the strategy a search ran', () => {
     api.stored = strategyRead(textStrategy('theirs'), 2);
     await userEvent.type(box(), ' mine');
     const dialog = await screen.findByRole('dialog', {}, {timeout: 3000});
-    await userEvent.click(within(dialog).getByRole('button', {name: 'Use theirs'}));
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Use the other version'}));
     await press('Sources view');
     expect(await screen.findByText(EARLIER)).toBeVisible();
   });

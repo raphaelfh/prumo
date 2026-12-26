@@ -17,6 +17,10 @@ export interface StrategySession {
   refused: boolean;
   /** `saving` for as long as a save runs, whichever visit started it. */
   status: 'idle' | 'saving' | 'failed';
+  /** Why the last save failed; read only while `status` says so. */
+  failure: unknown;
+  /** The strategy is on screen, where the person sees how a save ends. */
+  visible: boolean;
   conflict: {current: StrategyRead; yourQueryText: string} | null;
   /** Documents sent whose answer never came: the server may hold one of them. */
   lost: StrategyDocument[];
@@ -29,6 +33,8 @@ const EMPTY: StrategySession = {
   local: null,
   refused: false,
   status: 'idle',
+  failure: null,
+  visible: false,
   conflict: null,
   lost: [],
   timer: undefined,

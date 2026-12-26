@@ -12,10 +12,11 @@ import type {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
 import type {StrategyCheck} from '@/hooks/search/useStrategyCheck';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
-import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
-import {checkFailureMessage, searchErrorMessage} from '@/lib/search/searchErrors';
+import {focusableUntilBlur} from '@/lib/dialogOpener';
+import {checkFailureMessage, isStrategyChanged, searchErrorMessage} from '@/lib/search/searchErrors';
 import {runLabel} from '@/lib/search/sources';
+import {hasQuery} from '@/lib/search/strategyDocument';
 import type {PubmedSearchStarted} from '@/services/searchService';
 
 interface StrategyCheckPaneProps {
@@ -35,7 +36,9 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
   const {projectId, draft, check, queryText, counts, canReview, run, onStarted} = props;
   const titleId = useId();
   const reasonId = useId();
-  const {saved} = draft;
+  const limitId = useId();
+  const pane = useRef<HTMLElement>(null);
+  const {document, saved} = draft;
   const {result, failed, checking} = check;
   // The answer outlives the render that sent the run: it goes to the latest handler.
   const started = useRef(onStarted);
@@ -58,9 +61,14 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
     ? 'runClosedUnsaved'
     : outdated || checking
       ? 'runClosedUnchecked'
-      : result && result.count > result.limit
-        ? 'runClosedTooMany'
-        : null;
+      : null;
+  // Said with the count, once: *Run* only points at it.
+  const tooMany = reason === null && result !== undefined && result.count > result.limit;
+  /** These buttons go as they are pressed: the pane takes the focus first. */
+  const askAgain = (ask: () => void) => {
+    focusableUntilBlur(pane.current)?.focus();
+    ask();
+  };
 
   const send = () => {
     if (!saved) return;
@@ -69,7 +77,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
       {
         onSuccess: (search) => started.current(search),
         onError: (error) => {
-          if (error instanceof ApiError && error.code === 'STRATEGY_CHANGED') draft.reload();
+          if (isStrategyChanged(error)) draft.reload();
         },
       },
     );
@@ -77,6 +85,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
 
   return (
     <aside
+      ref={pane}
       aria-labelledby={titleId}
       // First in one column; second and in sight beside the concepts.
       className="order-first min-w-0 max-w-[36em] space-y-2 @[56.25rem]/strategy:sticky @[56.25rem]/strategy:top-2 @[56.25rem]/strategy:order-none"
@@ -84,7 +93,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
       <h2 id={titleId} className={SECTION_HEADING}>
         {t('strategy', 'paneTitle')}
       </h2>
-      {canReview && queryText === null && (
+      {canReview && queryText === null && !hasQuery(document) && (
         <p className="text-muted-foreground">{t('strategy', 'nothingToCheck')}</p>
       )}
       {checking && (
@@ -92,19 +101,26 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
           {t('search', 'checking')}
         </p>
       )}
-      {result && <PubmedCheckResult result={result} askedAt={check.askedAt} outdated={outdated} />}
+      {result && (
+        <PubmedCheckResult
+          result={result}
+          askedAt={check.askedAt}
+          outdated={outdated ? t('strategy', 'resultOutdated') : null}
+          limitId={limitId}
+        />
+      )}
       {failed && (
         <div className="flex flex-wrap items-center gap-x-2">
           <p role="status" className="text-foreground">
             {checkFailureMessage(failed)}
           </p>
-          <Button variant="ghost" size="xs" onClick={check.checkAgain}>
+          <Button variant="ghost" size="xs" onClick={() => askAgain(check.checkAgain)}>
             {t('strategy', 'checkAgain')}
           </Button>
         </div>
       )}
-      {canReview && counts.anyUncounted && (
-        <Button variant="ghost" size="xs" onClick={counts.countAgain}>
+      {canReview && counts.canCountAgain && (
+        <Button variant="ghost" size="xs" onClick={() => askAgain(counts.countAgain)}>
           {t('strategy', 'countAgain')}
         </Button>
       )}
@@ -134,10 +150,10 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
         <div className="space-y-1">
           <Button
             size="sm"
-            disabled={reason !== null}
+            disabled={reason !== null || tooMany}
             // aria-disabled while busy: a disabled button would drop the focus it holds.
             aria-disabled={run.isBusy}
-            aria-describedby={reason ? reasonId : undefined}
+            aria-describedby={reason ? reasonId : tooMany ? limitId : undefined}
             onClick={send}
           >
             {runLabel(result.count, run.isBusy)}

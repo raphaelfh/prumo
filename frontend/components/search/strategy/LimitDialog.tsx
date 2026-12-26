@@ -131,6 +131,7 @@ function LimitForm({kind, locked, onClose, onAdd}: Pick<LimitDialogProps, 'kind'
     } else onAdd({humans: {reason: written}});
   };
 
+  const describedBy = (about: Problem) => (problem === about ? `${id}-problem` : undefined);
   const choices = kind === 'languages' ? LANGUAGES : kind === 'types' ? TYPES : [];
   const dates = [
     {name: 'from', ref: fromRef, value: from, set: setFrom},
@@ -163,6 +164,8 @@ function LimitForm({kind, locked, onClose, onAdd}: Pick<LimitDialogProps, 'kind'
                   size="sm"
                   min={FIRST_DAY}
                   max={LAST_DAY}
+                  aria-invalid={problem === 'date'}
+                  aria-describedby={describedBy('date')}
                   value={value}
                   onChange={(event) => {
                     set(event.target.value);
@@ -174,7 +177,12 @@ function LimitForm({kind, locked, onClose, onAdd}: Pick<LimitDialogProps, 'kind'
           </div>
         )}
         {choices.length > 0 && (
-          <div role="group" aria-label={t('strategy', LIMIT_COPY[kind])} className="grid grid-cols-2 gap-2">
+          <div
+            role="group"
+            aria-label={t('strategy', LIMIT_COPY[kind])}
+            aria-describedby={describedBy('choice')}
+            className="grid grid-cols-2 gap-2"
+          >
             {choices.map((choice) => (
               <label key={choice} className="flex items-center gap-1.5">
                 <Checkbox
@@ -196,6 +204,7 @@ function LimitForm({kind, locked, onClose, onAdd}: Pick<LimitDialogProps, 'kind'
             size="sm"
             maxLength={MAX_REASON_LENGTH}
             aria-invalid={problem === 'reason'}
+            aria-describedby={describedBy('reason')}
             value={reason}
             onChange={(event) => {
               setReason(oneLine(event.target.value));
@@ -204,7 +213,7 @@ function LimitForm({kind, locked, onClose, onAdd}: Pick<LimitDialogProps, 'kind'
           />
         </div>
         {problem && (
-          <p role="alert" className="text-destructive">
+          <p id={`${id}-problem`} role="alert" className="text-destructive">
             {t('strategy', PROBLEM_COPY[problem])}
           </p>
         )}

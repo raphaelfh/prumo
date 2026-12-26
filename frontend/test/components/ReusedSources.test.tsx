@@ -42,6 +42,9 @@ describe('ReusedSources', () => {
     await userEvent.type(field('What you took from it'), 'The trial terms');
     await submit();
     expect(screen.getByRole('alert')).toHaveTextContent('Write what you took from it and the reference.');
+    expect(field('Reference')).toBeInvalid();
+    expect(field('Reference')).toHaveAccessibleDescription('Write what you took from it and the reference.');
+    expect(field('What you took from it')).toBeValid();
     await userEvent.type(field('Reference'), 'Cochrane Handbook 6.5');
     await submit();
     expect(screen.queryByRole('textbox', {name: 'Reference'})).toBeNull();

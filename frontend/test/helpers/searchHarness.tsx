@@ -236,8 +236,7 @@ export function serveStrategy(
       const equal = JSON.stringify(stored?.document) === JSON.stringify(body.document);
       if (!matches && !stored) return failure(409, 'STRATEGY_CHANGED');
       if (!matches && !equal) {
-        const your = body.document.mode === 'text' ? body.document.query_text : '';
-        return failure(409, 'STRATEGY_CHANGED', {current: stored, your_query_text: your});
+        return failure(409, 'STRATEGY_CHANGED', {current: stored, your_query_text: queryOf(body.document)});
       }
       if (matches) server_.stored = strategyRead(body.document, (body.row_version ?? 0) + 1);
       if (next) return next.response();

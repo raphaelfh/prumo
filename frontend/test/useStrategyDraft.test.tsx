@@ -41,7 +41,7 @@ const settle = async () => {
 async function start(options: {read?: boolean; client?: QueryClient; projectId?: string; enabled?: boolean} = {}) {
   const client = options.client ?? new QueryClient({defaultOptions: {queries: {retry: false}}});
   const invalidated = vi.spyOn(client, 'invalidateQueries');
-  const view = renderHook(() => useStrategyDraft(options.projectId ?? 'p1', options.enabled ?? true), {
+  const view = renderHook(() => useStrategyDraft(options.projectId ?? 'p1', options.enabled ?? true, options.enabled ?? true), {
     wrapper: ({children}: {children: ReactNode}) => (
       <QueryClientProvider client={client}>
         <MemoryRouter>{children}</MemoryRouter>
@@ -642,8 +642,8 @@ describe('useStrategyDraft', () => {
   } as StrategyDocument;
 
   it.each([
-    ['a 409', 'text', textStrategy('mine'), () => null, 'Your last strategy changes were not saved', 'Someone else changed this strategy.'],
-    ['a 409', 'blocks', blocks, () => null, 'Your last strategy changes were not saved', 'Someone else changed this strategy.'],
+    ['a 409', 'text', textStrategy('mine'), () => null, 'Your last strategy changes were not saved', 'This strategy was changed elsewhere.'],
+    ['a 409', 'blocks', blocks, () => null, 'Your last strategy changes were not saved', 'This strategy was changed elsewhere.'],
     ['a 500', 'text', textStrategy('mine'), lostAnswer, 'Your last strategy changes may not be saved', 'No answer came back.'],
     [
       'a 429',

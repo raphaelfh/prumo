@@ -11,11 +11,10 @@ import {Input} from '@/components/ui/input';
 import {SECTION_HEADING} from '@/components/ui/typography';
 import {useCheckKnownArticles} from '@/hooks/search/useKnownArticles';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
-import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {parseKnownArticle, type KnownArticle} from '@/lib/search/knownArticle';
-import {changeErrorMessage, checkFailureMessage} from '@/lib/search/searchErrors';
+import {changeErrorMessage, checkFailureMessage, isStrategyChanged} from '@/lib/search/searchErrors';
 import {oneLine, type StrategyDocument} from '@/lib/search/strategyDocument';
 import type {KnownArticlesRead} from '@/services/strategyService';
 
@@ -90,7 +89,7 @@ export function KnownArticles({projectId, draft, canReview}: KnownArticlesProps)
       {version: saved.row_version, about: aboutOf(saved.query_text, articles)},
       {
         onError: (error) => {
-          if (error instanceof ApiError && error.code === 'STRATEGY_CHANGED') draft.reload();
+          if (isStrategyChanged(error)) draft.reload();
         },
       },
     );
@@ -194,7 +193,9 @@ export function KnownArticles({projectId, draft, canReview}: KnownArticlesProps)
           {check.error && (
             <p role="alert" className="break-words text-destructive">
               {/* A refused query is said in the server's own words. */}
-              {checkFailureMessage(check.error, changeErrorMessage)}
+              {isStrategyChanged(check.error)
+                ? t('strategy', 'changedBeforeCheck')
+                : checkFailureMessage(check.error, changeErrorMessage)}
             </p>
           )}
         </>

@@ -16,8 +16,10 @@ import {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
 import {useStrategyCheck} from '@/hooks/search/useStrategyCheck';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useTermCounts} from '@/hooks/search/useTermCounts';
+import type {OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur, focusedOpener, returnFocus} from '@/lib/dialogOpener';
+import {strategyReadMessage, strategySaveMessage} from '@/lib/search/searchErrors';
 import {newBlocksStrategy} from '@/lib/search/strategyDocument';
 import type {PubmedSearchStarted} from '@/services/searchService';
 
@@ -28,12 +30,15 @@ interface StrategyViewProps {
   onLogSearch: () => void;
   /** A run made a search of the project. */
   onStarted: (started: PubmedSearchStarted) => void;
+  /** A box here holds a text that cannot be saved yet, or no longer does. */
+  onUnfinished: OnUnfinished;
 }
 
 /** Outside the component: there the React Compiler reads a call named `use...` as a hook. */
 const takeTheirs = (draft: StrategyDraft) => draft.useTheirs();
 
-export function StrategyView({projectId, draft, visible, onLogSearch, onStarted}: StrategyViewProps) {
+export function StrategyView(props: StrategyViewProps) {
+  const {projectId, draft, visible, onLogSearch, onStarted, onUnfinished} = props;
   const {page, document: strategyDocument, saved, state, conflict, revision} = draft;
   // *Paste a PubMed query*: an editor with no document until a good query is in it.
   const [pasting, setPasting] = useState<number | null>(null);
@@ -42,6 +47,7 @@ export function StrategyView({projectId, draft, visible, onLogSearch, onStarted}
   const [dismissed, setDismissed] = useState<StrategyDraft['conflict']>(null);
   const root = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLButtonElement>(null);
+  const statusLine = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const run = useRunPubmedQuery(projectId);
 
@@ -50,19 +56,21 @@ export function StrategyView({projectId, draft, visible, onLogSearch, onStarted}
   const queryText = (canAsk && strategyDocument && saved?.query_text) || null;
   const check = useStrategyCheck(projectId, queryText);
   const settled = !check.checking && (check.failed !== null || check.askedText === queryText);
+  // A draft on its way to the server is counted once it is there; one that failed or conflicts is not.
+  const onItsWay = draft.unsaved ? state === 'waiting' || state === 'saving' : queryText !== null;
   const counts = useTermCounts(
     projectId,
     strategyDocument?.mode === 'blocks' ? strategyDocument.concepts.flatMap((concept) => concept.terms) : [],
-    queryText !== null && !draft.unsaved && settled,
+    !canAsk || !onItsWay ? 'never' : !draft.unsaved && settled ? 'now' : 'soon',
   );
 
   if (!page) {
     return (
       <div hidden={!visible} className="p-2 text-[13px]">
-        {draft.loadFailed ? (
+        {draft.loadError ? (
           <ErrorState
             title={t('strategy', 'loadErrorTitle')}
-            message={t('search', 'loadErrorMessage')}
+            message={strategyReadMessage(draft.loadError)}
             onRetry={draft.reload}
           />
         ) : (
@@ -109,12 +117,21 @@ export function StrategyView({projectId, draft, visible, onLogSearch, onStarted}
       ) : (
         <>
           <div className="flex max-w-[36em] flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <p role="status" className="text-muted-foreground">
-                {canReview ? status : !writing && t('strategy', 'noStrategy')}
-              </p>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+              <div ref={statusLine} role="status" className="min-w-0 break-words text-muted-foreground">
+                <p>{canReview ? status : !writing && t('strategy', 'noStrategy')}</p>
+                {state === 'failed' && <p className="text-destructive">{strategySaveMessage(draft.failure)}</p>}
+              </div>
               {state === 'failed' && (
-                <Button variant="ghost" size="xs" onClick={draft.retry}>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => {
+                    // This button goes as it is pressed: the line that says how the save goes takes the focus.
+                    focusableUntilBlur(statusLine.current)?.focus();
+                    draft.retry();
+                  }}
+                >
                   {t('strategy', 'retry')}
                 </Button>
               )}
@@ -153,6 +170,7 @@ export function StrategyView({projectId, draft, visible, onLogSearch, onStarted}
                   countOf={counts.countOf}
                   locked={conflict !== null}
                   onEdit={draft.edit}
+                  onUnfinished={onUnfinished}
                 />
               ) : (
                 writing && (
@@ -178,11 +196,12 @@ export function StrategyView({projectId, draft, visible, onLogSearch, onStarted}
               )}
               {strategyDocument && (
                 <ReusedSources
-                  key={`reused-${revision}`}
+                  // Not remounted with `revision`: a source half written is the person's own over any version.
                   document={strategyDocument}
                   canReview={canReview}
                   locked={conflict !== null}
                   onEdit={draft.edit}
+                  onUnfinished={onUnfinished}
                 />
               )}
             </div>

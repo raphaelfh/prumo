@@ -3,7 +3,7 @@
  * switch loses no typed text; the strategy draft is read here, above both, and so
  * is the search just started, which either view may start and Sources shows.
  */
-import {useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {useLocation, useSearchParams} from 'react-router';
 
 import {getSectionViews, viewFromUrl} from '@/components/layout/sectionViews';
@@ -21,7 +21,10 @@ export function SearchTab({projectId}: {projectId: string}) {
   const onStrategy = view === 'strategy';
   const [visited, setVisited] = useState(onStrategy);
   if (onStrategy && !visited) setVisited(true);
-  const draft = useStrategyDraft(projectId, visited);
+  const draft = useStrategyDraft(projectId, visited, onStrategy);
+  // How many of its boxes hold a text that cannot be saved yet: only leaving the section asks about them.
+  const [unfinished, setUnfinished] = useState(0);
+  const onUnfinished = useCallback((change: 1 | -1) => setUnfinished((count) => count + change), []);
   // The last search run here: said when its import did not start, and focused.
   const [saved, setSaved] = useState<PubmedSearchStarted | null>(null);
   const [toFocus, setToFocus] = useState<string | null>(null);
@@ -52,8 +55,8 @@ export function SearchTab({projectId}: {projectId: string}) {
         toFocus={toFocus}
         onStarted={onStarted}
         onFocus={setToFocus}
-        unsavedStrategy={draft.unsaved}
-        strategySentOnLeave={draft.sentOnLeave}
+        unsavedStrategy={draft.unsaved || unfinished > 0}
+        strategySentOnLeave={draft.sentOnLeave && unfinished === 0}
         onAbandonStrategy={draft.abandon}
         onBuild={() => setSearchParams(paramsWith({searchTab: 'strategy'}), {replace: true})}
       />
@@ -62,6 +65,7 @@ export function SearchTab({projectId}: {projectId: string}) {
           projectId={projectId}
           draft={draft}
           visible={onStrategy}
+          onUnfinished={onUnfinished}
           onStarted={(started) => {
             onStarted(started);
             setSearchParams(paramsWith({searchTab: 'sources'}), {replace: true});

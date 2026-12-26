@@ -1,4 +1,4 @@
-/** Somebody else saved first: both queries, and the choice. Closing it chooses nothing. */
+/** Another version was saved first, by somebody else or by the same person in another window: both queries, and the choice. Closing it chooses nothing. */
 import {useId, useState} from 'react';
 
 import {Button} from '@/components/ui/button';
@@ -62,6 +62,7 @@ export function StrategyConflictDialog({
               date: formatLocalDate(current.updated_at),
             })}
           </DialogDescription>
+          {current.query_text === yourQueryText && <p>{t('strategy', 'conflictSameQuery')}</p>}
           {queries.map(({name, label, text}) => (
             <div key={name} className="grid gap-2">
               <Label htmlFor={`${id}-${name}`}>{label}</Label>

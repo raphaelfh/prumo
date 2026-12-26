@@ -9,24 +9,24 @@ import {IconButton} from '@/components/patterns/IconButton';
 import {MatchAs} from '@/components/search/strategy/AddTerm';
 import {Button} from '@/components/ui/button';
 import {Checkbox} from '@/components/ui/checkbox';
+import type {TermCounts} from '@/hooks/search/useTermCounts';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {canBeNearby, type Term} from '@/lib/search/strategyDocument';
-import type {TermCount} from '@/services/strategyService';
 
 interface TermRowProps {
   term: Term;
   canReview: boolean;
   locked: boolean;
-  /** `undefined`: not answered yet. */
-  count: TermCount | undefined;
+  count: ReturnType<TermCounts['countOf']>;
   onChange: (next: Term) => void;
   onRemove: () => void;
 }
 
 /** A viewer asks PubMed nothing, so only who reviews reads a count. */
-function countText(count: TermCount | undefined): string {
-  if (!count) return t('strategy', 'counting');
+function countText(count: TermRowProps['count']): string {
+  if (!count) return '';
+  if (count === 'counting') return t('strategy', 'counting');
   if (count.status !== 'counted' || count.count === null) return t('strategy', 'notCounted');
   // Left out of the query: the line below says so instead of a figure.
   return count.skipped ? '' : count.count.toLocaleString('en-US');
@@ -35,6 +35,7 @@ function countText(count: TermCount | undefined): string {
 export function TermRow({term, canReview, locked, count, onChange, onRemove}: TermRowProps) {
   const removeButton = useRef<HTMLButtonElement>(null);
   const text = term.kind === 'mesh' ? term.heading : term.text;
+  const skipped = count !== undefined && count !== 'counting' && count.skipped;
   const tag = term.kind === 'mesh' ? 'tagMesh' : term.kind === 'nearby' ? 'tagNearby' : 'tagWord';
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 py-0.5 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
@@ -77,7 +78,7 @@ export function TermRow({term, canReview, locked, count, onChange, onRemove}: Te
           onClick={onRemove}
         />
       )}
-      {canReview && count?.skipped && (
+      {canReview && skipped && (
         <div className="col-span-full flex flex-wrap items-center gap-x-2 text-xs">
           <p className="text-foreground">{t('strategy', term.kind === 'mesh' ? 'unknownHeading' : 'outsideIndex')}</p>
           {term.kind !== 'mesh' && <p className="text-muted-foreground">{t('strategy', 'outsideIndexWhy')}</p>}

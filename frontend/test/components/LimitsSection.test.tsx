@@ -70,6 +70,8 @@ describe('LimitsSection', () => {
     expect(dialog.getByRole('alert')).toHaveTextContent(
       'Write the reason in one line. It goes with the limit into the report.',
     );
+    expect(dialog.getByRole('textbox', {name: 'Reason'})).toBeInvalid();
+    expect(dialog.getByRole('textbox', {name: 'Reason'})).toHaveAccessibleDescription(/^Write the reason/);
     await pastTheSave();
     expect(api.puts).toHaveLength(0);
     await userEvent.type(dialog.getByRole('textbox', {name: 'Reason'}), '  Adults only  ');
@@ -90,6 +92,12 @@ describe('LimitsSection', () => {
     await userEvent.type(dialog.getByRole('textbox', {name: 'Reason'}), 'Because');
     await userEvent.click(dialog.getByRole('button', {name: 'Add'}));
     expect(dialog.getByRole('alert')).toHaveTextContent(message);
+    const control =
+      name === 'Publication dates' ? dialog.getByLabelText('From') : dialog.getByRole('group', {name});
+    expect(control).toHaveAccessibleDescription(message);
+    if (name === 'Publication dates') expect(control).toBeInvalid();
+    expect(dialog.getByRole('textbox', {name: 'Reason'})).toBeValid();
+    expect(dialog.getByRole('textbox', {name: 'Reason'})).not.toHaveAccessibleDescription();
     await pastTheSave();
     expect(api.puts).toHaveLength(0);
   });

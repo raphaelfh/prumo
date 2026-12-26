@@ -67,6 +67,12 @@ export function sameDocument(a: StrategyDocument, b: StrategyDocument): boolean 
   return hashKey([documentToSave(a)]) === hashKey([documentToSave(b)]);
 }
 
+/** Whether there is anything to search PubMed for. */
+export const hasQuery = (document: StrategyDocument | null): boolean =>
+  document?.mode === 'blocks'
+    ? document.concepts.some((concept) => concept.terms.length > 0)
+    : Boolean(document?.query_text.trim());
+
 /** The bounds of `BlocksStrategy` and `Concept`. */
 export const MAX_CONCEPTS = 10;
 export const MAX_TERMS = 100;

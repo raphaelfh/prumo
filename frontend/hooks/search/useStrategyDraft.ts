@@ -1,8 +1,8 @@
 /**
  * The strategy being written, and its saving. What is not saved lives in
  * `stores/strategyDrafts`, so it outlives the view: coming back goes on from it.
- * One save runs at a time and sends the newest draft; one that fails after the
- * section is left says so and leads back.
+ * One save runs at a time and sends the newest draft; one that fails while the
+ * strategy is not on screen says so and leads back.
  */
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {useEffect, useRef} from 'react';
@@ -13,7 +13,7 @@ import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {screeningKeys} from '@/lib/query-keys/screening';
-import {isAnswerLost, searchErrorMessage} from '@/lib/search/searchErrors';
+import {isAnswerLost, strategySaveMessage} from '@/lib/search/searchErrors';
 import {documentToSave, sameDocument, type StrategyDocument} from '@/lib/search/strategyDocument';
 import {fetchStrategy, saveStrategy, type StrategyPageRead, type StrategyRead} from '@/services/strategyService';
 import {forThisAccount} from '@/stores/protocolStartText';
@@ -29,7 +29,8 @@ const SAVE_DELAY_MS = 800;
 
 export interface StrategyDraft {
   page: StrategyPageRead | undefined;
-  loadFailed: boolean;
+  /** Why the strategy could not be read. */
+  loadError: Error | null;
   /** Reads the strategy and the searches list again. */
   reload(): void;
   /** `null`: nothing saved, or after `startOver`. */
@@ -54,6 +55,8 @@ export interface StrategyDraft {
   /** The version this draft started from, with its query text. */
   saved: StrategyRead | null;
   state: 'saved' | 'waiting' | 'saving' | 'failed' | 'conflict';
+  /** Why the last save failed, while `state` is `failed`. */
+  failure: unknown;
   conflict: StrategySession['conflict'];
   useTheirs(): void;
   retry(): void;
@@ -70,17 +73,12 @@ function newer(cached: StrategyRead | null | undefined, next: StrategyRead | nul
   return cached && (next === null || next.row_version < cached.row_version) ? cached : next;
 }
 
-/** The page was left with something not saved: say why, and lead back to it. A 409 is a conflict; so is no error. */
+/** Something is not saved and the strategy is not on screen: say why, and lead back to it. No error is a conflict. */
 function tellLeft(projectId: string, error: unknown, openStrategy: () => void) {
   const lost = isAnswerLost(error);
-  const conflict = !error || (error instanceof ApiError && error.status === 409);
   toast.error(t('strategy', lost ? 'leftMaybeNotSaved' : 'leftNotSaved'), {
     id: notSavedToastId(projectId),
-    description: lost
-      ? t('strategy', 'leftNoAnswer')
-      : conflict
-        ? t('strategy', 'leftConflict')
-        : searchErrorMessage(error),
+    description: error ? strategySaveMessage(error) : t('strategy', 'leftConflict'),
     duration: Infinity,
     action: {
       label: t('strategy', 'openStrategy'),
@@ -108,7 +106,8 @@ function followsServer(session: StrategySession, server: StrategyRead | null): b
   return (server?.row_version ?? 0) > (local.base?.row_version ?? 0);
 }
 
-export function useStrategyDraft(projectId: string, enabled: boolean): StrategyDraft {
+/** `enabled`: the strategy was opened in this visit; `visible`: it is on screen now. */
+export function useStrategyDraft(projectId: string, enabled: boolean, visible: boolean): StrategyDraft {
   const queryClient = useQueryClient();
   const key = screeningKeys.strategy(projectId);
   const guardedNavigate = useGuardedNavigate();
@@ -195,7 +194,7 @@ export function useStrategyDraft(projectId: string, enabled: boolean): StrategyD
       const failed = mine?.document ? 'failed' : 'idle';
       if (!(error instanceof ApiError) || error.status !== 409) {
         const {lost} = current();
-        patch({status: failed, lost: isAnswerLost(error) ? [...lost, sent] : lost});
+        patch({status: failed, failure: error, lost: isAnswerLost(error) ? [...lost, sent] : lost});
         return error;
       }
       const stored = (error.details?.current ?? null) as StrategyRead | null;
@@ -203,7 +202,7 @@ export function useStrategyDraft(projectId: string, enabled: boolean): StrategyD
       readSearchesAgain();
       if (!stored) {
         // Nothing is stored: forget the version held, and read again.
-        patch({local: over(null), status: failed});
+        patch({local: over(null), status: failed, failure: error});
         void queryClient.invalidateQueries({queryKey: key});
         return error;
       }
@@ -211,6 +210,11 @@ export function useStrategyDraft(projectId: string, enabled: boolean): StrategyD
       if (current().lost.some((document) => sameDocument(document, stored.document))) {
         // Our own save, whose answer was lost: the newer draft goes over it at once.
         patch({local: over(stored)});
+        continue;
+      }
+      if (mine?.document?.mode === 'blocks' && !sameDocument(mine.document, sent)) {
+        // Edited meanwhile, and only the server writes its query: asked again over the same
+        // old version, the refusal brings the text of all the person has.
         continue;
       }
       // In text mode the draft may be ahead of what was sent, and it is what the person has.
@@ -228,9 +232,8 @@ export function useStrategyDraft(projectId: string, enabled: boolean): StrategyD
     mutationFn: async () => {
       const error = await drain();
       const {local, conflict} = current();
-      // An active query is a strategy view somebody has open: it shows how the save ended.
-      const watched = queryClient.getQueryCache().find({queryKey: key})?.isActive();
-      if (error && !watched && (local?.document || conflict)) tell(error);
+      // Read from the store: this visit may be over, and a later one have the strategy on screen.
+      if (error && !current().visible && (local?.document || conflict)) tell(error);
     },
   });
 
@@ -259,10 +262,16 @@ export function useStrategyDraft(projectId: string, enabled: boolean): StrategyD
     latestLeave.current = leave;
   });
   useEffect(() => () => latestLeave.current(), []);
-  // Open again: the message that led here is answered.
   useEffect(() => {
-    if (enabled) toast.dismiss(notSavedToastId(projectId));
-  }, [enabled, projectId]);
+    if (!visible) return undefined;
+    patchStrategyDraft(projectId, {visible: true});
+    // On screen again: the message that led here is answered.
+    toast.dismiss(notSavedToastId(projectId));
+    return () => {
+      // Nothing is written back after a sign-out.
+      if (strategySessionOf(projectId).visible) patchStrategyDraft(projectId, {visible: false});
+    };
+  }, [visible, projectId]);
 
   const server = query.data?.strategy ?? null;
   const following = followsServer(session, server);
@@ -280,7 +289,7 @@ export function useStrategyDraft(projectId: string, enabled: boolean): StrategyD
 
   return {
     page: query.data,
-    loadFailed: query.isError,
+    loadError: query.error,
     reload() {
       void query.refetch();
       readSearchesAgain();
@@ -315,6 +324,7 @@ export function useStrategyDraft(projectId: string, enabled: boolean): StrategyD
     },
     saved,
     state,
+    failure: state === 'failed' ? session.failure : null,
     conflict: session.conflict,
     useTheirs() {
       discard();
@@ -322,7 +332,6 @@ export function useStrategyDraft(projectId: string, enabled: boolean): StrategyD
     },
     retry() {
       abandoned.current = false;
-      patch({status: 'idle'});
       flush();
     },
     unsaved,

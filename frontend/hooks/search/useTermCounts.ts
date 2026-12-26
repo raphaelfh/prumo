@@ -1,7 +1,7 @@
 /**
  * PubMed's count of each term of the strategy, alone. Five terms a call, one
- * call after the other; no further call once `ready` is off. A term counted is
- * not asked again.
+ * call after the other; no further call once `asking` is not `now`. A term
+ * counted is not asked again.
  */
 import {useEffect, useRef, useState} from 'react';
 
@@ -20,14 +20,18 @@ const keyOf = (term: Term) =>
 const UNCOUNTED: TermCount = {status: 'not_counted', count: null, skipped: false};
 
 export interface TermCounts {
-  /** `undefined`: not answered yet. */
-  countOf(term: Term): TermCount | undefined;
-  /** A term was asked for and not counted. */
-  anyUncounted: boolean;
+  /** `counting`: asked, or about to be. `undefined`: no count, and none on its way. */
+  countOf(term: Term): TermCount | 'counting' | undefined;
+  /** A term was asked for and not counted, and can be asked for now. */
+  canCountAgain: boolean;
   countAgain(): void;
 }
 
-export function useTermCounts(projectId: string, terms: Term[], ready: boolean): TermCounts {
+/** `soon`: the terms are being saved or checked first. `never`: nothing leads to a count as things are. */
+type Asking = 'now' | 'soon' | 'never';
+
+export function useTermCounts(projectId: string, terms: Term[], asking: Asking): TermCounts {
+  const ready = asking === 'now';
   const [counts, setCounts] = useState<ReadonlyMap<string, TermCount>>(new Map());
   const [attempt, setAttempt] = useState(0);
   /** What the loop reads: the terms on screen, and every answer as soon as it arrives. */
@@ -57,8 +61,10 @@ export function useTermCounts(projectId: string, terms: Term[], ready: boolean):
           answered.current.set(keyOf(term), (result.ok && result.data.counts[index]) || UNCOUNTED);
         });
         setCounts(new Map(answered.current));
-        // Refused or unanswered: the next call would be too.
-        if (!result.ok) {
+        // Refused, or PubMed failed a term: the next call would fare no better. After `not_counted` (the
+        // quota or the time ended) it goes on: the server still answers the terms it counted today, for
+        // anybody, and which ones they are is not known here.
+        if (!result.ok || result.data.counts.some((count) => count.status === 'failed')) {
           for (const term of latest.current) {
             if (!answered.current.has(keyOf(term))) answered.current.set(keyOf(term), UNCOUNTED);
           }
@@ -74,8 +80,8 @@ export function useTermCounts(projectId: string, terms: Term[], ready: boolean):
   }, [projectId, ready, signature, attempt]);
 
   return {
-    countOf: (term) => counts.get(keyOf(term)),
-    anyUncounted: terms.some((term) => {
+    countOf: (term) => counts.get(keyOf(term)) ?? (asking === 'never' ? undefined : 'counting'),
+    canCountAgain: ready && terms.some((term) => {
       const count = counts.get(keyOf(term));
       return count !== undefined && count.status !== 'counted';
     }),

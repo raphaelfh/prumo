@@ -174,7 +174,7 @@ describe('KnownArticles', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
   });
 
-  it('a strategy changed by someone else is told, and theirs is loaded', async () => {
+  it('a strategy changed meanwhile, by whoever it was, is told, and the new version is loaded', async () => {
     const {api} = start(withKnown('111'), () => {
       api.stored = strategyRead(withKnown('999'), 2);
       return refusal(409, 'STRATEGY_CHANGED');
@@ -182,7 +182,7 @@ describe('KnownArticles', () => {
     await press('Check these articles');
     expect(await screen.findByText('999')).toBeInTheDocument();
     expect(screen.queryByText('111')).toBeNull();
-    expect(screen.getByRole('alert')).toHaveTextContent('Someone else changed this strategy.');
+    expect(screen.getByRole('alert')).toHaveTextContent('The strategy changed before this check. Nothing was checked.');
   });
 
   it('in text mode a missed article names no concept', async () => {

@@ -40,7 +40,7 @@ export function TextStrategyEditor({document, saved, readOnly, autoFocus, onEdit
   const queryBox = useRef<HTMLTextAreaElement>(null);
   const source = boxesOf(document);
   const [box, setBox] = useState(source);
-  /** What the boxes already account for, and the version it came from. */
+  /** What the boxes already account for, and the version it came from or was last saved as. */
   const [seen, setSeen] = useState({...source, saved});
   const [typing, setTyping] = useState(false);
 
@@ -52,6 +52,8 @@ export function TextStrategyEditor({document, saved, readOnly, autoFocus, onEdit
   if (stale && (readOnly || (!typing && !refused))) {
     setBox(source);
     setSeen({...source, saved});
+  } else if (!stale && seen.saved !== saved) {
+    setSeen({...seen, saved});
   }
 
   useEffect(() => {
@@ -73,7 +75,7 @@ export function TextStrategyEditor({document, saved, readOnly, autoFocus, onEdit
         },
         stale ? seen.saved : undefined,
       );
-      setSeen({query, note: next.note, saved: stale ? seen.saved : saved});
+      setSeen({query, note: next.note, saved: seen.saved});
     }
     // After the edit: a text that is good again is saved over the version it was refused on.
     onRefused(isRefused(next), stale ? seen.saved : undefined);
