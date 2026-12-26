@@ -60,7 +60,7 @@ from app.schemas.screening import (
 from app.services.duplicate_groups import held_in_phase
 from app.services.duplicate_read_service import held_copies
 from app.services.profile_names import profile_names
-from app.services.project_ai_context import load_exclusion_reasons, load_inclusion_criteria
+from app.services.project_ai_context import exclusion_reasons_for, load_inclusion_criteria
 from app.services.screening_ai_service import Caller, suggestion_to_record, visible_suggestion
 from app.services.screening_assignment_states import (
     AssignmentSnapshot,
@@ -329,7 +329,9 @@ class ScreeningReviewService:
             phase=phase,
             reviewer_count=reviewer_count,
             inclusion_criteria=await load_inclusion_criteria(self.db, project_id),
-            exclusion_reasons=await load_exclusion_reasons(self.db, project_id),
+            exclusion_reasons=await exclusion_reasons_for(
+                self.db, project_id, phase or TITLE_ABSTRACT
+            ),
             rows=rows,
             removed_duplicate_ids=removed,
         )
@@ -401,7 +403,7 @@ class ScreeningReviewService:
         await self._lock(ref)
         snapshot = await self._snapshot(ref, policy)
         if body.exclusion_reason is not None and body.exclusion_reason not in (
-            await load_exclusion_reasons(self.db, ref.project_id)
+            await exclusion_reasons_for(self.db, ref.project_id, ref.phase)
         ):
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_UNKNOWN_EXCLUSION_REASON,
@@ -487,7 +489,7 @@ class ScreeningReviewService:
             decision, reason = body.decision, body.exclusion_reason
             _check_decision_for_phase(ref.phase, decision, reason)
             if reason is not None and reason not in (
-                await load_exclusion_reasons(self.db, ref.project_id)
+                await exclusion_reasons_for(self.db, ref.project_id, ref.phase)
             ):
                 raise ScreeningStateError(
                     ApiErrorCode.SCREENING_UNKNOWN_EXCLUSION_REASON,
@@ -705,7 +707,7 @@ class ScreeningReviewService:
                 else None
             ),
             peer_decisions=[_peer_read(d, names) for d in peers],
-            exclusion_reasons=await load_exclusion_reasons(self.db, project_id),
+            exclusion_reasons=await exclusion_reasons_for(self.db, project_id, ref.phase),
             ai_suggestion=ai_suggestion,
             can_change=may_write and may_redecide(snapshot, policy.phase(ref.phase), viewer_id),
             can_resolve=may_write

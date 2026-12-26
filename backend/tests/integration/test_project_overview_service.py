@@ -267,6 +267,15 @@ async def test_protocol_counts(db_session: AsyncSession) -> None:
     assert view.protocol.to_register == 7
 
 
+async def test_the_usual_reasons_are_not_protocol_counts(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    await set_policy(db_session, project_id, title_abstract="one_person", full_text="one_person")
+
+    view = await _overview(db_session, MANAGER, project_id)
+
+    assert view.protocol.exclusion_reasons == 0
+
+
 async def test_the_protocol_numbers_count_by_exact_text(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
     picots = {

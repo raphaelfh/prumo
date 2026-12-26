@@ -17,6 +17,7 @@ from app.models.article import ArticleFile
 from app.models.article_duplicate import ArticleDuplicateCheck
 from app.models.screening import FULL_TEXT
 from app.services.duplicate_rules import RULE_VERSION
+from app.services.prisma_service import prisma_counts
 from app.services.screening_assignment_states import assignment_states
 from app.services.screening_policy import load_policy
 from tests.integration.conftest import SEED
@@ -770,3 +771,35 @@ async def test_a_colleagues_answer_does_not_show_in_what_is_held(
                     await add_decision(db, ids[article], colleague, decision, reason=reason)
                 assert await seen() == unanswered, (answered, decision)
                 await answers.rollback()
+
+
+async def test_a_stored_usual_reason_stays_after_the_protocol_gains_its_own(
+    db_session: AsyncSession,
+) -> None:
+    project_id = await make_project(db_session)
+    reviewer = await add_member(db_session, project_id, "reviewer")
+    article = await make_screening_article(db_session, project_id)
+    await set_policy(db_session, project_id, title_abstract="one_person", full_text="one_person")
+    [title_abstract] = await enroll_articles(db_session, project_id, [article], by=MANAGER)
+    await add_decision(db_session, title_abstract, reviewer, "include")
+    [full_text] = await enroll_articles(
+        db_session, project_id, [article], by=MANAGER, phase=FULL_TEXT
+    )
+    answered = await request(
+        db_session,
+        reviewer,
+        "POST",
+        f"/api/v1/screening/assignments/{full_text}/decisions",
+        {"decision": "exclude", "exclusion_reason": "Wrong comparator"},
+    )
+    assert answered.status_code == 200, answered.text
+
+    await _set_eligibility(db_session, project_id, _ELIGIBILITY)
+
+    data = await _records(db_session, reviewer, project_id, _FT)
+    assert data["exclusion_reasons"] == ["Wrong population", "Not ML"]
+    assert [r["my_exclusion_reason"] for r in data["rows"]] == ["Wrong comparator"]
+    counts = await prisma_counts(db_session, project_id)
+    assert [r.model_dump() for r in counts.reports_excluded_by_reason or []] == [
+        {"reason": "Wrong comparator", "count": 1}
+    ]

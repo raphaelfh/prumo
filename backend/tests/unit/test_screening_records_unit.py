@@ -200,7 +200,7 @@ def _service(
     monkeypatch.setattr(module, "assignment_states", AsyncMock(return_value=_Every()))
     monkeypatch.setattr(module, "selected_without_outcome", AsyncMock(return_value=set()))
     monkeypatch.setattr(module, "load_inclusion_criteria", AsyncMock(return_value=["Adults"]))
-    monkeypatch.setattr(module, "load_exclusion_reasons", AsyncMock(return_value=["Not ML"]))
+    monkeypatch.setattr(module, "exclusion_reasons_for", AsyncMock(return_value=["Not ML"]))
     service.screening = MagicMock(
         record_rows=AsyncMock(side_effect=lambda **kw: [_source(a) for a in sources[kw["phase"]]]),
         removed_duplicate_ids=AsyncMock(return_value=removed or []),

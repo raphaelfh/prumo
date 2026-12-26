@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -31,6 +32,16 @@ MANAGER = SEED.primary_profile
 REASONS = ["Wrong population", "Not ML"]
 JAN_1 = datetime(2026, 1, 1, tzinfo=UTC)
 JAN_2 = datetime(2026, 1, 2, tzinfo=UTC)
+# Spelled out, not imported: these are the reasons the screening spec names.
+USUAL_REASONS = [
+    "Wrong population",
+    "Wrong intervention or exposure",
+    "Wrong comparator",
+    "Wrong outcome",
+    "Wrong study design",
+    "Wrong publication type",
+    "Other",
+]
 
 
 def _assignment_path(assignment_id: UUID) -> str:
@@ -488,16 +499,22 @@ FT_REASONS = ["Wrong population", "Wrong outcome"]
 
 
 async def _ft_project(
-    db: AsyncSession, *, ta_rc: int = 2, ft_rc: int = 2, reviewers: int = 3
+    db: AsyncSession,
+    *,
+    ta_rc: int = 2,
+    ft_rc: int = 2,
+    reviewers: int = 3,
+    criteria: list[str] = FT_REASONS,
 ) -> tuple[UUID, list[UUID], UUID, UUID]:
-    """A project with TA and FT assignments on one article, the FT protocol reasons and both counts.
+    """A project with TA and FT assignments on one article, ``criteria`` as the protocol's
+    exclusions and both counts.
 
     Returns (project, reviewer ids, TA assignment id, FT assignment id).
     """
     project_id = await make_project(db)
     await db.execute(
         text("UPDATE public.projects SET eligibility_criteria = CAST(:e AS jsonb) WHERE id = :p"),
-        {"e": '{"exclusion": ["Wrong population", "Wrong outcome"]}', "p": str(project_id)},
+        {"e": json.dumps({"exclusion": criteria}), "p": str(project_id)},
     )
     members = [await add_member(db, project_id, "reviewer") for _ in range(reviewers)]
     article = await make_screening_article(db, project_id)
@@ -666,3 +683,65 @@ async def test_peer_note_stays_hidden_from_a_third_reviewer(db_session: AsyncSes
         str(a): "Adults only",
         str(b): "Not a model",
     }
+
+
+@pytest.mark.parametrize("reason", USUAL_REASONS)
+async def test_without_criteria_full_text_takes_a_usual_reason(
+    db_session: AsyncSession, reason: str
+) -> None:
+    project_id, (a, *_), _, ft = await _ft_project(db_session, criteria=[])
+
+    response = await _decide(db_session, a, ft, "exclude", reason)
+
+    assert response.status_code == 200, response.text
+    assert [(row[1], row[2]) for row in await _rows_of(db_session, ft, a)] == [("exclude", reason)]
+    assert response.json()["data"]["exclusion_reasons"] == USUAL_REASONS
+    records = await _get(
+        db_session, a, f"/api/v1/projects/{project_id}/screening/records?phase=full_text"
+    )
+    assert records.json()["data"]["exclusion_reasons"] == USUAL_REASONS
+
+
+@pytest.mark.parametrize(
+    ("reason", "code"),
+    [("Not ML", "SCREENING_UNKNOWN_EXCLUSION_REASON"), (None, "SCREENING_REASON_REQUIRED")],
+)
+async def test_without_criteria_full_text_still_needs_a_listed_reason(
+    db_session: AsyncSession, reason: str | None, code: str
+) -> None:
+    _, (a, *_), _, ft = await _ft_project(db_session, criteria=[])
+
+    refused = await _decide(db_session, a, ft, "exclude", reason)
+
+    assert refused.status_code == 409
+    assert _error_code(refused) == code
+    assert await _rows_of(db_session, ft, a) == []
+
+
+@pytest.mark.parametrize("reason", USUAL_REASONS)
+async def test_one_protocol_reason_replaces_the_usual_ones(
+    db_session: AsyncSession, reason: str
+) -> None:
+    _, (a, *_), _, ft = await _ft_project(db_session, criteria=["Not ML"])
+
+    refused = await _decide(db_session, a, ft, "exclude", reason)
+
+    assert refused.status_code == 409
+    assert _error_code(refused) == "SCREENING_UNKNOWN_EXCLUSION_REASON"
+    assert (await _get(db_session, a, _assignment_path(ft))).json()["data"][
+        "exclusion_reasons"
+    ] == ["Not ML"]
+
+
+async def test_without_criteria_title_abstract_offers_no_reason(db_session: AsyncSession) -> None:
+    project_id, (a, *_), ta, _ = await _ft_project(db_session, criteria=[])
+
+    read = await _get(db_session, a, _assignment_path(ta))
+    one_phase = await _get(db_session, a, _records_path(project_id))
+    both = await _get(db_session, a, f"/api/v1/projects/{project_id}/screening/records")
+    refused = await _decide(db_session, a, ta, "exclude", "Other")
+
+    assert [r.json()["data"]["exclusion_reasons"] for r in (read, one_phase, both)] == [[], [], []]
+    assert refused.status_code == 409
+    assert _error_code(refused) == "SCREENING_UNKNOWN_EXCLUSION_REASON"
+    assert await _rows_of(db_session, ta, a) == []
