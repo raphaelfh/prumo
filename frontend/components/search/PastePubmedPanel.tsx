@@ -7,7 +7,8 @@ import {Button} from '@/components/ui/button';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import {SECTION_HEADING} from '@/components/ui/typography';
-import {useCheckPubmedQuery, useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
+import {useForgetRunOnClose} from '@/hooks/search/useHeldRun';
+import {useCheckPubmedQuery, type useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {isAnswerLost, searchErrorMessage} from '@/lib/search/searchErrors';
@@ -18,15 +19,18 @@ interface PastePubmedPanelProps {
   projectId: string;
   text: string;
   onTextChange: (text: string) => void;
+  /** Held by the section: a run must not go with the panel. */
+  run: ReturnType<typeof useRunPubmedQuery>;
+  /** May be called after the panel closed. */
   onSaved: (started: SearchStarted) => void;
   onClose: () => void;
 }
 
-export function PastePubmedPanel({projectId, text, onTextChange, onSaved, onClose}: PastePubmedPanelProps) {
+export function PastePubmedPanel({projectId, text, onTextChange, run, onSaved, onClose}: PastePubmedPanelProps) {
   const id = useId();
   const box = useRef<HTMLTextAreaElement>(null);
   const check = useCheckPubmedQuery(projectId);
-  const run = useRunPubmedQuery(projectId);
+  useForgetRunOnClose(run);
   useEffect(() => box.current?.focus(), []);
 
   const result = check.data;
@@ -61,7 +65,7 @@ export function PastePubmedPanel({projectId, text, onTextChange, onSaved, onClos
           value={text}
           aria-invalid={tooLong}
           placeholder={t('search', 'pastePlaceholder')}
-          readOnly={run.isPending}
+          readOnly={run.isBusy}
           onChange={(e) => {
             run.reset();
             onTextChange(e.target.value);
@@ -94,27 +98,28 @@ export function PastePubmedPanel({projectId, text, onTextChange, onSaved, onClos
           variant={canRun ? 'outline' : 'default'}
           disabled={text.trim() === '' || tooLong}
           // aria-disabled while busy: a disabled button would drop the focus it holds.
-          aria-disabled={check.isPending || run.isPending}
+          aria-disabled={check.isPending || run.isBusy}
           onClick={() => {
-            if (check.isPending || run.isPending) return;
+            if (check.isPending || run.isBusy) return;
             run.reset();
             check.mutate(text);
           }}
         >
           {check.isPending ? t('search', 'checking') : t('search', 'check')}
         </Button>
-        {result && (
+        {/* A panel opened again during a run has no check, and still shows it running. */}
+        {(result || run.isBusy) && (
           <Button
             size="sm"
             variant={canRun ? 'default' : 'outline'}
-            disabled={!canRun}
-            aria-disabled={run.isPending}
+            disabled={!canRun && !run.isBusy}
+            aria-disabled={run.isBusy}
             onClick={() => {
-              if (run.isPending) return;
+              if (run.isBusy) return;
               run.mutate({query: text}, {onSuccess: onSaved});
             }}
           >
-            {runLabel(result.count, run.isPending)}
+            {runLabel(result?.count ?? 0, run.isBusy)}
           </Button>
         )}
       </div>

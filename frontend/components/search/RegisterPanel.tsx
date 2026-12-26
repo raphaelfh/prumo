@@ -13,6 +13,7 @@ import {Checkbox} from '@/components/ui/checkbox';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {Label} from '@/components/ui/label';
 import {SECTION_HEADING} from '@/components/ui/typography';
+import {useForgetRunOnClose} from '@/hooks/search/useHeldRun';
 import {useRegisterCheck, useRegisterWords, type useRunRegister} from '@/hooks/search/useRegisterSearch';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {t} from '@/lib/copy';
@@ -52,11 +53,7 @@ export function RegisterPanel(props: RegisterPanelProps) {
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
-  // What was said here of a run is not said again by the section once the panel closes.
-  const dropAnswer = useEffectEvent(() => {
-    if (!run.isBusy) run.reset();
-  });
-  useEffect(() => () => dropAnswer(), []);
+  useForgetRunOnClose(run);
   const {page, document: strategy, loadError} = draft;
 
   return (

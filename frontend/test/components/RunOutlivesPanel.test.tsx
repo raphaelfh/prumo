@@ -125,6 +125,140 @@ describe('a register run whose panel was closed', () => {
   });
 });
 
+/** Checks a pasted query and presses Run; its answer, `answer`, waits for what this returns. */
+async function pasteHeld(answer: () => Response = () => HttpResponse.json({ok: true, data: searchStarted()}, {status: 202})) {
+  const runs = {count: 0};
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  server.use(
+    http.post(RUN_URL, async () => {
+      runs.count += 1;
+      await gate;
+      return answer();
+    }),
+  );
+  renderSearch(`${LIST_PATH}&searchPanel=paste`);
+  await userEvent.type(await screen.findByRole('textbox', {name: 'PubMed query'}), 'asthma');
+  await press('Check on PubMed');
+  await userEvent.click(await screen.findByRole('button', {name: /Run and import/}));
+  await screen.findByRole('button', {name: 'Running...'});
+  await waitFor(() => expect(runs.count).toBe(1));
+  return {release, runs};
+}
+
+const noBox = () => waitFor(() => expect(screen.queryByRole('textbox', {name: 'PubMed query'})).toBeNull());
+/** The typed query is unsaved text, so closing asks first. */
+async function closePaste() {
+  await press('Close');
+  await press('Leave without saving');
+  await noBox();
+}
+const openPaste = () =>
+  userEvent.click(within(screen.getByRole('banner')).getByRole('button', {name: 'Paste a PubMed query'}));
+const openLog = () =>
+  userEvent.click(within(screen.getByRole('banner')).getByRole('button', {name: 'Log a search I already ran'}));
+const refused = () => refusal(502, 'EXTERNAL_SERVICE_ERROR');
+
+describe('a pasted PubMed run whose panel was closed', () => {
+  it('is still running in the panel opened again, which sends no second one', async () => {
+    const {saved} = setUp();
+    const {release, runs} = await pasteHeld();
+    await closePaste();
+    await openPaste();
+    expect(button('Running...')).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('textbox', {name: 'PubMed query'})).toHaveAttribute('readonly');
+    await userEvent.click(button('Running...'));
+    saved();
+    release();
+    await waitFor(() => expect(newRow()).toHaveFocus());
+    await noBox();
+    expect(runs.count).toBe(1);
+  });
+
+  it.each([
+    ['refused', refused, 'Your PubMed search: PubMed did not answer. Nothing was saved.'],
+    ['refused by the quota', () => refusal(429, 'RATE_LIMITED'), 'Your PubMed search: Too many requests.'],
+    ['lost', lostAnswer, 'The search may have been saved'],
+  ])('is told in Sources when it is %s', async (_, answer, message) => {
+    setUp();
+    const {release} = await pasteHeld(answer);
+    await closePaste();
+    expect(screen.queryByRole('alert')).toBeNull();
+    release();
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  });
+
+  it('is not told again after the panel already said it', async () => {
+    setUp();
+    const {release} = await pasteHeld(refused);
+    release();
+    await screen.findByRole('alert');
+    await waitFor(() => expect(button(/Run and import/)).toHaveAttribute('aria-disabled', 'false'));
+    await closePaste();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('what was told of a run that ended', () => {
+  /** A refused register run, told in Sources. */
+  async function told() {
+    const served = setUp();
+    served.register.started = refused;
+    const release = await runHeld(served.register);
+    await press('Close');
+    await noPanel();
+    release();
+    await screen.findByRole('alert');
+    return served;
+  }
+
+  it('is closed by its own control', async () => {
+    await told();
+    await userEvent.click(within(screen.getByRole('alert')).getByRole('button', {name: 'Close'}));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    await press(TITLE);
+    await screen.findByRole('heading', {name: TITLE});
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    ['pasting a query', openPaste],
+    ['logging a search', openLog],
+    ['searching the register again', () => press(TITLE)],
+  ])('goes when another search is started: %s', async (_, start) => {
+    await told();
+    await start();
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('goes when another search is saved', async () => {
+    const {register, saved} = setUp();
+    register.started = refused;
+    const release = await runHeld(register);
+    await press('Close');
+    await noPanel();
+    // The other search is started while the run is still under way, so only its save can end the alert.
+    let finish = () => {};
+    const gate = new Promise<void>((resolve) => (finish = resolve));
+    server.use(
+      http.post(RUN_URL, async () => {
+        await gate;
+        return HttpResponse.json({ok: true, data: searchStarted()}, {status: 202});
+      }),
+    );
+    await openPaste();
+    await userEvent.type(screen.getByRole('textbox', {name: 'PubMed query'}), 'asthma');
+    await press('Check on PubMed');
+    await userEvent.click(await screen.findByRole('button', {name: /Run and import/}));
+    release();
+    await screen.findByRole('alert');
+    saved();
+    finish();
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+});
+
 describe('a run that ends while the Strategy view is on screen', () => {
   /** Still in Strategy; the row waits for the person to come back. */
   async function staysInStrategy() {

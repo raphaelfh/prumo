@@ -89,6 +89,7 @@ export const search = {
     errLost: 'No answer came back. The search may have been saved: look at the list before you try again.',
     errLostCheck:
         'No answer came back. Check whether this search is already in the list: if it is, add the file on its row. If it is not, add it here.',
+    runEnded: 'Your PubMed search: {{message}}',
     savedNotStarted: 'The search is saved, but its import did not start. Press Try again on its row.',
     sentToPubmed:
         'Checking or running sends this text to PubMed, at the U.S. National Library of Medicine. Your name and e-mail are not sent.',
