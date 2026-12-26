@@ -129,6 +129,12 @@ describe('what a real BVS export showed', () => {
     expect(mapped('KW  - R&D; &unknown; f').keywords).toEqual(['R&D', '&unknown', 'f']);
   });
 
+  it('item 2: keeps a doubly encoded reference inside its keyword', () => {
+    expect(mapped('KW  - a &amp;lt; b; &amp;#59;c; &#38;#x3B;d').keywords).toEqual(['a &lt; b', '&#59;c', '&#x3B;d']);
+    // An encoded "&" before a word that is no reference leaves the separator alone.
+    expect(mapped('KW  - R&amp;D; e').keywords).toEqual(['R&D', 'e']);
+  });
+
   it('item 2: leaves a reference to no storable character as it is', () => {
     const value = '&#0; &#55296; &#x110000; &#99999999; &lt &;';
     expect(mapped(`TI  - ${value}`).title).toBe(value);

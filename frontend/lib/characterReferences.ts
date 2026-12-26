@@ -47,18 +47,33 @@ export function decodeCharacterReferences(text: string): string {
 }
 
 const REFERENCE_OR_SEMICOLON = new RegExp(`${REFERENCE.source}|;`, 'g');
+/** What follows the "&" of a reference, at `lastIndex`. */
+const AFTER_AMPERSAND = new RegExp(REFERENCE.source.slice(1), 'y');
+
+/** Where the ";" of a reference spelled with an encoded "&" is, as in "&amp;lt;". */
+function doublyEncodedEnd(text: string, from: number): number | undefined {
+    AFTER_AMPERSAND.lastIndex = from;
+    const match = AFTER_AMPERSAND.exec(text);
+    if (!match) return undefined;
+    const [rest, decimal, hex, name] = match;
+    const reference = `&${rest}`;
+    return decode(reference, decimal, hex, name) === reference ? undefined : from + rest.length - 1;
+}
 
 /**
- * Decoded, and split on ";". The semicolon that ends a decoded reference, or
- * that it stands for, is not a separator; after a name left as it is, it is one.
+ * Decoded, and split on ";". The semicolon that ends a decoded reference, that
+ * it stands for, or that ends a doubly encoded one is not a separator; after a
+ * name left as it is, it is one.
  */
 export function splitDecodedOnSemicolons(text: string): string[] {
     const parts = [''];
     let read = 0;
+    let kept: number | undefined;
     for (const match of text.matchAll(REFERENCE_OR_SEMICOLON)) {
         const [token, decimal, hex, name] = match;
         const value = token === ';' ? token : decode(token, decimal, hex, name);
-        const separates = value === token;
+        const separates = value === token && match.index !== kept;
+        if (value === '&') kept = doublyEncodedEnd(text, match.index + token.length);
         parts[parts.length - 1] += text.slice(read, match.index) + (separates ? token.slice(0, -1) : value);
         if (separates) parts.push('');
         read = match.index + token.length;
