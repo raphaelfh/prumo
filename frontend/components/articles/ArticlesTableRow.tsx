@@ -189,7 +189,7 @@ function ArticlesTableRow({
                 <TableCell className={`${TABLE_CELL_CLASS} ${ARTICLE_COLUMN_CLASS.source}`}
                            style={getColumnStyle('source')}>
                     <div className="flex items-center gap-1">
-                        <Badge variant="outline" className="h-4 px-1 text-[10px] uppercase">
+                        <Badge variant="outline" className="h-4 px-1 text-[10px]">
                             {sourceChip(article.ingestion_source)}
                         </Badge>
                         {article.sync_state && article.sync_state !== "active" && (

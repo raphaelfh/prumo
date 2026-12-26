@@ -176,7 +176,8 @@ describe("ArticlesList source of a register study", () => {
         renderList([study, article("a2", "Other")]);
 
         const table = screen.getByRole("table");
-        expect(within(table).getByText("ClinicalTrials.gov")).toBeInTheDocument();
+        // The register writes its name in mixed letters: no style may turn it into capitals.
+        expect(within(table).getByText("ClinicalTrials.gov")).not.toHaveClass("uppercase");
         expect(within(table).queryByText("clinicaltrials")).toBeNull();
 
         await user.click(screen.getByRole("button", {name: "Filter"}));
@@ -191,7 +192,7 @@ describe("ArticlesList source of a register study", () => {
         renderList([study]);
 
         expect(screen.queryByRole("table")).toBeNull();
-        expect(screen.getByText("ClinicalTrials.gov")).toBeInTheDocument();
+        expect(screen.getByText("ClinicalTrials.gov")).not.toHaveClass("uppercase");
         expect(screen.queryByText("clinicaltrials")).toBeNull();
     });
 });

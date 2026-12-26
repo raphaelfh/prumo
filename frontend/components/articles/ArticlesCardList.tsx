@@ -55,7 +55,7 @@ export function ArticlesCardList({articles, scroller, selectedIds, actions}: Art
                                 subtitle={article.authors?.slice(0, 2).join(', ') || undefined}
                                 meta={
                                     <>
-                                        <span className="uppercase">{sourceChip(article.ingestion_source)}</span>
+                                        <span>{sourceChip(article.ingestion_source)}</span>
                                         {article.publication_year != null && <span>{article.publication_year}</span>}
                                         {article.journal_title && <span className="italic">{article.journal_title}</span>}
                                         {article.sync_state && article.sync_state !== "active" && <span>{article.sync_state}</span>}
