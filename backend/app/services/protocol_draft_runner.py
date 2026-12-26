@@ -4,10 +4,14 @@ The claim is committed before anything else and succeeds once, so a second deliv
 the task finds nothing to do. An ``ask`` draft of an idea, over an empty protocol, first
 asks which question is meant (``protocol_draft_question``). A vague idea ends the run
 ``asked``, unless the protocol got text meanwhile; in every other case the run goes on to
-the draft. The version, the filled fields and the draft's result are one transaction,
+the draft. A ``suggest`` run makes that one call, for other questions than the
+protocol's, and ends ``asked`` or ``failed``; it never drafts. The version, the filled fields and the draft's result are one transaction,
 under the project row lock every protocol writer takes: only a field that is empty there,
-and that nobody changed since the start, is written. A process that dies after the claim
-leaves an open draft, which reads as stopped at its deadline; nobody runs it again.
+and that nobody changed since the start, is written. A draft that may replace also writes
+over idea text (``protocol_draft_again.redraw``), and only while that is still offered,
+asked before its call and again under the lock, and never once the review question was
+changed since the start, put back or not. A process that dies after the claim leaves
+an open draft, which reads as stopped at its deadline; nobody runs it again.
 
 No transaction is open during a model call. The locks are always the project row, then
 the draft's or the person's.
@@ -51,6 +55,7 @@ from app.services.extraction_errors import classify_extraction_error
 from app.services.llm_connection_service import KeyScope
 from app.services.llm_engine_service import viewer_is_manager
 from app.services.project_protocol import write_project_columns
+from app.services.protocol_draft_again import Basis, again_basis, redraw
 from app.services.protocol_draft_fields import (
     DraftSource,
     SkippedField,
@@ -60,6 +65,7 @@ from app.services.protocol_draft_fields import (
 from app.services.protocol_draft_question import (
     QUESTION_SECONDS,
     Asked,
+    Ending,
     ask_question,
     call_record,
     spent_usage,
@@ -67,7 +73,12 @@ from app.services.protocol_draft_question import (
 )
 from app.services.protocol_draft_uses import locked_full_until
 from app.services.protocol_fields import PROTOCOL_FIELDS, field_values, merged_columns
-from app.services.protocol_history import field_is_empty, protocol_is_empty, was_chosen
+from app.services.protocol_history import (
+    changed_since,
+    field_is_empty,
+    protocol_is_empty,
+    was_chosen,
+)
 from app.services.protocol_page_service import LiveState, live_state
 from app.services.protocol_version_service import (
     VersionActor,
@@ -78,6 +89,14 @@ from app.services.screening_ai_runner import ModelFor
 
 logger = get_logger(__name__)
 
+_QUESTION = "protocol_metadata.review_question"
+#: How a suggestion that offers nothing ends, by how its call did.
+_NOT_SUGGESTED: Mapping[Ending, DraftErrorCode] = {
+    "limit": "PROTOCOL_QUESTION_LIMIT",
+    "timeout": "TIMEOUT",
+    "unusable": "INVALID_OUTPUT",
+    "failed": "DRAFT_FAILED",
+}
 RUN_SECONDS = 300
 LIMITS = UsageLimits(request_limit=3, total_tokens_limit=200_000)
 # 20,000 covers the largest draft plus the thinking that counts in it. Every field is
@@ -121,6 +140,7 @@ class _Request:
     seen_version: int  # the latest protocol version at the start
     kind: DraftKind
     chosen: Mapping[str, str] | None  # the candidate the draft was started from
+    may_replace: bool  # it was started to draw idea text again
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,10 +198,14 @@ async def run_protocol_draft(
         seen_version=draft.seen_version,
         kind=cast("DraftKind", draft.kind),
         chosen=draft.choice["candidate"] if draft.choice else None,
+        may_replace=draft.may_replace,
     )
     trace = _Trace()
     try:
         engine = await _engine(db, request, model_for)
+        if request.kind == "suggest":
+            await _suggest(db, request, engine, llm=llm, sink=sink)
+            return
         if request.kind == "ask":
             asked = await _ask_which(db, request, engine, llm=llm, sink=sink)
             if asked.ending == "vague" and await _end_as_asked(db, request):
@@ -190,9 +214,11 @@ async def run_protocol_draft(
             db, request, trace, engine, llm=llm, sink=sink, seconds=seconds_left()
         )
         values, skipped = accepted_values(request.source, request.text, output)
+        replied = set(values)  # before the choice adds its own two
         if request.chosen is not None and values:
             values, skipped = _as_chosen(request.chosen, values, skipped)
-        filled = await _write(db, request, trace, values, skipped)
+            replied -= _chosen_fields(request.chosen).keys()
+        filled = await _write(db, request, trace, values, skipped, replied)
         await db.commit()
     except Exception as error:
         code, error_type = _code_of(error, trace), type(error).__name__
@@ -251,6 +277,21 @@ async def _still_manager(db: AsyncSession, request: _Request) -> None:
         raise _GivenUpError("ACCESS_LOST")
 
 
+async def _offered(db: AsyncSession, request: _Request) -> Basis:
+    """What a draft that may replace draws again from, or gives up with why not.
+
+    A question changed since the start stops it even when it was put back: ``redraw``
+    would keep the question and still replace the text written under it.
+    """
+    # No draft is named: no other idea draft can write while this one is open.
+    basis = await again_basis(db, request.project_id, user_id=request.user_id, draft_id=None)
+    if isinstance(basis, str):
+        raise _GivenUpError(basis)
+    if _QUESTION in changed_since(basis.state.history, request.seen_version):
+        raise _GivenUpError("QUESTION_CHANGED")
+    return basis
+
+
 async def _protocol_is_empty(db: AsyncSession, project_id: UUID) -> bool:
     state = await live_state(db, project_id)
     return protocol_is_empty(field_values(state.snapshot), state.history)
@@ -266,6 +307,41 @@ async def _ask_which(
 ) -> Asked:
     """The question step of an ``ask`` draft; what it did is committed to the draft."""
     asked = await _question(db, request, engine, llm=llm, sink=sink)
+    await _keep(db, request, asked)
+    return asked
+
+
+async def _suggest(
+    db: AsyncSession,
+    request: _Request,
+    engine: _Engine,
+    *,
+    llm: StructuredCall,
+    sink: UsageSink,
+) -> None:
+    """The whole run of a ``suggest`` draft: other questions, or why there are none."""
+    basis = await _offered(db, request)
+    current = str(field_values(basis.state.snapshot)[_QUESTION])
+    if not await _take_question_use(db, request, engine):
+        raise _GivenUpError(_NOT_SUGGESTED["limit"])
+    asked = await ask_question(
+        text=request.text,
+        current=current,
+        target=engine.target,
+        model=engine.model,
+        context=engine.context,
+        llm=llm,
+        sink=sink,
+        seconds=QUESTION_SECONDS,
+    )
+    await _keep(db, request, asked)
+    if asked.ending != "vague":
+        raise _GivenUpError(_NOT_SUGGESTED[asked.ending])
+    await _end_as_asked(db, request)
+
+
+async def _keep(db: AsyncSession, request: _Request, asked: Asked) -> None:
+    """Commit what the question call did to the draft, or give up when it is over."""
     kept = await ProtocolDraftRepository(db).keep_question(
         request.project_id, request.draft_id, asked.record
     )
@@ -282,7 +358,6 @@ async def _ask_which(
         ending=asked.ending,
         candidates=len(asked.candidates),
     )
-    return asked
 
 
 async def _question(
@@ -300,15 +375,8 @@ async def _question(
         or not await _protocol_is_empty(db, request.project_id)
     ):
         return Asked.without_a_call("skipped")
-    if engine.context.key_scope == KeyScope.GLOBAL_SERVICE:
-        if await locked_full_until(db, request.user_id, kind="question") is not None:
-            # A start locks a draft row, then the person: let go before the row is written.
-            await db.commit()
-            return Asked.without_a_call("limit")
-        uses = ProtocolDraftUseRepository(db)
-        await uses.add(request.user_id, request.draft_id, kind="question")
-    # The use is taken for good, and no transaction is open during the call.
-    await db.commit()
+    if not await _take_question_use(db, request, engine):
+        return Asked.without_a_call("limit")
     return await ask_question(
         text=request.text,
         target=engine.target,
@@ -320,14 +388,30 @@ async def _question(
     )
 
 
+async def _take_question_use(db: AsyncSession, request: _Request, engine: _Engine) -> bool:
+    """Take one question use on the deployment's key; ``False`` when the person has none
+    left. Commits either way: no lock and no transaction is open during the call."""
+    if engine.context.key_scope == KeyScope.GLOBAL_SERVICE:
+        if await locked_full_until(db, request.user_id, kind="question") is not None:
+            # A start locks a draft row, then the person: let go before the row is written.
+            await db.commit()
+            return False
+        uses = ProtocolDraftUseRepository(db)
+        await uses.add(request.user_id, request.draft_id, kind="question")
+    # The use is taken for good.
+    await db.commit()
+    return True
+
+
 async def _end_as_asked(db: AsyncSession, request: _Request) -> bool:
-    """Close the draft with its questions; ``False`` when the protocol got text meanwhile."""
+    """Close the draft with its questions; ``False`` when it may not end with them: an
+    ``ask`` draft whose protocol got text meanwhile."""
     drafts = ProtocolDraftRepository(db)
     await ProjectRepository(db).lock_for_update(request.project_id)
     if await drafts.lock_open(request.draft_id) is None:
         raise _GivenUpError("STOPPED")
     await _still_manager(db, request)
-    if not await _protocol_is_empty(db, request.project_id):
+    if request.kind == "ask" and not await _protocol_is_empty(db, request.project_id):
         await db.commit()  # lets both rows go before the draft's call
         return False
     await drafts.finish(
@@ -354,6 +438,8 @@ async def _draft(
 ) -> BaseModel:
     """The draft's model call, in the ``seconds`` left, with no transaction open."""
     await _still_manager(db, request)  # again: a question may have taken a while
+    if request.may_replace:
+        await _offered(db, request)  # a redraw that cannot be written costs no call
     await db.commit()
     if seconds <= 0:
         raise _GivenUpError("TIMEOUT")
@@ -378,16 +464,20 @@ async def _draft(
     return output
 
 
+def _chosen_fields(chosen: Mapping[str, str]) -> dict[str, ProtocolFieldValue]:
+    return {
+        "protocol_metadata.review_question": chosen["question"],
+        "review_type": chosen["review_type"],
+    }
+
+
 def _as_chosen(
     chosen: Mapping[str, str],
     values: Mapping[str, ProtocolFieldValue],
     skipped: list[SkippedField],
 ) -> tuple[dict[str, ProtocolFieldValue], list[SkippedField]]:
     """What the person chose stands, word for word, whatever the reply says of it."""
-    theirs = {
-        "protocol_metadata.review_question": chosen["question"],
-        "review_type": chosen["review_type"],
-    }
+    theirs = _chosen_fields(chosen)
     return {**values, **theirs}, [item for item in skipped if item.key not in theirs]
 
 
@@ -397,23 +487,32 @@ async def _write(
     trace: _Trace,
     values: Mapping[str, ProtocolFieldValue],
     skipped: list[SkippedField],
+    replied: set[str],
 ) -> list[str]:
-    """Write what is still empty and close the draft; the caller commits both at once."""
+    """Write what is still empty, and for a redraw what it replaces, and close the draft;
+    the caller commits both at once."""
     drafts = ProtocolDraftRepository(db)
 
-    async def write() -> list[str]:
+    async def write() -> tuple[list[str], list[str] | None]:
         if await drafts.lock_open(request.draft_id) is None:
             raise _GivenUpError("STOPPED")
         await _still_manager(db, request)
-        state = await live_state(db, request.project_id)
+        basis = await _offered(db, request) if request.may_replace else None
+        state = basis.state if basis else await live_state(db, request.project_id)
         edits = _still_empty(state, values, request.seen_version)
+        filled, kept = list(edits), None
+        if basis:
+            change = redraw(
+                basis, values, edits, replied=replied, seen_version=request.seen_version
+            )
+            edits, filled, kept = change.edits, change.filled, change.kept
         if edits:
             await write_project_columns(
                 db, state.project, columns=merged_columns(state.snapshot, edits)
             )
-        return list(edits)
+        return filled, kept
 
-    filled = await versioned_write(
+    filled, kept = await versioned_write(
         db,
         request.project_id,
         actor=VersionActor(user_id=request.user_id, origin="ai_draft"),
@@ -427,7 +526,11 @@ async def _write(
         seen_version=await latest_version_number(db, request.project_id) or 0,
         filled=filled,
         # Also the values a colleague's text kept out.
-        result={"values": dict(values), "skipped": [asdict(item) for item in skipped]},
+        result={
+            "values": dict(values),
+            "skipped": [asdict(item) for item in skipped],
+            **({} if kept is None else {"kept": kept}),
+        },
         snapshot=trace.snapshot(trace.usage),
     )
     return filled
@@ -444,12 +547,7 @@ def _still_empty(
     A choice is empty only while nothing says somebody chose its value (``was_chosen``).
     """
     current = field_values(state.snapshot)
-    meanwhile = {
-        key
-        for version in state.history
-        if version.number > seen_version
-        for key in version.changed_fields
-    }.union(state.stale)
+    meanwhile = changed_since(state.history, seen_version).union(state.stale)
     edits: dict[str, ProtocolFieldValue] = {}
     for field in PROTOCOL_FIELDS:
         stored = current[field.key]

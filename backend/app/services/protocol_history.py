@@ -25,26 +25,37 @@ _UNCHOSEN: Mapping[str, tuple[ProtocolFieldValue, ...]] = {
 }
 
 
-def field_origins(history: Sequence[VersionFacts]) -> dict[str, Writer]:
-    """The last writer of each field the history knows one for, folded in order.
+def last_writes(history: Sequence[VersionFacts]) -> dict[str, VersionFacts]:
+    """The version that last wrote each field the history knows a writer of, folded in order.
 
     ``baseline`` and ``external`` are nobody's: they forget the fields they changed.
     A ``restore`` brings back the whole state as it stood after the version it copies.
     """
-    after: dict[int, dict[str, Writer]] = {}
-    state: dict[str, Writer] = {}
+    after: dict[int, dict[str, VersionFacts]] = {}
+    state: dict[str, VersionFacts] = {}
     for version in history:
         if version.origin == "restore":
             state = dict(after.get(version.restored_from or 0, {}))
-        elif version.origin == "edit":
-            state.update(dict.fromkeys(version.changed_fields, "person"))
-        elif version.origin in _AI_ORIGINS:
-            state.update(dict.fromkeys(version.changed_fields, "ai"))
+        elif version.origin == "edit" or version.origin in _AI_ORIGINS:
+            state.update(dict.fromkeys(version.changed_fields, version))
         else:
             for key in version.changed_fields:
                 state.pop(key, None)
         after[version.number] = dict(state)
     return state
+
+
+def field_origins(history: Sequence[VersionFacts]) -> dict[str, Writer]:
+    """Whose the last write of each field was (``last_writes``)."""
+    return {
+        key: "person" if version.origin == "edit" else "ai"
+        for key, version in last_writes(history).items()
+    }
+
+
+def changed_since(history: Sequence[VersionFacts], number: int) -> set[str]:
+    """The fields any version after ``number`` changed."""
+    return {key for version in history if version.number > number for key in version.changed_fields}
 
 
 def ai_marked_fields(history: Sequence[VersionFacts], stale: Collection[str]) -> list[str]:

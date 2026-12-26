@@ -74,10 +74,11 @@ const readOptions = (queryClient: QueryClient, projectId: string, userId: string
   networkMode: 'always' as const,
 });
 
-/** With today's drafts used: how long to wait before asking again. */
+/** With today's drafts or question suggestions used: how long to wait before asking again. */
 function untilFree(state: ProtocolDraftState | undefined): number | false {
-  if (!state?.limit_until) return false;
-  const wait = Date.parse(state.limit_until) - Date.now();
+  const times = [state?.limit_until, state?.again?.questions_until].filter((time) => time != null);
+  if (times.length === 0) return false;
+  const wait = Math.min(...times.map((time) => Date.parse(time))) - Date.now();
   // Past it and still refused: this clock is ahead of the server's.
   return wait > 0 ? wait + 1000 : 60_000;
 }
@@ -96,10 +97,20 @@ export function useProtocolDraft(projectId: string, enabled: boolean): UseQueryR
   });
 }
 
+/** Why a start that reconsiders a draft is refused. */
+export const REFUSED_AGAIN = ['DRAFTED_AGAIN', 'QUESTION_CHANGED', 'SCREENING_BEGUN'] as const;
+
+type Refusal =
+  | 'tooMany'
+  | 'notStarted'
+  | Pick<ProtocolDraftState, 'engine_problem' | 'limit_until'>
+  | {again: (typeof REFUSED_AGAIN)[number]}
+  | {questionsUntil: string};
+
 /** Why a start was refused; `why` is null when what the state now shows says it all. */
 export class DraftRefused extends Error {
   constructor(
-    readonly why: 'tooMany' | 'notStarted' | Pick<ProtocolDraftState, 'engine_problem' | 'limit_until'> | null,
+    readonly why: Refusal | null,
     /** A later read can still name this request's draft, and so take the refusal back. */
     readonly requestId: string,
   ) {
@@ -109,13 +120,18 @@ export class DraftRefused extends Error {
 
 /** The state that says why a start was refused, when the state read does: the page then shows it by itself. */
 export const refusalState = (error: Error | null) =>
-  error instanceof DraftRefused && typeof error.why === 'object' ? error.why : null;
+  error instanceof DraftRefused && typeof error.why === 'object' && error.why && 'engine_problem' in error.why ? error.why : null;
 
 /**
  * How a start is asked for: in the author's own words, or from a question chosen for a text. With
- * nothing said, the held text goes, and may be answered with questions.
+ * nothing said, the held text goes, and may be answered with questions. `again` names the draft that
+ * another question reconsiders, only where the state read offers that; a suggestion always does.
  */
-type StartHow = {own: true; text?: string} | {choice: NonNullable<DraftRequest['choice']>; text: string} | undefined;
+type StartHow =
+  | {own: true; text?: string; again?: string}
+  | {choice: NonNullable<DraftRequest['choice']>; text: string; again?: string}
+  | {suggest: true; text: string; again: string}
+  | undefined;
 
 /** Sends the text, under the id of that request. */
 async function sendDraft(queryClient: QueryClient, projectId: string, userId: string | undefined, how: StartHow) {
@@ -125,9 +141,15 @@ async function sendDraft(queryClient: QueryClient, projectId: string, userId: st
   const asks = queryClient.getQueryData<ProtocolDraftState>(queryKey)?.asks === true;
   const text = how?.text ?? startTextOf(projectId);
   const choice = how && 'choice' in how ? how.choice : null;
-  const kind = !asks || how ? 'draft' : kindFor(projectId, text);
-  const id = requestIdOf(projectId, {text, kind, choice});
-  const body = !asks ? {text, request_id: id} : choice ? {request_id: id, choice} : {text, request_id: id, kind};
+  const again = how?.again;
+  const kind: DraftRequest['kind'] = !asks ? 'draft' : how && 'suggest' in how ? 'suggest' : how ? 'draft' : kindFor(projectId, text);
+  const id = requestIdOf(projectId, {text, kind, choice, again});
+  const reconsiders = again ? {again} : {};
+  const body = !asks
+    ? {text, request_id: id}
+    : choice
+      ? {request_id: id, choice, ...reconsiders}
+      : {text, request_id: id, kind, ...reconsiders};
   const result = await forThisAccount(startDraft(projectId, body));
   // A read already on its way would put the old state back.
   await forThisAccount(queryClient.cancelQueries({queryKey}));
@@ -136,14 +158,19 @@ async function sendDraft(queryClient: QueryClient, projectId: string, userId: st
     queryClient.setQueryData(queryKey, result.data);
     return result.data;
   }
-  const {status, code} = result.error instanceof ApiError ? result.error : {status: 0, code: ''};
+  const {status, code, details} = result.error instanceof ApiError ? result.error : {status: 0, code: '', details: undefined};
   // Refused for a reason the state read names, unlike the 429 of too many requests a minute.
-  const named = status === 409 || code === 'PROTOCOL_DRAFT_LIMIT';
+  const named = status === 409 || code === 'PROTOCOL_DRAFT_LIMIT' || code === 'PROTOCOL_QUESTION_LIMIT';
   const look = status === 0 || status === 408 || named || status >= 500;
   if (!look) throw new DraftRefused(status === 429 ? 'tooMany' : 'notStarted', id);
   // The draft may exist, or another one does: look before saying anything.
   const state = await forThisAccount(queryClient.fetchQuery(options).catch(() => null));
   if ([state?.draft, state?.kept].some((draft) => draft?.request_id === id)) return state;
+  const refused = REFUSED_AGAIN.find((reason) => reason === code);
+  if (refused) throw new DraftRefused({again: refused}, id);
+  if (code === 'PROTOCOL_QUESTION_LIMIT' && typeof details?.limit_until === 'string') {
+    throw new DraftRefused({questionsUntil: details.limit_until}, id);
+  }
   if (status === 409 && state?.draft?.status === 'running') throw new DraftRefused(null, id);
   throw new DraftRefused(named && state?.engine_problem ? state : 'notStarted', id);
 }

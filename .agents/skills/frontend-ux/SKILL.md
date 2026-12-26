@@ -176,6 +176,11 @@ document is open, one line says the questions are waiting and opens them in plac
 text. A card's texts are the model's: plain text, no score, and no link but the
 search for existing reviews.
 
+**A panel under a field** (`components/protocol/TryAnother.tsx`): a quiet-underline
+link below the field opens it in the page's flow, never as a popup, and **Close**
+returns focus to the link. **The kept list** (`components/protocol/DraftOutcome.tsx`)
+is one sentence, then the field names as links with the quiet underline (`QUIET_LINK`).
+
 ## 5. Responsive Behaviour
 
 The density-first language has to hold from a wide desktop down to a phone.

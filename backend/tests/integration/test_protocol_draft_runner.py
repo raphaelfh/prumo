@@ -38,10 +38,12 @@ from app.repositories.protocol_draft_repository import (
     ProtocolDraftWriteError,
 )
 from app.repositories.protocol_draft_use_repository import ProtocolDraftUseRepository
+from app.schemas.common import ApiErrorCode
 from app.schemas.llm_connection import ProjectConnectionCreateRequest
 from app.schemas.llm_target import LlmTarget
 from app.schemas.protocol import ProtocolFieldsWrite
-from app.schemas.protocol_draft import DraftKind, ProtocolDraftRead
+from app.schemas.protocol_draft import DraftKind, ProtocolDraftChoice, ProtocolDraftRead
+from app.schemas.screening import ScreeningDecisionCreate, ScreeningPolicyWrite
 from app.services import protocol_draft_runner as runner
 from app.services import protocol_draft_service as service
 from app.services import protocol_draft_uses
@@ -51,22 +53,39 @@ from app.services.llm_connection_service import (
 )
 from app.services.llm_engine_service import EngineRetiredError
 from app.services.project_protocol import write_project_columns
-from app.services.protocol_draft_engine import draft_model_for
+from app.services.protocol_draft_again import Basis, again_basis
+from app.services.protocol_draft_engine import DraftEngine, draft_model_for
 from app.services.protocol_draft_fields import source_of
 from app.services.protocol_draft_question import QUESTION_LIMITS, QuestionReply
-from app.services.protocol_page_service import ProtocolConflictError, read_protocol, save_protocol
+from app.services.protocol_page_service import (
+    ProtocolConflictError,
+    confirm_review_type,
+    read_protocol,
+    restore_version,
+    save_protocol,
+)
 from app.services.protocol_version_service import (
     VersionActor,
     latest_version_number,
     versioned_write,
 )
+from app.services.screening_errors import ScreeningStateError
+from app.services.screening_policy_service import ScreeningPolicyService
+from app.services.screening_review_service import ScreeningReviewService
+from app.worker import queue_health
 from app.worker.tasks import protocol_draft_tasks
 from app.worker.tasks.protocol_draft_tasks import run_protocol_draft_task
 from tests.fakes.recorded_llm import RecordedLlm
 from tests.fakes.usage_sink import RecordingUsageSink
 from tests.integration.conftest import SEED
 from tests.integration.helpers import committed_project
+from tests.integration.helpers.protocol_drafted import drafted
 from tests.integration.helpers.protocol_versions import versions_of
+from tests.integration.helpers.screening_fixtures import (
+    enroll_articles,
+    make_screening_article,
+    set_policy,
+)
 from tests.integration.helpers.shared_fixtures import throwaway_project
 
 session_factory = committed_project.session_factory
@@ -119,6 +138,7 @@ async def _start(
     deployment_key: bool = False,
     kind: DraftKind = "draft",
     choice: dict[str, Any] | None = None,
+    may_replace: bool = False,
 ) -> UUID:
     source = "idea" if choice else source_of(body)
     async with sessions() as db:
@@ -137,6 +157,7 @@ async def _start(
             deployment_key=deployment_key,
             kind=kind,
             choice=choice,
+            may_replace=may_replace,
             seen_version=await latest_version_number(db, pid) or 0,
             queue_seconds=300,
         )
@@ -215,13 +236,19 @@ async def _page(sessions: Sessions, pid: UUID) -> Any:
 
 
 async def _save(
-    sessions: Sessions, pid: UUID, base: int, fields: dict[str, Any], *, commit: bool = True
+    sessions: Sessions,
+    pid: UUID,
+    base: int,
+    fields: dict[str, Any],
+    *,
+    commit: bool = True,
+    user: UUID = _COLLEAGUE,
 ) -> None:
     async with sessions() as db:
         await save_protocol(
             db,
             pid,
-            user_id=_COLLEAGUE,
+            user_id=user,
             base_version=base,
             fields=ProtocolFieldsWrite.model_validate(fields),
             note=None,
@@ -2157,3 +2184,834 @@ async def test_a_failed_question_keeps_the_text_out_of_logs(
     assert _MARKER not in said
     assert _CANDIDATE_MARKER not in said
     assert _MARKER not in json.dumps(row["question"])
+
+
+# =================== A REDRAW ===================
+
+_DESCRIPTION = "picots.population.description"
+_INCLUSION = "picots.population.inclusion"
+_QUESTION_KEY = "protocol_metadata.review_question"
+_FIRST: dict[str, Any] = {**_REPLY, "protocol_metadata__review_question": "Does walking help?"}
+_NEW: dict[str, Any] = {
+    "review_title": "Cycling after stroke: a systematic review",
+    "review_type": "diagnostic",
+    "condition_studied": "Aphasia",
+    "protocol_metadata__review_question": "Does cycling help?",
+    "picots__population__description": "Older adults after a stroke",
+    "picots__population__inclusion": ["Aged 65 or over"],
+    "picots__population__exclusion": ["Cohorts under 20"],
+}
+
+
+async def _idea_drafted(
+    sessions: Sessions, pid: UUID, reply: dict[str, Any] = _FIRST, *, user: UUID = _USER
+) -> None:
+    async with sessions() as db:
+        await drafted(db, pid, reply=reply, user=user)
+
+
+async def _redraws(
+    sessions: Sessions,
+    pid: UUID,
+    reply: dict[str, Any] = _NEW,
+    *,
+    during: Callable[[Any], Awaitable[None]] | None = None,
+    choice: dict[str, Any] | None = None,
+) -> UUID:
+    draft_id = await _start(sessions, pid, may_replace=True, choice=choice)
+    await _run(sessions, draft_id, RecordedLlm(draft=reply, during=during))
+    return draft_id
+
+
+async def _outcome(sessions: Sessions, draft_id: UUID) -> tuple[str, str | None]:
+    row = await _draft(sessions, draft_id)
+    return row["outcome"], row["error_code"]
+
+
+async def test_a_redraw_is_one_version_and_can_be_restored(
+    session_factory: Sessions, project_id: UUID
+) -> None:
+    await _idea_drafted(session_factory, project_id)
+    before = await _versions(session_factory, project_id)
+
+    draft_id = await _redraws(session_factory, project_id)
+
+    *kept_history, written = await _versions(session_factory, project_id)
+    assert kept_history == before
+    assert (written["origin"], written["author_id"]) == ("ai_draft", _USER)
+    page = await _page(session_factory, project_id)
+    population = page.document.picots.population
+    assert (page.document.review_title, page.document.review_type) == (
+        _NEW["review_title"],
+        "diagnostic",
+    )
+    assert page.document.protocol_metadata.review_question == "Does cycling help?"
+    assert population.inclusion == ["Aged 65 or over"]
+    row = await _draft(session_factory, draft_id)
+    assert (row["outcome"], row["seen_version"]) == ("done", written["number"])
+    assert row["result"]["kept"] == []
+    assert row["filled"] == written["changed_fields"]
+
+    async with session_factory() as db:
+        await restore_version(
+            db,
+            project_id,
+            number=before[-1]["number"],
+            user_id=_USER,
+            base_version=page.base_version,
+        )
+        await db.commit()
+    old = (await _page(session_factory, project_id)).document
+    assert (old.review_title, old.protocol_metadata.review_question) == (
+        _FIRST["review_title"],
+        "Does walking help?",
+    )
+    assert old.picots.population.exclusion == ["Animal studies"]
+
+
+async def test_stale_criteria_go(session_factory: Sessions, project_id: UUID) -> None:
+    await _idea_drafted(session_factory, project_id)
+    old = (await _page(session_factory, project_id)).document.picots.population
+    assert old.inclusion and old.exclusion
+    reply = {k: v for k, v in _NEW.items() if not k.endswith(("inclusion", "exclusion"))}
+
+    draft_id = await _redraws(session_factory, project_id, reply)
+
+    population = (await _page(session_factory, project_id)).document.picots.population
+    assert (population.inclusion, population.exclusion) == ([], [])
+    assert _INCLUSION not in (await _draft(session_factory, draft_id))["filled"]
+
+
+async def _author_edits(sessions: Sessions, pid: UUID) -> None:
+    await _save(sessions, pid, 2, {"condition_studied": "Theirs"}, user=_USER)
+
+
+async def _colleague_edits(sessions: Sessions, pid: UUID) -> None:
+    await _save(sessions, pid, 2, {"condition_studied": "Theirs"})
+
+
+async def _agent_edits(sessions: Sessions, pid: UUID) -> None:
+    async with sessions() as db:
+
+        async def write() -> None:
+            project = await ProjectRepository(db).lock_for_update(pid)
+            assert project is not None
+            await write_project_columns(db, project, columns={"condition_studied": "Theirs"})
+
+        actor = VersionActor(user_id=_COLLEAGUE, origin="agent", agent_connection_id=uuid4())
+        await versioned_write(db, pid, actor=actor, write=write)
+        await db.commit()
+
+
+@pytest.mark.parametrize(
+    ("who", "named"),
+    [
+        (_author_edits, ["condition_studied"]),
+        (_colleague_edits, ["condition_studied"]),
+        (_agent_edits, []),
+    ],
+    ids=["author", "colleague", "agent"],
+)
+async def test_what_changed_meanwhile_is_kept(
+    session_factory: Sessions,
+    project_id: UUID,
+    who: Callable[[Sessions, UUID], Awaitable[None]],
+    named: list[str],
+) -> None:
+    await _idea_drafted(session_factory, project_id)
+
+    async def meanwhile(_call: Any) -> None:
+        await who(session_factory, project_id)
+
+    draft_id = await _redraws(session_factory, project_id, during=meanwhile)
+
+    document = (await _page(session_factory, project_id)).document
+    assert (document.condition_studied, document.review_title) == ("Theirs", _NEW["review_title"])
+    row = await _draft(session_factory, draft_id)
+    assert (row["outcome"], row["result"]["kept"]) == ("done", named)
+    assert row["result"]["values"]["condition_studied"] == "Aphasia"
+    assert "condition_studied" not in row["filled"]
+
+
+async def test_an_edited_question_writes_nothing(
+    session_factory: Sessions, project_id: UUID, uses: Uses
+) -> None:
+    await _idea_drafted(session_factory, project_id)
+    draft_id = await _start(session_factory, project_id, deployment_key=True, may_replace=True)
+    assert await uses(draft_id) == 1
+    after_the_save: list[dict[str, Any]] = []
+
+    async def edit(_call: Any) -> None:
+        await _save(
+            session_factory,
+            project_id,
+            2,
+            {"protocol_metadata": {"review_question": "My own question?"}},
+        )
+        after_the_save.extend(await _versions(session_factory, project_id))
+
+    await _run(session_factory, draft_id, RecordedLlm(draft=_NEW, during=edit), promised=True)
+
+    assert await _outcome(session_factory, draft_id) == ("failed", "QUESTION_CHANGED")
+    assert await _versions(session_factory, project_id) == after_the_save
+    assert await uses(draft_id) == 1
+
+
+async def test_a_question_changed_and_put_back_writes_nothing(
+    session_factory: Sessions, project_id: UUID, uses: Uses
+) -> None:
+    """The text is the draft's again, but it changed while the model was answering."""
+    await _idea_drafted(session_factory, project_id)
+    before = await _versions(session_factory, project_id)
+    draft_id = await _start(session_factory, project_id, deployment_key=True, may_replace=True)
+    assert await uses(draft_id) == 1
+    meanwhile: list[dict[str, Any]] = []
+
+    async def change_and_restore(_call: Any) -> None:
+        await _question_put_back(session_factory, project_id, before[-1]["number"])
+        meanwhile.extend((await _versions(session_factory, project_id))[len(before) :])
+
+    llm = RecordedLlm(draft=_NEW, during=change_and_restore)
+
+    await _run(session_factory, draft_id, llm, promised=True)
+
+    assert len(llm.calls) == 1
+    assert await _outcome(session_factory, draft_id) == ("failed", "QUESTION_CHANGED")
+    assert len(meanwhile) == 2
+    assert await _versions(session_factory, project_id) == [*before, *meanwhile]
+    assert await uses(draft_id) == 1
+
+
+async def _a_question_saved_at(sessions: Sessions, pid: UUID, base: int) -> None:
+    await _save(sessions, pid, base, {"protocol_metadata": {"review_question": "Mine?"}})
+
+
+async def _question_put_back(sessions: Sessions, pid: UUID, number: int) -> None:
+    """The question of version ``number`` is changed, then that version restored."""
+    await _a_question_saved_at(sessions, pid, number)
+    async with sessions() as db:
+        base = (await read_protocol(db, pid, can_edit=True)).base_version
+        await restore_version(db, pid, number=number, user_id=_COLLEAGUE, base_version=base)
+        await db.commit()
+
+
+async def test_a_question_put_back_before_the_start_is_drawn_again(
+    session_factory: Sessions, project_id: UUID
+) -> None:
+    """Only a change since the start stops a redraw."""
+    await _idea_drafted(session_factory, project_id)
+    number = (await _versions(session_factory, project_id))[-1]["number"]
+    await _question_put_back(session_factory, project_id, number)
+
+    draft_id = await _redraws(session_factory, project_id)
+
+    assert await _outcome(session_factory, draft_id) == ("done", None)
+
+
+async def test_a_question_put_back_while_the_redraw_waits_costs_no_call(
+    session_factory: Sessions, project_id: UUID, uses: Uses
+) -> None:
+    await _idea_drafted(session_factory, project_id)
+    number = (await _versions(session_factory, project_id))[-1]["number"]
+    draft_id = await _start(session_factory, project_id, deployment_key=True, may_replace=True)
+    assert await uses(draft_id) == 1
+    await _question_put_back(session_factory, project_id, number)
+    llm = RecordedLlm(draft=_NEW)
+
+    await _run(session_factory, draft_id, llm, promised=True)
+
+    assert llm.calls == []
+    assert await uses(draft_id) == 0
+    assert await _outcome(session_factory, draft_id) == ("failed", "QUESTION_CHANGED")
+
+
+async def test_a_screening_that_begins_meanwhile_writes_nothing(
+    session_factory: Sessions, project_id: UUID
+) -> None:
+    await _idea_drafted(session_factory, project_id)
+    before = await _versions(session_factory, project_id)
+
+    async def begin(_call: Any) -> None:
+        async with session_factory() as db:
+            await set_policy(db, project_id, title_abstract="one_person")
+            await db.commit()
+
+    draft_id = await _redraws(session_factory, project_id, during=begin)
+
+    assert await _outcome(session_factory, draft_id) == ("failed", "SCREENING_BEGUN")
+    assert await _versions(session_factory, project_id) == before
+
+
+Other = Callable[[Sessions, UUID], Awaitable[Callable[[], Awaitable[Any]]]]
+
+
+async def _a_stored_choice(sessions: Sessions, pid: UUID) -> Callable[[], Awaitable[Any]]:
+    async def store() -> None:
+        async with sessions() as db:
+            await ScreeningPolicyService(db).set(
+                pid,
+                _USER,
+                ScreeningPolicyWrite(
+                    title_abstract="one_person",
+                    full_text="none",
+                    expected_title_abstract_id=None,
+                    expected_full_text_id=None,
+                ),
+            )
+            await db.commit()
+
+    return store
+
+
+async def _a_first_answer(sessions: Sessions, pid: UUID) -> Callable[[], Awaitable[Any]]:
+    async with sessions() as db:
+        article = await make_screening_article(db, pid)
+        (assignment,) = await enroll_articles(db, pid, [article], by=_USER)
+        await db.commit()
+
+    async def answer() -> None:
+        async with sessions() as db:
+            await ScreeningReviewService(db).decide(
+                assignment, _USER, ScreeningDecisionCreate(decision="include")
+            )
+            await db.commit()
+
+    return answer
+
+
+@pytest.mark.parametrize(
+    ("start", "refusal"),
+    [
+        (_a_stored_choice, None),
+        # No choice is stored, or the redraw would be refused: the answer is refused too,
+        # but only once it holds the project row it waits for here.
+        (_a_first_answer, ApiErrorCode.SCREENING_NOT_CONFIGURED),
+    ],
+    ids=["choice", "answer"],
+)
+async def test_screening_waits_for_the_write(
+    session_factory: Sessions,
+    project_id: UUID,
+    monkeypatch: pytest.MonkeyPatch,
+    start: Other,
+    refusal: ApiErrorCode | None,
+) -> None:
+    await _idea_drafted(session_factory, project_id)
+    other = await start(session_factory, project_id)
+    draft_id = await _start(session_factory, project_id, may_replace=True)
+    llm = RecordedLlm(draft=_NEW)
+    waiting: list[asyncio.Task[Any]] = []
+    done_while_held: list[bool] = []
+    offered = runner.again_basis
+
+    async def offered_then_screen(*args: Any, **kwargs: Any) -> Any:
+        basis = await offered(*args, **kwargs)
+        if llm.calls:  # the write: nothing is written yet, so only its lock can hold
+            waiting.append(asyncio.create_task(other()))
+            await asyncio.sleep(0.3)
+            done_while_held.append(waiting[0].done())
+        return basis
+
+    monkeypatch.setattr(runner, "again_basis", offered_then_screen)
+
+    await _run(session_factory, draft_id, llm)
+
+    assert done_while_held == [False]
+    assert await _outcome(session_factory, draft_id) == ("done", None)
+    async with asyncio.timeout(10):
+        (ended,) = await asyncio.gather(*waiting, return_exceptions=True)
+    if refusal is None:
+        assert ended is None
+    else:
+        assert isinstance(ended, ScreeningStateError)
+        assert ended.code == refusal
+
+
+async def _a_choice_stored(sessions: Sessions, pid: UUID) -> None:
+    await _idea_drafted(sessions, pid)
+    async with sessions() as db:
+        await set_policy(db, pid, title_abstract="one_person")
+        await db.commit()
+
+
+async def _a_question_saved(sessions: Sessions, pid: UUID) -> None:
+    await _idea_drafted(sessions, pid)
+    await _save(sessions, pid, 2, {"protocol_metadata": {"review_question": "Mine?"}})
+
+
+async def _colleagues_draft_last(sessions: Sessions, pid: UUID) -> None:
+    await _sql(
+        sessions,
+        "INSERT INTO project_members (id, project_id, user_id, role) "
+        "VALUES (gen_random_uuid(), :p, :u, 'manager')",
+        p=str(pid),
+        u=str(_COLLEAGUE),
+    )
+    await _idea_drafted(sessions, pid, user=_COLLEAGUE)
+
+
+@pytest.mark.parametrize(
+    ("change", "code"),
+    [
+        (_a_choice_stored, "SCREENING_BEGUN"),
+        (_a_question_saved, "QUESTION_CHANGED"),
+        (_colleagues_draft_last, "DRAFTED_AGAIN"),
+    ],
+    ids=["screening", "question", "drafted_again"],
+)
+async def test_refused_before_the_call_gives_the_use_back(
+    session_factory: Sessions,
+    project_id: UUID,
+    uses: Uses,
+    change: Callable[[Sessions, UUID], Awaitable[None]],
+    code: str,
+) -> None:
+    await change(session_factory, project_id)
+    before = await _versions(session_factory, project_id)
+    draft_id = await _start(session_factory, project_id, deployment_key=True, may_replace=True)
+    assert await uses(draft_id) == 1
+    llm = RecordedLlm(draft=_NEW)
+
+    await _run(session_factory, draft_id, llm, promised=True)
+
+    assert llm.calls == []
+    assert await _outcome(session_factory, draft_id) == ("failed", code)
+    assert await uses(draft_id) == 0
+    assert await _versions(session_factory, project_id) == before
+
+
+@pytest.mark.parametrize(
+    ("reply", "error", "ended"),
+    [
+        ({}, None, ("nothing", None)),
+        ({"protocol_metadata__review_question": "x" * 4_001}, None, ("nothing", None)),
+        (_NEW, UnexpectedModelBehavior("bad"), ("failed", "INVALID_OUTPUT")),
+        (_NEW, RuntimeError("down"), ("failed", "DRAFT_FAILED")),
+        (_NEW, httpx.ReadTimeout("late"), ("failed", "TIMEOUT")),
+    ],
+    ids=["empty", "unstorable", "invalid", "error", "timeout"],
+)
+async def test_a_reply_that_is_no_use_changes_nothing(
+    session_factory: Sessions,
+    project_id: UUID,
+    reply: dict[str, Any],
+    error: BaseException | None,
+    ended: tuple[str, str | None],
+) -> None:
+    await _idea_drafted(session_factory, project_id)
+    before = await _versions(session_factory, project_id)
+    draft_id = await _start(session_factory, project_id, may_replace=True)
+    llm = RecordedLlm(draft=reply, fail={prompt.NAME: error} if error else {})
+
+    await _run(session_factory, draft_id, llm)
+
+    assert await _outcome(session_factory, draft_id) == ended
+    assert await _versions(session_factory, project_id) == before
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        {"condition_studied": "Aphasia"},
+        {"protocol_metadata__review_question": "Another?", "review_type": "prognostic"},
+    ],
+    ids=["only_a_kept_field", "only_the_question_and_type"],
+)
+async def test_a_choice_with_a_reply_of_no_use_changes_nothing(
+    session_factory: Sessions, project_id: UUID, reply: dict[str, Any]
+) -> None:
+    await _idea_drafted(session_factory, project_id)
+    await _save(session_factory, project_id, 2, {"condition_studied": "Mine"})
+    before = await _versions(session_factory, project_id)
+
+    draft_id = await _redraws(session_factory, project_id, reply, choice=_CHOICE)
+
+    row = await _draft(session_factory, draft_id)
+    assert (row["outcome"], row["filled"]) == ("nothing", [])
+    assert await _versions(session_factory, project_id) == before
+
+
+async def test_an_emptied_field_has_no_ai_mark(session_factory: Sessions, project_id: UUID) -> None:
+    await _idea_drafted(session_factory, project_id)
+    assert _INCLUSION in (await _page(session_factory, project_id)).ai_fields
+    reply = {k: v for k, v in _NEW.items() if not k.endswith("inclusion")}
+
+    await _redraws(session_factory, project_id, reply)
+
+    marked = (await _page(session_factory, project_id)).ai_fields
+    assert _INCLUSION not in marked
+    assert {"review_title", _DESCRIPTION} <= set(marked)
+
+
+async def test_an_ordinary_idea_draft_replaces_nothing(
+    session_factory: Sessions, project_id: UUID
+) -> None:
+    await _colleagues_draft_last(session_factory, project_id)
+    before = await _versions(session_factory, project_id)
+    draft_id = await _start(session_factory, project_id)
+
+    await _run(session_factory, draft_id, RecordedLlm(draft=_NEW))
+
+    assert await _outcome(session_factory, draft_id) == ("nothing", None)
+    assert await _versions(session_factory, project_id) == before
+    assert "kept" not in (await _draft(session_factory, draft_id))["result"]
+
+
+async def test_a_persons_review_type_stays_and_is_kept(
+    session_factory: Sessions, project_id: UUID
+) -> None:
+    async with session_factory() as db:
+        await confirm_review_type(db, project_id, user_id=_USER, seen="interventional")
+        await db.commit()
+    await _idea_drafted(session_factory, project_id)
+
+    draft_id = await _redraws(session_factory, project_id, choice=_CHOICE)  # diagnostic
+
+    document = (await _page(session_factory, project_id)).document
+    assert document.review_type == "interventional"
+    assert document.protocol_metadata.review_question == _CHOSEN_QUESTION
+    row = await _draft(session_factory, draft_id)
+    assert (row["outcome"], row["result"]["kept"]) == ("done", ["review_type"])
+
+
+async def test_a_protocol_whose_type_was_emptied_still_reads(
+    session_factory: Sessions, project_id: UUID
+) -> None:
+    await _idea_drafted(session_factory, project_id)
+    reply = {k: v for k, v in _NEW.items() if k != "review_type"}
+
+    await _redraws(session_factory, project_id, reply)
+
+    page = await _page(session_factory, project_id)
+    assert (page.document.review_type, page.review_type_chosen) == (None, False)
+    assert "review_type" not in page.ai_fields
+    assert (await _state(session_factory, project_id)).status == "done"
+
+
+async def test_a_redraw_after_a_redraw(session_factory: Sessions, project_id: UUID) -> None:
+    await _idea_drafted(session_factory, project_id)
+    reply = {k: v for k, v in _NEW.items() if not k.endswith("inclusion")}
+    first = await _redraws(session_factory, project_id, reply)
+    async with session_factory() as db:
+        basis = await again_basis(db, project_id, user_id=_USER, draft_id=None)
+    assert isinstance(basis, Basis)
+    assert (basis.draft.id, basis.draft.question) == (first, "Does cycling help?")
+
+    second = await _redraws(session_factory, project_id, {**_NEW, "review_title": "Third"})
+
+    assert await _outcome(session_factory, second) == ("done", None)
+    document = (await _page(session_factory, project_id)).document
+    assert document.review_title == "Third"
+    assert document.picots.population.inclusion == ["Aged 65 or over"]  # filled again
+
+
+# =================== A SUGGESTION ===================
+
+
+Suggests = Callable[..., Awaitable[tuple[UUID, UUID]]]
+
+
+@pytest_asyncio.fixture
+async def suggests(
+    session_factory: Sessions, monkeypatch: pytest.MonkeyPatch
+) -> AsyncGenerator[Suggests, None]:
+    """An idea draft of the project, then a suggestion started as the page starts one.
+
+    Returns the suggestion's id and the idea draft's. Its uses are dropped at the end.
+    """
+    monkeypatch.setattr(queue_health, "is_worker_alive", lambda: True)
+    taken: list[UUID] = []
+
+    async def start(pid: UUID, *, deployment_key: bool = True) -> tuple[UUID, UUID]:
+        async with session_factory() as db:
+            first = await drafted(db, pid, reply=_FIRST)
+        async with session_factory() as db:
+            draft_id = await service.start_draft(
+                db,
+                pid,
+                user_id=_USER,
+                request_id=uuid4(),
+                text=_QUESTION,
+                engine=DraftEngine(_ENGINE, deployment_key=deployment_key),
+                kind="suggest",
+                again=first,
+            )
+            await db.commit()
+        assert draft_id is not None
+        taken.append(draft_id)
+        return draft_id, first
+
+    yield start
+    for draft_id in taken:
+        await _sql(
+            session_factory,
+            "DELETE FROM public.protocol_draft_uses WHERE draft_id = :d",
+            d=str(draft_id),
+        )
+
+
+async def test_a_suggestion_never_drafts(
+    session_factory: Sessions, project_id: UUID, suggests: Suggests
+) -> None:
+    draft_id, _ = await suggests(project_id)
+    before = await _versions(session_factory, project_id)
+    llm = RecordedLlm(draft=_NEW, question=_VAGUE)
+
+    await _run_counted(session_factory, draft_id, llm)
+
+    (call,) = llm.calls
+    assert call.prompt_name == question_prompt.NAME
+    assert call.system_prompt == question_prompt.suggest_system_prompt()
+    assert call.user_prompt == question_prompt.render_suggest_prompt(
+        _QUESTION, "Does walking help?"
+    )
+    assert await _versions(session_factory, project_id) == before
+    row = await _draft(session_factory, draft_id)
+    assert (row["outcome"], row["error_code"], row["result"]) == ("asked", None, None)
+    assert row["generation_snapshot"] is None
+    assert row["seen_version"] == before[-1]["number"]
+    assert row["question"]["candidates"] == _VAGUE["candidates"]
+    assert await _kinds(session_factory, draft_id) == ["question"]
+
+
+async def test_the_trace_names_the_suggest_prompt(
+    session_factory: Sessions, project_id: UUID, suggests: Suggests
+) -> None:
+    draft_id, _ = await suggests(project_id)
+
+    sink = await _run_counted(session_factory, draft_id, RecordedLlm(question=_VAGUE))
+
+    row = await _draft(session_factory, draft_id)
+    named = {"name": question_prompt.NAME, "version": question_prompt.SUGGEST_VERSION}
+    assert row["prompt"] == named
+    assert row["question"]["prompt"] == {
+        **named,
+        "system_prompt": question_prompt.suggest_system_prompt(),
+    }
+    (entry,) = sink.entries
+    assert (entry.pass_kind, entry.outcome) == ("draft", "ok")
+
+
+@pytest.mark.parametrize(
+    ("ending", "code"),
+    [
+        ("limit", "PROTOCOL_QUESTION_LIMIT"),
+        ("timeout", "TIMEOUT"),
+        ("unusable", "INVALID_OUTPUT"),
+        ("failed", "DRAFT_FAILED"),
+    ],
+)
+async def test_a_failed_suggestion_says_why_and_costs_no_draft(
+    session_factory: Sessions,
+    project_id: UUID,
+    suggests: Suggests,
+    questions_asked: Callable[[int], Awaitable[None]],
+    ending: str,
+    code: str,
+) -> None:
+    draft_id, _ = await suggests(project_id)
+    before = await _versions(session_factory, project_id)
+    llm = RecordedLlm(question=_VAGUE)
+    if ending == "limit":  # used up between the start and the run
+        await questions_asked(20)
+    elif ending == "timeout":
+        llm.fail = {question_prompt.NAME: TimeoutError()}
+    elif ending == "unusable":
+        llm.question = {"answerable": False, "candidates": _VAGUE["candidates"][:1]}
+    else:
+        llm.fail = {question_prompt.NAME: ModelAPIError("m", "down")}
+
+    await _run_counted(session_factory, draft_id, llm)
+
+    assert await _outcome(session_factory, draft_id) == ("failed", code)
+    assert _names(llm) == ([] if ending == "limit" else [question_prompt.NAME])
+    assert await _kinds(session_factory, draft_id) == ([] if ending == "limit" else ["question"])
+    row = await _draft(session_factory, draft_id)
+    assert (row["question"] or {}).get("ending") == (None if ending == "limit" else ending)
+    assert await _versions(session_factory, project_id) == before
+
+
+async def _screening_begins(sessions: Sessions, pid: UUID) -> None:
+    async with sessions() as db:
+        await set_policy(db, pid, title_abstract="one_person")
+        await db.commit()
+
+
+async def _question_edited(sessions: Sessions, pid: UUID) -> None:
+    await _save(sessions, pid, 2, {"protocol_metadata": {"review_question": "Mine?"}})
+
+
+@pytest.mark.parametrize(
+    ("change", "code"),
+    [(_question_edited, "QUESTION_CHANGED"), (_screening_begins, "SCREENING_BEGUN")],
+    ids=["question", "screening"],
+)
+async def test_nothing_is_asked_once_the_offer_is_gone(
+    session_factory: Sessions,
+    project_id: UUID,
+    suggests: Suggests,
+    change: Callable[[Sessions, UUID], Awaitable[None]],
+    code: str,
+) -> None:
+    draft_id, _ = await suggests(project_id)
+    await change(session_factory, project_id)
+    llm = RecordedLlm(question=_VAGUE)
+
+    await _run_counted(session_factory, draft_id, llm)
+
+    assert llm.calls == []
+    assert await _outcome(session_factory, draft_id) == ("failed", code)
+    assert await _kinds(session_factory, draft_id) == []
+
+
+@pytest.mark.parametrize("deployment_key", [True, False], ids=["deployment", "own"])
+async def test_no_transaction_is_open_during_the_call(
+    session_factory: Sessions, project_id: UUID, suggests: Suggests, deployment_key: bool
+) -> None:
+    draft_id, _ = await suggests(project_id, deployment_key=deployment_key)
+    seen: list[tuple[bool, bool, bool]] = []
+
+    async with session_factory() as db:
+
+        async def observe(_call: Any) -> None:
+            seen.append(
+                (
+                    db.in_transaction(),
+                    await _project_is_free(session_factory, project_id),
+                    await _person_is_free(session_factory),
+                )
+            )
+
+        await runner.run_protocol_draft(
+            db,
+            draft_id,
+            llm=RecordedLlm(question=_VAGUE, during=observe),
+            sink=RecordingUsageSink(),
+            model_for=_model_for(
+                promised=deployment_key, scope=_GLOBAL if deployment_key else "user_byok"
+            ),
+        )
+
+    assert seen == [(False, True, True)]
+    assert (await _draft(session_factory, draft_id))["outcome"] == "asked"
+
+
+async def test_two_runs_at_the_last_question_use_make_one_call(
+    session_factory: Sessions,
+    project_id: UUID,
+    suggests: Suggests,
+    questions_asked: Callable[[int], Awaitable[None]],
+) -> None:
+    """In two projects, so only the person's lock orders them."""
+    async with throwaway_project(session_factory, manager=_USER) as other:
+        first, _ = await suggests(project_id)
+        second, _ = await suggests(other)
+        await questions_asked(19)
+        llms = [RecordedLlm(question=_VAGUE), RecordedLlm(question=_VAGUE)]
+
+        async with session_factory() as holder:
+            await protocol_draft_uses.locked_full_until(holder, _USER, kind="question")
+            runs = [
+                asyncio.create_task(_run_counted(session_factory, draft_id, llm))
+                for draft_id, llm in zip((first, second), llms, strict=True)
+            ]
+            await asyncio.sleep(0.5)
+            assert [llm.calls for llm in llms] == [[], []], "a run did not wait for the person"
+            await holder.commit()
+        async with asyncio.timeout(10):
+            await asyncio.gather(*runs)
+
+        assert sorted(len(llm.calls) for llm in llms) == [0, 1]
+        ends = [await _outcome(session_factory, draft_id) for draft_id in (first, second)]
+        assert sorted(ends, key=lambda end: end[0]) == [
+            ("asked", None),
+            ("failed", "PROTOCOL_QUESTION_LIMIT"),
+        ]
+
+
+async def test_a_worker_that_does_not_know_suggest_writes_nothing(
+    session_factory: Sessions, project_id: UUID, suggests: Suggests
+) -> None:
+    """The previous worker reads the row as a draft: it finds no prompt to send."""
+    draft_id, _ = await suggests(project_id)
+    before = await _versions(session_factory, project_id)
+    await _sql(
+        session_factory,
+        "UPDATE public.protocol_drafts SET kind = 'draft' WHERE id = :id",
+        id=str(draft_id),
+    )
+    llm = RecordedLlm(draft=_NEW, question=_VAGUE)
+
+    await _run_counted(session_factory, draft_id, llm)
+
+    assert llm.calls == []
+    assert await _outcome(session_factory, draft_id) == ("failed", "DRAFT_FAILED")
+    assert await _versions(session_factory, project_id) == before
+
+
+async def test_suggest_choose_redraw(
+    session_factory: Sessions, project_id: UUID, suggests: Suggests
+) -> None:
+    suggestion, first = await suggests(project_id)
+    await _run_counted(session_factory, suggestion, RecordedLlm(question=_VAGUE))
+    before = await _versions(session_factory, project_id)
+
+    async with session_factory() as db:
+        draft_id = await service.start_draft(
+            db,
+            project_id,
+            user_id=_USER,
+            request_id=uuid4(),
+            text=None,
+            engine=DraftEngine(_ENGINE, deployment_key=False),
+            choice=ProtocolDraftChoice(draft_id=suggestion, index=0),
+            again=first,
+        )
+        await db.commit()
+    assert draft_id is not None
+    await _run(session_factory, draft_id, RecordedLlm(draft=_NEW))
+
+    *unchanged, written = await _versions(session_factory, project_id)
+    assert (unchanged, written["origin"]) == (before, "ai_draft")
+    document = (await _page(session_factory, project_id)).document
+    assert document.protocol_metadata.review_question == _VAGUE["candidates"][0]["question"]
+    assert document.picots.population.inclusion == _NEW["picots__population__inclusion"]
+
+
+@pytest.mark.parametrize("answer", ["error", "vague"])
+async def test_nothing_of_the_text_is_logged(
+    session_factory: Sessions,
+    project_id: UUID,
+    suggests: Suggests,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    capfire: CaptureLogfire,
+    answer: str,
+) -> None:
+    """The real task, call, spans and ledger; only the provider is a stand-in."""
+    caplog.set_level(logging.DEBUG)
+
+    async def respond(_messages: Any, _info: AgentInfo) -> ModelResponse:
+        if answer == "error":
+            raise ModelAPIError("gpt-test", f"cannot read: {_QUESTION}")
+        return ModelResponse(parts=[TextPart(json.dumps(_VAGUE))])
+
+    def model_for(_db: AsyncSession) -> Any:
+        async def build(*_args: Any, **_kwargs: Any) -> Any:
+            return FunctionModel(respond), "user_byok"
+
+        return build
+
+    monkeypatch.setattr(protocol_draft_tasks, "draft_model_for", model_for)
+    draft_id, _ = await suggests(project_id, deployment_key=False)
+
+    with capture_logs() as logs:
+        await asyncio.to_thread(run_protocol_draft_task.apply, args=[str(draft_id)])
+
+    ended = ("failed", "DRAFT_FAILED") if answer == "error" else ("asked", None)
+    assert await _outcome(session_factory, draft_id) == ended
+    spans = capfire.exporter.exported_spans_as_dict()
+    assert spans and logs
+    said = repr(spans) + repr(logs) + caplog.text
+    for secret in (_MARKER, _CANDIDATE_MARKER, "Does walking help?"):
+        assert secret not in said

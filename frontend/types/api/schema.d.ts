@@ -1460,7 +1460,8 @@ export interface paths {
         /**
          * Start Protocol Draft
          * @description Keep the text, or the question chosen from an earlier idea, as a draft and queue
-         *     the run that fills the empty protocol fields.
+         *     the run that fills the empty protocol fields; ``suggest`` queues the run that only
+         *     offers other questions.
          *
          *     The same ``request_id`` again answers with the draft it already made, and queues that
          *     one again while no worker has taken it.
@@ -9275,6 +9276,35 @@ export interface components {
             study_design?: components["schemas"]["StudyDesignRead"];
         };
         /**
+         * ProtocolDraftAgain
+         * @description What the caller may reconsider: only for the author of the last idea draft.
+         */
+        ProtocolDraftAgain: {
+            /** @description The newest suggestions; null: none. */
+            ask: components["schemas"]["ProtocolDraftAsk"] | null;
+            /**
+             * Draft Id
+             * Format: uuid
+             * @description What a start sends as ``again``.
+             */
+            draft_id: string;
+            /**
+             * Idea
+             * @description The idea as the caller last used it.
+             */
+            idea: string;
+            /**
+             * Questions Until
+             * @description No question use is left on the deployment's key until then; null: one is, the key is the caller's own or the project's, or no engine is usable.
+             */
+            questions_until: string | null;
+            /**
+             * Version
+             * @description The protocol version this was read at.
+             */
+            version: number;
+        };
+        /**
          * ProtocolDraftAsk
          * @description The questions an idea was asked, for its author to choose from.
          */
@@ -9352,7 +9382,7 @@ export interface components {
          * @description One AI draft of the protocol, as one caller sees it.
          */
         ProtocolDraftRead: {
-            /** @description The caller's own questions, while nothing was saved since they were made; also on a draft chosen from them that gave back nothing. */
+            /** @description The caller's own questions, while nothing was saved since they were made; also on a draft chosen from them that gave back nothing. Never suggestions: those are in ``again``. */
             ask?: components["schemas"]["ProtocolDraftAsk"] | null;
             /** Author Name */
             author_name: string | null;
@@ -9362,7 +9392,7 @@ export interface components {
              */
             created_at: string;
             /** Error Code */
-            error_code: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "INVALID_OUTPUT" | "TIMEOUT" | "STOPPED" | "ACCESS_LOST" | "DRAFT_FAILED") | null;
+            error_code: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "INVALID_OUTPUT" | "TIMEOUT" | "STOPPED" | "ACCESS_LOST" | "DRAFT_FAILED" | "DRAFTED_AGAIN" | "QUESTION_CHANGED" | "SCREENING_BEGUN" | "PROTOCOL_QUESTION_LIMIT") | null;
             /** Filled */
             filled: string[];
             /**
@@ -9370,8 +9400,16 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Input Text */
+            /**
+             * Input Text
+             * @description The caller's own unused text. Null for a suggestion or a redraw while ``again`` is set (the idea is there) and while a draft runs.
+             */
             input_text: string | null;
+            /**
+             * Kept Fields
+             * @description On the caller's own redraw that wrote: the fields it left because a person wrote them. Empty for anybody else.
+             */
+            kept_fields?: string[];
             /**
              * Kind
              * @enum {string}
@@ -9384,6 +9422,11 @@ export interface components {
              * @description The caller's own draft is still deciding whether to ask which question is meant. False for anybody else's.
              */
             reading?: boolean;
+            /**
+             * Replaces
+             * @description It draws again, from a chosen question or from the caller's own words, and may replace text idea drafts wrote. False for a suggestion.
+             */
+            replaces?: boolean;
             /**
              * Request Id
              * @description The id its author sent; null for anybody else.
@@ -9426,13 +9469,18 @@ export interface components {
          *     same id answers with the draft it already made and never runs another.
          */
         ProtocolDraftStart: {
+            /**
+             * Again
+             * @description The caller's own idea draft this start reconsiders: the new draft may replace text idea drafts wrote. Not with ``ask``, nor with a text as long as a protocol.
+             */
+            again?: string | null;
             choice?: components["schemas"]["ProtocolDraftChoice"] | null;
             /**
              * Kind
-             * @description ``ask``: an idea that is vague may end with questions to choose from instead of a draft. Left out: ``draft``.
+             * @description ``ask``: an idea that is vague may end with questions to choose from instead of a draft. ``suggest``: other questions than the protocol's, never a draft; takes a ``text`` and ``again``. Left out: ``draft``.
              * @enum {string}
              */
-            kind?: "ask" | "draft";
+            kind?: "ask" | "draft" | "suggest";
             /**
              * Request Id
              * Format: uuid
@@ -9446,6 +9494,8 @@ export interface components {
          * @description Whether the caller can start a draft, the latest one, and their own unused text.
          */
         ProtocolDraftState: {
+            /** @description Set while the caller may try another question; null while a draft runs, their own suggestion aside. */
+            again?: components["schemas"]["ProtocolDraftAgain"] | null;
             /**
              * Asks
              * @description This API can ask which question is meant: a start may send ``kind`` and ``choice``. Always true.
@@ -9459,7 +9509,7 @@ export interface components {
              * @description Why the caller cannot start a draft now. ``PROTOCOL_DRAFT_LIMIT``: they used all of theirs on the deployment's key; ``limit_until`` says when the next is free. ``OWN_ENGINE_RETIRED``: their own choice for the project is gone, not the project's.
              */
             engine_problem: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "OWN_ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "PROTOCOL_DRAFT_LIMIT") | null;
-            /** @description The caller's own draft that gave back nothing, with its text, when another person's draft is the latest. In the answer to a start: the draft of that request, when it is not ``draft``. */
+            /** @description The caller's own draft that gave back nothing, or their suggestion, when another person's draft is the latest; ``input_text`` says when its text comes with it. In the answer to a start: the draft of that request, when it is not ``draft``. */
             kept: components["schemas"]["ProtocolDraftRead"] | null;
             /**
              * Limit Until
@@ -16929,7 +16979,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), or a draft is already running (PROTOCOL_DRAFT_ACTIVE) */
+            /** @description No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), or ``again`` names a draft that cannot be reconsidered (DRAFTED_AGAIN, QUESTION_CHANGED, SCREENING_BEGUN) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16943,7 +16993,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The caller used all their drafts on the deployment's key (PROTOCOL_DRAFT_LIMIT; ``details.limit_until`` says when the next is free), or sent too many requests in a minute */
+            /** @description The caller used all their drafts on the deployment's key (PROTOCOL_DRAFT_LIMIT), or for ``suggest`` all their question suggestions (PROTOCOL_QUESTION_LIMIT); ``details.limit_until`` says when the next is free. Or they sent too many requests in a minute */
             429: {
                 headers: {
                     [name: string]: unknown;

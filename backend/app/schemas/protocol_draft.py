@@ -18,6 +18,8 @@ from pydantic import (
 from app.schemas.project_details import ReviewTypeValue
 
 DRAFT_MAX_CHARS = 60_000
+#: A text this long is a pasted protocol; a shorter one is an idea.
+PROTOCOL_MIN_CHARS = 1_000
 CANDIDATE_KEYWORDS = 8
 
 DraftErrorCode = Literal[
@@ -29,6 +31,10 @@ DraftErrorCode = Literal[
     "STOPPED",
     "ACCESS_LOST",
     "DRAFT_FAILED",
+    "DRAFTED_AGAIN",
+    "QUESTION_CHANGED",
+    "SCREENING_BEGUN",
+    "PROTOCOL_QUESTION_LIMIT",
 ]
 DraftKind = Literal["ask", "draft", "suggest"]
 UseKind = Literal["draft", "question"]
@@ -105,12 +111,19 @@ class ProtocolDraftStart(BaseModel):
     request_id: UUID
     # A factory: a published default makes the generated client type require the key, and
     # the page must not send it to an API that does not know it.
-    kind: Literal["ask", "draft"] = Field(
+    kind: DraftKind = Field(
         default_factory=lambda: "draft",
         description="``ask``: an idea that is vague may end with questions to choose from "
-        "instead of a draft. Left out: ``draft``.",
+        "instead of a draft. ``suggest``: other questions than the protocol's, never a "
+        "draft; takes a ``text`` and ``again``. Left out: ``draft``.",
     )
     choice: ProtocolDraftChoice | None = None
+    again: UUID | None = Field(
+        default_factory=lambda: None,
+        description="The caller's own idea draft this start reconsiders: the new draft may "
+        "replace text idea drafts wrote. Not with ``ask``, nor with a text as long as a "
+        "protocol.",
+    )
 
     @model_validator(mode="after")
     def _one_source(self) -> ProtocolDraftStart:
@@ -118,6 +131,13 @@ class ProtocolDraftStart(BaseModel):
             raise ValueError("Send either a text or a choice.")
         if self.choice is not None and self.kind != "draft":
             raise ValueError("A choice is always drafted.")
+        if self.kind == "suggest" and self.again is None:
+            raise ValueError("A suggestion names the draft it reconsiders.")
+        if self.again is not None:
+            if self.kind == "ask":
+                raise ValueError("Drafting again never asks.")
+            if self.text is not None and len(self.text) >= PROTOCOL_MIN_CHARS:
+                raise ValueError("Drafting again takes an idea, not a protocol.")
         return self
 
 
@@ -137,6 +157,19 @@ class ProtocolDraftAsk(BaseModel):
     draft_id: UUID = Field(description="The draft that asked: what a choice names.")
     candidates: list[ProtocolDraftCandidate]
     version: int = Field(description="The protocol version they were made at; 0: none.")
+
+
+class ProtocolDraftAgain(BaseModel):
+    """What the caller may reconsider: only for the author of the last idea draft."""
+
+    draft_id: UUID = Field(description="What a start sends as ``again``.")
+    version: int = Field(description="The protocol version this was read at.")
+    idea: str = Field(description="The idea as the caller last used it.")
+    ask: ProtocolDraftAsk | None = Field(description="The newest suggestions; null: none.")
+    questions_until: datetime | None = Field(
+        description="No question use is left on the deployment's key until then; null: one "
+        "is, the key is the caller's own or the project's, or no engine is usable."
+    )
 
 
 class ProtocolDraftRead(BaseModel):
@@ -161,11 +194,25 @@ class ProtocolDraftRead(BaseModel):
     version: int | None
     filled: list[str]
     skipped: list[ProtocolDraftSkipped]
-    input_text: str | None
+    input_text: str | None = Field(
+        description="The caller's own unused text. Null for a suggestion or a redraw while "
+        "``again`` is set (the idea is there) and while a draft runs."
+    )
     ask: ProtocolDraftAsk | None = Field(
         default_factory=lambda: None,
         description="The caller's own questions, while nothing was saved since they were "
-        "made; also on a draft chosen from them that gave back nothing.",
+        "made; also on a draft chosen from them that gave back nothing. Never suggestions: "
+        "those are in ``again``.",
+    )
+    replaces: bool = Field(
+        default_factory=lambda: False,
+        description="It draws again, from a chosen question or from the caller's own words, and "
+        "may replace text idea drafts wrote. False for a suggestion.",
+    )
+    kept_fields: list[str] = Field(
+        default_factory=list,
+        description="On the caller's own redraw that wrote: the fields it left because a "
+        "person wrote them. Empty for anybody else.",
     )
 
 
@@ -198,7 +245,13 @@ class ProtocolDraftState(BaseModel):
     limit_until: datetime | None = Field(description="Set only with ``PROTOCOL_DRAFT_LIMIT``.")
     draft: ProtocolDraftRead | None
     kept: ProtocolDraftRead | None = Field(
-        description="The caller's own draft that gave back nothing, with its text, "
-        "when another person's draft is the latest. In the answer to a start: the draft of "
+        description="The caller's own draft that gave back nothing, or their suggestion, "
+        "when another person's draft is the latest; ``input_text`` says when its text comes "
+        "with it. In the answer to a start: the draft of "
         "that request, when it is not ``draft``."
+    )
+    again: ProtocolDraftAgain | None = Field(
+        default_factory=lambda: None,
+        description="Set while the caller may try another question; null while a draft runs, "
+        "their own suggestion aside.",
     )

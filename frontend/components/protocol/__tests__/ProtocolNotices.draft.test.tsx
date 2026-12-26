@@ -1,5 +1,5 @@
 /** What the document says about the AI draft, and about a text still waiting. */
-import {act, screen, waitFor} from '@testing-library/react';
+import {act, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {toast} from 'sonner';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -10,8 +10,18 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
-import {clearAllStartText, keepStartText, startTextOf, useDismissedDrafts} from '@/stores/protocolStartText';
-import {aDraft, draftState, previousDraftState} from '@/test/helpers/protocolDraft';
+import {fieldId, fieldLabel, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {protocolKeys} from '@/lib/query-keys/protocol';
+import {
+  clearAllStartText,
+  keepStartText,
+  kindFor,
+  requestIdOf,
+  startTextOf,
+  useDismissedDrafts,
+  useStartTextStore,
+} from '@/stores/protocolStartText';
+import {aDraft, anAgain, draftState, previousDraftState} from '@/test/helpers/protocolDraft';
 
 import {mountDraft} from './draftPage';
 
@@ -314,5 +324,205 @@ describe('the text still waiting', () => {
     expect(screen.queryByRole('button', {name: 'Dismiss'})).toBeNull();
     expect(startTextOf('p1')).toBe('');
     expect(localStorage.getItem('prumo:protocol-draft-dismissed')).not.toBeNull();
+  });
+});
+
+describe('another question', () => {
+  const IDEA = 'Do statins help?';
+  const NOTHING = 'The AI gave back nothing it could use, so nothing was changed.';
+  const SUGGESTING = 'The AI is looking for other questions. Nothing in the protocol changes.';
+  const REDRAWING = 'The AI is drafting again. It replaces only text that an earlier draft from an idea wrote.';
+  const KEPT_ONE = 'Kept because you or a colleague changed it. Check it against the new question.';
+  const KEPT_MANY = 'Kept because you or a colleague changed them. Check them against the new question.';
+  /** Whatever the state read brought is on screen. */
+  const settled = async (queryClient: ReturnType<typeof mountDraft>['queryClient']) => {
+    await waitFor(() => expect(queryClient.getQueryData(protocolKeys.draft('p1'))).toBeDefined());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  };
+
+  it.each([
+    ['DRAFTED_AGAIN', 'The protocol was drafted again meanwhile, so nothing was replaced.'],
+    ['QUESTION_CHANGED', 'The review question was changed meanwhile, so nothing was replaced.'],
+    ['SCREENING_BEGUN', 'Screening has begun, so nothing was replaced.'],
+  ] as const)('a redraw that ended %s does not offer to start over', async (error_code, sentence) => {
+    mountDraft({...written, state: {draft: aDraft({status: 'failed', error_code, replaces: true, kind: 'draft', input_text: IDEA})}});
+    expect(await screen.findByText(`${sentence} Your text is kept.`)).toBeInTheDocument();
+    // A draft can start: only the sentence leaves it out.
+    expect(screen.getByRole('button', {name: 'Draft the empty fields'})).toBeInTheDocument();
+    expect(screen.queryByText(/start over/)).toBeNull();
+  });
+
+  it('a redraw that failed otherwise says why, and that I can start over', async () => {
+    mountDraft({...written, state: {draft: aDraft({status: 'failed', error_code: 'TIMEOUT', replaces: true, kind: 'draft', input_text: IDEA})}});
+    expect(await screen.findByText('The AI took too long. Your text is kept. You can start over.')).toBeInTheDocument();
+  });
+
+  it('a redraw that gave nothing says that nothing was changed', async () => {
+    mountDraft({...written, state: {draft: aDraft({status: 'nothing', replaces: true, kind: 'draft', input_text: IDEA})}});
+    expect(await screen.findByText(NOTHING)).toBeInTheDocument();
+    expect(screen.queryByText(/The AI found nothing it could fill/)).toBeNull();
+  });
+
+  it('suggestions that can no longer be used say so, and blame no save', async () => {
+    mountDraft({...written, state: {draft: aDraft({status: 'asked', kind: 'suggest', input_text: IDEA})}});
+    expect(await screen.findByText('Another question can no longer be tried, so the suggestions are gone. Your text is kept.')).toBeInTheDocument();
+    expect(screen.queryByText(/The protocol was saved/)).toBeNull();
+  });
+
+  it.each([
+    ['a suggestion', {kind: 'suggest'}, false, SUGGESTING],
+    ['a redraw', {kind: 'draft', replaces: true}, false, REDRAWING],
+    ['my redraw', {kind: 'draft', replaces: true}, true, REDRAWING],
+  ] as const)('says %s runs', async (_name, over, mine, sentence) => {
+    mountDraft({...written, state: {draft: aDraft({...over, mine})}});
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
+    expect(screen.queryByText(RUNNING)).toBeNull();
+  });
+
+  const offeredAndRunning = () =>
+    mountDraft({...written, options: {aiFields: ['protocol_metadata.review_question']}, state: {draft: aDraft({kind: 'suggest'}), again: anAgain({draft_id: crypto.randomUUID()})}});
+
+  it('draws no running line for my own suggestion while the panel says it', async () => {
+    const {queryClient} = offeredAndRunning();
+    await screen.findByText(/Looking for other questions/);
+    await settled(queryClient);
+    expect(screen.queryByText(SUGGESTING)).toBeNull();
+    expect(screen.queryByText(RUNNING)).toBeNull();
+  });
+
+  it('draws the running line while that panel is closed, or its question is being edited', async () => {
+    offeredAndRunning();
+    await screen.findByText(/Looking for other questions/);
+    await userEvent.click(screen.getByRole('button', {name: 'Try another question'}));
+    expect(await screen.findByText(SUGGESTING)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Try another question'}));
+    await waitFor(() => expect(screen.queryByText(SUGGESTING)).toBeNull());
+    await userEvent.type(screen.getByLabelText('Review question'), 'x');
+    expect(await screen.findByText(SUGGESTING)).toBeInTheDocument();
+  });
+
+  it('says my suggestion runs once nothing is offered, since no panel does', async () => {
+    mountDraft({...written, state: {draft: aDraft({kind: 'suggest'})}});
+    expect(await screen.findByText(SUGGESTING)).toBeInTheDocument();
+  });
+
+  const GONE = 'Another question can no longer be tried, so the suggestions are gone. Your text is kept.';
+  /** A suggestion or a redraw of mine, whose request this browser still holds. */
+  const sentHere = (over: Parameters<typeof aDraft>[0]) => {
+    const kind = over?.kind === 'suggest' ? 'suggest' : 'draft';
+    const request_id = requestIdOf('p1', {text: IDEA, kind, choice: null, again: 'basis'});
+    return aDraft({...over, request_id});
+  };
+
+  it('a suggestion given back may be asked a question again, over a protocol still empty', async () => {
+    mountDraft({state: {draft: aDraft({kind: 'suggest', status: 'failed', error_code: 'TIMEOUT', input_text: IDEA})}});
+    await waitFor(() => expect(startTextOf('p1')).toBe(IDEA));
+    expect(kindFor('p1', IDEA)).toBe('ask');
+  });
+
+  it.each([
+    ['a suggestion', {kind: 'suggest', status: 'asked'}, GONE],
+    ['a redraw', {kind: 'draft', replaces: true, status: 'nothing'}, NOTHING],
+  ] as const)('%s whose idea the box holds says what happened once its text comes', async (_name, over, sentence) => {
+    keepStartText('p1', IDEA);
+    const draft = sentHere(over);
+    const {fake, reread, queryClient} = mountDraft({...written, state: {draft, again: anAgain()}});
+    await settled(queryClient);
+    fake.state = draftState({draft: {...draft, input_text: IDEA}});
+    await act(() => reread());
+    expect(await screen.findByText(sentence, {exact: false})).toBeInTheDocument();
+    // Read again, it is noted once.
+    const held = useStartTextStore.getState().sent.p1;
+    await act(() => reread());
+    expect(useStartTextStore.getState().sent.p1).toEqual(held);
+  });
+
+  it.each(['STOPPED', 'INVALID_OUTPUT', 'DRAFT_FAILED'] as const)('a suggestion that ended %s speaks of no draft', async (error_code) => {
+    mountDraft({...written, state: {draft: aDraft({kind: 'suggest', status: 'failed', error_code, input_text: IDEA})}});
+    expect(await screen.findByText('The AI could not suggest other questions. Your text is kept. You can start over.')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['untouched', IDEA, ''],
+    ['edited', `${IDEA} And dementia?`, `${IDEA} And dementia?`],
+  ])('the offer comes back: a returned text, %s', async (_name, typed, left) => {
+    const draft = aDraft({kind: 'suggest', status: 'asked', input_text: IDEA});
+    const {fake, reread} = mountDraft({...written, state: {draft}});
+    expect(await screen.findByText(GONE)).toBeInTheDocument();
+    act(() => keepStartText('p1', typed));
+    fake.state = draftState({draft: {...draft, input_text: null}, again: anAgain()});
+    await act(() => reread());
+    await waitFor(() => expect(screen.queryByText(GONE)).toBeNull());
+    expect(startTextOf('p1')).toBe(left);
+    // And once it ends again, the untouched text is back.
+    fake.state = draftState({draft});
+    await act(() => reread());
+    await waitFor(() => expect(startTextOf('p1')).toBe(typed));
+  });
+
+  const redrawn = (kept_fields: string[], over: Parameters<typeof aDraft>[0] = {}) =>
+    done({kind: 'draft', replaces: true, kept_fields, ...over});
+  const keptList = (sentence = KEPT_ONE) => screen.findByRole('list', {name: sentence});
+
+  it('says it once for several kept fields, then names each with a link that goes to it', async () => {
+    const {page} = mountDraft({...written, state: {draft: redrawn(['condition_studied', 'review_type'])}});
+    const list = await keptList(KEPT_MANY);
+    expect(screen.getAllByText(KEPT_MANY)).toHaveLength(1);
+    expect(screen.queryByText(KEPT_ONE)).toBeNull();
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    for (const key of ['condition_studied', 'review_type'] as ProtocolFieldKey[]) {
+      const item = within(list).getByRole('button', {name: fieldLabel(key, page.read().labels)});
+      expect(item.closest('li')).toHaveTextContent(new RegExp(`^${fieldLabel(key, page.read().labels)}$`));
+      // Seen as a link without hovering it.
+      expect(item).toHaveClass('underline');
+      await userEvent.click(item);
+      await waitFor(() => expect(document.activeElement?.id).toBe(fieldId(key)));
+    }
+  });
+
+  it('the kept fields come with every load of the page, and go after a save', async () => {
+    const state = {draft: redrawn(['condition_studied'])};
+    const first = mountDraft({...written, state});
+    await keptList();
+    first.unmount();
+    // A reload: nothing is held but what the server says.
+    const {page, queryClient} = mountDraft({...written, state});
+    await keptList();
+    page.externalWrite({review_title: 'Saved'});
+    await act(() => queryClient.refetchQueries({queryKey: protocolKeys.document('p1')}));
+    await waitFor(() => expect(screen.queryByText(KEPT_ONE)).toBeNull());
+  });
+
+  it('a redraw over an unsaved edit of the same field asks which to keep', async () => {
+    const {page, fake, reread} = mountDraft({...written, state: {draft: aDraft({kind: 'draft', replaces: true})}});
+    const title = await screen.findByLabelText('Title');
+    await userEvent.clear(title);
+    await userEvent.type(title, 'Mine');
+    page.externalWrite({review_title: 'AI title'});
+    fake.state = draftState({draft: redrawn(['condition_studied'], {version: page.versions(), filled: ['review_title']})});
+    await act(() => reread());
+    // Waiting, as the done line does.
+    expect(await screen.findByText(PENDING)).toBeInTheDocument();
+    expect(screen.queryByText(KEPT_ONE)).toBeNull();
+    await userEvent.click(screen.getByRole('button', {name: 'save page'}));
+    const clashes = await screen.findByRole('list', {name: 'Fields that changed under you'});
+    expect(clashes).toHaveTextContent('AI title');
+    expect(clashes).toHaveTextContent('Mine');
+  });
+
+  it('the previous API: the notices of today', async () => {
+    const markup = async (state: Parameters<typeof mountDraft>[0]) => {
+      const {queryClient, container, unmount} = mountDraft(state);
+      await settled(queryClient);
+      const html = [...container.querySelectorAll('[role="status"]')].map((node) => node.outerHTML).join('');
+      unmount();
+      return html;
+    };
+    for (const draft of [aDraft({mine: false, kind: 'draft'}), done({kind: 'draft'})]) {
+      const today = await markup({...written, state: {draft}});
+      const before = await markup({...written, prepare: (f) => (f.state = previousDraftState({draft}))});
+      expect(today).toContain(draft.status === 'done' ? DONE : RUNNING);
+      expect(before).toBe(today);
+    }
   });
 });

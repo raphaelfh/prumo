@@ -15,15 +15,21 @@ The state read has two sides. The author keeps their own draft that gave back no
 until they start another. Questions asked of the author, by their draft or by the one a
 failed draft was chosen from, stay with the idea until the protocol is saved; the idea
 stays ``TEXT_KEPT_FOR`` from that save. Everybody else sees only the project's latest
-draft, never a text or a question, an ended one only until the protocol is saved again,
-and never one that ended with questions.
+draft, never a text or a question. A running one, a suggestion included, shows that it
+runs and whose it is; an ended one shows only until the protocol is saved again, and never
+if it was a suggestion or ended with questions.
+
+While another question is offered (``again_basis``), the state says so in ``again``, with
+the idea and the newest suggestions: both live there only, and the text of a suggestion or
+a redraw is given back once the offer ends, and not while a draft runs.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal
+from functools import partial
 from uuid import UUID
 
 from sqlalchemy.exc import DBAPIError, IntegrityError
@@ -34,6 +40,7 @@ from app.core.integrity import violates_constraint
 from app.core.logging import get_logger
 from app.llm.catalog import find_entry
 from app.llm.prompts import protocol_draft as prompt
+from app.llm.prompts import protocol_question as question_prompt
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_draft_repository import (
     TEXT_KEPT_FOR,
@@ -45,7 +52,9 @@ from app.repositories.protocol_draft_use_repository import ProtocolDraftUseRepos
 from app.schemas.common import ApiErrorCode
 from app.schemas.protocol_draft import (
     DraftErrorCode,
+    DraftKind,
     EngineProblem,
+    ProtocolDraftAgain,
     ProtocolDraftAsk,
     ProtocolDraftChoice,
     ProtocolDraftEngine,
@@ -55,6 +64,7 @@ from app.schemas.protocol_draft import (
 from app.services.llm_connection_service import ConnectionUnavailableError, MissingCredentialError
 from app.services.llm_engine_service import EngineRetiredError
 from app.services.profile_names import profile_names
+from app.services.protocol_draft_again import RefusedAgain, again_basis
 from app.services.protocol_draft_engine import DraftEngine, draft_engine
 from app.services.protocol_draft_fields import source_of
 from app.services.protocol_draft_uses import limit_of, locked_full_until
@@ -85,6 +95,26 @@ def _limit_reached(until: datetime) -> AppError:
     )
 
 
+def _question_limit_reached(until: datetime) -> AppError:
+    return AppError(
+        code=ApiErrorCode.PROTOCOL_QUESTION_LIMIT,
+        message="You have used today's question suggestions.",
+        status_code=429,
+        details={"limit_until": until.isoformat()},
+    )
+
+
+_REFUSED_AGAIN: Mapping[RefusedAgain, str] = {
+    "DRAFTED_AGAIN": "The protocol was drafted again since.",
+    "QUESTION_CHANGED": "The review question changed since the draft.",
+    "SCREENING_BEGUN": "Screening has begun.",
+}
+
+
+def _not_offered(why: RefusedAgain) -> AppError:
+    return AppError(code=ApiErrorCode(why), message=_REFUSED_AGAIN[why], status_code=409)
+
+
 def _questions_gone() -> NotFoundError:
     return NotFoundError("Questions", message="Those questions are no longer there.")
 
@@ -112,12 +142,17 @@ async def start_draft(
     request_id: UUID,
     text: str | None,
     engine: DraftEngine,
-    kind: Literal["ask", "draft"] = "draft",
+    kind: DraftKind = "draft",
     choice: ProtocolDraftChoice | None = None,
+    again: UUID | None = None,
 ) -> UUID | None:
     """One open draft for the project, to be queued (flush only). It takes ``text``, already
     cleaned, or ``choice``: then it drafts from the idea that was asked and the question
-    chosen from it.
+    chosen from it. ``again``: the idea draft it reconsiders; it starts only while that is
+    offered (``again_basis``), and may then replace idea text.
+
+    A ``suggest`` start takes no draft use and is refused only while its author has no
+    question use left; the run takes that one.
 
     The same request again makes no other: it answers with its draft while that one still
     waits for a worker, as its message may be lost, and with ``None`` once a worker took it
@@ -131,7 +166,11 @@ async def start_draft(
     if made is not None:
         waits = made.draft.claimed_at is None and made.draft.outcome is None and not made.expired
         return made.draft.id if waits else None
-    # After the repeat: its answer never depends on the choice still being there.
+    # After the repeat: its answer never depends on the offer or the choice still being there.
+    if again is not None:
+        basis = await again_basis(db, project_id, user_id=user_id, draft_id=again)
+        if isinstance(basis, str):
+            raise _not_offered(basis)
     stored_choice = None
     if choice is not None:
         asked = await owned_asked_draft(db, project_id, choice.draft_id, user_id=user_id)
@@ -156,10 +195,11 @@ async def start_draft(
     if not queue_health.is_worker_alive():
         raise QueueUnavailableError
     uses = ProtocolDraftUseRepository(db)
+    suggesting = kind == "suggest"
     if engine.deployment_key:
-        until = await locked_full_until(db, user_id, kind="draft")
+        until = await locked_full_until(db, user_id, kind="question" if suggesting else "draft")
         if until is not None:
-            raise _limit_reached(until)
+            raise _question_limit_reached(until) if suggesting else _limit_reached(until)
     # A choice was asked as an idea, however long it is.
     source = "idea" if choice is not None else source_of(text)
     try:
@@ -170,7 +210,11 @@ async def start_draft(
             source=source,
             input_text=text,
             engine=engine.target.model_dump(mode="json"),
-            prompt={
+            # A suggestion's row holds no system prompt: a worker that does not know the
+            # kind would draft it, and stops at the missing one before any call.
+            prompt={"name": question_prompt.NAME, "version": question_prompt.SUGGEST_VERSION}
+            if suggesting
+            else {
                 "name": prompt.NAME,
                 "version": prompt.VERSION,
                 "system_prompt": prompt.system_prompt(source, chosen=choice is not None),
@@ -180,6 +224,7 @@ async def start_draft(
             queue_seconds=QUEUE_SECONDS,
             kind=kind,
             choice=stored_choice,
+            may_replace=again is not None,
         )
     except DBAPIError as error:
         # The database's error quotes the row, text included: it goes no further.
@@ -197,24 +242,24 @@ async def start_draft(
             message="The draft could not be saved.",
             status_code=500,
         ) from None
-    if engine.deployment_key:
+    if engine.deployment_key and not suggesting:
         await uses.add(user_id, draft.id, kind="draft")
     return draft.id
 
 
 async def _engine(
     db: AsyncSession, project_id: UUID, user_id: UUID
-) -> tuple[ProtocolDraftEngine | None, EngineProblem | None, datetime | None]:
-    """What the caller's next draft runs on, why it cannot start now, and until when if
-    only time helps."""
+) -> tuple[ProtocolDraftEngine | None, EngineProblem | None, datetime | None, bool]:
+    """What the caller's next draft runs on, why it cannot start now, until when if only
+    time helps, and whether it runs on the deployment's key."""
     try:
         engine = await draft_engine(db, project_id=project_id, user_id=user_id)
     except MissingCredentialError:
-        return None, "MISSING_API_KEY", None
+        return None, "MISSING_API_KEY", None, False
     except EngineRetiredError as gone:
-        return None, "OWN_ENGINE_RETIRED" if gone.own else "ENGINE_RETIRED", None
+        return None, "OWN_ENGINE_RETIRED" if gone.own else "ENGINE_RETIRED", None, False
     except ConnectionUnavailableError:
-        return None, "LLM_ENDPOINT_UNAVAILABLE", None
+        return None, "LLM_ENDPOINT_UNAVAILABLE", None, False
     entry = find_entry(engine.target.provider, engine.target.model)
     shown = ProtocolDraftEngine(
         model=entry.label if entry else engine.target.model,
@@ -225,8 +270,8 @@ async def _engine(
             user_id, limit_of("draft"), kind="draft"
         )
         if until is not None:
-            return shown, "PROTOCOL_DRAFT_LIMIT", until
-    return shown, None, None
+            return shown, "PROTOCOL_DRAFT_LIMIT", until, engine.deployment_key
+    return shown, None, None, engine.deployment_key
 
 
 def _status(found: LatestDraft) -> tuple[str, DraftErrorCode | str | None]:
@@ -235,6 +280,11 @@ def _status(found: LatestDraft) -> tuple[str, DraftErrorCode | str | None]:
         return found.draft.outcome, found.draft.error_code
     # Past its deadline it is over for the reader, before anything writes that.
     return ("failed", "STOPPED") if found.expired else ("running", None)
+
+
+def _redraws(found: LatestDraft) -> bool:
+    """A suggestion or a redraw: a step of "try another question"."""
+    return found.draft.kind == "suggest" or found.draft.may_replace
 
 
 def _gave_nothing(found: LatestDraft) -> bool:
@@ -255,12 +305,15 @@ async def _left(
 
     Questions stand while nothing was saved after them, however old they are. The save that
     ends them starts ``TEXT_KEPT_FOR`` for the idea; a draft that gave back nothing also
-    keeps it that long past its own deadline.
+    keeps it that long past its own deadline. So does a suggestion, whose questions are
+    never held here: they are in ``again``.
     """
     if found.draft.created_by != user_id:
         return None
     asked_id: UUID | None
-    if _status(found)[0] == "asked":
+    if _status(found)[0] == "asked" and found.draft.kind == "suggest":
+        asked_id, kept = None, found.recent
+    elif _status(found)[0] == "asked":
         asked_id, kept = found.draft.id, False
     elif _gave_nothing(found):
         asked_id, kept = found.chosen_from, found.recent
@@ -269,7 +322,7 @@ async def _left(
     asked = None
     if asked_id is not None:
         asked = await ProtocolDraftRepository(db).asked(project_id, asked_id, created_by=user_id)
-    if asked is not None:
+    if asked is not None and asked.kind != "suggest":
         # ``seen_version`` was set under the project lock: any later version is a save.
         fresh = await saved_after(db, project_id, asked.seen_version, within=TEXT_KEPT_FOR)
         if fresh is None:
@@ -283,14 +336,21 @@ async def _left(
 
 
 async def _read(
-    db: AsyncSession, project_id: UUID, found: LatestDraft, user_id: UUID, left: _Left | None
+    db: AsyncSession,
+    project_id: UUID,
+    found: LatestDraft,
+    user_id: UUID,
+    left: _Left | None,
+    *,
+    withheld: bool,
 ) -> ProtocolDraftRead:
+    """``withheld``: the text of a suggestion or a redraw is not given back now."""
     draft = found.draft
     status, error_code = _status(found)
     mine = draft.created_by == user_id
     names = await profile_names(db, {draft.created_by})
     input_text = None
-    if mine and (left is not None or _gave_nothing(found)):
+    if mine and not (withheld and _redraws(found)) and (left is not None or _gave_nothing(found)):
         input_text = await ProtocolDraftRepository(db).input_text(project_id, draft.id)
     return ProtocolDraftRead.model_validate(
         {
@@ -315,6 +375,10 @@ async def _read(
             ],
             "input_text": input_text,
             "ask": left.ask if left else None,
+            # A suggestion's row may replace too, and writes nothing.
+            "replaces": draft.may_replace and draft.kind != "suggest",
+            # Stored on a redraw that changed nothing too, where there is nothing to check.
+            "kept_fields": found.kept if mine and status == "done" else [],
         }
     )
 
@@ -326,10 +390,50 @@ async def _is_news(
     status = _status(found)[0]
     if status == "running" or left is not None:
         return True
-    # Their own with nothing left, and questions that are not the caller's: nothing to show.
-    if status == "asked" or (found.draft.created_by == user_id and _gave_nothing(found)):
+    # Their own with nothing left, and questions or suggestions that are not the caller's:
+    # nothing to show.
+    if (
+        status == "asked"
+        or found.draft.kind == "suggest"
+        or (found.draft.created_by == user_id and _gave_nothing(found))
+    ):
         return False
     return found.draft.seen_version >= await _seen_version(db, project_id)
+
+
+async def _again(
+    db: AsyncSession,
+    project_id: UUID,
+    latest: LatestDraft | None,
+    *,
+    user_id: UUID,
+    deployment_key: bool,
+) -> ProtocolDraftAgain | None:
+    """What the caller may reconsider now. The cheap answers come first: a page polls this."""
+    if latest is None:
+        return None
+    # A running draft ends the offer, but their own suggestion: the panel waits for it.
+    own_suggestion = latest.draft.kind == "suggest" and latest.draft.created_by == user_id
+    if _status(latest)[0] == "running" and not own_suggestion:
+        return None
+    basis = await again_basis(db, project_id, user_id=user_id, draft_id=None)
+    if isinstance(basis, str):
+        return None
+    assert basis.state.latest is not None  # an idea draft wrote a version
+    drafts = ProtocolDraftRepository(db)
+    suggested = await drafts.suggested(project_id, created_by=user_id, after=basis.draft.created_at)
+    until = None
+    if deployment_key:
+        until = await ProtocolDraftUseRepository(db).full_until(
+            user_id, limit_of("question"), kind="question"
+        )
+    return ProtocolDraftAgain(
+        draft_id=basis.draft.id,
+        version=basis.state.latest.number,
+        idea=await drafts.idea_again(project_id, created_by=user_id, basis=basis.draft),
+        ask=suggested,
+        questions_until=until,
+    )
 
 
 async def draft_state(
@@ -342,23 +446,28 @@ async def draft_state(
     """
     drafts = ProtocolDraftRepository(db)
     latest = await drafts.latest(project_id)
+    engine, problem, until, deployment_key = await _engine(db, project_id, user_id)
+    again = await _again(db, project_id, latest, user_id=user_id, deployment_key=deployment_key)
+    # While another question is offered, the idea of its steps lives in ``again`` alone. A
+    # running draft only suspends the offer: whether it ends shows when that draft does.
+    withheld = again is not None or (latest is not None and _status(latest)[0] == "running")
+    read = partial(_read, db, project_id, user_id=user_id, withheld=withheld)
     draft = kept = None
     if latest is not None:
         left = await _left(db, project_id, latest, user_id)
         if await _is_news(db, project_id, latest, user_id, left):
-            draft = await _read(db, project_id, latest, user_id, left)
+            draft = await read(found=latest, left=left)
         if latest.draft.created_by != user_id:
             own = await drafts.latest(project_id, created_by=user_id)
             if own is not None:
                 left = await _left(db, project_id, own, user_id)
                 if left is not None:
-                    kept = await _read(db, project_id, own, user_id, left)
+                    kept = await read(found=own, left=left)
     if request_id is not None and (draft is None or draft.request_id != request_id):
         made = await drafts.latest(project_id, created_by=user_id, request_id=request_id)
         if made is not None:
             left = await _left(db, project_id, made, user_id)
-            kept = await _read(db, project_id, made, user_id, left)
-    engine, problem, until = await _engine(db, project_id, user_id)
+            kept = await read(found=made, left=left)
     return ProtocolDraftState(
         asks=True,
         engine_problem=problem,
@@ -366,6 +475,7 @@ async def draft_state(
         limit_until=until,
         draft=draft,
         kept=kept,
+        again=again,
     )
 
 

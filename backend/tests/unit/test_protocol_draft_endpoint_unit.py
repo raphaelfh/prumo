@@ -117,6 +117,7 @@ async def test_start_commits_then_kicks(collaborators: SimpleNamespace) -> None:
         "engine": _ENGINE,
         "kind": "draft",
         "choice": None,
+        "again": None,
     }
     assert collaborators.kicks == [collaborators.start.return_value]
     assert collaborators.state.await_args.kwargs == {"user_id": manager, "request_id": request_id}
@@ -146,7 +147,19 @@ async def test_a_start_passes_its_kind_and_choice_on(
         "engine": _ENGINE,
         "kind": sent.get("kind", "draft"),
         "choice": ProtocolDraftChoice(**sent["choice"]) if "choice" in sent else None,
+        "again": None,
     }
+
+
+async def test_a_start_passes_the_draft_it_reconsiders_on(
+    collaborators: SimpleNamespace,
+) -> None:
+    before = uuid4()
+    body = ProtocolDraftStart(text="Does X help?", request_id=uuid4(), again=before)
+
+    await _start(uuid4(), body, _request(), collaborators.db, uuid4())
+
+    assert collaborators.start.await_args.kwargs["again"] == before
 
 
 async def test_a_repeated_start_commits_and_kicks_nothing(collaborators: SimpleNamespace) -> None:
