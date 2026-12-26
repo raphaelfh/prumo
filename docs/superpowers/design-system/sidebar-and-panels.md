@@ -1,10 +1,10 @@
 ---
 status: stable
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-26
 owner: '@raphaelfh'
 ---
 
-> **Status:** Stable · Last reviewed: 2026-12-25 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-26 · Owner: @raphaelfh
 
 # Side Panels — Design System
 
@@ -117,9 +117,11 @@ group, so the next child needs no layout change. Nothing is listed in it before 
 All shortcut handlers MUST use the shared `useKeyboardShortcuts` hook so input-focus and dialog-open guards behave uniformly. Its guards, per binding:
 
 - **Typing and modifiers:** a bare key (a sequence, or a chord without `mod`) never fires in an input, textarea or contenteditable, and only while no modifier is held. A `mod` chord types nothing, so it fires mid-field unless it sets `allowInInputs: false` (the run screens' `⌘K`).
-- **Dialogs:** nothing fires while an open `role="dialog"` (Radix Dialog or Popover) is in the document, unless a chord sets `allowInDialogs` — for keys that operate that dialog, like the palette's own `⌘K` and `Esc`. The document is queried only for a keystroke that matches a binding.
+- **Dialogs:** nothing fires while an open dialog, confirm, menu or listbox is in the document, unless a chord sets `allowInDialogs` — for keys that operate that dialog, like the palette's own `⌘K` and `Esc`. The document is queried only for a keystroke that matches a binding.
 - **Focused controls:** a `mod` chord claims its keystroke in the capture phase, before the focused control reacts to it. Radix primitives skip a key already `defaultPrevented`, so `⌘↵` on a focused Select trigger moves to the next required field instead of opening the select. A bare key reaches the focused control first (bubble phase), so `Esc` still closes the innermost Radix layer.
-- **Known gap:** the dialog guard does not match `role="alertdialog"`. A binding that must stay quiet under a confirm passes `enabled: false` while the confirm is pending.
+- **After `G`:** the window has one memory of the prefix, for every mounted hook. For 1.5 s the next letter, digit or symbol belongs to the sequence: it runs the bound one or nothing, never a page key. Enter, Esc and arrows work as usual and end the wait. A listener outside the hook asks `prefixBefore(event)` first, as `screeningKeyAction` does.
+- **Single keys off:** a person can switch off every key pressed without `⌘` or `Ctrl` that types a character, and the `G` sequences (WCAG 2.1.4). Enter, Esc, arrows and mod chords stay. `lib/singleKeys.ts` keeps it in the browser as `prumo:single-keys`; a control that prints its key reads `useSingleKeys()` and drops the hint.
+- **One press, one answer:** keys that store an answer also pass `useAnswerGuard(subject, {sameKeyMs, burstMs})`, which refuses them for 350 ms after a new subject, while there is none, and in a burst of the same key.
 
 ## 8. Accessibility
 

@@ -4,6 +4,7 @@
  */
 import {useEffect, useRef} from 'react';
 import {modifierKey} from '@/lib/platform';
+import {isSingleKey, singleKeysOn} from '@/lib/singleKeys';
 
 type ChordBinding = {
   type: 'chord';
@@ -35,10 +36,33 @@ export type Binding = ChordBinding | SequenceBinding;
 interface UseKeyboardShortcutsOptions {
   bindings: Binding[];
   enabled: boolean;
-  sequenceTimeoutMs?: number;
 }
 
-const DEFAULT_SEQUENCE_TIMEOUT = 1500;
+const SEQUENCE_TIMEOUT_MS = 1500;
+
+/**
+ * The prefix (`G`) that waits for its letter: one for the window, because the
+ * shell and the page each mount this hook and hear the same keys.
+ */
+let waiting: {prefix: string; until: number} | null = null;
+/** The key that ended the last wait: every other listener is told the same about it. */
+let ended: {event: object; prefix: string} | null = null;
+let mountedHooks = 0;
+
+/**
+ * The prefix `event` follows, or null. The first listener to ask ends the
+ * wait, so a keydown listener asks before it does anything else. The prefix
+ * itself, held or pressed again, goes on waiting.
+ */
+export function prefixBefore(event: {key: string}): string | null {
+  if (ended?.event === event) return ended.prefix;
+  if (!waiting || event.key.toLowerCase() === waiting.prefix) return null;
+  const {prefix, until} = waiting;
+  waiting = null;
+  if (performance.now() >= until) return null;
+  ended = {event, prefix};
+  return prefix;
+}
 
 /** A closed Select/listbox trigger types too: a bare letter is its typeahead. */
 export function isTypingTarget(e: KeyboardEvent): boolean {
@@ -68,7 +92,6 @@ export function isDialogOpen(own?: Element | null): boolean {
 export function useKeyboardShortcuts({
   bindings,
   enabled,
-  sequenceTimeoutMs = DEFAULT_SEQUENCE_TIMEOUT,
 }: UseKeyboardShortcutsOptions): void {
   // Latest-bindings mirror for the keydown listener; written in an effect
   // (refs must not be written during render).
@@ -76,21 +99,11 @@ export function useKeyboardShortcuts({
   useEffect(() => {
     bindingsRef.current = bindings;
   }, [bindings]);
-  const pendingPrefixRef = useRef<string | null>(null);
-  const pendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
     const modProp = modifierKey();
     const isModActive = (e: KeyboardEvent) => (e as unknown as Record<string, boolean>)[modProp] === true;
-
-    function clearPending() {
-      pendingPrefixRef.current = null;
-      if (pendingTimerRef.current) {
-        clearTimeout(pendingTimerRef.current);
-        pendingTimerRef.current = null;
-      }
-    }
 
     /**
      * Runs the first mod (or bare) chord the event matches; true once one matched.
@@ -109,13 +122,24 @@ export function useKeyboardShortcuts({
         // Mod chords bypass the input guard unless they opt out.
         if (!(b.allowInInputs ?? mod) && isTypingTarget(e)) continue;
         if (b.yieldToControls && isControlTarget(e)) continue;
-        clearPending();
         if (!b.allowInDialogs && isDialogOpen()) return true;
         e.preventDefault();
         if (!(b.ignoreRepeat && e.repeat)) b.handler();
         return true;
       }
       return false;
+    }
+
+    function runSequence(e: KeyboardEvent, prefix: string) {
+      if (e.shiftKey || isTypingTarget(e)) return;
+      const key = e.key.toLowerCase();
+      for (const b of bindingsRef.current) {
+        if (b.type !== 'sequence' || b.prefix.toLowerCase() !== prefix || b.key.toLowerCase() !== key) continue;
+        if (isDialogOpen()) return;
+        e.preventDefault();
+        b.handler();
+        return;
+      }
     }
 
     // A mod chord outranks the focused control, so it claims its key in the
@@ -130,50 +154,32 @@ export function useKeyboardShortcuts({
     // Radix layer only while it is not defaultPrevented — so bare chords and
     // sequences match in the bubble phase, after it.
     function onKeyDown(e: KeyboardEvent) {
-      if (e.defaultPrevented || runChord(e, false)) return;
+      const prefix = prefixBefore(e);
+      if (e.defaultPrevented) return;
+      const single = isSingleKey(e);
+      if (single && !singleKeysOn()) return;
+      // A single key after a prefix belongs to the sequence, bound or not.
+      if (single && prefix !== null) {
+        runSequence(e, prefix);
+        return;
+      }
+      if (runChord(e, false)) return;
+
+      // Start a sequence if any binding uses this prefix: never inside inputs, nor under a dialog.
+      if (!single || e.shiftKey || isTypingTarget(e)) return;
       const key = e.key.toLowerCase();
-
-      // Sequence bindings — never inside inputs, never with modifiers.
-      if (isModActive(e) || e.shiftKey || e.altKey) {
-        clearPending();
-        return;
-      }
-      if (isTypingTarget(e)) {
-        clearPending();
-        return;
-      }
-
-      const prefix = pendingPrefixRef.current;
-      if (prefix) {
-        clearPending();
-        for (const b of bindingsRef.current) {
-          if (b.type !== 'sequence') continue;
-          if (b.prefix.toLowerCase() === prefix && b.key.toLowerCase() === key) {
-            if (isDialogOpen()) return;
-            e.preventDefault();
-            b.handler();
-            return;
-          }
-        }
-        return;
-      }
-
-      // Start a sequence if any binding uses this prefix — not under a dialog.
-      const startsSeq = bindingsRef.current.some(
-        (b) => b.type === 'sequence' && b.prefix.toLowerCase() === key,
-      );
-      if (startsSeq && !isDialogOpen()) {
-        pendingPrefixRef.current = key;
-        pendingTimerRef.current = setTimeout(clearPending, sequenceTimeoutMs);
-      }
+      const startsSeq = bindingsRef.current.some((b) => b.type === 'sequence' && b.prefix.toLowerCase() === key);
+      if (startsSeq && !isDialogOpen()) waiting = {prefix: key, until: performance.now() + SEQUENCE_TIMEOUT_MS};
     }
 
     window.addEventListener('keydown', onKeyDownCapture, {capture: true});
     window.addEventListener('keydown', onKeyDown);
+    mountedHooks += 1;
     return () => {
       window.removeEventListener('keydown', onKeyDownCapture, {capture: true});
       window.removeEventListener('keydown', onKeyDown);
-      clearPending();
+      mountedHooks -= 1;
+      if (mountedHooks === 0) waiting = null;
     };
-  }, [enabled, sequenceTimeoutMs]);
+  }, [enabled]);
 }

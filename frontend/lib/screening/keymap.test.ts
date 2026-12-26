@@ -1,6 +1,9 @@
-import {describe, expect, it} from 'vitest';
+import {renderHook} from '@testing-library/react';
+import {describe, expect, it, vi} from 'vitest';
 
+import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {screeningKeyAction} from '@/lib/screening/keymap';
+import {setSingleKeys} from '@/lib/singleKeys';
 
 function key(k: string, overrides: Partial<Parameters<typeof screeningKeyAction>[0]> = {}) {
   return {key: k, metaKey: false, ctrlKey: false, altKey: false, target: document.body, ...overrides};
@@ -71,5 +74,26 @@ describe('screeningKeyAction', () => {
     it('picks a reason by digit while armed', () => {
       expect(screeningKeyAction(key('2'), true, 'full_text')).toEqual({kind: 'reason', index: 1});
     });
+  });
+
+  it('does nothing while single keys are off, and works again at once', () => {
+    setSingleKeys(false);
+    expect(screeningKeyAction(key('1'), false, 'full_text')).toBeNull();
+    expect(screeningKeyAction(key('e'), false, 'full_text')).toBeNull();
+    expect(screeningKeyAction(key('2'), true, 'full_text')).toBeNull();
+    setSingleKeys(true);
+    expect(screeningKeyAction(key('1'), false, 'full_text')).toEqual({kind: 'decide', decision: 'include'});
+  });
+
+  it.each(['e', '1'])('leaves %s after G alone, also when it hears it before the shell', (letter) => {
+    renderHook(() =>
+      useKeyboardShortcuts({
+        enabled: true,
+        bindings: [{type: 'sequence', prefix: 'g', key: 'a', handler: vi.fn()}],
+      }),
+    );
+    document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'g', bubbles: true}));
+    expect(screeningKeyAction(key(letter), false, 'full_text')).toBeNull();
+    expect(screeningKeyAction(key(letter), false, 'full_text')).not.toBeNull();
   });
 });

@@ -7,6 +7,7 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import {setSingleKeys} from '@/lib/singleKeys';
 import {useKeyboardShortcuts, type Binding} from './useKeyboardShortcuts';
 
 function fireKeydown(
@@ -373,5 +374,134 @@ describe('useKeyboardShortcuts', () => {
     fireKeydown('j');
     fireKeydown('j', {repeat: true});
     expect(every).toHaveBeenCalledTimes(2);
+  });
+
+  describe('one memory of G for the window', () => {
+    /** The shell's `G A` and a page's own `e`, `a` and arrow, as two hooks. */
+    function setup(first: 'shell' | 'page') {
+      const go = vi.fn();
+      const page = {e: vi.fn(), a: vi.fn(), down: vi.fn()};
+      const shellBindings: Binding[] = [{type: 'sequence', prefix: 'g', key: 'a', handler: go}];
+      const pageBindings: Binding[] = [
+        {type: 'chord', key: 'e', handler: page.e},
+        {type: 'chord', key: 'a', handler: page.a},
+        {type: 'chord', key: 'ArrowDown', handler: page.down},
+      ];
+      const order = first === 'shell' ? [shellBindings, pageBindings] : [pageBindings, shellBindings];
+      for (const bindings of order) renderHook(() => useKeyboardShortcuts({bindings, enabled: true}));
+      return {go, page};
+    }
+
+    it.each(['shell', 'page'] as const)(
+      'a letter after G runs no page key, whichever hook hears it first (%s)',
+      (first) => {
+        const {go, page} = setup(first);
+        // Bound by the sequence: it runs that, and only that.
+        fireKeydown('g');
+        fireKeydown('a');
+        expect(go).toHaveBeenCalledTimes(1);
+        expect(page.a).not.toHaveBeenCalled();
+        // Bound by the page alone: nothing runs.
+        fireKeydown('g');
+        fireKeydown('e');
+        expect(page.e).not.toHaveBeenCalled();
+        // The memory lasts one key.
+        fireKeydown('e');
+        expect(page.e).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it.each(['shell', 'page'] as const)('the letter works again after the time is over (%s first)', (first) => {
+      const {page} = setup(first);
+      fireKeydown('g');
+      vi.advanceTimersByTime(1499);
+      fireKeydown('e');
+      expect(page.e).not.toHaveBeenCalled();
+      fireKeydown('g');
+      vi.advanceTimersByTime(1501);
+      fireKeydown('e');
+      expect(page.e).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['shell', 'page'] as const)('a G that is held or pressed twice still waits for its letter (%s first)', (first) => {
+      const {go, page} = setup(first);
+      fireKeydown('g');
+      fireKeydown('g', {repeat: true});
+      fireKeydown('e');
+      expect(page.e).not.toHaveBeenCalled();
+      fireKeydown('g');
+      fireKeydown('g');
+      fireKeydown('a');
+      expect(go).toHaveBeenCalledTimes(1);
+    });
+
+    it('an arrow after G still works, and ends the wait', () => {
+      const {page} = setup('page');
+      fireKeydown('g');
+      fireKeydown('ArrowDown');
+      expect(page.down).toHaveBeenCalledTimes(1);
+      fireKeydown('e');
+      expect(page.e).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the memory when another hook goes off between the two keys', () => {
+      const {page} = setup('shell');
+      const other = renderHook(() => useKeyboardShortcuts({bindings: [], enabled: true}));
+      fireKeydown('g');
+      other.unmount();
+      fireKeydown('e');
+      expect(page.e).not.toHaveBeenCalled();
+    });
+
+    it('forgets G when the last hook goes', () => {
+      const bindings: Binding[] = [{type: 'sequence', prefix: 'g', key: 'a', handler: vi.fn()}];
+      const last = renderHook(() => useKeyboardShortcuts({bindings, enabled: true}));
+      fireKeydown('g');
+      last.unmount();
+      const {page} = setup('page');
+      fireKeydown('e');
+      expect(page.e).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('single keys off', () => {
+    const NAMED = ['Enter', 'Escape', 'ArrowDown', 'ArrowUp'];
+
+    function setup() {
+      const ran = vi.fn();
+      const bindings: Binding[] = [
+        ...['e', '1', ...NAMED].map((key): Binding => ({type: 'chord', key, handler: () => ran(key)})),
+        {type: 'chord', key: '?', shift: true, handler: () => ran('?')},
+        {type: 'chord', key: 'b', mod: true, handler: () => ran('mod+b')},
+        {type: 'sequence', prefix: 'g', key: 'a', handler: () => ran('g a')},
+      ];
+      renderHook(() => useKeyboardShortcuts({bindings, enabled: true}));
+      return ran;
+    }
+    const pressSingle = () => {
+      const events = [fireKeydown('e'), fireKeydown('1'), fireKeydown('?', {shift: true}), fireKeydown('g'), fireKeydown('a')];
+      return events.some((event) => event.defaultPrevented);
+    };
+
+    it('letters, digits, ? and G do nothing; Enter, Esc, arrows and mod keys work', () => {
+      const ran = setup();
+      setSingleKeys(false);
+      // Left to the browser and to speech tools too.
+      expect(pressSingle()).toBe(false);
+      expect(ran).not.toHaveBeenCalled();
+
+      for (const key of NAMED) fireKeydown(key);
+      fireKeydown('b', {meta: true});
+      expect(ran.mock.calls.flat()).toEqual([...NAMED, 'mod+b']);
+    });
+
+    it('switching it on works at once, without a reload', () => {
+      const ran = setup();
+      setSingleKeys(false);
+      pressSingle();
+      setSingleKeys(true);
+      pressSingle();
+      expect(ran.mock.calls.flat()).toEqual(['e', '1', '?', 'g a']);
+    });
   });
 });
