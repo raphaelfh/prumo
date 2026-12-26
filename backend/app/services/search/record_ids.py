@@ -14,7 +14,9 @@ and the row's text. It names one record of the source, so it is matched as the n
 
 A link proves less than an id: one PDF holds the abstracts of a whole congress. What it
 takes for two records with one link to be one study is ``is_same_study``. When in doubt they
-are two: the duplicate check shows a copy too many, and nobody sees a lost study.
+are two: a copy too many is in the project to be seen, and nobody sees a lost study. The
+duplicate check offers such a copy only when the titles are alike, so not a translated or a very
+short one.
 """
 
 from __future__ import annotations
@@ -54,8 +56,15 @@ _STUDY_PAGE = re.compile(
     re.IGNORECASE,
 )
 
+#: How a volume, an issue or a page can start: it says what the number is. Never of a word.
+_NUMBER_PREFIX = re.compile(r"^\W*(?:vol|v|no|n|pp|p)(?![^\W\d_])")
+#: Up to the first dash after a digit: ``P-123-P-125`` starts at ``P-123``.
+_START_PAGE = re.compile(r"\D*\d[^-\u2010-\u2015\u2212]*|[^-\u2010-\u2015\u2212]+")
+
 #: By article, the ``title_key`` of every title it is known by: its own, and those of its events.
 KnownTitles = defaultdict[UUID, set[str]]
+
+_NO_ARTICLE = UUID(int=0)
 
 InRun = tuple[str, UUID | None, int]  # an id of the run, its article, its position in the file
 
@@ -77,6 +86,9 @@ def new_article(article_id: UUID, record: RisArticleRecord) -> StoredArticle:
         url,
         record.publication_year,
         next(iter(record.authors or ()), None),
+        record.volume,
+        record.issue,
+        record.pages,
     )
 
 
@@ -151,44 +163,74 @@ def _other_family_name(one: str | None, other: str | None) -> bool:
     return not (a_at_an_end or b_at_an_end)
 
 
+@lru_cache(maxsize=32_768)
+def _number(value: str | None) -> str:
+    """A volume, an issue or a page to compare: ``Vol. 03`` is ``3``. Empty when unknown."""
+    text = unicodedata.normalize("NFKC", value or "").casefold()
+    number = normalize_title(_NUMBER_PREFIX.sub("", text, count=1)) or normalize_title(text)
+    return number.lstrip("0") or number[:1]
+
+
+@lru_cache(maxsize=32_768)
+def _start_page(pages: str | None) -> str:
+    start = _START_PAGE.match((pages or "").strip())
+    return _number(start[0]) if start else ""
+
+
 def _differ(one: object, other: object) -> bool:
     return bool(one) and bool(other) and one != other
 
 
 @dataclass(frozen=True, slots=True)
 class _Study:
-    """What a record says of its study, worked out once for all the articles it is compared with."""
+    """What tells two studies with one title apart, ready to compare. Empty means unknown."""
 
-    title_key: str
     pmid: str | None
     doi: str | None
     url: str | None
+    is_study_page: bool  # the link is a registered study's own
     year: int | None
+    volume: str
+    issue: str
+    start_page: str
     first_author: str | None
 
     @classmethod
-    def of(cls, record: RisArticleRecord) -> _Study:
+    def of(cls, article: StoredArticle) -> _Study:
+        url = article.url_landing
         return cls(
-            title_key(record.title),
-            *identity(record),
-            record.publication_year,
-            next(iter(record.authors or ()), None),
+            article.pmid,
+            article.doi,
+            url,
+            url is not None and _STUDY_PAGE.match(url) is not None,
+            article.publication_year,
+            _number(article.volume),
+            _number(article.issue),
+            _start_page(article.pages),
+            article.first_author,
         )
 
-    def is_that_of(self, article: StoredArticle, titles: Collection[str]) -> bool:
-        """The rule of ``is_same_study``."""
-        url = self.url
-        if url is not None and url == article.url_landing and _STUDY_PAGE.match(url):
-            return True
-        return self.title_key in titles and not self._contradicts(article)
+    @classmethod
+    def of_record(cls, record: RisArticleRecord) -> _Study:
+        return cls.of(new_article(_NO_ARTICLE, record))
 
-    def _contradicts(self, article: StoredArticle) -> bool:
-        """Whether a PMID, DOI, year or first author that both have says they are two studies."""
+    def is_that_of(self, article: _Study, *, titles_agree: bool) -> bool:
+        """The rule of ``is_same_study``."""
+        if self.is_study_page and self.url == article.url:
+            return True
+        return titles_agree and not self._contradicts(article)
+
+    def _contradicts(self, other: _Study) -> bool:
+        """Whether something that both have says they are two studies."""
         return (
-            _differ(self.pmid, article.pmid)
-            or _differ(self.doi, article.doi)
-            or _differ(self.year, article.publication_year)
-            or _other_family_name(self.first_author, article.first_author)
+            _differ(self.pmid, other.pmid)
+            or _differ(self.doi, other.doi)
+            or _differ(self.url, other.url)
+            or _differ(self.year, other.year)
+            or _differ(self.volume, other.volume)
+            or _differ(self.issue, other.issue)
+            or _differ(self.start_page, other.start_page)
+            or _other_family_name(self.first_author, other.first_author)
         )
 
 
@@ -198,10 +240,12 @@ def is_same_study(
     """Whether a record is the study of an article it shares no PMID or DOI with.
 
     The one rule for a match by link, and for judging again a join that an earlier import may
-    have made by the link alone. ``titles`` are the article's known ones. The page of a study
-    in ClinicalTrials.gov is that study's own, whatever the title.
+    have made by the link alone. A known title has to agree (``titles`` are the article's), and
+    no PMID, DOI, link, year, volume, issue, start page or first author that both have may
+    differ. The page of a study in ClinicalTrials.gov is that study's own, whatever the title.
     """
-    return _Study.of(record).is_that_of(article, titles)
+    titles_agree = title_key(record.title) in titles
+    return _Study.of_record(record).is_that_of(_Study.of(article), titles_agree=titles_agree)
 
 
 class IdentityIndex:
@@ -216,7 +260,7 @@ class IdentityIndex:
         self._titles = titles
         self._by_pmid: dict[str, UUID] = {}
         self._by_doi: dict[str, UUID] = {}
-        self._linked: list[StoredArticle] = []
+        self._linked: list[tuple[UUID, _Study]] = []
         self._place: dict[UUID, int] = {}
         # By link, then by title: one link can lead to thousands of articles.
         self._by_title: defaultdict[tuple[str, str], set[int]] = defaultdict(set)
@@ -231,7 +275,7 @@ class IdentityIndex:
             self._by_doi.setdefault(article.doi, article.id)
         if article.url_landing:
             place = self._place[article.id] = len(self._linked)
-            self._linked.append(article)
+            self._linked.append((article.id, _Study.of(article)))
             self._by_link.setdefault(article.url_landing, place)
         self.learn(article.id, title_key(article.title), *self._titles[article.id])
 
@@ -239,12 +283,12 @@ class IdentityIndex:
         """More titles the article is known by."""
         self._titles[article_id].update(keys)
         if (place := self._place.get(article_id)) is not None:
-            url = self._linked[place].url_landing or ""
+            url = self._linked[place][1].url or ""
             for key in keys:
                 self._by_title[(url, key)].add(place)
 
     def find(self, record: RisArticleRecord) -> UUID | None:
-        study = _Study.of(record)
+        study, key = _Study.of_record(record), title_key(record.title)
         if study.pmid is not None and study.pmid in self._by_pmid:
             return self._by_pmid[study.pmid]
         if study.doi is not None and study.doi in self._by_doi:
@@ -253,11 +297,11 @@ class IdentityIndex:
         if url is None or url not in self._by_link:
             return None
         # The first one of the link is all that the page of a registered study needs.
-        places = {self._by_link[url], *self._by_title.get((url, study.title_key), ())}
+        places = {self._by_link[url], *self._by_title.get((url, key), ())}
         for place in sorted(places):
-            article = self._linked[place]
-            article_id: UUID = article.id
-            if study.is_that_of(article, self._titles[article_id]):
+            article_id: UUID
+            article_id, article = self._linked[place]
+            if study.is_that_of(article, titles_agree=key in self._titles[article_id]):
                 return article_id
         return None
 

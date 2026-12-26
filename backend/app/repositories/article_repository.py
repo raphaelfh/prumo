@@ -76,6 +76,9 @@ class StoredArticle:
     url_landing: str | None = None
     publication_year: int | None = None
     first_author: str | None = None
+    volume: str | None = None
+    issue: str | None = None
+    pages: str | None = None
 
 
 def stored_article_columns() -> tuple[ColumnElement[Any] | InstrumentedAttribute[Any], ...]:
@@ -88,6 +91,9 @@ def stored_article_columns() -> tuple[ColumnElement[Any] | InstrumentedAttribute
         Article.url_landing,
         Article.publication_year,
         Article.authors[1],
+        Article.volume,
+        Article.issue,
+        Article.pages,
     )
 
 

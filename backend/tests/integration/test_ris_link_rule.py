@@ -125,8 +125,11 @@ async def test_records_that_share_only_a_link_are_all_imported(
         ({"doi": "10.1/a"}, {"doi": "10.1/b"}),
         ({"publication_year": 2019}, {"publication_year": 2020}),
         ({"authors": ["Silva, Maria"]}, {"authors": ["Souza, Maria"]}),
+        ({"volume": "12"}, {"volume": "13"}),
+        ({"issue": "1"}, {"issue": "2"}),
+        ({"pages": "1-2"}, {"pages": "3-4"}),
     ],
-    ids=["pmid", "doi", "year", "author"],
+    ids=["pmid", "doi", "year", "author", "volume", "issue", "start-page"],
 )
 async def test_an_equal_title_does_not_join_what_something_contradicts(
     session_factory: Factory, one: dict[str, Any], other: dict[str, Any], size: int
@@ -146,8 +149,9 @@ async def test_an_equal_title_does_not_join_what_something_contradicts(
         ({}, {}),
         ({"pmid": "1", "publication_year": 2019}, {"doi": "10.1/b", "authors": ["Silva, M"]}),
         ({"authors": ["Müller-Lüdenscheidt, K"]}, {"authors": ["MULLER LUDENSCHEIDT, Karl"]}),
+        ({"volume": "Vol. 12", "issue": "n. 03"}, {"volume": "12", "issue": "3"}),
     ],
-    ids=["nothing-else", "one-side-only", "author-spelling"],
+    ids=["nothing-else", "one-side-only", "author-spelling", "volume-spelling"],
 )
 async def test_an_equal_title_joins_when_nothing_contradicts(
     session_factory: Factory, one: dict[str, Any], other: dict[str, Any], size: int
@@ -306,8 +310,11 @@ async def test_another_file_with_the_records_id_brings_it_in_too(session_factory
     [
         ({"publication_year": 2001}, {"publication_year": 2002}),
         ({"authors": ["Silva, Maria"]}, {"authors": ["Souza, Maria"]}),
+        ({"volume": "12"}, {"volume": "13"}),
+        ({"issue": "1"}, {"issue": "2"}),
+        ({"pages": "1-2"}, {"pages": "3-4"}),
     ],
-    ids=["year", "author"],
+    ids=["year", "author", "volume", "issue", "start-page"],
 )
 async def test_a_lost_study_with_the_same_title_comes_back_once(
     session_factory: Factory,
@@ -347,6 +354,56 @@ async def test_a_lost_study_with_the_same_title_comes_back_once(
         ]
         assert [len(ids) for ids in by_position] == [1, 1]
         assert by_position[0].isdisjoint(by_position[1])
+
+
+@pytest.mark.parametrize("size", [3, 1], ids=["one-batch", "across-batches"])
+async def test_a_second_record_of_a_lost_studys_number_goes_with_it(
+    session_factory: Factory, size: int
+) -> None:
+    """The old rule joined the lost study by its link, then this one by its number and title.
+    Its link is another one, and it says too little to contradict the wrong article."""
+    records = [
+        _with_link(lilacs_record("lil-1", "Editorial", publication_year=2001)),
+        _with_link(lilacs_record("lil-2", "Editorial", publication_year=2002)),
+        lilacs_record("lil-2", "Editorial", url_landing="https://example.org/other"),
+    ]
+    async with throwaway_project(session_factory) as pid:
+        await import_file(session_factory, pid, records, search=LILACS)
+        fresh = await _figures(session_factory, pid)
+        await _join_as_before(session_factory, pid)
+
+        for created in (1, 0):
+            answers = await import_file(session_factory, pid, records, size=size, search=LILACS)
+
+            assert sum(a.created for a in answers) == created
+            assert await _figures(session_factory, pid) == fresh
+        events = await ris_events(session_factory, pid)
+        kept, lost, second = (
+            {e.article_id for e in events if e.event_payload["position"] == n} for n in range(3)
+        )
+        assert (len(kept), len(lost)) == (1, 1)
+        assert second == lost != kept
+
+
+async def test_two_links_of_one_number_and_title_stay_one_article(
+    session_factory: Factory,
+) -> None:
+    """The article's own number, not the title alone, keeps this join: a new import makes it too."""
+    records = [
+        lilacs_record("lil-1", "Same", url_landing=f"https://example.org/{n}") for n in range(2)
+    ]
+    async with throwaway_project(session_factory) as pid:
+        await import_file(session_factory, pid, records, search=LILACS)
+        await run_sql(
+            session_factory,
+            update(ArticleSyncEvent)
+            .where(ArticleSyncEvent.project_id == pid)
+            .values(event_payload=ArticleSyncEvent.event_payload.op("-")("titles_compared")),
+        )
+
+        [answer] = await import_file(session_factory, pid, records, search=LILACS)
+
+        assert (answer.created, answer.skipped) == (0, 2)
 
 
 async def test_without_a_search_the_way_back_adds_to_the_identified(

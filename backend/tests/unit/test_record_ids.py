@@ -389,6 +389,7 @@ def test_renumber_keeps_one_id_per_article() -> None:
 
 
 LINK = "https://example.org/congress.pdf"
+OTHER_LINK = "https://example.org/other"
 
 
 def _article(title: str = "A study", **fields: Any) -> StoredArticle:
@@ -424,6 +425,58 @@ def test_the_family_name_of_the_first_author(one: str | None, other: str, same: 
         article = _article(first_author=second)
 
         assert is_same_study(record, article, {title_key("A study")}) is same
+
+
+@pytest.mark.parametrize("field", ["volume", "issue", "pages"])
+@pytest.mark.parametrize(
+    ("one", "other", "same"),
+    [
+        ("12", "13", False),
+        ("12", "Vol. 12", True),
+        ("v12", "V 012", True),
+        ("n. 3", "No 03", True),
+        ("nº 3", "3", True),
+        ("p. 7", "pp. 7", True),
+        ("12 Suppl 1", "12(suppl. 1)", True),
+        ("12 Suppl 1", "12", False),
+        ("S12", "12", False),
+        ("12p", "12", False),  # a prefix stands in front
+        ("Nov", "v", False),  # a word is not a prefix
+        ("V", "N", False),  # nor is all there is
+        ("0", "3", False),
+        ("0", "00", True),
+        (None, "3", True),
+        ("", "3", True),
+        (" - ", "3", True),
+    ],
+)
+def test_the_volume_the_issue_and_the_start_page(
+    field: str, one: str | None, other: str, same: bool
+) -> None:
+    for first, second in ((one, other), (other, one)):
+        record = _record(url_landing=LINK, **{field: first})
+
+        assert is_same_study(record, _article(**{field: second}), {title_key("A study")}) is same
+
+
+@pytest.mark.parametrize(
+    ("one", "other", "same"),
+    [
+        ("123-30", "123-130", True),
+        ("123", "123\u2013130", True),
+        ("123-130", "124-130", False),
+        ("S12-S14", "s12", True),
+        ("P-123", "P-124", False),
+        ("P-123-P-125", "P-123", True),
+        ("ix-xii", "ix", True),
+        ("ix-xii", "x-xii", False),
+    ],
+)
+def test_only_the_start_page_is_compared(one: str, other: str, same: bool) -> None:
+    for first, second in ((one, other), (other, one)):
+        record = _record(url_landing=LINK, pages=first)
+
+        assert is_same_study(record, _article(pages=second), {title_key("A study")}) is same
 
 
 @pytest.mark.parametrize(
@@ -475,6 +528,10 @@ def test_a_doubtful_join_is_kept_only_for_the_same_study() -> None:
         (_record("Its first title"), True),
         (_record("Kept", publication_year=2019), False),
         (_record("Other", url_landing=LINK), False),
+        (_record("Kept", url_landing=LINK), True),
+        (_record("Kept", url_landing=OTHER_LINK), False),
+        (_record("Other", pmid="5", url_landing=OTHER_LINK), True),
+        (_record("Other", doi="10.1/a", url_landing=OTHER_LINK), True),
     ):
         base = record_id(record, "ris")
         assert seen.find(0, record, base) == (ARTICLE if kept else None)
@@ -503,8 +560,10 @@ def test_a_released_id_is_free_for_the_record_it_names() -> None:
     [
         ({"publication_year": 2001}, {"publication_year": 2002}),
         ({"first_author": "Silva, M"}, {"authors": ["Souza, M"]}),
+        ({"issue": "1"}, {"issue": "2"}),
+        ({"url_landing": LINK}, {"url_landing": OTHER_LINK}),
     ],
-    ids=["year", "author"],
+    ids=["year", "author", "issue", "link"],
 )
 def test_a_doubtful_id_does_not_confirm_what_the_link_rule_refuses(
     article: dict[str, Any], record: dict[str, Any]

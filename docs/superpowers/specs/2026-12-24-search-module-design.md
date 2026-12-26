@@ -119,14 +119,15 @@ strategy"). Phone: one column; uploads work, licensed exports are expected on a 
 - **Same record.** An id or fingerprint hit counts as the same record only when PMID or DOI agrees, or when no PMID or DOI
   contradicts it and the normalised title equals the article's title or the title the source gave with that id.
 - **Same link.** One link can lead to many studies (the abstracts of a congress in one PDF, the home page of a journal). It
-  joins a record only to an article with an equal known title (its own, or one its events keep), when no PMID, DOI, year or
-  family name of the first author, known on both sides, differs. The first such article wins, oldest first. The page of a
-  study in ClinicalTrials.gov is that study's own: there the link is enough. In doubt the record is imported: the duplicate
-  check shows a copy too many, nobody sees a lost study.
-- **A join from before that rule** is judged again when its record comes back, in the same file or by its id. A refused one
-  gives the record its own article, and its earlier events go with it: one record more in the project. With a search that
-  is one copy less in PRISMA and the same number identified; without one, where the join was not counted as a copy, it is
-  one more identified.
+  joins a record only to an article with an equal known title (its own, or one its events keep), when no PMID, DOI, year,
+  volume, issue, start page or family name of the first author, known on both sides, differs ("Vol. 03" is "3"). The first
+  such article wins, oldest first. The page of a study in ClinicalTrials.gov is that study's own: there the link is enough.
+  In doubt the record is imported: a copy too many is in the project to be seen, nobody sees a lost study. The duplicate
+  check offers such a copy only when the titles are alike, so not a translated or a very short one.
+- **A join from before that rule** is judged again when its record comes back, in the same file or by its id. Two links that
+  differ refuse it too, unless a PMID or DOI agrees. A refused one gives the record its own article, and its earlier events
+  go with it: one record more in the project. With a search that is one copy less in PRISMA and the same number identified;
+  without one, where the join was not counted as a copy, it is one more identified.
 - **A register run** matches a study by its NCT number alone, held in source `clinicaltrials` by an article still in the
   project (suffixes included, oldest first): the register gives one number to one study. Never by title or link. Every event
   that has an article stores the number that was asked for (`nct`) and the key of the title the register gave
@@ -528,11 +529,12 @@ What the counting rule cannot know, with the data the files carry:
 - Records without a site's number, in different files, that land on one article count once.
 - A file without a search and another export of it with other bytes are two results.
 - Deleting an article also removes the matches it held.
-- A record that joined, before the "Same link" rule, an article whose title was edited since may come in as a copy when its
-  file is imported again.
-- Two studies with one generic title ("Editorial"), one link and no PMID, DOI, year or author that differs are one article,
-  also when their site numbers, issues or pages differ.
-- One study whose title is written in two ways, with no PMID or DOI, is two articles even with one link.
+- A record that joined, before the "Same link" rule, an article whose title or link was edited since may come in as a copy
+  when its file is imported again.
+- One study whose title is written in two ways, with no PMID or DOI, is two articles even with one link. The duplicate check
+  does not offer the two when one title is a translation.
+- Two studies to which a source gives one DOI are joined; so are two with one title and one link that differ only in their
+  site numbers.
 - A study brought in by a run and again by a file that has its brief title and no link counts twice, as two articles.
 - The record number of a CENTRAL export is not known (§12): until a tester sends a file, its records count by PMID or
   fingerprint.
