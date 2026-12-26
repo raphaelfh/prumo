@@ -110,7 +110,9 @@ async def preview_screening_policy(
 
 @router.get(
     "/projects/{project_id}/screening/records",
-    responses={409: {"description": "Screening is not set up for this project"}},
+    responses={
+        409: {"description": "Full text was asked for, and the project screens without that step"}
+    },
 )
 @limiter.limit("120/minute")
 async def get_screening_records(
@@ -169,7 +171,7 @@ async def post_screening_undo(
         404: {"description": "Assignment not found, or its article left the project"},
     },
 )
-@limiter.limit("120/minute")
+@limiter.limit("600/minute")
 async def get_screening_assignment(
     request: Request,
     assignment_id: UUID,
@@ -195,9 +197,9 @@ async def get_screening_assignment(
             "description": (
                 "Screening not set up at full text, a first answer in a project that already has "
                 "extraction or quality data (SCREENING_CONFIRM_NEEDED, with the count in "
-                "details; a manager starts it), the caller already decided (final in dual review; "
-                "a solo reviewer may decide again until the record is arbitrated), the record "
-                "has all its reviewers, the exclusion reason is not one this phase offers, the "
+                "details; a manager starts it), the caller already gave another answer (final in "
+                "dual review; a solo reviewer may decide again until the record is arbitrated; "
+                "the same answer again stores nothing and returns the record), the record has all its reviewers, the exclusion reason is not one this phase offers, the "
                 "decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), "
                 "a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the "
                 "article is already in full text (SCREENING_PHASE_ADVANCED)"
@@ -205,7 +207,7 @@ async def get_screening_assignment(
         },
     },
 )
-@limiter.limit("120/minute")
+@limiter.limit("300/minute")
 async def post_screening_decision(
     request: Request,
     assignment_id: UUID,

@@ -92,6 +92,25 @@ async def test_pubmed_only_import_identified_equals_enrolled(db_session: AsyncSe
     assert counts.other_removed == 0
 
 
+async def test_prisma_says_that_screening_has_not_begun(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    empty = await prisma_counts(db_session, project_id)
+    for _ in range(2):
+        await make_screening_article(db_session, project_id)
+
+    before = await prisma_counts(db_session, project_id)
+    await set_policy(db_session, project_id, title_abstract="one_person")
+    after = await prisma_counts(db_session, project_id)
+
+    assert (empty.screening_began, before.screening_began, after.screening_began) == (
+        False,
+        False,
+        True,
+    )
+    assert (before.identified_total, before.other_removed, before.not_yet_screened) == (2, 2, 0)
+    assert (after.identified_total, after.other_removed, after.not_yet_screened) == (2, 0, 2)
+
+
 async def test_pubmed_matching_a_ris_article_counts_one_duplicate(
     db_session: AsyncSession,
 ) -> None:

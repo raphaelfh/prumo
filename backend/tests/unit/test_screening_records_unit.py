@@ -55,6 +55,8 @@ _WIRE_FIELDS = {
     "ta_reviewer_count",
     "held_as_duplicate",
     "selected_elsewhere",
+    "my_answered_at",
+    "second_look",
 }
 
 
@@ -95,6 +97,17 @@ def test_records_route_is_limited_to_120_per_minute() -> None:
     limits = limiter._route_limits["app.api.v1.endpoints.screening.get_screening_records"]
 
     assert [str(limit.limit) for limit in limits] == ["120 per 1 minute"]
+
+
+def test_the_limits_fit_one_answer_every_400_ms() -> None:
+    """150 answers a minute, each with its record's read, a prefetch and a retry."""
+
+    def of(handler: str) -> list[str]:
+        limits = limiter._route_limits[f"app.api.v1.endpoints.screening.{handler}"]
+        return [str(limit.limit) for limit in limits]
+
+    assert of("post_screening_decision") == ["300 per 1 minute"]
+    assert of("get_screening_assignment") == ["600 per 1 minute"]
 
 
 async def test_records_handler_passes_full_text(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -319,5 +332,5 @@ def test_merge_phases_appends_a_full_text_row_without_a_title_abstract_row() -> 
 
 def _row(article_id: UUID, phase: ScreeningPhase) -> ScreeningRecordRow:
     return module._record_row(
-        0, phase, _source(article_id), _snapshot(article_id), CALLER, ROLES, set(), set()
+        0, phase, _source(article_id), _snapshot(article_id), CALLER, ROLES, set(), set(), {}
     )

@@ -11,6 +11,7 @@ const BASE: PrismaCountsRead = {
   other_removed: 1,
   externally_selected: 2,
   externally_selected_groups: [{source: 'Registry', selected_on: '2026-12-01', count: 2}],
+  screening_began: true,
   screened: 8,
   not_yet_screened: 0,
   screened_decided: 7,

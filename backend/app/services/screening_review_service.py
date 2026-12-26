@@ -55,6 +55,9 @@ from app.schemas.screening import (
     ScreeningPhase,
     ScreeningRecordRow,
     ScreeningRecordsRead,
+    ScreeningSecondLook,
+    ScreeningSecondLookAnswer,
+    ScreeningSecondLookReason,
     ScreeningUndo,
     ScreeningUndoable,
     ScreeningUndoResult,
@@ -221,6 +224,29 @@ def _peer_read(decision: CurrentDecision, names: dict[UUID, str | None]) -> Peer
     )
 
 
+def _second_look(
+    snapshot: AssignmentSnapshot, viewer_id: UUID, names: dict[UUID, str | None]
+) -> ScreeningSecondLook:
+    """Why a record the caller reads as ``conflict`` needs a second look, and its answers."""
+    given = {d.decision for d in snapshot.decisions}
+    why: ScreeningSecondLookReason = "people_differ"
+    if snapshot.copies_differ:
+        why = "copies_differ"
+    elif snapshot.ruling is not None or ("maybe" in given and "exclude" not in given):
+        why = "maybe"  # with no full-text step, a Maybe (a ruled one too) settles nothing
+    return ScreeningSecondLook(
+        why=why,
+        answers=[
+            ScreeningSecondLookAnswer(
+                reviewer_name=names.get(d.reviewer_id),
+                mine=d.reviewer_id == viewer_id,
+                decision=d.decision,
+            )
+            for d in snapshot.decisions
+        ],
+    )
+
+
 def _record_row(
     rank: int,
     phase: ScreeningPhase,
@@ -230,9 +256,11 @@ def _record_row(
     roles: ScreeningRoles,
     held: set[UUID],
     selected: set[UUID],
+    names: dict[UUID, str | None],
     ta: tuple[Outcome, int] | None = None,
 ) -> ScreeningRecordRow:
-    """One records-list row; nothing of another reviewer leaves here but the outcome.
+    """One records-list row; of another reviewer only the outcome leaves here, and their
+    answer and name on a row the caller reads as ``conflict``.
 
     ``ta`` is a full-text row's title/abstract outcome and the number of answers that
     decided it, else ``None``. ``held`` are the copies that wait outside the queue,
@@ -271,6 +299,8 @@ def _record_row(
         ta_reviewer_count=ta_reviewer_count,
         held_as_duplicate=status == "to_screen" and source.article_id in held,
         selected_elsewhere=source.article_id in selected,
+        my_answered_at=mine.created_at if mine is not None else None,
+        second_look=_second_look(snapshot, viewer_id, names) if status == "conflict" else None,
     )
 
 
@@ -303,11 +333,12 @@ class ScreeningReviewService:
         re-ranked, plus the removed duplicates' ids. Each row keeps its own
         phase's snapshot. The phase reads share no snapshot: a
         transition committed between them can show an overlap for one fetch;
-        read-only, it self-heals on the next fetch.
+        read-only, it self-heals on the next fetch. While nobody has chosen who decides,
+        every record is pending.
         """
         policy = await load_policy(self.db, project_id)
         reviewer_count = policy.phase(phase or TITLE_ABSTRACT).required
-        if reviewer_count is None:
+        if policy.configured and reviewer_count is None:
             raise not_configured()
         roles = await screening_roles(self.db, project_id, viewer_id)
         # Only who reviews has a queue.
@@ -362,6 +393,13 @@ class ScreeningReviewService:
             for source in await self.screening.record_rows(project_id=project_id, phase=phase)
             if source.assignment_id in snapshots
         ]
+        answered_by = {
+            d.reviewer_id
+            for snap in snapshots.values()
+            if snap.state.phase == "conflict"
+            for d in snap.decisions
+        }
+        names = await profile_names(self.db, answered_by) if answered_by else {}
         ta_outcomes: dict[UUID, tuple[Outcome, int]] = {}
         if phase == FULL_TEXT:
             ta_outcomes = await self._title_abstract_outcomes(project_id, policy)
@@ -375,6 +413,7 @@ class ScreeningReviewService:
                 roles,
                 waiting,
                 selected,
+                names,
                 ta_outcomes.get(source.article_id),
             )
             for rank, source in enumerate(sources)
@@ -407,6 +446,13 @@ class ScreeningReviewService:
         _check_decision_for_phase(ref.phase, body.decision, body.exclusion_reason)
         await self._lock(ref)
         snapshot = await self._snapshot(ref, policy)
+        mine = next((d for d in snapshot.decisions if d.reviewer_id == reviewer_id), None)
+        if mine is not None and (mine.decision, mine.exclusion_reason, mine.rationale) == (
+            body.decision,
+            body.exclusion_reason,
+            body.rationale,
+        ):
+            return await self._read(ref, reviewer_id, policy)  # sent twice: one row
         if body.exclusion_reason is not None and body.exclusion_reason not in (
             await exclusion_reasons_for(self.db, ref.project_id, ref.phase)
         ):
@@ -414,7 +460,7 @@ class ScreeningReviewService:
                 ApiErrorCode.SCREENING_UNKNOWN_EXCLUSION_REASON,
                 "The protocol's exclusion reasons changed. Reload and pick again.",
             )
-        re_deciding = snapshot.seats(reviewer_id)
+        re_deciding = mine is not None
         phase_policy = policy.phase(ref.phase)
         if (
             re_deciding

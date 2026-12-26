@@ -23,6 +23,8 @@ ScreeningRecordStatus = Literal[
     "not_retrieved",
 ]
 
+ScreeningSecondLookReason = Literal["people_differ", "maybe", "copies_differ"]
+
 Decides = Literal["one_person", "two_people", "none"]
 
 
@@ -38,6 +40,8 @@ class ScreeningConfigRead(BaseModel):
     can_review: bool
     can_arbitrate: bool
     exclusion_reasons: list[str]
+    title_abstract_decides: Decides | None = None  # None = no choice yet
+    full_text_decides: Decides | None = None
 
 
 class ScreeningPolicyChange(BaseModel):
@@ -122,6 +126,23 @@ class ScreeningUndoable(BaseModel):
     assignment_id: UUID
 
 
+class ScreeningSecondLookAnswer(BaseModel):
+    reviewer_name: str | None
+    mine: bool
+    decision: ScreeningDecisionValue
+
+
+class ScreeningSecondLook(BaseModel):
+    """Why a record needs a second look, and the answers it has.
+
+    ``copies_differ``: a removed copy was answered differently; what that answer was is
+    never said, and ``answers`` holds only this record's own.
+    """
+
+    why: ScreeningSecondLookReason
+    answers: list[ScreeningSecondLookAnswer]
+
+
 class ScreeningRecordRow(BaseModel):
     """One record of a screening phase as the caller may see it.
 
@@ -134,6 +155,8 @@ class ScreeningRecordRow(BaseModel):
     it waits outside the queue until a manager settles it; it can still be answered.
     ``selected_elsewhere`` is a title/abstract record without an outcome that is selected
     outside prumo, so nobody is asked about it; it can still be answered.
+    ``my_answered_at`` is the time of the caller's own counted answer. ``second_look`` is
+    set only while the caller's ``status`` is ``conflict``.
     """
 
     article_id: UUID
@@ -160,6 +183,8 @@ class ScreeningRecordRow(BaseModel):
     ta_reviewer_count: int | None
     held_as_duplicate: bool = False
     selected_elsewhere: bool = False
+    my_answered_at: datetime | None = None
+    second_look: ScreeningSecondLook | None = None
 
 
 class ScreeningRecordsRead(BaseModel):
@@ -167,13 +192,13 @@ class ScreeningRecordsRead(BaseModel):
 
     Without ``phase`` (``phase is None``): one row per article in title/abstract
     order, the full-text row replacing the title/abstract one once the article is
-    in full text; ``reviewer_count`` is the title/abstract count, and the removed
-    duplicates are listed by id only in ``removed_duplicate_ids`` (empty on a
+    in full text; ``reviewer_count`` is the title/abstract count (null while nobody has
+    chosen who decides), and the removed duplicates are listed by id only in ``removed_duplicate_ids`` (empty on a
     phased read). ``undoable`` belongs to a phase: null without one.
     """
 
     phase: ScreeningPhase | None
-    reviewer_count: int
+    reviewer_count: int | None
     inclusion_criteria: list[str]
     exclusion_reasons: list[str]
     rows: list[ScreeningRecordRow]

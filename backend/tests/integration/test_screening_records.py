@@ -67,6 +67,8 @@ _WIRE_FIELDS = {
     "ta_reviewer_count",
     "held_as_duplicate",
     "selected_elsewhere",
+    "my_answered_at",
+    "second_look",
 }
 
 
@@ -133,8 +135,12 @@ async def test_records_role_matrix(db_session: AsyncSession, query: str) -> None
         response = await _get(db, caller, _path(project_id, query))
         assert response.status_code == 200, response.text
         assert not any(m in response.text for m in member_ids - {str(caller)})
-        assert "Screening Test User" not in response.text
         data = response.json()["data"]
+        assert all(
+            (row["second_look"] is not None) == (row["status"] == "conflict")
+            for row in data["rows"]
+        ), caller
+        assert ("Screening Test User" in response.text) == ("conflict" in (sx, sx2)), caller
         assert data["removed_duplicate_ids"] == []
         assert all(row["phase"] == "title_abstract" for row in data["rows"])
         rows = _by_article(data)
@@ -235,14 +241,163 @@ async def test_records_carry_the_bibliographic_fields(db_session: AsyncSession) 
     )
 
 
-async def test_records_unconfigured_is_409(db_session: AsyncSession) -> None:
-    project_id = await make_project(db_session)
+async def _decide(db: AsyncSession, user: UUID, assignment_id: UUID | str, decision: str) -> str:
+    """The id of the answer ``user`` gives through the API."""
+    path = f"/api/v1/screening/assignments/{assignment_id}/decisions"
+    return _ok(await request(db, user, "POST", path, {"decision": decision}))["my_decision"]["id"]
+
+
+async def test_records_open_before_anybody_chose(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    reviewer = await add_member(db, project_id, "reviewer")
+    viewer = await add_member(db, project_id, "viewer")
+    articles = [await make_screening_article(db, project_id) for _ in range(3)]
+    assignments = await enroll_articles(db, project_id, articles, by=MANAGER)
 
     for query in ("?phase=title_abstract", ""):
-        response = await _get(db_session, MANAGER, _path(project_id, query))
+        for user, status in ((reviewer, "to_screen"), (viewer, "in_review")):
+            data = await _records(db, user, project_id, query)
+            assert [row["status"] for row in data["rows"]] == [status] * 3, (query, status)
+            assert (data["reviewer_count"], data["undoable"]) == (None, None)
+    full_text = await _records(db, reviewer, project_id, "?phase=full_text")
+    assert (full_text["rows"], full_text["reviewer_count"]) == ([], None)
+    assert not (await load_policy(db, project_id)).configured  # a read stores nothing
 
-        assert response.status_code == 409, query
-        assert response.json()["error"]["code"] == "SCREENING_NOT_CONFIGURED"
+    await _decide(db, reviewer, assignments[0], "include")
+
+    policy = await load_policy(db, project_id)
+    assert (policy.title_abstract.current, policy.full_text.current) == ("one_person", "one_person")
+    assert (await _records(db, reviewer, project_id))["reviewer_count"] == 1
+
+
+async def test_my_answered_at_is_only_mine(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    me, colleague = [await add_member(db, project_id, "reviewer") for _ in range(2)]
+    viewer = await add_member(db, project_id, "viewer")
+    await set_policy(db, project_id, title_abstract="two_people")
+    article = await make_screening_article(db, project_id)
+    (assignment,) = await enroll_articles(db, project_id, [article], by=MANAGER)
+    await add_decision(db, assignment, colleague, "include", created_at=JAN_1)
+
+    async def answered_at(user: UUID) -> str | None:
+        (row,) = (await _records(db, user, project_id))["rows"]
+        return row["my_answered_at"]
+
+    assert [await answered_at(user) for user in (me, colleague, viewer, MANAGER)] == [
+        None,
+        "2026-01-01T00:00:00Z",
+        None,
+        None,
+    ]
+    answer = await _decide(db, me, assignment, "include")
+    assert await answered_at(me) is not None
+    assert await answered_at(colleague) == "2026-01-01T00:00:00Z"
+
+    undo = {"phase": "title_abstract", "decision_id": answer}
+    _ok(await request(db, me, "POST", f"/api/v1/projects/{project_id}/screening/undo", undo))
+
+    assert await answered_at(me) is None
+
+
+async def _name(db: AsyncSession, user: UUID, name: str) -> None:
+    await db.execute(
+        text("UPDATE public.profiles SET full_name = :n WHERE id = :id"),
+        {"n": name, "id": str(user)},
+    )
+
+
+async def test_second_look_only_on_a_conflict_i_may_see(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    ana, ben, third = [await add_member(db, project_id, "reviewer") for _ in range(3)]
+    viewer = await add_member(db, project_id, "viewer")
+    await _name(db, ana, "Ana")
+    await _name(db, ben, "Ben")
+    await set_policy(db, project_id, title_abstract="two_people")
+    names = ("differ", "maybe", "held", "waiting", "copy", "kept")
+    articles = {name: await make_screening_article(db, project_id) for name in names}
+    ids = dict(
+        zip(
+            names,
+            await enroll_articles(db, project_id, list(articles.values()), by=MANAGER),
+            strict=True,
+        )
+    )
+    now = datetime.now(UTC)
+    for name, user, decision, at in (
+        ("differ", ana, "include", JAN_1),
+        ("differ", ben, "exclude", JAN_2),
+        ("maybe", ana, "maybe", JAN_1),
+        ("maybe", ben, "include", JAN_2),
+        ("kept", ana, "include", JAN_1),
+        ("kept", ben, "include", JAN_2),
+        ("copy", third, "exclude", JAN_1),
+        ("waiting", ana, "include", JAN_1),
+        ("held", ana, "include", now),
+        ("held", ben, "exclude", now),
+    ):
+        await add_decision(db, ids[name], user, decision, created_at=at)
+    await remove_duplicate(db, project_id, articles["copy"], articles["kept"])
+
+    async def looks(user: UUID, query: str = "?phase=title_abstract") -> dict[str, Any]:
+        rows = _by_article(await _records(db, user, project_id, query))
+        return {n: rows[str(articles[n])]["second_look"] for n in names if n != "copy"}
+
+    def look(why: str, viewer_id: UUID, ana_said: str, ben_said: str) -> dict[str, Any]:
+        return {
+            "why": why,
+            "answers": [
+                {"reviewer_name": "Ana", "mine": viewer_id == ana, "decision": ana_said},
+                {"reviewer_name": "Ben", "mine": viewer_id == ben, "decision": ben_said},
+            ],
+        }
+
+    for user in (ana, ben, MANAGER):
+        for query in ("?phase=title_abstract", ""):
+            assert await looks(user, query) == {
+                "differ": look("people_differ", user, "include", "exclude"),
+                "maybe": look("maybe", user, "maybe", "include"),
+                # Nothing says what the removed copy's answer was, or whose.
+                "kept": look("copies_differ", user, "include", "include"),
+                "waiting": None,
+                "held": None,
+            }
+    for user in (third, viewer):
+        assert set((await looks(user)).values()) == {None}
+
+
+async def test_a_maybe_without_a_full_text_step_says_so(db_session: AsyncSession) -> None:
+    """My own Maybe, and an agreed Maybe left behind when the full-text step went."""
+    db = db_session
+    project_id = await make_project(db)
+    await set_policy(db, project_id, title_abstract="one_person")
+    mine, agreed = [await make_screening_article(db, project_id) for _ in range(2)]
+    of_mine, of_agreed = await enroll_articles(db, project_id, [mine, agreed], by=MANAGER)
+    await add_decision(db, of_mine, MANAGER, "maybe")
+    await add_decision(db, of_agreed, MANAGER, "include")
+    await add_ruling(db, of_agreed, MANAGER, "maybe")
+
+    rows = _by_article(await _records(db, MANAGER, project_id))
+
+    for article, decision in ((mine, "maybe"), (agreed, "include")):
+        look = rows[str(article)]["second_look"]
+        assert look["why"] == "maybe"
+        assert [(a["mine"], a["decision"]) for a in look["answers"]] == [(True, decision)]
+
+
+async def test_second_look_at_full_text(db_session: AsyncSession) -> None:
+    fx = await _full_text_matrix_fixture(db_session)
+    split = str(fx["articles"][0])
+
+    row = _by_article(await _ft_records(db_session, fx["a"], fx["project_id"]))[split]
+
+    assert row["second_look"]["why"] == "people_differ"  # both exclude, for different reasons
+    assert Counter((a["mine"], a["decision"]) for a in row["second_look"]["answers"]) == {
+        (True, "exclude"): 1,
+        (False, "exclude"): 1,
+    }
 
 
 async def test_records_phase_is_optional_and_closed(db_session: AsyncSession) -> None:
@@ -525,7 +680,7 @@ async def test_no_phase_role_matrix_full_text(db_session: AsyncSession) -> None:
         response = await _get(db, caller, _path(project_id, ""))
         assert response.status_code == 200, response.text
         assert not any(m in response.text for m in member_ids - {str(caller)}), role
-        assert "Screening Test User" not in response.text
+        assert ("Screening Test User" in response.text) == ("conflict" in statuses), role
         if caller in (a, c):
             assert "Wrong outcome" not in response.text, role
         data_rows = response.json()["data"]["rows"]

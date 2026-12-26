@@ -71,6 +71,7 @@ from tests.integration.helpers.shared_fixtures import throwaway_project
 Factory = async_sessionmaker[AsyncSession]
 MANAGER = SEED.primary_profile
 INCLUDE = ScreeningDecisionCreate(decision="include")
+MAYBE = ScreeningDecisionCreate(decision="maybe")
 
 
 @contextlib.asynccontextmanager
@@ -106,9 +107,14 @@ async def _screening(
             await s.commit()
 
 
-async def _decide(factory: Factory, assignment: UUID, reviewer: UUID) -> None:
+async def _decide(
+    factory: Factory,
+    assignment: UUID,
+    reviewer: UUID,
+    answer: ScreeningDecisionCreate = INCLUDE,
+) -> None:
     async with factory() as s:
-        await ScreeningReviewService(s).decide(assignment, reviewer, INCLUDE)
+        await ScreeningReviewService(s).decide(assignment, reviewer, answer)
         await s.commit()
 
 
@@ -150,18 +156,12 @@ async def test_cap_holds_when_three_reviewers_decide_at_once(session_factory: Fa
 async def test_one_reviewer_posting_twice_at_once_writes_one_decision(
     session_factory: Factory,
 ) -> None:
-    """The finality check runs under the assignment lock: the second post sees the first."""
+    """The same-answer check runs under the assignment lock: the second post sees the first."""
     async with _screening(session_factory, reviewers=2) as (_, (a, _), assignment):
-        results = await asyncio.gather(
-            _decide(session_factory, assignment, a),
-            _decide(session_factory, assignment, a),
-            return_exceptions=True,
+        await asyncio.gather(
+            _decide(session_factory, assignment, a), _decide(session_factory, assignment, a)
         )
 
-        errors = [r for r in results if isinstance(r, BaseException)]
-        assert len(errors) == 1
-        assert isinstance(errors[0], ScreeningStateError)
-        assert errors[0].code == "SCREENING_DECISION_FINAL"
         assert await _decision_rows(session_factory, assignment) == 1
 
 
@@ -461,7 +461,9 @@ async def test_an_answer_that_waits_for_a_choice_is_judged_by_it(
         await _decide(session_factory, assignment, a)
 
         error = await _in_turn(
-            session_factory, _choose(project_id, "two_people"), _answer(assignment, a)
+            session_factory,
+            _choose(project_id, "two_people"),
+            _answer(assignment, a, decision="maybe"),
         )
 
         assert isinstance(error, ScreeningStateError)
@@ -1247,7 +1249,7 @@ async def test_the_same_undo_twice_at_once_withdraws_one_answer(session_factory:
         assignment,
     ):
         await _decide(session_factory, assignment, a)
-        await _decide(session_factory, assignment, a)
+        await _decide(session_factory, assignment, a, MAYBE)
         newest = (await _counted(session_factory, project_id))[0][1]
 
         error = await _in_turn(

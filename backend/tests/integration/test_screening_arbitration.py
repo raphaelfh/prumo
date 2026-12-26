@@ -195,9 +195,10 @@ async def test_unconfigured_project_shows_no_conflict(db_session: AsyncSession) 
     response = await _records(db_session, MANAGER, project_id)
     view = (await _request(db_session, MANAGER, "GET", _assignment_path(assignment))).json()
 
-    assert response.status_code == 409
-    assert _error_code(response) == "SCREENING_NOT_CONFIGURED"
-    assert view["data"]["status"] != "conflict"
+    assert response.status_code == 200, response.text
+    (row,) = response.json()["data"]["rows"]
+    assert (row["status"], row["second_look"]) == ("to_screen", None)
+    assert view["data"]["status"] == "awaiting_me"
 
 
 async def test_rule_by_selecting_a_decision(db_session: AsyncSession) -> None:

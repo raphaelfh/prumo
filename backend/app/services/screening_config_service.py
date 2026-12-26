@@ -55,6 +55,8 @@ class ScreeningConfigService:
             can_review=roles.can_review,
             can_arbitrate=roles.can_arbitrate,
             exclusion_reasons=await load_exclusion_reasons(self.db, project_id),
+            title_abstract_decides=policy.title_abstract.current,
+            full_text_decides=policy.full_text.current,
         )
 
     async def set_ai_visible(self, project_id: UUID, value: bool) -> None:
