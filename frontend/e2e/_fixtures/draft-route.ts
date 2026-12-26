@@ -14,8 +14,50 @@ type Draft = components["schemas"]["ProtocolDraftRead"];
 type State = components["schemas"]["ProtocolDraftState"];
 type Start = components["schemas"]["ProtocolDraftStart"];
 export type Candidate = components["schemas"]["ProtocolDraftCandidate"];
+type ErrorCode = NonNullable<Draft["error_code"]>;
+/** Field values by the page's keys, `protocol_metadata.review_question`. */
+export type Fields = Record<string, unknown>;
 
 export const DRAFTED = { review_title: "Drafted title", condition_studied: "Heart failure" };
+
+/** Three questions an idea could mean. */
+export const CANDIDATES: Candidate[] = [
+  {
+    question: "In adults with type 2 diabetes, does telehealth lower HbA1c more than usual care?",
+    review_type: "interventional",
+    condition: "type 2 diabetes",
+    keywords: ["telehealth", "telemedicine"],
+    choose_if: "whether remote care works better than clinic visits.",
+    assumes: "that trials comparing the two exist.",
+  },
+  {
+    question: "How do adults with diabetes experience care delivered at a distance?",
+    review_type: "qualitative",
+    condition: "diabetes",
+    keywords: ["telehealth", "patient experience"],
+    choose_if: "what people find hard or helpful about it.",
+    assumes: "that interview studies were published.",
+  },
+  {
+    question: "What has been studied about telehealth for diabetes, and where are the gaps?",
+    review_type: "scoping",
+    condition: "diabetes",
+    keywords: ["telehealth"],
+    choose_if: "a map of the field before narrowing it.",
+    assumes: "that the field is broad and mixed.",
+  },
+];
+
+/** A 400-character question, and words no line can hold. */
+export const LONG_WORD = "Pneumonoultramicroscopicsilicovolcanoconiosis".repeat(4);
+export const LONG_CANDIDATES: Candidate[] = CANDIDATES.map((candidate, index) => ({
+  ...candidate,
+  question: `${index + 1} ${LONG_WORD} ${"does remote monitoring change outcomes for adults ".repeat(8)}`.slice(0, 399) + "?",
+  condition: LONG_WORD,
+  keywords: [LONG_WORD, "telehealth"],
+  choose_if: `${LONG_WORD} matters to you.`,
+  assumes: `that ${LONG_WORD} was measured.`,
+}));
 
 /**
  * The draft route of one page, answered from `state`, which a test changes as the run goes on. A
@@ -30,7 +72,11 @@ export async function draftRoute(page: Page, { asks = false } = {}) {
     /** The idea of the latest start that sent a text: what a later state gives back. */
     idea: "",
     posts: [] as Start[],
-    refuse: null as { status: number; code: string } | null,
+    refuse: null as { status: number; code: string; details?: Record<string, string> } | null,
+    /** The text an AI draft wrote: the protocol read marks a field while it still holds it. */
+    written: {} as Fields,
+    /** What was offered before a redraw took the offer away. */
+    held: null as State["again"],
     /** The latest start's draft, ended as given. */
     end(over: Partial<Draft>) {
       server.state = { ...server.state, draft: { ...server.state.draft!, ...over } };
@@ -43,6 +89,33 @@ export async function draftRoute(page: Page, { asks = false } = {}) {
     /** A draft from one of `asked`'s questions that gave nothing back: the server offers them again. */
     failChoice(asked: Draft["ask"]) {
       server.end({ status: "failed", error_code: "TIMEOUT", input_text: server.idea, ask: asked });
+    },
+    /** The caller's idea draft wrote version `version`: another question may be tried. */
+    offer(idea: string, version: number, filled: string[]) {
+      server.idea = idea;
+      const draft = draftOf({ request_id: crypto.randomUUID(), text: idea, kind: "ask" });
+      server.state = {
+        ...server.state,
+        draft: { ...draft, status: "done", reading: false, version, filled },
+        again: { draft_id: draft.id, version, idea, ask: null, questions_until: null },
+      };
+    },
+    /** The running suggestion, answered. */
+    suggested(candidates: Candidate[]) {
+      const { id } = server.state.draft!;
+      const again = server.state.again!;
+      server.end({ status: "asked", reading: false });
+      server.state = { ...server.state, again: { ...again, ask: { draft_id: id, candidates, version: again.version } } };
+    },
+    /** The running suggestion or redraw, ended with nothing written; the offer stays. */
+    failAgain(code: ErrorCode) {
+      server.end({ status: "failed", reading: false, error_code: code });
+      server.state = { ...server.state, again: server.state.again ?? server.held };
+    },
+    /** A redraw refused at its write for what the protocol now is: the offer is gone and the idea comes back. */
+    endOffer(code: ErrorCode) {
+      server.end({ status: "failed", reading: false, error_code: code, input_text: server.idea });
+      server.state = { ...server.state, again: null };
     },
     /** As if this idea had been sent and asked before the page was opened. */
     seed(idea: string, candidates: Candidate[]) {
@@ -70,6 +143,7 @@ export async function draftRoute(page: Page, { asks = false } = {}) {
       input_text: null,
       // The previous API says neither.
       ...(asks ? { kind, reading: kind === "ask" && source === "idea" } : {}),
+      ...(start.again ? { replaces: kind !== "suggest" } : {}),
     };
   }
   await page.route("**/api/v1/projects/*/protocol/draft", async (route) => {
@@ -85,28 +159,83 @@ export async function draftRoute(page: Page, { asks = false } = {}) {
       const refusal = server.refuse;
       server.refuse = null;
       if (refusal) {
-        const error = { code: refusal.code, message: "Refused" };
+        const error = { code: refusal.code, message: "Refused", details: refusal.details };
         await route.fulfill({ status: refusal.status, headers, json: { ok: false, error, trace_id: "e2e" } });
         return;
       }
       server.idea = start.text ?? server.idea;
+      const offered = server.state.again;
       server.state = { ...server.state, draft: draftOf(start) };
+      if (offered) {
+        server.held = { ...offered, idea: server.idea };
+        // While my own suggestion runs the offer stays; a redraw takes it until it ends.
+        server.state.again = start.kind === "suggest" ? server.held : null;
+      }
     }
     await route.fulfill({ status: posted ? 202 : 200, headers, json: { ok: true, data: server.state, trace_id: "e2e" } });
+  });
+  // Only the worker writes as the AI, and none runs: the real answer, marked here.
+  await page.route("**/api/v1/projects/*/protocol", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    if (body.ok && body.data?.document) {
+      const marked = Object.entries(server.written).filter(([key, value]) => valueAt(body.data.document, key) === value);
+      body.data.ai_fields = [...new Set([...body.data.ai_fields, ...marked.map(([key]) => key)])];
+    }
+    await route.fulfill({ response, json: body });
   });
   return server;
 }
 
-/** What the run does when it succeeds, written through the real save; then the draft is done. */
-export async function finishDraft(page: Page, server: Awaited<ReturnType<typeof draftRoute>>, token: string, projectId: string): Promise<void> {
+const valueAt = (document: unknown, key: string): unknown =>
+  key.split(".").reduce<unknown>((at, part) => (at as Fields | undefined)?.[part], document);
+
+/** The real save, by the page's keys; returns the version it made. */
+export async function saveFields(page: Page, token: string, projectId: string, fields: Fields): Promise<number> {
   const url = `${loadE2EEnv().apiUrl}/api/v1/projects/${projectId}/protocol`;
   const headers = authHeaders(token, createTraceId("e2e-draft"));
   const read = await page.request.get(url, { headers });
   expect(read.ok(), await read.text()).toBe(true);
   const base = (await read.json()).data.base_version;
-  const saved = await page.request.patch(url, { headers, data: { base_version: base, fields: DRAFTED } });
+  const nested: Fields = {};
+  for (const [key, value] of Object.entries(fields)) {
+    const parts = key.split(".");
+    const last = parts.pop()!;
+    let at = nested;
+    for (const part of parts) at = (at[part] ??= {}) as Fields;
+    at[last] = value;
+  }
+  const saved = await page.request.patch(url, { headers, data: { base_version: base, fields: nested } });
   expect(saved.ok(), await saved.text()).toBe(true);
-  server.end({ status: "done", version: (await saved.json()).data.version, filled: Object.keys(DRAFTED) });
+  return (await saved.json()).data.version;
+}
+
+/** What the run does when it succeeds, written through the real save; then the draft is done. */
+export async function finishDraft(
+  page: Page,
+  server: Awaited<ReturnType<typeof draftRoute>>,
+  token: string,
+  projectId: string,
+  fields: Fields = DRAFTED,
+): Promise<void> {
+  Object.assign(server.written, fields);
+  const version = await saveFields(page, token, projectId, fields);
+  server.end({ status: "done", version, filled: Object.keys(fields) });
+}
+
+/** A redraw that wrote, leaving `kept`: done, and another question may be tried from it. */
+export async function finishRedraw(
+  page: Page,
+  server: Awaited<ReturnType<typeof draftRoute>>,
+  token: string,
+  projectId: string,
+  fields: Fields,
+  kept: string[] = [],
+): Promise<void> {
+  await finishDraft(page, server, token, projectId, fields);
+  const { id, version } = server.state.draft!;
+  server.end({ kept_fields: kept });
+  server.state = { ...server.state, again: { draft_id: id, version: version!, idea: server.idea, ask: null, questions_until: null } };
 }
 
 export async function openProtocol(page: Page): Promise<void> {

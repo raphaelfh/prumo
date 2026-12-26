@@ -7,18 +7,21 @@
  *
  * Runs in `local-ui`.
  */
-import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { protocolAsk } from "../../lib/copy/protocolAsk";
 import { loginViaUi } from "../_fixtures/auth";
 import {
   box,
   type Candidate,
+  CANDIDATES,
   doneLine,
   draftButton,
   DRAFTED,
   draftRoute,
   finishDraft,
+  LONG_CANDIDATES,
+  LONG_WORD,
   openProtocol,
   PAGE,
   setTheme,
@@ -26,51 +29,13 @@ import {
   violations,
   waitLine,
 } from "../_fixtures/draft-route";
-import { loadE2EEnv } from "../_fixtures/env";
-import { createProject, made, removeMade, uniqueName } from "../_fixtures/new-project";
-import { expectFitsPhone, settled } from "../_fixtures/phone";
+import { createProject, removeMade, uniqueName } from "../_fixtures/new-project";
+import { expectFitsPhone, pastTheEdges, settled, touchPage } from "../_fixtures/phone";
 
 const IDEA = "telehealth diabetes";
 const OWN_IDEA = "telehealth for adults with type 2 diabetes in rural areas";
 const TOO_LONG_FAILURE = "The AI took too long. Your text is kept. You can start over.";
 
-const CANDIDATES: Candidate[] = [
-  {
-    question: "In adults with type 2 diabetes, does telehealth lower HbA1c more than usual care?",
-    review_type: "interventional",
-    condition: "type 2 diabetes",
-    keywords: ["telehealth", "telemedicine"],
-    choose_if: "whether remote care works better than clinic visits.",
-    assumes: "that trials comparing the two exist.",
-  },
-  {
-    question: "How do adults with diabetes experience care delivered at a distance?",
-    review_type: "qualitative",
-    condition: "diabetes",
-    keywords: ["telehealth", "patient experience"],
-    choose_if: "what people find hard or helpful about it.",
-    assumes: "that interview studies were published.",
-  },
-  {
-    question: "What has been studied about telehealth for diabetes, and where are the gaps?",
-    review_type: "scoping",
-    condition: "diabetes",
-    keywords: ["telehealth"],
-    choose_if: "a map of the field before narrowing it.",
-    assumes: "that the field is broad and mixed.",
-  },
-];
-
-/** A 400-character question, and words no line can hold. */
-const LONG_WORD = "Pneumonoultramicroscopicsilicovolcanoconiosis".repeat(4);
-const LONG_CANDIDATES: Candidate[] = CANDIDATES.map((candidate, index) => ({
-  ...candidate,
-  question: `${index + 1} ${LONG_WORD} ${"does remote monitoring change outcomes for adults ".repeat(8)}`.slice(0, 399) + "?",
-  condition: LONG_WORD,
-  keywords: [LONG_WORD, "telehealth"],
-  choose_if: `${LONG_WORD} matters to you.`,
-  assumes: `that ${LONG_WORD} was measured.`,
-}));
 const LONG_IDEA = `${LONG_WORD} ${"telehealth for diabetes in rural areas, followed for a year. ".repeat(10)}`.trim();
 /** Under three lines when wide and over three on a phone, with room to spare: each system draws its own font. */
 const MIDDLING_IDEA =
@@ -117,30 +82,6 @@ async function openReviews(page: Page, count: number): Promise<void> {
 async function send(page: Page, idea: string): Promise<void> {
   await box(page).fill(idea);
   await draftButton(page).click();
-}
-
-/** A touch window: `pointer: coarse` matches in it, whatever its size. */
-async function touchPage(browser: Browser, width: number, height: number): Promise<Page> {
-  const context = await browser.newContext({ baseURL: loadE2EEnv().frontendUrl, viewport: { width, height }, isMobile: true, hasTouch: true });
-  made.windows.add(context);
-  const page = await context.newPage();
-  page.setDefaultTimeout(10_000);
-  return page;
-}
-
-/** What reaches past the right or left edge of the window inside `main`: a scroller would hide it from the page's width. */
-async function pastTheEdges(page: Page): Promise<string[]> {
-  return page.evaluate(() =>
-    [...document.querySelectorAll("main *")]
-      // The section strip scrolls sideways on purpose.
-      .filter((element) => !element.closest("nav"))
-      .filter((element) => {
-        const rect = element.getBoundingClientRect();
-        return rect.width > 1 && (rect.left < -0.5 || rect.right > window.innerWidth + 0.5);
-      })
-      .map((element) => `${element.tagName} ${(element.textContent ?? "").slice(0, 30)}`)
-      .slice(0, 5),
-  );
 }
 
 /** The panel the questions open in, above the document: its height against the window, and what it scrolls. */
