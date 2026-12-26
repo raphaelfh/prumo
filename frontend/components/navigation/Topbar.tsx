@@ -17,7 +17,7 @@ import React from 'react';
 import {Menu} from 'lucide-react';
 import {IconButton} from '@/components/patterns/IconButton';
 import {useSidebar} from '@/contexts/SidebarContext';
-import {useHeaderActions, usePanelToggle} from '@/contexts/HeaderActionsContext';
+import {useHeaderActions, usePanelToggle, useSidePanelDocked} from '@/contexts/HeaderActionsContext';
 import {HeaderShell} from '@/components/layout/HeaderShell';
 import {PIN_ROOM} from '@/components/layout/pinRoom';
 import {useScrolled} from '@/components/layout/useScrolled';
@@ -64,6 +64,7 @@ export const Topbar: React.FC<TopbarProps> = ({className}) => {
   // documented React Compiler hazard for a subscription like this one.
   const headerActions = useHeaderActions();
   const panelToggle = usePanelToggle();
+  const panelDocked = useSidePanelDocked();
   const section = useShellLocation().activeSection ?? '';
   const hasViews = getSectionViews(section).length > 0;
 
@@ -93,12 +94,13 @@ export const Topbar: React.FC<TopbarProps> = ({className}) => {
       <SectionViewSwitcher />
 
       {/* Right — whatever the current page slots in, then notifications. The page's panel
-          toggle is not here: the shell pins it over the bar's corner, so this slot leaves room.
+          toggle is not here: the shell pins it over the bar's corner, so this slot leaves room,
+          unless a docked side panel lies under it.
           Always as wide as its content. */}
       <div
         className={cn(
           'ml-auto flex shrink-0 items-center justify-end gap-1.5',
-          panelToggle !== null && PIN_ROOM.headerRight,
+          panelToggle !== null && !panelDocked && PIN_ROOM.headerRight,
         )}
       >
         {headerActions}

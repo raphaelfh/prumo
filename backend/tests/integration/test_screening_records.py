@@ -15,9 +15,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
 from app.models.article import ArticleFile
+from app.models.article_duplicate import ArticleDuplicateCheck
 from app.models.screening import FULL_TEXT, ScreeningAssignment
+from app.services.duplicate_rules import RULE_VERSION
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
+from tests.integration.helpers.screening_ai_fixtures import request
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
@@ -29,6 +32,8 @@ from tests.integration.helpers.screening_fixtures import (
     set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
+from tests.integration.test_duplicate_answers import _answer, _articles, _ok, _restore, _undo, _wait
+from tests.integration.test_project_overview_service import _overview
 
 MANAGER = SEED.primary_profile
 JAN_1 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -57,6 +62,7 @@ _WIRE_FIELDS = {
     "ta_outcome",
     "ta_outcome_kind",
     "ta_reviewer_count",
+    "held_as_duplicate",
 }
 
 
@@ -597,3 +603,197 @@ async def test_no_phase_full_text_off_has_no_full_text_rows(db_session: AsyncSes
     rows = response.json()["data"]["rows"]
     assert {r["article_id"] for r in rows} == {str(ta), str(ft)}
     assert all(r["phase"] == "title_abstract" for r in rows)
+
+
+# --- a possible duplicate waits outside the queue ---------------------------------
+
+
+async def _copies(db: AsyncSession, count: int, choice: str = "two_people") -> list[UUID]:
+    """The project, then ``count`` enrolled records; the one made first is kept."""
+    project_id = await make_project(db)
+    await set_policy(db, project_id, title_abstract=choice)
+    articles = await _articles(db, project_id, count)
+    await enroll_articles(db, project_id, articles, by=MANAGER)
+    return [project_id, *articles]
+
+
+async def _held(db: AsyncSession, user: UUID, project_id: UUID, query: str = "") -> set[UUID]:
+    rows = (await _records(db, user, project_id, query))["rows"]
+    held = [row for row in rows if row["held_as_duplicate"]]
+    assert all(row["status"] == "to_screen" for row in held)
+    return {UUID(row["article_id"]) for row in held}
+
+
+async def test_a_copy_that_matches_the_kept_record_is_held(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id, kept, direct, through, removed, moved, alone = await _copies(db, 6)
+    viewer = await add_member(db, project_id, "viewer")
+    await remove_duplicate(db, project_id, removed, kept)
+    await _wait(db, project_id, (direct, kept), (through, direct), (moved, removed))
+
+    assert await _held(db, MANAGER, project_id) == {direct}
+    assert await _held(db, MANAGER, project_id, "?phase=title_abstract") == {direct}
+    # Nobody asks a viewer to screen it.
+    assert await _held(db, viewer, project_id) == set()
+    rows = _by_article(await _records(db, MANAGER, project_id))
+    assert {UUID(a) for a in rows} == {kept, direct, through, moved, alone}
+
+
+@pytest.mark.parametrize("status", ["done", "running"])
+async def test_nothing_is_held_on_pairs_of_other_rules(
+    db_session: AsyncSession, status: str
+) -> None:
+    """Version 1 stored a pair already moved: the copy may share nothing with the kept record."""
+    db = db_session
+    project_id, kept, copy = await _copies(db, 2)
+    await _wait(db, project_id, (copy, kept))
+    now = datetime.now(UTC)
+    check = ArticleDuplicateCheck(
+        project_id=project_id, status=status, requested_at=now, started_at=now, rule_version=1
+    )
+    db.add(check)
+    await db.flush()
+
+    assert await _held(db, MANAGER, project_id) == set()
+
+    check.rule_version = RULE_VERSION
+    await db.flush()
+    assert await _held(db, MANAGER, project_id) == {copy}
+
+
+async def test_a_full_text_report_is_held_too(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await _ft_project(db, ta=1, ft=1)
+    kept, copy = await _articles(db, project_id, 2)
+    await _ft_enroll(db, project_id, [kept, copy])
+    await _wait(db, project_id, (copy, kept))
+
+    assert await _held(db, MANAGER, project_id, "?phase=full_text") == {copy}
+
+
+async def test_a_copy_is_asked_while_the_kept_record_is_not_enrolled(
+    db_session: AsyncSession,
+) -> None:
+    """Else nobody would be asked about either record."""
+    db = db_session
+    project_id = await make_project(db)
+    await set_policy(db, project_id, title_abstract="two_people")
+    kept, copy = await _articles(db, project_id, 2)
+    await enroll_articles(db, project_id, [copy], by=MANAGER)
+    await _wait(db, project_id, (copy, kept))
+
+    async def to_screen() -> int:
+        card = (await _overview(db, MANAGER, project_id)).screening.title_abstract
+        assert card is not None and card.personal is not None
+        return card.personal.to_screen
+
+    for query in ("", "?phase=title_abstract"):
+        assert await _held(db, MANAGER, project_id, query) == set()
+    assert await to_screen() == 1
+
+    await enroll_articles(db, project_id, [kept], by=MANAGER)
+    assert await _held(db, MANAGER, project_id) == {copy}
+    assert await to_screen() == 1
+
+
+@pytest.mark.parametrize("kept_ruling", ["exclude", "include"])
+async def test_a_full_text_copy_is_asked_while_the_kept_record_is_not_in_full_text(
+    db_session: AsyncSession, kept_ruling: str
+) -> None:
+    """Excluded at title/abstract (with a full-text assignment left behind), or never sent."""
+    db = db_session
+    project_id = await _ft_project(db, ta=1, ft=1)
+    kept, copy = await _articles(db, project_id, 2)
+    (ta,) = await enroll_articles(db, project_id, [kept], by=MANAGER)
+    reason = "Not ML" if kept_ruling == "exclude" else None
+    await add_ruling(db, ta, MANAGER, kept_ruling, reason=reason)
+    if kept_ruling == "exclude":
+        await enroll_articles(db, project_id, [kept], by=MANAGER, phase=FULL_TEXT)
+    await _ft_enroll(db, project_id, [copy])
+    await _wait(db, project_id, (copy, kept))
+
+    for query in ("", "?phase=full_text"):
+        assert await _held(db, MANAGER, project_id, query) == set()
+    card = (await _overview(db, MANAGER, project_id)).full_text.progress
+    assert card is not None and card.personal is not None
+    assert card.personal.to_screen == 1
+
+
+async def test_a_held_copy_can_be_answered_and_is_then_not_held(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id, kept, copy = await _copies(db, 2)
+    a, b = [await add_member(db, project_id, "reviewer") for _ in range(2)]
+    await _wait(db, project_id, (copy, kept))
+    held = _by_article(await _records(db, a, project_id))[str(copy)]
+
+    _ok(
+        await request(
+            db,
+            a,
+            "POST",
+            f"/api/v1/screening/assignments/{held['assignment_id']}/decisions",
+            {"decision": "include"},
+        )
+    )
+
+    row = _by_article(await _records(db, a, project_id))[str(copy)]
+    assert (row["status"], row["held_as_duplicate"]) == ("waiting", False)
+    assert await _held(db, b, project_id) == {copy}
+
+
+@pytest.mark.parametrize("same", [True, False], ids=["same", "different"])
+async def test_settling_ends_the_hold_and_undo_brings_it_back(
+    db_session: AsyncSession, same: bool
+) -> None:
+    db = db_session
+    project_id, kept, copy = await _copies(db, 2)
+    await _wait(db, project_id, (copy, kept))
+
+    settled = await _answer(db, project_id, **{"same" if same else "different": [copy]})
+
+    assert await _held(db, MANAGER, project_id) == set()
+    rows = _by_article(await _records(db, MANAGER, project_id))
+    assert (str(copy) in rows) is not same
+    _ok(await _undo(db, project_id, settled["verdict_ids"]))
+    assert await _held(db, MANAGER, project_id) == {copy}
+
+
+async def test_a_restored_record_is_not_held(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id, kept, copy = await _copies(db, 2)
+    await _wait(db, project_id, (copy, kept))
+    await _answer(db, project_id, same=[copy])
+
+    restored = await _restore(db, project_id, copy)
+
+    assert await _held(db, MANAGER, project_id) == set()
+    assert str(copy) in _by_article(await _records(db, MANAGER, project_id))
+    _ok(await _undo(db, project_id, [restored]))
+    assert str(copy) not in _by_article(await _records(db, MANAGER, project_id))
+
+
+async def test_a_colleagues_answer_does_not_show_in_what_is_held(
+    db_session: AsyncSession,
+) -> None:
+    """With an answer the Duplicates screen keeps the other record; the queue must not tell."""
+    db = db_session
+    project_id, kept, copy = await _copies(db, 2)
+    me, colleague = [await add_member(db, project_id, "reviewer") for _ in range(2)]
+    await _wait(db, project_id, (copy, kept))
+    rows = _by_article(await _records(db, me, project_id))
+    ids = {article: UUID(rows[str(article)]["assignment_id"]) for article in (kept, copy)}
+
+    async def seen() -> tuple[Any, ...]:
+        reads = [await _records(db, me, project_id, q) for q in ("", "?phase=title_abstract")]
+        return *reads, await _overview(db, me, project_id)
+
+    unanswered = await seen()
+    assert await _held(db, me, project_id) == {copy}
+    assert unanswered[-1].screening.title_abstract.personal.to_screen == 1
+    for answered in ([kept], [copy], [kept, copy]):
+        for decision, reason in (("include", None), ("maybe", None), ("exclude", "Not ML")):
+            async with db.begin_nested() as answers:
+                for article in answered:
+                    await add_decision(db, ids[article], colleague, decision, reason=reason)
+                assert await seen() == unanswered, (answered, decision)
+                await answers.rollback()

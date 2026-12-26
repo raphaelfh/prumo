@@ -9,7 +9,7 @@ import {ErrorState} from '@/components/patterns/ErrorState';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Skeleton} from '@/components/ui/skeleton';
-import {useDuplicates} from '@/hooks/screening/useDuplicates';
+import {useRemovedDuplicateIds} from '@/hooks/screening/useDuplicateGroups';
 import {useLibraryArticlesQuery} from '@/hooks/shared/useLibraryArticlesQuery';
 import {t} from '@/lib/copy';
 import {MAX_SEARCH_RESULTS, searchReports} from '@/lib/studies';
@@ -29,11 +29,11 @@ interface ReportPickerProps {
 
 export function ReportPicker({projectId, currentId, linkedLabels, excludeIds, selectedId, onSelect}: ReportPickerProps) {
   const library = useLibraryArticlesQuery(projectId);
-  // The library list carries no duplicate flag: the resolved pairs say which side was removed.
-  const duplicates = useDuplicates(projectId, true);
+  // The library list carries no duplicate flag.
+  const removed = useRemovedDuplicateIds(projectId);
   const [query, setQuery] = useState('');
 
-  if (library.isPending || duplicates.isPending) {
+  if (library.isPending || removed.isPending) {
     return (
       <div role="status" aria-busy="true" aria-label={t('studies', 'libraryLoading')} className="flex flex-col gap-2">
         <Skeleton className="h-9 w-full" />
@@ -41,22 +41,20 @@ export function ReportPicker({projectId, currentId, linkedLabels, excludeIds, se
       </div>
     );
   }
-  if (library.isError || duplicates.isError) {
+  if (library.isError || removed.isError) {
     return (
       <ErrorState
         title={t('studies', 'libraryErrorTitle')}
         message={t('studies', 'libraryErrorMessage')}
         onRetry={() => {
           if (library.isError) void library.refetch();
-          if (duplicates.isError) void duplicates.refetch();
+          if (removed.isError) void removed.refetch();
         }}
       />
     );
   }
 
-  const excluded = new Set(
-    duplicates.data.resolved.filter((pair) => pair.verdict === 'duplicate').map((pair) => pair.removed.article_id),
-  );
+  const excluded = new Set(removed.data.article_ids);
   excluded.add(currentId);
   excludeIds?.forEach((id) => excluded.add(id));
   const matches = searchReports(library.data, query, excluded);

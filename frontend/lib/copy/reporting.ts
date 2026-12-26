@@ -97,6 +97,8 @@ export const reporting = {
     '{{n}} duplicate records were removed automatically by matching rules (version {{v}}) and {{m}} by a person.',
   mDedupByRuleOne:
     '1 duplicate record was removed automatically by matching rules (version {{v}}) and {{m}} by a person.',
+  mDedupByPerson: '{{n}} duplicate records were removed by a person.',
+  mDedupByPersonOne: '1 duplicate record was removed by a person.',
   mDedupNone: 'Deduplication: no duplicates were removed.',
   mDedupUnrecorded: 'Deduplication: not recorded.',
   mBasis: '{{basis}}: {{n}}',
@@ -117,6 +119,8 @@ export const reporting = {
     'Differences were settled by the two people themselves in {{pair}} and by another team member in {{other}}.',
   mSettledPair: 'Differences were settled by the two people themselves in {{pair}}.',
   mSettledOther: 'Differences were settled by another team member in {{other}}.',
+  mSettledAfterMerge: '{{n}} records whose copies had different answers were decided again.',
+  mSettledAfterMergeOne: '1 record whose copies had different answers was decided again.',
   mChangedTitleAbstract: 'Who decides at title and abstract was changed on {{dates}} (UTC).',
   mChangedFullText: 'Who decides at full text was changed on {{dates}} (UTC).',
   mRecords: '{{n}} records',

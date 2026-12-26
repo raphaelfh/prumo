@@ -6,19 +6,14 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import exists, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article import Article
 from app.models.extraction import ExtractionRun
 from app.models.extraction_instance import ExtractionInstance
-from app.models.screening import (
-    FULL_TEXT,
-    ScreeningAssignment,
-    ScreeningDecision,
-    ScreeningPolicy,
-)
-from app.repositories.screening_repository import answered_or_ruled, any_of
+from app.models.screening import FULL_TEXT, ScreeningAssignment, ScreeningPolicy
+from app.repositories.screening_repository import ANSWER, answered_or_ruled, any_of
 from app.schemas.screening import Decides, ScreeningPhase
 
 _WITHDRAWN = "withdrawn"
@@ -49,25 +44,25 @@ class ScreeningPolicyRepository:
     async def first_answer_at(self, *, project_id: UUID) -> datetime | None:
         """The oldest answer of the project, one withdrawn later included."""
         stmt = (
-            select(func.min(ScreeningDecision.created_at))
-            .join(ScreeningAssignment, ScreeningAssignment.id == ScreeningDecision.assignment_id)
-            .where(
-                ScreeningAssignment.project_id == project_id,
-                ScreeningDecision.decision != _WITHDRAWN,
-            )
+            select(func.min(ANSWER.created_at))
+            .select_from(ScreeningAssignment)
+            .join(ANSWER, true())
+            .where(ScreeningAssignment.project_id == project_id, ANSWER.decision != _WITHDRAWN)
         )
         return (await self.db.execute(stmt)).scalar_one()
 
     async def has_full_text_work(self, *, project_id: UUID) -> bool:
         """A counted answer or a ruling at full text."""
-        stmt = select(
-            exists().where(
+        stmt = (
+            select(ScreeningAssignment.id)
+            .where(
                 ScreeningAssignment.project_id == project_id,
                 ScreeningAssignment.phase == FULL_TEXT,
                 answered_or_ruled(),
             )
+            .limit(1)
         )
-        return bool((await self.db.execute(stmt)).scalar_one())
+        return (await self.db.execute(stmt)).first() is not None
 
     async def titles_with_extraction(
         self, *, project_id: UUID, article_ids: Sequence[UUID]

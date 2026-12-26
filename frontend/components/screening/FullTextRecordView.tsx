@@ -75,7 +75,11 @@ export function FullTextRecordView({
   const header = (
     <div className="flex min-w-0 flex-col gap-2">
       <div>
-        <RecordStatusChip status={row.status} arbitrated={row.outcome_kind === 'arbitrated'} />
+        <RecordStatusChip
+          status={row.status}
+          arbitrated={row.outcome_kind === 'arbitrated'}
+          held={row.held_as_duplicate}
+        />
       </div>
       <RecordHeading ref={headingRef}>{read.article.title}</RecordHeading>
       <CriteriaPanel criteria={criteria} variant="disclosure" />

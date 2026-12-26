@@ -358,6 +358,37 @@ RETIRED: tuple[Retired, ...] = (
         "screening policy slice",
         "the two who screened a record settle their own differences",
     ),
+    # The duplicates screen: groups are read and settled by page, not a list of pairs.
+    Retired(
+        "DuplicateService",
+        "duplicates screen slice",
+        "DuplicateReadService reads the groups; DuplicateAnswerService settles them",
+    ),
+    Retired(
+        "write_verdicts",
+        "duplicates screen slice",
+        "a group is answered whole; DuplicateAnswerService.answer",
+    ),
+    Retired(
+        "DuplicatesRead",
+        "duplicates screen slice",
+        "GET /duplicates/groups and /duplicates/removed answer by page",
+    ),
+    Retired(
+        "fetchDuplicates",
+        "duplicates screen slice",
+        "duplicateGroupsService reads the status, the groups and the removals",
+    ),
+    Retired(
+        "DUPLICATE_HAS_REVIEW_WORK",
+        "duplicates screen slice",
+        "removing a record with data asks for a yes: DUPLICATE_CONFIRM_NEEDED",
+    ),
+    Retired(
+        "DUPLICATE_KEPT_IS_REMOVED",
+        "duplicates screen slice",
+        "a removed record is in no group, so the answer reads DUPLICATE_GROUP_CHANGED",
+    ),
 )
 
 # Where a LIVE reference could sit. Everything else — migrations, docs, this

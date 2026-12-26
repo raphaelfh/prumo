@@ -1,8 +1,8 @@
 /**
  * Title/abstract screening end to end on the list-first workspace, on its own
  * project (SCREENING_PROJECT_ID): the owner lands on Settings (first run),
- * picks two people at title/abstract and no full-text step, merges the exact-PMID
- * duplicate pair on the Duplicates sub-view (merge, undo, merge again) and enrolls
+ * picks two people at title/abstract and no full-text step, removes the exact-PMID
+ * copy on the Duplicates sub-view by keyboard (S, U, S again) and enrolls
  * the four remaining records, Delta last; reviewer B includes all four by keyboard
  * (the panel auto-advances), takes the last answer back and gives it again;
  * reviewer C decides by API, Delta last (agreeing on Alpha and Gamma, disagreeing
@@ -15,7 +15,8 @@
  * attaches a PDF to the not-retrieved report from its Abstract view (the outcome
  * stays); the PRISMA tab counts the outcomes of both phases. The AI test seeds an AI
  * pre-screen by service role and covers the owner's Calibration sub-view and the
- * one-way visibility switch. The next one links two reports into one study from the
+ * one-way visibility switch. The Duplicates tests cover a rule's removal with Restore on a
+ * phone, a group of three, a confirmation, a copy held out of the queue and the layout. The next one links two reports into one study from the
  * Related view, reads it as a reviewer and the PRISMA "Unique studies" line, and
  * reverses the link. The last test reads the Reporting outputs (diagram, methods
  * text, audit log, quality summary) on the clean state and proves the audit log is
@@ -27,7 +28,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 
-import { authHeaders, parseEnvelope } from "../_fixtures/api";
+import { authHeaders } from "../_fixtures/api";
 import { pdfBytes } from "../_fixtures/article-pdf";
 import { loginViaUiAs } from "../_fixtures/auth";
 import { login } from "../_fixtures/ensure-fixtures";
@@ -40,21 +41,26 @@ import {
   SCREENING_ARTICLES,
   SCREENING_PROJECT_ID,
 } from "../_fixtures/fixture-ids";
-import { resetScreeningProject, seedRuleRemoval } from "../_fixtures/screening";
+import { resetScreeningProject } from "../_fixtures/screening";
 import { seedAiPrescreen } from "../_fixtures/screening-ai";
+import {
+  answerByKey,
+  apiGet,
+  decideByApi,
+  DUPLICATES_URL,
+  groupHeading,
+  pastKeyGuard,
+  PRISMA_URL,
+  type RecordsResponse,
+  SCREENING_URL,
+} from "../_fixtures/screening-page";
+import { duplicatesTests } from "./screening.duplicates";
 
-const [ALPHA, BETA, GAMMA, ALPHA_DUPLICATE, DELTA] = SCREENING_ARTICLES;
-const SCREENING_URL = `/projects/${SCREENING_PROJECT_ID}?tab=screening`;
-const DUPLICATES_URL = `${SCREENING_URL}&screeningTab=duplicates`;
+const [ALPHA, BETA, GAMMA, , DELTA] = SCREENING_ARTICLES;
 const FULL_TEXT_URL = `${SCREENING_URL}&screeningTab=full_text`;
 const CALIBRATION_URL = `${SCREENING_URL}&screeningTab=calibration`;
 const SETTINGS_URL = `${SCREENING_URL}&screeningTab=settings`;
-const PRISMA_URL = `/projects/${SCREENING_PROJECT_ID}?tab=prisma`;
 const RECORD_TITLE = /^E2E Screening (Alpha|Beta|Gamma|Delta)$/;
-
-interface RecordsResponse {
-  rows: Array<{ article_id: string; assignment_id: string | null; status: string }>;
-}
 
 interface ConfigResponse {
   reviewer_count: number | null;
@@ -65,24 +71,6 @@ interface ConfigResponse {
 interface PrismaResponse {
   screened: number;
   other_removed: number;
-}
-
-async function apiGet<T>(path: string, token: string): Promise<T> {
-  const res = await fetch(`${loadE2EEnv().apiUrl}/api/v1${path}`, {
-    headers: authHeaders(token, createTraceId("e2e-screening")),
-  });
-  const body = await parseEnvelope<T>(res);
-  expect(res.status, JSON.stringify(body.error)).toBe(200);
-  return body.data;
-}
-
-async function decideByApi(token: string, assignmentId: string, decision: "include" | "exclude") {
-  const res = await fetch(`${loadE2EEnv().apiUrl}/api/v1/screening/assignments/${assignmentId}/decisions`, {
-    method: "POST",
-    headers: authHeaders(token, createTraceId("e2e-screening-decide")),
-    body: JSON.stringify({ decision }),
-  });
-  expect(res.status, await res.clone().text()).toBe(200);
 }
 
 /** Wait for the next decision POST of the screening panel. */
@@ -99,11 +87,6 @@ async function openRecordTitle(page: Page, after?: string): Promise<string> {
   // The decision is saved before the panel shows the next record.
   if (after !== undefined) await expect(heading).not.toHaveText(after);
   return (await heading.textContent()) ?? "";
-}
-
-/** The app ignores answer keys in the first 350 ms of a record; no page state says when that ends. */
-async function pastKeyGuard(page: Page) {
-  await page.waitForTimeout(400);
 }
 
 /**
@@ -155,19 +138,16 @@ test("screens as a pair, settles a second look and reads PRISMA", async ({ brows
   await saveWhoDecides(owner);
 
   await owner.goto(DUPLICATES_URL);
-  await expect(owner.getByRole("tab", { name: "Open 1", exact: true })).toBeVisible();
-  await expect(owner.getByText("PMID", { exact: true })).toBeVisible();
-  const openPair = () => owner.getByRole("button", { name: ALPHA_DUPLICATE.title }).click();
-  await openPair();
-  await owner.getByRole("button", { name: "Merge, keep selected" }).click();
-  await expect(owner.getByText("Merged", { exact: true })).toBeVisible();
-  await expect(owner.getByRole("tab", { name: "Open 0", exact: true })).toBeVisible();
-  await owner.getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(owner.getByRole("tab", { name: "Open 1", exact: true })).toBeVisible();
-  await openPair();
-  await owner.getByRole("button", { name: "Merge, keep selected" }).click();
-  await expect(owner.getByRole("tab", { name: "Open 0", exact: true })).toBeVisible();
-  await expect(owner.getByRole("tab", { name: "Resolved 1", exact: true })).toBeVisible();
+  await expect(owner.getByRole("tab", { name: "Duplicates 1", exact: true })).toBeVisible();
+  await expect(groupHeading(owner, 1, 1)).toBeVisible();
+  await expect(owner.getByRole("group", { name: "Kept, Manual" })).toContainText(ALPHA.title);
+  await answerByKey(owner, "s");
+  await expect(owner.getByText("No duplicates to compare.")).toBeVisible();
+  await expect(owner.getByRole("tab", { name: "Duplicates", exact: true })).toBeVisible();
+  await owner.keyboard.press("u");
+  await expect(groupHeading(owner, 1, 1)).toBeVisible();
+  await answerByKey(owner, "s");
+  await expect(owner.getByText("No duplicates to compare.")).toBeVisible();
 
   const ownerToken = await login(OWNER_EMAIL, FIXTURE_PASSWORD);
   const enrolled = await fetch(`${loadE2EEnv().apiUrl}/api/v1/projects/${SCREENING_PROJECT_ID}/screening/enroll`, {
@@ -358,30 +338,7 @@ test("a reset after the full flow starts clean", async () => {
   expect(prisma.other_removed).toBe(5); // total - enrolled - removed = 5 - 0 - 0
 });
 
-/**
- * A record a rule removed, seeded by service role (CI has no worker to run a check): the owner
- * finds it under Resolved with the rule in place of a name, and Undo makes the pair wait again.
- * Ends on a reset, so the tests below still start from the clean state proved above.
- */
-test("shows a duplicate a rule removed and undoes it", async ({ browser }) => {
-  test.setTimeout(90_000);
-  await resetScreeningProject();
-  await seedRuleRemoval();
-
-  const ownerContext = await browser.newContext();
-  const owner = await ownerContext.newPage();
-  await loginViaUiAs(owner, OWNER_EMAIL, FIXTURE_PASSWORD);
-  await owner.goto(`${DUPLICATES_URL}&status=resolved`);
-  await expect(owner.getByRole("tab", { name: "Open 0", exact: true })).toBeVisible();
-  await expect(owner.getByRole("tab", { name: "Resolved 1", exact: true })).toBeVisible();
-  await owner.getByRole("button", { name: ALPHA_DUPLICATE.title }).click();
-  await expect(owner.getByText(/^Removed by rule · /)).toBeVisible();
-  await owner.getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(owner.getByRole("tab", { name: "Open 1", exact: true })).toBeVisible();
-  await expect(owner.getByRole("tab", { name: "Resolved 0", exact: true })).toBeVisible();
-  await ownerContext.close();
-  await resetScreeningProject();
-});
+duplicatesTests();
 
 /**
  * External selection, on the clean state the reset test above just proved:

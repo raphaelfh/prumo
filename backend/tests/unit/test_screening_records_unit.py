@@ -52,6 +52,7 @@ _WIRE_FIELDS = {
     "ta_outcome",
     "ta_outcome_kind",
     "ta_reviewer_count",
+    "held_as_duplicate",
 }
 
 
@@ -184,6 +185,7 @@ def _service(
     service = module.ScreeningReviewService(MagicMock())
     monkeypatch.setattr(module, "load_policy", AsyncMock(return_value=_policy(counts)))
     monkeypatch.setattr(module, "screening_roles", AsyncMock(return_value=ROLES))
+    monkeypatch.setattr(module, "held_copies", AsyncMock(return_value={}))
     monkeypatch.setattr(module, "assignment_states", AsyncMock(return_value=_Every()))
     monkeypatch.setattr(module, "load_inclusion_criteria", AsyncMock(return_value=["Adults"]))
     monkeypatch.setattr(module, "load_exclusion_reasons", AsyncMock(return_value=["Not ML"]))
@@ -268,7 +270,7 @@ async def test_phase_rows_full_text_carries_the_title_abstract_outcome(
 
     policy = _policy({"title_abstract": 2, "full_text": 2})
 
-    rows = await service._phase_rows(PROJECT, CALLER, "full_text", policy, ROLES)
+    rows = await service._phase_rows(PROJECT, CALLER, "full_text", policy, ROLES, {})
 
     ta.assert_awaited_once_with(PROJECT, policy)
     assert (rows[0].ta_outcome, rows[0].ta_outcome_kind, rows[0].ta_reviewer_count) == (
@@ -286,7 +288,7 @@ async def test_phase_rows_title_abstract_skips_the_title_abstract_lookup(
     monkeypatch.setattr(service, "_title_abstract_outcomes", ta)
 
     rows = await service._phase_rows(
-        PROJECT, CALLER, "title_abstract", _policy({"title_abstract": 2}), ROLES
+        PROJECT, CALLER, "title_abstract", _policy({"title_abstract": 2}), ROLES, {}
     )
 
     ta.assert_not_awaited()
@@ -304,4 +306,4 @@ def test_merge_phases_appends_a_full_text_row_without_a_title_abstract_row() -> 
 
 
 def _row(article_id: UUID, phase: ScreeningPhase) -> ScreeningRecordRow:
-    return module._record_row(0, phase, _source(article_id), None, CALLER, ROLES)
+    return module._record_row(0, phase, _source(article_id), None, CALLER, ROLES, set())

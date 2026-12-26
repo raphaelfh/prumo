@@ -17,7 +17,8 @@
  * reasons (full text needs them) and Alpha carries a MAIN PDF while Gamma has none.
  * CI has no Celery worker, so what a duplicate check would leave is written here: the
  * waiting pair (its old row went with the articles) and a `done` check on today's rules,
- * without which the Screening tab would ask for a check that never ends.
+ * without which the Screening tab would ask for a check that never ends. The `seed*` functions
+ * write what a later check would add.
  */
 import { randomUUID } from "node:crypto";
 
@@ -38,9 +39,9 @@ const ABSTRACTS: Record<(typeof SCREENING_ARTICLES)[number]["id"], string> = {
     "A retrospective validation of a sepsis alert across three hospital wards.",
 };
 
-const [ALPHA, , , ALPHA_DUPLICATE] = SCREENING_ARTICLES;
+const [ALPHA, BETA, GAMMA, ALPHA_DUPLICATE, DELTA] = SCREENING_ARTICLES;
 /** `RULE_VERSION` of backend/app/services/duplicate_rules.py. */
-const RULE_VERSION = 1;
+const RULE_VERSION = 2;
 const BASE_TIME_MS = Date.UTC(2026, 0, 1);
 
 export async function resetScreeningProject(): Promise<void> {
@@ -71,17 +72,7 @@ export async function resetScreeningProject(): Promise<void> {
   ]);
   await ensureArticlePdfBytes(ALPHA.id);
   await adminDelete("article_duplicate_checks", `project_id=eq.${SCREENING_PROJECT_ID}`);
-  await adminInsert("article_duplicate_pairs", [
-    {
-      id: randomUUID(), // the table has no database default
-      project_id: SCREENING_PROJECT_ID,
-      article_id: ALPHA_DUPLICATE.id,
-      kept_article_id: ALPHA.id,
-      certain: true,
-      label: "pmid",
-      score: 0.6,
-    },
-  ]);
+  await seedPairs([[ALPHA_DUPLICATE.id, ALPHA.id, "pmid"]]);
   const checkedAt = new Date().toISOString();
   await adminInsert("article_duplicate_checks", [
     {
@@ -91,6 +82,49 @@ export async function resetScreeningProject(): Promise<void> {
       started_at: checkedAt,
       finished_at: checkedAt,
       rule_version: RULE_VERSION,
+    },
+  ]);
+}
+
+/** Waiting pairs, as `[copy, kept, why]`. */
+async function seedPairs(pairs: Array<[copy: string, kept: string, label: "pmid" | "title"]>): Promise<void> {
+  await adminInsert(
+    "article_duplicate_pairs",
+    pairs.map(([copy, kept, label]) => ({
+      id: randomUUID(), // the table has no database default
+      project_id: SCREENING_PROJECT_ID,
+      article_id: copy,
+      kept_article_id: kept,
+      certain: label === "pmid",
+      label,
+      score: label === "pmid" ? 0.6 : 0.8,
+    })),
+  );
+}
+
+/** Gamma looks like Alpha's copy and not like Alpha: one group of three. */
+export async function seedChain(): Promise<void> {
+  await seedPairs([[GAMMA.id, ALPHA_DUPLICATE.id, "title"]]);
+}
+
+/** Every other record looks like Alpha: one group of five, wider than any window here. */
+export async function seedWideGroup(): Promise<void> {
+  await seedPairs([BETA, GAMMA, DELTA].map((copy) => [copy.id, ALPHA.id, "title"]));
+}
+
+/** Alpha's copy selected outside prumo, which its removal would undo. */
+export async function seedCopySelected(): Promise<void> {
+  const [owner] = await adminSelect<{ user_id: string }>(
+    "project_members",
+    `project_id=eq.${SCREENING_PROJECT_ID}&role=eq.manager&select=user_id`,
+  );
+  await adminInsert("external_selections", [
+    {
+      id: randomUUID(),
+      project_id: SCREENING_PROJECT_ID,
+      article_id: ALPHA_DUPLICATE.id,
+      source: "Hand search",
+      created_by: owner.user_id,
     },
   ]);
 }

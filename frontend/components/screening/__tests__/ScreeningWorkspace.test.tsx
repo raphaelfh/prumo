@@ -18,7 +18,6 @@ vi.mock('sonner', () => ({toast: Object.assign(vi.fn(), {success: vi.fn(), error
 import {toast} from 'sonner';
 
 import {screeningKeys} from '@/lib/query-keys/screening';
-import type {ScreeningConfigRead} from '@/services/screeningService';
 import {server} from '@/test/mocks/server';
 
 import {
@@ -28,7 +27,8 @@ import {
   config,
   CONSENSUS,
   DECIDE_URL,
-  DUPLICATES_URL,
+  DUPLICATE_STATUS_URL,
+  duplicateStatus,
   ENROLL_URL,
   fail,
   GAMMA,
@@ -81,12 +81,24 @@ describe('ScreeningWorkspace — list-level states', () => {
     expect(await screen.findByRole('button', {name: 'Alpha trial'})).toBeInTheDocument();
   });
 
-  it('shows "No articles yet" with the import button for a project with no articles', async () => {
+  it.each([
+    {role: 'reviewer', flags: REVIEWER},
+    {role: 'manager', flags: MANAGER},
+  ])('links a $role to Articles when the project has no records, without the toolbar', async ({flags}) => {
     serveRecords([]);
-    renderWorkspace({cfg: config({enrolled: 0})});
-    expect(await screen.findByText('No articles yet')).toBeInTheDocument();
-    expect(screen.getByText('Import articles to start screening.')).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Import from PubMed'})).toBeInTheDocument();
+    renderWorkspace({cfg: config({...flags, enrolled: 0})});
+    expect(await screen.findByRole('heading', {name: 'No records yet'})).toBeInTheDocument();
+    expect(screen.getByText('Records you import in Articles or Search appear here.')).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Import records'})).toHaveAttribute('href', '/projects/p1?tab=articles');
+    expect(screen.queryByRole('button', {name: 'Keyboard shortcuts'})).toBeNull();
+  });
+
+  it('tells a viewer of a project with no records that a member imports them, with no link', async () => {
+    serveRecords([]);
+    renderWorkspace({cfg: config({...VIEWER, enrolled: 0})});
+    expect(await screen.findByRole('heading', {name: 'No records yet'})).toBeInTheDocument();
+    expect(screen.getByText('Records appear here once a team member imports them.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', {name: 'Import records'})).toBeNull();
   });
 
   it('shows Not enrolled rows and "Enroll all articles" for a manager when nothing is enrolled', async () => {
@@ -105,26 +117,13 @@ describe('ScreeningWorkspace — list-level states', () => {
     expect(screen.queryByRole('button', {name: 'Enroll all articles'})).toBeNull();
   });
 
-  const STATES: {name: string; serve: () => void; counts: Partial<ScreeningConfigRead>}[] = [
-    {name: 'loading', serve: () => server.use(http.get(RECORDS_URL, () => new Promise(() => {}))), counts: {}},
-    {name: 'error', serve: () => server.use(http.get(RECORDS_URL, () => fail(500, 'INTERNAL'))), counts: {}},
-    {name: 'no articles', serve: () => serveRecords([]), counts: {enrolled: 0}},
-    {name: 'nothing enrolled', serve: () => serveRecords([notEnrolled(ALPHA)]), counts: {enrolled: 0, not_enrolled: 1}},
-    {name: 'running', serve: () => serveRecords([ALPHA, BETA]), counts: {}},
-  ];
-  const MEMBERS = [
-    {role: 'reviewer', flags: REVIEWER},
-    {role: 'manager', flags: MANAGER},
-  ];
-
-  it.each(STATES.flatMap((state) => MEMBERS.map((member) => ({...state, ...member}))))(
-    'renders Import from PubMed for every non-viewer member in every state ($role, $name)',
-    async ({serve, counts, flags}) => {
-      serve();
-      renderWorkspace({cfg: config({...flags, ...counts})});
-      expect(await screen.findByRole('button', {name: 'Import from PubMed'})).toBeInTheDocument();
-    },
-  );
+  it('offers no import control once the project has records', async () => {
+    serveRecords([ALPHA, BETA]);
+    renderWorkspace({cfg: config(MANAGER)});
+    expect(await screen.findByRole('button', {name: 'Alpha trial'})).toBeInTheDocument();
+    expect(screen.queryByRole('link', {name: 'Import records'})).toBeNull();
+    expect(screen.queryByRole('button', {name: /import/i})).toBeNull();
+  });
 
   it.each([
     {name: 'nothing enrolled', rows: [notEnrolled(ALPHA)], counts: {enrolled: 0, not_enrolled: 1}},
@@ -133,7 +132,6 @@ describe('ScreeningWorkspace — list-level states', () => {
     serveRecords(rows);
     renderWorkspace({cfg: config({...VIEWER, ...counts})});
     expect(await screen.findByRole('button', {name: 'Alpha trial'})).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Import from PubMed'})).toBeNull();
     expect(screen.queryByRole('button', {name: 'Enroll all articles'})).toBeNull();
     expect(screen.queryByRole('button', {name: /^Enroll \d+ new$/})).toBeNull();
     expect(screen.queryByRole('button', {name: 'Start screening'})).toBeNull();
@@ -145,7 +143,7 @@ describe('ScreeningWorkspace — Enroll N new', () => {
     serveRecords([ALPHA, notEnrolled(BETA)]);
     let body: unknown = 'unset';
     server.use(
-      http.get(DUPLICATES_URL, () => ok({open: [], resolved: []})),
+      http.get(DUPLICATE_STATUS_URL, () => duplicateStatus(0)),
       http.post(ENROLL_URL, async ({request}) => {
         body = await request.json();
         return ok({enrolled: 2, already_enrolled: 0});
@@ -308,6 +306,41 @@ describe('ScreeningWorkspace — selection', () => {
     expect(screen.queryByRole('button', {name: 'Start screening'})).toBeNull();
   });
 
+  it('leaves a possible duplicate out of the queue, in All with its own chip', async () => {
+    serveRecords([{...ALPHA, held_as_duplicate: true}, BETA]);
+    serveAssignments([ALPHA, BETA]);
+    const user = userEvent.setup();
+    renderWorkspace();
+
+    expect(await screen.findByRole('tab', {name: /^To screen/})).toHaveTextContent('1');
+    expect(titleButton('Alpha trial')).toBeNull();
+    await user.click(screen.getByRole('tab', {name: /^All/}));
+    expect(within(titleButton('Alpha trial')!.closest('tr')!).getByText('Possible duplicate')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Start screening'}));
+    expect(search().get('article')).toBe('art2');
+  });
+
+  it.each([
+    ['skips a possible duplicate', ALPHA],
+    ['leaves a possible duplicate answered from All', {...ALPHA, held_as_duplicate: true}],
+  ])('auto-advance %s', async (_, first) => {
+    const third = {...GAMMA, status: 'to_screen' as const, my_decision: null, outcome: null};
+    const fourth = {...third, article_id: 'art4', assignment_id: 'a4', queue_rank: 4, title: 'Delta trial'};
+    const rows = [first, {...BETA, held_as_duplicate: true}, third, fourth];
+    serveRecords(rows);
+    const reads = serveAssignments(rows);
+    server.use(http.post(DECIDE_URL, () => ok({...assignmentFor(ALPHA), status: 'awaiting_others'})));
+    const user = userEvent.setup();
+    renderWorkspace({path: '/projects/p1?tab=screening&status=all&article=art1'});
+
+    await user.click(await screen.findByRole('button', {name: /Include/}));
+
+    await waitFor(() => expect(search().get('article')).toBe('art3'));
+    // Nor is it read ahead.
+    await waitFor(() => expect(reads.ids).toContain('a4'));
+    expect(reads.ids).not.toContain('a2');
+  });
+
   it('strips ?assignment= and opens nothing', async () => {
     serveRecords([ALPHA]);
     const calls = serveAssignments([ALPHA]);
@@ -413,32 +446,6 @@ describe('ScreeningWorkspace — unknown ?status=', () => {
   });
 });
 
-function pairs(n: number) {
-  const side = (id: string) => ({
-    article_id: id,
-    authors: [],
-    doi: null,
-    has_abstract: true,
-    has_pdf: false,
-    has_review_work: false,
-    has_refusing_work: false,
-    ingestion_source: null,
-    journal_title: null,
-    pmid: null,
-    publication_year: 2020,
-    title: `Title ${id}`,
-  });
-  return Array.from({length: n}, (_, i) => ({
-    article_id: `r${i}`,
-    basis: 'title',
-    kept: side(`k${i}`),
-    kept_article_id: `k${i}`,
-    match_label: 'title',
-    removed: side(`r${i}`),
-    tier: 'possible',
-  }));
-}
-
 function serveEnroll() {
   const calls = {count: 0};
   server.use(
@@ -456,9 +463,9 @@ describe('ScreeningWorkspace — Enroll anyway?', () => {
     {name: 'Enroll 2 new', cfg: () => config({...MANAGER, enrolled: 7, not_enrolled: 2})},
   ];
 
-  it.each(buttons)('asks before "$name" while open pairs exist', async ({name, cfg}) => {
+  it.each(buttons)('asks before "$name" while groups wait', async ({name, cfg}) => {
     serveRecords([ALPHA, notEnrolled(BETA)]);
-    server.use(http.get(DUPLICATES_URL, () => ok({open: pairs(23), resolved: []})));
+    server.use(http.get(DUPLICATE_STATUS_URL, () => duplicateStatus(23)));
     const enroll = serveEnroll();
     const user = userEvent.setup();
     renderWorkspace({cfg: cfg()});
@@ -468,16 +475,16 @@ describe('ScreeningWorkspace — Enroll anyway?', () => {
 
     const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getByText('Enroll anyway?')).toBeInTheDocument();
-    expect(within(dialog).getByText('23 possible duplicates not reviewed.')).toBeInTheDocument();
+    expect(within(dialog).getByText('23 groups of possible duplicates not reviewed.')).toBeInTheDocument();
     expect(enroll.count).toBe(0);
 
     await user.click(within(dialog).getByRole('button', {name: 'Enroll anyway'}));
     await waitFor(() => expect(enroll.count).toBe(1));
   });
 
-  it('words one open pair in the singular', async () => {
+  it('words one group in the singular', async () => {
     serveRecords([ALPHA, notEnrolled(BETA)]);
-    server.use(http.get(DUPLICATES_URL, () => ok({open: pairs(1), resolved: []})));
+    server.use(http.get(DUPLICATE_STATUS_URL, () => duplicateStatus(1)));
     serveEnroll();
     const user = userEvent.setup();
     renderWorkspace({cfg: config({...MANAGER, enrolled: 0, not_enrolled: 2})});
@@ -486,12 +493,12 @@ describe('ScreeningWorkspace — Enroll anyway?', () => {
     await user.click(screen.getByRole('button', {name: 'Enroll all articles'}));
 
     const dialog = await screen.findByRole('alertdialog');
-    expect(within(dialog).getByText('1 possible duplicate not reviewed.')).toBeInTheDocument();
+    expect(within(dialog).getByText('1 group of possible duplicates not reviewed.')).toBeInTheDocument();
   });
 
-  it.each(buttons)('enrolls "$name" without asking when no pair is open', async ({name, cfg}) => {
+  it.each(buttons)('enrolls "$name" without asking when no group waits', async ({name, cfg}) => {
     serveRecords([ALPHA, notEnrolled(BETA)]);
-    server.use(http.get(DUPLICATES_URL, () => ok({open: [], resolved: pairs(3)})));
+    server.use(http.get(DUPLICATE_STATUS_URL, () => duplicateStatus(0, 3)));
     const enroll = serveEnroll();
     const user = userEvent.setup();
     renderWorkspace({cfg: cfg()});
@@ -505,7 +512,7 @@ describe('ScreeningWorkspace — Enroll anyway?', () => {
 
   it('enrolls directly when the duplicates fetch fails', async () => {
     serveRecords([ALPHA, notEnrolled(BETA)]);
-    server.use(http.get(DUPLICATES_URL, () => fail(500, 'INTERNAL_ERROR')));
+    server.use(http.get(DUPLICATE_STATUS_URL, () => fail(500, 'INTERNAL_ERROR')));
     const enroll = serveEnroll();
     const user = userEvent.setup();
     renderWorkspace({cfg: config({...MANAGER, enrolled: 7, not_enrolled: 2})});
@@ -519,7 +526,7 @@ describe('ScreeningWorkspace — Enroll anyway?', () => {
 
   it('"Review duplicates" switches to the Duplicates sub-view without enrolling', async () => {
     serveRecords([ALPHA, notEnrolled(BETA)]);
-    server.use(http.get(DUPLICATES_URL, () => ok({open: pairs(2), resolved: []})));
+    server.use(http.get(DUPLICATE_STATUS_URL, () => duplicateStatus(2)));
     const enroll = serveEnroll();
     const user = userEvent.setup();
     renderWorkspace({cfg: config({...MANAGER, enrolled: 7, not_enrolled: 2})});

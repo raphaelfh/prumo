@@ -343,8 +343,8 @@ async def test_an_article_with_only_an_instance_is_affected(db_session: AsyncSes
     assert (preview.affected, preview.affected_titles) == (1, ["Manual entry"])
 
 
-#: ``preview``: the choices, the clock, two assignment reads, answers, rulings, titles.
-PREVIEW_STATEMENTS = 7
+#: ``preview``: the choices, the clock, two assignment reads, removals by a person, answers, rulings, titles.
+PREVIEW_STATEMENTS = 8
 #: About 1 s on a laptop and up to 4 s on a CI runner, linear in the records. The budget is
 #: for a read that grows faster than that, not for a slow runner.
 PREVIEW_BUDGET_S = 10.0
