@@ -70,9 +70,10 @@ export async function onlyThisMachine(page: Page): Promise<void> {
  * The draft route of one page, answered from `state`, which a test changes as the run goes on. A
  * start is recorded and answered as the server does: its draft running, under its request id, or the
  * refusal that `refuse` holds for the next one. With `marks` false the page's reads answer as the
- * API did before the final mark: no `marks` key.
+ * API did before the final mark: no `marks` key; with `word` false, as before the Word file: no
+ * `word` key.
  */
-export async function draftRoute(page: Page, { asks = false, marks = true } = {}) {
+export async function draftRoute(page: Page, { asks = false, marks = true, word = true } = {}) {
   await onlyThisMachine(page);
   const server = {
     state: { ...(asks ? { asks } : {}), engine_problem: null, engine: null, limit_until: null, draft: null, kept: null } as State,
@@ -190,6 +191,7 @@ export async function draftRoute(page: Page, { asks = false, marks = true } = {}
       body.data.ai_fields = [...new Set([...body.data.ai_fields, ...marked.map(([key]) => key)])];
     }
     if (!marks && body.data) delete body.data.marks;
+    if (!word && body.data) delete body.data.word;
     await route.fulfill({ response, json: body });
   });
   if (!marks) {

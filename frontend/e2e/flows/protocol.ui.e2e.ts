@@ -400,9 +400,8 @@ test.describe("Protocol page", () => {
     for (const field of await reader.locator("main textarea, main input[type=text], main input:not([type])").all()) {
       if (await field.isVisible()) await expect(field).toHaveAttribute("readonly", "");
     }
-    await reader.getByRole("button", { name: "More actions" }).click();
-    await expect(reader.getByRole("menuitem", { name: "Copy for PROSPERO" })).toBeVisible();
-    await expect(reader.getByRole("menuitem", { name: "Export .md" })).toBeVisible();
+    await reader.getByRole("button", { name: "Export", exact: true }).click();
+    await expect(reader.getByRole("menuitem")).toHaveText(["Download Word", "Copy for PROSPERO", "Export .md"]);
   });
 
   test("old links land on their heading", async ({ page }) => {
@@ -460,11 +459,15 @@ test.describe("Protocol page", () => {
     await expect(page.getByRole("button", { name: /^Versions/ })).toBeHidden();
     await page.getByRole("button", { name: "More actions" }).click();
     await expect(page.getByRole("menuitem").first()).toHaveText(/^\d+ left$/);
-    for (const name of ["Copy for PROSPERO", "Export .md", /^Versions/]) {
-      await expect(page.getByRole("menuitem", { name })).toBeVisible();
-    }
+    await expect(page.getByRole("menuitem", { name: /^Versions/ })).toBeVisible();
     await settled(page); // the menu zooms in: measure it settled
     expect(await smallTargets(page, ['[role="menu"]']), "menu targets").toEqual([]);
+    await page.keyboard.press("Escape");
+    // The exports have their own button, on a phone too. Nothing is saved yet: no Word file.
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Copy for PROSPERO", "Export .md"]);
+    await settled(page);
+    expect(await smallTargets(page, ['[role="menu"]']), "export menu targets").toEqual([]);
     await page.keyboard.press("Escape");
 
     // The save dialog, then the versions dialog.
