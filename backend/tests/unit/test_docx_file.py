@@ -185,7 +185,7 @@ _PARTS = [f"part {n}" for n in range(60_000)]
 def _read(paragraph: Paragraph) -> str:
     """``paragraph.text`` for a run of many breaks, where python-docx's XPath union takes a
     minute. ``str`` of a ``w:t`` or ``w:br`` element is the text it stands for."""
-    kept = (qn("w:t"), qn("w:br"))
+    kept = (qn("w:t"), qn("w:br"), qn("w:tab"))
     return "".join(str(e) for e in paragraph._p.iter(*kept))
 
 
@@ -203,7 +203,46 @@ def test_past_500_paragraphs_the_rest_shares_the_last(block: Text | Bullets, res
     ):
         texts = [_read(p) for p in paragraphs]
         assert len(texts) == 500
-        assert texts == [*_PARTS[:499], rest.join(_PARTS[499:])]
+        # The last one is itself past the most breaks a paragraph is written with.
+        lines = rest.join(_PARTS[499:]).split("\n")
+        last = "\n".join(lines[:5_001]) + " " + " ".join(lines[5_001:])
+        assert texts == [*_PARTS[:499], last]
+
+
+_MANY = 5_003  # breaks and tabs: three past the most one paragraph is written with
+
+
+@pytest.mark.parametrize("mark", ["\n", "\t"], ids=["breaks", "tabs"])
+@pytest.mark.parametrize("where", ["text", "item", "label", "heading", "title", "cell", "header"])
+def test_past_5000_breaks_or_tabs_a_paragraph_is_written_with_spaces(mark: str, where: str) -> None:
+    long = mark.join(f"w{n}" for n in range(_MANY + 1))
+    blocks: dict[str, list[Block]] = {
+        "text": [Text(long)],
+        "item": [Bullets((long,))],
+        "label": [Text("", label=long)],
+        "heading": [Heading(long, 1)],
+        "title": [],
+        "cell": [Table(("A",), (((Text(long),),),))],
+        "header": [Table((long,), ())],
+    }
+
+    document = _open(blocks[where], title=long if where == "title" else "A review")
+
+    written = [
+        _read(Paragraph(p, document))
+        for p in document.element.body.iter(qn("w:p"))
+        if next(p.iter(qn("w:t")), None) is not None
+    ]
+    cut = long.split(mark)
+    expected = mark.join(cut[:5_001]) + " " + " ".join(cut[5_001:])
+    assert max(written, key=len) == expected
+
+
+def test_breaks_and_tabs_are_counted_together_up_to_5000() -> None:
+    kept = "a\n\t" * 2_500
+    document = _open([Text(kept + "b"), Text(kept + "\tc")])
+
+    assert [_read(p) for p in document.paragraphs[1:]] == [kept + "b", kept + " c"]
 
 
 def test_the_order_of_blocks_holds_around_a_landscape_section() -> None:
