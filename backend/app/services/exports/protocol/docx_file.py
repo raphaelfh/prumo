@@ -58,8 +58,11 @@ class Table:
 
 Block = Heading | Text | Bullets | Table
 
-#: Adds the next paragraph, with a style, where a block is being written.
+#: Adds the next paragraph, with a style's id, where a block is being written.
 _Add = Callable[[str | None], Paragraph]
+
+_TITLE = "Title"
+_BULLET = "List Bullet"
 
 
 def clean(text: str) -> str:
@@ -80,9 +83,16 @@ def _write_text(add: _Add, block: Text) -> None:
                 run.italic = True
 
 
-def _write_bullets(add: _Add, block: Bullets) -> None:
+def _write_bullets(add: _Add, block: Bullets, bullet: str) -> None:
     for item in block.items:
-        add("List Bullet").add_run(clean(item))
+        add(bullet).add_run(clean(item))
+
+
+def _styled(paragraph: Paragraph, style_id: str | None) -> Paragraph:
+    """By id: ``paragraph.style`` searches the style list by name each time it is set."""
+    if style_id:
+        paragraph._p.style = style_id
+    return paragraph
 
 
 def _cell_adder(cell: _Cell) -> _Add:
@@ -93,14 +103,12 @@ def _cell_adder(cell: _Cell) -> _Add:
         nonlocal used
         paragraph: Paragraph = cell.add_paragraph() if used else cell.paragraphs[0]
         used = True
-        if style:
-            paragraph.style = style
-        return paragraph
+        return _styled(paragraph, style)
 
     return add
 
 
-def _write_table(document: DocumentObject, block: Table) -> None:
+def _write_table(document: DocumentObject, block: Table, bullet: str) -> None:
     table = document.add_table(rows=1, cols=len(block.header))
     table.style = "Table Grid"
     first = table.rows[0]
@@ -113,7 +121,7 @@ def _write_table(document: DocumentObject, block: Table) -> None:
             add = _cell_adder(cell)
             for part in parts:
                 if isinstance(part, Bullets):
-                    _write_bullets(add, part)
+                    _write_bullets(add, part, bullet)
                 else:
                     _write_text(add, part)
 
@@ -153,9 +161,10 @@ def render(title: str, blocks: Sequence[Block], *, now: datetime) -> bytes:
     document = _new_document()
 
     def add(style: str | None) -> Paragraph:
-        return document.add_paragraph(style=style)
+        return _styled(document.add_paragraph(), style)
 
-    add("Title").add_run(clean(title))
+    bullet = document.styles[_BULLET].style_id
+    add(document.styles[_TITLE].style_id).add_run(clean(title))
     landscape = False
     for index, block in enumerate(blocks):
         if isinstance(block, Heading):
@@ -166,9 +175,9 @@ def render(title: str, blocks: Sequence[Block], *, now: datetime) -> bytes:
         elif isinstance(block, Text):
             _write_text(add, block)
         elif isinstance(block, Bullets):
-            _write_bullets(add, block)
+            _write_bullets(add, block, bullet)
         else:
-            _write_table(document, block)
+            _write_table(document, block, bullet)
 
     properties = document.core_properties
     properties.title = clean(title)[:255]

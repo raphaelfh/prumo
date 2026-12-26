@@ -12,6 +12,7 @@ import pytest
 from docx.document import Document
 from docx.enum.section import WD_ORIENT
 from docx.oxml.ns import qn
+from docx.styles.styles import Styles
 
 from app.services.exports.protocol.docx_file import (
     Block,
@@ -174,3 +175,24 @@ def test_amendments_turn_the_page_and_the_next_heading_turns_it_back() -> None:
     assert len(ends) == 2
     assert texts.index("before") < ends[0] < texts.index("Amendments")
     assert texts.index("lead") < ends[1] < texts.index("Registration")
+
+
+def test_the_styles_are_not_searched_once_per_bullet(monkeypatch: pytest.MonkeyPatch) -> None:
+    """python-docx searches the style list each time a style is set by name, which made a
+    long table take most of a minute."""
+    searches: list[object] = []
+    real = Styles.get_style_id
+
+    def counted(self: Styles, *args: object) -> str | None:
+        searches.append(args)
+        return real(self, *args)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Styles, "get_style_id", counted)
+
+    def made(items: int) -> int:
+        searches.clear()
+        bullets = Bullets(tuple(f"item {n}" for n in range(items)))
+        render("A review", [bullets, Table(("A",), (((bullets,),),))], now=_NOW)
+        return len(searches)
+
+    assert made(1) == made(40)
