@@ -110,6 +110,11 @@ async def wait_again(
         await repo.add_waiting(_pair_row(project_id, pair))
 
 
+def made_by_other_rules(check: ArticleDuplicateCheck | None) -> bool:
+    """The pairs stored now come from a check on other rules than today's."""
+    return check is not None and check.rule_version not in (None, RULE_VERSION)
+
+
 def _on_its_way(check: ArticleDuplicateCheck, now: datetime) -> bool:
     """Pending or running, and not lost."""
     since = {"pending": check.requested_at, "running": check.started_at}.get(check.status)
@@ -201,7 +206,7 @@ class DuplicateCheckService:
                 "status": "failed" if lost else check.status,
                 "finished_at": check.finished_at,
                 "records": records,
-                "outdated": check.rule_version not in (None, RULE_VERSION),
+                "outdated": made_by_other_rules(check),
             }
         )
 

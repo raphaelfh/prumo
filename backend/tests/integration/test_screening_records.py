@@ -15,7 +15,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
 from app.models.article import ArticleFile
+from app.models.article_duplicate import ArticleDuplicateCheck
 from app.models.screening import FULL_TEXT, ScreeningAssignment
+from app.services.duplicate_rules import RULE_VERSION
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.screening_ai_fixtures import request
@@ -635,6 +637,28 @@ async def test_a_copy_that_matches_the_kept_record_is_held(db_session: AsyncSess
     assert await _held(db, viewer, project_id) == set()
     rows = _by_article(await _records(db, MANAGER, project_id))
     assert {UUID(a) for a in rows} == {kept, direct, through, moved, alone}
+
+
+@pytest.mark.parametrize("status", ["done", "running"])
+async def test_nothing_is_held_on_pairs_of_other_rules(
+    db_session: AsyncSession, status: str
+) -> None:
+    """Version 1 stored a pair already moved: the copy may share nothing with the kept record."""
+    db = db_session
+    project_id, kept, copy = await _copies(db, 2)
+    await _wait(db, project_id, (copy, kept))
+    now = datetime.now(UTC)
+    check = ArticleDuplicateCheck(
+        project_id=project_id, status=status, requested_at=now, started_at=now, rule_version=1
+    )
+    db.add(check)
+    await db.flush()
+
+    assert await _held(db, MANAGER, project_id) == set()
+
+    check.rule_version = RULE_VERSION
+    await db.flush()
+    assert await _held(db, MANAGER, project_id) == {copy}
 
 
 async def test_a_full_text_report_is_held_too(db_session: AsyncSession) -> None:
