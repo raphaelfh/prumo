@@ -1,0 +1,125 @@
+/** The limits of a strategy, each with its reason. None is on until a person adds it. */
+import {X} from 'lucide-react';
+import {useId, useRef, useState} from 'react';
+
+import {IconButton} from '@/components/patterns/IconButton';
+import {LIMIT_COPY, LimitDialog, type LimitKind} from '@/components/search/strategy/LimitDialog';
+import {Button} from '@/components/ui/button';
+import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
+import {SECTION_HEADING} from '@/components/ui/typography';
+import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
+import {t} from '@/lib/copy';
+import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
+import {fill} from '@/lib/reporting/fill';
+import type {BlocksStrategy} from '@/lib/search/strategyDocument';
+
+const KINDS: LimitKind[] = ['dates', 'languages', 'types', 'humans'];
+
+interface LimitsSectionProps {
+  document: BlocksStrategy;
+  canReview: boolean;
+  locked: boolean;
+  onEdit: StrategyDraft['edit'];
+}
+
+/** What an applied limit keeps, in words; humans has nothing to add to its name. */
+function detailOf(kind: LimitKind, limits: NonNullable<BlocksStrategy['limits']>): string {
+  if (kind === 'languages') return (limits.languages?.languages ?? []).map((name) => t('strategy', name)).join(', ');
+  if (kind === 'types') return (limits.types?.types ?? []).join(', ');
+  const {from_date: from, to_date: to} = (kind === 'dates' && limits.dates) || {};
+  return [from && `${t('strategy', 'from')} ${from}`, to && `${t('strategy', 'to')} ${to}`].filter(Boolean).join(' ');
+}
+
+export function LimitsSection({document, canReview, locked, onEdit}: LimitsSectionProps) {
+  const titleId = useId();
+  const section = useRef<HTMLElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  /** The kind picked in the menu: its dialog opens once the menu has closed. */
+  const picked = useRef<LimitKind | null>(null);
+  const [dialog, setDialog] = useState<{kind: LimitKind; open: boolean}>({kind: 'dates', open: false});
+  const limits = document.limits ?? {};
+  const applied = KINDS.filter((kind) => limits[kind]);
+  const unset = KINDS.filter((kind) => !limits[kind]);
+  const close = () => setDialog((shown) => ({...shown, open: false}));
+  const fallback = () => addButton.current ?? focusableUntilBlur(section.current);
+
+  return (
+    <section ref={section} aria-labelledby={titleId} className="grid max-w-[36em] gap-2">
+      <h2 id={titleId} className={SECTION_HEADING}>
+        {t('strategy', 'limits')}
+      </h2>
+      {applied.length === 0 ? (
+        <p className="text-muted-foreground">{t('strategy', 'noLimits')}</p>
+      ) : (
+        <ul className="grid gap-1">
+          {applied.map((kind) => {
+            const detail = detailOf(kind, limits);
+            const name = t('strategy', LIMIT_COPY[kind]);
+            return (
+              <li key={kind} className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-foreground">{name}</p>
+                  {detail && <p className="text-muted-foreground">{detail}</p>}
+                  <p className="text-muted-foreground">{limits[kind]?.reason}</p>
+                </div>
+                {canReview && (
+                  <IconButton
+                    size="icon-xs"
+                    label={fill(t('strategy', 'removeTerm'), {term: name})}
+                    icon={<X />}
+                    disabled={locked}
+                    onClick={() => {
+                      // Before the edit: the button that stays takes the focus of the one that goes.
+                      fallback()?.focus();
+                      onEdit({...document, limits: {...limits, [kind]: null}});
+                    }}
+                  />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {canReview && unset.length > 0 && (
+        <div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button ref={addButton} variant="outline" size="sm" disabled={locked}>
+                {t('strategy', 'addLimit')}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              onCloseAutoFocus={(event) => {
+                const kind = picked.current;
+                if (!kind) return;
+                picked.current = null;
+                event.preventDefault();
+                setDialog({kind, open: true});
+              }}
+            >
+              {unset.map((kind) => (
+                <DropdownMenuItem key={kind} onSelect={() => (picked.current = kind)}>
+                  {t('strategy', LIMIT_COPY[kind])}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      )}
+      {canReview && (
+        <LimitDialog
+          kind={dialog.kind}
+          open={dialog.open}
+          locked={locked}
+          onClose={close}
+          onAdd={(limit) => {
+            onEdit({...document, limits: {...limits, ...limit}});
+            close();
+          }}
+          onCloseAutoFocus={(event) => returnFocus(event, addButton.current, fallback)}
+        />
+      )}
+    </section>
+  );
+}

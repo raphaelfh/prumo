@@ -36,12 +36,21 @@ export function checkPubmedQuery(projectId: string, query: string): Promise<Erro
   );
 }
 
-export function runPubmedQuery(projectId: string, query: string): Promise<ErrorResult<PubmedSearchStarted>> {
+/** `strategyVersion`: the saved strategy `query` is the text of, which the search then keeps. */
+export interface PubmedRun {
+  query: string;
+  strategyVersion?: number;
+}
+
+export function runPubmedQuery(
+  projectId: string,
+  {query, strategyVersion}: PubmedRun,
+): Promise<ErrorResult<PubmedSearchStarted>> {
   return toResult(
     () =>
       apiClient<PubmedSearchStarted>(`/api/v1/projects/${projectId}/searches/pubmed`, {
         method: 'POST',
-        body: {query_text: query, searched_on: localToday()},
+        body: {query_text: query, searched_on: localToday(), strategy_version: strategyVersion},
       }),
     'searchService.runPubmedQuery',
   );

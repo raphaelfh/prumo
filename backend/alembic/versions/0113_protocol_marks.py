@@ -14,7 +14,7 @@ Backend-only table with the 0079 posture: RLS enabled, a single ``deny_all`` pol
 every privilege revoked from ``authenticated`` / ``anon``.
 
 Revision ID: 0113_protocol_marks
-Revises: 0111_screening_policies
+Revises: 0112_search_strategies
 Create Date: 2026-12-26
 """
 
@@ -25,7 +25,7 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from alembic import op
 
 revision = "0113_protocol_marks"
-down_revision = "0111_screening_policies"
+down_revision = "0112_search_strategies"
 branch_labels = None
 depends_on = None
 
@@ -116,7 +116,10 @@ def upgrade() -> None:
 def downgrade() -> None:
     """Loses the marks: the table and its function are dropped. A draft that failed with
     ``PROTOCOL_FINAL`` reads ``STOPPED``, since the previous image does not know the code.
-    The protocol versions stay."""
+    The protocol versions stay.
+
+    To roll back: stop web and worker, run this one step with the new image, then start the
+    previous one. Nothing may still write a draft or a mark while it runs."""
     op.execute("SET LOCAL lock_timeout = '10s'")
     op.execute(
         "UPDATE public.protocol_drafts SET error_code = 'STOPPED' "

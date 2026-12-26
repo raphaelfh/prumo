@@ -140,4 +140,5 @@ export const search = {
     detailPlatform: 'Platform',
     detailLimits: 'Limits used',
     loggedBy: 'Logged by {{name}}',
+    earlierStrategy: 'Run with an earlier strategy',
 } as const;

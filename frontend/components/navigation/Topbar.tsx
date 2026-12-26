@@ -38,17 +38,24 @@ import {cn} from '@/lib/utils';
  * so shrinking would slide the tabs. From 740 to 799, beside the hamburger, it
  * cuts the word "Screening", with a mouse as on touch; from 800 the word is
  * whole. Window variants are stacked on the container ones, so they win.
+ * Below 600 the slot is `VIEWS_START_NARROW`.
  */
 const VIEWS_START = {
   usual: {
-    open: 'w-[36%] shrink-0 @[37.5rem]/headerbar:w-48 @[37.5rem]/headerbar:min-w-24 @[37.5rem]/headerbar:shrink min-[50rem]:@[37.5rem]/headerbar:w-72 lg:@[37.5rem]/headerbar:w-48',
-    closed: 'w-[36%] shrink-0 @[37.5rem]/headerbar:w-48 @[37.5rem]/headerbar:min-w-24 @[37.5rem]/headerbar:shrink min-[50rem]:@[37.5rem]/headerbar:w-72 xl:@[37.5rem]/headerbar:w-80',
+    open: 'shrink-0 @[37.5rem]/headerbar:w-48 @[37.5rem]/headerbar:min-w-24 @[37.5rem]/headerbar:shrink min-[50rem]:@[37.5rem]/headerbar:w-72 lg:@[37.5rem]/headerbar:w-48',
+    closed: 'shrink-0 @[37.5rem]/headerbar:w-48 @[37.5rem]/headerbar:min-w-24 @[37.5rem]/headerbar:shrink min-[50rem]:@[37.5rem]/headerbar:w-72 xl:@[37.5rem]/headerbar:w-80',
   },
   wide: {
-    open: 'w-[36%] shrink-0 @[46.25rem]/headerbar:w-[7.5rem] max-xl:@[50rem]/headerbar:w-36 xl:@[46.25rem]/headerbar:w-48',
-    closed: 'w-[36%] shrink-0 @[46.25rem]/headerbar:w-[7.5rem] max-lg:@[50rem]/headerbar:w-36 lg:@[46.25rem]/headerbar:w-72',
+    open: 'shrink-0 @[46.25rem]/headerbar:w-[7.5rem] max-xl:@[50rem]/headerbar:w-36 xl:@[46.25rem]/headerbar:w-48',
+    closed: 'shrink-0 @[46.25rem]/headerbar:w-[7.5rem] max-lg:@[50rem]/headerbar:w-36 lg:@[46.25rem]/headerbar:w-72',
   },
 };
+
+/**
+ * The same slot on a phone. Search has two header actions, so its slot is only as
+ * wide as the menu button and its own name, or the view's name is cut at 390.
+ */
+const VIEWS_START_NARROW = (section: string) => (section === 'search' ? 'w-28' : 'w-[36%]');
 
 export const Topbar: React.FC<TopbarProps> = ({className}) => {
   const scrolled = useScrolled();
@@ -67,7 +74,9 @@ export const Topbar: React.FC<TopbarProps> = ({className}) => {
       <div
         className={cn(
           'flex items-center gap-2 transition-[padding] duration-200 ease-out motion-reduce:transition-none',
-          hasViews ? VIEWS_START[hasWideViews(section) ? 'wide' : 'usual'][sidebarCollapsed ? 'closed' : 'open'] : 'min-w-0 flex-1',
+          hasViews
+            ? [VIEWS_START_NARROW(section), VIEWS_START[hasWideViews(section) ? 'wide' : 'usual'][sidebarCollapsed ? 'closed' : 'open']]
+            : 'min-w-0 flex-1',
           sidebarCollapsed && PIN_ROOM.headerLeft,
         )}
       >

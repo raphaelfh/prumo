@@ -111,7 +111,7 @@ async def test_a_saved_import_is_queued_or_said_to_have_failed(
     if route == "run":
         monkeypatch.setattr(ep, "run_pubmed_search", service)
         response = await ep.run_pubmed_query.__wrapped__(
-            body=PubmedRunQuery(query_text="asthma", searched_on=today),
+            body=PubmedRunQuery(query_text="asthma", searched_on=today, strategy_version=3),
             open_client="opener",
             **common,
         )
@@ -121,6 +121,7 @@ async def test_a_saved_import_is_queued_or_said_to_have_failed(
             user_id=user_sub,
             query="asthma",
             searched_on=today,
+            strategy_version=3,
             open_client="opener",
         )
     else:

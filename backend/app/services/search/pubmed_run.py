@@ -5,6 +5,9 @@ that. Nothing is written until PubMed has listed every record it counts, and no 
 is open while it, the queue or the quota's storage answers. So the role is read twice: before
 anything is spent, and in the transaction that writes.
 
+A run of the saved strategy keeps the version and document it ran, read with the first
+role check.
+
 Lock order, as in ``runs.py``: the project's import lock, the search's last run, the search
 row. The query goes to PubMed and to its column: never to a log, an error or an answer.
 """
@@ -15,6 +18,7 @@ from collections.abc import Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
@@ -42,7 +46,9 @@ from app.services.pubmed_import_service import (
 from app.services.search.preview import OpenPubMed, ensure_can_search, web_pubmed_client
 from app.services.search.query_warnings import query_warnings
 from app.services.search.quotas import RUNS, spend
+from app.services.search.render.pubmed import render_query
 from app.services.search.runs import kind_of, owned_search_run
+from app.services.search.strategy import StrategyChangedError, strategy_at
 
 _SOURCE = "pubmed"
 
@@ -89,9 +95,16 @@ async def _found(query: str, open_client: OpenPubMed) -> tuple[PubMedSearch, lis
     return found, ids
 
 
-async def _spend_a_run(db: AsyncSession, project_id: UUID, user_id: UUID) -> None:
-    """The refusals that need no search, in order: role, email and queue, quota."""
-    await ensure_can_search(db, project_id, user_id)
+async def _snapshot(db: AsyncSession, project_id: UUID, version: int, query: str) -> dict[str, Any]:
+    """What the search keeps of the saved strategy, when ``query`` is its text at ``version``."""
+    document = await strategy_at(db, project_id, version)
+    if render_query(document) != query:
+        raise StrategyChangedError()
+    return {"row_version": version, "document": document.model_dump(mode="json")}
+
+
+async def _spend_a_run(db: AsyncSession, user_id: UUID) -> None:
+    """The refusals that need no search, after the role: email and queue, then quota."""
     # Ends the transaction the role was read in: what follows waits on the network.
     await db.commit()
     ensure_import_can_start()
@@ -105,13 +118,22 @@ async def run_pubmed_search(
     user_id: UUID,
     query: str,
     searched_on: date | None = None,
+    strategy_version: int | None = None,
     open_client: OpenPubMed = web_pubmed_client,
 ) -> QueuedImport:
     """Search PubMed and save the search with every id it found, and the run to import them.
 
     ``searched_on`` is the person's own date; the UTC date when they did not send it.
+    With ``strategy_version``, ``query`` must be the text of the saved strategy at that
+    version (``StrategyChangedError`` before PubMed is asked), and the search keeps it.
     """
-    await _spend_a_run(db, project_id, user_id)
+    await ensure_can_search(db, project_id, user_id)
+    snapshot = (
+        None
+        if strategy_version is None
+        else await _snapshot(db, project_id, strategy_version, query)
+    )
+    await _spend_a_run(db, user_id)
     found, ids = await _found(query, open_client)
 
     await take_advisory_xact_lock(db, project_id, PUBMED_IMPORT_LOCK)
@@ -126,6 +148,7 @@ async def run_pubmed_search(
         query_origin="run_here",
         reported_count=found.count,
         found_ids=ids,
+        strategy_snapshot=snapshot,
         source_detail={
             "reading": found.reading,
             "skipped": list(found.skipped),
@@ -203,7 +226,8 @@ async def retry_pubmed_search(
     db: AsyncSession, *, project_id: UUID, user_id: UUID, search_run_id: UUID
 ) -> QueuedImport:
     """A new run of the search for the ids that never got an answer; PubMed is not searched."""
-    await _spend_a_run(db, project_id, user_id)
+    await ensure_can_search(db, project_id, user_id)
+    await _spend_a_run(db, user_id)
 
     await take_advisory_xact_lock(db, project_id, PUBMED_IMPORT_LOCK)
     await ensure_can_search(db, project_id, user_id)

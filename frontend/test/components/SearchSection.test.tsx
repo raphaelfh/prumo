@@ -8,7 +8,18 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 
-import {renderSearch, searchRow as row, serveSearches as serve, SEARCHES_URL as URL} from '@/test/helpers/searchHarness';
+import {
+  renderSearch,
+  RUN_URL,
+  searchRow as row,
+  servePubmed,
+  serveSearches as serve,
+  serveStrategy,
+  SEARCHES_URL as URL,
+  STRATEGY_PATH,
+  strategyRead,
+  textStrategy,
+} from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 
 const rows = (group: string) =>
@@ -47,6 +58,14 @@ describe('SearchSection', () => {
     expect(await screen.findByText('No search yet')).toBeInTheDocument();
     expect(screen.getByText(/Every search is kept here/)).toBeInTheDocument();
     expect(screen.queryByRole('region')).toBeNull();
+  });
+
+  it('an empty project offers Build a search, and ?tab=search opens Sources', async () => {
+    serve(() => []);
+    renderSearch();
+    await screen.findByText('No search yet');
+    expect(screen.getByRole('button', {name: 'Build a search'})).toBeVisible();
+    expect(screen.queryByRole('textbox', {name: 'PubMed query'})).toBeNull();
   });
 
   it('a failed read offers to try again', async () => {
@@ -276,5 +295,77 @@ describe('SearchSection skeleton on a wide screen', () => {
     for (const item of screen.getByTestId('search-list-skeleton').children) {
       expect(item).not.toHaveClass('rounded-lg');
     }
+  });
+});
+
+describe('the strategy a search ran', () => {
+  it('a run with an earlier strategy says so', async () => {
+    serve(() => [
+      row({id: 'earlier', strategy: 'earlier'}),
+      row({id: 'current', strategy: 'current'}),
+      row({id: 'none', strategy: null}),
+    ]);
+    renderSearch();
+    await screen.findByRole('region', {name: 'Databases'});
+    const marked = rows('Databases')
+      .filter((item) => within(item).queryByText('Run with an earlier strategy'))
+      .map((item) => item.getAttribute('data-search-id'));
+    expect(marked).toEqual(['earlier']);
+  });
+
+  /** Keeps the saved text and the runs, and says `strategy` of each as the server does. */
+  function serveBoth() {
+    const ran: string[] = [];
+    const api = serveStrategy(strategyRead());
+    serve(() =>
+      ran.map((query, index) =>
+        row({
+          id: `ran-${index}`,
+          source: 'pubmed',
+          query_origin: 'run_here',
+          strategy: query === api.stored?.query_text ? 'current' : 'earlier',
+        }),
+      ),
+    );
+    servePubmed();
+    server.use(
+      http.post(RUN_URL, async ({request}) => {
+        ran.push(((await request.json()) as {query_text: string}).query_text);
+        const data = {search_id: `ran-${ran.length - 1}`, sync_run_id: null, count: 0, import_status: null};
+        return HttpResponse.json({ok: true, data}, {status: 202});
+      }),
+    );
+    renderSearch(STRATEGY_PATH);
+    return {api, ran};
+  }
+
+  const press = (name: string | RegExp) => userEvent.click(screen.getByRole('button', {name}));
+  const box = () => screen.getByRole('textbox', {name: 'PubMed query'});
+  const EARLIER = 'Run with an earlier strategy';
+
+  it('a run, an edit and a save: Sources says it ran an earlier strategy', async () => {
+    const {api} = serveBoth();
+    await userEvent.click(await screen.findByRole('button', {name: /^Run and import/}));
+    await screen.findByRole('region', {name: 'Databases'});
+    expect(screen.queryByText(EARLIER)).toBeNull();
+    await press('Strategy view');
+    await userEvent.type(box(), ' more');
+    await press('Sources view');
+    await waitFor(() => expect(api.puts).toHaveLength(1));
+    expect(await screen.findByText(EARLIER)).toBeVisible();
+  });
+
+  it('after Use the other version with another query, Sources says so too', async () => {
+    const {api, ran} = serveBoth();
+    await userEvent.click(await screen.findByRole('button', {name: /^Run and import/}));
+    await screen.findByRole('region', {name: 'Databases'});
+    expect(ran).toEqual(['asthma']);
+    await press('Strategy view');
+    api.stored = strategyRead(textStrategy('theirs'), 2);
+    await userEvent.type(box(), ' mine');
+    const dialog = await screen.findByRole('dialog', {}, {timeout: 3000});
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Use the other version'}));
+    await press('Sources view');
+    expect(await screen.findByText(EARLIER)).toBeVisible();
   });
 });

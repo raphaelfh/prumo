@@ -55,7 +55,28 @@ interface Change {
   load: number;
 }
 
-export function SearchSection({projectId}: {projectId: string}) {
+interface SearchSectionProps {
+  projectId: string;
+  /** The Sources view is on screen. Hidden, it keeps what is typed and leaves the header alone. */
+  visible: boolean;
+  /** The last search run from either view: said when its import did not start. */
+  saved: PubmedSearchStarted | null;
+  /** The search whose row takes the focus, once it is on screen. */
+  toFocus: string | null;
+  /** `null`: what was said of the last run is over. */
+  onStarted: (started: PubmedSearchStarted | null) => void;
+  onFocus: (searchId: string | null) => void;
+  unsavedStrategy: boolean;
+  strategySentOnLeave: boolean;
+  /** *Leave without saving* was about the strategy too. */
+  onAbandonStrategy: () => void;
+  /** Switches to the Strategy view; it starts nothing. */
+  onBuild: () => void;
+}
+
+export function SearchSection(props: SearchSectionProps) {
+  const {projectId, visible, saved, toFocus, onStarted, onFocus} = props;
+  const {unsavedStrategy, strategySentOnLeave, onAbandonStrategy, onBuild} = props;
   const {data, isError, dataUpdatedAt, refetch} = useSearches(projectId);
   const [searchParams] = useSearchParams();
   const panel = searchParams.get('searchPanel');
@@ -71,9 +92,6 @@ export function SearchSection({projectId}: {projectId: string}) {
     shouldFocusError: false,
   });
   const {isDirty} = useFormState({control: form.control});
-  // The last search run here: said when its import did not start, and focused.
-  const [saved, setSaved] = useState<PubmedSearchStarted | null>(null);
-  const [toFocus, setToFocus] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
 
   const pasteUnsaved = box.text.trim() !== '' && box.text !== box.seed;
@@ -83,6 +101,9 @@ export function SearchSection({projectId}: {projectId: string}) {
   const guard = usePanelGuard({
     panel,
     unsaved,
+    alsoUnsaved: unsavedStrategy,
+    sentOnLeave: strategySentOnLeave,
+    abandonAlso: onAbandonStrategy,
     discard: () => {
       setBox(({load}) => ({...EMPTY_BOX, load}));
       form.reset(emptyLogValues());
@@ -94,15 +115,18 @@ export function SearchSection({projectId}: {projectId: string}) {
 
   // Once the list shows that import under way, "did not start" is over for good.
   const savedRow = data?.searches.find((row) => row.id === saved?.search_id);
-  if (saved && savedRow && importUnderWay(savedRow)) setSaved(null);
+  const started = saved !== null && savedRow !== undefined && importUnderWay(savedRow);
+  useEffect(() => {
+    if (started) onStarted(null);
+  }, [started, onStarted]);
 
   const canReview = data?.can_review ?? false;
   const openPaste = () => {
-    setSaved(null);
+    onStarted(null);
     guard.open('paste');
   };
   const runAgain = (query: string) => {
-    setSaved(null);
+    onStarted(null);
     guard.open('paste', () => setBox(({load}) => ({text: query, seed: query, load: load + 1})));
   };
 
@@ -154,7 +178,7 @@ export function SearchSection({projectId}: {projectId: string}) {
   };
 
   useSetHeaderActions(
-    canReview ? (
+    canReview && visible ? (
       <>
         <Button variant="outline" size="sm" className="shrink-0" title={t('search', 'pasteOpen')} onClick={openPaste}>
           <ClipboardPaste className="h-3.5 w-3.5 @[46.25rem]/headerbar:mr-1.5" strokeWidth={1.5} aria-hidden="true" />
@@ -169,24 +193,24 @@ export function SearchSection({projectId}: {projectId: string}) {
   );
 
   useEffect(() => {
-    if (!toFocus) return;
+    // A hidden row cannot take the focus.
+    if (!toFocus || !visible) return;
     const row = root.current?.querySelector<HTMLElement>(`[data-search-id="${toFocus}"]`);
     if (!row) return;
     row.focus();
-    setToFocus(null);
-  }, [toFocus, data]);
+    onFocus(null);
+  }, [toFocus, data, visible, onFocus]);
 
   return (
-    <div ref={root} className="space-y-3 p-2 text-[13px]">
+    <div ref={root} hidden={!visible} className="space-y-3 p-2 text-[13px]">
       {canReview && shown === 'paste' && (
         <PastePubmedPanel
           key={box.load}
           projectId={projectId}
           text={box.text}
           onTextChange={(text) => setBox((current) => ({...current, text}))}
-          onSaved={(started) => {
-            setSaved(started);
-            setToFocus(started.search_id);
+          onSaved={(run) => {
+            onStarted(run);
             guard.done();
           }}
           onClose={guard.close}
@@ -202,14 +226,14 @@ export function SearchSection({projectId}: {projectId: string}) {
           // Until the list is read again the search of a lost answer is unknown.
           lost={log.lostAt === null ? null : dataUpdatedAt < log.lostAt ? 'reading' : 'read'}
           onLogged={(id) => {
-            setToFocus(id);
+            onFocus(id);
             guard.done();
           }}
           onAddFile={(forSearch, opener) => openFiles(forSearch, log.saved?.id ?? null, true, opener)}
           onPaste={openPaste}
           onClose={() => {
             if (!log.saved) return guard.close();
-            setToFocus(log.saved.id);
+            onFocus(log.saved.id);
             guard.done();
           }}
         />
@@ -294,6 +318,9 @@ export function SearchSection({projectId}: {projectId: string}) {
               <p className="text-muted-foreground">{t('search', 'emptyBody')}</p>
               {data.can_review && (
                 <div className="mt-3 flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" onClick={onBuild}>
+                    {t('strategy', 'build')}
+                  </Button>
                   <Button variant="outline" size="sm" onClick={openPaste}>
                     {t('search', 'pasteOpen')}
                   </Button>
@@ -313,7 +340,7 @@ export function SearchSection({projectId}: {projectId: string}) {
                 onLogAgain: data.can_review ? logAgain : undefined,
                 onCorrect: (row) => openChange(row, 'correct'),
                 onWithdraw: (row) => openChange(row, 'withdraw'),
-                onRetry: () => setSaved(null),
+                onRetry: () => onStarted(null),
               }}
             />
           )}

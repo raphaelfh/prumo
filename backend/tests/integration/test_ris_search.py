@@ -104,17 +104,6 @@ async def _seen(factory: Factory, project_id: UUID, sha: str = SHA) -> RisFileSe
         return await seen_file(session, project_id=project_id, sha256=sha)
 
 
-def _as_the_old_code_left_it(project_id: UUID) -> list[Any]:
-    """The file's name and hash in the JSON only, the events without ids."""
-    file = {"name": "search.ris", "sha256": SHA, "import_id": str(uuid4())}
-    return [
-        forget_ids(project_id),
-        update(ArticleSyncRun)
-        .where(ArticleSyncRun.project_id == project_id)
-        .values(file_name=None, file_sha256=None, failure_summary={"file": file}),
-    ]
-
-
 def _plain(count: int) -> list[RisArticleRecord]:
     """Records with no PMID, DOI or URL."""
     return [ris_record(f"Study {n}") for n in range(count)]
@@ -447,28 +436,28 @@ async def test_a_resend_that_named_its_search_by_id_outlives_the_withdrawal(
         assert await send_batch(session_factory, pid, body) == first
 
 
-async def test_a_finished_run_of_the_old_code_is_a_known_file(session_factory: Factory) -> None:
+async def test_a_file_known_before_the_migration_is_still_announced(
+    session_factory: Factory,
+) -> None:
+    """What 0112 leaves of an old run: name and hash in the columns, the import id in the JSON."""
+    old_sha = "c" * 64  # the import writes neither this hash nor this name
     async with throwaway_project(session_factory) as pid:
         await import_file(session_factory, pid, _plain(3))
-        await run_sql(session_factory, *_as_the_old_code_left_it(pid))
+        await run_sql(
+            session_factory,
+            update(ArticleSyncRun)
+            .where(ArticleSyncRun.project_id == pid)
+            .values(
+                file_name="before-0112.ris",
+                file_sha256=old_sha,
+                failure_summary={"file": {"import_id": str(uuid4())}},
+            ),
+        )
 
         [old] = await _rows(session_factory, ArticleSyncRun, pid)
-        assert await _seen(session_factory, pid) == RisFileSeen(
-            imported_at=old.completed_at, file_name="search.ris", search=None
+        assert await _seen(session_factory, pid, old_sha) == RisFileSeen(
+            imported_at=old.completed_at, file_name="before-0112.ris", search=None
         )
-        [unnamed] = await import_file(session_factory, pid, _plain(3))
-        [named] = await import_file(session_factory, pid, _plain(3), search=_search())
-
-        assert (unnamed.created, named.created) == (0, 0)
-        assert named.search is not None
-        old = (await _rows(session_factory, ArticleSyncRun, pid))[0]
-        assert (old.search_run_id, old.file_name, old.file_sha256) == (
-            named.search.id,
-            "search.ris",
-            SHA,
-        )
-        assert await _links(session_factory, pid) == [named.search.id] * 3
-        assert await _counts(session_factory, pid) == {"embase": 3}
 
 
 async def test_logging_a_match_adds_one_record(session_factory: Factory) -> None:

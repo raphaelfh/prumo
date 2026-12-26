@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from typing import Any
-from uuid import uuid4
 
 import pytest
 from sqlalchemy import delete, event, select, text, update
@@ -244,16 +243,6 @@ async def test_the_same_file_again_creates_nothing(session_factory: Factory) -> 
         await nothing_new()
 
         await run_sql(session_factory, forget_ids(pid))
-        await nothing_new()
-
-        file = {"name": "search.ris", "sha256": SHA, "import_id": str(uuid4())}
-        await run_sql(
-            session_factory,
-            forget_ids(pid),
-            update(ArticleSyncRun)
-            .where(ArticleSyncRun.project_id == pid)
-            .values(file_name=None, file_sha256=None, failure_summary={"file": file}),
-        )
         await nothing_new()
 
 

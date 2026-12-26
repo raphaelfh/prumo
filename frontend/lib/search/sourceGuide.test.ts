@@ -37,8 +37,13 @@ describe('SOURCE_GUIDE', () => {
     ]);
   });
 
-  it('LILACS uses the labels of its page and promises no export of all results', () => {
-    expect(said('lilacs')).toEqual(['Choose "Enviar resultado", then "Exportar seleção".', 'Choose RIS.']);
+  it('LILACS keeps the database alone, with the labels of the portal, and states no limit', () => {
+    expect(said('lilacs')).toEqual([
+      'Under "Base de dados", tick LILACS, then choose "Filtrar".',
+      'Under "Enviar resultado", choose "Exportar".',
+      'Choose RIS.',
+    ]);
+    expect(SOURCE_GUIDE.lilacs.limit).toBeNull();
   });
 
   it('Scopus asks for the sign-in when the site does, after Export', () => {

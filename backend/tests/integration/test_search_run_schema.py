@@ -2,20 +2,20 @@
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, date, datetime
-from typing import Any, NamedTuple
+from typing import Any
 from uuid import UUID
 
 import pytest
 from sqlalchemy import func, select, text
-from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.article_author import ArticleSyncRun
 from app.models.search_run import SearchRun
 from app.services.project_delete_service import delete_project_row
 from tests.integration.conftest import SEED
+from tests.integration.helpers.rls_attempt import Outcome, attempt
 from tests.integration.helpers.shared_fixtures import make_project, throwaway_project
 
 MANAGER = SEED.primary_profile
@@ -152,43 +152,6 @@ async def test_deleting_the_project_deletes_the_search_and_its_run(
 # ----------------------------- RLS and privileges -----------------------------
 
 
-class Outcome(NamedTuple):
-    rows: int
-    error: str | None
-
-
-async def _attempt(
-    db: AsyncSession,
-    *,
-    user_id: UUID,
-    sql: str,
-    params: dict[str, Any] | None = None,
-    role: str = "authenticated",
-    regrant: str | None = None,
-) -> Outcome:
-    """Run one statement as ``user_id`` under ``role``, then roll back.
-
-    ``regrant`` restores one privilege inside the rolled-back transaction so the
-    statement reaches the POLICY floor instead of the missing grant.
-    """
-    await db.commit()
-    try:
-        if regrant is not None:
-            await db.execute(text(f"GRANT {regrant} ON {_TABLE} TO {role}"))
-        await db.execute(
-            text("SELECT set_config('request.jwt.claims', :claims, true)"),
-            {"claims": json.dumps({"sub": str(user_id), "role": role})},
-        )
-        await db.execute(text(f"SET LOCAL ROLE {role}"))
-        result = await db.execute(text(sql), params or {})
-        rows = result.scalar_one() if result.returns_rows else result.rowcount
-        return Outcome(rows=int(rows), error=None)
-    except DBAPIError as exc:
-        return Outcome(rows=0, error=str(exc.orig))
-    finally:
-        await db.rollback()
-
-
 async def _seeded(db: AsyncSession, role: str = "viewer") -> UUID:
     """A project with one search, and ``MEMBER`` in it under ``role``."""
     project_id = await make_project(db)
@@ -210,15 +173,15 @@ async def test_a_viewer_reads_the_search_and_an_outsider_reads_nothing(
     db_session: AsyncSession,
 ) -> None:
     params = {"p": str(await _seeded(db_session))}
-    viewer = await _attempt(db_session, user_id=MEMBER, sql=_COUNT, params=params)
-    outsider = await _attempt(db_session, user_id=SEED.outsider_profile, sql=_COUNT, params=params)
+    viewer = await attempt(db_session, user_id=MEMBER, sql=_COUNT, params=params)
+    outsider = await attempt(db_session, user_id=SEED.outsider_profile, sql=_COUNT, params=params)
     assert viewer == Outcome(rows=1, error=None)
     assert outsider == Outcome(rows=0, error=None)
 
 
 async def test_anon_is_refused(db_session: AsyncSession) -> None:
     params = {"p": str(await _seeded(db_session))}
-    outcome = await _attempt(db_session, user_id=MEMBER, sql=_COUNT, params=params, role="anon")
+    outcome = await attempt(db_session, user_id=MEMBER, sql=_COUNT, params=params, role="anon")
     assert outcome.error is not None and "permission denied" in outcome.error, outcome
 
 
@@ -241,9 +204,9 @@ async def test_client_writes_are_refused_even_with_the_grant_back(
     params = {"p": str(project_id), "u": str(user_id)}
     sql = _WRITES[privilege]
 
-    refused = await _attempt(db_session, user_id=user_id, sql=sql, params=params)
-    regranted = await _attempt(
-        db_session, user_id=user_id, sql=sql, params=params, regrant=privilege
+    refused = await attempt(db_session, user_id=user_id, sql=sql, params=params)
+    regranted = await attempt(
+        db_session, user_id=user_id, sql=sql, params=params, regrant=f"{privilege} ON {_TABLE}"
     )
 
     assert refused.error is not None and "permission denied" in refused.error, refused

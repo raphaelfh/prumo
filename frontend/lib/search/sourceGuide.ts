@@ -44,7 +44,9 @@ export const SOURCE_GUIDE: Record<SearchSource, SourceGuide> = {
     ],
   },
   lilacs: {
-    steps: ['lilacsExport', 'lilacsFormat'],
+    // The portal's own labels, as seen on it on 2026-12-26: results open in "LILACS Plus",
+    // which mixes databases.
+    steps: ['lilacsFilter', 'lilacsExport', 'lilacsFormat'],
     limit: null,
     pages: [{label: 'lilacsPage', url: 'https://wiki.bireme.org/pt/index.php/Tutorial_de_pesquisa_LILACS'}],
   },

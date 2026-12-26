@@ -3717,7 +3717,8 @@ async def test_0109_search_runs_roundtrip(
         await session.execute(_R109_EVENTS, {"pid": _R109_PROJECT, "run": ids["running"]})
         await session.commit()
 
-        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        # 0112 takes the file keys out of the JSON; these assertions are about 0109.
+        _run_alembic("upgrade", "0109_search_runs", database_url=migration_db_url)
         assert await schema() == head
         assert await summaries() == old
         assert await columns() == {
@@ -4127,6 +4128,138 @@ async def test_0111_screening_policies_roundtrip(
     assert await rows(_R111_STATE) == head
 
 
+# --- 0112: search strategies ----------------------------------------------------
+_R112_PROFILE = "01120000-0000-4000-8000-000000000001"
+_R112_PROJECT = "01120000-0000-4000-8000-000000000002"
+_R112_IMPORT = "01120000-0000-4000-8000-000000000003"
+_R112_SEED = (
+    "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES "
+    f"('{_R112_PROFILE}', 'search-0112@integration-test.prumo.local', "
+    "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')",
+    "INSERT INTO public.profiles (id, email, full_name) VALUES "
+    f"('{_R112_PROFILE}', 'search-0112@integration-test.prumo.local', 'Search 0112')",
+    "INSERT INTO public.projects (id, name, created_by_id, is_active) VALUES "
+    f"('{_R112_PROJECT}', 'Search 0112', '{_R112_PROFILE}', true)",
+)
+
+
+def _r112_json(name: str, sha: str) -> dict[str, object]:
+    return {"file": {"name": name, "sha256": sha, "import_id": _R112_IMPORT}}
+
+
+_R112_ID_ONLY: dict[str, object] = {"file": {"import_id": _R112_IMPORT}}
+_R112_NO_FILE: dict[str, object] = {"error_code": "NCBI_UNAVAILABLE"}
+# label -> (failure_summary, (file_name, file_sha256) columns), all written at 0111.
+_R112_OLD: dict[str, tuple[dict[str, object], tuple[str | None, str | None]]] = {
+    "json": (_r112_json("a.ris", "a" * 64), (None, None)),
+    "both": (_r112_json("json.ris", "b" * 64), ("column.ris", "c" * 64)),
+    "columns": (_R112_ID_ONLY, ("d.ris", "d" * 64)),
+    "no_file": (_R112_NO_FILE, (None, None)),
+}
+_R112_FILES: dict[str, tuple[str | None, str | None]] = {
+    "json": ("a.ris", "a" * 64),
+    "both": ("column.ris", "c" * 64),
+    "columns": ("d.ris", "d" * 64),
+    "no_file": (None, None),
+}
+
+
+@pytest.mark.asyncio
+async def test_0112_search_strategies_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """The upgrade moves a RIS run's file name and hash out of the JSON, a column winning;
+    the downgrade drops the table and keeps the columns, and 0109's writes the keys back."""
+    session = migration_session
+    ids: dict[str, UUID] = {}
+
+    async def has_table() -> object:
+        query = text("SELECT to_regclass('public.search_strategies') IS NOT NULL")
+        found = (await session.execute(query)).scalar_one()
+        await session.rollback()
+        return found
+
+    async def rows() -> dict[str, tuple[object, tuple[object, object]]]:
+        query = text(
+            "SELECT id, failure_summary, file_name, file_sha256 "
+            "FROM public.article_sync_runs WHERE project_id = :p"
+        )
+        found = {
+            r[0]: (r[1], (r[2], r[3])) for r in await session.execute(query, {"p": _R112_PROJECT})
+        }
+        await session.rollback()
+        return {label: found[run_id] for label, run_id in ids.items()}
+
+    assert await has_table() is True
+    try:
+        _run_alembic("downgrade", "0111_screening_policies", database_url=migration_db_url)
+        assert await has_table() is False
+        for stmt in _R112_SEED:
+            await session.execute(text(stmt))
+        for label, (summary, (name, sha)) in _R112_OLD.items():
+            ids[label] = (
+                await session.execute(
+                    _R109_RUN,
+                    {
+                        "pid": _R112_PROJECT,
+                        "uid": _R112_PROFILE,
+                        "source": "ris",
+                        "status": "completed",
+                        "total": 1,
+                        "summary": json.dumps(summary),
+                    },
+                )
+            ).scalar_one()
+            await session.execute(
+                text(
+                    "UPDATE public.article_sync_runs "
+                    "SET file_name = :n, file_sha256 = :s WHERE id = :i"
+                ),
+                {"n": name, "s": sha, "i": ids[label]},
+            )
+        await session.commit()
+
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        assert await has_table() is True
+        upgraded = {
+            label: (_R112_NO_FILE if label == "no_file" else _R112_ID_ONLY, files)
+            for label, files in _R112_FILES.items()
+        }
+        assert await rows() == upgraded
+
+        _run_alembic("downgrade", "0111_screening_policies", database_url=migration_db_url)
+        assert await has_table() is False
+        assert await rows() == upgraded
+
+        _run_alembic("downgrade", "0108_review_type_scoping", database_url=migration_db_url)
+        summaries = dict(
+            (
+                await session.execute(
+                    text(
+                        "SELECT id, failure_summary FROM public.article_sync_runs "
+                        "WHERE project_id = :p"
+                    ),
+                    {"p": _R112_PROJECT},
+                )
+            ).all()
+        )
+        await session.rollback()
+        assert {label: summaries[run_id] for label, run_id in ids.items()} == {
+            "json": _r112_json("a.ris", "a" * 64),
+            "both": _r112_json("column.ris", "c" * 64),
+            "columns": _r112_json("d.ris", "d" * 64),
+            "no_file": _R112_NO_FILE,
+        }
+    finally:
+        await session.rollback()
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        await session.execute(
+            text("DELETE FROM public.projects WHERE id = :p"), {"p": _R112_PROJECT}
+        )
+        await session.commit()
+    assert await has_table() is True
+
+
 # --- 0113: protocol marks -----------------------------------------------------
 _R113_PROFILE = "01130000-0000-4000-8000-00000000000a"
 _R113_PROJECT = "01130000-0000-4000-8000-00000000000b"
@@ -4162,6 +4295,7 @@ _R113_CLEANUP = (
 )
 _R113_SHAPE = text(
     "SELECT to_regclass('public.protocol_marks') IS NOT NULL, "
+    "(SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('public.protocol_marks')), "
     "(SELECT count(*) FROM pg_proc WHERE proname = 'refuse_protocol_mark_change'), "
     "(SELECT array_agg(policyname::text) FROM pg_policies "
     " WHERE schemaname = 'public' AND tablename = 'protocol_marks'), "
@@ -4187,6 +4321,7 @@ async def test_0113_protocol_marks_roundtrip(
     head = [
         (
             True,
+            True,
             1,
             ["deny_all"],
             [
@@ -4211,7 +4346,7 @@ async def test_0113_protocol_marks_roundtrip(
         assert len(versions) == 1
 
         _run_alembic("downgrade", "0113_protocol_marks-1", database_url=migration_db_url)
-        assert await rows(_R113_SHAPE) == [(False, 0, None, None)]
+        assert await rows(_R113_SHAPE) == [(False, None, 0, None, None)]
         assert await rows(_R113_VERSIONS) == versions
         assert await rows(_R113_DRAFTS) == [(_R113_FINAL, "STOPPED"), (_R113_OTHER, "TIMEOUT")]
 
