@@ -326,10 +326,12 @@ async def _run_migrations_online() -> None:
         connect_args={"statement_cache_size": 0},
     )
 
-    async with connectable.connect() as connection:
-        await connection.run_sync(_do_run_migrations)
-
-    await connectable.dispose()
+    # Also after a failure: the boot tries again in the same process (app/migrate.py).
+    try:
+        async with connectable.connect() as connection:
+            await connection.run_sync(_do_run_migrations)
+    finally:
+        await connectable.dispose()
 
 
 # ---------------------------------------------------------------------------

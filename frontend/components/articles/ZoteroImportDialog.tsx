@@ -494,7 +494,14 @@ export function ZoteroImportDialog({
                 </div>
               )}
 
-              {progress.phase === 'complete' && (
+              {progress.searchNotSaved && (
+                <Alert className="[&>svg]:text-warning">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>{t('extraction', 'zoteroSearchNotSaved')}</AlertDescription>
+                </Alert>
+              )}
+
+              {progress.phase === 'complete' && !progress.searchNotSaved && (
                 <Alert>
                   <CheckCircle2 className="h-4 w-4" />
                   <AlertDescription>

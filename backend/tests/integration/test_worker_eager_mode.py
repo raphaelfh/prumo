@@ -20,11 +20,13 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from itertools import product
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
+import structlog
 
 from app.worker.celery_app import celery_app
 
@@ -478,6 +480,77 @@ def test_zotero_task_at_its_time_limit_fails_the_run(asked_check: AsyncMock, has
         error_code="IMPORT_TIME_LIMIT",
     )
     assert order == ["mark_failed", "commit", "ask"]
+
+
+def _zotero_task(task_name: str) -> tuple[Any, dict[str, Any]]:
+    from app.worker.tasks import import_tasks
+
+    kwargs = {"project_id": str(uuid4()), "user_id": str(uuid4()), "sync_run_id": str(uuid4())}
+    if task_name == "import":
+        return import_tasks.import_zotero_collection_task, kwargs | {"collection_key": "ABCD1234"}
+    return import_tasks.retry_failed_zotero_sync_task, kwargs | {"source_sync_run_id": str(uuid4())}
+
+
+@pytest.mark.parametrize(
+    ("task_name", "case"),
+    [
+        *product(("import", "retry"), ("marked", "retries-left", "no-database")),
+        ("import", "no-run"),  # only an import may come without its run
+    ],
+)
+def test_a_zotero_run_is_failed_when_its_retries_are_used_up(task_name: str, case: str) -> None:
+    """The browser waits while the run is pending; whatever happens, the task ends with its error."""
+    from uuid import UUID
+
+    from celery.exceptions import Retry
+
+    order: list[str] = []
+    session = _recording_session(order)
+    failure = RuntimeError("the cause")
+    zotero = MagicMock(
+        import_collection=AsyncMock(side_effect=failure),
+        retry_failed_items=AsyncMock(side_effect=failure),
+    )
+    service_cls, service = _fake_pubmed_service(order)
+    if case == "no-database":
+        service.mark_failed.side_effect = ConnectionError("database is down")
+    task, kwargs = _zotero_task(task_name)
+    if case == "no-run":
+        kwargs["sync_run_id"] = None
+
+    with (
+        patch("app.services.zotero_import_service.ZoteroImportService", return_value=zotero),
+        patch("app.services.pubmed_import_service.PubmedImportService", new=service_cls),
+        patch("app.core.factories.create_storage_adapter", return_value=MagicMock()),
+        patch("app.core.deps.get_supabase_client", return_value=MagicMock()),
+        patch("app.worker._session.worker_session", new=_session_factory_returning(session)),
+        structlog.testing.capture_logs() as logs,
+    ):
+        if case == "retries-left":
+            stop = patch.object(task, "retry", side_effect=Retry())
+            with stop, pytest.raises(Retry):
+                task.apply(kwargs=kwargs, retries=task.max_retries - 1)
+        else:
+            with pytest.raises(RuntimeError) as raised:
+                task.apply(kwargs=kwargs, retries=task.max_retries)
+            assert raised.value is failure
+
+    if case in ("retries-left", "no-run"):
+        service.mark_failed.assert_not_awaited()
+        return
+    service.mark_failed.assert_awaited_once_with(
+        project_id=UUID(kwargs["project_id"]),
+        sync_run_id=UUID(kwargs["sync_run_id"]),
+        error_code="IMPORT_STALE",
+    )
+    if case == "marked":
+        assert order[-2:] == ["mark_failed", "commit"]
+    else:
+        assert [
+            (line["error_type"], line["cause"])
+            for line in logs
+            if line["event"] == "zotero_import.run_not_marked_failed"
+        ] == [("ConnectionError", "RuntimeError")]
 
 
 # ----------------------------------------------------------------------

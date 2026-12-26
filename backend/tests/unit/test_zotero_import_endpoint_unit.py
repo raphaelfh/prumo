@@ -8,11 +8,12 @@ the role predicates and the Celery tasks are faked;
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi import HTTPException
@@ -49,7 +50,7 @@ class _Harness:
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.db = SimpleNamespace(commit=AsyncMock())
         self.service = SimpleNamespace(
-            create_sync_run=AsyncMock(return_value=SimpleNamespace(id=NEW_RUN)),
+            create_sync_run=AsyncMock(return_value=SimpleNamespace(id=NEW_RUN, search_run_id=None)),
             get_sync_status=AsyncMock(
                 return_value=SimpleNamespace(
                     id=SOURCE_RUN,
@@ -133,6 +134,23 @@ async def test_a_sync_passes_its_search_to_the_run(
     )
 
 
+@pytest.mark.parametrize("search_run_id", [None, SEARCH], ids=["none", "named"])
+async def test_a_started_sync_answers_the_search_it_was_tied_to(
+    harness: _Harness, search_run_id: UUID | None
+) -> None:
+    """A browser that sent a search reads here whether it was saved."""
+    harness.service.create_sync_run.return_value.search_run_id = search_run_id
+
+    response = await harness.call(
+        ep.ZoteroAction.SYNC_COLLECTION, {"projectId": str(PROJECT), "collectionKey": "ABC"}
+    )
+
+    data = json.loads(response.body)["data"]
+    assert data["syncRunId"] == str(NEW_RUN)
+    assert "searchRunId" in data
+    assert data["searchRunId"] == (str(search_run_id) if search_run_id else None)
+
+
 async def test_a_retry_passes_the_search_of_its_source_run(harness: _Harness) -> None:
     await harness.call(ep.ZoteroAction.SYNC_RETRY_FAILED, {"syncRunId": str(SOURCE_RUN)})
 
@@ -146,10 +164,11 @@ async def test_a_retry_passes_the_search_of_its_source_run(harness: _Harness) ->
     [
         ({"truncated_at": 1000}, 1000, None),
         ({"error_code": "ZOTERO_PAGE_FAILED"}, None, "ZOTERO_PAGE_FAILED"),
+        ({"error_code": "IMPORT_STALE"}, None, "IMPORT_STALE"),
         ({"error_code": "NCBI_UNAVAILABLE"}, None, None),
         (None, None, None),
     ],
-    ids=["cut", "page", "foreign-code", "none"],
+    ids=["cut", "page", "used-up", "foreign-code", "none"],
 )
 async def test_sync_status_returns_the_cut_and_the_error(
     harness: _Harness,
