@@ -161,7 +161,7 @@ async def test_the_read_fails_whole(
     async def boom(*_args: object, **_kwargs: object) -> None:
         raise NotFoundError("Project", str(scope.project_id))
 
-    monkeypatch.setattr("app.services.project_overview_service.resolve_scope", boom)
+    monkeypatch.setattr("app.services.project_overview_service.included_article_ids", boom)
     response = await _get(db_session, MANAGER, scope.project_id)
 
     assert response.status_code == 404

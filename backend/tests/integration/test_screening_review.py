@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -24,6 +23,7 @@ from tests.integration.helpers.screening_fixtures import (
     enroll_articles,
     make_screening_article,
     move_article,
+    queue_order,
     set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
@@ -413,15 +413,13 @@ async def test_moved_article_leaves_the_records_and_404s(db_session: AsyncSessio
     reviewer = await add_member(db_session, project_id, "reviewer")
     await set_policy(db_session, project_id, title_abstract="two_people")
     moved = await make_screening_article(db_session, project_id)
-    (moved_assignment,) = await enroll_articles(
-        db_session, project_id, [moved], by=MANAGER, enrolled_at=JAN_1
-    )
+    (moved_assignment,) = await enroll_articles(db_session, project_id, [moved], by=MANAGER)
     rest = [await make_screening_article(db_session, project_id) for _ in range(2)]
-    await enroll_articles(db_session, project_id, rest, by=MANAGER, enrolled_at=JAN_2)
+    await enroll_articles(db_session, project_id, rest, by=MANAGER)
     other_project = await make_project(db_session)
 
     before = await _statuses(db_session, reviewer, project_id)
-    assert next(iter(before)) == str(moved_assignment)
+    assert before[str(moved_assignment)] == "to_screen"
     config_before = (
         await _get(db_session, MANAGER, f"/api/v1/projects/{project_id}/screening/config")
     ).json()["data"]
@@ -450,10 +448,6 @@ async def test_moved_article_leaves_the_records_and_404s(db_session: AsyncSessio
     assert config_after["enrolled"] == config_before["enrolled"] - 1
 
 
-def _md5_order(ids: list[UUID]) -> list[str]:
-    return [str(i) for i in sorted(ids, key=lambda i: hashlib.md5(str(i).encode()).hexdigest())]
-
-
 async def test_records_order_and_statuses(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
     await db_session.execute(
@@ -462,16 +456,12 @@ async def test_records_order_and_statuses(db_session: AsyncSession) -> None:
     )
     a, b, c = [await add_member(db_session, project_id, "reviewer") for _ in range(3)]
     await set_policy(db_session, project_id, title_abstract="two_people")
-    first = [await make_screening_article(db_session, project_id) for _ in range(12)]
-    second = [await make_screening_article(db_session, project_id) for _ in range(13)]
-    first_ids = await enroll_articles(db_session, project_id, first, by=MANAGER, enrolled_at=JAN_1)
-    second_ids = await enroll_articles(
-        db_session, project_id, second, by=MANAGER, enrolled_at=JAN_2
-    )
+    articles = [await make_screening_article(db_session, project_id) for _ in range(25)]
+    ids = await enroll_articles(db_session, project_id, articles, by=MANAGER)
 
     before = await _statuses(db_session, a, project_id)
     order = list(before)
-    assert order == _md5_order(first_ids) + _md5_order(second_ids)
+    assert order == [str(i) for i in queue_order(ids)]
     assert set(before.values()) == {"to_screen"}
     assert list(await _statuses(db_session, a, project_id)) == order
 

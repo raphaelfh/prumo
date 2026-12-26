@@ -124,7 +124,7 @@ describe('PrismaCountsPanel', () => {
   beforeEach(() => {
     server.use(
       http.get(AI_RUN_URL, () => ok({ai_visible: false, ai_visible_since: null, run: null})),
-      http.get(CALIBRATION_URL, () => ok({prefix_size: 0, prefix_by_enrollment: [], keys: []})),
+      http.get(CALIBRATION_URL, () => ok({prefix_size: 0, keys: []})),
     );
   });
 
@@ -289,7 +289,7 @@ describe('PrismaCountsPanel', () => {
       http.get(PRISMA_URL, () => ok(COUNTS)),
       // The current choice asks two people; that says nothing about who answered.
       http.get(CONFIG_URL, () => ok(CONFIG)),
-      http.get(CALIBRATION_URL, () => ok({prefix_size: 10, prefix_by_enrollment: [], keys: [key]})),
+      http.get(CALIBRATION_URL, () => ok({prefix_size: 10, keys: [key]})),
     );
     renderPanel();
     expect(await screen.findByText(/recall was 80\.0%/)).toBeInTheDocument();

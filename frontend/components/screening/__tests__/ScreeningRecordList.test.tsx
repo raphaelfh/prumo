@@ -37,6 +37,7 @@ function row(rank: number, overrides: Partial<Row>): Row {
     first_author: null,
     has_pdf: false,
     held_as_duplicate: false,
+    selected_elsewhere: false,
     ingestion_source: null,
     journal_title: null,
     my_decision: null,

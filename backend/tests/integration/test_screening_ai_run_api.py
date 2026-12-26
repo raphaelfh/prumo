@@ -31,6 +31,8 @@ from tests.integration.helpers.screening_fixtures import (
     add_member,
     enroll_articles,
     make_screening_article,
+    queue_order,
+    set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
@@ -80,6 +82,7 @@ async def _project(
         for i, a in enumerate(abstracts or ["abstract one", "abstract two"])
     ]
     assignments = await enroll_articles(db, project_id, articles, by=MANAGER)
+    await set_policy(db, project_id, title_abstract="one_person")
     await db.commit()
     return project_id, assignments
 
@@ -131,7 +134,7 @@ async def test_a_manager_starts_a_run_that_pins_engine_prompt_and_selection(
     ]
     assert run.prompt["protocol_revision"] == 1
     assert run.prompt["version"] == prompt_module.VERSION
-    assert set(run.assignment_ids) == set(assignments) and len(run.assignment_ids) == 2
+    assert run.assignment_ids == queue_order(assignments)
     assert run.created_by == MANAGER
     assert kicks == [run.id]
     assert "created_by" not in json.dumps(response.json())

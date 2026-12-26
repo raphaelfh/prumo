@@ -96,7 +96,7 @@ guard that drifted or was never made.
   decided leaves it. PRISMA's external box is
   `external_selection_service.unanswered_groups`: selected, with no answer. The Overview (`project_overview_service.build_overview`)
   counts screening only through `assignment_states` + `screening_outcome.caller_status`
-  and reads the included set through `resolve_scope`, so its figures never exceed what
+  and reads the included set through `included_article_ids`, so its figures never exceed what
   the records list shows the same role; it adds no predicate. Export
   (`exports/extraction/run.resolve_request_ids`) and batch start
   (`ExtractionBatchService.create`) re-resolve it; the export `scope` and
@@ -121,7 +121,8 @@ guard that drifted or was never made.
   `LoadedAssignments.states`: the record reads `conflict` with `copies_differ` until a ruling made
   while the copy was merged into it (`ruled_while_merged`). A read serves `copies_differ` only to
   a caller whose status is `conflict`, and never the copy's answer.
-- **Screening lock order:** project row, then the title/abstract assignment, then the
+- **Screening lock order:** project row, then the article's key
+  (`DuplicateRepository.lock_articles`), then the title/abstract assignment, then the
   full-text one. Answer, undo, ruling and extraction creation take the project
   `FOR SHARE` (`settings_for_share`), setting a choice `FOR UPDATE`; never upgrade in one
   transaction. Read the policy after the share lock returns.
@@ -234,6 +235,9 @@ guard that drifted or was never made.
   endpoint passes the manager gate, commits, then kicks `screening_ai_tasks`.
 - **The screening queue order** → `screening_repository.QUEUE_ORDER`: the queue, the
   AI run selection and the calibration prefix all use it; never re-derive it.
+- **"Selected elsewhere, so nobody is asked about it"** →
+  `screening_assignment_states.selected_without_outcome` (the records list and the Overview);
+  in SQL, `screening_repository.selected_elsewhere`. It never asks whether somebody answered.
 - **An MCP tool's project** → the `@agent_tool(requires=…, project_arg=…)`
   choke point in `app/api/mcp/server.py`, in order: token scope, per-token
   rate limit, project resolution (`get_article_project_id` for

@@ -75,6 +75,7 @@ const ROW: Row = {
   first_author: null,
   has_pdf: false,
   held_as_duplicate: false,
+  selected_elsewhere: false,
   ingestion_source: null,
   journal_title: null,
   my_decision: null,
@@ -250,7 +251,7 @@ describe('ScreeningTab', () => {
     serveConfig(config({...MANAGER, reviewer_count: 2, enrolled: 7}));
     server.use(
       http.get(AI_RUN_URL, () => ok({ai_visible: false, ai_visible_since: null, run: null})),
-      http.get(CALIBRATION_URL, () => ok({prefix_size: 0, prefix_by_enrollment: [], keys: []})),
+      http.get(CALIBRATION_URL, () => ok({prefix_size: 0, keys: []})),
     );
     renderTab('/projects/p1?tab=screening&screeningTab=calibration');
     expect(await screen.findByText('No AI pre-screen has been run yet.')).toBeInTheDocument();

@@ -57,7 +57,7 @@ function renderView(enrolled = 12) {
 function serve(s: ScreeningAiStateRead) {
   server.use(
     http.get(STATE_URL, () => ok(s)),
-    http.get(CALIBRATION_URL, () => ok({prefix_size: 0, prefix_by_enrollment: [], keys: []})),
+    http.get(CALIBRATION_URL, () => ok({prefix_size: 0, keys: []})),
   );
 }
 
@@ -152,7 +152,7 @@ describe('CalibrationView run panel', () => {
     let current = state({run: {...RUN, active: true}});
     server.use(
       http.get(STATE_URL, () => ok(current)),
-      http.get(CALIBRATION_URL, () => ok({prefix_size: 0, prefix_by_enrollment: [], keys: []})),
+      http.get(CALIBRATION_URL, () => ok({prefix_size: 0, keys: []})),
       http.post(CANCEL_URL, () => {
         current = state();
         return fail(409, 'SCREENING_AI_NO_ACTIVE_RUN');

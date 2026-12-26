@@ -159,6 +159,8 @@ class ScreeningRecordRow(BaseModel):
     phase's queue order, or the merged list's order on a read without ``phase``.
     ``held_as_duplicate`` is a ``to_screen`` record that may be a copy of another one, so
     it waits outside the queue until a manager settles it; it can still be answered.
+    ``selected_elsewhere`` is a title/abstract record without an outcome that is selected
+    outside prumo, so nobody is asked about it; it can still be answered.
     """
 
     article_id: UUID
@@ -184,6 +186,7 @@ class ScreeningRecordRow(BaseModel):
     ta_outcome_kind: ScreeningOutcomeKind | None
     ta_reviewer_count: int | None
     held_as_duplicate: bool = False
+    selected_elsewhere: bool = False
 
 
 class ScreeningRecordsRead(BaseModel):

@@ -3,12 +3,13 @@
 Later screening suites extend this file. ``make_project`` lives in
 ``shared_fixtures.py``. Timestamp trap: ``db_session`` is one outer
 transaction, so a default ``enrolled_at`` (``now()``) ties; ``created_at`` is
-``clock_timestamp()`` and does not. A test that needs an order still seeds the
-earlier row with an explicit past ``enrolled_at`` / ``created_at``.
+``clock_timestamp()`` and does not. A test that needs "latest" still seeds the
+earlier row with an explicit past ``created_at``; the queue's order is ``queue_order``.
 """
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
@@ -93,6 +94,11 @@ async def enroll_articles(
     db.add_all(assignments)
     await db.flush()
     return [assignment.id for assignment in assignments]
+
+
+def queue_order(assignment_ids: Sequence[UUID]) -> list[UUID]:
+    """The ids as the queue lists them: by ``md5(assignment id)``."""
+    return sorted(assignment_ids, key=lambda i: hashlib.md5(str(i).encode()).hexdigest())
 
 
 async def add_decision(

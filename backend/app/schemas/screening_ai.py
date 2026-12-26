@@ -176,14 +176,6 @@ class ScreeningAiSuggestionRead(BaseModel):
     criteria: list[ScreeningAiCriterionRead]
 
 
-class PrefixRead(BaseModel):
-    """One enrollment batch: how many records it enrolled and how many are in the blind prefix."""
-
-    enrolled_at: datetime
-    enrolled: int
-    in_prefix: int
-
-
 class CalibrationFigure(BaseModel):
     """A proportion with its 95% Wilson interval; ``n`` is the denominator."""
 
@@ -241,10 +233,9 @@ class CalibrationKeyRead(BaseModel):
 class ScreeningCalibrationRead(BaseModel):
     """Calibration of the AI against the human outcome of the blind prefix of the queue.
 
-    A report only: nothing here writes a decision. ``prefix_size`` and
-    ``prefix_by_enrollment`` are ``None`` unless the caller is a project manager.
+    A report only: nothing here writes a decision. ``prefix_size`` is
+    ``None`` unless the caller is a project manager.
     """
 
     prefix_size: int | None
-    prefix_by_enrollment: list[PrefixRead] | None
     keys: list[CalibrationKeyRead]

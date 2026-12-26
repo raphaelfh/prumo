@@ -101,7 +101,7 @@ async def _named(db: AsyncSession, user: UUID, name: str) -> None:
 async def _project(db: AsyncSession, *, articles: int = 1) -> tuple[UUID, UUID, UUID, list[UUID]]:
     """rc 2, the protocol's reasons, reviewers A and B, ``articles`` enrolled at JAN_1 + i.
 
-    Returns (project, A, B, assignment ids in queue order).
+    Returns (project, A, B, assignment ids).
     """
     project_id = await make_project(db)
     await db.execute(
@@ -112,12 +112,8 @@ async def _project(db: AsyncSession, *, articles: int = 1) -> tuple[UUID, UUID, 
     b = await add_member(db, project_id, "reviewer")
     await _named(db, a, "Reviewer A")
     await _named(db, b, "Reviewer B")
-    assignments: list[UUID] = []
-    for i in range(articles):
-        article = await make_screening_article(db, project_id)
-        assignments += await enroll_articles(
-            db, project_id, [article], by=MANAGER, enrolled_at=datetime(2025, 1, 1 + i, tzinfo=UTC)
-        )
+    ids = [await make_screening_article(db, project_id) for _ in range(articles)]
+    assignments = await enroll_articles(db, project_id, ids, by=MANAGER)
     await set_policy(db, project_id, title_abstract="two_people", full_text="two_people")
     return project_id, a, b, assignments
 

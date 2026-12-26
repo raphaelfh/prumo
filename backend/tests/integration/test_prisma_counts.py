@@ -84,6 +84,7 @@ async def _get_prisma(db: AsyncSession, user: UUID, project_id: UUID) -> Respons
 
 async def test_pubmed_only_import_identified_equals_enrolled(db_session: AsyncSession) -> None:
     project_id = await make_project(db_session)
+    await set_policy(db_session, project_id, title_abstract="one_person")
     await _import(db_session, project_id, FOUND)
     await _enroll_all(db_session, project_id)
 
@@ -101,6 +102,7 @@ async def test_pubmed_matching_a_ris_article_counts_one_duplicate(
     db_session: AsyncSession,
 ) -> None:
     project_id = await make_project(db_session)
+    await set_policy(db_session, project_id, title_abstract="one_person")
     await make_screening_article(
         db_session,
         project_id,
@@ -198,6 +200,7 @@ async def test_imported_but_not_enrolled_is_identified_and_removed_for_other_rea
     db_session: AsyncSession,
 ) -> None:
     project_id = await make_project(db_session)
+    await set_policy(db_session, project_id, title_abstract="one_person")
     await _import(db_session, project_id, FOUND)
     first = (
         await db_session.execute(
@@ -639,6 +642,7 @@ async def test_duplicates_removed_counts_a_record_once_whatever_links_it(
     duplicate that is itself a survivor of another, and a superseded verdict each
     leave ``duplicates_removed`` equal to the number of removed ARTICLES."""
     project_id = await make_project(db_session)
+    await set_policy(db_session, project_id, title_abstract="one_person")
     a, b, c, d = [
         await make_screening_article(db_session, project_id, ingestion_source="RIS")
         for _ in range(4)

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -231,15 +230,7 @@ async def _ft_project(
     full_text = {None: "none", 1: "one_person", 2: "two_people"}[ft_count]
     await set_policy(db, project_id, title_abstract="two_people", full_text=full_text)
     await _set_reasons(db, project_id)
-    base = datetime(2024, 1, 1, tzinfo=UTC)
-    assignments = [
-        (
-            await enroll_articles(
-                db, project_id, [a], by=MANAGER, enrolled_at=base + timedelta(minutes=i)
-            )
-        )[0]
-        for i, a in enumerate(articles)
-    ]
+    assignments = await enroll_articles(db, project_id, articles, by=MANAGER)
     votes = [
         ("include", "include"),
         ("maybe", "maybe"),

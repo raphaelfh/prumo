@@ -53,6 +53,7 @@ _WIRE_FIELDS = {
     "ta_outcome_kind",
     "ta_reviewer_count",
     "held_as_duplicate",
+    "selected_elsewhere",
 }
 
 
@@ -187,6 +188,7 @@ def _service(
     monkeypatch.setattr(module, "screening_roles", AsyncMock(return_value=ROLES))
     monkeypatch.setattr(module, "held_copies", AsyncMock(return_value={}))
     monkeypatch.setattr(module, "assignment_states", AsyncMock(return_value=_Every()))
+    monkeypatch.setattr(module, "selected_without_outcome", AsyncMock(return_value=set()))
     monkeypatch.setattr(module, "load_inclusion_criteria", AsyncMock(return_value=["Adults"]))
     monkeypatch.setattr(module, "load_exclusion_reasons", AsyncMock(return_value=["Not ML"]))
     service.screening = MagicMock(
@@ -306,4 +308,4 @@ def test_merge_phases_appends_a_full_text_row_without_a_title_abstract_row() -> 
 
 
 def _row(article_id: UUID, phase: ScreeningPhase) -> ScreeningRecordRow:
-    return module._record_row(0, phase, _source(article_id), None, CALLER, ROLES, set())
+    return module._record_row(0, phase, _source(article_id), None, CALLER, ROLES, set(), set())

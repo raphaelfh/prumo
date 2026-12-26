@@ -1503,3 +1503,57 @@ async def test_a_selection_that_waited_for_the_restore_closes_its_undo(
             with pytest.raises(ScreeningStateError) as refused:
                 await DuplicateAnswerService(s).undo(project_id, MANAGER, [restored.verdict_id])
         assert refused.value.code == "DUPLICATE_UNDO_CLOSED"
+
+
+# --- a record deleted while somebody answers it ---------------------------------------
+
+
+@pytest.mark.parametrize("write", ["answer", "ruling", "undo"])
+async def test_an_answer_that_waits_for_a_deletion_finds_no_record(
+    session_factory: Factory, write: str
+) -> None:
+    """The deletion holds the article and not yet its assignment. A write that took the
+    assignment first would deadlock with the cascade."""
+    async with _screening(session_factory, reviewers=2) as (project_id, (a, b), assignment):
+        async with session_factory() as s:
+            row = await s.get(ScreeningAssignment, assignment)
+            assert row is not None
+            article_id = row.article_id
+            answers = []
+            if write != "answer":
+                answers.append(await add_decision(s, assignment, a, "include"))
+            if write == "ruling":
+                answers.append(await add_decision(s, assignment, b, "exclude"))
+            await s.commit()
+
+        async def rule(s: AsyncSession) -> None:
+            body = ScreeningArbitrationCreate(decision="include", ruled_on_decision_ids=answers)
+            await ScreeningReviewService(s).arbitrate(assignment, MANAGER, body)
+
+        step = {
+            "answer": lambda: _answer(assignment, a),
+            "ruling": lambda: rule,
+            "undo": lambda: _undo(project_id, a, answers[0]),
+        }[write]()
+
+        async def write_it() -> None:
+            async with session_factory() as s:
+                await step(s)
+                await s.commit()
+
+        async with session_factory() as deleting:
+            one = select(Article.id).where(Article.id == article_id)
+            await deleting.execute(one.with_for_update())
+            writing = asyncio.create_task(write_it())
+            saw_waiter = await _wait_for_a_lock_waiter(session_factory)
+            await delete_project_articles(deleting, project_id=project_id, article_ids=[article_id])
+            await deleting.commit()
+        async with asyncio.timeout(20):
+            [refused] = await asyncio.gather(writing, return_exceptions=True)
+
+        assert saw_waiter
+        if write == "undo":
+            assert isinstance(refused, ScreeningStateError)
+            assert refused.code == "SCREENING_NOT_LAST_ANSWER"
+        else:
+            assert isinstance(refused, AssignmentNotFoundError)

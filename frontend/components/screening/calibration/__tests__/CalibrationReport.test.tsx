@@ -48,7 +48,7 @@ const KEY: CalibrationKeyRead = {
   disagreements_withheld: 0,
 };
 
-const REPORT: ScreeningCalibrationRead = {prefix_size: 10, prefix_by_enrollment: [], keys: [KEY]};
+const REPORT: ScreeningCalibrationRead = {prefix_size: 10, keys: [KEY]};
 
 function renderReport(report: ScreeningCalibrationRead = REPORT) {
   server.use(http.get(CALIBRATION_URL, () => ok(report)));
@@ -127,7 +127,7 @@ describe('CalibrationReport', () => {
   });
 
   it('explains an empty report', async () => {
-    renderReport({prefix_size: 0, prefix_by_enrollment: [], keys: []});
+    renderReport({prefix_size: 0, keys: []});
     expect(await screen.findByText('No blind sample yet')).toBeInTheDocument();
   });
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 from collections import Counter
 from datetime import UTC, datetime
 from typing import Any
@@ -28,6 +27,7 @@ from tests.integration.helpers.screening_fixtures import (
     enroll_articles,
     make_screening_article,
     move_article,
+    queue_order,
     remove_duplicate,
     set_policy,
 )
@@ -63,6 +63,7 @@ _WIRE_FIELDS = {
     "ta_outcome_kind",
     "ta_reviewer_count",
     "held_as_duplicate",
+    "selected_elsewhere",
 }
 
 
@@ -95,10 +96,6 @@ async def _set_eligibility(db: AsyncSession, project_id: UUID, eligibility: str)
         text("UPDATE public.projects SET eligibility_criteria = CAST(:e AS jsonb) WHERE id = :p"),
         {"e": eligibility, "p": str(project_id)},
     )
-
-
-def _md5_order(ids: list[UUID]) -> list[str]:
-    return [str(i) for i in sorted(ids, key=lambda i: hashlib.md5(str(i).encode()).hexdigest())]
 
 
 @pytest.mark.parametrize("query", ["?phase=title_abstract", ""], ids=["ta", "no_phase"])
@@ -197,14 +194,12 @@ async def test_records_follow_queue_order(db_session: AsyncSession) -> None:
     db = db_session
     project_id = await make_project(db)
     await set_policy(db, project_id, title_abstract="one_person")
-    first = [await make_screening_article(db, project_id) for _ in range(3)]
-    second = [await make_screening_article(db, project_id) for _ in range(2)]
-    second_ids = await enroll_articles(db, project_id, second, by=MANAGER, enrolled_at=JAN_2)
-    first_ids = await enroll_articles(db, project_id, first, by=MANAGER, enrolled_at=JAN_1)
+    articles = [await make_screening_article(db, project_id) for _ in range(5)]
+    ids = await enroll_articles(db, project_id, articles, by=MANAGER)
 
     rows = (await _records(db, MANAGER, project_id))["rows"]
 
-    assert [row["assignment_id"] for row in rows] == _md5_order(first_ids) + _md5_order(second_ids)
+    assert [row["assignment_id"] for row in rows] == [str(i) for i in queue_order(ids)]
 
 
 async def test_records_carry_the_bibliographic_fields(db_session: AsyncSession) -> None:
@@ -433,11 +428,13 @@ async def test_full_text_rows_are_full_text_assignments_only(db_session: AsyncSe
     ta_sent, _ = await enroll_articles(db, project_id, [sent, ta_only], by=MANAGER)
     await add_ruling(db, ta_sent, MANAGER, "include")
     later, earlier = [await make_screening_article(db, project_id) for _ in range(2)]
-    await _ft_enroll(db, project_id, [later, earlier, sent])
+    reports = [later, earlier, sent]
+    enrolled = await _ft_enroll(db, project_id, reports)
+    of = dict(zip(enrolled, reports, strict=True))
 
     rows = (await _ft_records(db, MANAGER, project_id))["rows"]
 
-    assert [r["article_id"] for r in rows] == [str(later), str(earlier), str(sent)]
+    assert [r["article_id"] for r in rows] == [str(of[i]) for i in queue_order(enrolled)]
     assert [r["queue_rank"] for r in rows] == [0, 1, 2]
     assert {str(ta_only), str(bare)}.isdisjoint(r["article_id"] for r in rows)
 

@@ -32,7 +32,7 @@ from app.services.external_selection_service import active_ids, unanswered_group
 from app.services.prisma_invariants import invariant_violations
 from app.services.screening_assignment_states import assignment_states
 from app.services.screening_outcome import AssignmentState, is_include
-from app.services.screening_policy import ProjectPolicy, load_policy
+from app.services.screening_policy import ProjectPolicy, load_policy, screening_began_at
 from app.services.screening_review_service import full_text_candidates
 from app.services.search.identified import identified_by_source
 
@@ -182,7 +182,7 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
     ``identified`` counts every project article (enrolled, removed duplicate or
     not enrolled), so ``identified_total == duplicates_removed + other_removed
     + externally_selected + screened + not_yet_screened``, where ``screened`` are the
-    records with an answer or a ruling, and
+    records with an answer or a ruling, ``not_yet_screened`` is 0 until screening began, and
     ``screened_decided == excluded + sought_for_retrieval``. ``identified_by_source``
     counts every project article at least once, so identified >= total always and
     ``duplicates_removed`` is never negative; it is not clamped, so a break of
@@ -208,6 +208,8 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
         for aid, snap in snapshots.items()
         if aid not in answered and snap.article_id not in selected
     )
+    if not_yet_screened and await screening_began_at(db, project_id) is None:
+        not_yet_screened = 0  # it does not screen, so nothing waits for it
     ta_states = [snapshot.state for snapshot in snapshots.values()]
     box = screening_box(ta_states)
     ta_decisions = Counter(state.outcome.decision for state in ta_states if state.outcome)

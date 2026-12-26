@@ -9532,21 +9532,6 @@ export interface components {
              */
             version: string;
         };
-        /**
-         * PrefixRead
-         * @description One enrollment batch: how many records it enrolled and how many are in the blind prefix.
-         */
-        PrefixRead: {
-            /** Enrolled */
-            enrolled: number;
-            /**
-             * Enrolled At
-             * Format: date-time
-             */
-            enrolled_at: string;
-            /** In Prefix */
-            in_prefix: number;
-        };
         /** PrismaCountsRead */
         PrismaCountsRead: {
             /** Duplicates Removed */
@@ -12495,14 +12480,12 @@ export interface components {
          * ScreeningCalibrationRead
          * @description Calibration of the AI against the human outcome of the blind prefix of the queue.
          *
-         *     A report only: nothing here writes a decision. ``prefix_size`` and
-         *     ``prefix_by_enrollment`` are ``None`` unless the caller is a project manager.
+         *     A report only: nothing here writes a decision. ``prefix_size`` is
+         *     ``None`` unless the caller is a project manager.
          */
         ScreeningCalibrationRead: {
             /** Keys */
             keys: components["schemas"]["CalibrationKeyRead"][];
-            /** Prefix By Enrollment */
-            prefix_by_enrollment: components["schemas"]["PrefixRead"][] | null;
             /** Prefix Size */
             prefix_size: number | null;
         };
@@ -12712,6 +12695,8 @@ export interface components {
          *     phase's queue order, or the merged list's order on a read without ``phase``.
          *     ``held_as_duplicate`` is a ``to_screen`` record that may be a copy of another one, so
          *     it waits outside the queue until a manager settles it; it can still be answered.
+         *     ``selected_elsewhere`` is a title/abstract record without an outcome that is selected
+         *     outside prumo, so nobody is asked about it; it can still be answered.
          */
         ScreeningRecordRow: {
             /**
@@ -12757,6 +12742,11 @@ export interface components {
             publication_year: number | null;
             /** Queue Rank */
             queue_rank: number;
+            /**
+             * Selected Elsewhere
+             * @default false
+             */
+            selected_elsewhere: boolean;
             /**
              * Status
              * @enum {string}

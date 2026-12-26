@@ -112,10 +112,19 @@ def has_main_pdf(article: type[Article] | AliasedClass[Article]) -> ColumnElemen
     return looked_up(ArticleFile.article_id == article.id, ArticleFile.file_role == "MAIN")
 
 
+def selected_elsewhere(article: type[Article]) -> ColumnElement[bool]:
+    """An active external selection of the article, in its current project."""
+    return looked_up(
+        ExternalSelection.article_id == article.id,
+        ExternalSelection.project_id == article.project_id,
+        ACTIVE_SELECTION,
+    )
+
+
 # THE queue order (the queue, the AI run selection and the calibration prefix use it):
-# oldest enrollment first, then md5(assignment id), a stable shuffle within an enrollment
-# that is the same for every reviewer.
-QUEUE_ORDER = (ScreeningAssignment.enrolled_at, func.md5(cast(ScreeningAssignment.id, Text)))
+# md5(assignment id), a stable shuffle that is the same for every reviewer. Records
+# imported later mix with the old ones.
+QUEUE_ORDER = (func.md5(cast(ScreeningAssignment.id, Text)),)
 
 
 _S = TypeVar("_S", bound=Select[Any])
@@ -247,6 +256,14 @@ class ScreeningRepository:
             .where(Article.project_id == project_id, removed_duplicate(Article))
         )
         return int((await self.db.execute(stmt)).scalar_one())
+
+    async def selected_elsewhere_ids(self, *, project_id: UUID) -> set[UUID]:
+        """The articles actively selected outside prumo, for a caller that narrows them to
+        live records: one gone from the project, or removed as a duplicate, may be among them."""
+        stmt = select(ExternalSelection.article_id).where(
+            ExternalSelection.project_id == project_id, ACTIVE_SELECTION
+        )
+        return set((await self.db.execute(stmt)).scalars().all())
 
     async def removed_among(self, *, project_id: UUID, article_ids: Sequence[UUID]) -> set[UUID]:
         """The given project articles that are removed duplicates."""

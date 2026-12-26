@@ -230,7 +230,7 @@ export function nextToScreen(rows: Row[], currentArticleId: string | null): Row 
   return queue[0] ?? null;
 }
 
-/** The §5 row fields in wire order, except `phase` (a phase export needs no phase column) and `held_as_duplicate` (a passing state of the queue); the records payload carries no abstract. */
+/** The §5 row fields in wire order, except `phase` (a phase export needs no phase column) and `held_as_duplicate` and `selected_elsewhere` (passing states of the queue); the records payload carries no abstract. */
 export const RECORD_CSV_COLUMNS: readonly (keyof Row)[] = [
   'article_id', 'assignment_id', 'queue_rank', 'title', 'first_author', 'publication_year', 'journal_title',
   'pmid', 'doi', 'ingestion_source', 'has_pdf', 'status', 'my_decision', 'my_exclusion_reason', 'outcome',

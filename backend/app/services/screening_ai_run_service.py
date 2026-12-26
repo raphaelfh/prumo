@@ -36,7 +36,8 @@ from app.services.project_ai_context import (
 )
 from app.services.screening_ai_snapshot import snapshot_criteria
 from app.services.screening_config_service import ProjectNotFoundError
-from app.services.screening_errors import ScreeningStateError
+from app.services.screening_errors import ScreeningStateError, not_configured
+from app.services.screening_policy import load_policy
 from app.services.screening_settings import ai_visible_of, ai_visible_since_of
 from app.worker import queue_health
 from app.worker.queue_health import QueueUnavailableError
@@ -64,6 +65,10 @@ class ScreeningAiRunService:
         project = await ProjectRepository(self.db).get_by_id(project_id)
         if project is None:
             raise ProjectNotFoundError
+        # Every article has an assignment, so nothing else stops a run on a project that does
+        # not screen.
+        if not (await load_policy(self.db, project_id)).configured:
+            raise not_configured()
         question = review_question_of(project)
         criteria = snapshot_criteria(
             protocol_inclusion_criteria(

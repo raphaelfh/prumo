@@ -17,6 +17,7 @@ const row = (id: string, title: string): ScreeningRecordRow => ({
   first_author: 'Smith J',
   has_pdf: false,
   held_as_duplicate: false,
+  selected_elsewhere: false,
   ingestion_source: 'pubmed',
   journal_title: 'Lancet',
   my_decision: null,
