@@ -3,7 +3,9 @@
  * region, the record body (the reading column) and the decision labels.
  */
 import {useId, type ReactNode, type Ref} from 'react';
+import {Link} from 'react-router';
 
+import {Button} from '@/components/ui/button';
 import {Skeleton} from '@/components/ui/skeleton';
 import {t} from '@/lib/copy';
 import type {ScreeningAssignmentRead, ScreeningDecisionCreate} from '@/services/screeningService';
@@ -22,6 +24,22 @@ export function Notice({title, body, children}: {title: string; body?: string; c
       </div>
       {children}
     </div>
+  );
+}
+
+/** A project with no records: records are imported elsewhere, so whoever can import gets one link to Articles. */
+export function NoRecords({canImport}: {canImport: boolean}) {
+  return (
+    <Notice
+      title={t('screening', 'noArticlesTitle')}
+      body={t('screening', canImport ? 'noArticlesBody' : 'noArticlesViewerBody')}
+    >
+      {canImport && (
+        <Button asChild size="sm">
+          <Link to={{search: '?tab=articles'}}>{t('screening', 'noArticlesAction')}</Link>
+        </Button>
+      )}
+    </Notice>
   );
 }
 

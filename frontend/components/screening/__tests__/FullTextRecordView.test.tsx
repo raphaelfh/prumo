@@ -56,6 +56,7 @@ function row(overrides: Partial<ScreeningRecordRow> = {}): ScreeningRecordRow {
     doi: null,
     first_author: 'Smith J',
     has_pdf: false,
+    held_as_duplicate: false,
     ingestion_source: 'pubmed',
     journal_title: 'Lancet',
     my_decision: null,
@@ -118,6 +119,7 @@ function assignment(overrides: Partial<ScreeningAssignmentRead> = {}): Screening
     ai_suggestion: null,
     can_change: false,
     can_resolve: false,
+    copies_differ: false,
     ...overrides,
   };
 }

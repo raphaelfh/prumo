@@ -2,7 +2,8 @@
  * The one authenticated shell: sidebar + mobile drawer + Topbar around every
  * shell route (`/`, `/projects/:projectId`, `/settings`). The sidebar runs the
  * full height; the header sits in the content column, beside `<main>`.
- * The sidebar toggle is pinned over the top-left corner, drawn once here.
+ * The sidebar toggle is pinned over the top-left corner, drawn once here. A
+ * page's right panel (`SidePanel`) goes into the slot after that column.
  *
  * It derives everything from the URL and deliberately does NOT consume
  * ProjectContext — ProjectProvider stays wrapping ProjectView alone
@@ -20,6 +21,7 @@ import {ProjectSidebar} from './ProjectSidebar';
 import {MobileSidebar} from './MobileSidebar';
 import {PanelToggleButton} from './PanelToggleButton';
 import {PanelTogglePin, PinnedToggle} from './PinnedToggle';
+import {SidePanelSlot} from './SidePanel';
 import {useSidebar} from '@/contexts/SidebarContext';
 import {HeaderActionsProvider} from '@/contexts/HeaderActionsContext';
 import {useShellLocation} from '@/hooks/useShellLocation';
@@ -99,6 +101,7 @@ export const AppShell: React.FC = () => {
             <Outlet />
           </main>
         </div>
+        <SidePanelSlot />
       </div>
     </HeaderActionsProvider>
   );

@@ -9,5 +9,6 @@ export const PIN_ROOM = {
     'lg:pl-9 lg:@[48rem]/headerbar:pl-6 lg:[@media(pointer:coarse)]:pl-11 lg:[@media(pointer:coarse)]:@[48rem]/headerbar:pl-8',
   headerRight:
     'pr-9 @[48rem]/headerbar:pr-6 [@media(pointer:coarse)]:pr-11 [@media(pointer:coarse)]:@[48rem]/headerbar:pr-8',
+  panelRow: 'pr-12 [@media(pointer:coarse)]:pr-14',
   sidebarRow: 'pl-12 [@media(pointer:coarse)]:pl-14',
 };

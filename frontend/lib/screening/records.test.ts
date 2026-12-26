@@ -8,6 +8,7 @@ import {
   defaultStatusView,
   excludedReportsCsv,
   filterRecords,
+  inMyQueue,
   isReadOnly,
   myDecisionValuesFor,
   nextToScreen,
@@ -32,6 +33,7 @@ function row(overrides: Partial<Row> = {}): Row {
     doi: null,
     first_author: null,
     has_pdf: false,
+    held_as_duplicate: false,
     ingestion_source: null,
     journal_title: null,
     my_decision: null,
@@ -341,6 +343,34 @@ describe('sortRecords', () => {
 describe('progress', () => {
   it('counts enrolled, decided and my to-screen rows', () => {
     expect(progress(COUNTS_FIXTURE)).toEqual({decided: 3, enrolled: 7, myLeft: 2});
+  });
+});
+
+describe('a possible duplicate', () => {
+  const held = row({held_as_duplicate: true, queue_rank: 1});
+  const after = row({queue_rank: 2});
+  const rows = [held, after];
+  const base = {search: '', filters: {}};
+
+  it('is left out of my queue, and stays in All', () => {
+    expect(inMyQueue(held)).toBe(false);
+    expect(inMyQueue(after)).toBe(true);
+    expect(statusCounts(rows)).toMatchObject({all: 2, to_screen: 1});
+    expect(progress(rows)).toEqual({decided: 0, enrolled: 2, myLeft: 1});
+    expect(filterRecords(rows, {...base, status: 'to_screen'})).toEqual([after]);
+    expect(filterRecords(rows, {...base, status: 'all'})).toEqual(rows);
+    expect(nextToScreen(rows, null)).toBe(after);
+    expect(nextToScreen(rows, after.article_id)).toBeNull();
+  });
+
+  it('stays listed once answered in this session', () => {
+    const keep = new Set([held.article_id]);
+    expect(filterRecords(rows, {...base, status: 'to_screen', keep})).toEqual(rows);
+  });
+
+  it('is in the queue when an older server says nothing of it', () => {
+    const {held_as_duplicate: _unsaid, ...old} = after;
+    expect(inMyQueue(old as Row)).toBe(true);
   });
 });
 

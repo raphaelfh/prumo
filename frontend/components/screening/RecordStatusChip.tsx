@@ -1,6 +1,7 @@
 /**
  * A record's screening status as a small tinted chip; an arbitrated outcome
- * carries a muted "Arbitrated" suffix.
+ * carries a muted "Arbitrated" suffix. A record held out of the queue reads
+ * "Possible duplicate" in place of its status.
  */
 import {t} from '@/lib/copy';
 import type {screening} from '@/lib/copy/screening';
@@ -33,15 +34,25 @@ export const RECORD_STATUS_TONE: Record<RecordStatus, string> = {
   not_enrolled: 'border border-dashed border-border text-muted-foreground',
 };
 
-export function RecordStatusChip({status, arbitrated = false}: {status: RecordStatus; arbitrated?: boolean}) {
+export function RecordStatusChip({
+  status,
+  arbitrated = false,
+  held = false,
+}: {
+  status: RecordStatus;
+  arbitrated?: boolean;
+  held?: boolean;
+}) {
   return (
     <span
       className={cn(
         'inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded-sm px-1.5 py-px text-[11px] font-medium leading-none',
-        RECORD_STATUS_TONE[status],
+        held ? 'bg-muted text-foreground' : RECORD_STATUS_TONE[status],
       )}
     >
-      <span className="truncate leading-[1.25]">{t('screening', RECORD_STATUS_LABEL[status])}</span>
+      <span className="truncate leading-[1.25]">
+        {t('screening', held ? 'statusPossibleDuplicate' : RECORD_STATUS_LABEL[status])}
+      </span>
       {arbitrated && (
         <>
           <span aria-hidden="true">·</span>

@@ -10,6 +10,10 @@ owner: '@raphaelfh'
 > last, the constitution clause), on the condition that every screen uses the full window and one
 > header and side-panel standard: `2026-12-24-layout-standard-design.md` · Owner: @raphaelfh · Ceiling: prod
 >
+> **Amended 2026-12-25** at the owner's request: groups of more than two possible duplicates
+> (3.3), the sides and soft colours of the answers (3.2), "One person, AI first" (3.4), where the
+> AI also suggests whether to include, with its 0 to 100 score.
+>
 > Our own design. Once approved it supersedes, for screening and deduplication,
 > `2026-05-03-screening-and-imports-design.md`,
 > `2026-10-23-screening-v1-ai-prescreen-design.md`,
@@ -88,21 +92,23 @@ last record's result on the right. The bar keeps its height and the answers thei
 places, whether the panel is open or not and also in Look again, where the current answer reads
 "Keep Exclude" in its own place. An answer loads the next record at once.
 
-- **Title & abstract:** `I` Include, `M` Maybe, `E` Exclude.
+- **Title & abstract**, left to right: `E` Exclude, `M` Maybe, `I` Include **[owner]**.
 - **Full text:** the PDF. `I` Include; `E` turns the criteria in the panel into the question
   "Which criterion rules it out?", and their own digit picks the one main reason (required;
-  the last one is "Other reason"). One list, one numbering. A bare digit never excludes. Without a PDF: **Add PDF** or **Not
-  retrieved** (`N`), nothing else; `J` skips. One line repeats the person's own
+  the last one is "Other reason"). One list, one numbering. A bare digit never excludes. Exclude and Include keep
+  their sides and the middle stays empty. Without a PDF only **Add PDF** and **Not retrieved**
+  (`N`) show, neutral, sharing the full width on a phone, and `E` and `I` do nothing; `J` skips. One line repeats the person's own
   answer of the first phase, without its match.
 - **Last record**, a reserved place in the bar, always with its name so it is not read as the
   open one: "Barros 2022. You: Exclude. AI match 71" and, when the findings do not fit the
   answer, why, with **Look again** (`B`). The large number belongs only to the open record.
 - **Show now** (`R`) opens the AI for the open record before the answer and marks that answer
-  for good. It exists only when one person decides, and not during a random check (section 6).
+  for good. It exists only when one person decides with the match after the answer, not under AI first
+  (3.4) and not during a random check (section 6).
 - **Look again**, also any answered record: the same screen with the AI open (3.5).
 - **Second look** is the one place for everything that needs another reading, and says why:
   "You and Ana differ", "AI findings do not fit your answer", "Your maybe". The AI has findings,
-  never an opinion: "The AI found no reason to exclude. Randomised trial: unclear." or "The
+  never an opinion there: "The AI found no reason to exclude. Randomised trial: unclear." or "The
   AI found a criterion that is not met: randomised trial."
 - **All records:** search, one row per record with the answer and, once answered, the match.
 - **Keys** are printed only on the answers and on Enter; the rest is in the **Keys** panel (`?`): `U` undo,
@@ -111,9 +117,17 @@ places, whether the panel is open or not and also in Look again, where the curre
   back. `?` can turn single keys off (WCAG 2.1.4). A held key does nothing, an answer key is
   ignored until 350 ms of quiet after a new record appears, and no answer key works while Setup,
   key terms, keys, a menu or a slider is open (the bar says so; Criteria does not pause them): in the prototypes a fast double press answered a record nobody had read.
-- No answer button is filled, so none is suggested. An answer that did not save stays on
+- **Soft colours [owner].** Exclude, Maybe and Include carry tints of equal strength from the
+  app's danger, warning and success hues (8% at rest, 14% on hover, 20% pressed), so the
+  buttons favour none, also when the AI suggests one. The word stays in the text colour; the hue is on a fixed icon and the border, and
+  the place is fixed, so colour is never the only sign. The recorded answer has 16% and a solid
+  2 px border in its own colour. The same small icon and hue marks an answer in lists and in the
+  last record; rows are never tinted. An AI result is never green or red. The rule of
+  `frontend-ux` that a recorded choice is always green with a check changes in `title_screen`.
+- An answer that did not save stays on
   screen as "Not saved. Retry", and the queue does not run ahead of it.
-- Phone: text first, answers at thumb reach, 44 px targets, criteria one tap away.
+- Phone: text first, answers at thumb reach, 44 px targets, criteria one tap away. Under AI first
+  the findings stand below the text.
 
 ### 3.2.1 Key terms
 
@@ -130,11 +144,39 @@ match, and the app claims no speed or accuracy for them.
 ### 3.3 Duplicates
 
 Checked after every import, and once when an existing project first opens Screening. Certain
-copies are **removed**; possible duplicates wait as groups; the rest are left alone. A group
-shows the copies side by side with only the differing rows in focus: `S` Same record, `D`
-Different. The app keeps the most complete copy and never asks which. **Removed** lists each
-removal with its rule or person, and **Restore**. While a group waits, only the copy that
-would be kept is in the screening queue, so nobody reads a record twice; nothing is blocked.
+copies are **removed**; possible duplicates wait as groups of two or more **[owner]**; the rest
+are left alone.
+
+- **One group per screen**, only the differing rows in focus. The kept copy comes first, marked
+  "Kept", and stays fixed; the others stand beside it in columns of at least 240 px and scroll.
+  The app picks the kept copy and never asks which: extraction data first, then full-text
+  answers, then title and abstract answers, then today's order.
+- **Two copies:** `S` Same record, `D` Different. No ticks.
+- **Three or more:** one question, "Which of these are the kept record?" Each other copy has a
+  checkbox, "Same as the kept one", with its number, which is also its key. It starts ticked only
+  when that copy matches the kept one directly. A copy joined only through another starts
+  unticked and says so: "Looks like copy 2, not like the kept one".
+- **`S`** removes the ticked copies and is off when nothing is ticked. A copy the person unticked
+  by hand is stored as different. A copy nobody touched stores nothing and comes back as the next
+  pair. The button says both: "Same record: remove 2. 1 more to compare".
+- **`D`**, "None is the same", sets each copy apart from the kept one only. Those that still look
+  alike come back as their own group.
+- **An earlier answer** about a pair shows on the copy, "You said different on 3 Nov", which
+  starts unticked; the same answer again writes nothing.
+- **`U`** takes back the whole answer to the group and puts back what stood before it. `J`/`K`
+  move between groups. A held key does nothing, a key waits for 350 ms of quiet after a group
+  appears, the same key is not taken twice within 600 ms, and all pause while a menu, Setup or a
+  confirmation is open.
+- Both buttons are neutral, `D` on the left and `S` on the right.
+- **Phone:** the kept copy on top, then one card per copy with only its differing rows and a
+  44 px tick, both buttons at the bottom.
+
+**Removed** lists each removal with its rule or person, and **Restore**, one copy at a time.
+While a group waits, its unanswered copies that match the kept one directly stay out of the
+screening queue, as long as the kept one is itself in that phase (enrolled; at full text, also kept
+at title/abstract), else nobody would be asked about either. A copy joined only through another
+stays in, because it may be another study.
+Nothing is blocked.
 
 Only who can manage sees Duplicates, its count, Removed and Restore, as today **[call]**.
 
@@ -145,9 +187,10 @@ One list per phase and one tick. Guidance shows only under the chosen line.
 | Choice | Guidance shown |
 |---|---|
 | **One person** decides | Title/abstract: accepted by Cochrane, but finds fewer studies than two people. Full text: Cochrane asks for two people. |
+| **One person, AI first** **[owner]** | The AI reads each record first. You then read it and answer every one. This counts as one person, not two. Seeing the AI first can sway you, even when it is wrong. Say in your report that you used it. Full text: Cochrane asks for two people. |
 | **Two people** decide, without seeing each other's answers | What Cochrane asks for at full text. Settle differences together. |
 | **AI only** **[owner]** (title/abstract, under "More") | Not accepted for a review presented as systematic. |
-| Tick: **AI also reads every record** and shows its match and the quotes (either phase) | You still read every record. The AI does not replace a second person. Say in your report that you used it. |
+| Tick: **AI also reads every record** and shows its match and the quotes (either phase) | You still read every record. The AI does not replace a second person. Say in your report that you used it. Hidden under AI first, which includes it. |
 
 Full text has one more line, **No full-text step**. **Default [call]:** one person in both
 phases, no AI. When two or more members can screen, the full-text line suggests "Two people"
@@ -161,10 +204,24 @@ no longer wait for a second person." No answer is ever deleted.
 **Two people differ.** Both see the record under Second look with both answers. Either of them,
 or a manager or consensus member, records what they agreed, stored with that name.
 
-**When the AI match shows [owner]:** after I answer (default) or before I answer. With two
-people it shows only after both have answered, and a record that still waits for the second
+**When the AI match shows [owner]:** the line decides, there is no separate setting. With the
+tick it shows after the answer; under One person, AI first it shows before. With two people it shows only after both have answered, and a record that still waits for the second
 person never shows it, whatever the setting is changed to. The test agents, the one in the
-owner's role included, all ended at "after".
+owner's role included, all ended at "after", so that is what the tick means.
+
+**One person, AI first.** On screen: the text; Criteria open with Met, Not met or Unclear and the
+quote of each; the AI's suggestion with the match, "AI suggests: Exclude. Match 18"; its own
+sentence folded; then the three equal answers, none chosen. Records come by match, those not scored in
+their own group after. A record without a reading can be answered at once: "The AI has not read
+this record. You can answer now." Nothing is decided without the person.
+
+**The suggestion [owner].** Under AI first, and only there, the AI says Include or Exclude
+together with its score from 0 to 100. Both come from the same reading and must agree with the
+findings **[call]**: Exclude needs a criterion that speaks against the record, with its quote;
+when score, findings and suggestion do not fit together, or the criteria are mostly Unclear, it
+says "AI is unsure" and gives no side. It is labelled as the AI's, in neutral colours, never on an
+answer button, and there is no key or button that accepts it or answers several records at once
+**[call]**. Methods counts how many answers followed the suggestion and how many did not.
 
 ### 3.5 AI
 
@@ -174,7 +231,8 @@ owner's role included, all ended at "after".
   people, each order comes from that person's answers only. Methods says the list was sorted.
 - **AI match** (the tick, one per phase). The AI reads the text against the written criteria
   and returns, for each criterion, Met, Not met or Unclear with a literal quote, and then one
-  rating from 0 to 100 of how well the text fits. It never says include or exclude. Shown as
+  rating from 0 to 100 of how well the text fits. It says include or exclude only
+  under AI first (3.4). Shown as
   `72`, with "How well the text fits your criteria, 0 to 100. Not a probability" and its place
   among the records read so far, "Higher than 88% of the 1,648 records read by the AI". Never a percentage, confidence or accuracy.
 - **Reasons.** Quotes first; a click lights the passage (page number at full text). The AI's
@@ -193,8 +251,8 @@ owner's role included, all ended at "after".
   answers." The rule is stated beside it, and when it moves by itself one line says so: "Line
   moved from 45 to 40 after your last answers." It labels
   and sorts, never hides or excludes, and only speaks about records whose match this person may
-  already see: with "after I answer", no label, group, order or filter tells where an unanswered
-  record stands. With "before I answer", the list by match cut by the line is the reading order, at title and
+  already see: with the tick, no label, group, order or filter tells where an unanswered
+  record stands. Under AI first, the list by match cut by the line is the reading order, at title and
   abstract and at full text.
   With two people there is no line. New criteria, model or prompt recompute it **[call]**: a
   line from a random sample with a confidence bound was dropped, because 150 random records are
@@ -208,11 +266,13 @@ owner's role included, all ended at "after".
 - **Methods text** is counted from stored answers, never from the current setting: how many
   records one person and two people decided and how many wait; answers before the match, after
   it, and changed after it; how many the AI sent to Second look and how many changed; reading
-  order, random at first and then learned, also said on the home screen; the random check when one
+  order, random at first and then learned, also said on the home screen; under AI first, three
+  counts: findings shown before the answer, findings not opened but the record placed by the AI's
+  order, and no AI reading, the only one that is "without the AI"; the random check when one
   was run; how many key terms the AI suggested; the line and any move by hand. A sentence whose
   count is zero is left out.
 - **Consent.** Turning it on shows the number of records, the model and whose key pays, and
-  asks once per phase; later imports are read under the same consent, up to the shown limit.
+  asks once per phase; choosing AI first saves the choice and the consent together; later imports are read under the same consent, up to the shown limit.
   Nobody waits for it. It also reads what was answered before it was turned on.
 - **Second look** from the AI is a to-do, not an outcome. At title/abstract it lists an exclusion
   when no criterion speaks against the record; at full text also an inclusion when one does.
@@ -229,7 +289,7 @@ owner's role included, all ended at "after".
 | State | What shows |
 |---|---|
 | Loading | Skeleton rows |
-| No records | "No records yet" and **Import records** |
+| No records | "No records yet. Records you import in Articles or Search appear here." and **Import records**, a link to Articles; a viewer sees no link. Screening has no other import control **[owner]** |
 | Duplicate check running | "Checking 1,976 records for duplicates", screening already usable |
 | Nothing left | "1,664 screened. 18 to resolve. 96 for full text", one button for the first that is not zero |
 | Waiting for a colleague | "You are done. Ana has 210 left." |
@@ -238,6 +298,8 @@ owner's role included, all ended at "after".
 | The open record was removed or moved | Said once; the next one loads |
 | Someone else took the last place on the record | Said once; the next one loads |
 | The duplicate check failed | One line and Retry |
+| The group of duplicates changed while open | Nothing is saved; said once; the new group shows |
+| AI first, record not read yet | "The AI has not read this record. You can answer now." |
 | The choice was changed by someone else | The new one is shown; nothing is saved over it |
 | New records after finishing | "38 new records to screen"; PRISMA is marked incomplete |
 | A list or record did not load | One line and Retry; header and panel stay |
@@ -277,7 +339,7 @@ owner's role included, all ended at "after".
    except a final Maybe with no full-text step: that is Second look too.
 5. **Decided stays decided.** A record is decided when its answers satisfy any choice in force
    since its newest answer. Nothing is stamped or stored, and switching one, two, one and back
-   changes no decided record.
+   changes no decided record. One person, AI first counts as one person.
 6. **Full text.** A record kept at title/abstract gets its full-text assignment in the same
    transaction. It is live while that outcome stands: one function returns the live full-text
    assignments, and the queue, PDF matching, the missing-PDF count, PRISMA, scope and the AI all
@@ -296,7 +358,8 @@ owner's role included, all ended at "after".
    record and change it, until a full-text answer exists.
    A manager is blinded to the AI suggestion only on a record they have never answered, a
    withdrawn answer included.
-9. **AI match.** Second look lists a record when the outcome is excluded, nobody who excluded it
+9. **AI match.** An answer given under AI first stores whether the AI's order placed the record.
+   Second look lists a record when the outcome is excluded, nobody who excluded it
    had seen that phase's result, and the findings hold no Not met inclusion and no Met
    exclusion. At full text the reverse holds too. The AI never changes an outcome.
 10. **Leaving or entering the included set** by any bulk action (choice, full-text step,
@@ -316,8 +379,11 @@ owner's role included, all ended at "after".
     numbers are starting values, held by a golden set of pairs in the tests.
 12. **A rule never** touches a pair a person ruled on, a copy with an answer or extraction
     work, selected elsewhere or linked to a study, or a conference-like record. In a group every removed copy must match the kept one
-    directly. Restore writes `distinct`, Undo writes `cleared`. When a person says Same and both copies were
-    answered differently, the kept copy goes to Second look.
+    directly. Restore writes `distinct`. Undo writes `cleared`, or the ruling that stood before the
+    answer it takes back. When a person says Same and any of the copies were answered
+    differently, the kept copy goes to Second look; with two people only after both have answered
+    it, and until then the group shows only that a copy has an answer. An answer never moves from
+    one record to another: a kept copy without one goes to the normal queue.
 13. **PRISMA and Methods** come from the rows, and every slice carries its own part: removals by
     rule and by person count as "duplicate records removed"; "excluded by automation tools"
     counts only records an AI excluded with no person's answer; Methods names records decided
@@ -330,7 +396,7 @@ Each module owns its tables; others call its functions only.
 
 | Module | Interface | Owns |
 |---|---|---|
-| Duplicates | `request(project)`, `rule`, `restore`, `counts` | `article_duplicate_verdicts` (+ `rule`, `rule_version`, `score`; `decided_by` nullable; exactly one of person or rule), new `article_duplicate_pairs` (possible ones), new `article_duplicate_checks` (per project: running, done or failed, rule version, when) |
+| Duplicates | `request(project)`, `resolve_group(shown, kept, same, different)`, `restore`, `counts` | `article_duplicate_verdicts` (+ `rule`, `rule_version`, `score`; `decided_by` nullable; exactly one of person or rule), new `article_duplicate_pairs` (possible ones), new `article_duplicate_checks` (per project: running, done or failed, rule version, when) |
 | Who decides | `current`, `preview(change)`, `set(change, expected_policy_id)` | new `screening_policies` (append-only: project, phase, decides, ai_match, match_shows, line (empty: suggested), set_by, created_at) |
 | Decisions | `decide`, `undo`, `resolve`, `articles_with_activity`; `assignment_states` stays the only derivation | `screening_assignments`, `screening_decisions` (+ `withdrawn`, reason id, protocol version), `screening_arbitrations` |
 | Order | `order_for(project, person)` | new `screening_orders` (one row per person) |
@@ -341,6 +407,11 @@ Each module owns its tables; others call its functions only.
 
 - **How the check runs.** An importer calls `request(project_id)`, commits, then kicks a Celery task,
   which checks the whole project. An article typed by hand is covered by the next check.
+- **A group's answer** is checked under the project lock against the copies that were shown: if the
+  group changed, nothing is saved. It writes one verdict row for each pair with the kept copy, never
+  a chain, and returns them so Undo takes back that answer alone. No migration.
+- **`ai_match` and `match_shows`** stay columns, written by the chosen line: AI first is one
+  person, AI on, shown before.
 - **The seen mark** is derived from `screening_ai_views`. The check that ties
   `ai_visible_at_decision` to `ai_suggestion_id` goes; both columns stay as history. An import after
   consent queues a new run under it; reading stops if that person leaves or the limit is reached.
@@ -370,7 +441,8 @@ Each module owns its tables; others call its functions only.
 - **Views and the panel.** A sent result counts as seen, so a closed panel requests no AI result,
   Criteria is keyed by record and phase, and key-term suggestions are neither requested nor
   counted beside an unanswered record. Findings are their own query, enabled only while Criteria is
-  open for that record and never prefetched; record and list reads carry no AI field.
+  open for that record and never prefetched (under AI first it opens by itself, and on a phone the
+  findings load with the record); record and list reads carry no AI field.
 - **Kept from today:** the note (in the answer bar), batch PDF attach and the Missing PDF filter (full
   text home), exports and row checks (All records), the full-text file notice (above the PDF), the
   link to included reports (Nothing left). The rest of today's screening screens goes with the
@@ -423,13 +495,13 @@ wave. The rest run one after the other: they share the screening page, the Metho
 | dedup_engine | Rules, the check, possible pairs, counts by rule | Golden set: no distinct pair removed; an answered copy never removed; a restored pair survives a new check; concurrent answer and removal cannot both win; a correction, erratum or retraction is never paired |
 | shell_frame | The layout standard's frame: header in the content column, full-height sidebar, both toggles fixed in the window corners | One 48 px header and no outer margin at 1440, 1280x720, 820 and 390; each toggle moves 0 px when its side opens; every existing page still opens |
 | policy | Policies, new derivation, "has begun", full-text step, resolving by the pair, undo, Who decides (inside `ScreeningSettings`, in place of the count fields, until `title_screen` moves it to the panel) | Table test of rule 4 for every pair of answers; one-two-one and two-one-two flip no outcome; preview equals result; colleague's answer never served early; both production decisions (one include, one exclude, one reviewer) read the same (fixture); the hold ends after another answer or five minutes; two undos in a row work; Calibration reads the policy until `ai_match` removes it |
-| dedup_screen | Groups, Removed, Restore; the shared `SidePanel` with its first user | `S`, `D`, undo and Restore by keyboard and on a phone (E2E); Same on copies answered differently goes to Second look; only the copy that would be kept is queued |
+| dedup_screen | Groups, Removed, Restore; the shared `SidePanel` with its first user | `S`, `D`, ticks, undo and Restore by keyboard and on a phone (E2E); A like B, B like C, A not like C: `S` untouched, then C is asked next; `D` on two and two leaves the other two as a group; undo brings back an earlier "different"; a double `S` answers one group only; the kept copy by each pair of kinds of work; a copy with full-text answers or extraction data asks first and says what leaves; Same on copies answered differently goes to Second look; the queue holds out only direct matches; first commit: "Import from PubMed" leaves Screening, and every role that can import still can from Articles and Search |
 | entry | Trigger, backfill, automatic full text, the seven usual reasons on the server, the Overview's actions and counts; enroll and send deleted | A project without screening shows the same extraction, PRISMA, overview and protocol page before and after; external selection keeps its box; rules 3 and 10 ask first; a browser insert and a project move each leave exactly one assignment; turning full text off is refused after an answer |
 | title_screen | Home, Setup, reading screen, Second look, All records, phone | From records and no set-up, one click then `I` stores a decision (E2E); a failed save stops the queue; a held or doubled key answers one record, and a steady quick pace (one answer every 400 ms) loses none; until `ai_match`, Calibration stays a manager view, where the AI run starts and stops, and the new screens keep showing today's suggestion under today's rules and sending its id; `G E`, `G R` on an open record store nothing; a viewer sees Setup read-only; single keys can be turned off |
 | fulltext_screen | PDF, reasons, Not retrieved, Skip | A reason is required and can be changed later by mouse, touch or key; seven usual reasons work without a protocol |
 | sorting | Classifier (named in the plan, its dependency declared) and order | Relevant records come earlier than at random (fixture); a colleague's answers never change my order |
 | key_terms | Terms from the protocol and the person, AI suggestions, panel, marks | Selected words become a term in two actions; no suggestion is served for an unanswered record; a colleague's term is not served before both answered |
-| ai_match | Match, line, findings, quotes, consent, views, Second look reason, Methods counts at title/abstract; calibration deleted; ADR, constitution, docs | With the default no response holds a match before the person's answer; a quote not in the text never reaches the screen; Undo and lists keep the mark; the Methods text equals a recount of the rows after every change of setting; with "after I answer" nothing served tells on which side of the line an unanswered record is; one overall rating and the mean of the criteria were compared on public labelled sets, run by the owner because it spends their key |
+| ai_match | Match, line, findings, quotes, consent, views, Second look reason, Methods counts at title/abstract; calibration deleted; ADR, constitution, docs | With the default no response holds a match before the person's answer; a quote not in the text never reaches the screen; Undo and lists keep the mark; the Methods text equals a recount of the rows after every change of setting; a suggestion is served only under AI first, always with its score, and never one the findings contradict; with the tick nothing served tells on which side of the line an unanswered record is; one overall rating and the mean of the criteria were compared on public labelled sets, run by the owner because it spends their key |
 | ai_fulltext | Match, line and findings with pages at full text | A quote opens its passage; no PDF means not scored; the full-text screen never shows the first phase's match before the answer; turning it on leaves the included set unchanged |
 | ai_only | Random check and section 6 | Without 10 kept and a named acceptance nothing is decided; pausing the check shows nothing; PRISMA splits person and automation |
 
@@ -448,6 +520,10 @@ Each slice updates its own steps of `screening.ui.e2e.ts` in the same PR, and te
 - **Reading cost of the AI.** Consent per phase with the count; cancel; today's per-call limits.
 - **The match steers later answers**, even when shown only after each one. The mark, the counts
   in Methods make it visible; they do not remove it.
+- **The suggestion steers the person.** In a reader study of mammograms, very experienced readers
+  were right 82% of the time when the AI was right and 45.5% when it was wrong (RSNA, 2 May 2023).
+  The owner chose it for AI first; the guidance under that line, the quotes and the counts in
+  Methods make it visible, they do not remove it.
 - **The rating itself is not validated on prumo's users.** One overall rating against the mean
   of the criteria is compared on public labelled sets before `ai_match` ships; the screen claims
   nothing beyond counts of this review's own answers.

@@ -44,7 +44,7 @@ from tests.integration.helpers.search_events import (
 from tests.integration.helpers.shared_fixtures import make_project, throwaway_project
 
 #: ``prisma_counts`` on a project with no choice of who decides.
-PRISMA_STATEMENTS = 11
+PRISMA_STATEMENTS = 12
 BUDGET_MS = 1_500
 
 

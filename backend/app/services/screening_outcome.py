@@ -81,7 +81,7 @@ class AssignmentState:
 
 _PENDING = AssignmentState("pending", None)
 _HELD = AssignmentState("held", None)
-_CONFLICT = AssignmentState("conflict", None)
+CONFLICT = AssignmentState("conflict", None)
 
 
 def is_include(state: AssignmentState) -> bool:
@@ -122,7 +122,7 @@ def derive_state(
         return _PENDING
     if ruling is not None:
         if ruling.decision == "maybe" and not has_full_text:
-            return _CONFLICT
+            return CONFLICT
         return AssignmentState(
             "decided", Outcome("arbitrated", ruling.decision, ruling.exclusion_reason, False)
         )
@@ -138,10 +138,10 @@ def derive_state(
         decision = "exclude"
     elif is_full_text:
         if len(values) != 1 or values == {"exclude"}:
-            return _CONFLICT
+            return CONFLICT
         decision = next(iter(values))
     elif "exclude" in values or (not has_full_text and "maybe" in values):
-        return _CONFLICT
+        return CONFLICT
     else:
         decision = "maybe" if "maybe" in values else "include"
     kind: ScreeningOutcomeKind = "solo" if len(decisions) == 1 else "consensus"

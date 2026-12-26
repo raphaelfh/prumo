@@ -157,6 +157,8 @@ class ScreeningRecordRow(BaseModel):
     of a full-text row. ``phase`` is the phase the row's status and decisions
     come from. ``queue_rank`` is the 0-based position in the returned list: the
     phase's queue order, or the merged list's order on a read without ``phase``.
+    ``held_as_duplicate`` is a ``to_screen`` record that may be a copy of another one, so
+    it waits outside the queue until a manager settles it; it can still be answered.
     """
 
     article_id: UUID
@@ -181,6 +183,7 @@ class ScreeningRecordRow(BaseModel):
     ta_outcome: ScreeningDecisionValue | None
     ta_outcome_kind: ScreeningOutcomeKind | None
     ta_reviewer_count: int | None
+    held_as_duplicate: bool = False
 
 
 class ScreeningRecordsRead(BaseModel):
@@ -261,6 +264,11 @@ class ScreeningAssignmentRead(BaseModel):
     ai_suggestion: ScreeningAiSuggestionRead | None
     can_change: bool = Field(description="The caller may answer again, replacing their answer.")
     can_resolve: bool = Field(description="The caller may record what was agreed.")
+    copies_differ: bool = Field(
+        description="A removed copy of this record was answered differently, so it needs a second "
+        "look. True only for a caller whose status is `conflict`; it never says what the copy's "
+        "answer was."
+    )
 
 
 class ScreeningUndo(BaseModel):

@@ -150,9 +150,29 @@ describe('buildMethodsText', () => {
     expect(buildMethodsText(FACTS, NO_AI, null)).not.toContain('matching rules');
   });
 
+  it('states what people removed also when no rule removed anything', () => {
+    const text = (n: number) => buildMethodsText({...FACTS, duplicates_by_person: n}, NO_AI, null);
+    expect(text(1)).toContain('1 duplicate record was removed by a person.');
+    expect(text(3)).toContain('3 duplicate records were removed by a person.');
+    expect(text(0)).not.toContain('by a person');
+  });
+
+  it('states the records decided again after a merge, apart from settled differences', () => {
+    const text = (n: number | undefined) =>
+      buildMethodsText(
+        {...FACTS, full_text: {...FACTS.full_text, settled_after_merge: n}} as MethodsFacts, NO_AI, null,
+      ).split('\n').find((line) => line.startsWith('At full text'));
+    expect(text(2)).toBe(
+      'At full text, one person decided 1 record. 2 records whose copies had different answers were decided again.',
+    );
+    expect(text(1)).toContain('1 record whose copies had different answers was decided again.');
+    expect(text(0)).not.toContain('copies');
+    expect(text(undefined)).not.toContain('copies'); // an older server
+  });
+
   it('says nothing of a phase whose figures are all zero', () => {
     const none = {decided_by_one: 0, decided_by_two: 0, waiting: 0, settled_by_pair: 0, settled_by_other: 0,
-      choice_changes: []};
+      settled_after_merge: 0, choice_changes: []};
     const text = buildMethodsText({...FACTS, title_abstract: none, full_text: none}, NO_AI, null);
     expect(text).not.toMatch(/title and abstract|full text,|decided|wait|Differences|Who decides/);
   });

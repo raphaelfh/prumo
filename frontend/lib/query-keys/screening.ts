@@ -8,6 +8,7 @@
 import type {QueryClient} from '@tanstack/react-query';
 
 import type {ListScope} from '@/lib/scope';
+import type {DuplicateGroupsRequest} from '@/services/duplicateGroupsService';
 import type {components} from '@/types/api/schema';
 
 type ScreeningPhase = components['schemas']['ScreeningRecordRow']['phase'];
@@ -52,6 +53,11 @@ export const screeningKeys = {
   /** The facts the Methods text is built from: under `project`, so every screening write refreshes it. */
   methods: (projectId: string) => [...screeningKeys.project(projectId), 'methods'] as const,
   duplicates: (projectId: string) => [...screeningKeys.project(projectId), 'duplicates'] as const,
+  duplicateStatus: (projectId: string) => [...screeningKeys.duplicates(projectId), 'status'] as const,
+  duplicateGroups: (projectId: string, request: DuplicateGroupsRequest) =>
+    [...screeningKeys.duplicates(projectId), 'groups', request] as const,
+  duplicatesRemoved: (projectId: string) => [...screeningKeys.duplicates(projectId), 'removed'] as const,
+  duplicatesRemovedIds: (projectId: string) => [...screeningKeys.duplicates(projectId), 'removed-ids'] as const,
   /** The review-scope read: under `project`, so every screening write refreshes it. */
   scope: (projectId: string, scope: ListScope) => [...screeningKeys.project(projectId), 'scope', scope] as const,
   /** What an export of `request` would include; refreshed with every screening write. */

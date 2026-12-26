@@ -132,7 +132,7 @@ describe('ScreeningWorkspace — keyboard', () => {
         return ok(assignmentFor(ALPHA));
       }),
     );
-    // The PubMed dialog now lives in ProjectView; the filter popover is the dialog this workspace owns.
+    // The filter popover is the dialog this workspace owns.
     press('f');
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     passKeyGuard();
@@ -219,7 +219,7 @@ describe('ScreeningWorkspace — keyboard', () => {
     const betaBox = box('Beta cohort');
     await user.click(betaBox);
     // The help button sits in the toolbar row, beside the other toolbar actions.
-    const toolbarRow = screen.getByRole('button', {name: 'Import from PubMed'}).parentElement!;
+    const toolbarRow = screen.getByRole('button', {name: 'Start screening'}).parentElement!;
     expect(within(toolbarRow).getByRole('button', {name: 'Keyboard shortcuts'})).toBeInTheDocument();
     // Maximized, the list (and its toolbar) is hidden, yet `?` still opens the popover.
     fireEvent.keyDown(window, {key: '|', code: 'Backslash', ctrlKey: true, metaKey: true, shiftKey: true});

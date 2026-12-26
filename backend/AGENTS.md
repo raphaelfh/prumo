@@ -102,7 +102,8 @@ guard that drifted or was never made.
   (`ExtractionBatchService.create`) re-resolve it; the export `scope` and
   batch `scope` fields are the only client inputs.
 - **"Nobody can still change this outcome"** →
-  `screening_assignment_states.outcome_is_final`: decided, `may_rule` closed to an
+  `screening_assignment_states.outcome_is_final`: decided, in no waiting group
+  of duplicates, `may_rule` closed to an
   arbitrator, and more than one answer (a single answer may be re-decided whenever one
   person decides, so it is open whatever the current choice). Anything that shows a
   manager AI-derived data about a decided record (calibration disagreements)
@@ -116,6 +117,10 @@ guard that drifted or was never made.
   and `may_rule` are the only change rules; `may_join` says who may still add an answer.
   `held` is decided only in `screening_outcome.derive_state`. Undo compares the client's
   decision id with the caller's newest counted answer, never looks it up.
+- **"A removed copy was answered differently"** → `screening_merged_answers`, asked only by
+  `LoadedAssignments.states`: the record reads `conflict` with `copies_differ` until a ruling made
+  while the copy was merged into it (`ruled_while_merged`). A read serves `copies_differ` only to
+  a caller whose status is `conflict`, and never the copy's answer.
 - **Screening lock order:** project row, then the title/abstract assignment, then the
   full-text one. Answer, undo, ruling and extraction creation take the project
   `FOR SHARE` (`settings_for_share`), setting a choice `FOR UPDATE`; never upgrade in one
@@ -137,7 +142,10 @@ guard that drifted or was never made.
   project-scope connection in its project), `pat_service.owned_token` (a
   personal access token or OAuth connection in its owner; `kind` is part
   of the predicate), `screening_review_service.owned_decisions` (screening
-  decisions in their assignment), `external_selection_service.owned_selections`
+  decisions in their assignment), `duplicate_answer_service.owned_verdicts` (duplicate
+  rulings in their author and their project, an Undo's own rows left out; any missing,
+  foreign or another person's raises `NotFoundError`, answered 404),
+  `external_selection_service.owned_selections`
   (ACTIVE external selections of articles in their project; any missing, foreign
   or removed raises `ExternalSelectionNotFoundError`, answered 404),
   `study_service.owned_study` (a study in its project) and
@@ -244,10 +252,20 @@ guard that drifted or was never made.
   its editor's name).
 - Endpoints may not reach a repository, so an api-layer guard calls the
   service wrapper (`assert_instance_in_coordinate`), not the repo.
+- **The groups of copies that wait** → `duplicate_read_service.waiting_groups`, the one
+  reader: what is shown, counted and answered is grouped by it. Never read the stored pairs
+  as groups.
+- **A duplicate ruling in its author and project** → `duplicate_answer_service.owned_verdicts`
+  (Undo; missing, foreign, another person's or itself an Undo: one 404).
+- **A possible duplicate kept out of the queue** → `duplicate_read_service.held_copies` with
+  `duplicate_groups.held_in_phase`, asked per phase; chosen without answers, it blocks nothing.
+- **"A removed copy was answered differently"** → `AssignmentSnapshot.copies_differ`, read
+  from `assignment_states` and never re-derived.
 - **Asking for a duplicate check** → `DuplicateCheckService.request`, commit, then
   `kick_duplicate_check` when it answered True, through `asyncio.to_thread` in async code
   (an import: `request_check_after_import`).
-  A rule's removal is written only by `DuplicateCheckService.run`; a new writer that
+  A rule's removal is written only by `DuplicateCheckService.run`, and put back as it was
+  when a Restore is undone (`DuplicateAnswerService.undo`); a new writer that
   protects a record from it takes the project row for share first (ADR 0029).
 
 CI: `scripts/fitness/check_scope_guards.py` — a second implementation of

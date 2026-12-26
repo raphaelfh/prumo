@@ -18,8 +18,8 @@ vi.mock('@/services/studiesService', async (importOriginal) => ({
   postStudyReport: vi.fn(),
 }));
 vi.mock('@/hooks/shared/useLibraryArticlesQuery', () => ({useLibraryArticlesQuery: vi.fn()}));
-vi.mock('@/hooks/screening/useDuplicates', () => ({
-  useDuplicates: () => ({data: {open: [], resolved: []}, isPending: false, isError: false, refetch: vi.fn()}),
+vi.mock('@/hooks/screening/useDuplicateGroups', () => ({
+  useRemovedDuplicateIds: () => ({data: {article_ids: []}, isPending: false, isError: false, refetch: vi.fn()}),
 }));
 
 import {LinkRelatedReportDialog} from '@/components/articles/LinkRelatedReportDialog';

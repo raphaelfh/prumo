@@ -11,7 +11,7 @@ import {useKeyboardShortcuts, type Binding} from './useKeyboardShortcuts';
 
 function fireKeydown(
   key: string,
-  opts: {meta?: boolean; ctrl?: boolean; alt?: boolean; shift?: boolean; target?: HTMLElement} = {},
+  opts: {meta?: boolean; ctrl?: boolean; alt?: boolean; shift?: boolean; repeat?: boolean; target?: HTMLElement} = {},
 ) {
   const target = opts.target ?? document.body;
   const event = new KeyboardEvent('keydown', {
@@ -20,6 +20,7 @@ function fireKeydown(
     ctrlKey: opts.ctrl ?? false,
     altKey: opts.alt ?? false,
     shiftKey: opts.shift ?? false,
+    repeat: opts.repeat ?? false,
     bubbles: true,
     cancelable: true,
   });
@@ -351,5 +352,26 @@ describe('useKeyboardShortcuts', () => {
     // Precondition: the same key with nothing focused does fire.
     fireKeydown('Enter');
     expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it('fires once for a held key whose binding ignores repeats', () => {
+    const once = vi.fn();
+    const every = vi.fn();
+    const bindings: Binding[] = [
+      {type: 'chord', key: 's', ignoreRepeat: true, handler: once},
+      {type: 'chord', key: 'j', handler: every},
+    ];
+    renderHook(() => useKeyboardShortcuts({bindings, enabled: true}));
+
+    fireKeydown('s');
+    // The held key is still claimed, so the browser does nothing with it either.
+    expect(fireKeydown('s', {repeat: true}).defaultPrevented).toBe(true);
+    fireKeydown('s', {repeat: true});
+    expect(once).toHaveBeenCalledTimes(1);
+
+    // A binding that does not ask still follows a held key.
+    fireKeydown('j');
+    fireKeydown('j', {repeat: true});
+    expect(every).toHaveBeenCalledTimes(2);
   });
 });

@@ -29,11 +29,12 @@ from app.models.external_selection import ExternalSelection
 from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment
 from app.models.study import Study, StudyOverlapFlag, StudyReport
 from app.repositories.duplicate_predicates import removed_duplicate
+from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.screening_repository import live_assignments
-from app.schemas.duplicates import DuplicateVerdictCreate, DuplicateVerdictValue
+from app.schemas.duplicates import DuplicateVerdictValue
 from app.services.duplicate_check_service import DuplicateCheckService
+from app.services.duplicate_read_service import waiting_groups
 from app.services.duplicate_rules import RULE_VERSION, FoundPair
-from app.services.duplicate_service import DuplicateService
 from app.worker.tasks import duplicate_tasks
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
@@ -41,8 +42,10 @@ from tests.integration.helpers.engine_setup import client_as, run_in_extract_at
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
+    add_ruling,
     enroll_articles,
     make_screening_article,
+    withdraw_decision,
 )
 from tests.integration.helpers.shared_fixtures import make_project, throwaway_project
 
@@ -97,6 +100,10 @@ async def _waiting(db: AsyncSession, project_id: UUID) -> list[tuple[UUID, UUID,
     return [tuple(row) for row in (await db.execute(stmt)).all()]
 
 
+async def _groups(db: AsyncSession, project_id: UUID) -> list[list[UUID]]:
+    return [[c.article_id for c in g.copies] for g in await waiting_groups(db, project_id)]
+
+
 async def _queue(db: AsyncSession, project_id: UUID) -> Sequence[ScreeningAssignment]:
     return (await db.execute(live_assignments(project_id, TITLE_ABSTRACT))).scalars().all()
 
@@ -104,8 +111,14 @@ async def _queue(db: AsyncSession, project_id: UUID) -> Sequence[ScreeningAssign
 async def _rule_on(
     db: AsyncSession, project_id: UUID, copy: UUID, kept: UUID, verdict: DuplicateVerdictValue
 ) -> None:
-    item = DuplicateVerdictCreate(article_id=copy, kept_article_id=kept, verdict=verdict)
-    await DuplicateService(db).write_verdicts(project_id, MANAGER, [item])
+    await DuplicateRepository(db).add_verdict(
+        project_id=project_id,
+        article_id=copy,
+        kept_article_id=kept,
+        verdict=verdict,
+        basis="pmid",
+        decided_by=MANAGER,
+    )
 
 
 async def _row(db: AsyncSession, project_id: UUID) -> ArticleDuplicateCheck:
@@ -194,6 +207,12 @@ async def _decide(db: AsyncSession, project_id: UUID, article_id: UUID) -> None:
     await add_decision(db, assignment, MANAGER, "include")
 
 
+async def _decide_and_withdraw(db: AsyncSession, project_id: UUID, article_id: UUID) -> None:
+    (assignment,) = await enroll_articles(db, project_id, [article_id], by=MANAGER)
+    answer = await add_decision(db, assignment, MANAGER, "include")
+    await withdraw_decision(db, assignment, MANAGER, answer)
+
+
 async def _answer_at_full_text(db: AsyncSession, project_id: UUID, article_id: UUID) -> None:
     (assignment,) = await enroll_articles(
         db, project_id, [article_id], by=MANAGER, phase="full_text"
@@ -274,6 +293,52 @@ async def test_a_copy_a_person_worked_on_is_never_removed(
     assert await _waiting(db, both) == [(second, first, True, "pmid")]
 
 
+async def _rule_at_full_text(db: AsyncSession, project_id: UUID, article_id: UUID) -> None:
+    (assignment,) = await enroll_articles(
+        db, project_id, [article_id], by=MANAGER, phase="full_text"
+    )
+    await add_ruling(db, assignment, MANAGER, "include")
+
+
+async def test_the_copy_with_the_most_advanced_work_is_the_one_to_keep(
+    db_session: AsyncSession,
+) -> None:
+    """Rising work on the newer record, a title/abstract answer on the older one."""
+    db = db_session
+    for work in (_answer_at_full_text, _rule_at_full_text, _extract):
+        project_id = await make_project(db)
+        older, newer = await _twins(db, project_id)
+        await _decide(db, project_id, older)
+        await work(db, project_id, newer)
+
+        await _check(db, project_id)
+
+        assert await _verdicts(db, project_id) == []
+        assert await _waiting(db, project_id) == [(older, newer, True, "pmid")], work.__name__
+
+
+async def test_the_sources_say_which_work_exists(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    expected: dict[UUID, str | None] = {}
+    for acts, work in (
+        ((), None),
+        ((_select_elsewhere,), None),
+        ((_decide_and_withdraw,), None),
+        ((_decide,), "title_abstract"),
+        ((_decide, _answer_at_full_text), "full_text"),
+        ((_answer_at_full_text, _extract), "extraction"),
+    ):
+        article_id = await make_screening_article(db, project_id)
+        for act in acts:
+            await act(db, project_id, article_id)
+        expected[article_id] = work
+
+    sources = await DuplicateRepository(db).article_sources(project_id=project_id)
+
+    assert {s.article_id: s.work for s in sources} == expected
+
+
 async def test_a_pair_a_person_cleared_is_not_removed_again(db_session: AsyncSession) -> None:
     db = db_session
     project_id = await make_project(db)
@@ -327,7 +392,9 @@ async def test_a_chain_waits_the_same_after_two_checks(db_session: AsyncSession)
     for _ in range(2):
         await _check(db, project_id)
         assert await _removed(db, project_id) == {b}
-        assert await _waiting(db, project_id) == [(c, a, True, "doi_title")]
+        # Stored between its own two records, so that B back would be asked about C again.
+        assert await _waiting(db, project_id) == [(c, b, True, "doi_title")]
+        assert await _groups(db, project_id) == [[a, c]]
 
 
 @pytest.mark.parametrize("enroller_known", [True, False])
@@ -518,6 +585,7 @@ async def test_a_finished_check_reads_done_until_the_rules_change(
     assert (read.status, read.outdated, read.records) == ("done", False, 2)
     assert read.finished_at is not None
 
+    assert RULE_VERSION == 2  # 1 did not order the kept copy by its work
     await _set_row(db, project_id, rule_version=RULE_VERSION - 1)
     assert (await service.read(project_id)).outdated is True
 

@@ -33,6 +33,7 @@ function rows(decidedEvery: number): ScreeningRecordRow[] {
     doi: null,
     first_author: `Author ${index}`,
     has_pdf: false,
+    held_as_duplicate: false,
     ingestion_source: 'pubmed',
     journal_title: `Journal ${index % 40}`,
     my_decision: null,

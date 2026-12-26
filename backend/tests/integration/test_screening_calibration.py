@@ -16,6 +16,8 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.screening import ScreeningArbitration, ScreeningDecision
+from app.services.screening_assignment_states import assignment_states
+from app.services.screening_policy import load_policy
 from tests.integration.conftest import SEED
 from tests.integration.helpers.screening_ai_fixtures import (
     add_suggestion,
@@ -32,6 +34,7 @@ from tests.integration.helpers.screening_fixtures import (
     set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
+from tests.integration.test_duplicate_answers import _wait
 
 MANAGER = SEED.primary_profile
 DAY_0 = datetime(2025, 1, 1, tzinfo=UTC)
@@ -298,6 +301,25 @@ async def test_disagreements_are_manager_only(db_session: AsyncSession) -> None:
         "assignment_id", "article_id", "title", "human_decision", "human_reasons",
         "ai_suggestion", "ai_reason",
     }  # fmt: skip
+
+
+async def test_a_disagreement_on_a_possible_duplicate_is_withheld(db_session: AsyncSession) -> None:
+    """A merge can reopen the record, so a manager must not have read the AI's verdict on it."""
+    db = db_session
+    world = await _dual_world(db, ["exclude", "include"], ["include", "include"])
+    rows = await assignment_states(
+        db,
+        project_id=world.project_id,
+        phase="title_abstract",
+        policy=await load_policy(db, world.project_id),
+    )
+    article = rows[world.assignments[0]].article_id
+    other = await make_screening_article(db, world.project_id, title="A copy")
+    await _wait(db, world.project_id, (other, article))
+
+    (key,) = (await _get(db, MANAGER, world.project_id))["keys"]
+
+    assert (key["disagreements"], key["disagreements_withheld"]) == ([], 1)
 
 
 async def test_a_solo_record_is_counted_but_never_listed(db_session: AsyncSession) -> None:

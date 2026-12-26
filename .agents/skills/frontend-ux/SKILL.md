@@ -299,7 +299,12 @@ cancel lifecycle is a route, not a popup. A popup is right only when:
 |---|---|
 | `AlertDialog` | A decision blocks the page: confirm, discard, delete. |
 | `Dialog` | A short, one-step form or a transient picker. |
-| `Sheet` | Persistent context beside a page that stays readable (inspector, history, diff). |
+| `Sheet` | Publishing review (diff), the phone menu, batch details; and the inspector and history sheets until they become views. |
+
+**Persistent context beside a page is a view of the right panel** (`components/layout/SidePanel`
+with `useSidePanel`), not a new `Sheet` and not a second split: one panel per page, a portal into
+`AppShell`, so the page keeps its state. A page has a split shell or `SidePanel`, never both (same
+shortcut). Rules: `docs/superpowers/design-system/sidebar-and-panels.md` § 10.
 
 **One frame, three sizes — never a width, height or padding class on the content**
 (`check_ui_primitives.py` gates it):
@@ -429,4 +434,4 @@ A phone is a first-class target (390 wide), not a squeezed desktop. Rules, each 
 6. **Overlays.** Below `sm` a dialog is a bottom sheet; the nav drawer and every Radix sheet close on backdrop tap and Escape. No gesture library: swipe-to-close is not offered.
 7. **Safe areas.** The viewport meta carries `viewport-fit=cover`; anything pinned to the bottom pads with `env(safe-area-inset-bottom)` (`overlayFooter` does: `pb-[max(1.25rem,env(safe-area-inset-bottom))]`).
 8. **No horizontal page scroll.** At 360, 390 and 430 wide `document.documentElement.scrollWidth <= innerWidth` on every page. Check it in the browser loop (Playwright `isMobile: true, hasTouch: true`, which also makes `pointer: coarse` match) and list targets under 44x44 with the target census of § 6.
-9. **One-pane master-detail.** On a phone in either orientation (`useIsPhone`: below `sm`, or touch with a short viewport, so turning it never remounts an unsaved edit) a list + record screen (`ListDetailSplitShell`: Articles, Screening, Duplicates) shows ONE pane at a time. Opening a record replaces the list, toolbar and status strip with the record at full height under a Back bar (labelled ghost button, copy `layout.backToList`); there is no resize handle and no half-height record. The list stays mounted but `invisible` + `inert` and still laid out, so its scroll position, filters, search and checked rows survive; Back, Escape (where the shell owns Escape) and the panel toggle at the right end of the top bar (§2) close the record and focus returns to the cursor row. Between `sm` and `lg` the stacked resizable split stays; from `lg` the docked split. The browser back gesture is not wired: the selection lives in the URL with `replace`, so it leaves the page, not the record.
+9. **One-pane master-detail.** On a phone in either orientation (`useIsPhone`: below `sm`, or touch with a short viewport, so turning it never remounts an unsaved edit) a list + record screen (`ListDetailSplitShell`: Articles, Screening) shows ONE pane at a time. Opening a record replaces the list, toolbar and status strip with the record at full height under a Back bar (labelled ghost button, copy `layout.backToList`); there is no resize handle and no half-height record. The list stays mounted but `invisible` + `inert` and still laid out, so its scroll position, filters, search and checked rows survive; Back, Escape (where the shell owns Escape) and the panel toggle at the right end of the top bar (§2) close the record and focus returns to the cursor row. Between `sm` and `lg` the stacked resizable split stays; from `lg` the docked split. The browser back gesture is not wired: the selection lives in the URL with `replace`, so it leaves the page, not the record.

@@ -237,6 +237,7 @@ export function AssignmentView({
   const ruling = (
     <>
       {read.outcome && <OutcomeSection outcome={read.outcome} />}
+      {read.copies_differ && <p className="text-[13px] text-foreground">{t('screening', 'copiesDiffer')}</p>}
       <Section title={t('screening', rulingTitle)}>
         <ConflictRulingForm
           read={read}
@@ -306,7 +307,11 @@ export function AssignmentView({
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className={cn('mx-auto flex w-full flex-col gap-3 px-4 py-4', columnWidth)}>
           <div>
-            <RecordStatusChip status={row.status} arbitrated={row.outcome_kind === 'arbitrated'} />
+            <RecordStatusChip
+              status={row.status}
+              arbitrated={row.outcome_kind === 'arbitrated'}
+              held={row.held_as_duplicate}
+            />
           </div>
           {withRail ? (
             <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
