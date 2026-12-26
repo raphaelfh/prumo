@@ -447,6 +447,36 @@ describe('undo', () => {
     expect(server.reads).toHaveLength(1);
   });
 
+  it('an undo whose response was lost is not said as refused: its record opens', async () => {
+    press('exclude');
+    await pass(400);
+    press('maybe');
+    await pass(400);
+    server.failures = [{error: offline(), stored: true}];
+    const undone = queue.undo();
+    await pass(600);
+    await expect(undone).resolves.toBe(true);
+    expect(server.log).toEqual(['r1:exclude', 'r2:maybe', 'r2:undo']);
+    // What Undo takes back next comes with the list.
+    expect(queue.snapshot()).toMatchObject({open: {id: 'r2'}, notice: {kind: 'undone', record: {id: 'r2'}}, undoable: null});
+    expect(server.reads).toHaveLength(1);
+  });
+
+  it('an undo that did not arrive is said, and the answer stays', async () => {
+    press('exclude');
+    await pass(400);
+    server.failures = [{error: offline()}];
+    const undone = queue.undo();
+    await pass(600);
+    await expect(undone).resolves.toBe(false);
+    expect(queue.snapshot()).toMatchObject({
+      open: {id: 'r2'},
+      notice: {kind: 'refused', record: {id: 'r1'}},
+      undoable: {assignment_id: 'r1'},
+      saving: false,
+    });
+  });
+
   it('does nothing when there is nothing to take back', async () => {
     await expect(queue.undo()).resolves.toBe(false);
     expect(server.requests).toEqual([]);

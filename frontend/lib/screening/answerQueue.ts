@@ -483,6 +483,16 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     });
   }
 
+  /** An undo without a response may have arrived: then the record holds no answer of mine. */
+  async function undoneAfterAll(id: string): Promise<ScreeningUndoResult | null> {
+    try {
+      const assignment = await patiently(() => deps.check(id));
+      return assignment.my_decision === null ? {assignment, undoable: null} : null;
+    } catch {
+      return null;
+    }
+  }
+
   async function takeBack(record: RecordRef | undefined, decisionId: string): Promise<boolean> {
     let error: unknown = null;
     let result: ScreeningUndoResult | null = null;
@@ -490,6 +500,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       result = await patiently(() => deps.undo(decisionId));
     } catch (reason) {
       error = reason;
+      if (record && answerFailure(reason) === 'send_again') result = await undoneAfterAll(record.id);
     }
     if (closed) return false;
     alone = null;
@@ -511,6 +522,8 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       go(undone);
       notice = {kind: 'undone', record: undone};
       deps.wrote({read: assignment, undoable: result.undoable});
+      // Only the list knows the answer before it.
+      if (error) readList(true);
     } else {
       if (record) notice = {kind: 'refused', record, error};
       readList(true);
