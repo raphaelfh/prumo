@@ -61,6 +61,7 @@ from app.schemas.protocol_draft import (
     ProtocolDraftRead,
     ProtocolDraftState,
 )
+from app.services.ai_job import engine_problem
 from app.services.llm_connection_service import ConnectionUnavailableError, MissingCredentialError
 from app.services.llm_engine_service import EngineRetiredError
 from app.services.profile_names import profile_names
@@ -255,12 +256,8 @@ async def _engine(
     time helps, and whether it runs on the deployment's key."""
     try:
         engine = await draft_engine(db, project_id=project_id, user_id=user_id)
-    except MissingCredentialError:
-        return None, "MISSING_API_KEY", None, False
-    except EngineRetiredError as gone:
-        return None, "OWN_ENGINE_RETIRED" if gone.own else "ENGINE_RETIRED", None, False
-    except ConnectionUnavailableError:
-        return None, "LLM_ENDPOINT_UNAVAILABLE", None, False
+    except (MissingCredentialError, EngineRetiredError, ConnectionUnavailableError) as error:
+        return None, engine_problem(error), None, False
     entry = find_entry(engine.target.provider, engine.target.model)
     shown = ProtocolDraftEngine(
         model=entry.label if entry else engine.target.model,

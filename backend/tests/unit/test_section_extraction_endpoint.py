@@ -914,7 +914,11 @@ class TestAssertAiKickoff:
             )
         assert engine is _ENGINE
         assert role.await_args.args[1:] == (pid, uid)
-        assert engine_ready.await_args.kwargs == {"project_id": pid, "user_id": uid}
+        assert engine_ready.await_args.kwargs == {
+            "project_id": pid,
+            "user_id": uid,
+            "allow_global": True,
+        }
 
 
 async def test_direct_endpoint_uses_durable_identity_and_reports_enqueue_failure():

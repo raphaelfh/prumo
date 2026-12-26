@@ -7,17 +7,21 @@ Redis nothing is kept and the caller asks PubMed again.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
+from app.core.config import settings
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
 
 _LIFETIME_S = 24 * 60 * 60
+# Short: without Redis the answer is asked of PubMed again.
+_CACHE_TIMEOUT_S = 1
 
 
 def _utc_today() -> date:
@@ -54,3 +58,17 @@ class DayCache:
             await self._redis.set(self._key(kind, text), value, ex=_LIFETIME_S)
         except RedisError as exc:
             _unavailable(exc)
+
+
+@asynccontextmanager
+async def open_day_cache() -> AsyncIterator[DayCache]:
+    """The cache on its own connection, closed on exit: for a route and for the worker."""
+    redis = Redis.from_url(
+        settings.REDIS_URL,
+        socket_timeout=_CACHE_TIMEOUT_S,
+        socket_connect_timeout=_CACHE_TIMEOUT_S,
+    )
+    try:
+        yield DayCache(redis)
+    finally:
+        await redis.aclose()
