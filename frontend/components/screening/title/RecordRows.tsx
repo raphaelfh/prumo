@@ -22,7 +22,7 @@ import type {ScreeningRecordRow} from '@/services/screeningService';
 
 const HEAD_CLASS = cn(TABLE_CELL_CLASS, 'h-8 text-[11px] font-medium uppercase tracking-wider text-muted-foreground');
 const CELL_CLASS = cn(TABLE_CELL_CLASS, 'py-1.5 text-[13px]');
-const BOX_CLASS = 'relative z-10 h-3.5 w-3.5 rounded-sm [@media(pointer:coarse)]:after:-inset-[15px]';
+const BOX_CLASS = 'relative z-10 h-3.5 w-3.5 rounded-sm [@media(pointer:coarse)]:after:-inset-4';
 const OPEN_CLASS =
   'block w-full min-w-0 rounded-sm text-left text-foreground after:absolute after:inset-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring';
 // What the window estimates with; a mounted row is measured.

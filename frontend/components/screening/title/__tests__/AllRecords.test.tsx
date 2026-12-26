@@ -75,6 +75,16 @@ describe('AllRecords', () => {
     expect(second).toHaveTextContent(/Beta cohort.*Barros, M/);
   });
 
+  // jsdom has no layout: this pins the class contract. 12px inside the border, and 16px each way.
+  it('gives a finger 44px on the 14px boxes', async () => {
+    serveLists([ALPHA]);
+    show();
+    await screen.findByRole('table');
+    for (const box of screen.getAllByRole('checkbox')) {
+      expect(box).toHaveClass('h-3.5', '[@media(pointer:coarse)]:after:-inset-4');
+    }
+  });
+
   it('a viewer reads the outcome in place of Your answer', async () => {
     serveLists([
       row({status: 'included', outcome: 'include'}),
