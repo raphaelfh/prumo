@@ -11,6 +11,10 @@ so what follows one is always our suffix.
 
 When nine articles share a site's number, the next one gets a fingerprint of the number
 and the row's text. It names one record of the source, so it is matched as the number is.
+
+A link proves less than an id: one PDF holds the abstracts of a whole congress. What it
+takes for two records with one link to be one study is ``is_same_study``. When in doubt they
+are two: the duplicate check shows a copy too many, and nobody sees a lost study.
 """
 
 from __future__ import annotations
@@ -19,7 +23,7 @@ import json
 import re
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from hashlib import sha256
 from itertools import chain, count
 from urllib.parse import unquote
@@ -30,6 +34,7 @@ from app.repositories.record_id_repository import (
     FINGERPRINT,
     MAX_HOLDERS,
     WEAK,
+    FileEvent,
     HeldId,
     StrongId,
     nth_id,
@@ -41,6 +46,15 @@ from app.services.duplicate_rules import normalize_title
 _MAX_LENGTH = 200
 _HOST = re.compile(r"^(?:https?://)?(?:[^/?#@]*@)?([^/?#:]+)", re.IGNORECASE)
 
+#: The page of one study in ClinicalTrials.gov, in its present and older addresses.
+_STUDY_PAGE = re.compile(
+    r"^https?://(?:[\w-]+\.)*clinicaltrials\.gov/(?:study|show|ct2/show(?:/\w+)?)/NCT\d{8}(?!\d)",
+    re.IGNORECASE,
+)
+
+#: By article, the ``title_key`` of every title it is known by: its own, and those of its events.
+KnownTitles = defaultdict[UUID, set[str]]
+
 InRun = tuple[str, UUID | None, int]  # an id of the run, its article, its position in the file
 
 
@@ -48,6 +62,20 @@ def identity(record: RisArticleRecord) -> tuple[str | None, str | None, str | No
     """The record's PMID, DOI and landing URL as they are stored and matched."""
     pmid = (record.pmid or "").strip() or None
     return pmid, normalize_doi(record.doi), normalize_url(record.url_landing)
+
+
+def new_article(article_id: UUID, record: RisArticleRecord) -> StoredArticle:
+    """The article that is made from the record."""
+    pmid, doi, url = identity(record)
+    return StoredArticle(
+        article_id,
+        record.title,
+        pmid,
+        doi,
+        url,
+        record.publication_year,
+        next(iter(record.authors or ()), None),
+    )
 
 
 def _folded(value: str | None) -> str:
@@ -63,6 +91,144 @@ def _digest(value: str, length: int) -> str:
 def title_key(title: str) -> str:
     """Equal for titles that differ only in case, spaces and punctuation."""
     return _digest(_folded(title), 16)
+
+
+def known_titles(
+    articles: Iterable[StoredArticle], kept: Iterable[tuple[UUID, str]]
+) -> KnownTitles:
+    titles: KnownTitles = defaultdict(set)
+    for article in articles:
+        titles[article.id].add(title_key(article.title))
+    for article_id, key in kept:
+        titles[article_id].add(key)
+    return titles
+
+
+def _name_words(name: str) -> tuple[str, ...]:
+    """Folded, without accents or punctuation."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", name) if not unicodedata.combining(c))
+    return tuple(word for part in plain.split() if (word := normalize_title(part)))
+
+
+def _full_name_words(name: str) -> tuple[str, ...]:
+    """Of a name written without a comma, initials left out (``Silva JA``, ``J. Silva``)."""
+    parts = name.replace(".", ". ").split()
+    long = [part for n, part in enumerate(parts) if not _is_initials(part, first=n == 0)]
+    return _name_words(" ".join(long)) or _name_words(name)
+
+
+def _is_initials(part: str, *, first: bool) -> bool:
+    """Two or three capitals too, but not in front: ``LI Wei``."""
+    letters = [c for c in part if c.isalpha()]
+    return len(letters) <= 1 or (not first and len(letters) <= 3 and part.isupper())
+
+
+def _other_family_name(one: str | None, other: str | None) -> bool:
+    """Whether two authors, both known, have different family names.
+
+    It stands before the comma. Without one it can be at either end of the name.
+    """
+    names = [
+        (_name_words(name.split(",", 1)[0]), True)
+        if "," in name
+        else (_full_name_words(name), False)
+        for name in (one or "", other or "")
+    ]
+    (a, a_is_family), (b, b_is_family) = names
+    if not a or not b or "".join(a) == "".join(b):
+        return False
+    if a_is_family and b_is_family:
+        return True
+    a_at_an_end = not b_is_family and a in (b[: len(a)], b[-len(a) :])
+    b_at_an_end = not a_is_family and b in (a[: len(b)], a[-len(b) :])
+    return not (a_at_an_end or b_at_an_end)
+
+
+def _differ(one: object, other: object) -> bool:
+    return bool(one) and bool(other) and one != other
+
+
+def _contradicts(record: RisArticleRecord, article: StoredArticle) -> bool:
+    """Whether a PMID, DOI, year or first author that both have says they are two studies."""
+    pmid, doi, _ = identity(record)
+    return (
+        _differ(pmid, article.pmid)
+        or _differ(doi, article.doi)
+        or _differ(record.publication_year, article.publication_year)
+        or _other_family_name(next(iter(record.authors or ()), None), article.first_author)
+    )
+
+
+def is_same_study(
+    record: RisArticleRecord, article: StoredArticle, titles: Collection[str]
+) -> bool:
+    """Whether a record is the study of an article it shares no PMID or DOI with.
+
+    The one rule for a match by link, and for judging again a join that an earlier import may
+    have made by the link alone. ``titles`` are the article's known ones. The page of a study
+    in ClinicalTrials.gov is that study's own, whatever the title.
+    """
+    url = identity(record)[2]
+    if url is not None and url == article.url_landing and _STUDY_PAGE.match(url):
+        return True
+    return title_key(record.title) in titles and not _contradicts(record, article)
+
+
+class IdentityIndex:
+    """The stored articles a batch's rows can match: by PMID, then by DOI, then by link.
+
+    ``articles`` are oldest first. A PMID or DOI keeps its first article; a link keeps them
+    all, and the first that ``is_same_study`` accepts wins. ``titles`` is shared with
+    ``SeenRecords`` and grows by ``learn``.
+    """
+
+    def __init__(self, articles: Iterable[StoredArticle], titles: KnownTitles) -> None:
+        self._titles = titles
+        self._by_pmid: dict[str, UUID] = {}
+        self._by_doi: dict[str, UUID] = {}
+        self._linked: list[StoredArticle] = []
+        self._place: dict[UUID, int] = {}
+        # By link, then by title: one link can lead to thousands of articles.
+        self._by_title: defaultdict[tuple[str, str], set[int]] = defaultdict(set)
+        self._by_link: dict[str, int] = {}
+        for article in articles:
+            self.add(article)
+
+    def add(self, article: StoredArticle) -> None:
+        if article.pmid:
+            self._by_pmid.setdefault(article.pmid, article.id)
+        if article.doi:
+            self._by_doi.setdefault(article.doi, article.id)
+        if article.url_landing:
+            place = self._place[article.id] = len(self._linked)
+            self._linked.append(article)
+            self._by_link.setdefault(article.url_landing, place)
+        self.learn(article.id, title_key(article.title), *self._titles[article.id])
+
+    def learn(self, article_id: UUID, *keys: str) -> None:
+        """More titles the article is known by."""
+        self._titles[article_id].update(keys)
+        if (place := self._place.get(article_id)) is not None:
+            url = self._linked[place].url_landing or ""
+            for key in keys:
+                self._by_title[(url, key)].add(place)
+
+    def find(self, record: RisArticleRecord) -> UUID | None:
+        pmid, doi, url = identity(record)
+        if pmid is not None and pmid in self._by_pmid:
+            return self._by_pmid[pmid]
+        if doi is not None and doi in self._by_doi:
+            return self._by_doi[doi]
+        if url is None or url not in self._by_link:
+            return None
+        # The first one of the link is all that the page of a registered study needs.
+        places = {self._by_link[url], *self._by_title.get((url, title_key(record.title)), ())}
+        for place in sorted(places):
+            article = self._linked[place]
+            article_id: UUID = article.id
+            if is_same_study(record, article, self._titles[article_id]):
+                return article_id
+        return None
 
 
 def _fingerprint(record: RisArticleRecord, *number: str) -> str:
@@ -142,12 +308,17 @@ def _shares_identifier(record: RisArticleRecord, held: HeldId) -> bool:
     return (pmid is not None and pmid == held.pmid) or (doi is not None and doi == held.doi)
 
 
-def _same_title(record: RisArticleRecord, held: HeldId) -> bool:
-    """The article's title or the one the source gave, when no PMID or DOI says otherwise."""
+def _same_title(record: RisArticleRecord, held: HeldId, known: Collection[str]) -> bool:
+    """The article's title or the one the source gave, when no PMID or DOI says otherwise.
+
+    The one a doubtful event holds may be a lost study's: the article's ``known`` titles stand
+    for it.
+    """
     pmid, doi, _ = identity(record)
-    if (pmid and held.pmid and pmid != held.pmid) or (doi and held.doi and doi != held.doi):
+    if _differ(pmid, held.pmid) or _differ(doi, held.doi):
         return False
-    return title_key(record.title) in (held.event_title_key, title_key(held.article_title))
+    given = known if held.is_doubtful else (held.event_title_key,)
+    return title_key(record.title) in (*given, title_key(held.article_title))
 
 
 def id_bases(record: RisArticleRecord, base: str) -> tuple[str, ...]:
@@ -180,6 +351,11 @@ def _fingerprints(in_run: Iterable[InRun]) -> defaultdict[str, dict[int, str]]:
         if held_id.startswith(FINGERPRINT):
             found[_family(held_id)][position] = held_id
     return found
+
+
+def _lookup_key(held_id: str) -> str:
+    """A fingerprint stands for itself, any other id for its family."""
+    return held_id if held_id.startswith(FINGERPRINT) else _family(held_id)
 
 
 def _own_or_free(
@@ -245,23 +421,33 @@ def ids_to_look_up(
 class SeenRecords:
     """The records the project already has, for one batch, kept up to date as it is written.
 
-    ``by_position`` comes from earlier imports of the same file, ``held`` from the ids in
-    the batch's source, ``in_run`` from the batch's own run. ``matched`` are the stored
-    articles a row may be matched to by its PMID, DOI or URL.
+    ``file_events`` are what the imports of the same file have at the batch's positions,
+    ``held`` the ids in the batch's source, ``in_run`` those of the batch's own run; the first
+    two oldest first. ``matched`` are the stored articles a row may be matched to by its PMID,
+    DOI or URL, and ``titles`` the known ones of every article here.
+
+    A doubtful event keeps its record joined only if the two still are one study.
     """
 
     def __init__(
         self,
         *,
-        by_position: Mapping[int, StoredArticle],
+        file_events: Sequence[FileEvent],
         held: Iterable[HeldId],
         in_run: Sequence[InRun],
         matched: Iterable[StoredArticle],
+        titles: KnownTitles,
     ) -> None:
-        self._by_position = by_position
+        self._titles = titles
+        self._by_position: defaultdict[int, list[FileEvent]] = defaultdict(list)
+        for event in file_events:
+            self._by_position[event.position].append(event)
         self._in_run = {(held_id, article_id) for held_id, article_id, _ in in_run}
         self._fingerprints = _fingerprints(in_run)
-        self._articles = {article.id: article for article in chain(by_position.values(), matched)}
+        self._articles = {
+            article.id: article
+            for article in chain((event.article for event in file_events), matched)
+        }
         self._held: defaultdict[str, list[HeldId]] = defaultdict(list)
         for one in held:
             self._add(one)
@@ -272,8 +458,7 @@ class SeenRecords:
             held.article_id,
             StoredArticle(held.article_id, held.article_title, held.pmid, held.doi),
         )
-        weak = held.record_id.startswith(FINGERPRINT)
-        self._held[held.record_id if weak else _family(held.record_id)].append(held)
+        self._held[_lookup_key(held.record_id)].append(held)
 
     def _numbered(self, position: int, fingerprint: str) -> str:
         """Equal fingerprints are told apart by their order in the file.
@@ -288,17 +473,68 @@ class SeenRecords:
 
     def find(self, position: int, record: RisArticleRecord, base: str) -> UUID | None:
         """The article that is this record: by its place in the same file, then by its id."""
-        if position in self._by_position:
-            return self._by_position[position].id
-        if base.startswith(FINGERPRINT):
-            candidates = self._held.get(self._numbered(position, base), [])
-        else:
-            candidates = self._holders(record, base)
-        for is_same in (_shares_identifier, _same_title):
-            for held in candidates:
+        for event in self._by_position[position]:
+            if self.confirms(event, record):
+                return event.article.id
+        for is_same in (_shares_identifier, self._is_titled):
+            for held in self._candidates(position, record, base):
                 if is_same(record, held):
                     return held.article_id
         return None
+
+    def confirms(self, event: FileEvent, record: RisArticleRecord) -> bool:
+        """Whether the record, at the event's position in the file, is still of its article."""
+        if not event.is_doubtful:
+            return True
+        pmid, doi, _ = identity(record)
+        article = event.article
+        return (
+            (pmid is not None and pmid == article.pmid)
+            or (doi is not None and doi == article.doi)
+            or is_same_study(record, article, self._titles[article.id])
+        )
+
+    def _is_titled(self, record: RisArticleRecord, held: HeldId) -> bool:
+        return _same_title(record, held, self._titles[held.article_id])
+
+    def _candidates(self, position: int, record: RisArticleRecord, base: str) -> list[HeldId]:
+        if base.startswith(FINGERPRINT):
+            return self._held.get(self._numbered(position, base), [])
+        return self._holders(record, base)
+
+    def release(
+        self, position: int, record: RisArticleRecord, base: str, article_id: UUID
+    ) -> dict[UUID, bool]:
+        """The events that joined this record, now of ``article_id``, to another study.
+
+        That article no longer holds the record's id. True for an event that gave it one in
+        the batch's source. Call it before ``store``, which can then give the id out again.
+        """
+        released = {
+            event.event_id: False
+            for event in self._by_position[position]
+            if event.article.id != article_id and not self.confirms(event, record)
+        }
+        key = title_key(record.title)
+        for held in self._candidates(position, record, base):
+            if (
+                held.is_doubtful
+                and held.event_id is not None
+                and held.article_id != article_id
+                and held.event_title_key == key
+                and not _shares_identifier(record, held)
+                and not self._is_titled(record, held)
+            ):
+                released[held.event_id] = True
+        if released:
+            for held_id in {_lookup_key(one) for one in self._ids(position, record, base)}:
+                self._held[held_id] = [
+                    held for held in self._held[held_id] if held.event_id not in released
+                ]
+        return released
+
+    def _ids(self, position: int, record: RisArticleRecord, base: str) -> list[str]:
+        return [held.record_id for held in self._candidates(position, record, base)]
 
     def store(
         self, position: int, record: RisArticleRecord, base: str, article_id: UUID
@@ -318,9 +554,8 @@ class SeenRecords:
         return new_id, repeated
 
     def _hold(self, new_id: str, record: RisArticleRecord, article_id: UUID) -> None:
-        pmid, doi, _ = identity(record)
         # An article that no read brought is the one just made from this row.
-        article = self._articles.get(article_id, StoredArticle(article_id, record.title, pmid, doi))
+        article = self._articles.get(article_id, new_article(article_id, record))
         self._add(
             HeldId(
                 new_id,

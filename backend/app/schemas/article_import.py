@@ -30,6 +30,8 @@ MAX_RIS_VALUE_LENGTH = 100_000
 RisImportFailureReason = Literal["MISSING_TITLE", "FIELD_TOO_LONG", "INSERT_FAILED"]
 
 FAILURE_TITLE_LENGTH = 200
+#: Over its cap, one of these refuses the record; any other field is left out.
+_NEVER_LEFT_OUT = frozenset({"title", "ris_fields"})
 _CAP_ERRORS = frozenset({"string_too_long", "too_long"})
 
 _ListItem = Annotated[str, StringConstraints(max_length=MAX_ITEM_LENGTH)]
@@ -50,6 +52,14 @@ def _at_most_max_tags(value: Any) -> Any:
             {"field_type": "Dictionary", "max_length": MAX_RIS_TAGS, "actual_length": len(value)},
         )
     return value
+
+
+def _within_caps(value: Any) -> list[Any] | None:
+    """What is kept of a field over its cap: of a list that is not too long, the items within theirs."""
+    if not isinstance(value, list) or len(value) > MAX_LIST_ITEMS:
+        return None
+    kept = [one for one in value if not (isinstance(one, str) and len(one) > MAX_ITEM_LENGTH)]
+    return kept or None
 
 
 class RisArticleRecord(KnownKeysOnly):
@@ -79,16 +89,19 @@ class RisArticleRecord(KnownKeysOnly):
         max_length=MAX_RIS_TAGS,
     )
 
-    _over_cap: list[str] = PrivateAttr(default_factory=list)
+    _refused: list[str] = PrivateAttr(default_factory=list)
+    _left_out: list[str] = PrivateAttr(default_factory=list)
 
     @model_validator(mode="wrap")
     @classmethod
     def _keep_a_record_over_its_caps(cls, data: Any, handler: ValidatorFunctionWrapHandler) -> Self:
-        """A record whose only faults are fields over their cap is kept, flagged, not rejected.
+        """A field over its cap fails neither the file nor, unless it is the title, the study.
 
-        One oversize field must not fail the whole file with a 422; the import reports
-        that row (``over_cap_fields``) and writes the others. Any other fault (unknown
-        field, wrong type) is a client bug and stays a 422 for the request.
+        The field is left out, or of a list only its items over their cap, and named
+        (``left_out_fields``); ``ris_fields`` keeps the file's text. Over the title's cap or
+        those of ``ris_fields`` the record is kept only to be reported (``refused_fields``).
+        Any other fault (unknown field, wrong type) is a client bug and stays a 422 for the
+        request.
         """
         try:
             record: Self = handler(data)
@@ -96,19 +109,30 @@ class RisArticleRecord(KnownKeysOnly):
             errors = exc.errors()
             if not isinstance(data, dict) or any(e["type"] not in _CAP_ERRORS for e in errors):
                 raise
-            title = data.get("title")
-            flagged = cls.model_construct(
-                title=title[:FAILURE_TITLE_LENGTH] if isinstance(title, str) else "",
-                ris_fields={},
-            )
-            flagged._over_cap = sorted({str(e["loc"][0]) for e in errors})
-            return flagged
+            over_cap = sorted({str(e["loc"][0]) for e in errors})
+            refused = [name for name in over_cap if name in _NEVER_LEFT_OUT]
+            if refused:
+                title = data.get("title")
+                flagged = cls.model_construct(
+                    title=title[:FAILURE_TITLE_LENGTH] if isinstance(title, str) else "",
+                    ris_fields={},
+                )
+                flagged._refused = refused
+                return flagged
+            # Validated again: a list stops at its first fault, which can hide another one.
+            record = handler({**data, **{name: _within_caps(data[name]) for name in over_cap}})
+            record._left_out = over_cap
         return record
 
     @property
-    def over_cap_fields(self) -> list[str]:
-        """Names of the fields that exceeded their cap; empty for a record that will be imported."""
-        return self._over_cap
+    def refused_fields(self) -> list[str]:
+        """The fields over their cap that refuse the record; empty for one to import."""
+        return self._refused
+
+    @property
+    def left_out_fields(self) -> list[str]:
+        """The fields over their cap that the record is imported without, whole or in part."""
+        return self._left_out
 
 
 class RisImportFile(KnownKeysOnly):
@@ -163,7 +187,17 @@ class RisImportFailure(BaseModel):
     )
     reason: RisImportFailureReason
     fields: list[str] = Field(
-        description="With FIELD_TOO_LONG, the fields over their cap (nothing is truncated); else empty."
+        description="With FIELD_TOO_LONG, what is over its cap: the title or the raw tags; else empty."
+    )
+
+
+class RisImportLeftOut(BaseModel):
+    """A record imported without a field, or without some of its keywords or authors."""
+
+    index: int = Field(ge=0, description="Zero-based position of the record in the file.")
+    title: str = Field(description="The record's title, cut to 200 characters.")
+    fields: list[str] = Field(
+        description="The fields over their cap; the article's RIS tags keep their text."
     )
 
 
@@ -174,6 +208,9 @@ class RisImportResult(BaseModel):
     created: int
     skipped: int
     failed: list[RisImportFailure]
+    left_out: list[RisImportLeftOut] = Field(
+        default_factory=list, description="The created ones that have a field left out."
+    )
     search: SearchRunRef | None = Field(
         default=None, description="The search the import belongs to; not always the one it named."
     )

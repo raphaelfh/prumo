@@ -193,7 +193,7 @@ async def test_a_row_is_compared_with_the_article_not_with_the_row_that_matched_
     url = "https://example.org/a"
     async with throwaway_project(session_factory) as pid:
         async with session_factory() as session:
-            session.add(Article(project_id=pid, title="Own", url_landing=url, **stored))
+            session.add(Article(project_id=pid, title="An Embase study", url_landing=url, **stored))
             await session.commit()
         contradicts = {"pmid": "6"} if "pmid" in stored else {"doi": "10.1/other"}
 

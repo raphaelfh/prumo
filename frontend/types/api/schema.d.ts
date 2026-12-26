@@ -12089,7 +12089,7 @@ export interface components {
         RisImportFailure: {
             /**
              * Fields
-             * @description With FIELD_TOO_LONG, the fields over their cap (nothing is truncated); else empty.
+             * @description With FIELD_TOO_LONG, what is over its cap: the title or the raw tags; else empty.
              */
             fields: string[];
             /**
@@ -12133,6 +12133,27 @@ export interface components {
             total_records: number;
         };
         /**
+         * RisImportLeftOut
+         * @description A record imported without a field, or without some of its keywords or authors.
+         */
+        RisImportLeftOut: {
+            /**
+             * Fields
+             * @description The fields over their cap; the article's RIS tags keep their text.
+             */
+            fields: string[];
+            /**
+             * Index
+             * @description Zero-based position of the record in the file.
+             */
+            index: number;
+            /**
+             * Title
+             * @description The record's title, cut to 200 characters.
+             */
+            title: string;
+        };
+        /**
          * RisImportRequest
          * @description One batch of a file: the first one names the ``file``, the others the ``sync_run_id``.
          */
@@ -12159,6 +12180,11 @@ export interface components {
             created: number;
             /** Failed */
             failed: components["schemas"]["RisImportFailure"][];
+            /**
+             * Left Out
+             * @description The created ones that have a field left out.
+             */
+            left_out?: components["schemas"]["RisImportLeftOut"][];
             /** @description The search the import belongs to; not always the one it named. */
             search?: components["schemas"]["SearchRunRef"] | null;
             /**

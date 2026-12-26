@@ -20603,7 +20603,7 @@
         "description": "A record that was not imported.",
         "properties": {
           "fields": {
-            "description": "With FIELD_TOO_LONG, the fields over their cap (nothing is truncated); else empty.",
+            "description": "With FIELD_TOO_LONG, what is over its cap: the title or the raw tags; else empty.",
             "items": {
               "type": "string"
             },
@@ -20680,6 +20680,37 @@
         "title": "RisImportFile",
         "type": "object"
       },
+      "RisImportLeftOut": {
+        "description": "A record imported without a field, or without some of its keywords or authors.",
+        "properties": {
+          "fields": {
+            "description": "The fields over their cap; the article's RIS tags keep their text.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "index": {
+            "description": "Zero-based position of the record in the file.",
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "title": {
+            "description": "The record's title, cut to 200 characters.",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "title",
+          "fields"
+        ],
+        "title": "RisImportLeftOut",
+        "type": "object"
+      },
       "RisImportRequest": {
         "additionalProperties": false,
         "description": "One batch of a file: the first one names the ``file``, the others the ``sync_run_id``.",
@@ -20753,6 +20784,14 @@
               "$ref": "#/components/schemas/RisImportFailure"
             },
             "title": "Failed",
+            "type": "array"
+          },
+          "left_out": {
+            "description": "The created ones that have a field left out.",
+            "items": {
+              "$ref": "#/components/schemas/RisImportLeftOut"
+            },
+            "title": "Left Out",
             "type": "array"
           },
           "search": {

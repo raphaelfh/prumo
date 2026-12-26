@@ -43,7 +43,7 @@ def test_normalize_zotero_item_preserves_identity() -> None:
     )
     assert payload.canonical_identity["zotero_item_key"] == "ABCD1234"
     assert payload.canonical_identity["doi"] == "10.1000/xyz"
-    assert payload.canonical_identity["url_landing"] == "https://example.org/paper"
+    assert payload.article_fields["url_landing"] == "https://example.org/paper"
     assert payload.article_fields["source_lineage"] == "zotero"
 
 
@@ -105,7 +105,6 @@ def test_structured_abstract_record() -> None:  # PMID 42908551
     assert p.canonical_identity == {
         "pmid": "42908551",
         "doi": "10.3389/fendo.2026.1959304",
-        "url_landing": None,
     }
     assert p.creator_rows == []
 

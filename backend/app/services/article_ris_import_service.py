@@ -12,16 +12,20 @@ writer can pass the dedupe check for the same identity while the other is
 inserting), then locks the run row, reads the identities of the whole batch once
 and inserts the new records with one flush. When the database refuses that
 flush, the records are written one savepoint each, so a refused row never takes
-its neighbours down. A record with a field over its cap (flagged by the schema,
-never truncated), without a title or with a NUL in a text it is matched by is
-reported per row.
+its neighbours down. A record without a title, with a title or raw tags over their
+cap, or with a NUL in a text it is matched by is refused and reported per row. Any
+other field over its cap is left out by the schema, and the answer names it.
 
 A record the project already has is skipped and the stored row is left as it is.
 The first of these that answers decides: its position in an earlier import of the
-same file, its record id in the search's source (``SeenRecords``), then PMID, DOI or landing URL
-(``IdentityIndex``, the order of the PubMed lookup). Each event keeps the record's
+same file, its record id in the search's source (``SeenRecords``), then PMID, DOI or landing
+link (``IdentityIndex``; a link needs an equal title too). Each event keeps the record's
 id; one the run already has for that article is ``duplicate_in_request``. When the source
 numbers its records otherwise than the file's earlier events do, those get the new ids too.
+
+Earlier versions joined records by an equal link alone, and so lost studies. An event that
+may be such a join is judged again when its record comes back: a refused one gives the record
+an article of its own, and the event goes with it, so the record is still counted once.
 """
 
 from __future__ import annotations
@@ -43,15 +47,14 @@ from app.repositories.article_repository import (
     ArticleRepository,
     ArticleSyncEventRepository,
     ArticleSyncRunRepository,
-    IdentityIndex,
-    StoredArticle,
 )
-from app.repositories.record_id_repository import FileEvent, RecordIdRepository
+from app.repositories.record_id_repository import TITLES_COMPARED, FileEvent, RecordIdRepository
 from app.schemas.article_import import (
     FAILURE_TITLE_LENGTH,
     RisArticleRecord,
     RisImportFailure,
     RisImportFailureReason,
+    RisImportLeftOut,
     RisImportRequest,
     RisImportResult,
 )
@@ -60,11 +63,14 @@ from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.article_source_normalization import http_url
 from app.services.queued_import_service import IMPORT_LOCK
 from app.services.search.record_ids import (
+    IdentityIndex,
     SeenRecords,
     has_another_number,
     id_bases,
     identity,
     ids_to_look_up,
+    known_titles,
+    new_article,
     record_id,
     title_key,
 )
@@ -99,6 +105,7 @@ class _Batch:
     rows: list[_Row]  # those to write
     file_events: list[FileEvent]  # what the imports of the file have at the batch's positions
     renumbered: list[tuple[_Row, FileEvent]]  # those whose id is not the source's
+    joined: dict[int, UUID]  # by position, the article of a row that this run wrote already
 
 
 @dataclass(slots=True)
@@ -115,31 +122,35 @@ class _Known:
 
     seen: SeenRecords
     index: IdentityIndex
+    renumbered: set[UUID]  # the events that get a new id whatever article they are of
+    moves: dict[UUID, tuple[UUID, str | None]]  # by event: its record's article, and a new id
 
     def find(self, row: _Row) -> UUID | None:
-        pmid, doi, url = identity(row.record)
-        return self.seen.find(row.position, row.record, row.base) or self.index.find(
-            pmid=pmid, doi=doi, url_landing=url
-        )
+        return self.seen.find(row.position, row.record, row.base) or self.index.find(row.record)
 
     def record(self, row: _Row, outcome: RowOutcome) -> None:
         """Give a written row its record id, and let the rows after it match its article."""
         if outcome.article_id is None:
             return
+        released = self.seen.release(row.position, row.record, row.base, outcome.article_id)
         outcome.record_id, repeated = self.seen.store(
             row.position, row.record, row.base, outcome.article_id
         )
         if repeated:
             outcome.status = "duplicate_in_request"
+        for event_id, had_the_id in released.items():
+            renames = had_the_id or event_id in self.renumbered
+            self.moves[event_id] = (outcome.article_id, outcome.record_id if renames else None)
         if outcome.status == "inserted":
-            pmid, doi, url = identity(row.record)
-            self.index.add(outcome.article_id, pmid=pmid, doi=doi, url_landing=url)
+            self.index.add(new_article(outcome.article_id, row.record))
+        else:
+            self.index.learn(outcome.article_id, title_key(row.record.title))
 
 
 def _decide(project_id: UUID, row: _Row, known: _Known) -> tuple[RowOutcome, Article | None]:
     """What becomes of one record, and the article to insert when it is new."""
     record = row.record
-    if record.over_cap_fields:
+    if record.refused_fields:
         return RowOutcome("failed", None, "FIELD_TOO_LONG"), None
     title = record.title.strip()
     if not title:
@@ -165,13 +176,25 @@ def _decide(project_id: UUID, row: _Row, known: _Known) -> tuple[RowOutcome, Art
     return RowOutcome("inserted", article.id), article
 
 
+def _stays(batch: _Batch, row: _Row, known: _Known) -> bool:
+    """Whether this run joined the row already, and rightly."""
+    joined = batch.joined.get(row.position)
+    return joined is not None and known.find(row) == joined
+
+
 def _set_event(event: ArticleSyncEvent, row: _Row, outcome: RowOutcome) -> None:
     payload: dict[str, object] = {"position": row.position}
-    if outcome.status == "failed":
+    fields = row.record.left_out_fields if outcome.status == "inserted" else []
+    if outcome.status == "failed" or fields:
         payload["title"] = row.record.title.replace("\x00", "").strip()[:FAILURE_TITLE_LENGTH]
-        payload["fields"] = row.record.over_cap_fields
+    if fields:
+        payload["left_out"] = fields
+    if outcome.status == "failed":
+        payload["fields"] = row.record.refused_fields
     else:
         payload["title_key"] = title_key(row.record.title)
+        if outcome.status != "inserted":
+            payload[TITLES_COMPARED] = True
     event.status = outcome.status
     event.article_id = outcome.article_id
     event.source_record_id = outcome.record_id
@@ -180,9 +203,14 @@ def _set_event(event: ArticleSyncEvent, row: _Row, outcome: RowOutcome) -> None:
     event.processed_at = datetime.now(UTC)
 
 
-def _is_written(event: ArticleSyncEvent | None) -> bool:
-    """False too when the article of a written record was deleted since."""
-    return event is not None and (event.status == "failed" or event.article_id is not None)
+def _is_written(event: ArticleSyncEvent | None, record: RisArticleRecord) -> bool:
+    """False too when the article of a written record was deleted since, and for a record
+    refused by an earlier version for a field that is now left out."""
+    if event is None:
+        return False
+    if event.error_code == "FIELD_TOO_LONG" and not record.refused_fields:
+        return False
+    return event.status == "failed" or event.article_id is not None
 
 
 def _result(
@@ -204,6 +232,15 @@ def _result(
             )
             for position, event in sorted(events.items())
             if event.status == "failed"
+        ],
+        left_out=[
+            RisImportLeftOut(
+                index=position,
+                title=(event.event_payload or {}).get("title", ""),
+                fields=(event.event_payload or {})["left_out"],
+            )
+            for position, event in sorted(events.items())
+            if "left_out" in (event.event_payload or {})
         ],
         search=None
         if search is None
@@ -240,7 +277,6 @@ class ArticleRisImportService:
             position: _Row(position, record, record_id(record, source))
             for position, record in enumerate(body.records, start=first)
         }
-        pending = [row for row in rows.values() if not _is_written(events.get(row.position))]
         file_events: list[FileEvent] = []
         if run.file_sha256 is not None:
             file_events = await self._record_ids.file_events(
@@ -250,15 +286,29 @@ class ArticleRisImportService:
                 first=first,
                 last=last,
             )
+        joined = {
+            one.position: one.article.id
+            for one in file_events
+            if one.sync_run_id == run.id and one.is_doubtful
+        }
+        pending = [
+            row
+            for row in rows.values()
+            if row.position in joined or not _is_written(events.get(row.position), row.record)
+        ]
         renumbered = [
             (rows[one.position], one)
             for one in file_events
             if one.search_run_id == run.search_run_id
             and has_another_number(one.record_id, rows[one.position].base)
         ]
-        outcomes = await self._write(_Batch(run, source, label, pending, file_events, renumbered))
+        outcomes = await self._write(
+            _Batch(run, source, label, pending, file_events, renumbered, joined)
+        )
         new: list[ArticleSyncEvent] = []
         for row, outcome in zip(pending, outcomes, strict=True):
+            if outcome is None:
+                continue
             event = events.get(row.position)
             if event is None:
                 event = ArticleSyncEvent(project_id=project_id, sync_run_id=run.id)
@@ -351,8 +401,11 @@ class ArticleRisImportService:
             return None, None
         return await owned_search_run(self.db, run.project_id, run.search_run_id), None
 
-    async def _write(self, batch: _Batch) -> list[RowOutcome]:
-        """One outcome per row to write; the new articles are flushed, not committed."""
+    async def _write(self, batch: _Batch) -> list[RowOutcome | None]:
+        """One outcome per row, none where this run's join stays as it is.
+
+        The new articles are flushed, not committed.
+        """
         if not batch.rows and not batch.renumbered:
             return []
         project_id = batch.run.project_id
@@ -367,11 +420,15 @@ class ArticleRisImportService:
                     in_this_run=one.sync_run_id == batch.run.id,
                 )
                 for row, one in batch.renumbered
+                if known.seen.confirms(one, row.record)
             },
         )
-        outcomes: list[RowOutcome] = []
+        outcomes: list[RowOutcome | None] = []
         new: list[Article] = []
         for row in batch.rows:
+            if _stays(batch, row, known):
+                outcomes.append(None)
+                continue
             outcome, article = _decide(project_id, row, known)
             known.record(row, outcome)
             outcomes.append(outcome)
@@ -383,16 +440,23 @@ class ArticleRisImportService:
                 await self.db.flush()
         except SQLAlchemyError:
             logger.warning("ris_import_batch_retried", project_id=str(project_id), exc_info=True)
-            return await self._write_row_by_row(batch)
+            outcomes, known = await self._write_row_by_row(batch)
+        own = {one.event_id for one in batch.file_events if one.sync_run_id == batch.run.id}
+        await self._record_ids.give_to(
+            project_id, {event: to for event, to in known.moves.items() if event not in own}
+        )
         return outcomes
 
-    async def _write_row_by_row(self, batch: _Batch) -> list[RowOutcome]:
+    async def _write_row_by_row(self, batch: _Batch) -> tuple[list[RowOutcome | None], _Known]:
         """A row is recorded only once its article is stored, so a repeat of a refused
         row is not matched to an article that does not exist, nor kept from its id."""
         project_id = batch.run.project_id
         known = await self._known(batch)
-        outcomes: list[RowOutcome] = []
+        outcomes: list[RowOutcome | None] = []
         for row in batch.rows:
+            if _stays(batch, row, known):
+                outcomes.append(None)
+                continue
             outcome, article = _decide(project_id, row, known)
             if article is not None:
                 try:
@@ -405,14 +469,11 @@ class ArticleRisImportService:
                     outcome = RowOutcome("failed", None, "INSERT_FAILED")
             known.record(row, outcome)
             outcomes.append(outcome)
-        return outcomes
+        return outcomes, known
 
     async def _known(self, batch: _Batch) -> _Known:
-        """Three reads, whatever the size of the batch."""
+        """Four reads at most, whatever the size of the batch."""
         run = batch.run
-        by_position: dict[int, StoredArticle] = {}
-        for one in batch.file_events:
-            by_position.setdefault(one.position, one.article)  # the first import wins
         rows = [*batch.rows, *(row for row, _ in batch.renumbered)]
         in_run = await self._record_ids.in_run(
             run.id, {base for row in rows for base in id_bases(row.record, row.base)}
@@ -424,13 +485,26 @@ class ArticleRisImportService:
             bases=ids_to_look_up([(row.position, row.record, row.base) for row in rows], in_run),
         )
         keys = [identity(row.record) for row in batch.rows if not _has_nul(row.record)]
-        index = await self._articles.identity_index(
+        matched = await self._articles.sharing_an_identifier(
             run.project_id,
             pmids={pmid for pmid, _, _ in keys if pmid},
             dois={doi for _, doi, _ in keys if doi},
             urls={url for _, _, url in keys if url},
         )
-        seen = SeenRecords(
-            by_position=by_position, held=held, in_run=in_run, matched=index.articles
+        # Only a link and a doubtful join ask for an article's titles.
+        in_doubt = {article.id for article in matched if article.url_landing}
+        in_doubt |= {one.article.id for one in batch.file_events if one.is_doubtful}
+        in_doubt |= {one.article_id for one in held if one.is_doubtful}
+        titles = known_titles(
+            [*matched, *(one.article for one in batch.file_events)],
+            await self._record_ids.kept_titles(run.project_id, in_doubt),
         )
-        return _Known(seen, index)
+        seen = SeenRecords(
+            file_events=batch.file_events,
+            held=held,
+            in_run=in_run,
+            matched=matched,
+            titles=titles,
+        )
+        renumbered = {one.event_id for _, one in batch.renumbered}
+        return _Known(seen, IdentityIndex(matched, titles), renumbered, {})

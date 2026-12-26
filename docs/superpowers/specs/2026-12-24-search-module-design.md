@@ -118,6 +118,14 @@ strategy"). Phone: one column; uploads work, licensed exports are expected on a 
   source. The same check runs when an old run is given its search and when the source of a search is corrected.
 - **Same record.** An id or fingerprint hit counts as the same record only when PMID or DOI agrees, or when no PMID or DOI
   contradicts it and the normalised title equals the article's title or the title the source gave with that id.
+- **Same link.** One link can lead to many studies (the abstracts of a congress in one PDF, the home page of a journal). It
+  joins a record only to an article with an equal known title (its own, or one its events keep), when no PMID, DOI, year or
+  family name of the first author, known on both sides, differs. The first such article wins, oldest first. The page of a
+  study in ClinicalTrials.gov is that study's own: there the link is enough. In doubt the record is imported: the duplicate
+  check shows a copy too many, nobody sees a lost study.
+- **A join from before that rule** is judged again when its record comes back, in the same file or by its id. A refused one
+  gives the record its own article, and its earlier events go with it: one record more in the project, one copy less in
+  PRISMA, the same number identified.
 - **A register run** matches a study by its NCT number alone, held in source `clinicaltrials` by an article still in the
   project (suffixes included, oldest first): the register gives one number to one study. Never by title or link. Every event
   that has an article stores the number that was asked for (`nct`) and the key of the title the register gave
@@ -132,7 +140,7 @@ strategy"). Phone: one column; uploads work, licensed exports are expected on a 
   1. **Position.** In a file the project already has (same hash, same number of records), the record at the same position is
      the same record, whatever search either run has.
   2. **Record id**, by the key above, in earlier events.
-  3. For PubMed and RIS: PMID, DOI or URL, as today. Zotero matches by its item key only.
+  3. For PubMed: PMID, then DOI. For RIS: PMID, then DOI, then "Same link". Zotero matches by its item key only.
 
   The first two read the events of withdrawn searches too. A record whose article was deleted is imported again.
 - **One file has one source.** An import of a file that the project already has under a live search joins that search, also
@@ -282,7 +290,7 @@ date, the count and the files. Nothing shows a translation that was not tested.
 | R2 | A line with no tag, trimmed, continues the value above (one space). After `KW`, `AU`, `A1`, `UR` it is a new value | wrapped title and abstract whole; two keywords on untagged lines stay two |
 | R3 | Read: one or two spaces before the dash, CR-only line ends, a leading byte-order mark. Text before the first `TY` and between `ER` and the next `TY` is outside a record: joined to nothing | cases for each, and the Ovid shape (record number before, journal and link lines after) |
 | R4 | One `KW` line is one keyword; only `;` splits it | "Diabetes Mellitus, Type 2" stays one keyword |
-| R5 | The placeholder title goes: a record with no title is refused and listed. Bounds: 100,000 characters for the abstract and for a raw value, 5,000 authors, 5,000 keywords, 200 tags; the other field bounds stay and a refusal names the field. A batch where every record is refused is a result, not an error | API test: 5,200-character abstract, 3,000 authors, 1,000 keywords stored whole; untitled refused; all-refused batch answers with its rows |
+| R5 | The placeholder title goes: a record with no title is refused and listed. Bounds: 100,000 characters for the abstract and for a raw value, 5,000 authors, 5,000 keywords, 200 tags; the other field bounds stay. Over its bound the title or the raw tags refuse the record. Any other field is left out (of authors and keywords only the long items), the record comes in, its raw tags keep the text, and the answer names record and fields. A batch where every record is refused is a result, not an error | API test: 5,200-character abstract, 3,000 authors, 1,000 keywords stored whole; each field over its bound left out and named, again after a resend; untitled refused; all-refused batch answers with its rows |
 | R6 | A file goes in batches of 500 records (fewer when the bytes say so), one after the other, 120 s each, with progress. The first batch opens ONE sync run (channel `ris`: file name, hash, total) and returns its id; later batches send it with the position of their first record. Each record writes one event with its position; a position already written in that run is skipped, so sending a batch again is safe | 2,500 records, the answer of batch 2 is lost after a partial commit, *Continue*: no second article, none missing, with records that have no PMID, DOI or URL |
 | R7 | The route's rate limit lets 25,000 records through (60 calls a minute); matching is one read per batch, not three per record | endpoint test; the batch service is asserted to run a fixed number of statements |
 | R8 | The result adds up over batches: created, already there, refused with file line and reason. A malformed tag line inside a record, and a file that is not UTF-8, are reported | dialog test |
@@ -314,7 +322,7 @@ joining a run that has only the JSON keys fills its columns. Nothing else is bac
 | U1 | PubMed, RIS and Zotero imports take an optional search: source, date, query, or the id of a search to join. A schema fault in it answers 422, and 400 on the Zotero route, as every refused body there today. PubMed by PMID defaults to `pubmed`, today. Without a search the import works as before and counts by today's formula; the dialogs offer "Several databases / not recorded". A Zotero retry keeps the search of the run it retries | integration test per path, joining by id included; the old request bodies still work with today's figures; retry test |
 | U2 | RIS events carry the record id; a repeat in the same file, across batches, is `duplicate_in_request` | 10 records, 3 present, 1 repeated, 1 invalid: exact events |
 | U3 | Record ids and matches follow §5 | two files with the same `ID` and different titles give two articles; two "Editorial" records in one file give two; two `other` sources do not collide |
-| U4 | Before the import the browser sends the file's hash: a file already in the project is announced with its date. Importing it again under the same terms changes no article and no PRISMA figure; naming its source for the first time moves the figures as §5 says. "Seen" names its search only when that search is live | integration tests with records that have no PMID, DOI or URL: import twice without a search and twice with one, `prisma` equal; the three directions of U4 below; and an unfinished file whose search was withdrawn, picked again under a new search |
+| U4 | Before the import the browser sends the file's hash: a file already in the project is announced with its date. Importing it again under the same terms changes no article and no PRISMA figure, except for a record that was lost to an equal link (§5); naming its source for the first time moves the figures as §5 says. "Seen" names its search only when that search is live | integration tests with records that have no PMID, DOI or URL: import twice without a search and twice with one, `prisma` equal; the three directions of U4 below; and an unfinished file whose search was withdrawn, picked again under a new search |
 | U5 | Identified follows the rule of §5 | all existing PRISMA fixtures equal, per source; one new case each: only a PubMed event on a RIS article; two articles with one record id; a Zotero re-sync under a database; one record by Zotero and then by RIS; an article moved to another project; a withdrawn search whose record another source holds; a deleted article; a RIS article with no search, then matched by a logged RIS file (2 identified, 1 duplicate); two rows of one CENTRAL file with one DOI (2 identified, 1 duplicate). Then one case for each state D1 to D8 below. In every case `identified_total` is at least the number of articles |
 | U6 | A record whose article was deleted comes back with *Run again* and is counted once. Regression, already true: PMIDs imported before the log create no second article | integration tests |
 | U7 | `identified_by_source(db, project_id)` returns source, label, kind, count, first and last search date, first and last import date. A search with no record found (its import wrote no event, or only failures and records not found) lends no date, label or kind. Import dates are the creation dates of the group's articles, with the dates of its live events only when their run has a search; a group with neither has none, so an old project keeps its Methods sentence. PRISMA and Methods read it; the UI has a name for every source and shows the label of `other` | contract test; `prismaSource` test over the whole list; API types regenerated |
@@ -519,6 +527,9 @@ What the counting rule cannot know, with the data the files carry:
 - Records without a site's number, in different files, that land on one article count once.
 - A file without a search and another export of it with other bytes are two results.
 - Deleting an article also removes the matches it held.
+- A record that joined, before the "Same link" rule, an article whose title was edited since may come in as a copy when its
+  file is imported again.
+- One study whose title is written in two ways, with no PMID or DOI, is two articles even with one link.
 - A study brought in by a run and again by a file that has its brief title and no link counts twice, as two articles.
 - The record number of a CENTRAL export is not known (§12): until a tester sends a file, its records count by PMID or
   fingerprint.
