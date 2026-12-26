@@ -22,7 +22,6 @@
  * its record (§4.4 advances after a To screen decision only). "Undo last answer"
  * shows while the records read names one, and opens that record again, with the focus on its heading.
  */
-import {FileText} from 'lucide-react';
 import {useIsMutating, useQueryClient} from '@tanstack/react-query';
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {useSearchParams} from 'react-router';
@@ -31,7 +30,6 @@ import {toast} from 'sonner';
 import {ListDetailSplitShell} from '@/components/layout/ListDetailSplitShell';
 import {ShortcutsHelp} from '@/components/screening/ShortcutsHelp';
 import {ErrorState} from '@/components/patterns/ErrorState';
-import {EmptyListState} from '@/components/shared/list';
 import {Button} from '@/components/ui/button';
 import {Skeleton} from '@/components/ui/skeleton';
 import {assignmentQueryOptions} from '@/hooks/screening/useScreeningAssignment';
@@ -44,6 +42,7 @@ import {screeningErrorMessage} from '@/lib/screening/errors';
 import {missingPdfCount, readPdfFilter, writePdfFilter, type PdfFilter} from '@/lib/screening/pdfFilter';
 import {
   defaultStatusView,
+  inMyQueue,
   isReadOnly,
   nextToScreen,
   progress,
@@ -55,7 +54,7 @@ import {
 import type {ScreeningConfigRead, ScreeningPhase, ScreeningRecordRow} from '@/services/screeningService';
 
 import {BatchPdfAttachButton} from './BatchPdfAttachDialog';
-import {Notice} from './ScreeningParts';
+import {NoRecords, Notice} from './ScreeningParts';
 import {ScreeningRecordList} from './ScreeningRecordList';
 import {ScreeningRecordPanel} from './ScreeningRecordPanel';
 import {
@@ -63,7 +62,6 @@ import {
   ExportExcludedReportsButton,
   MissingPdfsShortcut,
   OpenIncludedReportsLink,
-  PubMedImportButton,
   SendBlockerNote,
   SendToFullTextButton,
   StartScreeningButton,
@@ -79,7 +77,7 @@ const PREFETCH_AHEAD = 2;
  */
 function queueAfter(rows: ScreeningRecordRow[], from: ScreeningRecordRow, decidedId: string): ScreeningRecordRow[] {
   const queue = sortRecords(
-    rows.filter((row) => row.status === 'to_screen' && row.article_id !== decidedId),
+    rows.filter((row) => inMyQueue(row) && row.article_id !== decidedId),
     'queue',
     'asc',
   );
@@ -115,12 +113,10 @@ export function ScreeningWorkspace({
   projectId,
   config,
   phase,
-  onOpenPubmedImport,
 }: {
   projectId: string;
   config: ScreeningConfigRead;
   phase: ScreeningPhase;
-  onOpenPubmedImport: (opener: HTMLElement) => void;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const articleId = searchParams.get('article');
@@ -376,9 +372,6 @@ export function ScreeningWorkspace({
   ) : (
     <>
       <OpenIncludedReportsLink projectId={projectId} />
-      {!readOnly && (
-        <PubMedImportButton onOpen={onOpenPubmedImport} className="shrink-0" />
-      )}
       {config.can_manage && config.enrolled > 0 && config.not_enrolled > 0 && (
         <EnrollAllButton
           projectId={projectId}
@@ -420,16 +413,7 @@ export function ScreeningWorkspace({
       </ToolbarOnly>
     );
   } else if (records.data.rows.length === 0) {
-    list = (
-      <ToolbarOnly actions={toolbarActions}>
-        <EmptyListState
-          icon={FileText}
-          title={t('screening', 'noArticlesTitle')}
-          description={t('screening', 'noArticlesBody')}
-          className="flex flex-col items-center justify-center px-4 py-16"
-        />
-      </ToolbarOnly>
-    );
+    list = <NoRecords canImport={!readOnly} />;
   } else {
     list = (
       <div className="flex h-full min-h-0 flex-col gap-2">

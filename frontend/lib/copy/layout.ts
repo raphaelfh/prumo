@@ -55,6 +55,14 @@ export const layout = {
     // Sidebar toggle
     sidebarToggleAriaLabel: 'Toggle sidebar',
 
+    // The page's right panel
+    sidePanel: 'Side panel',
+    sidePanelViews: 'Views',
+    sidePanelToggle: 'Toggle side panel',
+    sidePanelClose: 'Close',
+    sidePanelResize: 'Resize side panel',
+    sidePanelResizeHint: 'Drag to resize · Double-click to reset',
+
     // One-pane master-detail on a phone: the way back from an open record to its list
     backToList: 'Back to list',
 } as const;

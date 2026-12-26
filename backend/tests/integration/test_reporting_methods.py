@@ -366,6 +366,7 @@ def _phase(
         "waiting": waiting,
         "settled_by_pair": pair,
         "settled_by_other": other,
+        "settled_after_merge": 0,
         "choice_changes": changes or [],
     }
 

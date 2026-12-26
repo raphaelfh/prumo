@@ -1,5 +1,5 @@
 /** What the state of a project's duplicate check means to the screen. */
-import type {DuplicateCheckRead} from '@/services/duplicatesService';
+import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
 
 export function checkOnItsWay(check: DuplicateCheckRead): boolean {
   return check.status === 'pending' || check.status === 'running';

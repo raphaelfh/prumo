@@ -1718,6 +1718,54 @@
         "title": "ApiResponse[DiscardDraftResponse]",
         "type": "object"
       },
+      "ApiResponse_DuplicateAnswerResult_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DuplicateAnswerResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[DuplicateAnswerResult]",
+        "type": "object"
+      },
       "ApiResponse_DuplicateCheckRead_": {
         "properties": {
           "data": {
@@ -1766,12 +1814,12 @@
         "title": "ApiResponse[DuplicateCheckRead]",
         "type": "object"
       },
-      "ApiResponse_DuplicateVerdictsResult_": {
+      "ApiResponse_DuplicateGroupsRead_": {
         "properties": {
           "data": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/DuplicateVerdictsResult"
+                "$ref": "#/components/schemas/DuplicateGroupsRead"
               },
               {
                 "type": "null"
@@ -1811,15 +1859,15 @@
         "required": [
           "ok"
         ],
-        "title": "ApiResponse[DuplicateVerdictsResult]",
+        "title": "ApiResponse[DuplicateGroupsRead]",
         "type": "object"
       },
-      "ApiResponse_DuplicatesRead_": {
+      "ApiResponse_DuplicateRemovedIdsRead_": {
         "properties": {
           "data": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/DuplicatesRead"
+                "$ref": "#/components/schemas/DuplicateRemovedIdsRead"
               },
               {
                 "type": "null"
@@ -1859,7 +1907,199 @@
         "required": [
           "ok"
         ],
-        "title": "ApiResponse[DuplicatesRead]",
+        "title": "ApiResponse[DuplicateRemovedIdsRead]",
+        "type": "object"
+      },
+      "ApiResponse_DuplicateRemovedRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DuplicateRemovedRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[DuplicateRemovedRead]",
+        "type": "object"
+      },
+      "ApiResponse_DuplicateRestoreResult_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DuplicateRestoreResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[DuplicateRestoreResult]",
+        "type": "object"
+      },
+      "ApiResponse_DuplicateStatusRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DuplicateStatusRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[DuplicateStatusRead]",
+        "type": "object"
+      },
+      "ApiResponse_DuplicateUndoResult_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DuplicateUndoResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[DuplicateUndoResult]",
         "type": "object"
       },
       "ApiResponse_EntryBulkDeleteResponse_": {
@@ -8731,6 +8971,162 @@
         "title": "DownloadAttachmentResponse",
         "type": "object"
       },
+      "DuplicateAnswerCreate": {
+        "additionalProperties": false,
+        "description": "What a person says of the copies of a group; one in neither list is asked again.",
+        "properties": {
+          "confirmed": {
+            "default": [],
+            "description": "Exactly the records that `DUPLICATE_CONFIRM_NEEDED` named.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Confirmed",
+            "type": "array"
+          },
+          "different": {
+            "description": "Not copies of the kept record.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 19,
+            "title": "Different",
+            "type": "array"
+          },
+          "kept_article_id": {
+            "format": "uuid",
+            "title": "Kept Article Id",
+            "type": "string"
+          },
+          "same": {
+            "description": "Copies of the kept record: they are removed.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 19,
+            "title": "Same",
+            "type": "array"
+          },
+          "version": {
+            "description": "Of the group that was shown.",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "kept_article_id",
+          "same",
+          "different"
+        ],
+        "title": "DuplicateAnswerCreate",
+        "type": "object"
+      },
+      "DuplicateAnswerRefusalError": {
+        "properties": {
+          "code": {
+            "enum": [
+              "DUPLICATE_GROUP_CHANGED",
+              "DUPLICATE_CONFIRM_NEEDED"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DuplicateConfirmNeeded"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of `DUPLICATE_CONFIRM_NEEDED` only."
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "DuplicateAnswerRefusalError",
+        "type": "object"
+      },
+      "DuplicateAnswerRefusalResponse": {
+        "description": "The 409 body of an answer, declared so the generated client types ``details``.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/DuplicateAnswerRefusalError"
+          },
+          "ok": {
+            "default": false,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "DuplicateAnswerRefusalResponse",
+        "type": "object"
+      },
+      "DuplicateAnswerResult": {
+        "description": "What was written, and what is left of the group.",
+        "properties": {
+          "enrolled_kept": {
+            "description": "Kept records that entered title/abstract screening.",
+            "title": "Enrolled Kept",
+            "type": "integer"
+          },
+          "remaining": {
+            "description": "What is left of it, to ask next.",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateGroupRead"
+            },
+            "title": "Remaining",
+            "type": "array"
+          },
+          "removed": {
+            "title": "Removed",
+            "type": "integer"
+          },
+          "verdict_ids": {
+            "description": "For Undo; empty when nothing new was said.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Verdict Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "verdict_ids",
+          "removed",
+          "enrolled_kept",
+          "remaining"
+        ],
+        "title": "DuplicateAnswerResult",
+        "type": "object"
+      },
       "DuplicateCheckRead": {
         "description": "The state of the project's latest duplicate check.",
         "properties": {
@@ -8786,64 +9182,33 @@
         "title": "DuplicateCheckRead",
         "type": "object"
       },
-      "DuplicatePair": {
-        "description": "A pair that waits for a person (open) or a ruled one (resolved).\n\n``kept_article_id`` is the keep order's suggestion for an open pair and the\nrecorded keeper for a resolved one. ``tier`` and ``match_label`` are what the\nlast check found for an open pair, and what the rules say of today's metadata\nfor a resolved one; a resolved pair that no longer matches carries ``None``.",
+      "DuplicateConfirmCopy": {
+        "description": "A record whose data an answer touches: that the data exists, never what it says.",
         "properties": {
           "article_id": {
             "format": "uuid",
             "title": "Article Id",
             "type": "string"
           },
-          "basis": {
-            "enum": [
-              "pmid",
-              "doi",
-              "title",
-              "manual"
-            ],
-            "title": "Basis",
+          "in_study": {
+            "title": "In Study",
+            "type": "boolean"
+          },
+          "selected": {
+            "title": "Selected",
+            "type": "boolean"
+          },
+          "title": {
+            "title": "Title",
             "type": "string"
           },
-          "created_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Created At"
-          },
-          "decided_by_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Decided By Name"
-          },
-          "kept": {
-            "$ref": "#/components/schemas/DuplicateSide"
-          },
-          "kept_article_id": {
-            "format": "uuid",
-            "title": "Kept Article Id",
-            "type": "string"
-          },
-          "match_label": {
+          "work": {
             "anyOf": [
               {
                 "enum": [
-                  "pmid",
-                  "doi_title",
-                  "title",
-                  "doi_only",
-                  "similar_title"
+                  "extraction",
+                  "full_text",
+                  "title_abstract"
                 ],
                 "type": "string"
               },
@@ -8851,74 +9216,55 @@
                 "type": "null"
               }
             ],
-            "title": "Match Label"
-          },
-          "removed": {
-            "$ref": "#/components/schemas/DuplicateSide"
-          },
-          "rule": {
-            "anyOf": [
-              {
-                "enum": [
-                  "pmid",
-                  "doi_title",
-                  "title"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The matching rule that removed the record; null when a person ruled.",
-            "title": "Rule"
-          },
-          "tier": {
-            "anyOf": [
-              {
-                "enum": [
-                  "exact",
-                  "possible"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tier"
-          },
-          "verdict": {
-            "anyOf": [
-              {
-                "enum": [
-                  "duplicate",
-                  "distinct"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Verdict"
+            "title": "Work"
           }
         },
         "required": [
           "article_id",
-          "kept_article_id",
-          "tier",
-          "basis",
-          "match_label",
-          "removed",
-          "kept"
+          "title",
+          "work",
+          "selected",
+          "in_study"
         ],
-        "title": "DuplicatePair",
+        "title": "DuplicateConfirmCopy",
         "type": "object"
       },
-      "DuplicateSide": {
-        "description": "One side of a pair: the fields the compare panel shows.",
+      "DuplicateConfirmNeeded": {
+        "description": "The ``details`` of ``DUPLICATE_CONFIRM_NEEDED``.",
         "properties": {
+          "copies": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicateConfirmCopy"
+            },
+            "title": "Copies",
+            "type": "array"
+          },
+          "kept_may_leave": {
+            "title": "Kept May Leave",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "copies",
+          "kept_may_leave"
+        ],
+        "title": "DuplicateConfirmNeeded",
+        "type": "object"
+      },
+      "DuplicateCopyRead": {
+        "description": "One record of a group. ``work`` says that an answer exists, never what it says.",
+        "properties": {
+          "abstract": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abstract"
+          },
           "article_id": {
             "format": "uuid",
             "title": "Article Id",
@@ -8931,6 +9277,11 @@
             "title": "Authors",
             "type": "array"
           },
+          "direct": {
+            "description": "It matches the kept copy itself; true of the kept one.",
+            "title": "Direct",
+            "type": "boolean"
+          },
           "doi": {
             "anyOf": [
               {
@@ -8942,21 +9293,13 @@
             ],
             "title": "Doi"
           },
-          "has_abstract": {
-            "title": "Has Abstract",
-            "type": "boolean"
-          },
           "has_pdf": {
             "title": "Has Pdf",
             "type": "boolean"
           },
-          "has_refusing_work": {
-            "description": "Full-text or extraction work: the server refuses removing this side.",
-            "title": "Has Refusing Work",
-            "type": "boolean"
-          },
-          "has_review_work": {
-            "title": "Has Review Work",
+          "in_study": {
+            "description": "Linked to a study.",
+            "title": "In Study",
             "type": "boolean"
           },
           "ingestion_source": {
@@ -8969,6 +9312,17 @@
               }
             ],
             "title": "Ingestion Source"
+          },
+          "joined_through": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DuplicateNeighbourRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of a copy that is not direct: the record it matches."
           },
           "journal_title": {
             "anyOf": [
@@ -9003,9 +9357,41 @@
             ],
             "title": "Publication Year"
           },
+          "selected": {
+            "description": "Selected outside this review.",
+            "title": "Selected",
+            "type": "boolean"
+          },
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "told_apart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DuplicateToldApartRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "work": {
+            "anyOf": [
+              {
+                "enum": [
+                  "extraction",
+                  "full_text",
+                  "title_abstract"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The most advanced work on the record.",
+            "title": "Work"
           }
         },
         "required": [
@@ -9016,113 +9402,335 @@
           "journal_title",
           "doi",
           "pmid",
+          "abstract",
           "ingestion_source",
           "has_pdf",
-          "has_abstract",
-          "has_review_work",
-          "has_refusing_work"
+          "work",
+          "selected",
+          "in_study",
+          "direct",
+          "joined_through",
+          "told_apart"
         ],
-        "title": "DuplicateSide",
+        "title": "DuplicateCopyRead",
         "type": "object"
       },
-      "DuplicateVerdictCreate": {
-        "additionalProperties": false,
-        "description": "One ruling: ``article_id`` is removed (or judged distinct), ``kept_article_id`` stays.\n\nThe basis is derived by the server from today's metadata, never sent.",
+      "DuplicateGroupRead": {
+        "description": "Copies a person settles together; the first one is kept.",
+        "properties": {
+          "copies": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicateCopyRead"
+            },
+            "title": "Copies",
+            "type": "array"
+          },
+          "more": {
+            "description": "Copies of the group that were not sent.",
+            "title": "More",
+            "type": "integer"
+          },
+          "version": {
+            "description": "Of the whole group, copies not sent included.",
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "copies",
+          "more"
+        ],
+        "title": "DuplicateGroupRead",
+        "type": "object"
+      },
+      "DuplicateGroupsRead": {
+        "description": "A page of groups; the next one starts at ``offset`` plus the groups sent.",
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicateGroupRead"
+            },
+            "title": "Groups",
+            "type": "array"
+          },
+          "offset": {
+            "title": "Offset",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "offset",
+          "groups"
+        ],
+        "title": "DuplicateGroupsRead",
+        "type": "object"
+      },
+      "DuplicateNeighbourRead": {
+        "description": "The record that joins a copy to its group.",
         "properties": {
           "article_id": {
             "format": "uuid",
             "title": "Article Id",
             "type": "string"
           },
-          "kept_article_id": {
-            "format": "uuid",
-            "title": "Kept Article Id",
-            "type": "string"
+          "removed": {
+            "description": "Removed as a duplicate, so not a copy of the group.",
+            "title": "Removed",
+            "type": "boolean"
           },
-          "verdict": {
-            "enum": [
-              "duplicate",
-              "distinct",
-              "cleared"
-            ],
-            "title": "Verdict",
+          "title": {
+            "title": "Title",
             "type": "string"
           }
         },
         "required": [
           "article_id",
-          "kept_article_id",
-          "verdict"
+          "title",
+          "removed"
         ],
-        "title": "DuplicateVerdictCreate",
+        "title": "DuplicateNeighbourRead",
         "type": "object"
       },
-      "DuplicateVerdictsCreate": {
-        "additionalProperties": false,
-        "description": "A batch of rulings, applied in order in one transaction.",
+      "DuplicateRemovedIdsRead": {
+        "description": "Every record removed as a duplicate.",
         "properties": {
-          "items": {
+          "article_ids": {
             "items": {
-              "$ref": "#/components/schemas/DuplicateVerdictCreate"
+              "format": "uuid",
+              "type": "string"
             },
-            "maxItems": 500,
-            "minItems": 1,
-            "title": "Items",
+            "title": "Article Ids",
             "type": "array"
           }
         },
         "required": [
-          "items"
+          "article_ids"
         ],
-        "title": "DuplicateVerdictsCreate",
+        "title": "DuplicateRemovedIdsRead",
         "type": "object"
       },
-      "DuplicateVerdictsResult": {
-        "description": "Rows written (skips excluded) and kept records enrolled at title/abstract.",
+      "DuplicateRemovedItem": {
+        "description": "One removed record and the one it was removed into, by a rule or by a person.",
         "properties": {
-          "enrolled_kept": {
-            "title": "Enrolled Kept",
+          "article_id": {
+            "format": "uuid",
+            "title": "Article Id",
+            "type": "string"
+          },
+          "ingestion_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingestion Source"
+          },
+          "kept_article_id": {
+            "format": "uuid",
+            "title": "Kept Article Id",
+            "type": "string"
+          },
+          "kept_title": {
+            "title": "Kept Title",
+            "type": "string"
+          },
+          "removed_at": {
+            "format": "date-time",
+            "title": "Removed At",
+            "type": "string"
+          },
+          "removed_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removed By Name"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pmid",
+                  "doi_title",
+                  "title"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "article_id",
+          "title",
+          "ingestion_source",
+          "kept_article_id",
+          "kept_title",
+          "rule",
+          "removed_by_name",
+          "removed_at"
+        ],
+        "title": "DuplicateRemovedItem",
+        "type": "object"
+      },
+      "DuplicateRemovedRead": {
+        "description": "A page of the removed records, newest first.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicateRemovedItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "DuplicateRemovedRead",
+        "type": "object"
+      },
+      "DuplicateRestoreCreate": {
+        "additionalProperties": false,
+        "description": "The removed record to bring back.",
+        "properties": {
+          "article_id": {
+            "format": "uuid",
+            "title": "Article Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "article_id"
+        ],
+        "title": "DuplicateRestoreCreate",
+        "type": "object"
+      },
+      "DuplicateRestoreResult": {
+        "description": "The ruling that brought the record back; Undo accepts it.",
+        "properties": {
+          "verdict_id": {
+            "format": "uuid",
+            "title": "Verdict Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict_id"
+        ],
+        "title": "DuplicateRestoreResult",
+        "type": "object"
+      },
+      "DuplicateStatusRead": {
+        "description": "The latest check, and how much there is to read.",
+        "properties": {
+          "check": {
+            "$ref": "#/components/schemas/DuplicateCheckRead"
+          },
+          "groups": {
+            "description": "Groups of copies that wait for a person.",
+            "title": "Groups",
             "type": "integer"
           },
+          "removed": {
+            "description": "Records removed as duplicates.",
+            "title": "Removed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "check",
+          "groups",
+          "removed"
+        ],
+        "title": "DuplicateStatusRead",
+        "type": "object"
+      },
+      "DuplicateToldApartRead": {
+        "description": "The standing ruling that a copy and the kept one are different records.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By Name"
+          }
+        },
+        "required": [
+          "at",
+          "by_name"
+        ],
+        "title": "DuplicateToldApartRead",
+        "type": "object"
+      },
+      "DuplicateUndoCreate": {
+        "additionalProperties": false,
+        "description": "The rulings to take back: those one answer or one Restore returned.",
+        "properties": {
+          "verdict_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 19,
+            "minItems": 1,
+            "title": "Verdict Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "verdict_ids"
+        ],
+        "title": "DuplicateUndoCreate",
+        "type": "object"
+      },
+      "DuplicateUndoResult": {
+        "description": "Pairs that are again as they were.",
+        "properties": {
           "written": {
             "title": "Written",
             "type": "integer"
           }
         },
         "required": [
-          "written",
-          "enrolled_kept"
+          "written"
         ],
-        "title": "DuplicateVerdictsResult",
-        "type": "object"
-      },
-      "DuplicatesRead": {
-        "description": "The latest check, open pairs (certain first, then most similar) and resolved pairs\n(newest first).",
-        "properties": {
-          "check": {
-            "$ref": "#/components/schemas/DuplicateCheckRead"
-          },
-          "open": {
-            "items": {
-              "$ref": "#/components/schemas/DuplicatePair"
-            },
-            "title": "Open",
-            "type": "array"
-          },
-          "resolved": {
-            "items": {
-              "$ref": "#/components/schemas/DuplicatePair"
-            },
-            "title": "Resolved",
-            "type": "array"
-          }
-        },
-        "required": [
-          "check",
-          "open",
-          "resolved"
-        ],
-        "title": "DuplicatesRead",
+        "title": "DuplicateUndoResult",
         "type": "object"
       },
       "EligibilityCriteria": {
@@ -12890,6 +13498,11 @@
             "title": "Decided By Two",
             "type": "integer"
           },
+          "settled_after_merge": {
+            "description": "Records the answers had decided, decided again because a removed copy was answered differently. They are in neither `settled_by_pair` nor `settled_by_other`.",
+            "title": "Settled After Merge",
+            "type": "integer"
+          },
           "settled_by_other": {
             "description": "Records with differing answers, settled by somebody who did not answer.",
             "title": "Settled By Other",
@@ -12912,6 +13525,7 @@
           "waiting",
           "settled_by_pair",
           "settled_by_other",
+          "settled_after_merge",
           "choice_changes"
         ],
         "title": "MethodsPhaseFacts",
@@ -21065,6 +21679,11 @@
             "title": "Can Resolve",
             "type": "boolean"
           },
+          "copies_differ": {
+            "description": "A removed copy of this record was answered differently, so it needs a second look. True only for a caller whose status is `conflict`; it never says what the copy's answer was.",
+            "title": "Copies Differ",
+            "type": "boolean"
+          },
           "exclusion_reasons": {
             "items": {
               "type": "string"
@@ -21131,7 +21750,8 @@
           "exclusion_reasons",
           "ai_suggestion",
           "can_change",
-          "can_resolve"
+          "can_resolve",
+          "copies_differ"
         ],
         "title": "ScreeningAssignmentRead",
         "type": "object"
@@ -21688,7 +22308,7 @@
         "type": "object"
       },
       "ScreeningRecordRow": {
-        "description": "One project article in a screening phase as the caller may see it.\n\nNo abstract: the panel reads the assignment. ``assignment_id`` is ``None``\nwhen the article is not enrolled; the ``outcome*`` fields are set only once\nthe record has an outcome; the ``ta_*`` fields are the title/abstract outcome\nof a full-text row. ``phase`` is the phase the row's status and decisions\ncome from. ``queue_rank`` is the 0-based position in the returned list: the\nphase's queue order, or the merged list's order on a read without ``phase``.",
+        "description": "One project article in a screening phase as the caller may see it.\n\nNo abstract: the panel reads the assignment. ``assignment_id`` is ``None``\nwhen the article is not enrolled; the ``outcome*`` fields are set only once\nthe record has an outcome; the ``ta_*`` fields are the title/abstract outcome\nof a full-text row. ``phase`` is the phase the row's status and decisions\ncome from. ``queue_rank`` is the 0-based position in the returned list: the\nphase's queue order, or the merged list's order on a read without ``phase``.\n``held_as_duplicate`` is a ``to_screen`` record that may be a copy of another one, so\nit waits outside the queue until a manager settles it; it can still be answered.",
         "properties": {
           "article_id": {
             "format": "uuid",
@@ -21731,6 +22351,11 @@
           },
           "has_pdf": {
             "title": "Has Pdf",
+            "type": "boolean"
+          },
+          "held_as_duplicate": {
+            "default": false,
+            "title": "Held As Duplicate",
             "type": "boolean"
           },
           "ingestion_source": {
@@ -29498,10 +30123,85 @@
         ]
       }
     },
-    "/api/v1/projects/{project_id}/duplicates": {
+    "/api/v1/projects/{project_id}/duplicates/answers": {
+      "post": {
+        "description": "Settle copies of one group against its kept record; a refusal writes nothing.",
+        "operationId": "post_duplicate_answer_api_v1_projects__project_id__duplicates_answers_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateAnswerCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_DuplicateAnswerResult_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers settle duplicates"
+          },
+          "404": {
+            "description": "A record is not in this project"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicateAnswerRefusalResponse"
+                }
+              }
+            },
+            "description": "DUPLICATE_GROUP_CHANGED: the group is not the one that was shown. DUPLICATE_CONFIRM_NEEDED: `details` names the records that hold data"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Post Duplicate Answer",
+        "tags": [
+          "duplicates"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/duplicates/check": {
       "get": {
-        "description": "Open candidate pairs and resolved pairs, each side with its compare fields.",
-        "operationId": "get_duplicates_api_v1_projects__project_id__duplicates_get",
+        "description": "The latest check, and how many groups wait and records are removed.",
+        "operationId": "get_duplicate_status_api_v1_projects__project_id__duplicates_check_get",
         "parameters": [
           {
             "in": "path",
@@ -29519,7 +30219,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_DuplicatesRead_"
+                  "$ref": "#/components/schemas/ApiResponse_DuplicateStatusRead_"
                 }
               }
             },
@@ -29544,13 +30244,11 @@
             "Supabase JWT": []
           }
         ],
-        "summary": "Get Duplicates",
+        "summary": "Get Duplicate Status",
         "tags": [
           "duplicates"
         ]
-      }
-    },
-    "/api/v1/projects/{project_id}/duplicates/check": {
+      },
       "post": {
         "description": "Ask for a duplicate check of the whole project; joins one that is already on its way.",
         "operationId": "post_duplicate_check_api_v1_projects__project_id__duplicates_check_post",
@@ -29602,10 +30300,10 @@
         ]
       }
     },
-    "/api/v1/projects/{project_id}/duplicates/verdicts": {
-      "post": {
-        "description": "Record a batch of rulings in order, in one transaction; a refusal writes nothing.",
-        "operationId": "post_duplicate_verdicts_api_v1_projects__project_id__duplicates_verdicts_post",
+    "/api/v1/projects/{project_id}/duplicates/groups": {
+      "get": {
+        "description": "A page of the groups that wait, the most certain first. It may end before ``limit``.",
+        "operationId": "get_duplicate_groups_api_v1_projects__project_id__duplicates_groups_get",
         "parameters": [
           {
             "in": "path",
@@ -29616,34 +30314,63 @@
               "title": "Project Id",
               "type": "string"
             }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DuplicateVerdictsCreate"
-              }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           },
-          "required": true
-        },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Start at the group that holds this record, or at the first one.",
+            "in": "query",
+            "name": "article",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Start at the group that holds this record, or at the first one.",
+              "title": "Article"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_DuplicateVerdictsResult_"
+                  "$ref": "#/components/schemas/ApiResponse_DuplicateGroupsRead_"
                 }
               }
             },
             "description": "Successful Response"
           },
-          "404": {
-            "description": "An article is not in this project"
-          },
-          "409": {
-            "description": "The record to remove has full-text or extraction work, or the record to keep was already removed"
+          "403": {
+            "description": "Only project managers review duplicates"
           },
           "422": {
             "content": {
@@ -29661,7 +30388,270 @@
             "Supabase JWT": []
           }
         ],
-        "summary": "Post Duplicate Verdicts",
+        "summary": "Get Duplicate Groups",
+        "tags": [
+          "duplicates"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/duplicates/removed": {
+      "get": {
+        "description": "A page of the removed records, newest first.",
+        "operationId": "get_removed_duplicates_api_v1_projects__project_id__duplicates_removed_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_DuplicateRemovedRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers review duplicates"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Get Removed Duplicates",
+        "tags": [
+          "duplicates"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/duplicates/removed/ids": {
+      "get": {
+        "description": "The ids of every removed record.",
+        "operationId": "get_removed_duplicate_ids_api_v1_projects__project_id__duplicates_removed_ids_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_DuplicateRemovedIdsRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers review duplicates"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Get Removed Duplicate Ids",
+        "tags": [
+          "duplicates"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/duplicates/restore": {
+      "post": {
+        "description": "Bring back a record removed as a duplicate, by a rule or by a person.",
+        "operationId": "post_duplicate_restore_api_v1_projects__project_id__duplicates_restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateRestoreCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_DuplicateRestoreResult_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers settle duplicates"
+          },
+          "404": {
+            "description": "The record is not in this project"
+          },
+          "409": {
+            "description": "DUPLICATE_NOT_REMOVED: the record is not removed now"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Post Duplicate Restore",
+        "tags": [
+          "duplicates"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/duplicates/undo": {
+      "post": {
+        "description": "Take back the caller's own answer or Restore, all of it or nothing.",
+        "operationId": "post_duplicate_undo_api_v1_projects__project_id__duplicates_undo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DuplicateUndoCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_DuplicateUndoResult_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers settle duplicates"
+          },
+          "404": {
+            "description": "A ruling is not the caller's in this project"
+          },
+          "409": {
+            "description": "DUPLICATE_UNDO_CLOSED: the records changed since"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Post Duplicate Undo",
         "tags": [
           "duplicates"
         ]

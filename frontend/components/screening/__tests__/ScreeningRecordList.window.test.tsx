@@ -35,6 +35,7 @@ const ROWS: ScreeningRecordRow[] = Array.from({length: COUNT}, (_, index) => ({
   doi: null,
   first_author: 'Smith J',
   has_pdf: false,
+  held_as_duplicate: false,
   ingestion_source: 'pubmed',
   journal_title: 'Lancet',
   my_decision: null,
@@ -117,7 +118,7 @@ function renderWorkspace() {
     <QueryClientProvider client={client}>
       <HeaderActionsProvider>
         <MemoryRouter initialEntries={['/projects/p1?tab=screening']}>
-          <ScreeningWorkspace projectId="p1" config={CONFIG} phase="title_abstract" onOpenPubmedImport={vi.fn()} />
+          <ScreeningWorkspace projectId="p1" config={CONFIG} phase="title_abstract" />
         </MemoryRouter>
       </HeaderActionsProvider>
     </QueryClientProvider>,

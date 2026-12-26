@@ -1,5 +1,5 @@
-"""The duplicate check of a whole project (spec 3.3, R11 and R12), and the only writer of a
-rule's removals.
+"""The duplicate check of a whole project (spec 3.3, R11 and R12), and the only one
+who decides a rule's removals.
 
 To ask for a check: ``request``, commit, then ``kick_duplicate_check`` when it answered True.
 ``run`` compares every record with no lock held, then applies under the project row lock: every
@@ -37,6 +37,7 @@ from app.services.duplicate_rules import (
     Plan,
     classify,
     find_pairs,
+    found_again,
     plan,
 )
 
@@ -80,6 +81,38 @@ async def enroll_kept(
             phase=TITLE_ABSTRACT,
         )
     return written
+
+
+def _pair_row(project_id: UUID, pair: FoundPair) -> ArticleDuplicatePair:
+    return ArticleDuplicatePair(
+        project_id=project_id,
+        article_id=pair.article_id,
+        kept_article_id=pair.kept_article_id,
+        certain=pair.finding.certain,
+        label=pair.finding.label,
+        score=pair.finding.score,
+    )
+
+
+async def wait_again(
+    db: AsyncSession, *, project_id: UUID, a: CandidateSource, b: CandidateSource
+) -> None:
+    """Store a pair whose ruling is taken back, unless its two records were never alike.
+
+    Only for a pair that is not stored. The caller holds the project lock.
+    """
+    repo = DuplicateRepository(db)
+    rule_removal = await repo.latest_rule_removal(
+        project_id=project_id, article_id=a.article_id, other_article_id=b.article_id
+    )
+    pair = found_again(a, b, rule_removal)
+    if pair is not None:
+        await repo.add_waiting(_pair_row(project_id, pair))
+
+
+def made_by_other_rules(check: ArticleDuplicateCheck | None) -> bool:
+    """The pairs stored now come from a check on other rules than today's."""
+    return check is not None and check.rule_version not in (None, RULE_VERSION)
 
 
 def _on_its_way(check: ArticleDuplicateCheck, now: datetime) -> bool:
@@ -173,7 +206,7 @@ class DuplicateCheckService:
                 "status": "failed" if lost else check.status,
                 "finished_at": check.finished_at,
                 "records": records,
-                "outdated": check.rule_version not in (None, RULE_VERSION),
+                "outdated": made_by_other_rules(check),
             }
         )
 
@@ -231,17 +264,7 @@ class DuplicateCheckService:
         )
         await self.repo.replace_waiting(
             project_id=project_id,
-            pairs=[
-                ArticleDuplicatePair(
-                    project_id=project_id,
-                    article_id=p.article_id,
-                    kept_article_id=p.kept_article_id,
-                    certain=p.finding.certain,
-                    label=p.finding.label,
-                    score=p.finding.score,
-                )
-                for p in decided.waiting
-            ],
+            pairs=[_pair_row(project_id, p) for p in decided.waiting],
         )
 
     async def _plan(self, project_id: UUID, pairs: Iterable[FoundPair]) -> Plan:

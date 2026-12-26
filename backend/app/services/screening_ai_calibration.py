@@ -34,6 +34,7 @@ from app.schemas.screening_ai import (
     ScreeningAiPromptRead,
     ScreeningCalibrationRead,
 )
+from app.services.duplicate_read_service import waiting_groups
 from app.services.screening_assignment_states import (
     AssignmentSnapshot,
     assignment_states,
@@ -159,8 +160,12 @@ class ScreeningCalibrationService:
             prefix.append(entry)
         rows = await self.repo.suggestions_by_key(project_id, [e.assignment_id for e in prefix])
         by_key = _latest_per_assignment(rows)
+        # Only a listed verdict asks for the groups.
+        groups = await waiting_groups(self.db, project_id) if rows else []
+        waiting = {copy.article_id for group in groups for copy in group.copies}
         keys = [
-            self._key_figures(row, prefix, snapshots, by_key.get(row.key, {})) for row in key_rows
+            self._key_figures(row, prefix, snapshots, by_key.get(row.key, {}), waiting)
+            for row in key_rows
         ]
         return ScreeningCalibrationRead(
             prefix_size=len(prefix), prefix_by_enrollment=_by_enrollment(queue, prefix), keys=keys
@@ -172,6 +177,7 @@ class ScreeningCalibrationService:
         prefix: list[QueueEntry],
         snapshots: dict[UUID, AssignmentSnapshot],
         latest: dict[UUID, KeyedSuggestion],
+        waiting: set[UUID],
     ) -> CalibrationKeyRead:
         pairs: list[tuple[str, str]] = []
         disagreements: list[DisagreementRead] = []
@@ -191,7 +197,11 @@ class ScreeningCalibrationService:
                     continue
                 # The list shows the AI's verdict: only on records nobody can still change,
                 # else a manager who read it could re-decide with the AI hidden (blind).
-                if not outcome_is_final(snapshots[entry.assignment_id], TITLE_ABSTRACT):
+                if not outcome_is_final(
+                    snapshots[entry.assignment_id],
+                    TITLE_ABSTRACT,
+                    in_waiting_group=entry.article_id in waiting,
+                ):
                     withheld += 1
                 else:
                     disagreements.append(

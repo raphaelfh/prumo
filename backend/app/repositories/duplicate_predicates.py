@@ -1,19 +1,20 @@
 """THE removal predicate (spec §8.3), in its own module so that both
 ``duplicate_repository`` and ``screening_repository`` import it without a cycle.
 
-Imports models only; never import a repository here.
+Imports models and ``row_lookup`` only; never import a repository here.
 """
 
 from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, literal, or_, select, tuple_
+from sqlalchemy import ColumnElement, and_, or_, select, tuple_
 from sqlalchemy.orm import InstrumentedAttribute, aliased
 from sqlalchemy.orm.util import AliasedClass
 
 from app.models.article import Article
 from app.models.article_duplicate import ArticleDuplicateVerdict
+from app.repositories.row_lookup import looked_up
 
 
 def in_project(
@@ -27,8 +28,7 @@ def in_project(
     article with every other. This is one primary key lookup per row, whatever the estimate.
 
     Use it where a read lists many rows of a project that point at articles; one that also needs
-    the article itself joins :func:`article_of` instead. Inside a subquery correlated to an
-    outer ``Article`` over assignments, use ``screening_repository.ARTICLE_STILL_IN_PROJECT``.
+    the article itself joins :func:`article_of` instead.
     """
     article = aliased(Article)
     home = select(article.project_id).where(article.id == article_id).scalar_subquery()
@@ -50,16 +50,6 @@ def article_of(article_id: ColumnElement[UUID] | InstrumentedAttribute[UUID]) ->
     return aliased(Article, select(article).where(article.id == article_id).offset(0).lateral())
 
 
-def _looked_up(*where: ColumnElement[bool]) -> ColumnElement[bool]:
-    """An EXISTS run row by row: OFFSET 0 stops Postgres from turning it into a join.
-
-    Compare a project in it with ``is_not_distinct_from``: the columns are never null, so it
-    means equal, but no index serves it. That leaves the article's index, which finds a few
-    rows, and not the project's, which finds every verdict of the project for each row.
-    """
-    return select(literal(1)).where(*where).offset(0).exists()
-
-
 def current_duplicate_verdict(
     verdict: type[ArticleDuplicateVerdict] | AliasedClass[ArticleDuplicateVerdict],
 ) -> ColumnElement[bool]:
@@ -78,7 +68,7 @@ def current_duplicate_verdict(
             later.kept_article_id == verdict.article_id,
         ),
     )
-    superseded = _looked_up(
+    superseded = looked_up(
         later.project_id.is_not_distinct_from(verdict.project_id),
         same_pair,
         tuple_(later.created_at, later.id) > tuple_(verdict.created_at, verdict.id),
@@ -102,7 +92,7 @@ def removed_duplicate(article: type[Article] | AliasedClass[Article]) -> ColumnE
     verdict = aliased(ArticleDuplicateVerdict)
     # verdict.project_id equals article.project_id (outer WHERE); naming the
     # verdict keeps this EXISTS one correlation level deep.
-    return _looked_up(
+    return looked_up(
         verdict.article_id == article.id,
         verdict.project_id.is_not_distinct_from(article.project_id),
         current_duplicate_verdict(verdict),

@@ -198,12 +198,11 @@ describe('Full-text workspace — list-level states', () => {
     expect(screen.queryByRole('button', {name: /to full text/})).toBeNull();
   });
 
-  it('offers no PubMed import and no Enroll at full text', async () => {
+  it('offers no Enroll at full text', async () => {
     serveRecords(FT_ROWS, 'full_text');
     const user = userEvent.setup();
     renderFullText(ftConfig({...MANAGER, enrolled: 4, not_enrolled: 5}));
     expect(await screen.findByRole('button', {name: 'Sepsis bundles'})).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Import from PubMed'})).toBeNull();
     expect(screen.queryByRole('button', {name: /^Enroll/})).toBeNull();
     await user.click(screen.getByRole('checkbox', {name: 'Select Asthma cohort'}));
     expect(screen.getByText('1 selected')).toBeInTheDocument();

@@ -16,6 +16,7 @@ const READ: ScreeningAssignmentRead = {
   ai_suggestion: null,
   can_change: false,
   can_resolve: false,
+  copies_differ: false,
   project_id: 'p1',
   status: 'conflict',
   exclusion_reasons: ['Wrong population', 'Not ML'],

@@ -972,20 +972,20 @@ export interface paths {
         patch: operations["update_project_details_api_v1_projects__project_id__details_patch"];
         trace?: never;
     };
-    "/api/v1/projects/{project_id}/duplicates": {
+    "/api/v1/projects/{project_id}/duplicates/answers": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Duplicates
-         * @description Open candidate pairs and resolved pairs, each side with its compare fields.
-         */
-        get: operations["get_duplicates_api_v1_projects__project_id__duplicates_get"];
+        get?: never;
         put?: never;
-        post?: never;
+        /**
+         * Post Duplicate Answer
+         * @description Settle copies of one group against its kept record; a refusal writes nothing.
+         */
+        post: operations["post_duplicate_answer_api_v1_projects__project_id__duplicates_answers_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -999,7 +999,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get Duplicate Status
+         * @description The latest check, and how many groups wait and records are removed.
+         */
+        get: operations["get_duplicate_status_api_v1_projects__project_id__duplicates_check_get"];
         put?: never;
         /**
          * Post Duplicate Check
@@ -1012,7 +1016,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_id}/duplicates/verdicts": {
+    "/api/v1/projects/{project_id}/duplicates/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Duplicate Groups
+         * @description A page of the groups that wait, the most certain first. It may end before ``limit``.
+         */
+        get: operations["get_duplicate_groups_api_v1_projects__project_id__duplicates_groups_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/duplicates/removed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Removed Duplicates
+         * @description A page of the removed records, newest first.
+         */
+        get: operations["get_removed_duplicates_api_v1_projects__project_id__duplicates_removed_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/duplicates/removed/ids": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Removed Duplicate Ids
+         * @description The ids of every removed record.
+         */
+        get: operations["get_removed_duplicate_ids_api_v1_projects__project_id__duplicates_removed_ids_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/duplicates/restore": {
         parameters: {
             query?: never;
             header?: never;
@@ -1022,10 +1086,30 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Post Duplicate Verdicts
-         * @description Record a batch of rulings in order, in one transaction; a refusal writes nothing.
+         * Post Duplicate Restore
+         * @description Bring back a record removed as a duplicate, by a rule or by a person.
          */
-        post: operations["post_duplicate_verdicts_api_v1_projects__project_id__duplicates_verdicts_post"];
+        post: operations["post_duplicate_restore_api_v1_projects__project_id__duplicates_restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/duplicates/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Duplicate Undo
+         * @description Take back the caller's own answer or Restore, all of it or nothing.
+         */
+        post: operations["post_duplicate_undo_api_v1_projects__project_id__duplicates_undo_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3749,6 +3833,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[DuplicateAnswerResult] */
+        ApiResponse_DuplicateAnswerResult_: {
+            /** @description Response data */
+            data?: components["schemas"]["DuplicateAnswerResult"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[DuplicateCheckRead] */
         ApiResponse_DuplicateCheckRead_: {
             /** @description Response data */
@@ -3766,10 +3867,10 @@ export interface components {
              */
             trace_id?: string | null;
         };
-        /** ApiResponse[DuplicateVerdictsResult] */
-        ApiResponse_DuplicateVerdictsResult_: {
+        /** ApiResponse[DuplicateGroupsRead] */
+        ApiResponse_DuplicateGroupsRead_: {
             /** @description Response data */
-            data?: components["schemas"]["DuplicateVerdictsResult"] | null;
+            data?: components["schemas"]["DuplicateGroupsRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -3783,10 +3884,78 @@ export interface components {
              */
             trace_id?: string | null;
         };
-        /** ApiResponse[DuplicatesRead] */
-        ApiResponse_DuplicatesRead_: {
+        /** ApiResponse[DuplicateRemovedIdsRead] */
+        ApiResponse_DuplicateRemovedIdsRead_: {
             /** @description Response data */
-            data?: components["schemas"]["DuplicatesRead"] | null;
+            data?: components["schemas"]["DuplicateRemovedIdsRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[DuplicateRemovedRead] */
+        ApiResponse_DuplicateRemovedRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["DuplicateRemovedRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[DuplicateRestoreResult] */
+        ApiResponse_DuplicateRestoreResult_: {
+            /** @description Response data */
+            data?: components["schemas"]["DuplicateRestoreResult"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[DuplicateStatusRead] */
+        ApiResponse_DuplicateStatusRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["DuplicateStatusRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[DuplicateUndoResult] */
+        ApiResponse_DuplicateUndoResult_: {
+            /** @description Response data */
+            data?: components["schemas"]["DuplicateUndoResult"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -6416,6 +6585,87 @@ export interface components {
             size: number;
         };
         /**
+         * DuplicateAnswerCreate
+         * @description What a person says of the copies of a group; one in neither list is asked again.
+         */
+        DuplicateAnswerCreate: {
+            /**
+             * Confirmed
+             * @description Exactly the records that `DUPLICATE_CONFIRM_NEEDED` named.
+             * @default []
+             */
+            confirmed: string[];
+            /**
+             * Different
+             * @description Not copies of the kept record.
+             */
+            different: string[];
+            /**
+             * Kept Article Id
+             * Format: uuid
+             */
+            kept_article_id: string;
+            /**
+             * Same
+             * @description Copies of the kept record: they are removed.
+             */
+            same: string[];
+            /**
+             * Version
+             * @description Of the group that was shown.
+             */
+            version: string;
+        };
+        /** DuplicateAnswerRefusalError */
+        DuplicateAnswerRefusalError: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "DUPLICATE_GROUP_CHANGED" | "DUPLICATE_CONFIRM_NEEDED";
+            /** @description Of `DUPLICATE_CONFIRM_NEEDED` only. */
+            details?: components["schemas"]["DuplicateConfirmNeeded"] | null;
+            /** Message */
+            message: string;
+        };
+        /**
+         * DuplicateAnswerRefusalResponse
+         * @description The 409 body of an answer, declared so the generated client types ``details``.
+         */
+        DuplicateAnswerRefusalResponse: {
+            error: components["schemas"]["DuplicateAnswerRefusalError"];
+            /**
+             * Ok
+             * @default false
+             */
+            ok: boolean;
+            /** Trace Id */
+            trace_id?: string | null;
+        };
+        /**
+         * DuplicateAnswerResult
+         * @description What was written, and what is left of the group.
+         */
+        DuplicateAnswerResult: {
+            /**
+             * Enrolled Kept
+             * @description Kept records that entered title/abstract screening.
+             */
+            enrolled_kept: number;
+            /**
+             * Remaining
+             * @description What is left of it, to ask next.
+             */
+            remaining: components["schemas"]["DuplicateGroupRead"][];
+            /** Removed */
+            removed: number;
+            /**
+             * Verdict Ids
+             * @description For Undo; empty when nothing new was said.
+             */
+            verdict_ids: string[];
+        };
+        /**
          * DuplicateCheckRead
          * @description The state of the project's latest duplicate check.
          */
@@ -6442,53 +6692,41 @@ export interface components {
             status: "never" | ("pending" | "running" | "done" | "failed");
         };
         /**
-         * DuplicatePair
-         * @description A pair that waits for a person (open) or a ruled one (resolved).
-         *
-         *     ``kept_article_id`` is the keep order's suggestion for an open pair and the
-         *     recorded keeper for a resolved one. ``tier`` and ``match_label`` are what the
-         *     last check found for an open pair, and what the rules say of today's metadata
-         *     for a resolved one; a resolved pair that no longer matches carries ``None``.
+         * DuplicateConfirmCopy
+         * @description A record whose data an answer touches: that the data exists, never what it says.
          */
-        DuplicatePair: {
+        DuplicateConfirmCopy: {
             /**
              * Article Id
              * Format: uuid
              */
             article_id: string;
-            /**
-             * Basis
-             * @enum {string}
-             */
-            basis: "pmid" | "doi" | "title" | "manual";
-            /** Created At */
-            created_at?: string | null;
-            /** Decided By Name */
-            decided_by_name?: string | null;
-            kept: components["schemas"]["DuplicateSide"];
-            /**
-             * Kept Article Id
-             * Format: uuid
-             */
-            kept_article_id: string;
-            /** Match Label */
-            match_label: ("pmid" | "doi_title" | "title" | "doi_only" | "similar_title") | null;
-            removed: components["schemas"]["DuplicateSide"];
-            /**
-             * Rule
-             * @description The matching rule that removed the record; null when a person ruled.
-             */
-            rule?: ("pmid" | "doi_title" | "title") | null;
-            /** Tier */
-            tier: ("exact" | "possible") | null;
-            /** Verdict */
-            verdict?: ("duplicate" | "distinct") | null;
+            /** In Study */
+            in_study: boolean;
+            /** Selected */
+            selected: boolean;
+            /** Title */
+            title: string;
+            /** Work */
+            work: ("extraction" | "full_text" | "title_abstract") | null;
         };
         /**
-         * DuplicateSide
-         * @description One side of a pair: the fields the compare panel shows.
+         * DuplicateConfirmNeeded
+         * @description The ``details`` of ``DUPLICATE_CONFIRM_NEEDED``.
          */
-        DuplicateSide: {
+        DuplicateConfirmNeeded: {
+            /** Copies */
+            copies: components["schemas"]["DuplicateConfirmCopy"][];
+            /** Kept May Leave */
+            kept_may_leave: boolean;
+        };
+        /**
+         * DuplicateCopyRead
+         * @description One record of a group. ``work`` says that an answer exists, never what it says.
+         */
+        DuplicateCopyRead: {
+            /** Abstract */
+            abstract: string | null;
             /**
              * Article Id
              * Format: uuid
@@ -6496,82 +6734,208 @@ export interface components {
             article_id: string;
             /** Authors */
             authors: string[];
+            /**
+             * Direct
+             * @description It matches the kept copy itself; true of the kept one.
+             */
+            direct: boolean;
             /** Doi */
             doi: string | null;
-            /** Has Abstract */
-            has_abstract: boolean;
             /** Has Pdf */
             has_pdf: boolean;
             /**
-             * Has Refusing Work
-             * @description Full-text or extraction work: the server refuses removing this side.
+             * In Study
+             * @description Linked to a study.
              */
-            has_refusing_work: boolean;
-            /** Has Review Work */
-            has_review_work: boolean;
+            in_study: boolean;
             /** Ingestion Source */
             ingestion_source: string | null;
+            /** @description Of a copy that is not direct: the record it matches. */
+            joined_through: components["schemas"]["DuplicateNeighbourRead"] | null;
             /** Journal Title */
             journal_title: string | null;
             /** Pmid */
             pmid: string | null;
             /** Publication Year */
             publication_year: number | null;
+            /**
+             * Selected
+             * @description Selected outside this review.
+             */
+            selected: boolean;
             /** Title */
             title: string;
+            told_apart: components["schemas"]["DuplicateToldApartRead"] | null;
+            /**
+             * Work
+             * @description The most advanced work on the record.
+             */
+            work: ("extraction" | "full_text" | "title_abstract") | null;
         };
         /**
-         * DuplicateVerdictCreate
-         * @description One ruling: ``article_id`` is removed (or judged distinct), ``kept_article_id`` stays.
-         *
-         *     The basis is derived by the server from today's metadata, never sent.
+         * DuplicateGroupRead
+         * @description Copies a person settles together; the first one is kept.
          */
-        DuplicateVerdictCreate: {
+        DuplicateGroupRead: {
+            /** Copies */
+            copies: components["schemas"]["DuplicateCopyRead"][];
+            /**
+             * More
+             * @description Copies of the group that were not sent.
+             */
+            more: number;
+            /**
+             * Version
+             * @description Of the whole group, copies not sent included.
+             */
+            version: string;
+        };
+        /**
+         * DuplicateGroupsRead
+         * @description A page of groups; the next one starts at ``offset`` plus the groups sent.
+         */
+        DuplicateGroupsRead: {
+            /** Groups */
+            groups: components["schemas"]["DuplicateGroupRead"][];
+            /** Offset */
+            offset: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * DuplicateNeighbourRead
+         * @description The record that joins a copy to its group.
+         */
+        DuplicateNeighbourRead: {
             /**
              * Article Id
              * Format: uuid
              */
             article_id: string;
             /**
+             * Removed
+             * @description Removed as a duplicate, so not a copy of the group.
+             */
+            removed: boolean;
+            /** Title */
+            title: string;
+        };
+        /**
+         * DuplicateRemovedIdsRead
+         * @description Every record removed as a duplicate.
+         */
+        DuplicateRemovedIdsRead: {
+            /** Article Ids */
+            article_ids: string[];
+        };
+        /**
+         * DuplicateRemovedItem
+         * @description One removed record and the one it was removed into, by a rule or by a person.
+         */
+        DuplicateRemovedItem: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+            /** Ingestion Source */
+            ingestion_source: string | null;
+            /**
              * Kept Article Id
              * Format: uuid
              */
             kept_article_id: string;
+            /** Kept Title */
+            kept_title: string;
             /**
-             * Verdict
-             * @enum {string}
+             * Removed At
+             * Format: date-time
              */
-            verdict: "duplicate" | "distinct" | "cleared";
+            removed_at: string;
+            /** Removed By Name */
+            removed_by_name: string | null;
+            /** Rule */
+            rule: ("pmid" | "doi_title" | "title") | null;
+            /** Title */
+            title: string;
         };
         /**
-         * DuplicateVerdictsCreate
-         * @description A batch of rulings, applied in order in one transaction.
+         * DuplicateRemovedRead
+         * @description A page of the removed records, newest first.
          */
-        DuplicateVerdictsCreate: {
+        DuplicateRemovedRead: {
             /** Items */
-            items: components["schemas"]["DuplicateVerdictCreate"][];
+            items: components["schemas"]["DuplicateRemovedItem"][];
+            /** Total */
+            total: number;
         };
         /**
-         * DuplicateVerdictsResult
-         * @description Rows written (skips excluded) and kept records enrolled at title/abstract.
+         * DuplicateRestoreCreate
+         * @description The removed record to bring back.
          */
-        DuplicateVerdictsResult: {
-            /** Enrolled Kept */
-            enrolled_kept: number;
+        DuplicateRestoreCreate: {
+            /**
+             * Article Id
+             * Format: uuid
+             */
+            article_id: string;
+        };
+        /**
+         * DuplicateRestoreResult
+         * @description The ruling that brought the record back; Undo accepts it.
+         */
+        DuplicateRestoreResult: {
+            /**
+             * Verdict Id
+             * Format: uuid
+             */
+            verdict_id: string;
+        };
+        /**
+         * DuplicateStatusRead
+         * @description The latest check, and how much there is to read.
+         */
+        DuplicateStatusRead: {
+            check: components["schemas"]["DuplicateCheckRead"];
+            /**
+             * Groups
+             * @description Groups of copies that wait for a person.
+             */
+            groups: number;
+            /**
+             * Removed
+             * @description Records removed as duplicates.
+             */
+            removed: number;
+        };
+        /**
+         * DuplicateToldApartRead
+         * @description The standing ruling that a copy and the kept one are different records.
+         */
+        DuplicateToldApartRead: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** By Name */
+            by_name: string | null;
+        };
+        /**
+         * DuplicateUndoCreate
+         * @description The rulings to take back: those one answer or one Restore returned.
+         */
+        DuplicateUndoCreate: {
+            /** Verdict Ids */
+            verdict_ids: string[];
+        };
+        /**
+         * DuplicateUndoResult
+         * @description Pairs that are again as they were.
+         */
+        DuplicateUndoResult: {
             /** Written */
             written: number;
-        };
-        /**
-         * DuplicatesRead
-         * @description The latest check, open pairs (certain first, then most similar) and resolved pairs
-         *     (newest first).
-         */
-        DuplicatesRead: {
-            check: components["schemas"]["DuplicateCheckRead"];
-            /** Open */
-            open: components["schemas"]["DuplicatePair"][];
-            /** Resolved */
-            resolved: components["schemas"]["DuplicatePair"][];
         };
         /** EligibilityCriteria */
         EligibilityCriteria: {
@@ -8301,6 +8665,11 @@ export interface components {
              * @description Decided records that two or more people answered, without seeing each other's answers.
              */
             decided_by_two: number;
+            /**
+             * Settled After Merge
+             * @description Records the answers had decided, decided again because a removed copy was answered differently. They are in neither `settled_by_pair` nor `settled_by_other`.
+             */
+            settled_after_merge: number;
             /**
              * Settled By Other
              * @description Records with differing answers, settled by somebody who did not answer.
@@ -12095,6 +12464,11 @@ export interface components {
              * @description The caller may record what was agreed.
              */
             can_resolve: boolean;
+            /**
+             * Copies Differ
+             * @description A removed copy of this record was answered differently, so it needs a second look. True only for a caller whose status is `conflict`; it never says what the copy's answer was.
+             */
+            copies_differ: boolean;
             /** Exclusion Reasons */
             exclusion_reasons: string[];
             /**
@@ -12336,6 +12710,8 @@ export interface components {
          *     of a full-text row. ``phase`` is the phase the row's status and decisions
          *     come from. ``queue_rank`` is the 0-based position in the returned list: the
          *     phase's queue order, or the merged list's order on a read without ``phase``.
+         *     ``held_as_duplicate`` is a ``to_screen`` record that may be a copy of another one, so
+         *     it waits outside the queue until a manager settles it; it can still be answered.
          */
         ScreeningRecordRow: {
             /**
@@ -12351,6 +12727,11 @@ export interface components {
             first_author: string | null;
             /** Has Pdf */
             has_pdf: boolean;
+            /**
+             * Held As Duplicate
+             * @default false
+             */
+            held_as_duplicate: boolean;
             /** Ingestion Source */
             ingestion_source: string | null;
             /** Journal Title */
@@ -16355,7 +16736,65 @@ export interface operations {
             };
         };
     };
-    get_duplicates_api_v1_projects__project_id__duplicates_get: {
+    post_duplicate_answer_api_v1_projects__project_id__duplicates_answers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuplicateAnswerCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_DuplicateAnswerResult_"];
+                };
+            };
+            /** @description Only project managers settle duplicates */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A record is not in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description DUPLICATE_GROUP_CHANGED: the group is not the one that was shown. DUPLICATE_CONFIRM_NEEDED: `details` names the records that hold data */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicateAnswerRefusalResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_duplicate_status_api_v1_projects__project_id__duplicates_check_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -16372,7 +16811,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse_DuplicatesRead_"];
+                    "application/json": components["schemas"]["ApiResponse_DuplicateStatusRead_"];
                 };
             };
             /** @description Only project managers review duplicates */
@@ -16431,7 +16870,129 @@ export interface operations {
             };
         };
     };
-    post_duplicate_verdicts_api_v1_projects__project_id__duplicates_verdicts_post: {
+    get_duplicate_groups_api_v1_projects__project_id__duplicates_groups_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                /** @description Start at the group that holds this record, or at the first one. */
+                article?: string | null;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_DuplicateGroupsRead_"];
+                };
+            };
+            /** @description Only project managers review duplicates */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_removed_duplicates_api_v1_projects__project_id__duplicates_removed_get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_DuplicateRemovedRead_"];
+                };
+            };
+            /** @description Only project managers review duplicates */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_removed_duplicate_ids_api_v1_projects__project_id__duplicates_removed_ids_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_DuplicateRemovedIdsRead_"];
+                };
+            };
+            /** @description Only project managers review duplicates */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_duplicate_restore_api_v1_projects__project_id__duplicates_restore_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -16442,7 +17003,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DuplicateVerdictsCreate"];
+                "application/json": components["schemas"]["DuplicateRestoreCreate"];
             };
         };
         responses: {
@@ -16452,17 +17013,80 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse_DuplicateVerdictsResult_"];
+                    "application/json": components["schemas"]["ApiResponse_DuplicateRestoreResult_"];
                 };
             };
-            /** @description An article is not in this project */
+            /** @description Only project managers settle duplicates */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The record is not in this project */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description The record to remove has full-text or extraction work, or the record to keep was already removed */
+            /** @description DUPLICATE_NOT_REMOVED: the record is not removed now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_duplicate_undo_api_v1_projects__project_id__duplicates_undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DuplicateUndoCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_DuplicateUndoResult_"];
+                };
+            };
+            /** @description Only project managers settle duplicates */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A ruling is not the caller's in this project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description DUPLICATE_UNDO_CLOSED: the records changed since */
             409: {
                 headers: {
                     [name: string]: unknown;

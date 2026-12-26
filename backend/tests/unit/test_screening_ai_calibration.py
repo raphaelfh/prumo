@@ -111,13 +111,25 @@ def test_an_outcome_is_final_only_when_neither_write_path_is_open() -> None:
     from app.services.screening_assignment_states import outcome_is_final
 
     two = (_decision(visible=False), _decision(visible=False))
-    assert outcome_is_final(_snapshot(two), "title_abstract") is True
+    assert outcome_is_final(_snapshot(two), "title_abstract", in_waiting_group=False) is True
+    # a merge can reopen it
+    assert outcome_is_final(_snapshot(two), "title_abstract", in_waiting_group=True) is False
     assert (
-        outcome_is_final(_snapshot(two[:1]), "title_abstract") is False
+        outcome_is_final(_snapshot(two[:1]), "title_abstract", in_waiting_group=False) is False
     )  # one answer may be redecided
     assert (
-        outcome_is_final(_snapshot(two, kind="arbitrated", ruling_visible=False), "title_abstract")
+        outcome_is_final(
+            _snapshot(two, kind="arbitrated", ruling_visible=False),
+            "title_abstract",
+            in_waiting_group=False,
+        )
         is False
     )
-    assert outcome_is_final(_snapshot(two, phase="conflict"), "title_abstract") is False
-    assert outcome_is_final(_snapshot(two, phase="pending"), "title_abstract") is False
+    assert (
+        outcome_is_final(_snapshot(two, phase="conflict"), "title_abstract", in_waiting_group=False)
+        is False
+    )
+    assert (
+        outcome_is_final(_snapshot(two, phase="pending"), "title_abstract", in_waiting_group=False)
+        is False
+    )

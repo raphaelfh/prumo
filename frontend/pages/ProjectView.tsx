@@ -58,8 +58,8 @@ export default function ProjectView() {
     const importOpener = useRef<HTMLElement | null>(null);
     // The tab's content is always there to take the focus when the opener is not.
     const content = useRef<HTMLDivElement>(null);
-    const openImportDialog = (method: ImportMethod, opener = focusedOpener()) => {
-        importOpener.current = opener;
+    const openImportDialog = (method: ImportMethod) => {
+        importOpener.current = focusedOpener();
         setImportDialog(method);
     };
     const focusImportOpener = (event: Event) => returnFocus(event, importOpener.current, () => focusableUntilBlur(content.current));
@@ -187,7 +187,7 @@ export default function ProjectView() {
     queueMicrotask(() => void loadProject());
   };
 
-  // A PubMed import outlives the Screening tab: its run is polled here, for
+  // A PubMed import outlives the tab that started it: its run is polled here, for
   // the whole project view, and its end (completed or failed; partial imports
   // are kept) reloads the article list. A search's import is followed the same way.
   useImportRunTracker(projectId || '', refreshArticles);
@@ -326,7 +326,7 @@ export default function ProjectView() {
         );
 
       case 'screening':
-        return <ScreeningTab projectId={projectId || ''} onOpenPubmedImport={(opener) => openImportDialog('pubmed', opener)} />;
+        return <ScreeningTab projectId={projectId || ''} />;
 
       case 'prisma':
         return <ReportingTab projectId={projectId || ''} />;

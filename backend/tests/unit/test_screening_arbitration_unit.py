@@ -59,6 +59,7 @@ def _read() -> ScreeningAssignmentRead:
         ai_suggestion=None,
         can_change=False,
         can_resolve=True,
+        copies_differ=False,
     )
 
 

@@ -137,7 +137,9 @@ def _phase_facts(
             (d.decision, d.exclusion_reason if phase == FULL_TEXT else None)
             for d in snapshot.decisions
         }
-        if outcome.kind == "arbitrated" and len(answers) > 1:
+        if snapshot.settled_after_merge:
+            counted["settled_after_merge"] += 1
+        elif outcome.kind == "arbitrated" and len(answers) > 1:
             assert snapshot.ruling is not None  # only a ruling gives an arbitrated outcome
             pair = snapshot.seats(snapshot.ruling.decided_by)
             counted["settled_by_pair" if pair else "settled_by_other"] += 1
@@ -147,6 +149,7 @@ def _phase_facts(
         waiting=counted["waiting"],
         settled_by_pair=counted["settled_by_pair"],
         settled_by_other=counted["settled_by_other"],
+        settled_after_merge=counted["settled_after_merge"],
         choice_changes=[choice.created_at for choice in history[1:]],
     )
 

@@ -2,7 +2,6 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen} from '@testing-library/react';
 import {http, HttpResponse} from 'msw';
-import {vi} from 'vitest';
 import {MemoryRouter, useLocation} from 'react-router';
 
 import {ScreeningWorkspace} from '@/components/screening/ScreeningWorkspace';
@@ -22,11 +21,15 @@ const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
 export const DECIDE_URL = '*/api/v1/screening/assignments/:assignmentId/decisions';
 export const ARBITRATE_URL = '*/api/v1/screening/assignments/:assignmentId/arbitration';
 export const ENROLL_URL = '*/api/v1/projects/:projectId/screening/enroll';
-export const DUPLICATES_URL = '*/api/v1/projects/:projectId/duplicates';
+export const DUPLICATE_STATUS_URL = '*/api/v1/projects/:projectId/duplicates/check';
 
 export const ok = (data: unknown) => HttpResponse.json({ok: true, data});
 export const fail = (status: number, code: string) =>
   HttpResponse.json({ok: false, error: {code, message: code}}, {status});
+
+/** The duplicate check's read with this many groups waiting. */
+export const duplicateStatus = (groups: number, removed = 0) =>
+  ok({check: {status: 'done', finished_at: '2026-10-01T10:00:00Z', records: 8, outdated: false}, groups, removed});
 
 export function row(overrides: Partial<ScreeningRecordRow> = {}): ScreeningRecordRow {
   return {
@@ -36,6 +39,7 @@ export function row(overrides: Partial<ScreeningRecordRow> = {}): ScreeningRecor
     doi: null,
     first_author: 'Smith J',
     has_pdf: false,
+    held_as_duplicate: false,
     ingestion_source: 'pubmed',
     journal_title: 'Lancet',
     my_decision: null,
@@ -131,6 +135,7 @@ export function assignmentFor(r: ScreeningRecordRow): ScreeningAssignmentRead {
     ai_suggestion: null,
     can_change: false,
     can_resolve: false,
+    copies_differ: false,
   };
 }
 
@@ -166,7 +171,7 @@ export function renderWorkspace({
     <QueryClientProvider client={client}>
       <HeaderActionsProvider>
         <MemoryRouter initialEntries={[path]}>
-          <ScreeningWorkspace projectId="p1" config={cfg} phase={phase} onOpenPubmedImport={vi.fn()} />
+          <ScreeningWorkspace projectId="p1" config={cfg} phase={phase} />
           <LocationProbe />
         </MemoryRouter>
       </HeaderActionsProvider>

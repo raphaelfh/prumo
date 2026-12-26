@@ -54,6 +54,7 @@ def _nothing() -> MethodsPhaseFacts:
         waiting=0,
         settled_by_pair=0,
         settled_by_other=0,
+        settled_after_merge=0,
         choice_changes=[],
     )
 

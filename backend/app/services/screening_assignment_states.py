@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,7 +23,15 @@ from app.models.screening import (
 )
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.screening import ScreeningPhase
+from app.services.screening_merged_answers import (
+    MergedAnswers,
+    copies_need_second_look,
+    differs,
+    load_merged_answers,
+    ruled_while_merged,
+)
 from app.services.screening_outcome import (
+    CONFLICT,
     HOLD,
     AssignmentState,
     CurrentDecision,
@@ -41,6 +49,12 @@ class AssignmentSnapshot:
     decisions: tuple[CurrentDecision, ...]
     ruling: CurrentRuling | None
     state: AssignmentState
+    copies_differ: bool = False
+    """Decided, but a removed copy was answered differently and nobody has settled it since;
+    ``state`` is then ``conflict``."""
+    settled_after_merge: bool = False
+    """The answers alone decide the record, a removed copy differed from that, and the ruling
+    was made with the copy merged in."""
 
     def seats(self, reviewer_id: UUID) -> bool:
         """THE seat rule: ``reviewer_id`` has a decision on this record."""
@@ -54,10 +68,12 @@ def may_join(snapshot: AssignmentSnapshot, reviewer_id: UUID) -> bool:
 
 def may_redecide(snapshot: AssignmentSnapshot, policy: PhasePolicy, reviewer_id: UUID) -> bool:
     """A reviewer may replace their answer: one person decides now, it is the record's only
-    answer, and there is no ruling."""
+    answer, and there is no ruling. Not while a removed copy differs: the same answer again
+    would settle nothing (``may_rule`` does)."""
     return (
         policy.current == "one_person"
         and snapshot.ruling is None
+        and not snapshot.copies_differ
         and [d.reviewer_id for d in snapshot.decisions] == [reviewer_id]
     )
 
@@ -88,15 +104,20 @@ def may_undo(snapshot: AssignmentSnapshot) -> bool:
     )
 
 
-def outcome_is_final(snapshot: AssignmentSnapshot, phase: ScreeningPhase) -> bool:
+def outcome_is_final(
+    snapshot: AssignmentSnapshot, phase: ScreeningPhase, *, in_waiting_group: bool
+) -> bool:
     """THE "nobody can still change this outcome" predicate.
 
     Decided, ``arbitrate`` closed (``may_rule``), and more than one answer: a single answer
     without a ruling may be redecided (``may_redecide``) whenever one person decides, so it
-    counts as open whatever the current choice.
+    counts as open whatever the current choice. A record in a waiting group of duplicates is
+    open too: merging a copy that was answered differently reopens it. Accepted limit: a copy
+    imported later can still reopen a record that read as final.
     """
     return (
-        snapshot.state.phase == "decided"
+        not in_waiting_group
+        and snapshot.state.phase == "decided"
         and not may_rule(snapshot, phase, seated=False, is_arbitrator=True)
         and len(snapshot.decisions) > 1
     )
@@ -135,6 +156,9 @@ class LoadedAssignments:
     full_text: dict[UUID, UUID]
     decisions: dict[UUID, tuple[CurrentDecision, ...]]  # by assignment id, oldest first
     rulings: dict[UUID, CurrentRuling]
+    # Both the same whatever phase or subset was loaded, so a record has one state everywhere.
+    merged: MergedAnswers = field(default_factory=dict)
+    answered_at_full_text: frozenset[UUID] = frozenset()  # of the records in ``merged``
 
     def states(
         self, phase: ScreeningPhase, policy: ProjectPolicy
@@ -147,14 +171,37 @@ class LoadedAssignments:
         ) -> AssignmentSnapshot:
             current = self.decisions.get(assignment_id, ())
             ruling = self.rulings.get(assignment_id)
-            state = derive_state(
-                policy.phase(of),
-                current,
+
+            def derived(ruling: CurrentRuling | None) -> AssignmentState:
+                return derive_state(
+                    policy.phase(of),
+                    current,
+                    ruling,
+                    is_full_text=of == FULL_TEXT,
+                    has_full_text=policy.has_full_text,
+                )
+
+            state = derived(ruling)
+            merged = self.merged.get((article_id, of), ())
+            if not merged or state.outcome is None:
+                return AssignmentSnapshot(assignment_id, article_id, current, ruling, state)
+            if copies_need_second_look(
+                state.outcome,
                 ruling,
-                is_full_text=of == FULL_TEXT,
-                has_full_text=policy.has_full_text,
+                merged,
+                of,
+                answered_at_full_text=article_id in self.answered_at_full_text,
+            ):
+                return AssignmentSnapshot(
+                    assignment_id, article_id, current, ruling, CONFLICT, copies_differ=True
+                )
+            own = derived(None).outcome
+            settled = own is not None and any(
+                differs(own, answer, of) and ruled_while_merged(ruling, answer) for answer in merged
             )
-            return AssignmentSnapshot(assignment_id, article_id, current, ruling, state)
+            return AssignmentSnapshot(
+                assignment_id, article_id, current, ruling, state, settled_after_merge=settled
+            )
 
         if phase == TITLE_ABSTRACT:
             return {
@@ -183,6 +230,14 @@ async def load_assignments(
     even when nothing was sent to full text.
     """
     repo = ScreeningRepository(db)
+    merged = await load_merged_answers(db, project_id)
+    answered_at_full_text = (
+        await repo.answered_at_full_text(
+            project_id=project_id, article_ids=list({article for article, _ in merged})
+        )
+        if merged
+        else frozenset()
+    )
     full_text: dict[UUID, UUID] = {}
     article_ids: list[UUID] | None = None
     ta_ids = assignment_ids
@@ -191,7 +246,7 @@ async def load_assignments(
             project_id=project_id, phase=FULL_TEXT, assignment_ids=assignment_ids
         )
         if not full_text and not every_phase:
-            return LoadedAssignments({}, {}, {}, {})
+            return LoadedAssignments({}, {}, {}, {}, merged, answered_at_full_text)
         ta_ids = None
         article_ids = None if assignment_ids is None else list(full_text)
     title_abstract = await repo.live_assignment_ids_by_article(
@@ -213,6 +268,8 @@ async def load_assignments(
         full_text,
         {a: tuple(sorted(d, key=lambda d: (d.created_at, d.id))) for a, d in grouped.items()},
         {a: _current_ruling(row) for a, row in rulings.items()},
+        merged,
+        answered_at_full_text,
     )
 
 

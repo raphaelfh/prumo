@@ -94,8 +94,12 @@ function dedupLine(facts: MethodsFacts): string {
     .map((b) => fill(t('reporting', 'mBasis'), {basis: basisLabel(b.basis), n: b.count}))
     .join(', ');
   const line = fill(t('reporting', removed === 1 ? 'mDedupOne' : 'mDedup'), {n: removed, bases});
-  // No version: no rule removed anything, and the bases say all there is.
-  if (facts.duplicate_rule_version === null) return line;
+  // No version: no rule removed anything.
+  if (facts.duplicate_rule_version === null) {
+    const m = facts.duplicates_by_person;
+    if (m === 0) return line;
+    return `${line} ${fill(t('reporting', m === 1 ? 'mDedupByPersonOne' : 'mDedupByPerson'), {n: m})}`;
+  }
   const byRule = fill(t('reporting', facts.duplicates_by_rule === 1 ? 'mDedupByRuleOne' : 'mDedupByRule'), {
     n: facts.duplicates_by_rule,
     v: facts.duplicate_rule_version,
@@ -127,11 +131,23 @@ function settledSentence({settled_by_pair: pair, settled_by_other: other}: Phase
   return other > 0 ? fill(t('reporting', 'mSettledOther'), {other: records(other)}) : null;
 }
 
+function decidedAgainSentence(facts: PhaseFacts): string | null {
+  // An older server sends no such field.
+  const n = facts.settled_after_merge ?? 0;
+  if (n === 0) return null;
+  return n === 1 ? t('reporting', 'mSettledAfterMergeOne') : fill(t('reporting', 'mSettledAfterMerge'), {n});
+}
+
 /** One paragraph per phase; a sentence whose figures are all zero is left out. */
 function phaseLines(facts: PhaseFacts | undefined, opening: string, changed: string): string[] {
   // Half-done deploy: an older server sends no phase facts.
   if (!facts) return [];
-  const counted = [decidedSentence(facts), waitingSentence(facts), settledSentence(facts)].filter((s) => s !== null);
+  const counted = [
+    decidedSentence(facts),
+    waitingSentence(facts),
+    settledSentence(facts),
+    decidedAgainSentence(facts),
+  ].filter((s) => s !== null);
   const dates = [...new Set(facts.choice_changes.map(formatCalendarDate))].join('; ');
   const sentences = [
     ...(counted.length > 0 ? [fill(opening, {text: counted.join(' ')})] : []),
