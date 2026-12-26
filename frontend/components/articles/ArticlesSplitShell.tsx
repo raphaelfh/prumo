@@ -12,12 +12,12 @@
  * `panelOpen` cannot be `useState(hasSelection)` (mount-only): "Add article"
  * reaches this shell via ProjectView -> URL mode=add, never through
  * `onArticleClick`, so a mount-time snapshot would leave the add form
- * unreachable once the shell is already on screen. Instead we track the
- * previous `hasSelection` in a ref and open only on its false->true edge —
+ * unreachable once the shell is already on screen. Instead we keep the
+ * previous `hasSelection` in state and open only on its false->true edge —
  * that also means collapsing the panel while a selection stays active does
  * NOT get undone by an unrelated re-render.
  */
-import {type ReactNode, useEffect, useRef, useState} from 'react';
+import {type ReactNode, useState} from 'react';
 
 import {
   AlertDialog,
@@ -34,6 +34,7 @@ import {
   type ArticleSidePanelView,
 } from '@/components/articles/ArticleSidePanel';
 import {ListDetailSplitShell} from '@/components/layout/ListDetailSplitShell';
+import {useIsPhone} from '@/hooks/use-mobile';
 import {t} from '@/lib/copy';
 
 interface ArticlesSplitShellListApi {
@@ -67,6 +68,7 @@ export function ArticlesSplitShell({
   const hasSelection = mode === 'add' || (mode === 'edit' && Boolean(articleId));
   // Open on mount when the URL already carries a selection (deep link, reload).
   const [panelOpen, setPanelOpen] = useState(hasSelection);
+  const phone = useIsPhone();
   const [dirty, setDirty] = useState(false);
   // Collapsing (the panel toggle or its shortcut) and swapping the article
   // both wait on the same discard dialog, so one pending action models both:
@@ -75,26 +77,24 @@ export function ArticlesSplitShell({
     {type: 'select'; id: string} | {type: 'collapse'} | null
   >(null);
 
-  // Open the panel on a false->true transition of hasSelection (e.g. "Add
-  // article" routing straight to mode=add), without re-opening a panel the
-  // user just collapsed while the selection did not change. Ref read/write
-  // stays inside the effect body — the React Compiler forbids ref access
-  // during render.
-  const prevHasSelectionRef = useRef(hasSelection);
-  useEffect(() => {
-    if (!prevHasSelectionRef.current && hasSelection) {
+  // Adjusted during render, so no frame shows the new selection with the old panel.
+  const [hadSelection, setHadSelection] = useState(hasSelection);
+  if (hadSelection !== hasSelection) {
+    setHadSelection(hasSelection);
+    if (hasSelection) {
+      // "Add article" routes straight to mode=add. A panel the user collapsed
+      // stays collapsed while the selection does not change.
       setPanelOpen(true);
-    }
-    // A true->false transition means the selection was cleared out from
-    // under the panel (e.g. Cancel clears the URL): ArticleSidePanel
-    // unmounts without ever calling onDirtyChange(false), so `dirty` would
-    // otherwise strand at whatever it last reported and make the header
-    // toggle raise a discard dialog over an empty placeholder.
-    if (prevHasSelectionRef.current && !hasSelection) {
+    } else {
+      // The selection was cleared out from under the panel (Create, Save,
+      // Cancel): ArticleSidePanel unmounts without ever calling
+      // onDirtyChange(false), so a stranded `dirty` would raise the discard
+      // dialog over an empty placeholder. On a phone the panel covers the list,
+      // so an empty one closes; elsewhere it stays open beside the list.
       setDirty(false);
+      if (phone) setPanelOpen(false);
     }
-    prevHasSelectionRef.current = hasSelection;
-  }, [hasSelection]);
+  }
 
   const selectArticle = (id: string) => {
     setPanelOpen(true);

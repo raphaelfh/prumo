@@ -11,7 +11,7 @@
  * every query, so without an override every test here would silently exercise
  * the below-lg Sheet path. setDesktop()/setNarrow() make the choice explicit.
  */
-import {fireEvent, render, screen} from '@testing-library/react';
+import {act, fireEvent, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -26,12 +26,12 @@ import {ArticlesSplitShell} from '@/components/articles/ArticlesSplitShell';
 import {HeaderActionsProvider, usePanelToggle} from '@/contexts/HeaderActionsContext';
 import {isMac, modifierLabel} from '@/lib/platform';
 
-function setMatches(matches: boolean) {
+function setMatches(matches: boolean, condition = 'min-width') {
     Object.defineProperty(window, 'matchMedia', {
         writable: true,
         value: (query: string) => ({
             // Desktop satisfies min-width only; a phone (max-width) query never matches there.
-            matches: matches && query.includes('min-width'),
+            matches: matches && query.includes(condition),
             media: query,
             onchange: null,
             addListener: () => {},
@@ -46,6 +46,8 @@ function setMatches(matches: boolean) {
 /** (min-width: 1024px) matches ⇒ desktop ⇒ docked split. */
 const setDesktop = () => setMatches(true);
 const setNarrow = () => setMatches(false);
+/** Under 640px: one pane, the panel over the list. */
+const setPhone = () => setMatches(true, 'max-width: 639px');
 
 const baseProps = {
     projectId: 'p1',
@@ -297,5 +299,53 @@ describe('ArticlesSplitShell', () => {
             expect(tooltip).toHaveTextContent('panelToggle');
             expect(tooltip).toHaveTextContent(`${modifierLabel()}⇧B`);
         });
+    });
+});
+
+/** The panel covers the list there, so an empty one would hide the list behind nothing. */
+describe('ArticlesSplitShell when the selection goes', () => {
+    function Page({mode, articleId = null}: {mode: 'add' | 'edit' | null; articleId?: string | null}) {
+        return (
+            <HeaderActionsProvider>
+                <ArticlesSplitShell {...baseProps} mode={mode} articleId={articleId} list={defaultList}/>
+                <PanelToggleOutlet/>
+            </HeaderActionsProvider>
+        );
+    }
+    const list = () => screen.getByTestId('articles-shell-list');
+    const panel = () => screen.queryByTestId('articles-shell-panel');
+
+    it.each([
+        ['a new article is created or cancelled', <Page key="add" mode="add"/>],
+        ['an open article is saved or cancelled', <Page key="edit" mode="edit" articleId="a1"/>],
+    ])('on a phone the list is back when %s', (_case, open) => {
+        setPhone();
+        const view = render(<Page key={open.key} mode={null}/>);
+        const row = screen.getByRole('button', {name: 'row a2'});
+        act(() => row.focus());
+        view.rerender(open);
+        expect(list()).toHaveClass('invisible');
+        expect(panel()).toHaveFocus();
+
+        view.rerender(<Page key={open.key} mode={null}/>);
+        expect(panel()).not.toBeInTheDocument();
+        expect(list()).not.toHaveClass('invisible');
+        expect(list()).not.toHaveAttribute('inert');
+        expect(row).toHaveFocus();
+        expect(getToggle()).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('on a phone the panel stays when one article replaces another', () => {
+        setPhone();
+        const view = render(<Page mode="edit" articleId="a1"/>);
+        view.rerender(<Page mode="edit" articleId="a2"/>);
+        expect(screen.getByTestId('article-side-panel')).toHaveTextContent('a2:details');
+    });
+
+    it('on a wide screen the panel stays beside the list, with its hint', () => {
+        const view = render(<Page mode="add"/>);
+        view.rerender(<Page mode={null}/>);
+        expect(panel()).toHaveTextContent('panelPlaceholderTitle');
+        expect(getToggle()).toHaveAttribute('aria-pressed', 'true');
     });
 });

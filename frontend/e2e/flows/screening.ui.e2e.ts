@@ -577,8 +577,10 @@ for (const [width, height, touch] of [
     await page.getByRole("button", { name: "Title *", exact: true }).click();
     await page.getByRole("textbox", { name: "Title *", exact: true }).fill(title);
     await page.getByRole("button", { name: "Create article", exact: true }).click();
-    // A table on a desktop, cards on a phone.
-    await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
+    // A table with the empty panel beside it on a desktop, the cards alone on a phone.
+    await expect(page.getByTestId("articles-shell-panel").getByRole("button", { name: "Create article", exact: true })).toHaveCount(0);
+    if (touch) await expect(page.getByTestId("articles-shell-panel")).toHaveCount(0);
+    await expect(page.getByTestId("articles-shell-list").getByText(title, { exact: true })).toBeVisible();
 
     await page.goto(`${SCREENING_URL}&screeningTab=title_abstract`);
     await expect(page.getByRole("tab", { name: "To screen 5", exact: true })).toBeVisible();
