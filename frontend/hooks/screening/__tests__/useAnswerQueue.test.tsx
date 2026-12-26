@@ -59,6 +59,8 @@ function backend() {
     reads: [] as string[],
     lists: 0,
     chosen: true,
+    /** Two people decide now: an answered record waits for the other one. */
+    twoPeople: false,
     failSaves: false,
     held: null as null | Promise<void>,
   };
@@ -79,6 +81,7 @@ function backend() {
   };
   const listed = (r: ScreeningRecordRow): ScreeningRecordRow => {
     const mine = state.answers.get(r.assignment_id);
+    if (mine && state.twoPeople) return {...r, status: 'waiting', my_decision: mine.decision};
     return mine
       ? {...r, status: mine.decision === 'include' ? 'included' : 'excluded', my_decision: mine.decision, outcome: mine.decision}
       : r;
@@ -243,6 +246,44 @@ describe('useAnswerQueue', () => {
     expect(listInCache().undoable).toEqual({assignment_id: 'a1', decision_id: 'd1'});
     act(() => queue.step(-1));
     expect(queue.snapshot().open?.id).toBe('a2');
+  });
+
+  it('nor does one that ends after the person left Screening', async () => {
+    const {state, holdList} = backend();
+    mount();
+    await screen.findByText('title: Title 1');
+    const release = holdList();
+    act(() => void client.invalidateQueries({queryKey: screeningKeys.records('p1')}));
+    await waitFor(() => expect(state.lists).toBe(2));
+    press('include');
+    await waitFor(() => expect(rowInCache('a1').status).toBe('included'));
+
+    await show('elsewhere');
+    const before = client.getQueryState(screeningKeys.records('p1', 'title_abstract'))!.dataUpdateCount;
+    release();
+    await waitFor(() =>
+      expect(client.getQueryState(screeningKeys.records('p1', 'title_abstract'))!.dataUpdateCount).toBeGreaterThan(before),
+    );
+    expect(state.lists).toBe(2);
+    expect(rowInCache('a1')).toMatchObject({status: 'included', my_decision: 'include'});
+    expect(listInCache().undoable).toEqual({assignment_id: 'a1', decision_id: 'd1'});
+  });
+
+  it('a list read started again after a save shows what the server says now', async () => {
+    const {state, holdList} = backend();
+    mount();
+    await screen.findByText('title: Title 1');
+    holdList();
+    act(() => void client.invalidateQueries({queryKey: screeningKeys.records('p1')}));
+    await waitFor(() => expect(state.lists).toBe(2));
+    press('include');
+    await waitFor(() => expect(rowInCache('a1').status).toBe('included'));
+
+    // Somebody saves Who decides: that read takes the place of the one on its way.
+    state.twoPeople = true;
+    await act(async () => void (await client.invalidateQueries({queryKey: screeningKeys.project('p1')})));
+    expect(state.lists).toBe(3);
+    expect(rowInCache('a1').status).toBe('waiting');
   });
 
   it('a record read that began before its answer does not take the answer away', async () => {

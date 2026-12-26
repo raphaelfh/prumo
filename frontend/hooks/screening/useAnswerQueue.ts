@@ -132,8 +132,6 @@ function connect(queryClient: QueryClient, projectId: string): AnswerQueue {
       );
     },
     readList(anew) {
-      // The read it replaces ends without a word, and so does the start of the new one.
-      if (anew) begun.set(listHash, queue.mark(true));
       void queryClient.invalidateQueries({queryKey: screeningKeys.project(projectId)}, {cancelRefetch: anew});
     },
     ended() {
