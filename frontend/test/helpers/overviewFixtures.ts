@@ -31,7 +31,7 @@ export function overviewFixture(over: Partial<ProjectOverviewRead> = {}): Projec
     quality: {active_templates: 0, in_scope: 12, published: 0},
     next_action: {
       label_key: 'screen_title_abstract',
-      href: '?tab=screening&screeningTab=title_abstract&status=to_screen',
+      href: '?tab=screening&screeningTab=title_abstract',
     },
     ...over,
   };

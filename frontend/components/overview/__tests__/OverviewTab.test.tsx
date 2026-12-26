@@ -105,7 +105,7 @@ describe('OverviewTab next action', () => {
 
     const link = await screen.findByRole('link', {name: 'Screen titles and abstracts'});
 
-    expect(link).toHaveAttribute('href', expect.stringContaining('tab=screening&screeningTab=title_abstract&status=to_screen'));
+    expect(link).toHaveAttribute('href', expect.stringContaining('tab=screening&screeningTab=title_abstract'));
     expect(screen.getAllByRole('link')).toHaveLength(1);
   });
 
