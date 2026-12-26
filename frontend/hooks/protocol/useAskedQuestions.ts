@@ -11,28 +11,37 @@ export interface AskedQuestions {
   draft: ProtocolDraft;
 }
 
-/** The questions whose end the server was already asked about. */
+/** The reads already asked for, one per draft and the version it was read at. */
 const passed = new Set<string>();
 
 /**
+ * Whether the page's protocol has gone past the version `at` that `id` was read at. The state is
+ * then read again, once, without waiting for a focus.
+ */
+export function useReadPast(projectId: string, id: string | null, at: number | undefined, version: number | null | undefined): boolean {
+  const queryClient = useQueryClient();
+  const gone = id !== null && at !== undefined && (version ?? 0) > at;
+  const read = gone ? `${id}:${at}` : null;
+  useEffect(() => {
+    if (read === null || passed.has(read)) return;
+    passed.add(read);
+    void queryClient.invalidateQueries({queryKey: protocolKeys.draft(projectId)});
+  }, [read, projectId, queryClient]);
+  return gone;
+}
+
+/**
  * The caller's questions, on the latest draft or the one kept beside it. A save ends them: once the
- * page reads a version past theirs, there are none here, and the state is read again (once), so the
- * idea comes back without waiting for a focus.
+ * page reads a version past theirs, there are none here, and the state is read again, so the idea
+ * comes back without waiting for a focus.
  */
 export function useAskedQuestions(
   projectId: string,
   state: ProtocolDraftState | undefined,
   version: number | null | undefined,
 ): AskedQuestions | null {
-  const queryClient = useQueryClient();
   const draft = [state?.draft, state?.kept].find((candidate) => candidate?.mine && candidate.ask);
   const ask = draft?.ask;
-  const gone = !!ask && (version ?? 0) > ask.version;
-  const goneId = gone ? ask.draft_id : null;
-  useEffect(() => {
-    if (goneId === null || passed.has(goneId)) return;
-    passed.add(goneId);
-    void queryClient.invalidateQueries({queryKey: protocolKeys.draft(projectId)});
-  }, [goneId, projectId, queryClient]);
+  const gone = useReadPast(projectId, ask?.draft_id ?? null, ask?.version, version);
   return draft && ask && !gone ? {ask, idea: draft.input_text ?? '', draft} : null;
 }

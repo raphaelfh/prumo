@@ -1,13 +1,13 @@
 ---
 status: accepted
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-26
 owner: '@raphaelfh'
 adr_number: '0028'
 ---
 
 # Protocol drafts run on a Claude key of their own, with a limit per person
 
-> **Status:** Accepted · Date: 2026-12-23 · Amended: 2026-12-24 (the question before a draft) · Deciders: @raphaelfh
+> **Status:** Accepted · Date: 2026-12-23 · Amended: 2026-12-24 (the question before a draft), 2026-12-26 (another question) · Deciders: @raphaelfh
 > **Supersedes:** N/A · **Superseded by:** N/A
 
 ## Context and Problem Statement
@@ -57,6 +57,13 @@ A draft of a short idea, over an empty protocol, may first ask the AI whether th
 - **One table.** `protocol_draft_uses` keeps one row per draft and kind (`draft` or `question`), and each limit counts its own kind, under the same advisory lock of the person. The run takes that lock alone for a question, and lets it go before it writes the draft's row.
 - **What gives a use back.** A draft use comes back as described above, and also when the draft ends with questions, since its own request is never made. The same holds when the draft is closed or passes its deadline while the question runs, or when no time is left for its own call. A question use, once taken, stays taken whatever happens.
 - **A draft from a chosen question** is a new start: it takes a draft use and no question use.
+
+## Amendment 2026-12-26: another question
+
+The author of the last idea draft may ask for other questions and have the protocol drawn again from one ([design](../superpowers/specs/2026-12-24-protocol-ideation-design.md) §4.2). Both steps run on the limits above, on the same key rule.
+
+- **A suggestion** is a question call: the call, the limit of 20 and the table of the amendment above. It takes no draft use. On the drafts' key, its start is refused when no question use is left (`PROTOCOL_QUESTION_LIMIT`); the run takes the use just before the call, and a failed suggestion keeps it.
+- **A redraw**, from a chosen question or from the person's own words, is a draft: one draft use and no question use. One that is no longer offered just before its call gives the use back; one refused at the write keeps it, since the call was made.
 
 ## More Information
 

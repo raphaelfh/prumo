@@ -13,7 +13,8 @@ vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 import {useProtocolDocument} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolField} from '@/hooks/protocol/useProtocolField';
 import {openClashKeys, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
-import {DRAFT_POLL_MS, useProtocolDraft, useStartDraft} from '@/hooks/protocol/useProtocolDraft';
+import {refusalSentence} from '@/components/protocol/draftCopy';
+import {DRAFT_POLL_MS, DraftRefused, refusalState, useProtocolDraft, useStartDraft} from '@/hooks/protocol/useProtocolDraft';
 import {runsKeys} from '@/hooks/runs/types';
 import {projectsListKey} from '@/hooks/useProjectsQuery';
 import {protocolKeys} from '@/lib/query-keys/protocol';
@@ -28,8 +29,9 @@ import {
   settleDrafts,
   startTextOf,
   useDismissedDrafts,
+  useStartTextStore,
 } from '@/stores/protocolStartText';
-import {aDraft, draftState, previousDraftState, serveDraft} from '@/test/helpers/protocolDraft';
+import {aDraft, anAgain, draftState, previousDraftState, serveDraft} from '@/test/helpers/protocolDraft';
 import {createProtocolServer} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 
@@ -414,5 +416,142 @@ describe('what a start sends', () => {
     clearAllStartText();
     expect(kindFor('p1', IDEA)).toBe('ask');
     expect(requestIdOf('p1', words)).not.toBe(id);
+  });
+});
+
+describe('trying another question', () => {
+  const IDEA = 'Do statins help?';
+  const AGAIN = anAgain().draft_id;
+  const OTHER = '00000000-0000-4000-8000-0000000000cc';
+  const CHOICE = {draft_id: '00000000-0000-4000-8000-0000000000aa', index: 0};
+  const words = (kind: 'ask' | 'draft' | 'suggest', again?: string) => ({text: IDEA, kind, choice: null, again});
+
+  it('one id per text, kind, choice and draft reconsidered', () => {
+    const requests = [
+      words('draft'),
+      words('draft', AGAIN),
+      words('draft', OTHER),
+      {...words('draft', AGAIN), choice: CHOICE},
+      words('suggest', AGAIN),
+    ];
+    const ids = requests.map((request) => requestIdOf('p1', request));
+    expect(new Set(ids).size).toBe(requests.length);
+    expect(requests.map((request) => requestIdOf('p1', {...request}))).toEqual(ids);
+  });
+
+  it('a redraw or a suggestion does not say how the text is sent otherwise, and outlives its own words', () => {
+    const redraw = requestIdOf('p1', words('draft', AGAIN));
+    const suggestion = requestIdOf('p1', words('suggest', AGAIN));
+    expect(kindFor('p1', IDEA)).toBe('ask');
+    const own = requestIdOf('p1', words('draft'));
+    settleDrafts('p1', draftState({draft: aDraft({request_id: own, kind: 'draft', status: 'failed', error_code: 'TIMEOUT', input_text: IDEA})}));
+    expect(requestIdOf('p1', words('draft', AGAIN))).toBe(redraw);
+    expect(requestIdOf('p1', words('suggest', AGAIN))).toBe(suggestion);
+  });
+
+  it('a given-back id never serves a suggestion or a redraw', () => {
+    const failed = aDraft({kind: 'draft', status: 'failed', error_code: 'TIMEOUT', input_text: IDEA});
+    settleDrafts('p1', draftState({draft: failed}));
+    expect(requestIdOf('p1', words('suggest', AGAIN))).not.toBe(failed.id);
+    expect(requestIdOf('p1', words('draft', AGAIN))).not.toBe(failed.id);
+    expect(requestIdOf('p1', {...words('draft', AGAIN), choice: CHOICE})).not.toBe(failed.id);
+    // Its own words, under either kind, it does serve.
+    expect(requestIdOf('p1', words('ask'))).toBe(failed.id);
+  });
+
+  async function page(prepare?: (fake: ReturnType<typeof serveDraft>) => void) {
+    const fake = serveDraft({again: anAgain()});
+    prepare?.(fake);
+    const {wrapper} = client();
+    const hook = renderHook(() => ({read: useProtocolDraft('p1', true), start: useStartDraft('p1')}), {wrapper});
+    await waitFor(() => expect(hook.result.current.read.data).toBeDefined());
+    const send = async (how: Parameters<typeof hook.result.current.start.mutateAsync>[0]) => {
+      let error: unknown = null;
+      await act(async () => {
+        await hook.result.current.start.mutateAsync(how).catch((refused: unknown) => (error = refused));
+      });
+      return error as Error | null;
+    };
+    return {fake, hook, send};
+  }
+
+  it('sends what it reconsiders, and only then', async () => {
+    const {fake, send} = await page((served) => (served.post = {status: 429}));
+    await send({own: true, text: IDEA, again: AGAIN});
+    await send({choice: CHOICE, text: IDEA, again: AGAIN});
+    await send({suggest: true, text: IDEA, again: AGAIN});
+    await send({own: true, text: IDEA});
+    await send({choice: CHOICE, text: IDEA});
+    const request_id = expect.any(String);
+    expect(fake.posts).toStrictEqual([
+      {text: IDEA, request_id, kind: 'draft', again: AGAIN},
+      {request_id, choice: CHOICE, again: AGAIN},
+      {text: IDEA, request_id, kind: 'suggest', again: AGAIN},
+      {text: IDEA, request_id, kind: 'draft'},
+      {request_id, choice: CHOICE},
+    ]);
+  });
+
+  it.each([
+    ['DRAFTED_AGAIN', 'The protocol was drafted again meanwhile, so nothing was replaced.'],
+    ['QUESTION_CHANGED', 'The review question was changed meanwhile, so nothing was replaced.'],
+    ['SCREENING_BEGUN', 'Screening has begun, so nothing was replaced.'],
+  ])('a refusal says its own reason, and reads the state again (%s)', async (code, sentence) => {
+    const {fake, send} = await page((served) => (served.post = {status: 409, code}));
+    const reads = fake.reads;
+    const error = await send({own: true, text: IDEA, again: AGAIN});
+    expect(error).toBeInstanceOf(DraftRefused);
+    expect(refusalSentence(error)).toBe(sentence);
+    // Not a state of the engine: the page's own lines do not say it.
+    expect(refusalState(error)).toBeNull();
+    expect(fake.reads).toBe(reads + 1);
+  });
+
+  it('the reason is said also while somebody else drafts', async () => {
+    const {fake, send} = await page((served) => (served.post = {status: 409, code: 'DRAFTED_AGAIN'}));
+    fake.onPost = () => (fake.state = draftState({draft: aDraft({mine: false})}));
+    const error = await send({own: true, text: IDEA, again: AGAIN});
+    expect(refusalSentence(error)).toBe('The protocol was drafted again meanwhile, so nothing was replaced.');
+  });
+
+  it('no question left says until when, and reads the state again', async () => {
+    const until = new Date(2026, 11, 23, 14, 5).toISOString();
+    const {fake, send} = await page(
+      (served) => (served.post = {status: 429, code: 'PROTOCOL_QUESTION_LIMIT', details: {limit_until: until}}),
+    );
+    const reads = fake.reads;
+    const error = await send({suggest: true, text: IDEA, again: AGAIN});
+    expect(refusalSentence(error)).toBe("You have used today's question suggestions. The next is free Dec 23, 2:05 PM.");
+    expect(refusalState(error)).toBeNull();
+    expect(fake.reads).toBe(reads + 1);
+  });
+
+  const SUGGESTED = {kind: 'suggest', input_text: null} as const;
+  const REDRAWN = {kind: 'draft', replaces: true, input_text: null} as const;
+
+  it.each([
+    ['suggestion', 'running', SUGGESTED, {status: 'running'}],
+    ['suggestion', 'asked', SUGGESTED, {status: 'asked'}],
+    ['suggestion', 'failed', SUGGESTED, {status: 'failed', error_code: 'TIMEOUT'}],
+    ['redraw', 'done', REDRAWN, {status: 'done', version: 4}],
+    ['redraw', 'nothing', REDRAWN, {status: 'nothing'}],
+  ] as const)('a %s (%s) leaves the text in the start box alone', (_what, _status, draft, end) => {
+    const request_id = requestIdOf('p1', words(draft.kind, AGAIN));
+    keepStartText('p1', IDEA);
+    settleDrafts('p1', draftState({draft: aDraft({request_id, ...draft, ...end})}));
+    expect(startTextOf('p1')).toBe(IDEA);
+    expect(useStartTextStore.getState().returned).toEqual({});
+    // The request is settled: the same press again is a new one.
+    expect(requestIdOf('p1', words(draft.kind, AGAIN))).not.toBe(request_id);
+  });
+
+  it('a text that a later read brings is still taken in', () => {
+    const request_id = requestIdOf('p1', words('suggest', AGAIN));
+    const failed = aDraft({request_id, ...SUGGESTED, status: 'failed', error_code: 'SCREENING_BEGUN'});
+    settleDrafts('p1', draftState({draft: failed}));
+    expect(startTextOf('p1')).toBe('');
+    settleDrafts('p1', draftState({draft: {...failed, input_text: IDEA}}));
+    expect(startTextOf('p1')).toBe(IDEA);
+    expect(useStartTextStore.getState().returned.p1.draftId).toBe(failed.id);
   });
 });

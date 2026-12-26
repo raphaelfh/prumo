@@ -31,6 +31,10 @@ function Body({initial}: {initial: ProtocolRead}) {
     <>
       <ProtocolNotices doc={doc} />
       {shown && <ProtocolBody key={tab} doc={doc} />}
+      {/* The header's Save, for a test of what a save meets. */}
+      <button type="button" onClick={() => void doc.save('')}>
+        save page
+      </button>
       <button type="button" onClick={() => setShown(!shown)}>
         toggle body
       </button>
@@ -49,6 +53,7 @@ export function mountDraft({
   strict = false,
   cachedState = false,
   beside,
+  options,
 }: {
   values?: Parameters<typeof createProtocolServer>[0];
   empty?: boolean;
@@ -60,8 +65,10 @@ export function mountDraft({
   cachedState?: boolean;
   /** What the shell shows beside the page. */
   beside?: ReactNode;
+  /** Of the fake protocol server. */
+  options?: Parameters<typeof createProtocolServer>[2];
 } = {}) {
-  const page = createProtocolServer(values);
+  const page = createProtocolServer(values, 'p1', options);
   server.use(...page.handlers);
   const fake = serveDraft(state);
   prepare?.(fake);
