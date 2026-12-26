@@ -39,7 +39,12 @@ export function focusConnectControl(): void {
   focusFirstShown([CONNECT_BUTTON_ID, MORE_BUTTON_ID]);
 }
 
-/** The same for Mark as final, which a mark takes away: then Versions. */
+/**
+ * The same for Mark as final and Record amendment. While the button is there and on, a bar that folded
+ * it has its item in More actions; once it is gone or off, Versions.
+ */
 export function focusMarkControl(): void {
-  focusFirstShown([MARK_BUTTON_ID, VERSIONS_BUTTON_ID, MORE_BUTTON_ID]);
+  const mark = document.getElementById(MARK_BUTTON_ID);
+  const offered = mark !== null && !mark.matches(':disabled');
+  focusFirstShown(offered ? [MARK_BUTTON_ID, MORE_BUTTON_ID] : [VERSIONS_BUTTON_ID, MORE_BUTTON_ID]);
 }

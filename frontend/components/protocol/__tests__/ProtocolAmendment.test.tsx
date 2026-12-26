@@ -3,7 +3,7 @@ import {act, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {toast} from 'sonner';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, onTestFinished, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: vi.fn(async () => ({data: {session: {access_token: 'test-token'}}}))}},
@@ -394,6 +394,77 @@ describe('recording an amendment', () => {
     expect(reasonField()).toHaveValue('');
   });
 
+  /** A phone: the mark's buttons are in More actions (under 480px of bar), Versions is still in the bar. */
+  function phoneBar() {
+    const style = document.createElement('style');
+    style.textContent = '[class*="@[30rem]/headerbar:inline-flex"] { display: none; }';
+    document.head.append(style);
+    onTestFinished(() => style.remove());
+  }
+  const more = () => slot().getByRole('button', {name: 'More actions'});
+  const openFromMore = async () => {
+    await userEvent.click(more());
+    await userEvent.click(screen.getByRole('menuitem', {name: RECORD}));
+    await within(dialog()).findByRole('list', {name: 'Changes since the mark'});
+  };
+
+  it.each([
+    ['Cancel', () => userEvent.click(within(dialog()).getByRole('button', {name: 'Cancel'}))],
+    ['Escape', escape],
+    ['the X', () => userEvent.click(within(dialog()).getByRole('button', {name: 'Close'}))],
+  ])('opened from More actions on a phone and left by %s: the focus returns there', async (_how, leave) => {
+    phoneBar();
+    await mountAmendable();
+    await openFromMore();
+    await leave();
+    await closed();
+    await waitFor(() => expect(more()).toHaveFocus());
+  });
+
+  it('on a phone, recorded: nothing of it is left, so Versions; with a field to choose, the choice', async () => {
+    phoneBar();
+    const {fake} = await mountAmendable();
+    await userEvent.type(screen.getByLabelText('Title'), ' mine');
+    await openFromMore();
+    fake.externalWrite({review_title: 'theirs'});
+    await recordNow();
+    await closed();
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Load latest'})).toHaveFocus());
+    await userEvent.click(screen.getByRole('button', {name: 'Keep mine'}));
+    await waitFor(() => expect(screen.queryByRole('button', {name: 'Keep mine'})).toBeNull());
+    await openFromMore();
+    await recordNow();
+    await closed();
+    await waitFor(() => expect(versions()).toHaveFocus());
+  });
+
+  const changesRegion = () => within(dialog()).getByRole('region', {name: 'Changes since the mark'});
+
+  it('opens on the list of changes, which scrolls by keyboard; Tab goes on to the reason', async () => {
+    await mountAmendable();
+    await openAmend();
+    await waitFor(() => expect(changesRegion()).toHaveFocus());
+    expect(changesRegion()).toHaveAttribute('tabindex', '0');
+    expect(changesRegion()).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-inset');
+    expect(changesRegion()).toContainElement(within(dialog()).getByRole('list', {name: 'Changes since the mark'}));
+    // In a short window its parent scrolls, and shows the ring around what is in sight.
+    expect(changesRegion()).toHaveClass('[@media(max-height:500px)]:focus-visible:ring-0');
+    expect(changesRegion().parentElement).toHaveClass('[@media(max-height:500px)]:has-[>[role=region]:focus-visible]:ring-2');
+    await userEvent.tab();
+    expect(reasonField()).toHaveFocus();
+  });
+
+  it('the earlier text unread: the focus is on the same region, the retry is a Tab away', async () => {
+    const {fake} = await mountAmendable();
+    server.use(http.get(`${ROUTE}/versions/:number`, () => HttpResponse.json({ok: false, error: {code: 'INTERNAL', message: 'no'}}, {status: 500})));
+    await userEvent.click(slot().getByRole('button', {name: RECORD}));
+    await waitFor(() => expect(changesRegion()).toHaveFocus());
+    await within(dialog()).findByText('The earlier text could not be loaded.');
+    await userEvent.tab();
+    expect(within(dialog()).getByRole('button', {name: 'Try again'})).toHaveFocus();
+    server.use(fake.versionRead);
+  });
+
   it('recorded, the next one starts empty', async () => {
     const {fake, reread} = await mountAmendable();
     await openAmend();
@@ -439,6 +510,7 @@ describe('recording an amendment', () => {
     expect(await within(dialog()).findByText('This page cannot show every change. Reload it before you record.')).toBeInTheDocument();
     expect(within(dialog()).queryAllByRole('listitem')).toHaveLength(shown);
     expect(confirmRecord()).toBeDisabled();
+    await waitFor(() => expect(changesRegion()).toHaveFocus());
     await userEvent.type(reasonField(), 'Why{Meta>}{Enter}{/Meta}');
     expect(markBodies(fake)).toEqual([]);
   });
