@@ -1389,7 +1389,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0111_screening_policies"
+    expected_head = "0113_protocol_marks"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -4125,3 +4125,102 @@ async def test_0111_screening_policies_roundtrip(
         await session.commit()
         _run_alembic("upgrade", "head", database_url=migration_db_url)
     assert await rows(_R111_STATE) == head
+
+
+# --- 0113: protocol marks -----------------------------------------------------
+_R113_PROFILE = "01130000-0000-4000-8000-00000000000a"
+_R113_PROJECT = "01130000-0000-4000-8000-00000000000b"
+_R113_FINAL = "01130000-0000-4000-8000-0000000000d1"
+_R113_OTHER = "01130000-0000-4000-8000-0000000000d2"
+_R113_DRAFT = (
+    "INSERT INTO public.protocol_drafts (id, project_id, created_by, request_id, source, "
+    "input_text, engine, prompt, seen_version, deadline, finished_at, outcome, error_code) "
+    f"VALUES ('{{id}}', '{_R113_PROJECT}', '{_R113_PROFILE}', gen_random_uuid(), 'idea', "
+    "'an idea', '{{}}', '{{}}', 0, now(), now(), 'failed', '{code}')"
+)
+_R113_SEED = (
+    "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES "
+    f"('{_R113_PROFILE}', 'marks-0113@integration-test.prumo.local', "
+    "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')",
+    "INSERT INTO public.profiles (id, email, full_name) VALUES "
+    f"('{_R113_PROFILE}', 'marks-0113@integration-test.prumo.local', 'Marks')",
+    "INSERT INTO public.projects (id, name, created_by_id, is_active) VALUES "
+    f"('{_R113_PROJECT}', 'Marks 0113', '{_R113_PROFILE}', true)",
+    "INSERT INTO public.protocol_versions (id, project_id, number, origin, protocol_revision, "
+    f"snapshot, changed_fields) VALUES (gen_random_uuid(), '{_R113_PROJECT}', 1, 'baseline', "
+    "1, '{}', '{}')",
+    "INSERT INTO public.protocol_marks (id, project_id, number, kind, version, author_id, "
+    f"screening_begun, open_fields) VALUES (gen_random_uuid(), '{_R113_PROJECT}', 1, 'final', "
+    f"1, '{_R113_PROFILE}', false, '{{}}')",
+    _R113_DRAFT.format(id=_R113_FINAL, code="PROTOCOL_FINAL"),
+    _R113_DRAFT.format(id=_R113_OTHER, code="TIMEOUT"),
+)
+_R113_CLEANUP = (
+    f"DELETE FROM public.projects WHERE id = '{_R113_PROJECT}'",
+    f"DELETE FROM public.profiles WHERE id = '{_R113_PROFILE}'",
+    f"DELETE FROM auth.users WHERE id = '{_R113_PROFILE}'",
+)
+_R113_SHAPE = text(
+    "SELECT to_regclass('public.protocol_marks') IS NOT NULL, "
+    "(SELECT count(*) FROM pg_proc WHERE proname = 'refuse_protocol_mark_change'), "
+    "(SELECT array_agg(policyname::text) FROM pg_policies "
+    " WHERE schemaname = 'public' AND tablename = 'protocol_marks'), "
+    "(SELECT array_agg(indexname::text ORDER BY indexname) FROM pg_indexes "
+    " WHERE schemaname = 'public' AND tablename = 'protocol_marks')"
+)
+_R113_DRAFTS = text(
+    "SELECT id::text, error_code FROM public.protocol_drafts "
+    f"WHERE project_id = '{_R113_PROJECT}' ORDER BY id"
+)
+_R113_VERSIONS = text(
+    f"SELECT to_jsonb(v)::text FROM public.protocol_versions v WHERE project_id = '{_R113_PROJECT}'"
+)
+
+
+@pytest.mark.asyncio
+async def test_0113_protocol_marks_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """The downgrade drops the table and its function, turns ``PROTOCOL_FINAL`` drafts into
+    ``STOPPED`` and leaves the versions; the re-upgrade restores the head shape."""
+    session = migration_session
+    head = [
+        (
+            True,
+            1,
+            ["deny_all"],
+            [
+                "ix_protocol_marks_author_id",
+                "protocol_marks_pkey",
+                "uq_protocol_marks_project_number",
+            ],
+        )
+    ]
+
+    async def rows(statement: TextClause) -> list[tuple[object, ...]]:
+        found = [tuple(row) for row in (await session.execute(statement)).all()]
+        await session.rollback()
+        return found
+
+    assert await rows(_R113_SHAPE) == head
+    try:
+        for statement in _R113_SEED:
+            await session.execute(text(statement))
+        await session.commit()
+        versions = await rows(_R113_VERSIONS)
+        assert len(versions) == 1
+
+        _run_alembic("downgrade", "0113_protocol_marks-1", database_url=migration_db_url)
+        assert await rows(_R113_SHAPE) == [(False, 0, None, None)]
+        assert await rows(_R113_VERSIONS) == versions
+        assert await rows(_R113_DRAFTS) == [(_R113_FINAL, "STOPPED"), (_R113_OTHER, "TIMEOUT")]
+
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        assert await rows(_R113_SHAPE) == head
+    finally:
+        # The scratch database is shared by the whole session.
+        await session.rollback()
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        for statement in _R113_CLEANUP:
+            await session.execute(text(statement))
+        await session.commit()
