@@ -36,7 +36,7 @@ const OWN = 'Draft from my own words';
 const OWN_NOTE = 'This also replaces that text.';
 const FAILED = 'The AI could not suggest other questions.';
 const NOTHING = 'The AI gave back nothing it could use, so nothing was changed.';
-const REDRAWING = 'The AI is drafting again from another question. It replaces only text that an earlier draft from an idea wrote.';
+const REDRAWING = 'The AI is drafting again. It replaces only text that an earlier draft from an idea wrote.';
 const SCREENING = 'Screening has begun, so nothing was replaced.';
 const IDEA = 'Do statins help?';
 const FREE = new Date(2026, 11, 27, 14, 5).toISOString();
@@ -297,6 +297,16 @@ describe('try another question', () => {
     expect(screen.getByRole('button', {name: OWN})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: SUGGEST})).toBeNull();
     expect(screen.queryByRole('button', {name: AGAIN})).toBeNull();
+  });
+
+  it('no question left: asks again once the time has come, without a reload', async () => {
+    const again = offer();
+    const soon = new Date(Date.now() + 300).toISOString();
+    const {fake} = mount({state: {again: {...again, questions_until: soon}}});
+    await open();
+    expect(screen.queryByRole('button', {name: SUGGEST})).toBeNull();
+    fake.state = draftState({again});
+    await waitFor(() => expect(screen.getByRole('button', {name: SUGGEST})).toBeInTheDocument(), {timeout: 3000});
   });
 
   it('a suggestion refused for the question limit says the time once', async () => {

@@ -6,7 +6,7 @@ export const protocolAgain = {
     failedQuestionLimit: "You have used today's question suggestions.",
     limit: "You have used today's question suggestions. The next is free {{time}}.",
     runningSuggest: 'The AI is looking for other questions. Nothing in the protocol changes.',
-    runningRedraw: 'The AI is drafting again from another question. It replaces only text that an earlier draft from an idea wrote.',
+    runningRedraw: 'The AI is drafting again. It replaces only text that an earlier draft from an idea wrote.',
     kept: 'Kept because you or a colleague changed it. Check it against the new question.',
     keptMany: 'Kept because you or a colleague changed them. Check them against the new question.',
     nothingChanged: 'Nothing in the protocol changed. You can draft from a question again.',

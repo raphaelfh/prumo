@@ -15,8 +15,9 @@ The state read has two sides. The author keeps their own draft that gave back no
 until they start another. Questions asked of the author, by their draft or by the one a
 failed draft was chosen from, stay with the idea until the protocol is saved; the idea
 stays ``TEXT_KEPT_FOR`` from that save. Everybody else sees only the project's latest
-draft, never a text or a question, an ended one only until the protocol is saved again,
-and never a suggestion or one that ended with questions.
+draft, never a text or a question. A running one, a suggestion included, shows that it
+runs and whose it is; an ended one shows only until the protocol is saved again, and never
+if it was a suggestion or ended with questions.
 
 While another question is offered (``again_basis``), the state says so in ``again``, with
 the idea and the newest suggestions: both live there only, and the text of a suggestion or

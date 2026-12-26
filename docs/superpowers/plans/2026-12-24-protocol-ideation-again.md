@@ -378,7 +378,7 @@ type StartHow =
 ```ts
 // protocolAgain.ts, besides the failures of Tasks 2 and 3
 runningSuggest: 'The AI is looking for other questions. Nothing in the protocol changes.',
-runningRedraw: 'The AI is drafting again from another question. It replaces only text that an earlier draft from an idea wrote.',
+runningRedraw: 'The AI is drafting again. It replaces only text that an earlier draft from an idea wrote.',
 kept: 'Kept because you or a colleague changed it. Check it against the new question.',
 nothingReplaced: 'The AI gave back nothing it could use, so nothing was changed.',
 ```

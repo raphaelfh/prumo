@@ -74,10 +74,11 @@ const readOptions = (queryClient: QueryClient, projectId: string, userId: string
   networkMode: 'always' as const,
 });
 
-/** With today's drafts used: how long to wait before asking again. */
+/** With today's drafts or question suggestions used: how long to wait before asking again. */
 function untilFree(state: ProtocolDraftState | undefined): number | false {
-  if (!state?.limit_until) return false;
-  const wait = Date.parse(state.limit_until) - Date.now();
+  const times = [state?.limit_until, state?.again?.questions_until].filter((time) => time != null);
+  if (times.length === 0) return false;
+  const wait = Math.min(...times.map((time) => Date.parse(time))) - Date.now();
   // Past it and still refused: this clock is ahead of the server's.
   return wait > 0 ? wait + 1000 : 60_000;
 }

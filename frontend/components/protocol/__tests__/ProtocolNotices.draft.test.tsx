@@ -331,7 +331,7 @@ describe('another question', () => {
   const IDEA = 'Do statins help?';
   const NOTHING = 'The AI gave back nothing it could use, so nothing was changed.';
   const SUGGESTING = 'The AI is looking for other questions. Nothing in the protocol changes.';
-  const REDRAWING = 'The AI is drafting again from another question. It replaces only text that an earlier draft from an idea wrote.';
+  const REDRAWING = 'The AI is drafting again. It replaces only text that an earlier draft from an idea wrote.';
   const KEPT_ONE = 'Kept because you or a colleague changed it. Check it against the new question.';
   const KEPT_MANY = 'Kept because you or a colleague changed them. Check them against the new question.';
   /** Whatever the state read brought is on screen. */
