@@ -273,7 +273,7 @@ async def ask_question(*, text, ..., current: str | None = None) -> Asked
 ```
 
 **Rules:**
-- The question step's own prompt and `VERSION` do not change by a byte. The other wording shares every line but the answerable paragraph, in place of which it says: "The researcher already has the question inside <chosen_question> and wants others. Always reply with answerable false and two or three candidate questions. None of them may ask what that question asks." `NAME` stays `protocol_question`; the version tells them apart.
+- The question step's own prompt and `VERSION` do not change by a byte. The other wording shares every line but the answerable paragraph, in place of which it says: "The researcher already has the question inside <chosen_question> and wants others. Always reply with answerable false and two or three candidate questions. None of them may ask what that question asks. The questions must differ in what one would find out, not in wording." `NAME` stays `protocol_question`; the version tells them apart.
 - With `current`: `answerable` is ignored; a candidate equal to `current` (case and spaces aside) is dropped; fewer than two left is `unusable`.
 - Start with `kind: 'suggest'`: needs `again` and a text, takes no choice. It takes no draft use. On the deployment's key, `locked_full_until(kind="question")` not `None` → 429 `PROTOCOL_QUESTION_LIMIT` with `details.limit_until`, no row. It is not refused for drafts used up.
 - Run, for `kind == "suggest"`: `_engine`, `again_basis` (a code ends it), the limit once more and the question use, commit, `ask_question` with the question of the protocol, `keep_question`, then end `asked`. It never reaches `_draft`. `_question`'s "take the use" part becomes one helper that both kinds call.

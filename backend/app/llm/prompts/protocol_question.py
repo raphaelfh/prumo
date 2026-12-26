@@ -24,6 +24,7 @@ The questions must differ in what one would find out, not in wording.
 _WANTS_OTHERS = """The researcher already has the question inside <chosen_question> and wants others.
 Always reply with answerable false and two or three candidate questions.
 None of them may ask what that question asks.
+The questions must differ in what one would find out, not in wording.
 """
 
 _SYSTEM = (
