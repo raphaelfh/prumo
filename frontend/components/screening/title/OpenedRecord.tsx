@@ -18,7 +18,7 @@ import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
-import {recordName, type RuledOn} from '@/lib/screening/answerQueue';
+import {holdUnsavedAnswer, recordName, type RuledOn} from '@/lib/screening/answerQueue';
 import type {ScreeningView} from '@/lib/screening/place';
 import {recordMode, recordStatus} from '@/lib/screening/recordMode';
 import {secondLookRows} from '@/lib/screening/records';
@@ -74,6 +74,7 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
   /** Grows when an answer was not saved: Retry takes the focus, and the quiet starts again. */
   const [turn, setTurn] = useState(0);
   const [tried, setTried] = useState<Tried | null>(null);
+  useEffect(() => (tried ? holdUnsavedAnswer() : undefined), [tried]);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;

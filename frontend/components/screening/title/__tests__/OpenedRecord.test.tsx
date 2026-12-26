@@ -19,6 +19,7 @@ vi.mock('@/services/articleScopeService', async () =>
   (await import('@/test/helpers/scopeMocks')).scopeServiceMock([], 'configured'),
 );
 
+import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
 import {SidePanelSlot} from '@/components/layout/SidePanel';
 import {
   ARBITRATE_URL,
@@ -40,6 +41,7 @@ import {TitleRecord} from '@/components/screening/title/TitleRecord';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {HeaderActionsProvider, useHeaderActions, useHeaderBack, usePanelToggle} from '@/contexts/HeaderActionsContext';
 import {SidebarProvider} from '@/contexts/SidebarContext';
+import {useGuardedAction} from '@/hooks/useLeaveGuard';
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
 import {clearAnswerQueues} from '@/lib/screening/answerQueue';
 import {screeningPlace} from '@/lib/screening/place';
@@ -183,13 +185,16 @@ function backend(reads: Record<number, Partial<ScreeningAssignmentRead>>, {fullT
 }
 const offline = () => HttpResponse.error();
 
+const signOut = vi.fn();
 function Header() {
+  const leave = useGuardedAction();
   const back = useHeaderBack();
   return (
     <header>
       {back && <button onClick={back.onBack}>{back.label}</button>}
       {useHeaderActions()}
       {usePanelToggle()}
+      <button onClick={() => leave(signOut)}>Sign out</button>
     </header>
   );
 }
@@ -227,6 +232,7 @@ function mount(cfg: ScreeningConfigRead, path: string) {
               <Header />
               <Screens cfg={cfg} />
               <SidePanelSlot />
+              <LeaveGuardDialog />
             </HeaderActionsProvider>
           </SidebarProvider>
         </MemoryRouter>
@@ -265,7 +271,13 @@ const DIFFER = {
   can_resolve: true,
 } satisfies Partial<ScreeningAssignmentRead>;
 
-beforeEach(() => localStorage.clear());
+/** Whether the browser asks before the window closes. */
+const closingAsks = () => !window.dispatchEvent(new Event('beforeunload', {cancelable: true}));
+
+beforeEach(() => {
+  localStorage.clear();
+  signOut.mockClear();
+});
 afterEach(() => {
   cleanup();
   clearAnswerQueues();
@@ -572,6 +584,43 @@ describe('OpenedRecord: what was not stored stays', () => {
     expect(address()).toBe('all_records&article=art1');
     await userEvent.click(button('Retry'));
     await waitFor(() => expect(state.decisions).toMatchObject([{decision: 'include', rationale: 'Small'}]));
+  });
+
+  it.each(['refused', 'not sent'])('an answer that was %s counts as unsaved until it is stored or left', async (why) => {
+    const {state} = backend({1: {}, 2: CHANGEABLE, 3: {}});
+    if (why === 'refused') {
+      state.refusals = [() => fail(409, 'SCREENING_REVIEWER_CAP')];
+    } else {
+      state.refusals = [offline];
+      mount(ONE, 'title_abstract&read=1');
+      await reading('Barros');
+      key('e');
+      await screen.findByRole('button', {name: 'Retry'});
+      cleanup();
+    }
+    mount(ONE, 'all_records&article=art2');
+    await reading('Costa');
+    expect(closingAsks()).toBe(why === 'not sent');
+    await userEvent.click(button('Include'));
+    if (why === 'not sent') {
+      await userEvent.click(button('Retry')); // the other record's
+      await screen.findByText('Another answer had to be saved first. Send this one again.');
+    } else await screen.findByText('This record already has all its reviewers.');
+
+    expect(closingAsks()).toBe(true);
+    await userEvent.click(button('Sign out'));
+    const question = await screen.findByRole('alertdialog');
+    expect(question).toHaveTextContent('answer');
+    expect(signOut).not.toHaveBeenCalled();
+    await userEvent.click(within(question).getByRole('button', {name: 'Keep editing'}));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+
+    if (why === 'refused') await userEvent.click(button('All records'));
+    else await userEvent.click(button('Retry'));
+    await waitFor(() => expect(address()).toBe('all_records'));
+    await waitFor(() => expect(closingAsks()).toBe(false));
+    await userEvent.click(button('Sign out'));
+    expect(signOut).toHaveBeenCalledOnce();
   });
 
   it.each(['the answer', 'Retry'])(

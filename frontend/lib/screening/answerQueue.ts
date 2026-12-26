@@ -845,8 +845,22 @@ export function answerQueueOf(userId: string, projectId: string, make: () => Ans
   return queue;
 }
 
+/** Answers that no queue holds and a screen still shows as not saved. */
+const onScreen = new Set<symbol>();
+
+/** An answer that a screen shows as not saved counts too, until the function returned is called. */
+export function holdUnsavedAnswer(): () => void {
+  const held = Symbol('answer');
+  onScreen.add(held);
+  tell();
+  return () => {
+    if (onScreen.delete(held)) tell();
+  };
+}
+
 /** Whether signing out or closing the window would lose an answer, in any project. */
-export const anyUnsavedAnswer = (): boolean => [...queues.values()].some((queue) => queue.snapshot().unsaved);
+export const anyUnsavedAnswer = (): boolean =>
+  onScreen.size > 0 || [...queues.values()].some((queue) => queue.snapshot().unsaved);
 
 export function watchUnsavedAnswers(watcher: () => void): () => void {
   watchers.add(watcher);
@@ -863,6 +877,7 @@ export function watchRefusals(watcher: (refusal: AnswerRefusal) => void): () => 
 export function clearAnswerQueues(): void {
   const all = [...queues.values()];
   queues.clear();
+  onScreen.clear();
   all.forEach((queue) => queue.close());
   tell();
 }
