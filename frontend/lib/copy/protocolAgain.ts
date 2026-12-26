@@ -8,6 +8,8 @@ export const protocolAgain = {
     runningSuggest: 'The AI is looking for other questions. Nothing in the protocol changes.',
     runningRedraw: 'The AI is drafting again from another question. It replaces only text that an earlier draft from an idea wrote.',
     kept: 'Kept because you or a colleague changed it. Check it against the new question.',
+    keptMany: 'Kept because you or a colleague changed them. Check them against the new question.',
+    nothingChanged: 'Nothing in the protocol changed. You can draft from a question again.',
     ended: 'Another question can no longer be tried, so the suggestions are gone. Your text is kept.',
     link: 'Try another question',
     lead: 'The AI can suggest other questions from your idea. Nothing in the protocol changes until you draft from one.',

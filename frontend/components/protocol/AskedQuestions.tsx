@@ -128,10 +128,12 @@ interface AskedQuestionsProps {
   /** In place of the start box's heading and the line under it. */
   title?: string;
   lead?: string;
+  /** Under the review question, where the protocol holds text already. */
+  inPanel?: boolean;
 }
 
 /** The questions an idea could mean, to draft from one, or to go on without them. */
-export function AskedQuestions({projectId, asked, state, start, busy: elsewhere = false, onChangeIdea, onByHand, title: heading, lead}: AskedQuestionsProps) {
+export function AskedQuestions({projectId, asked, state, start, busy: elsewhere = false, onChangeIdea, onByHand, title: heading, lead, inPanel}: AskedQuestionsProps) {
   const {ask, idea, draft} = asked;
   const titleId = useId();
   const titleLine = useRef<HTMLHeadingElement>(null);
@@ -150,7 +152,7 @@ export function AskedQuestions({projectId, asked, state, start, busy: elsewhere 
     <div className="min-w-0 space-y-4 break-words text-[13px]">
       {failed && (
         <p role="status" {...OUTCOME} className={`${OUTCOME_CLASS} text-foreground`}>
-          {endedSentence(failed, !engine)}
+          {endedSentence(failed, !engine, inPanel)}
         </p>
       )}
       <div className="space-y-1">

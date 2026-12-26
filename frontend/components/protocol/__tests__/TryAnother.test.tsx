@@ -342,7 +342,8 @@ describe('try another question', () => {
     await screen.findByText(REDRAWING);
     fake.state = draftState({draft: redraw({status: 'failed', error_code: 'TIMEOUT', request_id: fake.posts[0].request_id}), again});
     await act(() => reread());
-    const why = await screen.findByText('The AI took too long. Your text is kept. You can start over.');
+    // Said over the questions, which are what there is to do next.
+    const why = await screen.findByText('The AI took too long. Nothing in the protocol changed. You can draft from a question again.');
     await waitFor(() => expect(why).toHaveFocus());
     expect(screen.getByRole('heading', {name: TITLE})).toBeInTheDocument();
   });
@@ -508,6 +509,11 @@ describe('try another question', () => {
     await screen.findByRole('textbox', {name: 'Your idea'});
     await press(BACK);
     expect(screen.getByRole('heading', {name: TITLE})).toHaveFocus();
+  });
+
+  it('the link is seen as one without hovering it', async () => {
+    mount();
+    expect(await link()).toHaveClass('underline');
   });
 
   it('the note about own words comes right after its button, before Back', async () => {

@@ -4,7 +4,7 @@ import {flushSync} from 'react-dom';
 import {toast} from 'sonner';
 
 import {AskedQuestions} from '@/components/protocol/AskedQuestions';
-import {endedSentence, isEngineCode, OUTCOME_CLASS, refusalSentence, suggestionFailure} from '@/components/protocol/draftCopy';
+import {endedSentence, isEngineCode, OUTCOME_CLASS, QUIET_LINK, refusalSentence, suggestionFailure} from '@/components/protocol/draftCopy';
 import {NoEngine} from '@/components/protocol/NoEngine';
 import {Button} from '@/components/ui/button';
 import {Label} from '@/components/ui/label';
@@ -36,6 +36,7 @@ import {
   useUnsettled,
   type AgainPanel,
 } from '@/stores/protocolStartText';
+import {cn} from '@/lib/utils';
 
 /** Only for focus that fell to the page: the running line takes it, else the review question. */
 function landFocus(): void {
@@ -331,7 +332,7 @@ export function TryAnother({doc, offered}: {doc: ProtocolDocumentApi; offered: b
         type="button"
         variant="link"
         size="sm"
-        className={FIELD_EDGE}
+        className={cn(QUIET_LINK, FIELD_EDGE)}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         disabled={busy}
@@ -352,6 +353,7 @@ export function TryAnother({doc, offered}: {doc: ProtocolDocumentApi; offered: b
               onChangeIdea={changeIdea}
               title={t('protocolAgain', 'title')}
               lead={t('protocolAgain', 'titleLead')}
+              inPanel
             />
           ) : (
             data && (

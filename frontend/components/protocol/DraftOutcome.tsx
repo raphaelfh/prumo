@@ -1,7 +1,7 @@
 /** What came of a draft, or that one runs: the two lines the page says about it. */
-import {useEffect, useRef} from 'react';
+import {useEffect, useId, useRef} from 'react';
 
-import {LINE, OUTCOME_CLASS, skippedSentences} from '@/components/protocol/draftCopy';
+import {LINE, OUTCOME_CLASS, QUIET_LINK, skippedSentences} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {RUNNING_LINE_ID} from '@/hooks/protocol/headerFocus';
 import {useGoToField} from '@/hooks/protocol/useGoToField';
@@ -18,6 +18,7 @@ export function DoneLine({doc, draft, onCheckAgain}: {doc: ProtocolDocumentApi; 
   const dirty = useProtocolFact(doc, isDirty);
   const unread = useDocumentReadFailed(doc.projectId);
   const goTo = useGoToField();
+  const keptId = useId();
   const {version, labels} = doc.ledger.read;
   const drafted = draft.version ?? 0;
   // Saved over since, by me or anyone: the news is old.
@@ -63,14 +64,21 @@ export function DoneLine({doc, draft, onCheckAgain}: {doc: ProtocolDocumentApi; 
       <p role="status" {...OUTCOME} className={OUTCOME_CLASS}>
         {line}
       </p>
-      {/* Many fields are taller than a phone: they scroll here, and the document stays in reach. */}
-      <ul className="max-h-[30vh] space-y-1 overflow-y-auto pt-1.5 [@media(pointer:coarse)]:space-y-2">
+      <p id={keptId} className="pt-1.5 text-muted-foreground">
+        {t('protocolAgain', kept.length === 1 ? 'kept' : 'keptMany')}
+      </p>
+      {/* The names wrap; many still scroll here on a small screen, and the document stays in reach. */}
+      {/* Said again: Safari drops the list's role from a list drawn without bullets. */}
+      <ul
+        role="list"
+        aria-labelledby={keptId}
+        className="-mx-2.5 flex max-h-[30vh] flex-wrap gap-1 overflow-y-auto py-1 [@media(pointer:coarse)]:-mx-3.5 [@media(pointer:coarse)]:gap-y-2"
+      >
         {kept.map((key) => (
-          <li key={key} className="flex flex-wrap items-baseline gap-x-2">
-            <Button variant="link" size="sm" className="-ml-2.5 [@media(pointer:coarse)]:-ml-3.5" onClick={() => goTo(key)}>
+          <li key={key} className="max-w-full">
+            <Button variant="link" size="sm" className={QUIET_LINK} onClick={() => goTo(key)}>
               {fieldLabel(key, labels)}
             </Button>
-            <span className="text-muted-foreground">{t('protocolAgain', 'kept')}</span>
           </li>
         ))}
       </ul>

@@ -332,7 +332,8 @@ describe('another question', () => {
   const NOTHING = 'The AI gave back nothing it could use, so nothing was changed.';
   const SUGGESTING = 'The AI is looking for other questions. Nothing in the protocol changes.';
   const REDRAWING = 'The AI is drafting again from another question. It replaces only text that an earlier draft from an idea wrote.';
-  const KEPT_FIELD = 'Kept because you or a colleague changed it. Check it against the new question.';
+  const KEPT_ONE = 'Kept because you or a colleague changed it. Check it against the new question.';
+  const KEPT_MANY = 'Kept because you or a colleague changed them. Check them against the new question.';
   /** Whatever the state read brought is on screen. */
   const settled = async (queryClient: ReturnType<typeof mountDraft>['queryClient']) => {
     await waitFor(() => expect(queryClient.getQueryData(protocolKeys.draft('p1'))).toBeDefined());
@@ -461,15 +462,19 @@ describe('another question', () => {
 
   const redrawn = (kept_fields: string[], over: Parameters<typeof aDraft>[0] = {}) =>
     done({kind: 'draft', replaces: true, kept_fields, ...over});
-  const keptList = async () => (await screen.findAllByText(KEPT_FIELD))[0].closest('ul') as HTMLElement;
+  const keptList = (sentence = KEPT_ONE) => screen.findByRole('list', {name: sentence});
 
-  it('names each kept field with a link that goes to it', async () => {
+  it('says it once for several kept fields, then names each with a link that goes to it', async () => {
     const {page} = mountDraft({...written, state: {draft: redrawn(['condition_studied', 'review_type'])}});
-    const list = await keptList();
+    const list = await keptList(KEPT_MANY);
+    expect(screen.getAllByText(KEPT_MANY)).toHaveLength(1);
+    expect(screen.queryByText(KEPT_ONE)).toBeNull();
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     for (const key of ['condition_studied', 'review_type'] as ProtocolFieldKey[]) {
       const item = within(list).getByRole('button', {name: fieldLabel(key, page.read().labels)});
-      expect(item.closest('li')).toHaveTextContent(KEPT_FIELD);
+      expect(item.closest('li')).toHaveTextContent(new RegExp(`^${fieldLabel(key, page.read().labels)}$`));
+      // Seen as a link without hovering it.
+      expect(item).toHaveClass('underline');
       await userEvent.click(item);
       await waitFor(() => expect(document.activeElement?.id).toBe(fieldId(key)));
     }
@@ -485,7 +490,7 @@ describe('another question', () => {
     await keptList();
     page.externalWrite({review_title: 'Saved'});
     await act(() => queryClient.refetchQueries({queryKey: protocolKeys.document('p1')}));
-    await waitFor(() => expect(screen.queryByText(KEPT_FIELD)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(KEPT_ONE)).toBeNull());
   });
 
   it('a redraw over an unsaved edit of the same field asks which to keep', async () => {
@@ -498,7 +503,7 @@ describe('another question', () => {
     await act(() => reread());
     // Waiting, as the done line does.
     expect(await screen.findByText(PENDING)).toBeInTheDocument();
-    expect(screen.queryByText(KEPT_FIELD)).toBeNull();
+    expect(screen.queryByText(KEPT_ONE)).toBeNull();
     await userEvent.click(screen.getByRole('button', {name: 'save page'}));
     const clashes = await screen.findByRole('list', {name: 'Fields that changed under you'});
     expect(clashes).toHaveTextContent('AI title');

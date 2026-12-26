@@ -82,6 +82,9 @@ export function runsOnSentence({model, daily_limit: n}: NonNullable<ProtocolDraf
 
 export const isEngineCode = (code: string | null): boolean => code !== null && code in ENGINE;
 
+/** A link that is seen as one at rest, without weight of its own. */
+export const QUIET_LINK = 'text-foreground underline underline-offset-4 decoration-border hover:decoration-foreground';
+
 export const OUTCOME_CLASS = 'rounded focus-visible:outline-2 focus-visible:outline-ring';
 
 /** A flat line above the document, never a card: what the page must say before anything else. */
@@ -89,9 +92,10 @@ export const LINE = 'flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b bord
 
 /**
  * What happened to a draft of mine that gave nothing back, said over its text. `canStart`: no draft
- * runs and the engine can be used, so starting over is offered.
+ * runs and the engine can be used, so starting over is offered. `overQuestions`: said right above
+ * the panel's questions, which are then what is offered.
  */
-export function endedSentence(draft: ProtocolDraft, canStart: boolean): string {
+export function endedSentence(draft: ProtocolDraft, canStart: boolean, overQuestions = false): string {
   // Asked, and nothing left to choose from: a save ended the questions, or the offer of
   // another question ended with its suggestions, and that has more causes than a save.
   if (draft.status === 'asked') {
@@ -104,6 +108,7 @@ export function endedSentence(draft: ProtocolDraft, canStart: boolean): string {
     draft.kind === 'suggest' ? suggestionFailure(draft.error_code) : failureSentence(draft.error_code ?? 'DRAFT_FAILED');
   // Refused for what the protocol now is: starting over is not what is offered.
   const startOver = canStart && !REFUSED_AGAIN.some((code) => code === draft.error_code);
+  if (startOver && overQuestions) return `${failure} ${t('protocolAgain', 'nothingChanged')}`;
   return `${failure} ${t('protocolStart', startOver ? 'draftStartOver' : 'draftTextKept')}`;
 }
 

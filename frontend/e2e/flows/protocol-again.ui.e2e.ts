@@ -176,7 +176,7 @@ test.describe("Try another question", () => {
     await finishRedraw(page, server, token, projectId, REDRAWN, ["review_rationale"]);
     await expect(page.getByRole("status").filter({ hasText: "Drafted with AI: 2 fields." })).toBeFocused();
     await expect(question(page)).toHaveValue(CANDIDATES[1].question);
-    await expect(page.getByText(protocolAgain.kept, { exact: true })).toBeVisible();
+    await expect(page.getByRole("list", { name: protocolAgain.kept }).getByRole("listitem")).toHaveText(["Rationale"]);
     await expect(link(page)).toHaveAttribute("aria-expanded", "false");
     await tabTo(page, page.getByRole("button", { name: "Rationale", exact: true }));
     await page.keyboard.press("Enter");
@@ -363,6 +363,7 @@ test.describe("Try another question", () => {
         }
         await setTheme(page, "light");
       };
+      expect(await link(page).evaluate((element) => getComputedStyle(element).textDecorationLine)).toBe("underline");
       await look("link closed");
       await link(page).click();
       await expect(ideaBox(page)).toBeVisible();
@@ -389,20 +390,19 @@ test.describe("Try another question", () => {
       await draftFrom(page, 0).click();
       await expect(redrawing(page)).toBeVisible();
       server.failAgain("TIMEOUT");
-      await expect(said(page, "The AI took too long.")).toBeVisible();
+      await expect(said(page, "The AI took too long.")).toHaveText(`The AI took too long. ${protocolAgain.nothingChanged}`);
       await expect(cards(page)).toHaveCount(3);
       await look("failed redraw");
 
       await draftFrom(page, 1).click();
       await expect(redrawing(page)).toBeVisible();
       await finishRedraw(page, server, token, projectId, REDRAWN, Object.keys(TEN));
-      const kept = page.getByText(protocolAgain.kept, { exact: true });
-      await expect(kept).toHaveCount(Object.keys(TEN).length);
-      // Ten fields are taller than the room for them: they scroll in their list, and the document stays.
-      const list = page.getByRole("list").filter({ has: page.getByText(protocolAgain.kept, { exact: true }) });
-      const size = await list.evaluate((element) => ({ shown: element.clientHeight, all: element.scrollHeight }));
-      expect(size.shown).toBeLessThanOrEqual(height * 0.3 + 1);
-      expect(size.all).toBeGreaterThan(size.shown);
+      // Said once, then the names, which wrap: far shorter than a sentence under each.
+      const list = page.getByRole("list", { name: protocolAgain.keptMany });
+      await expect(list.getByRole("listitem")).toHaveCount(Object.keys(TEN).length);
+      await expect(page.getByText(protocolAgain.keptMany, { exact: true })).toHaveCount(1);
+      expect(await list.evaluate((element) => element.clientHeight)).toBeLessThanOrEqual(height * 0.3 + 1);
+      expect(await list.getByRole("button").first().evaluate((element) => getComputedStyle(element).textDecorationLine)).toBe("underline");
       // The document keeps room under the list: more than the section strip and a 44px row.
       const room = await page.locator("main main").evaluate((element) => Math.min(element.getBoundingClientRect().bottom, window.innerHeight) - element.getBoundingClientRect().top);
       expect(room, "height left to the document").toBeGreaterThanOrEqual(120);
