@@ -51,7 +51,8 @@ export function ExportMenu({doc, projectName}: {doc: ProtocolDocumentApi; projec
   const Icon = pending ? Loader2 : Download;
   return (
     <>
-      <span role="status" className="sr-only">
+      {/* `aria-live` too: an open menu or dialog hides everything else but live regions. */}
+      <span role="status" aria-live="polite" className="sr-only">
         {pending ? t('protocolExport', 'preparing') : ''}
       </span>
       <DropdownMenu>
@@ -93,10 +94,6 @@ export function ExportMenu({doc, projectName}: {doc: ProtocolDocumentApi; projec
         onClose={() => {
           setAsking(false);
           clear();
-        }}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          document.getElementById(EXPORT_BUTTON_ID)?.focus();
         }}
       />
     </>

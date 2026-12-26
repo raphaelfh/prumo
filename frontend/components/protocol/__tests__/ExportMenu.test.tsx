@@ -171,6 +171,91 @@ describe('the Export menu', () => {
     await closed();
   });
 
+  /** The Word route held until `release` is called. */
+  function heldWord(answer: () => Response) {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    word(async () => {
+      await held;
+      return answer();
+    });
+    return () => release();
+  }
+  const failing = () => refusal(500, 'INTERNAL_ERROR');
+
+  it('a failure that arrives while the person types is not dismissed by Space, and the text has the focus again', async () => {
+    const release = heldWord(failing);
+    await mount();
+    await choose('Download Word');
+    const title = screen.getByLabelText('Title');
+    await userEvent.click(title);
+    release();
+    const dialog = await findAlert();
+    await settle();
+    expect(dialog).toHaveFocus();
+    await userEvent.keyboard(' {Enter}');
+    await settle();
+    expect(alert()).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Close'}));
+    await closed();
+    await waitFor(() => expect(title).toHaveFocus());
+  });
+
+  it('a failure over an open dialog gives the focus back inside it', async () => {
+    const release = heldWord(failing);
+    await mount();
+    await choose('Download Word');
+    await userEvent.click(versions());
+    const beneath = await screen.findByRole('dialog', {name: 'Versions'});
+    await settle();
+    const before = document.activeElement;
+    expect(beneath).toContainElement(before as HTMLElement);
+    release();
+    await findAlert();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await settle();
+    expect(beneath).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  it('the line that says it is preparing is not hidden from a screen reader by an open menu or dialog', async () => {
+    const release = heldWord(file);
+    await mount();
+    await choose('Download Word');
+    const line = await slot().findByText('Preparing the Word file', {ignore: false});
+    expect(line).toHaveAttribute('aria-live', 'polite');
+    expect(line).toHaveAttribute('role', 'status');
+    await openExport();
+    expect(line.closest('[aria-hidden="true"]')).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(versions());
+    await screen.findByRole('dialog', {name: 'Versions'});
+    expect(line.closest('[aria-hidden="true"]')).toBeNull();
+    release();
+    await waitFor(() => expect(downloads()).toHaveLength(1));
+  });
+
+  it('after the page was left, the file is still saved and said', async () => {
+    const release = heldWord(file);
+    const {unmount} = await mount();
+    await choose('Download Word');
+    unmount();
+    release();
+    await waitFor(() => expect(downloads()).toHaveLength(1));
+    expect(toast.success).toHaveBeenCalledWith('Word file downloaded');
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('after the page was left, a failure is said in a toast', async () => {
+    const release = heldWord(failing);
+    const {unmount} = await mount();
+    await choose('Download Word');
+    unmount();
+    release();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('The Word file was not made'));
+    expect(downloads()).toHaveLength(0);
+  });
+
   it('gives up after 60 seconds', async () => {
     // `AbortSignal.timeout` runs on a native timer: this one is on the faked clock.
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {

@@ -47,7 +47,7 @@ export async function mount({
   server.use(...fake.handlers, fake.versionRead);
   if (read) server.use(http.get(ROUTE, () => HttpResponse.json({ok: true, data: read(fake.read())})));
   const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
-  render(
+  const {unmount} = render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/projects/p1?tab=protocol']}>
         <HeaderActionsProvider>
@@ -66,7 +66,7 @@ export async function mount({
       // TanStack tells its observers on a timeout.
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-  return {fake, queryClient, reread};
+  return {fake, queryClient, reread, unmount};
 }
 
 /** jsdom has no container queries: this stands for the width at which the bar folds its controls away. */

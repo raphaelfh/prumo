@@ -1,5 +1,10 @@
-/** The request for the Word file: one at a time, and the sentence to show when it fails. */
-import {useRef, useState} from 'react';
+/**
+ * The request for the Word file: one at a time, and the sentence to show when it fails.
+ *
+ * It outlives the page that asked: left meanwhile, a file that arrives is still saved and said, and
+ * a failure is said in a toast, as the dialog that would have said it is gone.
+ */
+import {useEffect, useRef, useState} from 'react';
 import {toast} from 'sonner';
 
 import {t} from '@/lib/copy';
@@ -15,6 +20,13 @@ export function useWordDownload(
   const [failure, setFailure] = useState<string | null>(null);
   // Also between two presses that land before the next render.
   const running = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const download = async () => {
     if (running.current) return;
@@ -23,8 +35,12 @@ export function useWordDownload(
     setFailure(null);
     const result = await downloadProtocolWord(projectId);
     running.current = false;
-    setPending(false);
+    if (mounted.current) setPending(false);
     if (!result.ok) {
+      if (!mounted.current) {
+        toast.error(t('protocolExport', 'failedTitle'));
+        return;
+      }
       // Never the server's own message.
       setFailure(t('protocolExport', conflictOf(result.error) === 'PROTOCOL_EMPTY' ? 'emptyBody' : 'failedBody'));
       return;

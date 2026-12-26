@@ -1,8 +1,12 @@
 /**
  * The one dialog of the Word download: before it, when unsaved edits will not be in the file
  * (Cancel has the focus), and after it, when the file was not made (with Try again).
+ *
+ * The failure can arrive long after the press, while the person types or has another dialog open.
+ * So the dialog itself takes the focus, not a button a key meant for the text would press, and on
+ * close the focus goes back to where it was. The question goes back to Export.
  */
-import {useState} from 'react';
+import {useRef, useState} from 'react';
 
 import {
   AlertDialog,
@@ -14,7 +18,19 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import {EXPORT_BUTTON_ID} from '@/hooks/protocol/headerFocus';
 import {t} from '@/lib/copy';
+import {isShown} from '@/lib/isShown';
+
+/** Back to `before` while it can take the focus; else into the dialog still open, never behind it; else Export. */
+function returnFocus(before: HTMLElement | null): void {
+  if (before && before !== document.body && before.isConnected && isShown(before)) {
+    before.focus();
+    return;
+  }
+  const beneath = [...document.querySelectorAll<HTMLElement>('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]')].at(-1);
+  (beneath ?? document.getElementById(EXPORT_BUTTON_ID))?.focus();
+}
 
 interface WordDialogProps {
   /** The question about unsaved edits is asked. */
@@ -23,19 +39,32 @@ interface WordDialogProps {
   failure: string | null;
   onDownload: () => void;
   onClose: () => void;
-  onCloseAutoFocus: (event: Event) => void;
 }
 
-export function WordDialog({asking, failure, onDownload, onClose, onCloseAutoFocus}: WordDialogProps) {
+export function WordDialog({asking, failure, onDownload, onClose}: WordDialogProps) {
   const open = asking || failure !== null;
   // What it said stays while it fades out.
   const [shown, setShown] = useState(failure);
   if (open && shown !== failure) setShown(failure);
   const failed = shown !== null;
+  /** What held the focus when the failure arrived. */
+  const before = useRef<HTMLElement | null>(null);
 
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
+      <AlertDialogContent
+        onOpenAutoFocus={(event) => {
+          before.current = null;
+          // The question keeps the focus on Cancel.
+          if (failure === null) return;
+          event.preventDefault();
+          before.current = document.activeElement as HTMLElement | null;
+          (event.currentTarget as HTMLElement).focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocus(before.current);
+        }}>
         <AlertDialogHeader>
           <AlertDialogTitle>{t('protocolExport', failed ? 'failedTitle' : 'unsavedTitle')}</AlertDialogTitle>
           <AlertDialogDescription>{shown ?? t('protocolExport', 'unsavedBody')}</AlertDialogDescription>
