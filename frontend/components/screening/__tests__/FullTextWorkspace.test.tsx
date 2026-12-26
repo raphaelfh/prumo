@@ -3,8 +3,8 @@
  * full-text status views, the PDF column and filter, the Reason column on by
  * default, "Start screening", the list shortcuts standing down while
  * maximized, the outer shell winning ⇧⌘\ and Escape over the nested PDF
- * split, the unknown `?status=` rewrite, "Export excluded reports" and "Send
- * to full text". `RunPdfContent` is a stub: it pulls pdfjs.
+ * split, the unknown `?status=` rewrite and "Export excluded reports".
+ * `RunPdfContent` is a stub: it pulls pdfjs.
  */
 import {fireEvent, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -94,7 +94,7 @@ const GONE = row({
 });
 const FT_ROWS = [WITH_PDF, NO_PDF, EXCLUDED, GONE];
 
-/** Full text on, with reports enrolled. */
+/** Full text on, with kept records in it. */
 function ftConfig(overrides: Partial<ScreeningConfigRead> = {}): ScreeningConfigRead {
   return config({
     exclusion_reasons: ['Wrong population'],

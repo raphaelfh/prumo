@@ -88,24 +88,31 @@ Kept      ScreeningConfigRead.enrolled, .full_text_enrolled: live records of the
 ## Safe in production alone
 
 - **Deploy:** the image runs `alembic upgrade head`, then the privileges, then the seed, while the old container still serves. Creating a trigger waits for open writes on its table and holds new ones until the commit; reads go on. `lock_timeout` is 10 s: on a busy moment the migration fails whole and the old code keeps serving. The largest project has 1,976 records.
-- **Old code on the new database** (the minutes of the deploy only): enroll and send answer "0 enrolled". A project that does not screen would show its articles as "not yet screened" in PRISMA, and an article selected elsewhere would be in the queue (none exists in production). Nothing is written wrongly.
+- **The first promotion** goes from 0106 to this slice in one `alembic upgrade`, which is one transaction. There reads do wait: 0107 takes `article_duplicate_verdicts` exclusively and holds it to the end, and the old code reads that table wherever it leaves out removed duplicates. On a quiet local database such a read waited 0.9 s; with an import open it waited 10 s, and then the whole upgrade failed and the database stayed at 0106. Nothing is lost. Promote while no import is running.
+- **Old code on the new database** (the minutes of the deploy only): enroll and send answer "0 enrolled". A project that does not screen would show its articles as "not yet screened" in PRISMA, and an article selected elsewhere would be in the queue (none exists in production). The code production runs also takes a full-text assignment for "sent by a manager", and the trigger now makes one at the first include:
+  - nobody can change or rule on a title/abstract answer of that record until the new container serves;
+  - with two people and full text on, the colleague sees the record in full text, so learns of the include, and can answer it there. If that colleague then excludes it at title/abstract, the conflict can no longer be ruled on, also after the deploy.
+  - The second needs a project with two people and full text on: query 5. The window is minutes, but longer if a step after Alembic fails.
 - **Never roll the code back** once the migration has run (Decision 16). Roll forward.
 - **Old bundle, new API:** the enroll button gets 404 and a message; a missing count reads as zero. **New bundle, old API:** no enroll button for those minutes.
 - **Downgrade** drops the triggers and functions and keeps every row: deleting assignments could take answers with them. Upgrading again adds only what is missing.
 - **What people see** in a project that screens: articles never enrolled appear in To screen, and kept records never sent appear in full text. The included set does not change.
-- **Before the promotion**, run these on production, read only, and show the owner the numbers. Also run the query in the docstring of `0111_screening_policies.py`, which compares the count keys with the stored choices.
+- **Before the promotion**, run these on production, read only, and show the owner the numbers. They read the count keys, because production is at 0106 and `screening_policies` comes with 0111. **After the deploy**, run the query in the docstring of `0111_screening_policies.py`, which compares the count keys with the stored choices.
 
 ```sql
 -- 1. Enrolled, but no choice and no answer: reads as "does not screen". Expected: 0 rows.
 SELECT a.project_id, count(*) FROM public.screening_assignments a
-WHERE NOT EXISTS (SELECT 1 FROM public.screening_policies p WHERE p.project_id = a.project_id)
+JOIN public.projects p ON p.id = a.project_id
+WHERE coalesce((p.settings -> 'screening' -> 'reviewer_count')::text NOT IN ('1', '2', '3'), true)
   AND NOT EXISTS (SELECT 1 FROM public.screening_decisions d
                   JOIN public.screening_assignments b ON b.id = d.assignment_id
                   WHERE b.project_id = a.project_id)
 GROUP BY 1;
--- 2. Records that will appear in To screen, by project that screens.
+-- 2. Records that will appear in To screen, by project that screens. At most: it also counts
+--    removed duplicates and records selected elsewhere, which stay out of the queue.
 SELECT ar.project_id, count(*) FROM public.articles ar
-WHERE EXISTS (SELECT 1 FROM public.screening_policies p WHERE p.project_id = ar.project_id)
+JOIN public.projects p ON p.id = ar.project_id
+WHERE (p.settings -> 'screening' -> 'reviewer_count')::text IN ('1', '2', '3')
   AND NOT EXISTS (SELECT 1 FROM public.screening_assignments s
                   WHERE s.article_id = ar.id AND s.project_id = ar.project_id AND s.phase = 'title_abstract')
 GROUP BY 1;
@@ -120,9 +127,13 @@ WHERE e.removed_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM public.screening_assignments s
                   WHERE s.article_id = ar.id AND s.project_id = ar.project_id AND s.phase = 'title_abstract')
 GROUP BY 1;
+-- 5. Two people and full text on: the old code would show a colleague's include. Expected: 0 rows.
+SELECT p.id FROM public.projects p
+WHERE (p.settings -> 'screening' -> 'reviewer_count')::text IN ('2', '3')
+  AND (p.settings -> 'screening' -> 'full_text_reviewer_count')::text IN ('1', '2', '3');
 ```
 
-**Known limits.** An AI pre-screen covers at most 5,000 records (`MAX_ASSIGNMENTS_PER_RUN`) and now covers the whole project, so a larger one cannot start it until `ai_match`. Removing a selection puts the record back in the queue.
+**Known limits.** An AI pre-screen covers at most 5,000 records (`MAX_ASSIGNMENTS_PER_RUN`) and now covers the whole project, so a larger one cannot start it until `ai_match`. Removing a selection puts the record back in the queue. The count and the mark of Decision 11 are of the articles that have data when screening starts: one that an AI batch still under way reaches later, or a removed duplicate with data that is restored later, is in neither Included reports nor Externally selected until a manager selects it.
 
 ## Review focus
 

@@ -19,7 +19,7 @@ restored record is back in the queue, and an include that was taken back, which 
 
 It runs in one transaction. The triggers come first: their locks hold new writes until the
 commit, so no article falls between them and the backfill. A lock it cannot get in 10 seconds
-fails it and leaves 0112 as it was.
+fails it, and with it every migration of the same ``alembic upgrade``, which is one transaction.
 
 The downgrade drops the triggers and the functions and keeps every row: an assignment carries
 its answers with it, and which ones the triggers made is not recorded. Upgrading again adds
