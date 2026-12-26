@@ -480,6 +480,23 @@ describe('try another question', () => {
     expect(startTextOf('p1')).toBe('');
   });
 
+  it('typed and undone: a dismissed idea stays away, after a new read and after a remount', async () => {
+    const {end, reread, fake, unmount} = await changedAfterSuggestion();
+    await userEvent.type(idea(), '{Backspace>13}');
+    expect(startTextOf('p1:again')).toBe(IDEA);
+    await end();
+    await waitFor(() => expect(startTextOf('p1:again')).toBe(''));
+    await press('Dismiss');
+    await act(() => reread());
+    expect(startTextOf('p1')).toBe('');
+    const state = fake.state;
+    unmount();
+    const again = mount({state});
+    await settled(again.queryClient);
+    expect(startTextOf('p1')).toBe('');
+    expect(screen.queryByRole('button', {name: 'Dismiss'})).toBeNull();
+  });
+
   it('other text of mine in the box stays, and what was typed for another question waits for it to empty', async () => {
     const {end} = await changedAfterSuggestion();
     act(() => keepStartText('p1', 'My other text'));
@@ -558,6 +575,43 @@ describe('try another question', () => {
     await userEvent.click(screen.getAllByRole('button', {name: 'Draft from this question'})[0]);
     await waitFor(() => expect(screen.queryByRole('heading', {name: TITLE})).toBeNull());
     await waitFor(() => expect(question()).toHaveFocus());
+  });
+
+  it.each(['failed', 'nothing'] as const)('after a redraw answered %s with the offer still there, a later end takes no focus', async (status) => {
+    const again = offer({ask: askOf()});
+    const {fake, reread, queryClient} = mount({state: {again}});
+    await screen.findByRole('heading', {name: TITLE});
+    fake.onPost = (body) =>
+      (fake.state = draftState({draft: redraw({status, error_code: status === 'failed' ? 'TIMEOUT' : null, request_id: body.request_id}), again}));
+    await userEvent.click(screen.getAllByRole('button', {name: 'Draft from this question'})[0]);
+    await settled(queryClient);
+    // Long after: the person is nowhere in particular when the offer goes.
+    act(() => (document.activeElement as HTMLElement).blur());
+    fake.state = draftState();
+    await act(() => reread());
+    await waitFor(noLink);
+    await settled(queryClient);
+    expect(document.body).toHaveFocus();
+  });
+
+  it('Back leaves a refused start behind', async () => {
+    const {fake} = mount({state: offered({ask: askOf()})});
+    await screen.findByRole('heading', {name: TITLE});
+    await press('Change my idea');
+    fake.post = {status: 429};
+    await press(SUGGEST);
+    await screen.findByText('Too many requests. Wait a minute and try again.');
+    await press(BACK);
+    screen.getByRole('heading', {name: TITLE});
+    expect(screen.queryByText('Too many requests. Wait a minute and try again.')).toBeNull();
+  });
+
+  it('a failed suggestion over the questions does not offer to start over', async () => {
+    mount({state: offered({ask: askOf()}, {draft: suggestion({status: 'failed', error_code: 'TIMEOUT'})})});
+    await screen.findByRole('textbox', {name: 'Your idea'});
+    await press(BACK);
+    expect(screen.getByText('The AI took too long. Nothing in the protocol changed. You can draft from a question again.')).toBeInTheDocument();
+    expect(screen.queryByText(/start over/)).toBeNull();
   });
 
   it('a failure that arrives while the panel is closed opens it', async () => {

@@ -9,6 +9,7 @@ import type { components } from "../../types/api/schema";
 import { authHeaders } from "./api";
 import { createTraceId, loadE2EEnv } from "./env";
 import { settled } from "./settled";
+import { made } from "./new-project";
 
 type Draft = components["schemas"]["ProtocolDraftRead"];
 type State = components["schemas"]["ProtocolDraftState"];
@@ -65,6 +66,7 @@ export const LONG_CANDIDATES: Candidate[] = CANDIDATES.map((candidate, index) =>
  * refusal that `refuse` holds for the next one.
  */
 export async function draftRoute(page: Page, { asks = false } = {}) {
+  made.routed.add(page);
   // Nothing leaves this machine: no AI model, no outside site.
   await page.route(/^https?:\/\/(?!(127\.0\.0\.1|localhost)[:/])/, (route) => route.abort());
   const server = {

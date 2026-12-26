@@ -60,10 +60,6 @@ const TEN: Fields = {
   "protocol_metadata.organisational_affiliation": "A university.",
 };
 
-// A read still on its way when a case ends is not a failure of that case.
-test.afterEach(async ({ page }) => {
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-});
 test.afterEach(removeMade);
 
 type Server = Awaited<ReturnType<typeof draftRoute>>;
@@ -299,10 +295,13 @@ test.describe("Try another question", () => {
     await copyIt(page).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(NEW_IDEA);
     await page.getByRole("button", { name: "Dismiss" }).click();
-    // Dismissed stays dismissed after the server is read again.
-    const readAgain = [/\/protocol\/draft$/, /\/protocol$/].map((url) => page.waitForResponse(url));
+    // Dismissed stays dismissed after the server is read again. That read brings a colleague's draft
+    // to draw, with mine still kept behind it: once its line is there, the page has drawn the read.
+    const mine = server.state.draft!;
+    const theirs = { ...mine, id: crypto.randomUUID(), mine: false, status: "running" as const, kind: "draft" as const, input_text: null };
+    server.state = { ...server.state, draft: theirs, kept: mine };
     await comeBack(page);
-    await Promise.all(readAgain);
+    await expect(said(page, "The AI is drafting the empty fields.")).toBeVisible();
     await expect(copyIt(page)).toHaveCount(0);
   });
 

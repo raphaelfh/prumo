@@ -289,6 +289,10 @@ export function TryAnother({doc, offered}: {doc: ProtocolDocumentApi; offered: b
 
   const send = (how: How) =>
     start.mutate(how, {
+      // Answered already over, with the offer still here: the panel stayed, so nothing is owed.
+      onSuccess: (answer) => {
+        if (answer?.draft?.status !== 'running' && answer?.again?.draft_id === again.draft_id) handOff.current = false;
+      },
       // A refusal is said where it is, and takes the focus itself.
       onError: () => {
         handOff.current = false;
@@ -317,6 +321,8 @@ export function TryAnother({doc, offered}: {doc: ProtocolDocumentApi; offered: b
     document.getElementById(textId)?.focus();
   };
   const back = () => {
+    // What a start from this form was refused does not follow onto the questions.
+    start.reset();
     flushSync(() => change({changing: undefined, back: failed?.id}));
     document.getElementById(panelId)?.querySelector('h2')?.focus();
   };

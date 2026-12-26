@@ -208,11 +208,11 @@ export function handBackAgainText(projectId: string): void {
   const {texts, returned} = useStartTextStore.getState();
   const held = texts[projectId];
   const copy = returned[projectId];
-  if (held !== undefined && held !== typed) {
-    if (held !== copy?.text) return;
-    // That draft does not give its text back again.
-    dismiss(copy.draftId);
-  }
+  const untouched = held !== undefined && held === copy?.text;
+  if (held !== undefined && held !== typed && !untouched) return;
+  // The entry goes below, so that draft is told here not to give its text back again, also when
+  // what was typed reads the same.
+  if (untouched) dismiss(copy.draftId);
   useStartTextStore.setState({texts: {...texts, [projectId]: typed}, returned: withoutKey(returned, projectId)});
   clearStartText(againKey(projectId));
 }

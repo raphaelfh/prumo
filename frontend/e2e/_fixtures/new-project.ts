@@ -7,10 +7,13 @@ import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { adminDelete } from "./supabase-admin";
 
 /** What this test made (tests of one worker run in turn). */
-export const made = { names: new Set<string>(), ids: new Set<string>(), windows: new Set<BrowserContext>() };
+export const made = { names: new Set<string>(), ids: new Set<string>(), windows: new Set<BrowserContext>(), routed: new Set<Page>() };
 
-/** For `test.afterEach`: closes the windows, then deletes by id, then by name (a case that failed before the address changed knows the name only). */
+/** For `test.afterEach`: lets go of the routed pages, closes the windows, then deletes by id, then by name (a case that failed before the address changed knows the name only). */
 export async function removeMade(): Promise<void> {
+  // A routed read still on its way when a case ends is not a failure of that case.
+  for (const page of made.routed) await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => undefined);
+  made.routed.clear();
   for (const context of made.windows) await context.close().catch(() => undefined);
   for (const id of made.ids) await adminDelete("projects", `id=eq.${id}`).catch(() => undefined);
   for (const name of made.names) await adminDelete("projects", `name=eq.${encodeURIComponent(name)}`).catch(() => undefined);
