@@ -18,3 +18,19 @@ export function guessSource(records: ParsedRisRecord[]): SearchSource | null {
   const source = sourceOf(records[0]);
   return records.every((record) => sourceOf(record) === source) ? source : null;
 }
+
+/**
+ * How many records of the BVS portal name each database in DB, largest first;
+ * empty unless they name more than one. Other sites use DB in another way.
+ */
+export function bvsDatabaseCounts(records: ParsedRisRecord[]): {name: string; count: number}[] {
+  const counts = new Map<string, number>();
+  for (const record of records) {
+    const name = pointsTo(record, 'DP', 'bvsalud.org') ? first(record, 'DB') : null;
+    if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  if (counts.size < 2) return [];
+  return [...counts]
+    .map(([name, count]) => ({name, count}))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}

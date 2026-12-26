@@ -529,7 +529,7 @@ tags. Test files are written by hand in these layouts, with made-up content. A t
 | Web of Science | `AN` (`WOS:...`) | none | `AB` (wrapped, indented), `AU`, `TI` | `PY`, `T2` | `AN` starts `WOS:` |
 | EBSCO | `AN` with `DB` | none | `AB` (may repeat), `AU`, `T1` | `Y1`, `JF` | `DP` = EBSCOhost |
 | Ovid | `AN`, else `ID`, else `AN=` inside `L2` | none | `N2` or `AB`, `A1` or `AU`, `T1` or `TI` | `Y1`, `JF` | `DB` starts "Ovid", or `L2` with ovidsp |
-| LILACS/BVS | `ID` | `ID` when `DB` is MEDLINE | `N2` per language, `AU`, `T1` per language | `PY`, `JO` | `DP` with bvsalud.org |
+| LILACS/BVS | `ID` (`lil-`, `biblio-`, `mdl-`) | `ID` that starts `mdl-`; a bare number only when `DB` is MEDLINE | `AB` per language, `AU`, `TI` (translations in `TT`) | `PY`, `JO` | `DP` with bvsalud.org; `DB` may name several databases in one file (a 15,899-record export is 52 MB) |
 | ClinicalTrials.gov | `AN` (NCT) | none | `AB`, none, `TI` else `ST` | `Y1` | `SF` = ClinicalTrials.gov |
 | CENTRAL | not found | not found | not found | not found | no guess |
 

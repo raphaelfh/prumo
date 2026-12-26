@@ -1,0 +1,45 @@
+/**
+ * HTML character references in the text of an export, decoded without the DOM.
+ * Numeric ones, and the names of XML, Latin-1, Greek and common signs; any
+ * other name stays as it is written.
+ */
+
+// cspell:disable
+/** In code point order, from U+00A0. */
+const LATIN_1 = (
+    'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 ' +
+    'acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde ' +
+    'Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute ' +
+    'Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde ' +
+    'auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ' +
+    'ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml'
+).split(' ');
+/** In code point order, from U+0391 and U+03B1; `_` is a code point without a name here. */
+const GREEK_UPPER = 'Alpha Beta Gamma Delta Epsilon Zeta Eta Theta Iota Kappa Lambda Mu Nu Xi Omicron Pi Rho _ Sigma Tau Upsilon Phi Chi Psi Omega'.split(' ');
+const GREEK_LOWER = 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigmaf sigma tau upsilon phi chi psi omega'.split(' ');
+const OTHERS: [string, number][] = [
+    ['quot', 34], ['amp', 38], ['apos', 39], ['lt', 60], ['gt', 62],
+    ['ndash', 0x2013], ['mdash', 0x2014], ['lsquo', 0x2018], ['rsquo', 0x2019], ['ldquo', 0x201c],
+    ['rdquo', 0x201d], ['bull', 0x2022], ['hellip', 0x2026], ['permil', 0x2030], ['prime', 0x2032],
+    ['trade', 0x2122], ['larr', 0x2190], ['rarr', 0x2192], ['minus', 0x2212], ['infin', 0x221e],
+    ['asymp', 0x2248], ['ne', 0x2260], ['le', 0x2264], ['ge', 0x2265],
+];
+// cspell:enable
+
+const run = (names: string[], from: number) => names.map((name, i): [string, number] => [name, from + i]);
+const NAMED = new Map([...run(LATIN_1, 0xa0), ...run(GREEK_UPPER, 0x391), ...run(GREEK_LOWER, 0x3b1), ...OTHERS]);
+
+const REFERENCE = /&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|([A-Za-z][A-Za-z0-9]*));/g;
+
+/** A control, a surrogate or a number past Unicode is no character that can be stored. */
+const isText = (code: number) =>
+    code === 9 || code === 10 || code === 13 ||
+    (code >= 32 && code < 127) || (code >= 160 && code < 0xd800) || (code > 0xdfff && code <= 0x10ffff);
+
+/** One pass: what a reference decodes to is not read as a reference again. */
+export function decodeCharacterReferences(text: string): string {
+    return text.replace(REFERENCE, (reference, decimal?: string, hex?: string, name?: string) => {
+        const code = name ? NAMED.get(name) : decimal ? Number(decimal) : parseInt(hex ?? '', 16);
+        return code !== undefined && isText(code) ? String.fromCodePoint(code) : reference;
+    });
+}

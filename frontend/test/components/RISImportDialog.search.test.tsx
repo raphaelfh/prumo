@@ -145,6 +145,40 @@ describe('RISImportDialog and the search of a file', () => {
     expect(bodies[0].search).toEqual({source: 'scopus', searched_on: expect.stringMatching(/^\d{4}-\d\d-\d\d$/)});
   });
 
+  const bvs = (db: string, n: number) =>
+    `TY  - JOUR\nTI  - Study\nDP  - https://pesquisa.bvsalud.org\nDB  - ${db}\nER  - \n`.repeat(n);
+  const pickAny = async (text: string) => {
+    await userEvent.upload(document.getElementById('ris-file-input') as HTMLInputElement, new File([text], 'refs.ris'));
+    await screen.findByText(/record\(s\) found/);
+  };
+  const mixed = () => screen.queryByText(/^This file mixes databases/);
+
+  it('item 1: says which databases a BVS file mixes, three named and the rest counted', async () => {
+    setup();
+    await pickAny(bvs('BINACIS', 3) + bvs('LILACS', 1200) + bvs('IBECS', 2) + bvs('MEDLINE', 5) + bvs('CUMED', 1));
+
+    expect(mixed()).toHaveTextContent(
+      'This file mixes databases: LILACS 1,200, MEDLINE 5, BINACIS 3 and 2 more (3 records). To report LILACS alone, filter by LILACS in the portal and export again.',
+    );
+    expect(mixed()).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('button', {name: /^Import 1,211/})).toBeInTheDocument();
+  });
+
+  it('item 1: names two databases, and does not speak of LILACS when the file has none', async () => {
+    setup();
+    await pickAny(bvs('MEDLINE', 2) + bvs('BINACIS', 1));
+
+    expect(mixed()).toHaveTextContent(
+      'This file mixes databases: MEDLINE 2, BINACIS 1. To report one database alone, filter by it in the portal and export again.',
+    );
+  });
+
+  it('item 1: says nothing of one database', async () => {
+    setup();
+    await pickAny(bvs('LILACS', 2));
+    expect(mixed()).not.toBeInTheDocument();
+  });
+
   it('without a source the body has no search key', async () => {
     const bodies = serveImport();
     setup();

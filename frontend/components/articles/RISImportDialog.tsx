@@ -26,7 +26,7 @@ import {FileSeenNotice} from '@/components/search/FileSeenNotice';
 import {ImportSearchFields} from '@/components/search/ImportSearchFields';
 import {useImportRis} from '@/hooks/articles/useImportRis';
 import {useRisFileSeen} from '@/hooks/articles/useRisFileSeen';
-import {guessSource} from '@/lib/search/guessSource';
+import {bvsDatabaseCounts, guessSource} from '@/lib/search/guessSource';
 import {
     emptySearchDraft,
     isSearchDraftReady,
@@ -102,6 +102,25 @@ const isSameSearch = (sent: ImportSearch | null, joined: NonNullable<RisImportPr
     sent?.source === joined.source &&
     (sent.source_label ?? null) === joined.source_label &&
     sent.searched_on === joined.searched_on;
+
+/** Databases a mixed file names before it counts the rest. */
+const NAMED_DATABASES = 3;
+
+/** What to say of a BVS file that mixes databases. */
+function mixedNote(databases: {name: string; count: number}[]): string {
+    const named = databases.slice(0, NAMED_DATABASES).map((d) => `${d.name} ${count(d.count)}`).join(', ');
+    const rest = databases.slice(NAMED_DATABASES);
+    const records = rest.reduce((sum, d) => sum + d.count, 0);
+    const list = rest.length === 0
+        ? named
+        : fill(t('articles', records === 1 ? 'risMixedMoreOneRecord' : 'risMixedMore'), {
+            named,
+            n: count(rest.length),
+            records: count(records),
+        });
+    const advice = databases.some((d) => d.name === 'LILACS') ? 'risMixedAdviceLilacs' : 'risMixedAdvice';
+    return `${fill(t('articles', 'risMixedDatabases'), {databases: list})} ${t('articles', advice)}`;
+}
 
 function CappedList({rows}: {rows: string[]}) {
     return (
@@ -333,6 +352,7 @@ export function RISImportDialog({
     const total = progress?.total ?? records.length;
     const progressText = fill(t('articles', 'risProgress'), {done: count(done), total: count(total)});
 
+    const databases = bvsDatabaseCounts(records);
     const previewTitles = records.slice(0, 10).map((r, i) => {
         const title = mapRisRecordToArticle(r).title || t('articles', 'risNoTitle');
         return `${i + 1}. ${title.length > 60 ? title.slice(0, 60) + '…' : title}`;
@@ -403,6 +423,12 @@ export function RISImportDialog({
                     {risFile && risFile.encoding !== 'utf-8' && (
                         <p className="text-[13px] text-muted-foreground">
                             {fill(t('articles', 'risNotUtf8'), {encoding: risFile.encoding})}
+                        </p>
+                    )}
+
+                    {!finished && databases.length > 0 && (
+                        <p className="wrap-anywhere text-[13px] text-foreground" role="status">
+                            {mixedNote(databases)}
                         </p>
                     )}
 

@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 
 import {parseRisFile} from '@/lib/risParser';
-import {guessSource} from '@/lib/search/guessSource';
+import {bvsDatabaseCounts, guessSource} from '@/lib/search/guessSource';
 
 const guess = (...tagsOfEach: string[][]) =>
   guessSource(parseRisFile(tagsOfEach.map((tags) => ['TY  - JOUR', 'TI  - A study', ...tags, 'ER  - '].join('\n')).join('\n')).records);
@@ -31,5 +31,26 @@ describe('guessSource', () => {
     ['an empty list', []],
   ])('does not guess for %s', (_, records) => {
     expect(guess(...records)).toBeNull();
+  });
+});
+
+describe('bvsDatabaseCounts', () => {
+  const BVS = 'DP  - https://pesquisa.bvsalud.org';
+  const counts = (...tagsOfEach: string[][]) =>
+    bvsDatabaseCounts(parseRisFile(tagsOfEach.map((tags) => ['TY  - JOUR', ...tags, 'ER  - '].join('\n')).join('\n')).records);
+
+  it('item 1: counts the databases of the BVS records, largest first', () => {
+    const of = (db: string) => [BVS, `DB  - ${db}`];
+    expect(counts(of('MEDLINE'), of('LILACS'), of('BINACIS'), of('LILACS'), ['DP  - EBSCOhost', 'DB  - CINAHL'], [BVS])).toEqual([
+      {name: 'LILACS', count: 2},
+      {name: 'BINACIS', count: 1},
+      {name: 'MEDLINE', count: 1},
+    ]);
+  });
+
+  it('item 1: is empty for one database and for files of other sites', () => {
+    expect(counts([BVS, 'DB  - LILACS'], [BVS, 'DB  - LILACS'])).toEqual([]);
+    expect(counts(['DP  - EBSCOhost', 'DB  - CINAHL'], ['DP  - EBSCOhost', 'DB  - MEDLINE'])).toEqual([]);
+    expect(counts()).toEqual([]);
   });
 });

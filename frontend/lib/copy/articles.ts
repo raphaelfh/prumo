@@ -53,6 +53,11 @@ export const articles = {
     risUnreadLine: 'Line {{line}}: {{text}}',
     risMoreRows: 'and {{n}} more',
     risNotUtf8: 'This file is not UTF-8. It was read as {{encoding}}. Check the accents before you import.',
+    risMixedDatabases: 'This file mixes databases: {{databases}}.',
+    risMixedMore: '{{named}} and {{n}} more ({{records}} records)',
+    risMixedMoreOneRecord: '{{named}} and 1 more (1 record)',
+    risMixedAdviceLilacs: 'To report LILACS alone, filter by LILACS in the portal and export again.',
+    risMixedAdvice: 'To report one database alone, filter by it in the portal and export again.',
     risTooMany: 'This file has {{n}} records and the limit is {{max}}. Split the export and import the parts.',
     risTooLarge: 'This file is larger than 150 MB. Split the export and import the parts.',
     // AddArticleDialog / ArticleForm shared
