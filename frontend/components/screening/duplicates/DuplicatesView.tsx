@@ -2,14 +2,14 @@
  * The Duplicates screen (screening rethink spec, 3.3): one group of copies at a time.
  * `S` says that the ticked copies are the kept record, `D` that none is, a digit ticks its
  * copy, `U` takes the last answer back, `J` and `K` move. The buttons do the same. The side
- * panel has the removed records and, on `?`, the keys.
+ * panel has the removed records, Setup (the header's button) and, on `?`, the keys.
  *
  * `?article=` opens the group that holds that record. Nothing here toasts: what an answer
  * did stands in the bar and is read once by `DuplicateAnnouncer`, the only live region.
  * While a write is on its way buttons, ticks and keys are off. The keys also wait while
- * Keys is open, or any panel view covers the page.
+ * Setup or Keys is open, or any panel view covers the page.
  */
-import {ChevronDown, ChevronUp, Keyboard, Trash2} from 'lucide-react';
+import {ChevronDown, ChevronUp, Keyboard, SlidersHorizontal, Trash2} from 'lucide-react';
 import {useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 import {useSearchParams} from 'react-router';
 
@@ -31,7 +31,10 @@ import {checkDue} from '@/lib/duplicates/check';
 import {confirmNeeded, duplicatesErrorMessage} from '@/lib/duplicates/errors';
 import {answerFor, answerNews, isPair, isTicked, sameLabel, sameParts, type Ticks} from '@/lib/duplicates/groups';
 import type {DuplicateAnswerCreate, DuplicateConfirmNeeded} from '@/services/duplicateGroupsService';
+import type {ScreeningConfigRead} from '@/services/screeningService';
 
+import {SetupButton} from '../SetupButton';
+import {SetupView} from '../title/SetupView';
 import {DuplicateAnnouncer, type Announcement} from './DuplicateAnnouncer';
 import {DuplicateAnswerBar} from './DuplicateAnswerBar';
 import {DuplicateCheckLine} from './DuplicateCheckLine';
@@ -43,6 +46,7 @@ import {RemovedView} from './RemovedView';
 const NO_TICKS: Ticks = new Map();
 const KEYS_VIEW = 'keys';
 const REMOVED_VIEW = 'removed';
+const SETUP_VIEW = 'setup';
 const DIGITS = ['2', '3', '4', '5', '6', '7', '8', '9'];
 
 /** The last write that went through, with what takes it back. */
@@ -81,7 +85,13 @@ function useScreenKeys(enabled: boolean, on: KeyHandlers) {
   });
 }
 
-export function DuplicatesView({projectId, check}: {projectId: string; check: DuplicateCheck}) {
+interface DuplicatesViewProps {
+  projectId: string;
+  config: ScreeningConfigRead;
+  check: DuplicateCheck;
+}
+
+export function DuplicatesView({projectId, config, check}: DuplicatesViewProps) {
   const [searchParams] = useSearchParams();
   const groups = useDuplicateGroups(projectId, true, searchParams.get('article'));
   const {group, index, total, answer, undo} = groups;
@@ -212,8 +222,11 @@ export function DuplicatesView({projectId, check}: {projectId: string; check: Du
     enabled: true,
     bindings: [{type: 'chord', key: '?', shift: true, ignoreRepeat: true, handler: () => panel.show(KEYS_VIEW)}],
   });
-  const keysOpen = panel.open && panel.view === KEYS_VIEW;
-  useScreenKeys(!busy && !keysOpen && !(panel.open && narrow), {
+  const setupOpen = panel.open && panel.view === SETUP_VIEW;
+  let waitsFor: string | null = null;
+  if (setupOpen) waitsFor = t('navigation', 'setup');
+  else if (panel.open && panel.view === KEYS_VIEW) waitsFor = t('duplicates', 'keysView');
+  useScreenKeys(!busy && waitsFor === null && !(panel.open && narrow), {
     same: () => give('same'),
     different: () => give('different'),
     undo: takeBack,
@@ -267,6 +280,7 @@ export function DuplicatesView({projectId, check}: {projectId: string; check: Du
 
   return (
     <div ref={rootRef} className="flex h-full min-h-0 flex-col">
+      <SetupButton open={setupOpen} onToggle={() => (setupOpen ? panel.close() : panel.show(SETUP_VIEW))} />
       <DuplicateAnnouncer check={check} announcement={announcement} />
       <div ref={scrollerRef} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
         <div className="flex shrink-0 items-center gap-1">
@@ -319,7 +333,7 @@ export function DuplicatesView({projectId, check}: {projectId: string; check: Du
           narrow={narrow}
           result={result?.text ?? null}
           onUndo={result?.undo ? takeBack : undefined}
-          note={problem ?? (keysOpen ? t('duplicates', 'keysWait') : null)}
+          note={problem ?? (waitsFor && t('screeningRead', 'keysWait').replace('{{view}}', waitsFor))}
         />
       )}
       {confirm && (
@@ -354,6 +368,12 @@ export function DuplicatesView({projectId, check}: {projectId: string; check: Du
                 onNews={(text) => setAnnouncement({text})}
               />
             ),
+          },
+          {
+            id: SETUP_VIEW,
+            label: t('navigation', 'setup'),
+            icon: SlidersHorizontal,
+            content: <SetupView projectId={projectId} config={config} />,
           },
           {
             id: KEYS_VIEW,

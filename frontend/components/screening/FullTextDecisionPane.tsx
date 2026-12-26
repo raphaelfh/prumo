@@ -54,7 +54,6 @@ export function FullTextDecisionPane({
         reasons={reasons}
         disabled={busy}
         onDecide={onDecide}
-        phase="full_text"
         recorded={recorded}
         recordedReason={recordedReason}
       />

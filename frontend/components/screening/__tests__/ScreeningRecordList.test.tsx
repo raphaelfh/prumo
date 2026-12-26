@@ -1,5 +1,5 @@
 /**
- * ScreeningRecordList — the title/abstract record list: status views, search,
+ * ScreeningRecordList — the full-text record list: status views, search,
  * filters, sort, progress strip, columns by role, export, the
  * kept-row rule, empty states and the narrow card layout. Real English copy.
  */
@@ -28,7 +28,7 @@ function row(rank: number, overrides: Partial<Row>): Row {
   return {
     article_id: `a${rank}`,
     assignment_id: `as${rank}`,
-    phase: 'title_abstract',
+    phase: 'full_text',
     doi: null,
     first_author: null,
     has_pdf: false,
@@ -81,7 +81,7 @@ const R6 = row(6, {
 });
 const R7 = row(7, {
   title: 'Zinc for colds', first_author: 'Brown', journal_title: 'Cochrane', publication_year: 2020,
-  status: 'maybe', my_decision: 'maybe', ingestion_source: 'ris',
+  status: 'not_retrieved', my_decision: 'not_retrieved', ingestion_source: 'ris',
 });
 const R8 = row(8, {
   title: 'Gut microbiome', publication_year: 2022, status: 'waiting',
@@ -97,7 +97,7 @@ function records(rows: Row[] = ROWS): RecordsRead {
   return {
     exclusion_reasons: ['Wrong population', 'Wrong design', 'Wrong outcome'],
     inclusion_criteria: [],
-    phase: 'title_abstract',
+    phase: 'full_text',
     removed_duplicate_ids: [],
     reviewer_count: 2,
     rows,
@@ -113,7 +113,7 @@ function config(overrides: Partial<ConfigRead> = {}): ConfigRead {
     exclusion_reasons: [],
     reviewer_capable: 2,
     reviewer_count: 2,
-    full_text_reviewer_count: null,
+    full_text_reviewer_count: 2,
     full_text_enrolled: 0,
     ...overrides,
   };
@@ -135,7 +135,6 @@ interface HostProps {
   onFiltersChange?: () => void;
   onVisibleRowsChange?: (rows: Row[]) => void;
   initialChecked?: ReadonlySet<string>;
-  onOpenFullText?: () => void;
   maximized?: boolean;
 }
 
@@ -149,7 +148,6 @@ function Host({
   onFiltersChange = noop,
   onVisibleRowsChange,
   initialChecked = NO_KEPT,
-  onOpenFullText,
   maximized = false,
 }: HostProps) {
   const [status, setStatus] = useState<StatusView>(initialStatus);
@@ -178,7 +176,6 @@ function Host({
       pdfFilter={null}
       onPdfFilterChange={vi.fn()}
       maximized={maximized}
-      onOpenFullText={onOpenFullText}
     />
   );
 }
@@ -224,15 +221,15 @@ describe('ScreeningRecordList', () => {
     const first = renderList();
     const names = screen.getAllByRole('tab').map((tab) => tab.textContent);
     expect(names).toEqual([
-      'All 9', 'To screen 2', 'Waiting for others 3', 'In review 1', 'Included 1', 'Excluded 1', 'Maybe 1',
+      'All 9', 'To screen 2', 'Waiting for others 3', 'In review 1', 'Included 1', 'Excluded 1', 'Not retrieved 1',
     ]);
     expect(screen.queryByRole('tab', {name: /Second look/})).toBeNull();
     expect(screen.getByRole('tab', {name: 'All 9'})).toHaveAttribute('aria-selected', 'true');
     first.unmount();
 
     renderList({read: records([R1, R2, R3, R4, R5, R6])});
-    const maybe = screen.getByRole('tab', {name: 'Maybe 0'});
-    expect(maybe.className).toContain('text-muted-foreground/60');
+    const empty = screen.getByRole('tab', {name: 'Not retrieved 0'});
+    expect(empty.className).toContain('text-muted-foreground/60');
 
     const user = userEvent.setup();
     await user.click(screen.getByRole('tab', {name: 'To screen 2'}));
@@ -248,7 +245,7 @@ describe('ScreeningRecordList', () => {
   });
 
   it('lists "No records in this view" for a view with 0', () => {
-    renderList({read: records([R1, R2, R3]), initialStatus: 'maybe'});
+    renderList({read: records([R1, R2, R3]), initialStatus: 'not_retrieved'});
     expect(screen.getByText('No records in this view')).toBeInTheDocument();
     expect(screen.queryByText('No records match')).toBeNull();
   });
@@ -310,7 +307,7 @@ describe('ScreeningRecordList', () => {
     const user = userEvent.setup();
     renderList();
     await openFilters(user);
-    await pickOption(user, 'My decision', 'Not decided', 'Maybe');
+    await pickOption(user, 'My decision', 'Not decided', 'Not retrieved');
     expect(listedTitles()).toEqual(titlesOf(R1, R2, R7, R8, R9));
   });
 
@@ -358,7 +355,7 @@ describe('ScreeningRecordList', () => {
     await sortBy('Year');
     expect(listedTitles()).toEqual(titlesOf(R4, R1, R5, R3, R2, R9, R7, R8, R6));
     await sortBy('Status');
-    expect(listedTitles()).toEqual(titlesOf(R1, R2, R4, R3, R8, R9, R7, R5, R6));
+    expect(listedTitles()).toEqual(titlesOf(R1, R2, R4, R3, R8, R9, R5, R6, R7));
   });
 
   it('hides the Mine column and the My decision filter for non-reviewers', async () => {
@@ -431,22 +428,6 @@ describe('ScreeningRecordList', () => {
 
     renderList({cfg: VIEWER});
     expect(screen.getByText('3 of 9 decided')).toBeInTheDocument();
-  });
-
-  it('shows "K in full text →" with the count in full text, and no link at zero or with the step off', async () => {
-    const user = userEvent.setup();
-    const off = renderList({cfg: config({full_text_reviewer_count: null, full_text_enrolled: 4})});
-    expect(screen.queryByRole('button', {name: /in full text/})).toBeNull();
-    off.unmount();
-
-    const none = renderList({cfg: config({full_text_reviewer_count: 2, full_text_enrolled: 0})});
-    expect(screen.queryByRole('button', {name: /in full text/})).toBeNull();
-    none.unmount();
-
-    const onOpenFullText = vi.fn();
-    renderList({cfg: config({full_text_reviewer_count: 2, full_text_enrolled: 4}), onOpenFullText});
-    await user.click(screen.getByRole('button', {name: '4 in full text →'}));
-    expect(onOpenFullText).toHaveBeenCalledTimes(1);
   });
 
   it('an outcome the pair settled reads Agreed on its status chip', () => {

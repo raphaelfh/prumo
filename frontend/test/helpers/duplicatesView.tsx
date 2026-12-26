@@ -9,6 +9,7 @@ import {MemoryRouter} from 'react-router';
 import {afterEach, beforeEach, vi} from 'vitest';
 
 import {SidePanelSlot} from '@/components/layout/SidePanel';
+import {config, MANAGER} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
 import {DuplicatesView} from '@/components/screening/duplicates/DuplicatesView';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {HeaderActionsProvider, usePanelToggle} from '@/contexts/HeaderActionsContext';
@@ -90,7 +91,7 @@ export function show(checked = check(), path = '/projects/p1') {
               <div>
                 <Toggle />
                 <main>
-                  <DuplicatesView projectId="p1" check={now} />
+                  <DuplicatesView projectId="p1" config={config({...MANAGER})} check={now} />
                 </main>
                 <SidePanelSlot />
               </div>

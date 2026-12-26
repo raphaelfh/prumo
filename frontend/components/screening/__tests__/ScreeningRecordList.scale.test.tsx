@@ -29,7 +29,7 @@ function rows(decidedEvery: number): ScreeningRecordRow[] {
   return Array.from({length: ROWS}, (_, index) => ({
     article_id: `art${index}`,
     assignment_id: `as${index}`,
-    phase: 'title_abstract',
+    phase: 'full_text',
     doi: null,
     first_author: `Author ${index}`,
     has_pdf: false,
@@ -56,7 +56,7 @@ function rows(decidedEvery: number): ScreeningRecordRow[] {
 const read = (decidedEvery: number): ScreeningRecordsRead => ({
   exclusion_reasons: [],
   inclusion_criteria: [],
-  phase: 'title_abstract',
+  phase: 'full_text',
   removed_duplicate_ids: [],
   reviewer_count: 2,
   rows: rows(decidedEvery),
@@ -70,7 +70,7 @@ const CONFIG: ScreeningConfigRead = {
   exclusion_reasons: [],
   reviewer_capable: 2,
   reviewer_count: 2,
-  full_text_reviewer_count: null,
+  full_text_reviewer_count: 2,
   full_text_enrolled: 0,
 };
 

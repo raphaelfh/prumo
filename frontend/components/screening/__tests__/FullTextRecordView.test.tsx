@@ -159,7 +159,6 @@ function renderPanel({row: r = row(), config: c = config(), maximized = false}: 
   const ui = (next: ScreeningRecordRow) => (
     <QueryClientProvider client={client}>
       <ScreeningRecordPanel
-        phase="full_text"
         criteria={{inclusion: [], exclusion: []}}
         maximized={maximized}
         row={next}

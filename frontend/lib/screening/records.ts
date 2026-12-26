@@ -5,7 +5,6 @@
  * and the CSV export. Labels are attached by the components.
  */
 import type {FilterValues} from '@/components/shared/list/filter-types';
-import type {ScreeningPhase} from '@/services/screeningService';
 import type {components} from '@/types/api/schema';
 
 type Row = components['schemas']['ScreeningRecordRow'];
@@ -13,28 +12,10 @@ type Row = components['schemas']['ScreeningRecordRow'];
 export type RecordStatus = Row['status'];
 export type StatusView = 'all' | RecordStatus;
 
-/** The values of the "my decision" filter, by phase; `none` is no decision yet. */
-export function myDecisionValuesFor(phase: ScreeningPhase): readonly string[] {
-  return phase === 'full_text'
-    ? ['include', 'exclude', 'not_retrieved', 'none']
-    : ['include', 'exclude', 'maybe', 'none'];
-}
-
-const TITLE_ABSTRACT_VIEWS: readonly StatusView[] = [
-  'all', 'to_screen', 'waiting', 'in_review', 'conflict', 'included', 'excluded', 'maybe',
-];
-
-// Full text has no maybe.
-const FULL_TEXT_VIEWS: readonly StatusView[] = [
+/** The full-text list's status views; full text has no maybe. */
+export const STATUS_VIEWS = [
   'all', 'to_screen', 'waiting', 'in_review', 'conflict', 'included', 'excluded', 'not_retrieved',
-];
-
-export function statusViewsFor(phase: ScreeningPhase): readonly StatusView[] {
-  return phase === 'full_text' ? FULL_TEXT_VIEWS : TITLE_ABSTRACT_VIEWS;
-}
-
-/** Views whose tab disappears when nothing is in them. */
-export const HIDDEN_AT_ZERO: ReadonlySet<StatusView> = new Set<StatusView>(['conflict']);
+] as const satisfies readonly StatusView[];
 
 /**
  * Whether the record waits for my answer in the queue: a possible duplicate and a record selected
@@ -48,25 +29,22 @@ function inView(row: Row, view: StatusView): boolean {
   return view === 'all' || (view === 'to_screen' ? inMyQueue(row) : row.status === view);
 }
 
-/** Every status keyed, so a count lookup never misses: a phase lists only its own views. */
+/** Every status keyed, so a count lookup never misses. */
 export function statusCounts(rows: Row[]): Record<StatusView, number> {
   const counts = Object.fromEntries(
-    [...TITLE_ABSTRACT_VIEWS, ...FULL_TEXT_VIEWS].map((view) => [view, 0]),
+    [...STATUS_VIEWS, 'maybe'].map((view) => [view, 0]),
   ) as Record<StatusView, number>;
   for (const row of rows) if (inView(row, row.status)) counts[row.status] += 1;
   counts.all = rows.length;
   return counts;
 }
 
-/** `active` stays listed at 0: the last conflict ruled must not hide the view the user is in. */
-export function visibleStatusViews(
-  phase: ScreeningPhase,
-  counts: Record<StatusView, number>,
-  active?: StatusView,
-): StatusView[] {
-  return statusViewsFor(phase).filter(
-    (view) => view === active || !(HIDDEN_AT_ZERO.has(view) && counts[view] === 0),
-  );
+/**
+ * Second look disappears when nothing is in it. `active` stays listed at 0: the last
+ * conflict ruled must not hide the view the user is in.
+ */
+export function visibleStatusViews(counts: Record<StatusView, number>, active?: StatusView): StatusView[] {
+  return STATUS_VIEWS.filter((view) => view === active || view !== 'conflict' || counts.conflict > 0);
 }
 
 type Roles = {can_manage: boolean; can_review: boolean; can_arbitrate: boolean};

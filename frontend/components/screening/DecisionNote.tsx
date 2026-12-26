@@ -1,5 +1,5 @@
 /**
- * The reviewer's optional note on a title/abstract decision (`rationale`).
+ * The reviewer's optional note on a decision (`rationale`).
  * A ghost "Add note" reveals the field; the caller owns the form (created
  * above its early returns, keyed by assignment) and reads the note in its
  * decide handler. Decision keys stay inert while typing here: the

@@ -1,5 +1,5 @@
 /**
- * The record list of one phase (spec §4.2, §4.6 list level, §7): status views,
+ * The full-text record list (spec §4.2, §4.6 list level, §7): status views,
  * the toolbar (search, filters, sort and display, the caller's actions), the
  * progress strip, the rows and the bulk bar. It owns the search / filter /
  * sort UI state; the workspace owns the status view, selection, check set and
@@ -28,7 +28,6 @@ import type {PdfFilter} from '@/lib/screening/pdfFilter';
 import {missingPdfCount} from '@/lib/screening/pdfFilter';
 import {
   filterRecords,
-  myDecisionValuesFor,
   progress,
   sortRecords,
   statusCounts,
@@ -57,9 +56,7 @@ export interface ScreeningRecordListProps {
   onFiltersChange: () => void;
   /** The panel is maximized: the list's own shortcuts (⌘F, f, ⌘A) stand down. */
   maximized: boolean;
-  /** The progress strip's "K in full text →" link (title/abstract, full text on, K > 0). */
-  onOpenFullText?: () => void;
-  /** `?pdf=` (full text): owned by the workspace so a deep link reproduces it. */
+  /** `?pdf=`: owned by the workspace so a deep link reproduces it. */
   pdfFilter: PdfFilter | null;
   onPdfFilterChange: (next: PdfFilter | null) => void;
 }
@@ -82,13 +79,13 @@ const categorical = (id: string, label: CopyKey, options: {value: string; label:
   options,
 });
 
-const DECISION_VALUE_LABEL: Record<string, CopyKey> = {
-  include: 'decisionInclude',
-  exclude: 'decisionExclude',
-  maybe: 'decisionMaybe',
-  not_retrieved: 'decisionNotRetrieved',
-  none: 'myDecisionNone',
-};
+/** The values of the "my decision" filter; `none` is no decision yet. */
+const MY_DECISIONS: {value: string; label: CopyKey}[] = [
+  {value: 'include', label: 'decisionInclude'},
+  {value: 'exclude', label: 'decisionExclude'},
+  {value: 'not_retrieved', label: 'decisionNotRetrieved'},
+  {value: 'none', label: 'myDecisionNone'},
+];
 
 function filterFields(read: ScreeningRecordsRead, canReview: boolean): FilterFieldConfig[] {
   const years = read.rows.flatMap((row) => (row.publication_year === null ? [] : [row.publication_year]));
@@ -97,8 +94,7 @@ function filterFields(read: ScreeningRecordsRead, canReview: boolean): FilterFie
   const myDecision = categorical(
     'my_decision',
     'filterMyDecision',
-    // A phased read (the list never gets the no-phase read): `phase` is set.
-    myDecisionValuesFor(read.phase ?? 'title_abstract').map((value) => ({value, label: t('screening', DECISION_VALUE_LABEL[value])})),
+    MY_DECISIONS.map(({value, label}) => ({value, label: t('screening', label)})),
   );
   return [
     {id: 'title', label: t('screening', 'filterTitle'), type: 'text'},
@@ -125,14 +121,10 @@ function filterFields(read: ScreeningRecordsRead, canReview: boolean): FilterFie
         label: source in SOURCE_LABEL ? t('screening', SOURCE_LABEL[source]) : source,
       })),
     ),
-    ...(read.phase === 'full_text'
-      ? [
-          categorical('pdf', 'filterPdf', [
-            {value: 'attached', label: t('screening', 'pdfAttached')},
-            {value: 'missing', label: t('screening', 'pdfMissing')},
-          ]),
-        ]
-      : []),
+    categorical('pdf', 'filterPdf', [
+      {value: 'attached', label: t('screening', 'pdfAttached')},
+      {value: 'missing', label: t('screening', 'pdfMissing')},
+    ]),
   ];
 }
 
@@ -152,7 +144,6 @@ export function ScreeningRecordList({
   keepArticleIds,
   onFiltersChange,
   maximized,
-  onOpenFullText,
   pdfFilter,
   onPdfFilterChange,
 }: ScreeningRecordListProps) {
@@ -160,11 +151,10 @@ export function ScreeningRecordList({
   const [localFilters, setLocalFilters] = useState<FilterValues>({});
   const [sortField, setSortField] = useState<RecordSortField>('queue');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
-  const fullText = read.phase === 'full_text';
   // The PDF filter is the URL's; every other filter is local state.
-  const filters: FilterValues = fullText && pdfFilter ? {...localFilters, pdf: [pdfFilter]} : localFilters;
-  // Full text is where reasons matter (PRISMA's reports excluded): on by default there.
-  const [showReason, setShowReason] = useState(fullText);
+  const filters: FilterValues = pdfFilter ? {...localFilters, pdf: [pdfFilter]} : localFilters;
+  // Full text is where reasons matter (PRISMA's reports excluded): on by default.
+  const [showReason, setShowReason] = useState(true);
   const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   // State, not a ref: the row window reads the scroller during render.
@@ -193,7 +183,7 @@ export function ScreeningRecordList({
   const changeFilters = (values: FilterValues) => {
     const {pdf, ...rest} = values;
     setLocalFilters(rest);
-    if (fullText) onPdfFilterChange(Array.isArray(pdf) && pdf.length === 1 ? (pdf[0] as PdfFilter) : null);
+    onPdfFilterChange(Array.isArray(pdf) && pdf.length === 1 ? (pdf[0] as PdfFilter) : null);
     onFiltersChange();
   };
   const clearFilters = () => {
@@ -228,8 +218,6 @@ export function ScreeningRecordList({
   const progressText = canReview
     ? `${decidedText} · ${t('screening', 'progressYouLeft').replace('{{m}}', String(myLeft))}`
     : decidedText;
-  const showFullTextLink =
-    !fullText && onOpenFullText !== undefined && config.full_text_reviewer_count !== null && config.full_text_enrolled > 0;
 
   const sortOptions: {value: RecordSortField; label: string}[] = [
     {value: 'queue', label: t('screening', 'sortQueue')},
@@ -241,7 +229,7 @@ export function ScreeningRecordList({
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
       <div className="flex shrink-0 flex-col gap-2">
-        <ScreeningStatusViews phase={read.phase ?? 'title_abstract'} counts={counts} status={status} onStatusChange={onStatusChange} />
+        <ScreeningStatusViews counts={counts} status={status} onStatusChange={onStatusChange} />
         <div className="flex w-full flex-wrap items-center gap-2">
           <ListToolbarSearch
             ref={searchInputRef}
@@ -289,18 +277,6 @@ export function ScreeningRecordList({
         />
         <p className="flex h-7 min-w-0 items-center gap-1 truncate text-[11px] tabular-nums text-muted-foreground">
           <span className="truncate">{progressText}</span>
-          {showFullTextLink && (
-            <>
-              <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                onClick={onOpenFullText}
-                className="shrink-0 rounded-sm text-foreground underline-offset-2 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {t('screening', 'progressInFullText').replace('{{k}}', String(config.full_text_enrolled))}
-              </button>
-            </>
-          )}
         </p>
       </div>
 
@@ -316,7 +292,6 @@ export function ScreeningRecordList({
             isNarrow={isNarrow}
             showMine={canReview}
             showReason={showReason}
-            showPdf={fullText}
             activeArticleId={activeArticleId}
             cursorArticleId={cursorArticleId}
             checkedIds={checkedIds}

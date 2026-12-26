@@ -1,5 +1,5 @@
 /**
- * ScreeningWorkspace — the title/abstract list + docked panel (spec §4,
+ * ScreeningWorkspace — the full-text list + docked panel (spec §4,
  * §4.1, §4.2, §4.4, §4.6): every list-level state with the toolbar, the
  * role-based default view, decided rows staying in the current view, the URL
  * selection (`?article=`, a legacy `?assignment=`, a miss), "Start screening"
@@ -14,6 +14,10 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 vi.mock('sonner', () => ({toast: Object.assign(vi.fn(), {success: vi.fn(), error: vi.fn()})}));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({user: {id: 'u1'}, session: null, loading: false, signOut: vi.fn()}),
+}));
+vi.mock('@/components/runs/RunPdfContent', () => ({RunPdfContent: () => <div data-testid="pdf" />}));
 
 import {toast} from 'sonner';
 
@@ -24,10 +28,11 @@ import {
   ALPHA,
   assignmentFor,
   BETA,
-  config,
+  ftConfig,
   CONSENSUS,
   DECIDE_URL,
   fail,
+  FT,
   GAMMA,
   MANAGER,
   ok,
@@ -67,7 +72,7 @@ describe('ScreeningWorkspace — list-level states', () => {
     server.use(
       http.get(RECORDS_URL, () => {
         attempts += 1;
-        return attempts === 1 ? fail(500, 'INTERNAL') : ok(records([ALPHA]));
+        return attempts === 1 ? fail(500, 'INTERNAL') : ok(records([ALPHA], 'full_text'));
       }),
     );
     const user = userEvent.setup();
@@ -77,44 +82,16 @@ describe('ScreeningWorkspace — list-level states', () => {
     expect(await screen.findByRole('button', {name: 'Alpha trial'})).toBeInTheDocument();
   });
 
-  it.each([
-    {role: 'reviewer', flags: REVIEWER},
-    {role: 'manager', flags: MANAGER},
-  ])('links a $role to Articles when the project has no records, without the toolbar', async ({flags}) => {
-    serveRecords([]);
-    renderWorkspace({cfg: config({...flags, enrolled: 0})});
-    expect(await screen.findByRole('heading', {name: 'No records yet'})).toBeInTheDocument();
-    expect(screen.getByText('Records you import in Articles or Search appear here.')).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: 'Import records'})).toHaveAttribute('href', '/projects/p1?tab=articles');
-    expect(screen.queryByRole('button', {name: 'Keyboard shortcuts'})).toBeNull();
-  });
-
-  it('tells a viewer of a project with no records that a member imports them, with no link', async () => {
-    serveRecords([]);
-    renderWorkspace({cfg: config({...VIEWER, enrolled: 0})});
-    expect(await screen.findByRole('heading', {name: 'No records yet'})).toBeInTheDocument();
-    expect(screen.getByText('Records appear here once a team member imports them.')).toBeInTheDocument();
-    expect(screen.queryByRole('link', {name: 'Import records'})).toBeNull();
-  });
-
-  it('offers no import control once the project has records', async () => {
-    serveRecords([ALPHA, BETA]);
-    renderWorkspace({cfg: config(MANAGER)});
-    expect(await screen.findByRole('button', {name: 'Alpha trial'})).toBeInTheDocument();
-    expect(screen.queryByRole('link', {name: 'Import records'})).toBeNull();
-    expect(screen.queryByRole('button', {name: /import/i})).toBeNull();
-  });
-
   it('a viewer sees no toolbar writes', async () => {
     serveRecords([ALPHA, BETA]);
-    renderWorkspace({cfg: config({...VIEWER, enrolled: 7})});
+    renderWorkspace({cfg: ftConfig({...VIEWER, enrolled: 7})});
     expect(await screen.findByRole('button', {name: 'Alpha trial'})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Start screening'})).toBeNull();
   });
 });
 
 describe('ScreeningWorkspace — status views', () => {
-  const CONFLICT = row({article_id: 'art4', assignment_id: 'a4', queue_rank: 4, title: 'Delta', status: 'conflict'});
+  const CONFLICT = row({...FT, article_id: 'art4', assignment_id: 'a4', queue_rank: 4, title: 'Delta', status: 'conflict'});
 
   it.each([
     {role: 'manager with a second look', flags: MANAGER, rows: [ALPHA, CONFLICT], selected: /^Second look/},
@@ -126,7 +103,7 @@ describe('ScreeningWorkspace — status views', () => {
     {role: 'viewer', flags: VIEWER, rows: [ALPHA, GAMMA], selected: /^All/},
   ])('defaults the status view by role ($role)', async ({flags, rows, selected}) => {
     serveRecords(rows);
-    renderWorkspace({cfg: config(flags)});
+    renderWorkspace({cfg: ftConfig(flags)});
     expect(await screen.findByRole('tab', {name: selected})).toHaveAttribute('aria-selected', 'true');
   });
 
@@ -165,7 +142,7 @@ describe('ScreeningWorkspace — status views', () => {
 
   it('drops a decided row from the To screen view after a search edit', async () => {
     const current = serveRecords([ALPHA, BETA]);
-    serveAssignments([ALPHA, BETA]);
+    serveAssignments([ALPHA, BETA], (r) => ({...assignmentFor(r), exclusion_reasons: ['Wrong population']}));
     server.use(
       http.post(DECIDE_URL, () => {
         current.rows = [{...ALPHA, status: 'excluded', my_decision: 'exclude', outcome: 'exclude'}, BETA];
@@ -175,7 +152,8 @@ describe('ScreeningWorkspace — status views', () => {
     const user = userEvent.setup();
     renderWorkspace();
     await user.click(await screen.findByRole('button', {name: 'Alpha trial'}));
-    await user.click(await screen.findByRole('button', {name: /^Exclude(?! with)/}));
+    await user.click(await screen.findByRole('button', {name: /^Exclude/}));
+    await user.click(await screen.findByRole('button', {name: /Wrong population/}));
     await waitFor(() =>
       expect(within(titleButton('Alpha trial')!.closest('tr')!).getByText('Excluded')).toBeInTheDocument(),
     );
@@ -217,29 +195,14 @@ describe('ScreeningWorkspace — selection', () => {
   it('passes the protocol criteria to the panel', async () => {
     server.use(
       http.get(RECORDS_URL, () =>
-        ok({...records([ALPHA, BETA]), inclusion_criteria: ['Adults'], exclusion_reasons: ['Other']}),
+        ok({...records([ALPHA, BETA], 'full_text'), inclusion_criteria: ['Adults'], exclusion_reasons: ['Other']}),
       ),
     );
     serveAssignments([ALPHA, BETA]);
     const user = userEvent.setup();
-    renderWorkspace({cfg: config({exclusion_reasons: ['Not ML']})});
+    renderWorkspace({cfg: ftConfig({exclusion_reasons: ['Not ML']})});
     await user.click(await screen.findByRole('button', {name: 'Beta cohort'}));
     expect(await screen.findByRole('button', {name: 'Criteria (2)'})).toBeInTheDocument();
-    expect(screen.queryByRole('complementary', {name: 'Screening criteria'})).toBeNull();
-  });
-
-  it('passes maximized to the panel', async () => {
-    server.use(
-      http.get(RECORDS_URL, () =>
-        ok({...records([ALPHA, BETA]), inclusion_criteria: ['Adults'], exclusion_reasons: ['Other']}),
-      ),
-    );
-    serveAssignments([ALPHA, BETA]);
-    const user = userEvent.setup();
-    renderWorkspace({cfg: config({exclusion_reasons: ['Not ML']})});
-    await user.click(await screen.findByRole('button', {name: 'Start screening'}));
-    expect(await screen.findByRole('complementary', {name: 'Screening criteria'})).toHaveTextContent('Not ML');
-    expect(screen.queryByRole('button', {name: 'Criteria (2)'})).toBeNull();
   });
 
   it('hides Start screening when nothing is left for me', async () => {
@@ -274,7 +237,7 @@ describe('ScreeningWorkspace — selection', () => {
     const reads = serveAssignments(rows);
     server.use(http.post(DECIDE_URL, () => ok({...assignmentFor(ALPHA), status: 'awaiting_others'})));
     const user = userEvent.setup();
-    renderWorkspace({path: '/projects/p1?tab=screening&status=all&article=art1'});
+    renderWorkspace({path: '/projects/p1?tab=screening&screeningTab=full_text&status=all&article=art1'});
 
     await user.click(await screen.findByRole('button', {name: /Include/}));
 
@@ -287,7 +250,7 @@ describe('ScreeningWorkspace — selection', () => {
   it('strips ?assignment= and opens nothing', async () => {
     serveRecords([ALPHA]);
     const calls = serveAssignments([ALPHA]);
-    renderWorkspace({path: '/projects/p1?tab=screening&assignment=a1'});
+    renderWorkspace({path: '/projects/p1?tab=screening&screeningTab=full_text&assignment=a1'});
     await screen.findByRole('button', {name: 'Alpha trial'});
     await waitFor(() => expect(search().has('assignment')).toBe(false));
     expect(search().get('tab')).toBe('screening');
@@ -298,7 +261,7 @@ describe('ScreeningWorkspace — selection', () => {
   it('clears a selection that is not a row and toasts', async () => {
     serveRecords([ALPHA]);
     const calls = serveAssignments([ALPHA]);
-    renderWorkspace({path: '/projects/p1?tab=screening&article=missing'});
+    renderWorkspace({path: '/projects/p1?tab=screening&screeningTab=full_text&article=missing'});
     await screen.findByRole('button', {name: 'Alpha trial'});
     await waitFor(() => expect(search().has('article')).toBe(false));
     expect(toast).toHaveBeenCalledTimes(1);
@@ -309,7 +272,7 @@ describe('ScreeningWorkspace — selection', () => {
   it('strips ?assignment= and clears a missing ?article= in the same first render', async () => {
     serveRecords([ALPHA]);
     serveAssignments([ALPHA]);
-    renderWorkspace({path: '/projects/p1?tab=screening&assignment=a1&article=missing', cached: [ALPHA]});
+    renderWorkspace({path: '/projects/p1?tab=screening&screeningTab=full_text&assignment=a1&article=missing', cached: [ALPHA]});
     // Cached rows: both edits are due on the first commit.
     expect(screen.getByRole('button', {name: 'Alpha trial'})).toBeInTheDocument();
     await waitFor(() => expect(search().has('article')).toBe(false));
@@ -321,12 +284,12 @@ describe('ScreeningWorkspace — selection', () => {
   it('clears a selection that drops out after a refetch', async () => {
     const current = serveRecords([ALPHA, BETA]);
     serveAssignments([ALPHA, BETA]);
-    const {client} = renderWorkspace({path: '/projects/p1?tab=screening&article=art1'});
+    const {client} = renderWorkspace({path: '/projects/p1?tab=screening&screeningTab=full_text&article=art1'});
     expect(await screen.findByRole('heading', {name: 'Alpha trial'})).toBeInTheDocument();
     expect(toast).not.toHaveBeenCalled();
 
     current.rows = [BETA];
-    await client.invalidateQueries({queryKey: screeningKeys.records('p1', 'title_abstract')});
+    await client.invalidateQueries({queryKey: screeningKeys.records('p1', 'full_text')});
     await waitFor(() => expect(search().has('article')).toBe(false));
     expect(toast).toHaveBeenCalledTimes(1);
     expect(toast).toHaveBeenCalledWith('This article is not in this phase');
@@ -337,13 +300,13 @@ describe('ScreeningWorkspace — selection', () => {
     const current = serveRecords([ALPHA, BETA]);
     serveAssignments([BETA]);
     const user = userEvent.setup();
-    const {client} = renderWorkspace({path: '/projects/p1?tab=screening&article=art1'});
+    const {client} = renderWorkspace({path: '/projects/p1?tab=screening&screeningTab=full_text&article=art1'});
     await waitFor(() => expect(search().has('article')).toBe(false));
     expect(toast).toHaveBeenCalledTimes(1);
     expect(toast).toHaveBeenCalledWith('This article is not in this phase');
 
     current.rows = [{...ALPHA, queue_rank: 5}, BETA];
-    await client.invalidateQueries({queryKey: screeningKeys.records('p1', 'title_abstract')});
+    await client.invalidateQueries({queryKey: screeningKeys.records('p1', 'full_text')});
     await user.click(screen.getByRole('tab', {name: /^All/}));
     await screen.findByRole('button', {name: 'Beta cohort'});
     expect(toast).toHaveBeenCalledTimes(1);
@@ -353,7 +316,7 @@ describe('ScreeningWorkspace — selection', () => {
     serveRecords([ALPHA, BETA]);
     serveAssignments([ALPHA, BETA]);
     const user = userEvent.setup();
-    renderWorkspace({path: '/projects/p1?tab=screening&article=art1'});
+    renderWorkspace({path: '/projects/p1?tab=screening&screeningTab=full_text&article=art1'});
     await screen.findByRole('heading', {name: 'Alpha trial'});
     const betaBox = screen.getByRole('checkbox', {name: 'Select Beta cohort'});
     await user.click(betaBox);
@@ -377,14 +340,5 @@ describe('ScreeningWorkspace — selection', () => {
 
     escape();
     await waitFor(() => expect(screen.getByRole('checkbox', {name: 'Select Beta cohort'})).not.toBeChecked());
-  });
-});
-
-describe('ScreeningWorkspace — unknown ?status=', () => {
-  it('rewrites a status the title/abstract phase lacks to the role default', async () => {
-    serveRecords([ALPHA, BETA]);
-    renderWorkspace({path: '/projects/p1?tab=screening&status=not_retrieved'});
-    await waitFor(() => expect(search().get('status')).toBe('to_screen'));
-    expect(screen.getByRole('tab', {name: /^To screen/})).toHaveAttribute('aria-selected', 'true');
   });
 });

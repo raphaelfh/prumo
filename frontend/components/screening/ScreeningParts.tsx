@@ -94,27 +94,17 @@ export function RecordHeading({
 }
 
 /**
- * The record as read for screening, in a 68ch/15px column: chips, title,
- * byline, identifiers, the abstract (or its absence), then MeSH and keywords.
- * `showTitle={false}` when the caller's header already carries the title
- * (the full-text record).
+ * The full-text record's abstract view, in a 68ch/15px column: chips, byline,
+ * identifiers, the abstract (or its absence), then MeSH and keywords. The
+ * record's header carries the title.
  */
-export function RecordBody({
-  article,
-  showTitle = true,
-  headingRef,
-}: {
-  article: ScreeningArticle;
-  showTitle?: boolean;
-  headingRef?: Ref<HTMLHeadingElement>;
-}) {
+export function RecordBody({article}: {article: ScreeningArticle}) {
   const byline = [article.authors?.join(', '), article.journal_title, article.publication_year]
     .filter((part) => part !== null && part !== undefined && part !== '')
     .join(' · ');
   return (
     <article className="flex w-full min-w-0 max-w-[68ch] flex-col gap-2 text-[15px]">
       <RecordChips article={article} />
-      {showTitle && <RecordHeading ref={headingRef}>{article.title}</RecordHeading>}
       {byline && <p className="text-[13px] text-muted-foreground">{byline}</p>}
       <RecordIdentifiers article={article} />
       {article.abstract ? (

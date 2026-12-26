@@ -1,7 +1,6 @@
 /**
- * The workspace toolbar's actions: "Export excluded reports" (every member, full
- * text), the "Missing PDFs (n)" shortcut (full text) and "Start screening" (a
- * reviewer with records left). Which ones render is the workspace's call.
+ * The full-text toolbar's actions: "Export excluded reports" (every member), the
+ * "Missing PDFs (n)" shortcut and "Start screening" (a reviewer with records left). Which ones render is the workspace's call.
  */
 import {Link} from 'react-router';
 
@@ -25,9 +24,9 @@ export function OpenIncludedReportsLink({projectId}: {projectId: string}) {
 }
 
 /** Opens the first To screen record in queue order, panel maximized. */
-export function StartScreeningButton({disabled = false, onStart}: {disabled?: boolean; onStart: () => void}) {
+export function StartScreeningButton({onStart}: {onStart: () => void}) {
   return (
-    <Button size="sm" className="shrink-0" onClick={onStart} disabled={disabled}>
+    <Button size="sm" className="shrink-0" onClick={onStart}>
       {t('screening', 'startScreening')}
     </Button>
   );
