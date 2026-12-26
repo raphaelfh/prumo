@@ -26,7 +26,7 @@ interface ChoiceProps {
 }
 
 export function Choice({text, compact, short, name, children}: ChoiceProps) {
-  if (text.length <= FITS) return children({children: <span className="truncate">{compact}</span>});
+  if (compact.length <= FITS) return children({children: <span className="truncate">{compact}</span>});
   return (
     <div className="flex w-full min-w-0 items-start gap-2 py-1">
       <span className="min-w-0 flex-1 text-foreground wrap-anywhere">{text}</span>
