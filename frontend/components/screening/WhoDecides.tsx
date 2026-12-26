@@ -92,16 +92,17 @@ function PhaseChoice({phase, value, read, disabled, onChange}: PhaseChoiceProps)
           const reason = blocked(option);
           const note = reason ?? guidance(option);
           return (
-            <div key={option} className="flex items-start gap-2">
+            <div key={option} className="flex items-start gap-2 [@media(pointer:coarse)]:min-h-11">
               <RadioGroupItem
                 id={itemId}
                 value={option}
                 disabled={disabled || reason !== null}
                 aria-describedby={note ? `${itemId}-note` : undefined}
-                className="mt-0.5"
+                // 44px to a finger, in a row as tall: the options do not take each other's taps.
+                className="mt-0.5 [@media(pointer:coarse)]:after:-inset-[15px]"
               />
               <div className="min-w-0">
-                <label htmlFor={itemId} className={cn('text-[13px]', reason && 'text-muted-foreground')}>
+                <label htmlFor={itemId} className={cn('block text-[13px]', reason && 'text-muted-foreground')}>
                   {t('screening', OPTION_KEY[option])}
                 </label>
                 {note && (

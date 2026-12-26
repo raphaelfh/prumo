@@ -99,6 +99,15 @@ beforeEach(() => {
 });
 
 describe('WhoDecides', () => {
+  // jsdom has no layout: this pins the class contract.
+  it('gives a finger 44px for each option, in a row as tall', async () => {
+    serve();
+    renderWho();
+    const option = await radio(TA, ONE);
+    expect(option).toHaveClass('[@media(pointer:coarse)]:after:-inset-[15px]');
+    expect(option.parentElement).toHaveClass('[@media(pointer:coarse)]:min-h-11');
+  });
+
   it('preselects one person in both phases when nothing is stored, and saves it', async () => {
     const seen = serve();
     const user = userEvent.setup();
