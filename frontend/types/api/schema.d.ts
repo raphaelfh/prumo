@@ -9146,7 +9146,7 @@ export interface components {
             decided: number;
             /**
              * Enrolled
-             * @description Live records in the phase.
+             * @description Live records in the phase; at title/abstract, not those selected outside prumo that have no outcome.
              */
             enrolled: number;
         };
@@ -9564,7 +9564,7 @@ export interface components {
             invariant_violations: string[];
             /**
              * Not Yet Screened
-             * @description Records enrolled at title/abstract with neither, and not selected elsewhere.
+             * @description Records enrolled at title/abstract with neither, and not selected elsewhere; 0 until screening began.
              */
             not_yet_screened: number;
             /** Other Removed */

@@ -50,7 +50,10 @@ class OverviewReferences(BaseModel):
 
 
 class OverviewTeamProgress(BaseModel):
-    enrolled: int = Field(description="Live records in the phase.")
+    enrolled: int = Field(
+        description="Live records in the phase; at title/abstract, not those selected outside "
+        "prumo that have no outcome."
+    )
     decided: int = Field(
         description="Records with an outcome; pending and conflict count as not decided."
     )

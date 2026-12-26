@@ -63,7 +63,8 @@ class PrismaCountsRead(BaseModel):
     externally_selected_groups: list[PrismaExternalGroup]
     screened: int = Field(description="Title/abstract records with an answer or a ruling.")
     not_yet_screened: int = Field(
-        description="Records enrolled at title/abstract with neither, and not selected elsewhere."
+        description="Records enrolled at title/abstract with neither, and not selected elsewhere; "
+        "0 until screening began."
     )
     screened_decided: int = Field(
         description="Title/abstract assignments that have an outcome: "
