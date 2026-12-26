@@ -240,7 +240,7 @@ async def test_stale_criteria_go()                               # old inclusion
 async def test_what_changed_meanwhile_is_kept(who)               # author's save, colleague's save: kept and named; agent: kept
 async def test_an_edited_question_writes_nothing()               # failed / QUESTION_CHANGED, versions unchanged, use stays
 async def test_a_screening_that_begins_meanwhile_writes_nothing()     # a screening choice stored during the call
-async def test_an_enrolment_waits_for_the_write()                # two sessions: enrol blocks until the redraw commits
+async def test_screening_waits_for_the_write(start)               # two sessions; a stored choice, a first answer: each blocks until the redraw commits
 async def test_refused_before_the_call_gives_the_use_back()      # a screening choice stored before the run: no llm call, no 'draft' use
 async def test_a_reply_that_is_no_use_changes_nothing(end)       # empty, invalid, error, timeout
 async def test_a_choice_with_a_reply_of_no_use_changes_nothing(reply)  # only a kept field; only the question and type: nothing, versions unchanged
