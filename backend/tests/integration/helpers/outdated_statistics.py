@@ -15,9 +15,10 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from app.models.article_duplicate import ArticleDuplicatePair, ArticleDuplicateVerdict
 from app.models.external_selection import ExternalSelection
 from app.models.screening import ScreeningArbitration, ScreeningAssignment, ScreeningDecision
+from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
 from app.models.study import Study, StudyOverlapFlag, StudyReport
 
-# The tables that point at articles, in the reads under test.
+# The tables that point at articles, or at what does, in the reads under test.
 POINTING_TABLES = ", ".join(
     f"public.{model.__tablename__}"
     for model in (
@@ -26,6 +27,8 @@ POINTING_TABLES = ", ".join(
         ScreeningAssignment,
         ScreeningDecision,
         ScreeningArbitration,
+        ScreeningAiRun,
+        ScreeningAiSuggestion,
         ExternalSelection,
         Study,
         StudyReport,

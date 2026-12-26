@@ -23,6 +23,7 @@ from app.models.article import Article
 from app.models.article_duplicate import ArticleDuplicatePair, ArticleDuplicateVerdict
 from app.models.external_selection import ExternalSelection
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT, ScreeningAssignment, ScreeningDecision
+from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
 from app.models.study import Study, StudyOverlapFlag, StudyReport
 from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.screening_ai_repository import ScreeningAiRepository
@@ -89,11 +90,14 @@ async def test_find_pairs_at_10k(db_session: AsyncSession) -> None:
 _PAIRS = _ARTICLES // 2
 _FLAGS = 1_000
 _STUDIES = 300
+_AI_RUNS = 50
+_READ_PER_RUN = 100
 _RUN_KEY = RunKey(provider="openai", model="gpt-4o-mini", prompt_version="v1", protocol_revision=1)
 
 
 async def _fill_pairs(db: AsyncSession) -> UUID:
-    """10,000 articles, each in a pair that a rule closed after it was stored."""
+    """10,000 articles, each in a pair that a rule closed after it was stored; some were read
+    by several AI runs."""
     project_id = await make_project(db)
     articles = _rows(project_id)
     await db.execute(insert(Article), articles)
@@ -186,6 +190,40 @@ async def _fill_pairs(db: AsyncSession) -> UUID:
                 "created_by": SEED.primary_profile,
             }
             for a, b in zip(kept_ids[: 2 * _FLAGS : 2], kept_ids[1 : 2 * _FLAGS : 2], strict=True)
+        ],
+    )
+    # Enough runs that reading the suggestions first, and the run of each, does not look cheaper.
+    read = list(
+        await db.scalars(
+            select(ScreeningAssignment.id)
+            .where(
+                ScreeningAssignment.project_id == project_id,
+                ScreeningAssignment.phase == TITLE_ABSTRACT,
+            )
+            .limit(_READ_PER_RUN)
+        )
+    )
+    runs = [
+        {
+            "id": uuid4(),
+            "project_id": project_id,
+            "created_by": SEED.primary_profile,
+            "engine": {"provider": _RUN_KEY.provider, "model": _RUN_KEY.model},
+            "prompt": {
+                "version": _RUN_KEY.prompt_version,
+                "protocol_revision": _RUN_KEY.protocol_revision,
+            },
+            "assignment_ids": read,
+        }
+        for _ in range(_AI_RUNS)
+    ]
+    await db.execute(insert(ScreeningAiRun), runs)
+    await db.execute(
+        insert(ScreeningAiSuggestion),
+        [
+            {"id": uuid4(), "run_id": run["id"], "assignment_id": i, "outcome": "no_abstract"}
+            for run in runs
+            for i in read
         ],
     )
     return project_id
