@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-26
 owner: '@raphaelfh'
 ---
 
@@ -157,7 +157,7 @@ during the cutover.
 | `PROTOCOL_DRAFT_ANTHROPIC_API_KEY` | Optional. A second Anthropic key, for protocol drafts only and always under `PROTOCOL_DRAFT_DAILY_LIMIT`; nothing else reads it (ADR 0028). Set the same key on web AND worker: web decides whether a person without an AI key may start a draft, the worker runs it. Unset on web, those people are asked for a key; unset on the worker only, their drafts fail and give their use back. Create it in a workspace of its own and set a spending limit there |
 | `PROTOCOL_DRAFT_MODEL` | Optional. The Claude model of drafts by people with no key for their own engine. Default `claude-sonnet-5-6`; it must be in [`anthropic.yaml`](../../backend/app/llm/models/anthropic.yaml), or web and worker refuse to boot. The pasted protocol text goes to Anthropic. The default model does not require 30-day data retention; some others do. What Anthropic keeps is on [its retention page](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention) |
 | `PROTOCOL_DRAFT_EFFORT` | Optional. How hard Claude works on a draft: `low`, `medium`, `high`, `xhigh` or `max`. Default `low`; any other value stops web and worker from booting. It holds for every draft on a Claude model that takes an effort, and for the question a draft may ask first, also on a person's own key, and for nothing else: extraction and screening stay at `medium`. A higher one spends more tokens and may not finish in the 240 seconds and 20,000 tokens a draft has. Set the same value on web and worker |
-| `PROTOCOL_DRAFT_DAILY_LIMIT` | Optional. How many drafts on `PROTOCOL_DRAFT_ANTHROPIC_API_KEY` one person may start in any 24 hours, over all their projects. Default `10`; `0` never uses that key for drafts. It counts drafts: one that ends in questions to choose from gives its use back. The question asked before a draft has a fixed limit of its own, 20 in any 24 hours, which is not a setting; `0` here stops those questions too (ADR 0028). Set the same value on web and worker. **For the four `PROTOCOL_DRAFT_*` settings**: an empty value means unset, so the default (no key, for the key), and spaces around a value do not count. A wrong value stops the boot of web and worker, a shared-variable reference that Coolify did not resolve (`{{environment.X}}`) included; the log names the setting and never its value |
+| `PROTOCOL_DRAFT_DAILY_LIMIT` | Optional. How many drafts on `PROTOCOL_DRAFT_ANTHROPIC_API_KEY` one person may start in any 24 hours, over all their projects. Default `10`; `0` never uses that key for drafts. It counts drafts: one that ends in questions to choose from gives its use back. It does not count suggestions ("Try another question"): each takes one of the question uses below; a redraw is a draft. The question asked before a draft has a fixed limit of its own, 20 in any 24 hours, which is not a setting; `0` here stops those questions, suggestions included, on that key (ADR 0028). Set the same value on web and worker. **For the four `PROTOCOL_DRAFT_*` settings**: an empty value means unset, so the default (no key, for the key), and spaces around a value do not count. A wrong value stops the boot of web and worker, a shared-variable reference that Coolify did not resolve (`{{environment.X}}`) included; the log names the setting and never its value |
 | `LLM_DEFAULT_MODEL` | `gpt-4o-mini` — set with `LLM_PROVIDER`; since C1b this pair is the FALLBACK for projects with no stored `llm_engine` setting (the ⚙ popover writes `projects.settings.llm_engine`, which wins). MUST still be the same value across web + worker: unset projects resolve it independently in each service (`/api/v1/extraction/models` in **web**, `/api/v1/extraction/sections` in the **worker**) — a per-service mismatch silently runs two different engines for those projects. The former `OPENAI_DEFAULT_MODEL` was defined but never read at runtime |
 | `DEBUG` | `false` |
 | `RATE_LIMIT_PER_MINUTE` | `60` |
@@ -352,6 +352,16 @@ If a deploy breaks production:
    it to `main` through the normal PR; Coolify deploys the revert.
 
 To roll back the frontend, promote the previous deployment in Vercel.
+
+**Rolling back past "Try another question"** takes no schema step, but the
+previous API cannot read its error codes. First, with web and worker stopped:
+
+```sql
+UPDATE public.protocol_drafts SET error_code = 'STOPPED' WHERE error_code IN ('DRAFTED_AGAIN','QUESTION_CHANGED','SCREENING_BEGUN','PROTOCOL_QUESTION_LIMIT')
+```
+
+Open `suggest` rows need nothing: the previous worker ends one `failed` and writes
+nothing.
 
 ## Backups
 

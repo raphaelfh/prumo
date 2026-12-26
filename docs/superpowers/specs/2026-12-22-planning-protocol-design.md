@@ -1,6 +1,6 @@
 ---
 status: approved
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-26
 owner: '@raphaelfh'
 ---
 
@@ -150,7 +150,9 @@ change.
 > **Since 2026-12-24** a draft of a short idea may first ask which question is
 > meant, and end with two or three to choose from. Such a draft gives its draft
 > use back; the question has a limit of its own. See the
-> [ideation design](2026-12-24-protocol-ideation-design.md), 4.2.
+> [ideation design](2026-12-24-protocol-ideation-design.md), 4.2. The author of
+> the last idea draft may also have another question drawn, which may replace
+> text an idea draft wrote (same section, "Try another question").
 
 - The AI fills only empty fields, in one go. There is no accept step. For a
   PICOTS slot the description, the Include list and the Exclude list are three
