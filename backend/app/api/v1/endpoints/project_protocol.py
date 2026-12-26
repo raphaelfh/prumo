@@ -27,7 +27,9 @@ from app.schemas.protocol import (
     ProtocolVersionPage,
 )
 from app.schemas.protocol_facts import ProtocolCriteriaWrite, ProtocolFacts
+from app.schemas.protocol_mark import ProtocolMarkRequest
 from app.services.protocol_facts_service import protocol_facts, set_criteria
+from app.services.protocol_mark_service import mark_protocol
 from app.services.protocol_page_service import (
     confirm_review_type,
     read_protocol,
@@ -122,6 +124,39 @@ async def confirm_protocol_review_type(
 ) -> ApiResponse[ProtocolRead]:
     """Record a review type nobody chose as chosen; nothing when it changed or was chosen."""
     page = await confirm_review_type(db, project_id, user_id=manager, seen=body.review_type)
+    await db.commit()
+    return ApiResponse.success(page, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.post(
+    "/{project_id}/protocol/marks",
+    response_model=ApiResponse[ProtocolRead],
+    responses={
+        status.HTTP_403_FORBIDDEN: {
+            "description": "Not a manager of the project, or no such project"
+        },
+        status.HTTP_409_CONFLICT: {
+            "description": "Refused: the protocol or its marks changed since the caller read "
+            "them (PROTOCOL_CHANGED), the step is not possible now (PROTOCOL_MARK_NOT_POSSIBLE), "
+            "or a withdrawal after screening began (SCREENING_BEGUN)"
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "An unknown key or kind, a reason without an amendment, over 2,000 "
+            "characters, or a NUL character"
+        },
+    },
+)
+@limiter.limit("30/minute")
+async def mark_project_protocol(
+    project_id: UUID,
+    body: ProtocolMarkRequest,
+    request: Request,
+    db: DbSession,
+    manager: UUID = Depends(require_project_manager),
+) -> ApiResponse[ProtocolRead]:
+    """Mark the protocol as final, record an amendment, or withdraw the mark."""
+    await mark_protocol(db, project_id, author_id=manager, body=body)
+    page = await read_protocol(db, project_id, can_edit=True)
     await db.commit()
     return ApiResponse.success(page, trace_id=getattr(request.state, "trace_id", None))
 
