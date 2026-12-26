@@ -8,6 +8,7 @@ import {useNavigate} from "react-router";
 import {RESET_PASSWORD_PATH} from "@/lib/routes";
 import {usePubmedImportRuns} from "@/stores/pubmedImportRuns";
 import {useSectionExtractionJobs} from "@/stores/sectionExtractionJobs";
+import {clearAllStrategyDrafts} from "@/stores/strategyDrafts";
 import {useBackgroundJobs} from "@/stores/useBackgroundJobs";
 
 const ALLOWED_ALGS = IS_LOCAL_SUPABASE
@@ -128,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         queryClient.clear();
         // Typed and never sent: the next person at this browser must not find it.
         clearAllStartText();
+        clearAllStrategyDrafts();
       }
       // Each compares against its own persisted record; see above.
       useBackgroundJobs.getState().adoptOwner(userId);

@@ -74,6 +74,17 @@ const box = () => screen.getByRole('textbox', {name: 'PubMed query'});
 const noBox = () => screen.queryByRole('textbox', {name: 'PubMed query'});
 const button = (name: string | RegExp) => screen.getByRole('button', {name});
 const headerButton = async () => within(screen.getByRole('banner')).findByRole('button', {name: OPEN});
+/**
+ * The header's button, then the empty state's. The header is filled by an effect, one render
+ * after the list: the list on screen does not mean both are there.
+ */
+async function bothButtons() {
+  await screen.findByText('No search yet');
+  await headerButton();
+  const buttons = screen.getAllByRole('button', {name: OPEN});
+  expect(buttons).toHaveLength(2);
+  return buttons;
+}
 const panelParam = () => new URLSearchParams(window.location.search).get('searchPanel');
 const back = () => act(async () => window.history.back());
 
@@ -93,10 +104,9 @@ describe('opening the panel', () => {
   it('the empty state and the header offer to paste a query', async () => {
     serveSearches(() => []);
     renderSearch();
-    await screen.findByText('No search yet');
-    expect(screen.getAllByRole('button', {name: OPEN})).toHaveLength(2);
+    const [, inEmptyState] = await bothButtons();
 
-    await userEvent.click(screen.getAllByRole('button', {name: OPEN})[1]);
+    await userEvent.click(inEmptyState);
     expect(panelParam()).toBe('paste');
     expect(box()).toHaveFocus();
 
@@ -711,10 +721,7 @@ describe('no question', () => {
 describe('focus', () => {
   it.each([
     ['the header button', headerButton],
-    ['the empty state button', async () => {
-      await screen.findByText('No search yet');
-      return screen.getAllByRole('button', {name: OPEN})[1];
-    }],
+    ['the empty state button', async () => (await bothButtons())[1]],
   ])('returns to %s on closing', async (_name, find) => {
     serveSearches(() => []);
     renderSearch();

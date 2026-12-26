@@ -1,4 +1,4 @@
-/** Text typed in a protocol start box is the person's; after sign-out (or another account) nobody else may find it. */
+/** What is typed in a protocol start box, or kept of a search strategy, is the person's; after sign-out (or another account) nobody else may find it. */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, render} from '@testing-library/react';
 import {MemoryRouter} from 'react-router';
@@ -20,6 +20,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 
 import {AuthProvider} from '@/contexts/AuthContext';
+import {patchStrategyDraft, useStrategyDrafts} from '@/stores/strategyDrafts';
 import {keepStartText, NEW_PROJECT, setArrival, startTextOf, takeArrival} from '@/stores/protocolStartText';
 
 describe('the start-box text store and the account', () => {
@@ -56,15 +57,20 @@ describe('the start-box text store and the account', () => {
     const session = {user: {id: 'u1'}};
     await act(async () => hoisted.listener?.('SIGNED_IN', session));
     keepStartText('p1', 'My idea');
+    patchStrategyDraft('p1', {status: 'failed'});
     // The same account announced again (token refresh, tab focus) keeps what was typed.
     await act(async () => hoisted.listener?.('TOKEN_REFRESHED', session));
     await act(async () => hoisted.listener?.('SIGNED_IN', session));
     expect(startTextOf('p1')).toBe('My idea');
+    expect(useStrategyDrafts.getState()).toHaveProperty('p1');
     // Another account does not find it.
     await act(async () => hoisted.listener?.('SIGNED_IN', {user: {id: 'u2'}}));
     expect(startTextOf('p1')).toBe('');
+    expect(useStrategyDrafts.getState()).toEqual({});
     keepStartText('p1', 'Their idea');
+    patchStrategyDraft('p1', {status: 'failed'});
     await act(async () => hoisted.listener?.('SIGNED_OUT', null));
     expect(startTextOf('p1')).toBe('');
+    expect(useStrategyDrafts.getState()).toEqual({});
   });
 });

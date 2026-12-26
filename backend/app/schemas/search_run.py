@@ -40,10 +40,13 @@ Label = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00]*$"),
 ]
+MAX_QUERY_CHARS = 50_000
 # Kept as it was pasted; only a text with nothing in it is refused.
 QueryText = Annotated[
     str,
-    StringConstraints(min_length=1, max_length=50_000, pattern=r"^[^\x00]*[^\x00\s][^\x00]*$"),
+    StringConstraints(
+        min_length=1, max_length=MAX_QUERY_CHARS, pattern=r"^[^\x00]*[^\x00\s][^\x00]*$"
+    ),
 ]
 Note = Annotated[
     str,
@@ -238,6 +241,12 @@ class SearchRow(SearchRunRef):
     corrected_at: datetime | None
     withdrawn_at: datetime | None
     withdrawn_by_name: str | None
+    strategy: Literal["current", "earlier"] | None = Field(
+        description=(
+            "Whether the strategy it ran still gives the same query; null for a search made "
+            "without one, or when the saved strategy cannot be read."
+        )
+    )
     can_change: bool = Field(description="Whether the caller may correct or withdraw it.")
 
 

@@ -185,13 +185,6 @@ def _is_written(event: ArticleSyncEvent | None) -> bool:
     return event is not None and (event.status == "failed" or event.article_id is not None)
 
 
-def _fill_file_columns(run: ArticleSyncRun) -> None:
-    """A run the old code opened has its file's name and hash in the JSON only."""
-    file = (run.failure_summary or {}).get("file") or {}
-    if run.file_sha256 is None and "sha256" in file:
-        run.file_name, run.file_sha256 = file.get("name"), file["sha256"]
-
-
 def _result(
     run: ArticleSyncRun, events: dict[int, ArticleSyncEvent], search: SearchRun | None
 ) -> RisImportResult:
@@ -314,7 +307,6 @@ class ArticleRisImportService:
                 for_update=True,
             )
             if run is not None:
-                _fill_file_columns(run)
                 return run
         if file is None:
             raise NotFoundError(resource="sync_run", resource_id=str(body.sync_run_id))

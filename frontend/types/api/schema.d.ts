@@ -1921,6 +1921,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/search-strategy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Search Strategy
+         * @description The saved strategy, the concepts and keywords the protocol proposes.
+         */
+        get: operations["read_search_strategy_api_v1_projects__project_id__search_strategy_get"];
+        /**
+         * Save Search Strategy
+         * @description Save the whole document over the version it started from.
+         */
+        put: operations["save_search_strategy_api_v1_projects__project_id__search_strategy_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/search-strategy/known-articles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Search Known Articles
+         * @description Which known articles the saved query finds, and what leaves out the others.
+         */
+        post: operations["check_search_known_articles_api_v1_projects__project_id__search_strategy_known_articles_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/search-strategy/mesh/heading": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Mesh Heading
+         * @description One heading by its name, with its synonyms.
+         */
+        post: operations["read_mesh_heading_api_v1_projects__project_id__search_strategy_mesh_heading_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/search-strategy/mesh/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search Mesh Headings
+         * @description The MeSH headings that contain a text. The text goes to NLM and is not stored.
+         */
+        post: operations["search_mesh_headings_api_v1_projects__project_id__search_strategy_mesh_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/search-strategy/term-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count Search Terms
+         * @description PubMed's count of each term alone. The terms go to PubMed and are not stored.
+         */
+        post: operations["count_search_terms_api_v1_projects__project_id__search_strategy_term_counts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/searches": {
         parameters: {
             query?: never;
@@ -4120,6 +4224,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[KnownArticlesRead] */
+        ApiResponse_KnownArticlesRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["KnownArticlesRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[LlmConnectionDeleteResult] */
         ApiResponse_LlmConnectionDeleteResult_: {
             /** @description Response data */
@@ -4209,6 +4330,40 @@ export interface components {
         ApiResponse_MatchFilesResult_: {
             /** @description Response data */
             data?: components["schemas"]["MatchFilesResult"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[MeshHeadingRead] */
+        ApiResponse_MeshHeadingRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["MeshHeadingRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[MeshHeadingsRead] */
+        ApiResponse_MeshHeadingsRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["MeshHeadingsRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -5058,6 +5213,40 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[StrategyPageRead] */
+        ApiResponse_StrategyPageRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["StrategyPageRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[StrategyRead] */
+        ApiResponse_StrategyRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["StrategyRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[StudiesRead] */
         ApiResponse_StudiesRead_: {
             /** @description Response data */
@@ -5249,6 +5438,23 @@ export interface components {
         ApiResponse_TemplateVersionHistoryRead_: {
             /** @description Response data */
             data?: components["schemas"]["TemplateVersionHistoryRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[TermCountsRead] */
+        ApiResponse_TermCountsRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["TermCountsRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -5889,6 +6095,30 @@ export interface components {
             total: number;
         };
         /**
+         * BlocksStrategy
+         * @description A strategy built from concepts: PubMed text is printed from it.
+         */
+        BlocksStrategy: {
+            /** Concepts */
+            concepts: components["schemas"]["Concept"][];
+            /** Known Articles */
+            known_articles: components["schemas"]["KnownArticle"][];
+            /** @default {} */
+            limits: components["schemas"]["Limits"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "blocks";
+            /** Reused */
+            reused: components["schemas"]["ReusedSource"][];
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+        };
+        /**
          * CalibrationFigure
          * @description A proportion with its 95% Wilson interval; ``n`` is the denominator.
          */
@@ -5996,6 +6226,46 @@ export interface components {
              * Format: uuid
              */
             version_id: string;
+        };
+        /**
+         * Concept
+         * @description One block of the strategy: its terms are alternatives of each other.
+         */
+        Concept: {
+            /** Element */
+            element?: ("population" | "index_models" | "comparator_models" | "outcomes" | "timing" | "setting_and_intended_use") | null;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Terms */
+            terms: (components["schemas"]["MeshTerm"] | components["schemas"]["WordTerm"] | components["schemas"]["NearbyTerm"])[];
+        };
+        /**
+         * ConceptProposal
+         * @description A concept the protocol suggests; it has no terms until a person adds them.
+         */
+        ConceptProposal: {
+            /**
+             * Description
+             * @description The protocol's own text, empty when it has none.
+             */
+            description: string;
+            /**
+             * Element
+             * @enum {string}
+             */
+            element: "population" | "index_models" | "comparator_models" | "outcomes" | "timing" | "setting_and_intended_use";
+            /**
+             * Name
+             * @description The element's name for the review type.
+             */
+            name: string;
+            /**
+             * Suggested
+             * @description Whether the concept starts switched on.
+             */
+            suggested: boolean;
         };
         /**
          * ConfirmUploadRequest
@@ -6181,6 +6451,18 @@ export interface components {
              * Format: uuid
              */
             project_template_id: string;
+        };
+        /**
+         * DateLimit
+         * @description A limit on the publication date, open on one side at most.
+         */
+        DateLimit: {
+            /** From Date */
+            from_date?: string | null;
+            /** Reason */
+            reason: string;
+            /** To Date */
+            to_date?: string | null;
         };
         /**
          * DiffStatus
@@ -7720,6 +8002,14 @@ export interface components {
             scope_kind: "project" | "template" | "system_default";
         };
         /**
+         * HumansLimit
+         * @description Leaves out the records that are about animals only.
+         */
+        HumansLimit: {
+            /** Reason */
+            reason: string;
+        };
+        /**
          * ImportRunRead
          * @description One import run's status and counts.
          *
@@ -7835,6 +8125,90 @@ export interface components {
              * Format: uuid
              */
             templateId: string;
+        };
+        /**
+         * KnownArticle
+         * @description An article the search is expected to find.
+         */
+        KnownArticle: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "pmid" | "doi";
+            /** Value */
+            value: string;
+        };
+        /**
+         * KnownArticleRead
+         * @description Whether the query finds one known article.
+         */
+        KnownArticleRead: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "pmid" | "doi";
+            /**
+             * Missed By
+             * @description Ids of the concepts that do not find it; empty in text mode.
+             */
+            missed_by: string[];
+            /** Missed By Limits */
+            missed_by_limits: boolean;
+            /** Pmid */
+            pmid: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "found" | "missed" | "not_in_pubmed" | "not_tested";
+            /** Value */
+            value: string;
+        };
+        /**
+         * KnownArticlesCheck
+         * @description Test the known articles of the saved strategy.
+         */
+        KnownArticlesCheck: {
+            /**
+             * Strategy Version
+             * @description The saved version that is on screen.
+             */
+            strategy_version: number;
+        };
+        /**
+         * KnownArticlesRead
+         * @description The known articles of the strategy, in its order.
+         */
+        KnownArticlesRead: {
+            /** Articles */
+            articles: components["schemas"]["KnownArticleRead"][];
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+        };
+        /**
+         * LanguageLimit
+         * @description A limit on the language of publication.
+         */
+        LanguageLimit: {
+            /** Languages */
+            languages: ("english" | "portuguese" | "spanish" | "french" | "german" | "italian" | "chinese" | "japanese" | "korean" | "russian" | "polish" | "turkish")[];
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * Limits
+         * @description The limits of the strategy, each with the reason for it.
+         */
+        Limits: {
+            dates?: components["schemas"]["DateLimit"] | null;
+            humans?: components["schemas"]["HumansLimit"] | null;
+            languages?: components["schemas"]["LanguageLimit"] | null;
+            types?: components["schemas"]["TypeLimit"] | null;
         };
         /**
          * ListCollectionsResponse
@@ -8117,6 +8491,72 @@ export interface components {
              */
             results: components["schemas"]["FileMatchResult"][];
         };
+        /**
+         * MeshHeadingHit
+         * @description A MeSH heading and its descriptor.
+         */
+        MeshHeadingHit: {
+            /** Descriptor */
+            descriptor: string;
+            /** Heading */
+            heading: string;
+        };
+        /**
+         * MeshHeadingQuery
+         * @description The name of a MeSH heading, in any case.
+         */
+        MeshHeadingQuery: {
+            /** Heading */
+            heading: string;
+        };
+        /**
+         * MeshHeadingRead
+         * @description A heading that exists, with the other names MeSH gives it.
+         */
+        MeshHeadingRead: {
+            /** Descriptor */
+            descriptor: string;
+            /** Heading */
+            heading: string;
+            /** Synonyms */
+            synonyms: string[];
+        };
+        /**
+         * MeshHeadingsRead
+         * @description The headings that match, in NLM's order, at most 10.
+         */
+        MeshHeadingsRead: {
+            /** Headings */
+            headings: components["schemas"]["MeshHeadingHit"][];
+        };
+        /**
+         * MeshSearch
+         * @description A word to look for in the names of MeSH headings.
+         */
+        MeshSearch: {
+            /** Text */
+            text: string;
+        };
+        /**
+         * MeshTerm
+         * @description A MeSH heading; ``narrower`` also searches the headings below it.
+         */
+        MeshTerm: {
+            /** Descriptor */
+            descriptor: string;
+            /** Heading */
+            heading: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "mesh";
+            /**
+             * Narrower
+             * @default true
+             */
+            narrower: boolean;
+        };
         /** MethodsDedupBasis */
         MethodsDedupBasis: {
             /**
@@ -8278,6 +8718,19 @@ export interface components {
              * @enum {string}
              */
             source: "pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other";
+        };
+        /**
+         * NearbyTerm
+         * @description Words searched next to each other, in any order.
+         */
+        NearbyTerm: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "nearby";
+            /** Text */
+            text: string;
         };
         /**
          * OAuthConnectionRead
@@ -10884,6 +11337,11 @@ export interface components {
              * @description The person's own date, at most a day from the UTC date; the UTC date without it.
              */
             searched_on?: string | null;
+            /**
+             * Strategy Version
+             * @description The version of the saved strategy this query is the text of.
+             */
+            strategy_version?: number | null;
         };
         /**
          * PubmedSearchStarted
@@ -11077,6 +11535,21 @@ export interface components {
             updated_fields: number;
             /** Version */
             version: number;
+        };
+        /**
+         * ReusedSource
+         * @description A published strategy or filter that this one builds on.
+         */
+        ReusedSource: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "strategy" | "filter";
+            /** Note */
+            note: string;
+            /** Reference */
+            reference: string;
         };
         /**
          * ReviewStage
@@ -12599,6 +13072,11 @@ export interface components {
             source: "pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other";
             /** Source Label */
             source_label: string | null;
+            /**
+             * Strategy
+             * @description Whether the strategy it ran still gives the same query; null for a search made without one, or when the saved strategy cannot be read.
+             */
+            strategy: ("current" | "earlier") | null;
             /** Withdrawn At */
             withdrawn_at: string | null;
             /** Withdrawn By Name */
@@ -12893,6 +13371,57 @@ export interface components {
             reason: string;
             /** Storage Key */
             storage_key: string;
+        };
+        /**
+         * StrategyPageRead
+         * @description What the strategy page starts from.
+         */
+        StrategyPageRead: {
+            /**
+             * Can Review
+             * @description Whether the caller may save.
+             */
+            can_review: boolean;
+            /** Concepts */
+            concepts: components["schemas"]["ConceptProposal"][];
+            /** Keywords */
+            keywords: string[];
+            strategy: components["schemas"]["StrategyRead"] | null;
+        };
+        /**
+         * StrategyRead
+         * @description The saved strategy.
+         */
+        StrategyRead: {
+            /** Document */
+            document: components["schemas"]["BlocksStrategy"] | components["schemas"]["TextStrategy"];
+            /**
+             * Query Text
+             * @description The PubMed query; "" when there is nothing to search.
+             */
+            query_text: string;
+            /** Row Version */
+            row_version: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By Name */
+            updated_by_name: string | null;
+        };
+        /**
+         * StrategySave
+         * @description A save of the whole document.
+         */
+        StrategySave: {
+            /** Document */
+            document: components["schemas"]["BlocksStrategy"] | components["schemas"]["TextStrategy"];
+            /**
+             * Row Version
+             * @description The version this edit started from; null for the first save.
+             */
+            row_version: number | null;
         };
         /** StudiesRead */
         StudiesRead: {
@@ -13898,6 +14427,41 @@ export interface components {
             versions?: components["schemas"]["TemplateVersionHistoryEntry"][];
         };
         /**
+         * TermCount
+         * @description How many records PubMed has for one term.
+         */
+        TermCount: {
+            /** Count */
+            count: number | null;
+            /**
+             * Skipped
+             * @description PubMed does not have this phrase or heading, and leaves it out of a query.
+             */
+            skipped: boolean;
+            /**
+             * Status
+             * @description not_counted: the quota or the time ended first.
+             * @enum {string}
+             */
+            status: "counted" | "failed" | "not_counted";
+        };
+        /**
+         * TermCountsRead
+         * @description One count per term, in the order asked.
+         */
+        TermCountsRead: {
+            /** Counts */
+            counts: components["schemas"]["TermCount"][];
+        };
+        /**
+         * TermCountsRequest
+         * @description Terms to count, each on its own.
+         */
+        TermCountsRequest: {
+            /** Terms */
+            terms: (components["schemas"]["MeshTerm"] | components["schemas"]["WordTerm"] | components["schemas"]["NearbyTerm"])[];
+        };
+        /**
          * TestConnectionResponse
          * @description Connection test response.
          */
@@ -13917,6 +14481,40 @@ export interface components {
             user_id?: string | null;
             /** User Name */
             user_name?: string | null;
+        };
+        /**
+         * TextStrategy
+         * @description A strategy written as PubMed text.
+         */
+        TextStrategy: {
+            /** Known Articles */
+            known_articles: components["schemas"]["KnownArticle"][];
+            /** Limits Note */
+            limits_note?: string | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "text";
+            /** Query Text */
+            query_text: string;
+            /** Reused */
+            reused: components["schemas"]["ReusedSource"][];
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+        };
+        /**
+         * TypeLimit
+         * @description A limit on the publication type.
+         */
+        TypeLimit: {
+            /** Reason */
+            reason: string;
+            /** Types */
+            types: ("Randomized Controlled Trial" | "Controlled Clinical Trial" | "Clinical Trial" | "Multicenter Study" | "Comparative Study" | "Observational Study" | "Validation Study" | "Systematic Review" | "Meta-Analysis" | "Review" | "Case Reports" | "Guideline")[];
         };
         /** UpdateTemplateActiveRequest */
         UpdateTemplateActiveRequest: {
@@ -14005,6 +14603,19 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /**
+         * WordTerm
+         * @description A word or phrase searched in titles and abstracts.
+         */
+        WordTerm: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "word";
+            /** Text */
+            text: string;
         };
         /**
          * ZoteroAction
@@ -18505,6 +19116,405 @@ export interface operations {
             };
         };
     };
+    read_search_strategy_api_v1_projects__project_id__search_strategy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_StrategyPageRead_"];
+                };
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The strategy was saved by a newer version of prumo */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    save_search_strategy_api_v1_projects__project_id__search_strategy_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StrategySave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_StrategyRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Another version is stored (STRATEGY_CHANGED); the details hold it, and are null when no strategy is stored */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request body over 2,000,000 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An unknown or invalid field, or a query longer than 50,000 characters */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The strategy was saved by a newer version of prumo */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    check_search_known_articles_api_v1_projects__project_id__search_strategy_known_articles_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnownArticlesCheck"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_KnownArticlesRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Another version is stored, or none (STRATEGY_CHANGED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request body over 2,000,000 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A query with an unclosed quotation mark or bracket, or an unknown or invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 60 PubMed term counts or 30 requests a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PubMed did not answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PubMed is not configured on this server, or the strategy was saved by a newer version of prumo */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_mesh_heading_api_v1_projects__project_id__search_strategy_mesh_heading_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeshHeadingQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MeshHeadingRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request body over 2,000,000 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No heading with this name (MESH_HEADING_UNKNOWN), an invalid name, or an unknown field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 30 MeSH lookups a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description MeSH did not answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    search_mesh_headings_api_v1_projects__project_id__search_strategy_mesh_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeshSearch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MeshHeadingsRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request body over 2,000,000 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A text under 3 or over 200 characters, with quotation marks or square brackets, or an unknown field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 30 MeSH lookups a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description MeSH did not answer */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    count_search_terms_api_v1_projects__project_id__search_strategy_term_counts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TermCountsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_TermCountsRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request body over 2,000,000 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No term, more than 5, or an unknown or invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 120 requests a minute; a spent quota of term counts is told per term instead */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PubMed is not configured on this server */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_search_runs_api_v1_projects__project_id__searches_get: {
         parameters: {
             query?: never;
@@ -18628,6 +19638,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The saved strategy is not the version sent, or the query is not its text (STRATEGY_CHANGED); PubMed was not asked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description A blank query, one over 50,000 characters or with NUL, a date over a day from the UTC date, an unknown field, or more records than one search can bring in (SEARCH_TOO_LARGE) */
             422: {
                 headers: {
@@ -18649,7 +19666,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description NCBI_EMAIL unset or task queue unavailable; nothing was saved */
+            /** @description NCBI_EMAIL unset, task queue unavailable or a strategy saved by a newer version of prumo; nothing was saved */
             503: {
                 headers: {
                     [name: string]: unknown;

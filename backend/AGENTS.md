@@ -184,6 +184,9 @@ guard that drifted or was never made.
 - **Counting a query in a source** → `search.preview.preview_search`
   (`docs/reference/search-preview.md`); it checks the reviewer role and the person's quota
   itself, and never commits the caller's session.
+- **The search strategy** is read and written only through `search.strategy`
+  (`docs/reference/current-strategy.md`); its query text is made only by
+  `search/render/pubmed.py`.
 - **"Somebody chose this value"** → `protocol_history.was_chosen`; a stored
   `interventional` or `other` alone does not say so. Confirming a stored type is
   `protocol_version_service.record_review_type`, the only version without a change.

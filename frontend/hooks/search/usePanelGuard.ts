@@ -16,11 +16,20 @@ interface PanelGuardInput {
   /** `searchPanel` of the URL. */
   panel: string | null;
   unsaved: boolean;
+  /**
+   * Unsaved work beside the panels. It arms the leave guard only: a move inside
+   * the Search section never asks because of it, and `discard` never drops it.
+   */
+  alsoUnsaved: boolean;
+  /** That work is sent as the person leaves, so only the guard's other exits ask. */
+  sentOnLeave: boolean;
+  /** The person left without saving: that work is not sent after all. */
+  abandonAlso: () => void;
   /** Drops what was typed. */
   discard: () => void;
 }
 
-export function usePanelGuard({panel, unsaved, discard}: PanelGuardInput) {
+export function usePanelGuard({panel, unsaved, alsoUnsaved, sentOnLeave, abandonAlso, discard}: PanelGuardInput) {
   const location = useLocation();
   const navigationType = useNavigationType();
   const navigate = useNavigate();
@@ -39,14 +48,23 @@ export function usePanelGuard({panel, unsaved, discard}: PanelGuardInput) {
     return `${location.pathname}?${params.toString()}`;
   };
 
-  useLeaveGuard(unsaved, (to) => {
-    const target = new URL(to, window.location.origin);
-    return (
-      target.pathname === location.pathname &&
-      resolveProjectSection(target.searchParams) === 'search' &&
-      target.searchParams.get(PARAM) === held
-    );
-  });
+  const inSection = (target: URL) =>
+    target.pathname === location.pathname && resolveProjectSection(target.searchParams) === 'search';
+
+  // One guard for the section: a second `useLeaveGuard` would overwrite it.
+  useLeaveGuard(
+    unsaved || alsoUnsaved,
+    (to) => {
+      const target = new URL(to, window.location.origin);
+      const keepsPanel = !unsaved || (inSection(target) && target.searchParams.get(PARAM) === held);
+      return keepsPanel && (!alsoUnsaved || inSection(target) || sentOnLeave);
+    },
+    (to) => {
+      // A question about a panel alone leaves that work to be sent.
+      const leaves = to === null || !inSection(new URL(to, window.location.origin));
+      if (leaves && alsoUnsaved && !sentOnLeave) abandonAlso();
+    },
+  );
 
   // Opened by its URL: put the list under the panel, so Back lands in the section.
   const arrived = useRef(false);

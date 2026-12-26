@@ -19,16 +19,6 @@ from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
 from app.models.search_run import SearchRun
 from app.repositories.base import BaseRepository
 
-# The ONE expression for a run's file hash: a run the old code opened has it only in the
-# JSON. Nothing compares ``file_sha256`` alone.
-RUN_FILE_SHA256 = func.coalesce(
-    ArticleSyncRun.file_sha256, ArticleSyncRun.failure_summary["file"]["sha256"].astext
-)
-#: The same for the file's name.
-RUN_FILE_NAME = func.coalesce(
-    ArticleSyncRun.file_name, ArticleSyncRun.failure_summary["file"]["name"].astext
-)
-
 
 def doi_match_key(
     column: ColumnElement[str | None] | InstrumentedAttribute[str | None],
@@ -450,7 +440,7 @@ class ArticleSyncRunRepository(BaseRepository[ArticleSyncRun]):
                 ArticleSyncRun.project_id == project_id,
                 ArticleSyncRun.requested_by_user_id == requested_by,
                 ArticleSyncRun.source == source,
-                RUN_FILE_SHA256 == sha256,  # noqa: SIM300 (a column, not a constant)
+                ArticleSyncRun.file_sha256 == sha256,
                 ArticleSyncRun.total_received == total,
                 or_(same_import, and_(unfinished, SearchRun.withdrawn_at.is_(None))),
             )

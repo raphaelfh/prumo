@@ -81,3 +81,10 @@ export function searchDraftProblem(draft: SearchDraft): string | null {
 export function isSearchDraftReady(draft: SearchDraft): boolean {
   return searchDraftProblem(draft) === null;
 }
+
+/** What the button that runs a checked PubMed query says. */
+export function runLabel(count: number, running: boolean): string {
+  if (running) return t('search', 'running');
+  if (count === 0) return t('search', 'runZero');
+  return count === 1 ? t('search', 'runOne') : fill(t('search', 'run'), {n: count.toLocaleString('en-US')});
+}

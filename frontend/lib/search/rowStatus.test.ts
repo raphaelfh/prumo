@@ -28,6 +28,7 @@ const row = (over: Partial<SearchRow> = {}): SearchRow => ({
   corrected_at: null,
   withdrawn_at: null,
   withdrawn_by_name: null,
+  strategy: null,
   can_change: false,
   ...over,
 });
