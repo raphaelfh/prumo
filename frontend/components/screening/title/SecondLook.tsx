@@ -152,7 +152,7 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
   };
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2">
+    <div className="flex h-full min-h-0 flex-col gap-2 p-2">
       <UnsavedLine projectId={projectId} />
       <h2 className="shrink-0 text-base font-semibold text-foreground">{t('screeningLists', 'secondLookTitle')}</h2>
       {body()}

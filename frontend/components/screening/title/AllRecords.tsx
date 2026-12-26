@@ -84,7 +84,7 @@ export function AllRecords({projectId, config}: {projectId: string; config: Scre
   ];
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-2">
+    <div className="flex h-full min-h-0 flex-col gap-2 p-2">
       <UnsavedLine projectId={projectId} />
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-foreground">{t('screeningLists', 'allRecordsTitle')}</h2>
