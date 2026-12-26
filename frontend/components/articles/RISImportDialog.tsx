@@ -2,7 +2,7 @@
  * RIS import dialog: parses the file in the browser, previews the records, asks
  * which search found them (unless the project has the file under one already),
  * sends them in batches to the typed import endpoint and shows what happened
- * (progress, created, already in the project, refused records, unread lines),
+ * (progress, created, fields left out, copies, refused records, unread lines),
  * with a way to go on after a failed batch and on to Screening.
  */
 
@@ -52,7 +52,7 @@ const FAILURE_REASON_KEY = {
     RECORD_TOO_LARGE: 'risReasonRecordTooLarge',
 } as const;
 
-/** A person's name for each bounded field of a record the server can refuse. */
+/** A person's name for each bounded field of a record: the server leaves it out, or refuses the record. */
 const FIELD_NAME_KEY = {
     title: 'risFieldTitle',
     abstract: 'risFieldAbstract',
@@ -477,7 +477,21 @@ export function RISImportDialog({
                     {summary && (
                         <div className="space-y-2 text-[13px] text-foreground">
                             {summary.created > 0 && <p>{fill(t('articles', 'risResultCreated'), {n: count(summary.created)})}</p>}
-                            {summary.skipped > 0 && <p>{fill(t('articles', 'risResultSkipped'), {n: count(summary.skipped)})}</p>}
+                            {summary.leftOut.records > 0 && (
+                                <p>
+                                    {fill(t('articles', 'risResultLeftOut'), {
+                                        n: count(summary.leftOut.records),
+                                        fields: fieldNames(summary.leftOut.fields),
+                                    })}
+                                </p>
+                            )}
+                            {summary.skipped > 0 && (
+                                <p>
+                                    {fill(t('articles', summary.skipped === 1 ? 'risResultSkippedOne' : 'risResultSkippedMany'), {
+                                        n: count(summary.skipped),
+                                    })}
+                                </p>
+                            )}
                             {toldJoined && (
                                 <p className="wrap-anywhere">
                                     {fill(t('search', 'fileJoined'), {
@@ -520,7 +534,7 @@ export function RISImportDialog({
                                 {count(records.length)} {t('articles', 'risRecordsFound')}
                             </p>
                             <ScrollArea className="h-[140px] rounded-md border border-border/40 p-3">
-                                <ul className="text-[13px] text-foreground space-y-1 list-none">
+                                <ul className="wrap-anywhere text-[13px] text-foreground space-y-1 list-none">
                                     {previewTitles.map((line, i) => (
                                         <li key={i}>{line}</li>
                                     ))}

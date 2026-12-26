@@ -88,6 +88,25 @@ describe("ArticlesList row controls", () => {
     });
 });
 
+describe("ArticlesList keywords", () => {
+    it("keeps a long keyword on one line, with its full text on hover and in the page", async () => {
+        const keyword = "Procedimentos Cirúrgicos Minimamente Invasivos/métodos";
+        localStorage.setItem("articles-list-visible-columns-v3", JSON.stringify({keywords: true}));
+        renderList([{...article("a1", "First article"), keywords: [keyword, "Two", "Three"]} as Article]);
+
+        const text = await screen.findByText(keyword);
+        expect(text).toHaveClass("truncate");
+        expect(text).toHaveAttribute("title", keyword);
+        // The chip can shrink to its cell and the count beside it does not wrap below.
+        expect(text.parentElement).toHaveClass("min-w-0");
+        expect(screen.getByText("+2")).toHaveClass("shrink-0");
+        expect(screen.getByText("+2").parentElement).not.toHaveClass("flex-wrap");
+        // Else the text on one line would widen the column.
+        expect(screen.getByText("+2").parentElement).toHaveClass("contain-inline-size");
+        localStorage.clear();
+    });
+});
+
 describe("ArticlesList column breakpoints", () => {
     it("hides each column's header and cells from the same width", async () => {
         const visible = ["pdf", "source", "authors", "journal", "year", "screening", "keywords", "doi", "abstract",

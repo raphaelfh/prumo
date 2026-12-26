@@ -186,12 +186,15 @@ function parseMonthDay(s: string | null): { month: number | null; day: number | 
     };
 }
 
+const LINK = /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.)/i;
+
 /**
- * Build page string from SP and EP
+ * Build page string from SP and EP. LILACS also writes links there: a link is not a page.
  */
 function buildPages(record: ParsedRisRecord): string | null {
-    const sp = first(record, 'SP');
-    const ep = first(record, 'EP');
+    const page = (tag: string) => all(record, tag).find(value => !LINK.test(value));
+    const sp = page('SP');
+    const ep = page('EP');
     if (sp && ep) return `${sp}-${ep}`;
     if (sp) return sp;
     if (ep) return ep;

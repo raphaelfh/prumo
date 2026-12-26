@@ -63,6 +63,8 @@ export interface RisImportProgress {
   created: number;
   skipped: number;
   refused: RisRefusedRow[];
+  /** The created ones without all of the file's text: how many, and the fields that were too long. */
+  leftOut: {records: number; fields: string[]};
   /** The search the run ended up in: not always the one it named. */
   search: SearchRunRef | null;
   /** That search was there before this import: the import joined it. */
@@ -138,6 +140,7 @@ export async function importRisFile(
           created: 0,
           skipped: 0,
           refused: tooLarge.map(tooLargeRow),
+          leftOut: {records: 0, fields: []},
           search: null,
           searchExisted: false,
         };
@@ -169,7 +172,8 @@ export async function importRisFile(
     );
     if (!result.ok) return {progress, error: result.error};
 
-    const {sync_run_id, created, skipped, failed} = result.data;
+    // A server older than this page does not name what it left out.
+    const {sync_run_id, created, skipped, failed, left_out: leftOut = []} = result.data;
     const refused = failed.map(({index, title, reason, fields}) => ({line: sent[index].line, title, reason, fields}));
     progress = {
       ...progress,
@@ -179,6 +183,10 @@ export async function importRisFile(
       created: progress.created + created,
       skipped: progress.skipped + skipped,
       refused: [...progress.refused, ...refused].sort((a, b) => a.line - b.line),
+      leftOut: {
+        records: progress.leftOut.records + leftOut.length,
+        fields: [...new Set([...progress.leftOut.fields, ...leftOut.flatMap((one) => one.fields)])],
+      },
       search: result.data.search ?? null,
       searchExisted: result.data.search_existed,
     };

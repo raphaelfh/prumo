@@ -199,6 +199,19 @@ describe('parseRisFile', () => {
     expect(record.fields.AB).toEqual(['Patients ZZ - one space']);
   });
 
+  it.each([
+    [['SP  - https://bvs.example/a.pdf', 'EP  - 12'], '12'],
+    [['SP  - 7', 'EP  - http://bvs.example/a.pdf'], '7'],
+    [['SP  - HTTPS://bvs.example/a.pdf', 'EP  - www.bvs.example/a'], null],
+    [['SP  - https://bvs.example/a.pdf', 'SP  - 7', 'EP  - 12'], '7-12'],
+    [['SP  - e1003:2', 'EP  - S14'], 'e1003:2-S14'],
+  ])('a link in SP or EP is not a page: %j', (lines, pages) => {
+    const record = mapped(...lines);
+    expect(record.pages).toBe(pages);
+    // The raw tags keep what the file says.
+    expect([...(record.ris_fields?.SP ?? []), ...(record.ris_fields?.EP ?? [])]).toEqual(lines.map((l) => l.slice(6)));
+  });
+
   it('a wrapped line that looks like a tag stays text', () => {
     expect(mapped('AB  - Patients had a', 'CT - scan of the chest').abstract).toBe('Patients had a CT - scan of the chest');
   });
