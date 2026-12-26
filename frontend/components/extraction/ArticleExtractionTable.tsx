@@ -218,7 +218,8 @@ export function ArticleExtractionTable({ projectId, templateId, toolbarActions, 
     // Progress is re-read when the table mounts (returning from a run screen
     // remounts it), as the old article load did.
   useEffect(() => {
-    void queryClient.invalidateQueries({ queryKey: articleExtractionValuesKeys.all });
+    // The read this mount has just sent is fresh: it is not sent twice.
+    void queryClient.invalidateQueries({ queryKey: articleExtractionValuesKeys.all }, { cancelRefetch: false });
   }, [projectId, templateId, queryClient]);
 
     // Compute extraction progress
