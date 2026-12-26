@@ -133,6 +133,26 @@ describe('importRisFile', () => {
   });
 });
 
+describe('importRisFile and what was left out', () => {
+  const leftOut = (index: number, ...fields: string[]) => ({index, title: 'x', fields});
+
+  it('counts the records of every batch and names each field once', async () => {
+    apiClientMock
+      .mockResolvedValueOnce(answer(500, {left_out: [leftOut(3, 'keywords'), leftOut(9, 'abstract', 'keywords')]}))
+      .mockResolvedValueOnce(answer(1, {left_out: [leftOut(500, 'abstract', 'doi')]}));
+
+    const {progress} = await importRisFile('p1', risFile(501), null, null, () => {});
+
+    expect(progress.leftOut).toEqual({records: 3, fields: ['keywords', 'abstract', 'doi']});
+  });
+
+  it('a server that does not name them yet left out nothing', async () => {
+    apiClientMock.mockResolvedValueOnce(answer(2));
+    const {progress} = await importRisFile('p1', risFile(2), null, null, () => {});
+    expect(progress.leftOut).toEqual({records: 0, fields: []});
+  });
+});
+
 describe('importRisFile with a search', () => {
   const SEARCH = {source: 'embase', searched_on: '2026-12-20'} as const;
   const JOINED = {id: 's1', source: 'scopus', source_label: null, searched_on: '2026-12-01'};

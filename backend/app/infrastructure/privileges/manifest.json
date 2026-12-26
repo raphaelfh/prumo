@@ -563,6 +563,16 @@
       ],
       "public": []
     },
+    "search_suggestion_decisions": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "search_suggestion_runs": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
     "studies": {
       "anon": [],
       "authenticated": [

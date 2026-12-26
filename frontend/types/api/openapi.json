@@ -5840,6 +5840,102 @@
         "title": "ApiResponse[StudyRead]",
         "type": "object"
       },
+      "ApiResponse_SuggestionRunRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SuggestionRunRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[SuggestionRunRead]",
+        "type": "object"
+      },
+      "ApiResponse_SuggestionsRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SuggestionsRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[SuggestionsRead]",
+        "type": "object"
+      },
       "ApiResponse_TakeOverDraftLockResponse_": {
         "properties": {
           "data": {
@@ -20518,7 +20614,7 @@
         "description": "A record that was not imported.",
         "properties": {
           "fields": {
-            "description": "With FIELD_TOO_LONG, the fields over their cap (nothing is truncated); else empty.",
+            "description": "With FIELD_TOO_LONG, what is over its cap: the title or the raw tags; else empty.",
             "items": {
               "type": "string"
             },
@@ -20595,6 +20691,37 @@
         "title": "RisImportFile",
         "type": "object"
       },
+      "RisImportLeftOut": {
+        "description": "A record imported without a field, or without some of its keywords or authors.",
+        "properties": {
+          "fields": {
+            "description": "The fields over their cap; the article's RIS tags keep their text.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Fields",
+            "type": "array"
+          },
+          "index": {
+            "description": "Zero-based position of the record in the file.",
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
+          "title": {
+            "description": "The record's title, cut to 200 characters.",
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "title",
+          "fields"
+        ],
+        "title": "RisImportLeftOut",
+        "type": "object"
+      },
       "RisImportRequest": {
         "additionalProperties": false,
         "description": "One batch of a file: the first one names the ``file``, the others the ``sync_run_id``.",
@@ -20668,6 +20795,14 @@
               "$ref": "#/components/schemas/RisImportFailure"
             },
             "title": "Failed",
+            "type": "array"
+          },
+          "left_out": {
+            "description": "The created ones that have a field left out.",
+            "items": {
+              "$ref": "#/components/schemas/RisImportLeftOut"
+            },
+            "title": "Left Out",
             "type": "array"
           },
           "search": {
@@ -25195,6 +25330,307 @@
           "justification"
         ],
         "title": "StudyReportWrite",
+        "type": "object"
+      },
+      "SuggestedTerm": {
+        "description": "A candidate: a term, how many records it finds, and what was decided.",
+        "properties": {
+          "count": {
+            "$ref": "#/components/schemas/TermCount"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "enum": [
+                  "accepted",
+                  "dismissed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "term": {
+            "discriminator": {
+              "mapping": {
+                "mesh": "#/components/schemas/MeshTerm",
+                "word": "#/components/schemas/WordTerm"
+              },
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MeshTerm"
+              },
+              {
+                "$ref": "#/components/schemas/WordTerm"
+              }
+            ],
+            "title": "Term"
+          }
+        },
+        "required": [
+          "index",
+          "term",
+          "count",
+          "decision"
+        ],
+        "title": "SuggestedTerm",
+        "type": "object"
+      },
+      "SuggestionDecision": {
+        "additionalProperties": false,
+        "description": "What a person did with one candidate.",
+        "properties": {
+          "candidate": {
+            "exclusiveMaximum": 20.0,
+            "minimum": 0.0,
+            "title": "Candidate",
+            "type": "integer"
+          },
+          "verdict": {
+            "enum": [
+              "accepted",
+              "dismissed"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "candidate",
+          "verdict"
+        ],
+        "title": "SuggestionDecision",
+        "type": "object"
+      },
+      "SuggestionDecisions": {
+        "additionalProperties": false,
+        "description": "What a person did with some candidates of a run.",
+        "properties": {
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/SuggestionDecision"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Decisions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "decisions"
+        ],
+        "title": "SuggestionDecisions",
+        "type": "object"
+      },
+      "SuggestionRunRead": {
+        "description": "One request for suggested terms, and its candidates.",
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/SuggestedTerm"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "concept_id": {
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "MISSING_API_KEY",
+                  "ENGINE_RETIRED",
+                  "LLM_ENDPOINT_UNAVAILABLE",
+                  "INVALID_OUTPUT",
+                  "TIMEOUT",
+                  "STOPPED",
+                  "ACCESS_LOST",
+                  "CONCEPT_GONE",
+                  "SUGGEST_FAILED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The label of the model that made these candidates.",
+            "title": "Model"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "done",
+              "nothing",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "unchecked_headings": {
+            "description": "Suggested headings MeSH did not answer for.",
+            "title": "Unchecked Headings",
+            "type": "integer"
+          },
+          "unknown_headings": {
+            "description": "Suggested headings that MeSH does not have.",
+            "title": "Unknown Headings",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "request_id",
+          "concept_id",
+          "status",
+          "error_code",
+          "model",
+          "candidates",
+          "unknown_headings",
+          "unchecked_headings"
+        ],
+        "title": "SuggestionRunRead",
+        "type": "object"
+      },
+      "SuggestionStart": {
+        "additionalProperties": false,
+        "description": "Ask for suggested terms for one concept of the saved strategy.",
+        "properties": {
+          "concept_id": {
+            "pattern": "^[a-z0-9-]{1,36}$",
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "engine": {
+            "description": "The engine the page named, as the state gave it. Another one now: 409.",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Engine",
+            "type": "string"
+          },
+          "request_id": {
+            "description": "Made by the browser: the same id never runs twice.",
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "sends_question": {
+            "description": "Whether the page said that the review question is sent. It can only withhold.",
+            "title": "Sends Question",
+            "type": "boolean"
+          },
+          "strategy_version": {
+            "minimum": 1.0,
+            "title": "Strategy Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "request_id",
+          "concept_id",
+          "strategy_version",
+          "sends_question",
+          "engine"
+        ],
+        "title": "SuggestionStart",
+        "type": "object"
+      },
+      "SuggestionsRead": {
+        "description": "The newest run of each concept, and what the caller's next one would use.",
+        "properties": {
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Names that engine (provider, model and connection). A start sends it back.",
+            "title": "Engine"
+          },
+          "engine_problem": {
+            "anyOf": [
+              {
+                "enum": [
+                  "MISSING_API_KEY",
+                  "ENGINE_RETIRED",
+                  "OWN_ENGINE_RETIRED",
+                  "LLM_ENDPOINT_UNAVAILABLE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Problem"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The label of the model the caller's next run uses.",
+            "title": "Model"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/SuggestionRunRead"
+            },
+            "title": "Runs",
+            "type": "array"
+          },
+          "sends_question": {
+            "title": "Sends Question",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "model",
+          "engine",
+          "engine_problem",
+          "sends_question",
+          "runs"
+        ],
+        "title": "SuggestionsRead",
         "type": "object"
       },
       "SyncCollectionResponse": {
@@ -34619,6 +35055,200 @@
           }
         ],
         "summary": "Search Mesh Headings",
+        "tags": [
+          "searches"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/search-strategy/suggestions": {
+      "get": {
+        "description": "The newest suggestions of each concept, and what the caller's next request would use.",
+        "operationId": "read_search_suggestions_api_v1_projects__project_id__search_strategy_suggestions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_SuggestionsRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer role"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Read Search Suggestions",
+        "tags": [
+          "searches"
+        ]
+      },
+      "post": {
+        "description": "Ask for terms of one concept. Its name and terms, the other concepts' names and,\nwhen the project shares it, the review question go to the model.\n\nThe same ``request_id`` again, or a request for a concept that has one under way,\nanswers with that run.",
+        "operationId": "start_search_suggestion_api_v1_projects__project_id__search_strategy_suggestions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestionStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_SuggestionsRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer role"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "409": {
+            "description": "No usable engine or key of the caller's or the project's (MISSING_API_KEY, LLM_ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), or another engine than the page named (ENGINE_CHANGED), or another strategy version is stored, or it has no such concept (STRATEGY_CHANGED)"
+          },
+          "413": {
+            "description": "A request body over 2,000,000 bytes"
+          },
+          "422": {
+            "description": "An unknown or invalid field"
+          },
+          "429": {
+            "description": "Over 5 new suggestion requests a minute or 30 an hour, or over 30 requests a minute"
+          },
+          "503": {
+            "description": "The background queue is unavailable. A run this request stored is closed"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Start Search Suggestion",
+        "tags": [
+          "searches"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/search-strategy/suggestions/{run_id}/decisions": {
+      "post": {
+        "description": "Record which candidates were accepted or dismissed. The strategy does not change.",
+        "operationId": "decide_search_suggestions_api_v1_projects__project_id__search_strategy_suggestions__run_id__decisions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestionDecisions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_SuggestionRunRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer role"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project or suggestion run"
+          },
+          "413": {
+            "description": "A request body over 2,000,000 bytes"
+          },
+          "422": {
+            "description": "A candidate the run does not have, or an unknown or invalid field"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Decide Search Suggestions",
         "tags": [
           "searches"
         ]

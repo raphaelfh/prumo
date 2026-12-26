@@ -85,8 +85,8 @@ def embase_record(number: str, title: str = "An Embase study", **fields: Any) ->
     return ris_record(title, tags=tags, **fields)
 
 
-def lilacs_record(number: str, title: str) -> RisArticleRecord:
-    return ris_record(title, tags={"DP": ["http://bvsalud.org"], "ID": [number]})
+def lilacs_record(number: str, title: str, **fields: Any) -> RisArticleRecord:
+    return ris_record(title, tags={"DP": ["http://bvsalud.org"], "ID": [number]}, **fields)
 
 
 def bvs_medline_record(pmid: str, title: str) -> RisArticleRecord:

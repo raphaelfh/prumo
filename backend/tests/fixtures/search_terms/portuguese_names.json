@@ -1,0 +1,54 @@
+{
+  "name": "portuguese_names",
+  "note": "Names in Portuguese: English terms, and one in the language of the names.",
+  "concept": {
+    "id": "c1",
+    "name": "Insuficiência cardíaca",
+    "terms": [
+      {
+        "kind": "word",
+        "text": "insuficiência cardíaca"
+      }
+    ]
+  },
+  "others": [
+    "Telemonitoramento"
+  ],
+  "question": "Em adultos com insuficiência cardíaca, o telemonitoramento reduz internações?",
+  "reply": {
+    "words": [
+      "heart failure",
+      "cardiac failure",
+      "INSUFICIÊNCIA CARDÍACA",
+      "falência cardíaca"
+    ],
+    "headings": [
+      "Heart Failure"
+    ]
+  },
+  "mesh": {
+    "Heart Failure": "D006333"
+  },
+  "expect": {
+    "terms": [
+      {
+        "kind": "mesh",
+        "heading": "Heart Failure",
+        "descriptor": "D006333"
+      },
+      {
+        "kind": "word",
+        "text": "heart failure"
+      },
+      {
+        "kind": "word",
+        "text": "cardiac failure"
+      },
+      {
+        "kind": "word",
+        "text": "falência cardíaca"
+      }
+    ],
+    "unknown_headings": 0
+  }
+}

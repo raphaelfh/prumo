@@ -95,7 +95,7 @@ describe('RISImportDialog write path', () => {
     await userEvent.click(screen.getByRole('button', {name: /^Import 3/}));
 
     expect(await screen.findByText('2 imported')).toBeInTheDocument();
-    expect(screen.getByText('1 already in the project')).toBeInTheDocument();
+    expect(screen.getByText('1 copy left out: its study is already in the project or earlier in this file')).toBeInTheDocument();
     expect(body!.records.map((r) => r.title)).toEqual(['Study 1', 'Study 2', 'Study 3']);
     expect(screen.getByRole('link', {name: 'Go to Screening'})).toHaveAttribute('href', expect.stringContaining('tab=screening'));
     expect(onImportComplete).toHaveBeenCalledTimes(1);
@@ -136,6 +136,47 @@ describe('RISImportDialog write path', () => {
     expect(screen.getByText('Line 11: Study 3 (too long, not imported: abstract, journal)')).toBeInTheDocument();
   });
 
+  it('says in one line how many came in without a field that was too long, and which fields', async () => {
+    server.use(
+      http.post(URL, () =>
+        ok({
+          created: 2,
+          skipped: 0,
+          failed: [{index: 2, title: 'Study 3', reason: 'FIELD_TOO_LONG', fields: ['title']}],
+          left_out: [
+            {index: 0, title: 'Study 1', fields: ['abstract', 'journal_title']},
+            {index: 1, title: 'Study 2', fields: ['abstract']},
+          ],
+        }),
+      ),
+    );
+    setup();
+    await pick(3);
+
+    await userEvent.click(importButton('3'));
+
+    expect(await screen.findByText('2 imported without text that was too long: abstract, journal')).toBeInTheDocument();
+    expect(screen.getByText('2 imported')).toBeInTheDocument();
+    // The refused one stays as it was.
+    expect(screen.getByText('1 could not be imported')).toBeInTheDocument();
+    expect(screen.getByText('Line 11: Study 3 (too long, not imported: title)')).toBeInTheDocument();
+  });
+
+  it('says nothing of long fields when none was left out', async () => {
+    serveBatches();
+    setup();
+    await pick(2);
+    await userEvent.click(importButton('2'));
+    await screen.findByText('2 imported');
+    expect(screen.queryByText(/too long/)).toBeNull();
+  });
+
+  it('a preview title without spaces can wrap', async () => {
+    setup();
+    await upload(risFile(`TY  - JOUR\nTI  - ${'x'.repeat(59)}\nER  - \n`));
+    expect((await screen.findByText(/^1\. x+$/)).closest('ul')).toHaveClass('wrap-anywhere');
+  });
+
   it('shows every row when nothing could be imported', async () => {
     server.use(
       http.post(URL, () =>
@@ -167,7 +208,7 @@ describe('RISImportDialog write path', () => {
     await pick(3);
     await userEvent.click(screen.getByRole('button', {name: /^Import 3/}));
 
-    expect(await screen.findByText('3 already in the project')).toBeInTheDocument();
+    expect(await screen.findByText('3 copies left out: their studies are already in the project or earlier in this file')).toBeInTheDocument();
     expect(screen.queryByRole('link', {name: 'Go to Screening'})).toBeNull();
     expect(onImportComplete).not.toHaveBeenCalled();
   });
@@ -237,7 +278,7 @@ describe('RISImportDialog write path', () => {
     for (const calls of [1, 2]) {
       await pick(2);
       await userEvent.click(screen.getByRole('button', {name: /^Import 2/}));
-      await screen.findByText('2 already in the project');
+      await screen.findByText('2 copies left out: their studies are already in the project or earlier in this file');
       expect(bodies).toHaveLength(calls);
     }
     expect(bodies[1].first_index).toBe(0);
@@ -438,7 +479,7 @@ describe('RISImportDialog telling what went in', () => {
     await userEvent.click(importButton('900'));
 
     expect(await screen.findByText('700 imported')).toBeInTheDocument();
-    expect(screen.getByText('190 already in the project')).toBeInTheDocument();
+    expect(screen.getByText('190 copies left out: their studies are already in the project or earlier in this file')).toBeInTheDocument();
     expect(screen.getByText('10 could not be imported')).toBeInTheDocument();
   });
 

@@ -56,6 +56,17 @@ async def find_headings(
         raise _no_answer() from exc
 
 
+async def exact_heading(
+    db: AsyncSession, *, project_id: UUID, user_id: UUID, heading: str, client: MeshClient
+) -> MeshHeading | None:
+    """The heading of this name in MeSH's spelling, with one request; ``None``: MeSH has none."""
+    await _spend_a_lookup(db, project_id, user_id)
+    try:
+        return await client.exact(heading)
+    except MeshFetchError as exc:
+        raise _no_answer() from exc
+
+
 async def known_heading(
     db: AsyncSession, *, project_id: UUID, user_id: UUID, heading: str, client: MeshClient
 ) -> MeshHeadingRead:

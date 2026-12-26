@@ -384,6 +384,19 @@ describe('useStrategyDraft', () => {
     expect(draft().state).toBe('saved');
   });
 
+  it('edit says whether the draft took it', async () => {
+    const api = serveStrategy(strategyRead());
+    const {draft} = await start();
+    const taken: boolean[] = [];
+    act(() => void taken.push(draft().edit(textStrategy('mine'))));
+    api.stored = strategyRead(textStrategy('theirs'), 2);
+    await tick(800);
+    await settle();
+    expect(draft().state).toBe('conflict');
+    act(() => void taken.push(draft().edit(textStrategy('more'))));
+    expect(taken).toEqual([true, false]);
+  });
+
   it('an edit before the read answered does nothing', async () => {
     const api = serveStrategy(strategyRead());
     const answer = api.hold();

@@ -13,14 +13,14 @@
  * bans that.
  */
 
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {toast} from 'sonner';
 
 import {t} from '@/lib/copy';
 import {toResult} from '@/lib/error-utils';
 
 export interface UseCopyToClipboardResult {
-  /** True for `resetMs` after a successful copy; never flips on failure. */
+  /** True for `resetMs` after the last successful copy; never flips on failure. */
   copied: boolean;
   /** Write `text` to the clipboard. Resolves `true` on success; on failure toasts and resolves `false`. */
   copy: (text: string) => Promise<boolean>;
@@ -31,7 +31,14 @@ function writeClipboard(text: string) {
 }
 
 export function useCopyToClipboard(resetMs = 2000): UseCopyToClipboardResult {
-  const [copied, setCopied] = useState(false);
+  // A new object for each copy, so that the last one restarts the time.
+  const [lastCopy, setLastCopy] = useState<object | null>(null);
+
+  useEffect(() => {
+    if (!lastCopy) return;
+    const timer = setTimeout(() => setLastCopy(null), resetMs);
+    return () => clearTimeout(timer);
+  }, [lastCopy, resetMs]);
 
   const copy = async (text: string) => {
     const result = await writeClipboard(text);
@@ -39,10 +46,9 @@ export function useCopyToClipboard(resetMs = 2000): UseCopyToClipboardResult {
       toast.error(t('common', 'copyFailed'));
       return false;
     }
-    setCopied(true);
-    setTimeout(() => setCopied(false), resetMs);
+    setLastCopy({});
     return true;
   };
 
-  return {copied, copy};
+  return {copied: lastCopy !== null, copy};
 }

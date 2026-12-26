@@ -7,9 +7,11 @@ import {toast} from 'sonner';
 
 import {Choice} from '@/components/search/strategy/Choice';
 import {ConceptBlock, type ChangeBlocks} from '@/components/search/strategy/ConceptBlock';
+import type {Closed} from '@/components/search/strategy/SuggestTerms';
 import {Button} from '@/components/ui/button';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
+import type {Suggestions} from '@/hooks/search/useSuggestions';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
 import type {OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
@@ -37,6 +39,8 @@ interface ConceptListProps {
   page: StrategyPageRead;
   saved: StrategyDraft['saved'];
   countOf: TermCounts['countOf'];
+  suggestions: Suggestions;
+  closed: Closed;
   /** A conflict waits for its answer: the controls stay, and do nothing. */
   locked: boolean;
   onEdit: StrategyDraft['edit'];
@@ -52,9 +56,9 @@ export function ConceptList(props: ConceptListProps) {
   const root = useRef<HTMLDivElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   /** What an answer arriving late is applied to: a lookup outlives the render that sent it. */
-  const latest = useRef({document, onEdit, locked});
+  const latest = useRef({document, onEdit});
   useEffect(() => {
-    latest.current = {document, onEdit, locked};
+    latest.current = {document, onEdit};
   });
   /** The offers to undo a removal: they go with the list, whose draft they would edit. */
   const offers = useRef(new Set<string>());
@@ -64,8 +68,13 @@ export function ConceptList(props: ConceptListProps) {
   }, []);
 
   const change: ChangeBlocks = (apply, from) => {
-    const next = apply(latest.current.document);
-    if (next !== latest.current.document) latest.current.onEdit(next, from);
+    const now = latest.current;
+    const next = apply(now.document);
+    // The draft says whether it took the edit: a conflict may be there before this list shows it.
+    if (next === now.document || !now.onEdit(next, from)) return false;
+    // A second edit before the next render is over this one, not in its place.
+    latest.current = {...now, document: next};
+    return true;
   };
   const add = (proposal: StrategyPageRead['concepts'][number] | null) => {
     const next = addConcept(document, proposal);
@@ -85,10 +94,8 @@ export function ConceptList(props: ConceptListProps) {
       action: {
         label: t('strategy', 'undo'),
         onClick: (event) => {
-          const now = latest.current;
           // It stays while it cannot be done: the line by the add controls says why.
-          if (now.locked || restore(now.document) === now.document) return event.preventDefault();
-          change(restore);
+          if (!change(restore)) event.preventDefault();
         },
       },
     });
@@ -129,6 +136,8 @@ export function ConceptList(props: ConceptListProps) {
               protocolText={page.concepts.find((p) => p.element === concept.element)?.description ?? ''}
               saved={saved}
               countOf={countOf}
+              suggestions={props.suggestions}
+              closed={props.closed}
               canReview={canReview}
               locked={locked}
               autoFocus={added === concept.id}

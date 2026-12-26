@@ -1,12 +1,18 @@
-"""A PubMed that answers by the text it gets, and the day cache over memory. No network."""
+"""A PubMed and a MeSH that answer by the text they get, and the day cache over memory.
+
+No network.
+"""
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
 from uuid import UUID
 
+import httpx
+
+from app.services.mesh_client import MeshClient
 from app.services.pubmed_client import PubMedSearch
 from app.services.search.day_cache import DayCache
 from app.services.search.strategy import save_strategy
@@ -49,6 +55,40 @@ class PubMedStub:
     @asynccontextmanager
     async def open(self) -> AsyncIterator[Any]:
         yield self
+
+
+class MeshStub:
+    """NLM with the headings of ``known`` (name to descriptor), matched whatever the case.
+
+    ``fails`` names the headings whose request times out; ``calls`` is what was asked.
+    """
+
+    def __init__(
+        self,
+        known: Mapping[str, str],
+        *,
+        fails: Collection[str] = (),
+        during: Callable[[], Awaitable[None] | None] | None = None,
+    ) -> None:
+        self.calls: list[str] = []
+        self._known = known
+        self._fails = fails
+        self._during = during
+        self.client = MeshClient(transport=httpx.MockTransport(self._answer))
+
+    async def _answer(self, request: httpx.Request) -> httpx.Response:
+        asked = request.url.params["label"]
+        self.calls.append(asked)
+        if self._during and (waiting := self._during()) is not None:
+            await waiting
+        if asked in self._fails:
+            raise httpx.ReadTimeout("timed out", request=request)
+        hits = [
+            {"resource": f"http://id.nlm.nih.gov/mesh/{descriptor}", "label": heading}
+            for heading, descriptor in self._known.items()
+            if heading.casefold() == asked.casefold()
+        ]
+        return httpx.Response(200, json=hits)
 
 
 class MemoryRedis:

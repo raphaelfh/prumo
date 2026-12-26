@@ -113,7 +113,6 @@ def normalize_zotero_item(
     canonical_identity = {
         "zotero_item_key": zotero_item_key,
         "doi": doi,
-        "url_landing": url_landing,
     }
     return CanonicalArticlePayload(
         canonical_identity=canonical_identity,
@@ -262,7 +261,7 @@ def normalize_pubmed_record(*, record: ET.Element) -> CanonicalArticlePayload:
         "source_payload": {"efetch_xml": ET.tostring(record, encoding="unicode")},
     }
     return CanonicalArticlePayload(
-        canonical_identity={"pmid": pmid, "doi": doi, "url_landing": None},
+        canonical_identity={"pmid": pmid, "doi": doi},
         article_fields=article_fields,
         creator_rows=[],
     )

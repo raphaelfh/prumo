@@ -65,7 +65,8 @@ class AiUsageLedger(Base, UUIDMixin):
             name="key_scope",
         ),
         CheckConstraint(
-            "pass_kind IN ('extract', 'identify', 'verify', 'entailment', 'screen', 'draft')",
+            "pass_kind IN "
+            "('extract', 'identify', 'verify', 'entailment', 'screen', 'draft', 'suggest')",
             name="pass_kind",
         ),
         CheckConstraint("outcome IN ('ok', 'failed')", name="outcome"),

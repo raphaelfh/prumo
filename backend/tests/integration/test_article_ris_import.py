@@ -10,7 +10,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import delete, event, func, select
+from sqlalchemy import delete, event, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.error_handler import NotFoundError
@@ -25,6 +25,7 @@ from app.schemas.article_import import (
     RisImportResult,
 )
 from app.services.article_ris_import_service import ArticleRisImportService
+from app.services.search.record_ids import IdentityIndex, known_titles
 from tests.integration.conftest import SEED
 from tests.integration.helpers.ris_import import SHA, Factory
 from tests.integration.helpers.ris_import import count_rows as _count
@@ -82,10 +83,10 @@ async def test_new_records_are_created_with_provenance(db_session: AsyncSession)
     assert row.source_payload == {"ris_fields": {"TI": ["One"]}}
 
 
-async def test_match_on_pmid_doi_or_url_is_skipped_and_untouched(db_session: AsyncSession) -> None:
+async def test_match_on_pmid_doi_or_link_is_skipped_and_untouched(db_session: AsyncSession) -> None:
     by_pmid = await _existing(db_session, pmid="111", title="Keep me")
     await _existing(db_session, doi="10.1/x")
-    await _existing(db_session, url_landing="https://example.org/p")
+    await _existing(db_session, url_landing="https://example.org/p", title="Third")
 
     result = await _import(
         db_session,
@@ -164,29 +165,28 @@ async def test_the_batch_match_agrees_with_the_canonical_lookup(db_session: Asyn
     await _existing(db_session, pmid="700", created_at=newer)
     await _existing(db_session, pmid="700", created_at=older)
     await _existing(db_session, doi="HTTPS://doi.org/10.1/X")
-    await _existing(db_session, url_landing="https://example.org/u")
     await _existing(db_session, pmid="800", created_at=newer)
     await _existing(db_session, doi="10.1/split", created_at=older)
     keys: list[dict[str, str | None]] = [
-        {"pmid": "700", "doi": None, "url_landing": None},
-        {"pmid": None, "doi": "10.1/x", "url_landing": None},
-        {"pmid": None, "doi": None, "url_landing": "https://example.org/u"},
-        {"pmid": "800", "doi": "10.1/split", "url_landing": None},
-        {"pmid": "999", "doi": "10.1/split", "url_landing": None},
+        {"pmid": "700", "doi": None},
+        {"pmid": None, "doi": "10.1/x"},
+        {"pmid": "800", "doi": "10.1/split"},
+        {"pmid": "999", "doi": "10.1/split"},
     ]
     repo = ArticleRepository(db_session)
 
-    index = await repo.identity_index(
+    articles = await repo.sharing_an_identifier(
         P,
         pmids=[k["pmid"] for k in keys if k["pmid"]],
         dois=[k["doi"] for k in keys if k["doi"]],
-        urls=[k["url_landing"] for k in keys if k["url_landing"]],
+        urls=[],
     )
+    index = IdentityIndex(articles, known_titles(articles, []))
 
     for key in keys:
         canonical = await repo.get_by_canonical_identity(P, **key)
         assert canonical is not None, key
-        assert index.find(**key) == canonical.id, key
+        assert index.find(_record("Another title", **key)) == canonical.id, key
 
 
 async def test_statement_count_does_not_grow_with_the_batch(
@@ -220,20 +220,75 @@ async def test_statement_count_does_not_grow_with_the_batch(
 @pytest.mark.parametrize(
     "field",
     [
-        {"authors": ["a"] * 5_001},
-        {"authors": ["x" * 501]},
-        {"keywords": ["k"] * 5_001},
-        {"keywords": ["x" * 501]},
+        {"title": "x" * 5_001},
         {"ris_fields": {f"T{n}": ["v"] for n in range(201)}},
         {"ris_fields": {"TI": ["x" * 100_001]}},
     ],
+    ids=["title", "tags", "tag-value"],
 )
-def test_free_field_caps_are_enforced(field: dict[str, Any]) -> None:
-    payload: dict[str, Any] = {"title": "t", "ris_fields": {}, **field}
+def test_the_title_and_the_raw_tags_over_their_caps_refuse_the_record(
+    field: dict[str, Any],
+) -> None:
+    record = RisArticleRecord.model_validate({"title": "t", "ris_fields": {}, **field})
+
+    assert (record.refused_fields, record.left_out_fields) == ([next(iter(field))], [])
+
+
+SCALAR_CAPS = {
+    "abstract": 100_000,
+    "language": 100,
+    "journal_title": 2_000,
+    "journal_issn": 100,
+    "journal_publisher": 2_000,
+    "volume": 100,
+    "issue": 100,
+    "pages": 100,
+    "article_type": 100,
+    "doi": 500,
+    "pmid": 50,
+    "url_landing": 2_000,
+    "url_pdf": 2_000,
+}
+
+
+@pytest.mark.parametrize(("name", "cap"), SCALAR_CAPS.items(), ids=list(SCALAR_CAPS))
+def test_any_other_field_over_its_cap_is_left_out(name: str, cap: int) -> None:
+    tags = {"XX": ["y" * (cap + 1)]} if cap < 100_000 else {}
+    payload = {"title": "t", "volume": "7", "ris_fields": tags, name: "x" * (cap + 1)}
 
     record = RisArticleRecord.model_validate(payload)
 
-    assert record.over_cap_fields == [next(iter(field))]
+    assert (record.refused_fields, record.left_out_fields) == ([], [name])
+    assert getattr(record, name) is None
+    assert name == "volume" or record.volume == "7"
+    assert record.ris_fields == tags
+    whole = RisArticleRecord.model_validate({**payload, name: "x" * cap})
+    assert whole.left_out_fields == [] and len(getattr(whole, name)) == cap
+
+
+@pytest.mark.parametrize("name", ["authors", "keywords"])
+@pytest.mark.parametrize(
+    ("items", "kept"),
+    [
+        (["a", "x" * 501, "b", "y" * 502], ["a", "b"]),
+        (["x" * 501], None),
+        (["a"] * 5_001, None),
+    ],
+    ids=["some-items", "every-item", "too-many"],
+)
+def test_a_list_loses_only_its_items_over_their_cap(
+    name: str, items: list[str], kept: list[str] | None
+) -> None:
+    record = RisArticleRecord.model_validate({"title": "t", "ris_fields": {}, name: items})
+
+    assert (getattr(record, name), record.left_out_fields) == (kept, [name])
+
+
+def test_a_wrong_type_behind_a_long_item_is_still_a_validation_error() -> None:
+    with pytest.raises(ValidationError):
+        RisArticleRecord.model_validate(
+            {"title": "t", "ris_fields": {}, "keywords": ["x" * 501, 3]}
+        )
 
 
 def test_a_fault_other_than_a_cap_is_still_a_validation_error() -> None:
@@ -380,7 +435,7 @@ async def test_a_refusal_is_reported_again_after_a_resend(session_factory: Facto
                 _record("   "),
                 # over a cap: only validation builds it, as for a parsed request
                 RisArticleRecord.model_validate(
-                    {"title": "long", "abstract": "x" * 100_001, "ris_fields": {}}
+                    {"title": "long" * 2_000, "abstract": "x" * 100_001, "ris_fields": {}}
                 ),
                 _record("t\x00" + "y" * 300, publication_year=2**40),
             ],
@@ -394,7 +449,7 @@ async def test_a_refusal_is_reported_again_after_a_resend(session_factory: Facto
         assert once == again
         assert [(f.index, f.reason, f.fields) for f in once.failed] == [
             (4, "MISSING_TITLE", []),
-            (5, "FIELD_TOO_LONG", ["abstract"]),
+            (5, "FIELD_TOO_LONG", ["title"]),
             (6, "INSERT_FAILED", []),
         ]
         assert once.failed[2].title == ("t" + "y" * 300)[:200]
@@ -406,6 +461,67 @@ async def test_a_refusal_is_reported_again_after_a_resend(session_factory: Facto
                 )
             ).scalar_one()
         assert (run.status, run.persisted, run.skipped, run.failed) == ("completed", 4, 0, 3)
+
+
+async def test_a_record_without_its_long_fields_is_named_again_after_a_resend(
+    session_factory: Factory,
+) -> None:
+    long = RisArticleRecord.model_validate(
+        {
+            "title": "long",
+            "doi": "10.1/long",
+            "pages": "p" * 101,
+            "keywords": ["k", "x" * 501],
+            "ris_fields": {"SP": ["p" * 101]},
+        }
+    )
+    async with throwaway_project(session_factory) as pid:
+        body = _batch([_record("ok"), long, long])
+
+        once = await _send(session_factory, pid, body)
+        again = await _send(session_factory, pid, body)
+
+        assert once == again
+        # The repeat is a copy: nothing of it is stored, so nothing is left out.
+        assert (once.created, once.skipped, once.failed) == (2, 1, [])
+        assert [(r.index, r.title, r.fields) for r in once.left_out] == [
+            (1, "long", ["keywords", "pages"])
+        ]
+        async with session_factory() as session:
+            row = (
+                await session.execute(
+                    select(Article).where(Article.project_id == pid, Article.title == "long")
+                )
+            ).scalar_one()
+        assert (row.pages, row.keywords) == (None, ["k"])
+        assert row.source_payload == {"ris_fields": {"SP": ["p" * 101]}}
+
+
+async def test_a_record_refused_before_for_a_secondary_field_comes_in(
+    session_factory: Factory,
+) -> None:
+    """In an unfinished import too, where its refusal is already written."""
+    long = RisArticleRecord.model_validate({"title": "long", "pages": "p" * 101, "ris_fields": {}})
+    async with throwaway_project(session_factory) as pid:
+        await _send(session_factory, pid, _batch([long], total=2))
+        async with session_factory() as session:
+            await session.execute(delete(Article).where(Article.project_id == pid))
+            await session.execute(
+                update(ArticleSyncEvent)
+                .where(ArticleSyncEvent.project_id == pid)
+                .values(
+                    status="failed",
+                    error_code="FIELD_TOO_LONG",
+                    event_payload={"position": 0, "title": "long", "fields": ["pages"]},
+                )
+            )
+            await session.commit()
+
+        answer = await _send(session_factory, pid, _batch([long], total=2))
+
+        assert (answer.created, answer.failed) == (1, [])
+        [written] = await _events(session_factory, pid)
+        assert (written.status, written.error_code) == ("inserted", None)
 
 
 @pytest.mark.parametrize("foreign", ["requester", "project", "pubmed_run", "missing"])

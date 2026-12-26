@@ -296,7 +296,7 @@ async def test_assert_engine_ready_refuses_global_when_not_allowed(
         await assert_engine_ready(object(), project_id=_PROJECT, user_id=_USER, allow_global=False)
     assert refused.value.code == "MISSING_API_KEY" and refused.value.status_code == 409
     assert refused.value.details == {"reason": "DEPLOYMENT_KEY_NOT_ALLOWED"}
-    assert "own key" in refused.value.message
+    assert refused.value.message.startswith("Agent-started runs need your own")
 
     assert await assert_engine_ready(object(), project_id=_PROJECT, user_id=_USER) is engine
     assert (

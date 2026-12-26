@@ -10,14 +10,15 @@ names (``ON DELETE SET NULL``); only a project delete removes it.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, get_args
 from uuid import UUID, uuid4
 
 import pytest
 from pydantic import BaseModel
-from sqlalchemy import event, func, select, text
+from sqlalchemy import CheckConstraint, event, func, select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from structlog.testing import capture_logs
@@ -25,6 +26,7 @@ from structlog.testing import capture_logs
 from app.core.factories import create_ledger_session_factory
 from app.llm import entailment, verify
 from app.llm.extractor import LlmUsage, UsageLedgerWriteError
+from app.llm.pass_kinds import PassKind
 from app.llm.prompts import entry_identification, section_extraction
 from app.models.ai_usage_ledger import AiUsageLedger
 from app.models.extraction import ExtractionRun
@@ -206,6 +208,32 @@ async def test_negative_tokens_refused(db_session: AsyncSession) -> None:
     db_session.add(row)
     with pytest.raises(IntegrityError, match="ck_ai_usage_ledger_prompt_tokens_nonneg"):
         await db_session.flush()
+
+
+async def test_the_ledger_takes_every_pass_kind(db_session: AsyncSession) -> None:
+    """``alembic check`` compares no CHECK: the table, the model and ``PassKind`` agree here."""
+    kinds = get_args(PassKind)
+    assert "suggest" in kinds
+    for kind in kinds:
+        row = _ledger_row(SEED.primary_project)
+        row.pass_kind = kind
+        db_session.add(row)
+        await db_session.flush()
+
+    other = _ledger_row(SEED.primary_project)
+    other.pass_kind = "other"
+    with pytest.raises(IntegrityError, match="ck_ai_usage_ledger_pass_kind"):
+        async with db_session.begin_nested():
+            db_session.add(other)
+            await db_session.flush()
+
+    (check,) = (
+        constraint
+        for constraint in AiUsageLedger.__table__.constraints
+        if isinstance(constraint, CheckConstraint)
+        and constraint.name == "ck_ai_usage_ledger_pass_kind"
+    )
+    assert sorted(re.findall(r"'(\w+)'", str(check.sqltext))) == sorted(kinds)
 
 
 # --------------------------------------------------------------------------

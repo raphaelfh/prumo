@@ -1389,7 +1389,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0114_screening_entry"
+    expected_head = "0115_search_suggestions"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -4497,3 +4497,118 @@ async def test_0114_screening_entry_roundtrip(
         await session.execute(text(f"DELETE FROM public.projects WHERE id IN {_R114_IDS}"))
         await session.commit()
     assert await state() == (3, 2)
+
+
+# --- 0115: search suggestions -------------------------------------------------
+_R115_PROFILE = "01150000-0000-4000-8000-00000000000a"
+_R115_PROJECT = "01150000-0000-4000-8000-00000000000b"
+_R115_RUN = "01150000-0000-4000-8000-00000000000c"
+_R115_SEED = (
+    "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES "
+    f"('{_R115_PROFILE}', 'suggest-0115@integration-test.prumo.local', "
+    "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')",
+    "INSERT INTO public.profiles (id, email, full_name) VALUES "
+    f"('{_R115_PROFILE}', 'suggest-0115@integration-test.prumo.local', 'Suggest')",
+    "INSERT INTO public.projects (id, name, created_by_id, is_active) VALUES "
+    f"('{_R115_PROJECT}', 'Suggest 0115', '{_R115_PROFILE}', true)",
+    "INSERT INTO public.search_suggestion_runs (id, project_id, created_by, request_id, "
+    "concept_id, strategy_version, sends_question, engine, prompt, deadline) VALUES "
+    f"('{_R115_RUN}', '{_R115_PROJECT}', '{_R115_PROFILE}', gen_random_uuid(), 'population', "
+    "1, true, '{}', '{}', clock_timestamp())",
+    "INSERT INTO public.search_suggestion_decisions (project_id, run_id, candidate, verdict, "
+    f"decided_by) VALUES ('{_R115_PROJECT}', '{_R115_RUN}', 0, 'accepted', '{_R115_PROFILE}')",
+    "INSERT INTO public.ai_usage_ledger (project_id, provider, model, pass_kind, "
+    "prompt_version, prompt_tokens, completion_tokens, outcome) VALUES "
+    f"('{_R115_PROJECT}', 'openai', 'm', 'suggest', 'v1', 1, 1, 'ok'), "
+    f"('{_R115_PROJECT}', 'openai', 'm', 'extract', 'v1', 1, 1, 'ok')",
+)
+_R115_CLEANUP = (
+    f"DELETE FROM public.projects WHERE id = '{_R115_PROJECT}'",
+    f"DELETE FROM public.profiles WHERE id = '{_R115_PROFILE}'",
+    f"DELETE FROM auth.users WHERE id = '{_R115_PROFILE}'",
+)
+# One row per table that exists: RLS, policies, triggers, indexes.
+_R115_TABLES = text(
+    "SELECT c.relname::text, c.relrowsecurity, "
+    "(SELECT array_agg(polname::text) FROM pg_policy WHERE polrelid = c.oid), "
+    "(SELECT array_agg(tgname::text) FROM pg_trigger WHERE tgrelid = c.oid AND NOT tgisinternal), "
+    "(SELECT array_agg(indexname::text ORDER BY indexname) FROM pg_indexes "
+    " WHERE schemaname = 'public' AND tablename = c.relname) "
+    "FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' "
+    "AND c.relname LIKE 'search_suggestion_%' ORDER BY c.relname"
+)
+_R115_CHECK = text(
+    "SELECT pg_get_constraintdef(oid) LIKE '%''suggest''%', "
+    "pg_get_constraintdef(oid) LIKE '%''draft''%', convalidated "
+    "FROM pg_constraint WHERE conname = 'ck_ai_usage_ledger_pass_kind'"
+)
+_R115_LEDGER = text(
+    "SELECT count(*) FILTER (WHERE pass_kind = 'suggest'), count(*) "
+    f"FROM public.ai_usage_ledger WHERE project_id = '{_R115_PROJECT}'"
+)
+
+
+@pytest.mark.asyncio
+async def test_0115_search_suggestions_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """The downgrade drops both tables, deletes the ``suggest`` ledger rows only and narrows
+    the CHECK; the re-upgrade restores the head shape, without the deleted row."""
+    session = migration_session
+    head = [
+        (
+            "search_suggestion_decisions",
+            True,
+            None,
+            ["refuse_append_only_change"],
+            [
+                "ix_search_suggestion_decisions_decided_by",
+                "ix_search_suggestion_decisions_project_id",
+                "search_suggestion_decisions_pkey",
+                "uq_search_suggestion_decisions_verdict",
+            ],
+        ),
+        (
+            "search_suggestion_runs",
+            True,
+            None,
+            None,
+            [
+                "ix_search_suggestion_runs_concept_created",
+                "ix_search_suggestion_runs_created_by",
+                "search_suggestion_runs_pkey",
+                "uq_search_suggestion_runs_open",
+                "uq_search_suggestion_runs_request",
+            ],
+        ),
+    ]
+
+    async def rows(statement: TextClause) -> list[tuple[object, ...]]:
+        found = [tuple(row) for row in (await session.execute(statement)).all()]
+        await session.rollback()
+        return found
+
+    assert await rows(_R115_TABLES) == head
+    assert await rows(_R115_CHECK) == [(True, True, True)]
+    try:
+        for statement in _R115_SEED:
+            await session.execute(text(statement))
+        await session.commit()
+        assert await rows(_R115_LEDGER) == [(1, 2)]
+
+        _run_alembic("downgrade", "0114_screening_entry", database_url=migration_db_url)
+        assert await rows(_R115_TABLES) == []
+        assert await rows(_R115_CHECK) == [(False, True, True)]
+        assert await rows(_R115_LEDGER) == [(0, 1)]
+
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        assert await rows(_R115_TABLES) == head
+        assert await rows(_R115_CHECK) == [(True, True, True)]
+        assert await rows(_R115_LEDGER) == [(0, 1)]
+    finally:
+        # The scratch database is shared by the whole session.
+        await session.rollback()
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        for statement in _R115_CLEANUP:
+            await session.execute(text(statement))
+        await session.commit()

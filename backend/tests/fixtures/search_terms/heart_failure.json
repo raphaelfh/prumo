@@ -1,0 +1,67 @@
+{
+  "name": "heart_failure",
+  "note": "The ordinary case: synonyms, an abbreviation, a spelling and two headings.",
+  "concept": {
+    "id": "c1",
+    "name": "Heart failure",
+    "terms": [
+      {
+        "kind": "word",
+        "text": "heart failure"
+      }
+    ]
+  },
+  "others": [
+    "Telemonitoring",
+    "Hospital admission"
+  ],
+  "question": "In adults with heart failure, does telemonitoring reduce hospital admissions?",
+  "reply": {
+    "words": [
+      "cardiac failure",
+      "congestive heart failure",
+      "HFrEF",
+      "cardiac insufficiency",
+      "Heart  Failure"
+    ],
+    "headings": [
+      "heart failure",
+      "Cardiomyopathy, Dilated"
+    ]
+  },
+  "mesh": {
+    "Heart Failure": "D006333",
+    "Cardiomyopathy, Dilated": "D002311"
+  },
+  "expect": {
+    "terms": [
+      {
+        "kind": "mesh",
+        "heading": "Heart Failure",
+        "descriptor": "D006333"
+      },
+      {
+        "kind": "mesh",
+        "heading": "Cardiomyopathy, Dilated",
+        "descriptor": "D002311"
+      },
+      {
+        "kind": "word",
+        "text": "cardiac failure"
+      },
+      {
+        "kind": "word",
+        "text": "congestive heart failure"
+      },
+      {
+        "kind": "word",
+        "text": "HFrEF"
+      },
+      {
+        "kind": "word",
+        "text": "cardiac insufficiency"
+      }
+    ],
+    "unknown_headings": 0
+  }
+}

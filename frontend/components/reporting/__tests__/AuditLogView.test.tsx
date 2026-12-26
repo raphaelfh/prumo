@@ -55,6 +55,36 @@ describe('AuditLogView', () => {
     expect(screen.getByText('SECRET_CODE')).toHaveClass('sr-only');
   });
 
+  it('names a call for suggested terms, and leaves the other kinds as they are', async () => {
+    const rows = [
+      {...AI_ENTRY, id: 'e3', action: 'suggest'},
+      {...AI_ENTRY, id: 'e4', action: 'screen'},
+      {...ENTRY, id: 'e5', action: 'suggest'},
+    ];
+    server.use(http.get(AUDIT_URL, () => HttpResponse.json({ok: true, data: page(rows, 3)})));
+    view();
+    expect(await screen.findByRole('cell', {name: 'Suggested search terms'})).toBeInTheDocument();
+    expect(screen.getByRole('cell', {name: 'screen'})).toBeInTheDocument();
+    // The agent's tool of the same name keeps its own.
+    expect(screen.getAllByRole('cell', {name: 'suggest'})).toHaveLength(1);
+  });
+
+  it('names the model of an AI call, also when its tokens are not known, and none for an agent', async () => {
+    const rows = [
+      AI_ENTRY,
+      {...AI_ENTRY, id: 'e6', model: 'gpt-y', prompt_tokens: null, completion_tokens: null},
+      ENTRY,
+    ];
+    server.use(http.get(AUDIT_URL, () => HttpResponse.json({ok: true, data: page(rows, 3)})));
+    view();
+    const headers = (await screen.findAllByRole('columnheader')).map((header) => header.textContent);
+    const at = headers.indexOf('Model');
+    expect(at).toBeGreaterThan(-1);
+    const models = screen.getAllByRole('row').slice(1).map((row) => row.children[at].textContent);
+    expect(models).toEqual(['gpt-x', 'gpt-y', '']);
+    expect(screen.getAllByRole('row').map((row) => row.children.length)).toEqual(Array(4).fill(headers.length));
+  });
+
   it('keeps the pager when a later page comes back empty', async () => {
     server.use(http.get(AUDIT_URL, ({request}) => {
       const offset = Number(new URL(request.url).searchParams.get('offset') ?? '0');

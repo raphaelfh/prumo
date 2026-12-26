@@ -56,6 +56,7 @@ function asRole(isManager: boolean, loading = false) {
         role: isManager ? "manager" : "reviewer",
         isManager,
         loading,
+        reload: vi.fn(),
     });
 }
 

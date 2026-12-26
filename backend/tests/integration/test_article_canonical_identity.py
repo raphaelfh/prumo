@@ -1,4 +1,4 @@
-"""Canonical-identity lookup (PMID, DOI, URL) and the fill-only upsert, on real Postgres."""
+"""Canonical-identity lookup (PMID, DOI) and the fill-only upsert, on real Postgres."""
 
 from typing import Any
 from uuid import UUID
@@ -34,20 +34,16 @@ async def test_pmid_wins_over_doi(db_session: AsyncSession) -> None:
     assert found.id == a.id
 
 
-async def test_falls_back_to_doi_then_url(db_session: AsyncSession) -> None:
+async def test_falls_back_to_doi_and_never_to_a_link(db_session: AsyncSession) -> None:
     await _article(db_session, pmid="111")
     b = await _article(db_session, doi="10.1/x")
-    c = await _article(db_session, url_landing="https://example.org/c")
     repo = ArticleRepository(db_session)
 
     by_doi = await repo.get_by_canonical_identity(P, pmid="999", doi="10.1/x")
-    by_url = await repo.get_by_canonical_identity(P, pmid="999", url_landing=c.url_landing)
     none = await repo.get_by_canonical_identity(P, pmid="999")
 
     assert by_doi is not None
     assert by_doi.id == b.id
-    assert by_url is not None
-    assert by_url.id == c.id
     assert none is None
 
 
@@ -121,7 +117,7 @@ async def test_fill_only_upsert_fills_blanks_and_keeps_provenance(
     article, outcome = await repo.fill_only_upsert(
         project_id=P,
         payload=payload,
-        canonical_identity={"pmid": "111", "doi": "10.1/abc", "url_landing": None},
+        canonical_identity={"pmid": "111", "doi": "10.1/abc"},
         fill_fields=PUBMED_FILL_FIELDS,
     )
 
@@ -155,7 +151,7 @@ async def test_fill_only_upsert_inserts_on_no_match(db_session: AsyncSession) ->
     article, outcome = await ArticleRepository(db_session).fill_only_upsert(
         project_id=P,
         payload=payload,
-        canonical_identity={"pmid": "555", "doi": "10.1/new", "url_landing": None},
+        canonical_identity={"pmid": "555", "doi": "10.1/new"},
         fill_fields=PUBMED_FILL_FIELDS,
     )
 
@@ -194,7 +190,7 @@ def test_pubmed_fill_fields_are_the_spec_list() -> None:
 async def test_fill_only_upsert_with_nothing_to_fill_is_unchanged(db_session: AsyncSession) -> None:
     repo = ArticleRepository(db_session)
     payload = {"title": "T", "abstract": "A", "pmid": "777", "ingestion_source": "pubmed"}
-    identity = {"pmid": "777", "doi": None, "url_landing": None}
+    identity = {"pmid": "777", "doi": None}
     first, _ = await repo.fill_only_upsert(
         project_id=P, payload=payload, canonical_identity=identity, fill_fields=PUBMED_FILL_FIELDS
     )

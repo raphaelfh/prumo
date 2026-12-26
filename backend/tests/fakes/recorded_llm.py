@@ -21,7 +21,8 @@ makes from scripted data, keyed by the prompt that asked:
   raise), else ``screen_default``; a prompt no entry matches is a test bug and
   raises ``AssertionError``;
 - the protocol draft answers ``draft`` (property name -> value; the rest empty);
-- its question step answers ``question``, else that the text is answerable.
+- its question step answers ``question``, else that the text is answerable;
+- the search term suggestion answers ``suggestions`` (``words`` and ``headings``).
 
 Usage is ``usages[prompt_name]`` or ``usage``; its ``request_ids`` are the
 scripted ones, or — when the script names none — one deterministic id per
@@ -48,6 +49,7 @@ from app.llm.prompts import (
     protocol_draft,
     protocol_question,
     screening_title_abstract,
+    search_terms,
 )
 
 #: The field-level answer for a field the script does not name.
@@ -129,6 +131,7 @@ class RecordedLlm:
     screen_default: Any = None
     draft: dict[str, Any] = field(default_factory=dict)
     question: dict[str, Any] = field(default_factory=lambda: {"answerable": True})
+    suggestions: dict[str, Any] = field(default_factory=lambda: {"words": [], "headings": []})
     fail: dict[str, BaseException] = field(default_factory=dict)
     during: Callable[[Call], Awaitable[None]] | None = None
     calls: list[Call] = field(default_factory=list)
@@ -174,6 +177,7 @@ class RecordedLlm:
             screening_title_abstract.NAME,
             protocol_draft.NAME,
             protocol_question.NAME,
+            search_terms.NAME,
         }
         return [c for c in self.calls if c.prompt_name not in own]
 
@@ -207,6 +211,8 @@ class RecordedLlm:
             return self.draft
         if call.prompt_name == protocol_question.NAME:
             return self.question
+        if call.prompt_name == search_terms.NAME:
+            return self.suggestions
         script = self.fields(call) if callable(self.fields) else self.fields
         reply: dict[str, Any] = {}
         for attr, info in call.output_model.model_fields.items():

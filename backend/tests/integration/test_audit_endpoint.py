@@ -46,18 +46,21 @@ async def _agent_row(
     )
 
 
-async def _ledger_row(db: AsyncSession, project_id: UUID, token_id: UUID | None = None) -> None:
+async def _ledger_row(
+    db: AsyncSession, project_id: UUID, token_id: UUID | None = None, pass_kind: str = "screen"
+) -> None:
     await db.execute(
         text(
             "INSERT INTO public.ai_usage_ledger "
             "(project_id, owner_id, agent_token_id, provider, model, pass_kind, prompt_version, "
             "prompt_tokens, completion_tokens, outcome, request_id) "
-            "VALUES (:p, :o, :t, 'openai', 'probe-model', 'screen', 'v1', 11, 7, 'ok', :req)"
+            "VALUES (:p, :o, :t, 'openai', 'probe-model', :kind, 'v1', 11, 7, 'ok', :req)"
         ),
         {
             "p": str(project_id),
             "o": str(SEED.primary_profile),
             "t": str(token_id) if token_id else None,
+            "kind": pass_kind,
             "req": SECRET,
         },
     )
@@ -180,6 +183,25 @@ async def test_export_is_manager_only_and_payload_free(db_session: AsyncSession)
     assert as_json.status_code == 200
     assert as_json.headers["content-type"] == "application/octet-stream"
     assert {row["action"] for row in json.loads(as_json.text)} == {"propose_extraction", "screen"}
+
+
+async def test_a_suggest_call_is_listed_in_the_audit_log(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    await _ledger_row(db_session, project_id, pass_kind="suggest")
+
+    page = await _get(db_session, project_id, SEED.primary_profile)
+    as_csv = await _export(db_session, project_id, SEED.primary_profile, "csv")
+    as_json = await _export(db_session, project_id, SEED.primary_profile, "json")
+
+    for rows in (
+        page.json()["data"]["items"],
+        list(csv.DictReader(io.StringIO(as_csv.text))),
+        json.loads(as_json.text),
+    ):
+        assert [(row["source"], row["action"], row["model"]) for row in rows] == [
+            ("ai", "suggest", "probe-model")
+        ]
+    assert not any(SECRET in answer.text for answer in (page, as_csv, as_json))
 
 
 async def test_export_never_carries_another_projects_rows(db_session: AsyncSession) -> None:

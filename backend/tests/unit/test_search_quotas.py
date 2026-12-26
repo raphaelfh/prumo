@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from math import ceil
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -21,6 +22,8 @@ from app.services.search.quotas import (
     REGISTER_CHECKS,
     REGISTER_WORDS,
     RUNS,
+    SUGGESTIONS,
+    SUGGESTIONS_HOURLY,
     spend,
 )
 
@@ -128,3 +131,32 @@ def test_register_word_counts_have_a_quota_of_their_own() -> None:
         "Too many ClinicalTrials.gov word counts. Try again in a minute."
     )
     spend(REGISTER_CHECKS, "register_check", person)
+
+
+def test_term_suggestions_have_a_quota_of_their_own() -> None:
+    person = uuid4()
+    for _ in range(SUGGESTIONS.amount):
+        spend(SUGGESTIONS, "suggest", person)
+
+    with pytest.raises(RateLimitError) as refused:
+        spend(SUGGESTIONS, "suggest", person)
+
+    assert SUGGESTIONS.amount == 5
+    assert refused.value.message == "Too many term suggestions. Try again in a minute."
+    spend(RUNS, "run", person)
+
+
+def test_term_suggestions_have_an_hourly_quota_that_tells_the_wait() -> None:
+    person = uuid4()
+    for _ in range(SUGGESTIONS_HOURLY.amount):
+        spend(SUGGESTIONS_HOURLY, "suggest", person)
+
+    with pytest.raises(RateLimitError) as refused:
+        spend(SUGGESTIONS_HOURLY, "suggest", person)
+
+    assert (SUGGESTIONS_HOURLY.amount, SUGGESTIONS_HOURLY.get_expiry()) == (30, 3600)
+    assert refused.value.details is not None
+    minutes = ceil(refused.value.details["retry_after"] / 60)
+    wait = "a minute" if minutes == 1 else f"{minutes} minutes"
+    assert refused.value.message == f"Too many term suggestions. Try again in {wait}."
+    spend(SUGGESTIONS, "suggest", person)

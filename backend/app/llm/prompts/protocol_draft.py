@@ -262,20 +262,20 @@ def system_prompt(source: _Source, *, chosen: bool = False) -> str:
     return f"{base}\n\n{_CHOSEN}" if chosen else base
 
 
-def _inert(text: str) -> str:
+def inert(text: str) -> str:
     """``text`` with the "<" gone from what would open or close a fence."""
     return _FENCE_MARKS.sub(lambda marks: marks[0].translate(_NO_OPENERS), text)
 
 
 def fenced(text: str) -> str:
     """``text`` inside its fence; what would open or close a fence loses its "<"."""
-    return _USER_TEMPLATE.format(text=_inert(text))
+    return _USER_TEMPLATE.format(text=inert(text))
 
 
 def render_user_prompt(text: str, chosen: str | None = None) -> str:
     if chosen is None:
         return fenced(text)
-    return f"{fenced(text)}\n\n{_CHOSEN_TEMPLATE.format(question=_inert(chosen))}"
+    return f"{fenced(text)}\n\n{_CHOSEN_TEMPLATE.format(question=inert(chosen))}"
 
 
 def _version() -> str:

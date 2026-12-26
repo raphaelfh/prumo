@@ -101,17 +101,14 @@ interface SentRequest extends DraftRequest {
   givenBack?: true;
 }
 
-/** Counts the accounts this page has been under: raised with every clearing of what one typed. */
-let account = 0;
-
 /** An answer that arrived after the account changed: it is nobody's, and nothing is said about it. */
 export class AccountChanged extends Error {}
 
 /** `answer`, unless the account has changed since it was asked for: then it rejects. */
 export async function forThisAccount<T>(answer: Promise<T>): Promise<T> {
-  const asked = account;
+  const asked = accountNow();
   const value = await answer;
-  if (account !== asked) throw new AccountChanged();
+  if (accountNow() !== asked) throw new AccountChanged();
   return value;
 }
 
@@ -124,6 +121,8 @@ export const NEW_PROJECT_NAME = 'new-project-name';
 type Arrival = 'draft' | 'hand';
 
 interface StartTextState {
+  /** Counts the accounts this page has been under: raised with every clearing of what one typed. */
+  account: number;
   /** The text by project id; a project with no entry has none. */
   texts: Record<string, string>;
   /** The draft whose text was last given back, and that text, until it is dropped. */
@@ -157,6 +156,7 @@ export const useStartTextStore = create<StartTextState>((set, get) => {
     if (get().arrival?.projectId === projectId) set({arrival: null});
   };
   return {
+    account: 0,
     texts: {},
     returned: {},
     sent: {},
@@ -177,6 +177,11 @@ export const useStartTextStore = create<StartTextState>((set, get) => {
   };
 });
 
+/** The account this page is under, as a count: what is kept for one is told from another's by it. */
+export const accountNow = (): number => useStartTextStore.getState().account;
+/** The same, as a subscription. */
+export const useAccountNow = (): number => useStartTextStore((state) => state.account);
+
 function withoutKey<T>(record: Record<string, T>, projectId: string): Record<string, T> {
   const {[projectId]: _dropped, ...rest} = record;
   return rest;
@@ -190,8 +195,17 @@ export const startTextOf = (projectId: string): string => useStartTextStore.getS
 export const keepStartText = (projectId: string, text: string): void => useStartTextStore.getState().set(projectId, text);
 export const clearStartText = (projectId: string): void => useStartTextStore.getState().clear(projectId);
 export const clearAllStartText = (): void => {
-  account += 1;
-  useStartTextStore.setState({texts: {}, returned: {}, sent: {}, changing: {}, panels: {}, arrival: null, creating: false, left: false});
+  useStartTextStore.setState({
+    account: accountNow() + 1,
+    texts: {},
+    returned: {},
+    sent: {},
+    changing: {},
+    panels: {},
+    arrival: null,
+    creating: false,
+    left: false,
+  });
 };
 
 /** Where what is typed for another question is held: an unsent text like any other, in a place of its own. */
@@ -257,9 +271,9 @@ export function dismissStartText(projectId: string): void {
 export function claimCreation(): (() => void) | null {
   if (useStartTextStore.getState().creating) return null;
   useStartTextStore.setState({creating: true, left: false});
-  const claimed = account;
+  const claimed = accountNow();
   return () => {
-    if (account === claimed) useStartTextStore.setState({creating: false});
+    if (accountNow() === claimed) useStartTextStore.setState({creating: false});
   };
 }
 export const useCreating = (): boolean => useStartTextStore((state) => state.creating);
