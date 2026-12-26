@@ -408,7 +408,8 @@ describe('the final mark in the header', () => {
     await closeMenu();
     fake.externalMark('final');
     await reread();
-    expect(slot().getByText(label)).toHaveClass('hidden', '@[37.5rem]/headerbar:inline-block');
+    // One line, from the width where the whole bar holds it.
+    expect(slot().getByText(label)).toHaveClass('hidden', 'whitespace-nowrap', '@[58.75rem]/headerbar:inline');
     expect(slot().getByText(label)).not.toHaveAttribute('role');
     expect(slot().getByText(label)).not.toHaveAttribute('aria-live');
     await openMenu();
@@ -418,6 +419,34 @@ describe('the final mark in the header', () => {
     await openMenu();
     expect(screen.getAllByRole('menuitem', {name: label})).toHaveLength(1);
     expect(screen.getAllByRole('menuitem', {name: 'Withdraw final mark'})).toHaveLength(1);
+  });
+
+  /** The button shows its icon alone under `rem` of bar, and its words from there. */
+  const wordsFrom = (rem: string, names: (string | RegExp)[]) => {
+    for (const name of names) {
+      const button = slot().getByRole('button', {name});
+      expect(button.querySelector('span')).toHaveClass('sr-only', `@[${rem}]/headerbar:not-sr-only`);
+      expect(button.querySelector('svg')).toHaveClass(`@[${rem}]/headerbar:mr-1.5`);
+    }
+  };
+  const shared = ['Connect AI agent', /^Versions/, 'Save'];
+
+  it('beside Mark as final, the words come later', async () => {
+    await mount();
+    await userEvent.type(screen.getByLabelText('Title'), ' mine');
+    wordsFrom('56.25rem', shared);
+    wordsFrom('62rem', [MARK]);
+  });
+
+  it('beside the final label, they come later still', async () => {
+    await mountMarked();
+    await userEvent.type(screen.getByLabelText('Title'), ' mine');
+    wordsFrom('84rem', shared);
+  });
+
+  it('who cannot edit has less in the bar, so the word comes sooner', async () => {
+    await mountMarked({read: (stored) => ({...stored, can_edit: false})});
+    wordsFrom('56.25rem', [/^Versions/]);
   });
 
   it('never says approved, validated or locked', () => {

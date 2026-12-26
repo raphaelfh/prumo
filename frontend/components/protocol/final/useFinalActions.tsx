@@ -4,7 +4,7 @@ import {useRef, useState, type ReactNode} from 'react';
 
 import {MarkFinalDialog} from '@/components/protocol/final/MarkFinalDialog';
 import {WithdrawDialog} from '@/components/protocol/final/WithdrawDialog';
-import {LabelledButton, type Foldable, type HeaderAction} from '@/components/protocol/headerAction';
+import {FOLD, LabelledButton, type Fold, type Foldable, type HeaderAction} from '@/components/protocol/headerAction';
 import {focusMarkControl, MARK_BUTTON_ID, MORE_BUTTON_ID} from '@/hooks/protocol/headerFocus';
 import type {useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
@@ -38,6 +38,8 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
   foldable: Foldable[];
   menu: HeaderAction[];
   dialogs: ReactNode;
+  /** Where Connect, Versions and Save get their words, given what this adds beside them. */
+  fold: Fold;
 } {
   const {marks, can_edit: canEdit, is_empty: empty} = doc.ledger.read;
   const clashing = useProtocolFact(doc, openClashKeys) !== '';
@@ -49,20 +51,23 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
 
   const foldable: Foldable[] = [];
   const menu: HeaderAction[] = [];
+  let fold: Fold = FOLD.alone;
   // The previous API sends no marks: nothing is announced. Nothing on the start box either.
   if (marks && !starting) {
     if (marks.final) {
       const label = labelOf(marks.final);
+      // Who cannot edit has no Connect, Record or Save: everything fits much sooner.
+      fold = canEdit ? FOLD.besideFinal : FOLD.besideMark;
       foldable.push({
         action: {id: 'final', label, icon: Flag, onSelect: () => {}},
         buttonId: FINAL_LABEL_ID,
         inert: true,
         button: (
-          // Two lines on a narrower bar: on one, the longest label pushes the bell off the window.
+          // One line, from 940px of bar: under that the longest label does not fit, and it is in the menu.
           <span
             key={FINAL_LABEL_ID}
             id={FINAL_LABEL_ID}
-            className="hidden max-w-44 text-balance px-2 text-right text-[13px] leading-4 text-muted-foreground @[37.5rem]/headerbar:inline-block @[64rem]/headerbar:max-w-none">
+            className="hidden whitespace-nowrap px-2 text-[13px] text-muted-foreground @[58.75rem]/headerbar:inline">
             {label}
           </span>
         ),
@@ -75,10 +80,11 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
         onSelect: () => setOpen('mark'),
         disabled: off,
       };
+      fold = FOLD.besideMark;
       foldable.push({
         action,
         buttonId: MARK_BUTTON_ID,
-        button: <LabelledButton key={MARK_BUTTON_ID} id={MARK_BUTTON_ID} action={action} variant="outline" />,
+        button: <LabelledButton key={MARK_BUTTON_ID} id={MARK_BUTTON_ID} action={action} fold={FOLD.mark} variant="outline" />,
       });
     }
     if (canEdit && marks.can_withdraw) {
@@ -125,5 +131,5 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
     </>
   );
 
-  return {foldable, menu, dialogs};
+  return {foldable, menu, dialogs, fold};
 }

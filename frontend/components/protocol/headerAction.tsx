@@ -3,6 +3,7 @@ import type {LucideIcon} from 'lucide-react';
 import type {ReactNode} from 'react';
 
 import {Button, type ButtonProps} from '@/components/ui/button';
+import {cn} from '@/lib/utils';
 
 /** One action of the bar: a menu item, or a button and a menu item in turn. */
 export interface HeaderAction {
@@ -24,13 +25,39 @@ export interface Foldable {
   inert?: boolean;
 }
 
+/** The bar width from which a button shows its words; under it, the icon alone, named by `title`. */
+export interface Fold {
+  words: string;
+  icon: string;
+}
+
+/*
+ * The thresholds of the bar (container `headerbar`, the top bar's own width): each is where the
+ * whole bar, breadcrumb included, still fits on one line with those words. Written out in full, as
+ * Tailwind reads them from the source.
+ */
+export const FOLD = {
+  /** 740px: Connect, Versions and Save with nothing of the final mark beside them. */
+  alone: {words: 'sr-only @[46.25rem]/headerbar:not-sr-only', icon: '@[46.25rem]/headerbar:mr-1.5'},
+  /** 900px: the same beside Mark as final, or beside the final mark's label for who cannot edit. */
+  besideMark: {words: 'sr-only @[56.25rem]/headerbar:not-sr-only', icon: '@[56.25rem]/headerbar:mr-1.5'},
+  /** 992px: Mark as final. */
+  mark: {words: 'sr-only @[62rem]/headerbar:not-sr-only', icon: '@[62rem]/headerbar:mr-1.5'},
+  /** 1072px: Record amendment. */
+  record: {words: 'sr-only @[67rem]/headerbar:not-sr-only', icon: '@[67rem]/headerbar:mr-1.5'},
+  /** 1344px: Connect, Versions and Save beside the final mark's label, for who can edit. */
+  besideFinal: {words: 'sr-only @[84rem]/headerbar:not-sr-only', icon: '@[84rem]/headerbar:mr-1.5'},
+} satisfies Record<string, Fold>;
+
 export function LabelledButton({
   action: {label, short, icon: Icon, onSelect, disabled},
   id,
+  fold,
   variant = 'ghost',
 }: {
   action: HeaderAction;
   id: string;
+  fold: Fold;
   variant?: ButtonProps['variant'];
 }) {
   return (
@@ -43,8 +70,8 @@ export function LabelledButton({
       aria-label={short && label}
       disabled={disabled}
       onClick={onSelect}>
-      <Icon className="h-3.5 w-3.5 @[46.25rem]/headerbar:mr-1.5" strokeWidth={1.5} aria-hidden="true" />
-      <span className="sr-only @[46.25rem]/headerbar:not-sr-only">{short ?? label}</span>
+      <Icon className={cn('h-3.5 w-3.5', fold.icon)} strokeWidth={1.5} aria-hidden="true" />
+      <span className={fold.words}>{short ?? label}</span>
     </Button>
   );
 }
