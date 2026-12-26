@@ -28,6 +28,22 @@ const Text = ({children}: {children: string}) => (
   <p className="max-h-64 max-w-[36em] overflow-y-auto whitespace-pre-wrap break-words">{children}</p>
 );
 
+/** What a run on the register was built from, and the data it read. */
+function RegisterRun({run}: {run: NonNullable<SearchRow['register_run']>}) {
+  return (
+    <div className="max-w-[36em] break-words text-muted-foreground">
+      <p>{fill(t('register', 'usedConcepts'), {names: run.concepts.join(', ')})}</p>
+      {run.left_out.length > 0 && <p>{fill(t('register', 'notSent'), {words: run.left_out.join(', ')})}</p>}
+      <p>
+        {fill(t('register', 'dataOf'), {
+          date: formatCalendarDate(run.data_timestamp.slice(0, 10)),
+          version: run.api_version,
+        })}
+      </p>
+    </div>
+  );
+}
+
 function Details({row}: {row: SearchRow}) {
   return (
     <div className="space-y-2 pb-1 pt-1">
@@ -62,8 +78,9 @@ function Details({row}: {row: SearchRow}) {
           </ul>
         </Detail>
       )}
+      {row.register_run && <RegisterRun run={row.register_run} />}
       {row.not_found.length > 0 && (
-        <Detail label={notReturned(row.not_found_count)}>
+        <Detail label={notReturned(searchSourceLabel(row.source, row.source_label), row.not_found_count)}>
           <Text>{row.not_found.join(', ')}</Text>
           {row.not_found_count > row.not_found.length && (
             <p className="text-muted-foreground">

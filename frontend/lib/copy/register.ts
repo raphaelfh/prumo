@@ -1,4 +1,4 @@
-/** A search on ClinicalTrials.gov, run here. English only. */
+/** A search on ClinicalTrials.gov, run here, and the registers Sources offers. English only. */
 export const register = {
     title: 'Search ClinicalTrials.gov',
     receiver: 'Check and Run send the words of the concepts you pick to ClinicalTrials.gov, a service of the US National Library of Medicine.',
@@ -34,4 +34,11 @@ export const register = {
     oneRegister: 'One register is not enough. Search WHO ICTRP on its own site too, then log it here.',
     logIctrp: 'Log a WHO ICTRP search',
     credit: 'Data from ClinicalTrials.gov.',
+    offerRegister: 'Runs here, with whole words only.',
+    ictrpName: 'WHO ICTRP',
+    offerIctrp: 'Search on their site, then log it here.',
+    offerLog: 'Log a search',
+    usedConcepts: 'Concepts: {{names}}',
+    notSent: 'Not sent: {{words}}',
+    dataOf: 'Data of {{date}}, API {{version}}. The register added synonyms.',
 } as const;

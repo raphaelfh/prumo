@@ -27,9 +27,11 @@ interface PanelGuardInput {
   abandonAlso: () => void;
   /** Drops what was typed. */
   discard: () => void;
+  /** Takes the focus on close when the button that opened the panel is gone. */
+  fallbackFocus: () => HTMLElement | null;
 }
 
-export function usePanelGuard({panel, unsaved, alsoUnsaved, sentOnLeave, abandonAlso, discard}: PanelGuardInput) {
+export function usePanelGuard({panel, unsaved, alsoUnsaved, sentOnLeave, abandonAlso, discard, fallbackFocus}: PanelGuardInput) {
   const location = useLocation();
   const navigationType = useNavigationType();
   const navigate = useNavigate();
@@ -94,14 +96,15 @@ export function usePanelGuard({panel, unsaved, alsoUnsaved, sentOnLeave, abandon
     }
   });
 
-  // Closing gives the focus back to what opened the panel.
+  // Closing gives the focus back to what opened the panel. One panel that opened
+  // another took that button with it.
   const opener = useRef<HTMLElement | null>(null);
   const shown = panel !== null || unsaved;
   useEffect(() => {
     if (shown || !opener.current) return;
-    opener.current.focus();
+    (opener.current.isConnected ? opener.current : fallbackFocus())?.focus();
     opener.current = null;
-  }, [shown]);
+  }, [shown, fallbackFocus]);
 
   return {
     /** Opens `next`; `load` puts a text in its box, asking first if that would drop one. */

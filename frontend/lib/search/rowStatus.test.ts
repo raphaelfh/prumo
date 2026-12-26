@@ -90,15 +90,27 @@ describe('rowStatus', () => {
     ],
     [
       'some records not returned',
-      {imported: 810, not_found_count: 2, import_run: run({done: 812, total: 812})},
+      {source: 'pubmed', imported: 810, not_found_count: 2, import_run: run({done: 812, total: 812})},
       '810 of 812 imported',
       ['PubMed did not return 2 records'],
     ],
     [
       'one record refused and one not returned',
-      {imported: 810, refused: 1, not_found_count: 1},
+      {source: 'pubmed', imported: 810, refused: 1, not_found_count: 1},
       '810 of 812 imported',
       ['1 record was refused', 'PubMed did not return 1 record'],
+    ],
+    [
+      'studies the register did not return',
+      {source: 'clinicaltrials', not_found_count: 2},
+      '812 imported',
+      ['ClinicalTrials.gov did not return 2 records'],
+    ],
+    [
+      'one study the register did not return',
+      {source: 'clinicaltrials', not_found_count: 1},
+      '812 imported',
+      ['ClinicalTrials.gov did not return 1 record'],
     ],
   ])('%s', (_name, over, text, notes) => {
     expect(rowStatus(row(over))).toEqual({text, notes});

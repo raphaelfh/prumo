@@ -16,6 +16,10 @@ describe('matchesSourceFilter', () => {
     expect(matchesSourceFilter('zotero', ['PUBMED'])).toBe(false);
   });
 
+  it('matches a ClinicalTrials.gov study', () => {
+    expect(matchesSourceFilter('clinicaltrials', ['CLINICALTRIALS'])).toBe(true);
+  });
+
   it('matches RIS', () => {
     expect(matchesSourceFilter('RIS', ['RIS'])).toBe(true);
   });

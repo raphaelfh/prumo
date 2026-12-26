@@ -5,6 +5,7 @@ import {
   findSelectedPair,
   pairKey,
   pairsInView,
+  sourceLabel,
   viewCounts,
 } from '@/lib/duplicates/pairs';
 import type {DuplicatePair, DuplicatesRead} from '@/services/duplicatesService';
@@ -112,5 +113,11 @@ describe('differingFields', () => {
     expect(diff.has('authors')).toBe(true);
     expect(diff.has('has_review_work')).toBe(true);
     expect(diff.has('doi')).toBe(false);
+  });
+});
+
+describe('sourceLabel', () => {
+  it('names a study of the register, never Manual', () => {
+    expect(sourceLabel('clinicaltrials')).toBe('ClinicalTrials.gov');
   });
 });

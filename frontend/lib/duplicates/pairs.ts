@@ -74,6 +74,7 @@ export function differingFields(pair: DuplicatePair): Set<CompareField> {
 
 const SOURCE_LABEL = {
   pubmed: 'prismaSourcePubmed',
+  clinicaltrials: 'prismaSourceClinicaltrials',
   zotero: 'prismaSourceZotero',
   ris: 'prismaSourceRis',
   manual: 'prismaSourceManual',

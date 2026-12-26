@@ -51,11 +51,12 @@ interface LogSearchPanelProps {
   onLogged: (searchId: string) => void;
   onAddFile: (forSearch: {search: ImportSearch; name: string; searchedOn: string}, opener: HTMLElement | null) => void;
   onPaste: () => void;
+  onSearchRegister: () => void;
   onClose: () => void;
 }
 
 export function LogSearchPanel(props: LogSearchPanelProps) {
-  const {form, saved, onClose, onPaste} = props;
+  const {form, saved, onClose, onPaste, onSearchRegister} = props;
   const id = useId();
   const source = useWatch({control: form.control, name: 'source'});
 
@@ -77,7 +78,7 @@ export function LogSearchPanel(props: LogSearchPanelProps) {
       </div>
       <div className="grid items-start gap-4 @[42rem]:grid-cols-2">
         {saved ? <Saved {...props} saved={saved} /> : <Fields {...props} />}
-        {source !== '' && <SourceGuide source={source} onPaste={onPaste} />}
+        {source !== '' && <SourceGuide source={source} onPaste={onPaste} onSearchRegister={onSearchRegister} />}
       </div>
     </section>
   );

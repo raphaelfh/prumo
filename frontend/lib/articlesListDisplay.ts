@@ -132,6 +132,12 @@ export function formatArticleListCell(article: Article, columnId: string): strin
     }
 }
 
+/** The Source chip of an article: the register by its name, any other source as stored. */
+export function sourceChip(source: string | null | undefined): string {
+    if (source?.toLowerCase() === 'clinicaltrials') return t('articles', 'listSourceClinicaltrials');
+    return source ?? 'MANUAL';
+}
+
 /** The articles list's Source filter: a missing source counts as manual, case-insensitively. */
 export function matchesSourceFilter(source: string | null | undefined, selected: readonly string[]): boolean {
     return selected.includes((source ?? 'MANUAL').toUpperCase());

@@ -341,6 +341,16 @@ describe('ScreeningRecordList', () => {
     expect(listedTitles()).toEqual(titlesOf(R2, R7, R8));
   });
 
+  it('names a study of the register in the Source filter', async () => {
+    const user = userEvent.setup();
+    const study = row(10, {title: 'A registered trial', ingestion_source: 'clinicaltrials'});
+    renderList({read: records([R1, R8, study])});
+    await openFilters(user);
+    await pickOption(user, 'Source', 'ClinicalTrials.gov');
+    expect(listedTitles()).toEqual(titlesOf(study));
+    expect(screen.queryByRole('checkbox', {name: 'clinicaltrials'})).toBeNull();
+  });
+
   it('sorts by queue order by default, then title, year and status', async () => {
     const user = userEvent.setup();
     renderList();

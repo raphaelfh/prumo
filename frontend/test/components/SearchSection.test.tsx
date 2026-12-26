@@ -57,7 +57,7 @@ describe('SearchSection', () => {
     renderSearch();
     expect(await screen.findByText('No search yet')).toBeInTheDocument();
     expect(screen.getByText(/Every search is kept here/)).toBeInTheDocument();
-    expect(screen.queryByRole('region')).toBeNull();
+    expect(screen.queryByRole('region', {name: 'Databases'})).toBeNull();
   });
 
   it('an empty project offers Build a search, and ?tab=search opens Sources', async () => {
@@ -367,5 +367,186 @@ describe('the strategy a search ran', () => {
     await userEvent.click(within(dialog).getByRole('button', {name: 'Use the other version'}));
     await press('Sources view');
     expect(await screen.findByText(EARLIER)).toBeVisible();
+  });
+});
+
+const registers = () => within(screen.getByRole('region', {name: 'Registers'}));
+const OFFER = 'Search ClinicalTrials.gov';
+const LOG_OFFER = 'Log a search';
+
+describe('the registers offered in Sources', () => {
+  it('offers ClinicalTrials.gov and WHO ICTRP under Registers', async () => {
+    serve(() => [row({})]);
+    renderSearch();
+    await screen.findByRole('region', {name: 'Registers'});
+    const inside = registers();
+    expect(inside.getByText('ClinicalTrials.gov')).toBeInTheDocument();
+    expect(inside.getByText('Runs here, with whole words only.')).toBeInTheDocument();
+    expect(inside.getByRole('button', {name: OFFER})).toBeInTheDocument();
+    expect(inside.getByText('WHO ICTRP')).toBeInTheDocument();
+    expect(inside.getByText('Search on their site, then log it here.')).toBeInTheDocument();
+    expect(inside.getByRole('button', {name: LOG_OFFER})).toBeInTheDocument();
+  });
+
+  it('offers them with no search too, under the empty state', async () => {
+    serve(() => []);
+    renderSearch();
+    const empty = await screen.findByText('No search yet');
+    const region = screen.getByRole('region', {name: 'Registers'});
+    expect(empty.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(region).getByRole('button', {name: OFFER})).toBeInTheDocument();
+    expect(within(region).getByRole('button', {name: LOG_OFFER})).toBeInTheDocument();
+  });
+
+  it('the ICTRP offer goes once a live ICTRP search exists, and comes back when it is withdrawn', async () => {
+    const ictrp = row({id: 'ictrp', source: 'ictrp', kind: 'register'});
+    let rows = [row({})];
+    serve(() => rows);
+    renderSearch();
+    await screen.findByRole('region', {name: 'Registers'});
+    expect(registers().getByRole('button', {name: LOG_OFFER})).toBeInTheDocument();
+
+    rows = [row({}), ictrp];
+    await refocus();
+    await waitFor(() => expect(registers().queryByRole('button', {name: LOG_OFFER})).toBeNull());
+    expect(registers().queryByText('WHO ICTRP')).toBeNull();
+    expect(registers().getByRole('button', {name: OFFER})).toBeInTheDocument();
+
+    rows = [row({}), {...ictrp, withdrawn_at: '2026-12-10T12:00:00Z'}];
+    await refocus();
+    expect(await screen.findByRole('button', {name: LOG_OFFER})).toBeInTheDocument();
+  });
+
+  it('a viewer gets no offer', async () => {
+    serve(() => [row({id: 'reg', source: 'clinicaltrials', kind: 'register'})], false);
+    renderSearch();
+    await screen.findByRole('region', {name: 'Registers'});
+    expect(screen.queryByRole('button', {name: OFFER})).toBeNull();
+    expect(screen.queryByRole('button', {name: LOG_OFFER})).toBeNull();
+    expect(screen.queryByText('WHO ICTRP')).toBeNull();
+  });
+
+  it('the ICTRP offer opens the log panel for ICTRP', async () => {
+    serve(() => []);
+    renderSearch();
+    await userEvent.click(await screen.findByRole('button', {name: LOG_OFFER}));
+    const panel = await screen.findByRole('region', {name: 'Log a search I already ran'});
+    expect(within(panel).getByRole('combobox', {name: 'Where the records came from'})).toHaveTextContent('ICTRP');
+  });
+});
+
+const registerRow = (over: Partial<Parameters<typeof row>[0]> = {}) =>
+  row({
+    id: 'reg',
+    source: 'clinicaltrials',
+    kind: 'register',
+    query_origin: 'run_here',
+    query_text: '"heart failure"',
+    register_run: {
+      concepts: ['Heart failure', 'Readmission'],
+      left_out: ['readmi*', 'rehosp*'],
+      api_version: '2.0.5',
+      data_timestamp: '2026-12-22T10:00:05',
+    },
+    ...over,
+  });
+
+const theRow = () => within(document.querySelector<HTMLElement>('[data-search-id="reg"]')!);
+const details = () => userEvent.click(theRow().getByRole('button', {name: 'Show the query'}));
+
+describe('a row of a ClinicalTrials.gov run', () => {
+  it('a register row tells its concepts, what was not sent and the date of the data', async () => {
+    serve(() => [registerRow()]);
+    renderSearch();
+    await screen.findByRole('region', {name: 'Registers'});
+    await details();
+    expect(theRow().getByText('Concepts: Heart failure, Readmission')).toBeInTheDocument();
+    expect(theRow().getByText('Not sent: readmi*, rehosp*')).toBeInTheDocument();
+    expect(theRow().getByText('Data of Dec 22, 2026, API 2.0.5. The register added synonyms.')).toBeInTheDocument();
+  });
+
+  it.each([
+    [2, 'ClinicalTrials.gov did not return 2 records'],
+    [1, 'ClinicalTrials.gov did not return 1 record'],
+  ])('a register row says that ClinicalTrials.gov, not PubMed, did not return records (%s)', async (count, line) => {
+    serve(() => [registerRow({not_found_count: count, not_found: ['NCT001', 'NCT002'].slice(0, count)})]);
+    renderSearch();
+    await screen.findByRole('region', {name: 'Registers'});
+    expect(theRow().getAllByText(line)).toHaveLength(1);
+    await details();
+    expect(theRow().getAllByText(line)).toHaveLength(2);
+    expect(screen.queryByText(/PubMed did not return/)).toBeNull();
+  });
+
+  it('Try again on a register row sends one request', async () => {
+    let calls = 0;
+    serve(() => [
+      registerRow({
+        import_run: {sync_run_id: 'r1', status: 'failed', error_code: 'REGISTER_UNAVAILABLE', done: 0, total: 5, can_retry: true},
+      }),
+    ]);
+    server.use(
+      http.post(`${URL}/reg/import`, () => {
+        calls += 1;
+        const data = {search_id: 'reg', sync_run_id: 'r2', count: 5, import_status: 'pending'};
+        return HttpResponse.json({ok: true, data}, {status: 202});
+      }),
+    );
+    renderSearch();
+    await screen.findByRole('region', {name: 'Registers'});
+    await userEvent.dblClick(theRow().getByRole('button', {name: 'Try again'}));
+    await waitFor(() => expect(calls).toBe(1));
+  });
+
+  it('a register row has no Run again on PubMed', async () => {
+    serve(() => [registerRow()]);
+    renderSearch();
+    await screen.findByRole('region', {name: 'Registers'});
+    expect(theRow().queryByRole('button', {name: 'Run again'})).toBeNull();
+  });
+});
+
+describe('the focus after a panel of a register', () => {
+  const close = () => userEvent.click(screen.getByRole('button', {name: 'Close'}));
+  const offer = () => registers().getByRole('button', {name: OFFER});
+
+  it.each([OFFER, LOG_OFFER])('Close gives the focus back to the button that opened the panel: %s', async (name) => {
+    serveStrategy(strategyRead());
+    serve(() => [row({})]);
+    renderSearch();
+    await screen.findByRole('region', {name: 'Registers'});
+    const opener = registers().getByRole('button', {name});
+    await userEvent.click(opener);
+    await screen.findByRole('button', {name: 'Close'});
+    await close();
+    await waitFor(() => expect(opener).toHaveFocus());
+  });
+
+  it('Close after one panel opened another gives the focus to the offer: guide to register panel', async () => {
+    serveStrategy(strategyRead());
+    serve(() => [row({})]);
+    renderSearch();
+    await screen.findByRole('region', {name: 'Registers'});
+    await userEvent.click(within(screen.getByRole('banner')).getByRole('button', {name: 'Log a search I already ran'}));
+    const log = await screen.findByRole('region', {name: 'Log a search I already ran'});
+    await userEvent.click(within(log).getByRole('combobox', {name: 'Where the records came from'}));
+    await userEvent.click(await screen.findByRole('option', {name: 'ClinicalTrials.gov'}));
+    await userEvent.click(within(log).getByRole('button', {name: OFFER}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Leave without saving'}));
+    await screen.findByRole('heading', {name: OFFER});
+    await close();
+    await waitFor(() => expect(offer()).toHaveFocus());
+  });
+
+  it('Close after one panel opened another gives the focus to the offer: register panel to log panel', async () => {
+    serveStrategy(strategyRead());
+    serve(() => [row({})]);
+    renderSearch();
+    await screen.findByRole('region', {name: 'Registers'});
+    await userEvent.click(offer());
+    await userEvent.click(await screen.findByRole('button', {name: 'Log a WHO ICTRP search'}));
+    await screen.findByRole('region', {name: 'Log a search I already ran'});
+    await close();
+    await waitFor(() => expect(offer()).toHaveFocus());
   });
 });

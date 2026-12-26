@@ -14,7 +14,7 @@ import {Checkbox} from "@/components/ui/checkbox";
 import {TableBody, TableCell, TableRow} from "@/components/ui/table";
 import {Tooltip, TooltipContent, TooltipTrigger} from "@/components/ui/tooltip";
 import {useRecordWindow, type RecordWindow} from "@/hooks/useRecordWindow";
-import {ARTICLES_DATA_COLUMN_DEFS, formatArticleListCell} from "@/lib/articlesListDisplay";
+import {ARTICLES_DATA_COLUMN_DEFS, formatArticleListCell, sourceChip} from "@/lib/articlesListDisplay";
 import {t} from "@/lib/copy";
 import {doiUrl} from "@/lib/doi";
 import {TABLE_CELL_CLASS} from "@/lib/table-constants";
@@ -190,7 +190,7 @@ function ArticlesTableRow({
                            style={getColumnStyle('source')}>
                     <div className="flex items-center gap-1">
                         <Badge variant="outline" className="h-4 px-1 text-[10px] uppercase">
-                            {article.ingestion_source ?? "MANUAL"}
+                            {sourceChip(article.ingestion_source)}
                         </Badge>
                         {article.sync_state && article.sync_state !== "active" && (
                             <Badge variant="secondary" className="h-4 px-1 text-[10px]">

@@ -10,6 +10,7 @@ import {ErrorState} from '@/components/patterns/ErrorState';
 import {CorrectSearchDialog} from '@/components/search/CorrectSearchDialog';
 import {LogSearchPanel} from '@/components/search/LogSearchPanel';
 import {PastePubmedPanel} from '@/components/search/PastePubmedPanel';
+import {RegisterOffers} from '@/components/search/RegisterOffers';
 import {RegisterPanel} from '@/components/search/RegisterPanel';
 import {SearchList} from '@/components/search/SearchList';
 import {SearchListSkeleton} from '@/components/search/SearchListSkeleton';
@@ -108,6 +109,8 @@ export function SearchSection(props: SearchSectionProps) {
     alsoUnsaved: unsavedStrategy,
     sentOnLeave: strategySentOnLeave,
     abandonAlso: onAbandonStrategy,
+    // Always there for a person who may write.
+    fallbackFocus: () => root.current?.querySelector<HTMLElement>('[data-offer-register]') ?? null,
     discard: () => {
       setBox(({load}) => ({...EMPTY_BOX, load}));
       form.reset(emptyLogValues());
@@ -132,6 +135,11 @@ export function SearchSection(props: SearchSectionProps) {
   const runAgain = (query: string) => {
     onStarted(null);
     guard.open('paste', () => setBox(({load}) => ({text: query, seed: query, load: load + 1})));
+  };
+
+  const openRegister = () => {
+    onStarted(null);
+    guard.open('register');
   };
 
   // A saved panel has nothing to keep: opening again starts a new one.
@@ -251,6 +259,7 @@ export function SearchSection(props: SearchSectionProps) {
           }}
           onAddFile={(forSearch, opener) => openFiles(forSearch, log.saved?.id ?? null, true, opener)}
           onPaste={openPaste}
+          onSearchRegister={openRegister}
           onClose={() => {
             if (!log.saved) return guard.close();
             onFocus(log.saved.id);
@@ -332,7 +341,7 @@ export function SearchSection(props: SearchSectionProps) {
             </div>
           )}
           {!data.can_review && <p className="max-w-[36em] text-muted-foreground">{t('search', 'readOnly')}</p>}
-          {data.searches.length === 0 ? (
+          {data.searches.length === 0 && (
             <div className="max-w-[36em] py-6">
               <h2 className="font-medium text-foreground">{t('search', 'emptyTitle')}</h2>
               <p className="text-muted-foreground">{t('search', 'emptyBody')}</p>
@@ -350,20 +359,28 @@ export function SearchSection(props: SearchSectionProps) {
                 </div>
               )}
             </div>
-          ) : (
-            <SearchList
-              searches={data.searches}
-              actions={{
-                projectId,
-                onRunAgain: data.can_review ? runAgain : undefined,
-                onAddFile: data.can_review ? addFile : undefined,
-                onLogAgain: data.can_review ? logAgain : undefined,
-                onCorrect: (row) => openChange(row, 'correct'),
-                onWithdraw: (row) => openChange(row, 'withdraw'),
-                onRetry: () => onStarted(null),
-              }}
-            />
           )}
+          <SearchList
+            searches={data.searches}
+            actions={{
+              projectId,
+              onRunAgain: data.can_review ? runAgain : undefined,
+              onAddFile: data.can_review ? addFile : undefined,
+              onLogAgain: data.can_review ? logAgain : undefined,
+              onCorrect: (row) => openChange(row, 'correct'),
+              onWithdraw: (row) => openChange(row, 'withdraw'),
+              onRetry: () => onStarted(null),
+            }}
+            registerOffers={
+              data.can_review && (
+                <RegisterOffers
+                  showIctrp={!data.searches.some((row) => row.source === 'ictrp' && !row.withdrawn_at)}
+                  onSearch={openRegister}
+                  onLogIctrp={logIctrp}
+                />
+              )
+            }
+          />
         </>
       ) : isError ? (
         <ErrorState
