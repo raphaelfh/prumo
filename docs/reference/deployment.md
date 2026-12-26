@@ -44,7 +44,7 @@ region `sa-east-1`, São Paulo). The frontend stays on Vercel at
 
 | Service | Builder | Start | Public | Healthcheck | Limits |
 | --- | --- | --- | --- | --- | --- |
-| `prumo-web` | Coolify Dockerfile build of `backend/Dockerfile` (base directory `/backend`, branch `main`) | Dockerfile `CMD`: `python -m app.migrate && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn -k UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000}` | yes — `https://prumo-api.healthnumbers.com.br` (port 8000 behind Traefik) | `GET /health` (see Health checks below) | 1 GB, 1.5 CPU |
+| `prumo-web` | Coolify Dockerfile build of `backend/Dockerfile` (base directory `/backend`, branch `main`) | Dockerfile `CMD`: `python -m app.migrate && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn -k UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000}` | yes — `https://prumo-api.healthnumbers.com.br` (port 8000 behind Traefik) | none in Coolify (see below) | 1 GB, 1.5 CPU |
 | `prumo-worker` | same build, same image | `celery -A app.worker.celery_app worker --loglevel=info --queues=extractions,imports,exports,celery`, set with the Custom Docker Option `--entrypoint` (it replaces the Dockerfile `CMD`) | no | none (Celery serves no HTTP) | 2 GB, 2 CPU |
 | `prumo-redis` | Coolify database `redis:8.2` | no persistence (broker only: `task_acks_late` + `task_reject_on_worker_lost` cover a restart) | no — internal network only | Coolify default | — |
 
@@ -315,7 +315,7 @@ python -m app.migrate && python -m app.infrastructure.privileges apply && python
 `python -m app.migrate` is `alembic upgrade head`, tried again when a lock was in
 its way. The worker of the previous version may hold a table for longer than a
 migration's `lock_timeout` (10 s). On SQLSTATE `55P03` (lock timeout) or `40P01`
-(deadlock) it waits 50 seconds and tries again, 6 attempts at most, about 5
+(deadlock) it waits 10 seconds and tries again, 6 attempts at most, about 2
 minutes in all. Each failed attempt rolls back whole. The log says
 `migration_lock_busy` with the attempt number and the SQLSTATE, and
 `migration_gave_up` after the last one; the container then exits. Any other error
@@ -351,15 +351,18 @@ database (read through its `DATABASE_URL`) with the Alembic head of its own imag
 | --- | --- | --- |
 | at the head | starts at once | none, or `worker_schema_ready` after a wait |
 | behind | looks again every 5 seconds, without a limit | `worker_schema_waiting` with `pending_revisions`, at the start and once a minute |
-| cannot be read | the same | `worker_schema_waiting` with `error_type` |
-| ahead (a revision this image does not know) | starts | `worker_schema_ahead` with `unknown_revisions` |
+| cannot be reached | the same | `worker_schema_waiting` with `error_type` |
+| ahead (a revision this image does not know) | stops at once, exit code 1 | `worker_schema_ahead` with `unknown_revisions` |
+| cannot be read for another reason (the image, or an option in `DATABASE_URL`) | stops at once, exit code 1 | `worker_schema_unreadable` with `error_type` |
 
-While it waits, jobs stay in Redis and nothing is lost. It gives no sign of life,
+While it waits, or after it stopped, jobs stay in Redis. It gives no sign of life,
 so `/health` says `worker_ready: false` once the sign of the previous worker
-expires (3 minutes). The container itself stays up. A worker that goes on
+expires (3 minutes). The container of a waiting worker stays up. A worker that goes on
 waiting means that `prumo-web` has not migrated: read web's deployment log, not
-the worker's. With `SUPABASE_ENV=local` the worker looks once, logs
-`worker_schema_not_ready_local` and starts.
+the worker's. A worker that stopped on `worker_schema_ahead` needs the image of the
+version that migrated. With `SUPABASE_ENV=local` the worker looks once, logs
+`worker_schema_not_ready_local` and starts, whatever it found: worktrees share the
+local database, and another branch may have moved it ahead.
 
 ### Before you promote
 
@@ -395,7 +398,8 @@ If a deploy breaks production:
    images on the VPS, so this does not rebuild. A migration that already ran
    makes an older web image exit at boot (Alembic cannot locate the revision): roll
    forward instead, or run `alembic downgrade <prev>` with the new image first. An
-   older worker image starts and logs `worker_schema_ahead`.
+   older worker image stops at boot for the same reason, logs `worker_schema_ahead`,
+   and takes no job.
 2. **Slow path** (full revert): revert the bad commit on `dev` and promote
    it to `main` through the normal PR; Coolify deploys the revert.
 

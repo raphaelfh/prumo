@@ -3,17 +3,25 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from functools import partial
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 import structlog
-from celery.signals import worker_init
-from sqlalchemy.exc import OperationalError
+from alembic.util import CommandError
+from celery import Celery
+from celery import _state as celery_process
+from celery.signals import worker_init, worker_ready
+from celery.worker import WorkController
+from celery.worker import state as celery_state
+from sqlalchemy.exc import OperationalError, ProgrammingError
 
-from app.core import schema_version
+from app.core import logging as core_logging
+from app.core import schema_version, security
 from app.core.config import settings
 from app.core.schema_version import SchemaVersion, read_schema_version
+from app.llm import observability
 from app.worker import celery_app as worker
 from app.worker import queue_health, schema_gate
 
@@ -34,7 +42,9 @@ class _World:
 
     def read(self, database_url: str) -> SchemaVersion:
         self.read_from = database_url
-        found = next(self.looks)
+        found = next(self.looks, None)
+        if found is None:  # not an Exception, so that the gate cannot take it for an outage
+            pytest.fail("the worker looked again after it had to decide")
         if isinstance(found, Exception):
             raise found
         return found
@@ -79,12 +89,61 @@ def test_the_wait_has_no_limit_and_logs_once_a_minute(wait: Any) -> None:
     assert events == ["worker_schema_waiting"] * 120 + ["worker_schema_ready"]
 
 
-def test_a_schema_ahead_goes_on_and_says_so(wait: Any) -> None:
-    world, logs = wait(AHEAD)
-    assert world.sleeps == 0
-    assert [(line["event"], line["unknown_revisions"]) for line in logs] == [
-        ("worker_schema_ahead", ["0114"])
+@pytest.fixture
+def boot(monkeypatch: pytest.MonkeyPatch) -> Callable[..., tuple[_World, list[Any], int | None]]:
+    """``worker_init`` with these looks: the world, the log, and the exit code if it stopped."""
+    assert worker is not None  # imported for its signal handlers
+    monkeypatch.setattr(settings, "SUPABASE_ENV", "production")
+    monkeypatch.setattr(security, "check_encryption_key", lambda: None)
+
+    def run(*looks: SchemaVersion | Exception) -> tuple[_World, list[Any], int | None]:
+        world = _World(iter(looks))
+        monkeypatch.setattr(schema_gate, "read_schema_version", world.read)
+        monkeypatch.setattr(
+            schema_gate,
+            "wait_for_schema",
+            partial(schema_gate.wait_for_schema, sleep=world.sleep, clock=lambda: world.now),
+        )
+        code = None
+        with structlog.testing.capture_logs() as logs:
+            try:
+                worker_init.send(sender=None)
+            except SystemExit as exc:
+                code = exc.code  # type: ignore[assignment]
+        return world, logs, code
+
+    return run
+
+
+def test_a_schema_ahead_stops_the_worker_at_once(boot: Any) -> None:
+    world, logs, code = boot(AHEAD)
+    assert (code, world.sleeps) == (1, 0)
+    assert [(line["event"], line["log_level"], line["unknown_revisions"]) for line in logs] == [
+        ("worker_schema_ahead", "error", ["0114"])
     ]
+
+
+def test_a_schema_that_gets_ahead_during_the_wait_stops_the_worker(boot: Any) -> None:
+    world, logs, code = boot(BEHIND, AHEAD)
+    assert (code, world.sleeps) == (1, 1)
+    assert [line["event"] for line in logs] == ["worker_schema_waiting", "worker_schema_ahead"]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        ProgrammingError("", {}, Exception('invalid option in "postgresql://u:secret@host/db"')),
+        CommandError("Path doesn't exist: alembic"),
+    ],
+    ids=["configuration", "image"],
+)
+def test_an_error_that_waiting_cannot_heal_stops_the_worker(boot: Any, error: Exception) -> None:
+    world, logs, code = boot(error)
+    assert (code, world.sleeps) == (1, 0)
+    assert [(line["event"], line["log_level"], line["error_type"]) for line in logs] == [
+        ("worker_schema_unreadable", "error", type(error).__name__)
+    ]
+    assert "secret" not in str(logs)
 
 
 def test_a_database_out_of_reach_is_waited_for_without_its_address(wait: Any) -> None:
@@ -94,7 +153,11 @@ def test_a_database_out_of_reach_is_waited_for_without_its_address(wait: Any) ->
     assert "secret" not in str(logs)
 
 
-@pytest.mark.parametrize("found", [BEHIND, UNREACHABLE], ids=["behind", "unreachable"])
+@pytest.mark.parametrize(
+    "found",
+    [BEHIND, AHEAD, UNREACHABLE, CommandError("no such directory")],
+    ids=["behind", "ahead", "unreachable", "unreadable"],
+)
 def test_a_local_worker_looks_once_and_goes_on(
     wait: Any, monkeypatch: pytest.MonkeyPatch, found: SchemaVersion | Exception
 ) -> None:
@@ -104,11 +167,61 @@ def test_a_local_worker_looks_once_and_goes_on(
     assert [line["event"] for line in logs] == ["worker_schema_not_ready_local"]
 
 
-def test_a_waiting_worker_gives_no_sign_of_life(wait: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    redis = MagicMock()
-    monkeypatch.setattr(queue_health, "Redis", redis)
-    wait(BEHIND, READY)
-    redis.from_url.assert_not_called()
+def test_a_waiting_worker_has_started_nothing_and_gives_no_sign_of_life(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A real worker, over a broker in memory: what happens while it waits, and after."""
+    monkeypatch.setattr(settings, "SUPABASE_ENV", "production")
+    monkeypatch.setattr(security, "check_encryption_key", lambda: None)
+    # The solo pool runs the set-up of a forked child in this process.
+    monkeypatch.setattr(observability, "configure_observability", lambda **_: None)
+    monkeypatch.setattr(core_logging, "configure_logging", lambda: None)
+    monkeypatch.setattr(celery_state, "should_stop", None)
+    # The pool turns this on for the whole process; the patch puts it back.
+    monkeypatch.setattr(celery_process, "_task_join_will_block", False)
+
+    order: list[str] = []
+    world = _World(iter([BEHIND, BEHIND, READY]))
+
+    def look(database_url: str) -> SchemaVersion:
+        order.append("look")
+        return world.read(database_url)
+
+    def sleep(seconds: float) -> None:
+        order.append("wait")
+        world.sleep(seconds)
+
+    def consumer_started(_consumer: Any) -> None:
+        order.append("consumer")
+        # Celery's own switch: its loop ends at the next turn.
+        monkeypatch.setattr(celery_state, "should_stop", 0)
+
+    monkeypatch.setattr(schema_gate, "read_schema_version", look)
+    monkeypatch.setattr(
+        schema_gate,
+        "wait_for_schema",
+        partial(schema_gate.wait_for_schema, sleep=sleep, clock=lambda: world.now),
+    )
+    monkeypatch.setattr(queue_health, "mark_worker_alive", lambda: order.append("alive"))
+
+    class Worker(WorkController):
+        def on_init_blueprint(self) -> None:
+            order.append("blueprint")
+
+        def on_start(self) -> None:
+            order.append("start")
+
+        def on_consumer_ready(self, consumer: Any) -> None:
+            worker_ready.send(sender=consumer)  # as the command-line worker does
+            consumer_started(consumer)
+
+    app = Celery("gate", broker="memory://", backend="cache+memory://", set_as_current=False)
+    Worker(app=app, pool_cls="solo", concurrency=1).start()
+
+    assert order[:6] == ["look", "wait", "look", "wait", "look", "blueprint"]
+    assert "wait" not in order[6:]
+    # The hook is alive in this worker: it is the wait that kept it silent.
+    assert {"start", "consumer", "alive"} <= set(order[6:])
 
 
 def test_the_worker_waits_in_the_parent_before_it_consumes(
@@ -170,6 +283,14 @@ def test_the_url_of_either_driver_is_read(database_at: Any, url: str) -> None:
     read_schema_version(url)
     called = schema_version.create_engine.call_args  # type: ignore[attr-defined]
     assert called.args[0].render_as_string(hide_password=False) == "postgresql+psycopg://u:p@db/x"
+
+
+@pytest.mark.parametrize("option", ["ssl", "sslmode"])
+def test_the_ssl_option_of_either_driver_is_read(database_at: Any, option: str) -> None:
+    database_at(None)
+    read_schema_version(f"{URL}?{option}=require&application_name=w")
+    called = schema_version.create_engine.call_args  # type: ignore[attr-defined]
+    assert dict(called.args[0].query) == {"sslmode": "require", "application_name": "w"}
 
 
 @pytest.mark.parametrize("direct", [None, "postgresql://u:p@unreachable/x"])

@@ -10,7 +10,7 @@ from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
 from alembic.script import ScriptDirectory
 from sqlalchemy import create_engine
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import URL, make_url
 
 _BACKEND_DIR = Path(__file__).resolve().parents[2]
 #: A host that does not answer must not hold a boot, or a waiting worker's next look.
@@ -40,12 +40,22 @@ def image_heads() -> frozenset[str]:
     return frozenset(_image_script().get_heads())
 
 
+def _psycopg_url(database_url: str) -> URL:
+    """The URL for psycopg. asyncpg's ``ssl`` option is ``sslmode`` there, with the same values."""
+    url = make_url(database_url).set(drivername="postgresql+psycopg")
+    if "ssl" not in url.query:
+        return url
+    return url.set(query={"sslmode": url.query["ssl"], **url.query}).difference_update_query(
+        ["ssl"]
+    )
+
+
 def read_schema_version(database_url: str) -> SchemaVersion:
     """Read the database's revisions over a connection of its own, closed on return."""
     heads = image_heads()
     known = {script.revision for script in _image_script().walk_revisions()}
     engine = create_engine(
-        make_url(database_url).set(drivername="postgresql+psycopg"),
+        _psycopg_url(database_url),
         connect_args={"connect_timeout": _CONNECT_TIMEOUT_S},
     )
     try:
