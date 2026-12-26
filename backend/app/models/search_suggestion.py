@@ -1,6 +1,6 @@
 """AI-suggested search terms: the runs, and what people did with their candidates.
 
-Backend-written (RLS: member read, no client write). Both tables outlive the person they
+Only the API reads and writes it (RLS on, no policy, no client privilege). Both tables outlive the person they
 name (``ON DELETE SET NULL``). Decisions are append-only.
 """
 
