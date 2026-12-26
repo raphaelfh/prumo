@@ -199,13 +199,19 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
         }),
     );
   };
-  const menu: HeaderAction[] = starting
-    ? []
-    : [
-        {id: 'copy', label: t('protocol', 'copyProspero'), icon: Copy, onSelect: () => void copy()},
-        {id: 'export', label: t('protocol', 'exportProspero'), icon: Download, onSelect: exportFile},
-        ...final.menu,
-      ];
+  const menu: HeaderAction[] = [
+    // On the start box there is no text to copy or export.
+    ...(starting
+      ? []
+      : [
+          {id: 'copy', label: t('protocol', 'copyProspero'), icon: Copy, onSelect: () => void copy()},
+          {id: 'export', label: t('protocol', 'exportProspero'), icon: Download, onSelect: exportFile},
+        ]),
+    ...final.menu,
+  ];
+  // With nothing of its own, More actions goes once what it holds is drawn: the final label is the last.
+  const emptyMenuFrom =
+    menu.length > 0 ? null : final.foldable.length > 0 ? '@[61.75rem]/headerbar:hidden' : '@[24rem]/headerbar:hidden';
 
   useSetHeaderActions(
     <div className="flex items-center gap-1.5">
@@ -215,12 +221,11 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
       {foldable.map(({button}) => button)}
       <DropdownMenu onOpenChange={measureFolded}>
         <DropdownMenuTrigger asChild>
-          {/* On the start box there is no Copy or Export: the button goes once the rest is drawn. */}
           <Button
             id={MORE_BUTTON_ID}
             variant="ghost"
             size="sm"
-            className={cn(starting && '@[24rem]/headerbar:hidden')}
+            className={cn(emptyMenuFrom)}
             aria-label={t('protocol', 'headerMore')}>
             <MoreHorizontal className="h-3.5 w-3.5" strokeWidth={1.5} aria-hidden="true" />
           </Button>

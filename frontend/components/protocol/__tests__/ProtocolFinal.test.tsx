@@ -1,9 +1,9 @@
 /** The final mark in the page's header: the label, the button, the two dialogs and where focus goes. */
 import {act, fireEvent, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {http, HttpResponse} from 'msw';
+import {getResponse, http, HttpResponse} from 'msw';
 import {toast} from 'sonner';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, onTestFinished, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: vi.fn(async () => ({data: {session: {access_token: 'test-token'}}}))}},
@@ -65,6 +65,68 @@ describe('the final mark in the header', () => {
     expect(markButton()).toBeNull();
     await openMenu();
     expect(screen.queryByRole('menuitem', {name: /final/i})).toBeNull();
+  });
+
+  describe('a final protocol whose text was emptied', () => {
+    const more = () => slot().getByRole('button', {name: 'More actions'});
+    const startBox = () => screen.getByRole('button', {name: 'Fill it in myself'});
+    async function mountEmptied() {
+      const view = await mount({read: (stored) => ({...stored, is_empty: true}), waitFor: null});
+      await screen.findByRole('button', {name: 'Fill it in myself'});
+      // A mark answers with the same emptied protocol.
+      server.use(
+        http.post(`${ROUTE}/marks`, async ({request}) => {
+          const answer = await (await getResponse(view.fake.handlers, request))!.json();
+          return HttpResponse.json({...answer, data: {...answer.data, is_empty: true}});
+        }),
+      );
+      view.fake.externalMark('final');
+      view.fake.externalWrite({review_title: 'Changed since'});
+      await view.reread();
+      return view;
+    }
+    /** The bar at a width where a More actions with nothing in it is not drawn. */
+    const wideBar = () => {
+      const style = document.createElement('style');
+      style.textContent = '[class*="headerbar:hidden"] { display: none; }';
+      document.head.append(style);
+      onTestFinished(() => style.remove());
+    };
+
+    it('the start box says it is final, what changed, and offers Record amendment and Withdraw', async () => {
+      await mountEmptied();
+      expect(startBox()).toBeInTheDocument();
+      expect(slot().getByText('Final · v3 · Dec 24, 2026 · 1 change since')).toBeInTheDocument();
+      expect(slot().getByRole('button', {name: 'Record amendment'})).toBeEnabled();
+      expect(more().className).not.toContain('headerbar:hidden');
+      await userEvent.click(more());
+      expect(screen.getByRole('menuitem', {name: 'Withdraw final mark'})).toBeInTheDocument();
+      expect(screen.queryByRole('menuitem', {name: /PROSPERO/})).toBeNull();
+    });
+
+    it('an amendment recorded there: the focus goes to Versions, and More goes once the label is drawn', async () => {
+      await mountEmptied();
+      await userEvent.click(slot().getByRole('button', {name: 'Record amendment'}));
+      await within(dialog()).findByRole('list', {name: 'Changes since the mark'});
+      await userEvent.click(within(dialog()).getByRole('button', {name: 'Record amendment'}));
+      await closed();
+      expect(slot().getByText('Amendment 1 · v4')).toBeInTheDocument();
+      await waitFor(() => expect(versions()).toHaveFocus());
+      // The label is all that is left to fold.
+      expect(more()).toHaveClass('@[61.75rem]/headerbar:hidden');
+    });
+
+    it('withdrawn there: nothing final is left, and the focus stays in the bar', async () => {
+      wideBar();
+      await mountEmptied();
+      await userEvent.click(more());
+      await userEvent.click(screen.getByRole('menuitem', {name: 'Withdraw final mark'}));
+      await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name: 'Withdraw'}));
+      await closed();
+      expect(slot().queryByText(/Final/)).toBeNull();
+      expect(slot().queryByRole('button', {name: 'Record amendment'})).toBeNull();
+      await waitFor(() => expect(versions()).toHaveFocus());
+    });
   });
 
   it('text with no saved version can be marked', async () => {

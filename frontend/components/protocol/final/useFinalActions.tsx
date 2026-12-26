@@ -6,7 +6,7 @@ import {AmendDialog} from '@/components/protocol/final/AmendDialog';
 import {MarkFinalDialog} from '@/components/protocol/final/MarkFinalDialog';
 import {WithdrawDialog} from '@/components/protocol/final/WithdrawDialog';
 import {DRAWN, FOLD, LabelledButton, type Fold, type Foldable, type HeaderAction} from '@/components/protocol/headerAction';
-import {CLASH_FIRST_BUTTON_ID, focusMarkControl, MARK_BUTTON_ID, MORE_BUTTON_ID} from '@/hooks/protocol/headerFocus';
+import {CLASH_FIRST_BUTTON_ID, focusMarkControl, focusMoreControl, MARK_BUTTON_ID} from '@/hooks/protocol/headerFocus';
 import type {useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {isStarting, openClashKeys, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
@@ -49,7 +49,7 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
   // The field asked for in the dialog: the focus moves there once the dialog has closed.
   const goingTo = useRef<ProtocolFieldKey | null>(null);
   // The amendment's reason and the last mark on screen as it was typed. It outlives its dialog only
-  // when a field to choose takes that away.
+  // when a field to choose takes that away, or it is closed while being recorded and that fails.
   const [draft, setDraft] = useState<{reason: string; last: number | null} | null>(null);
   const off = doc.saving || clashing;
   const markable = Boolean(marks && !marks.final && canEdit && !empty);
@@ -66,8 +66,9 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
   const foldable: Foldable[] = [];
   const menu: HeaderAction[] = [];
   let fold: Fold = FOLD.alone;
-  // The previous API sends no marks: nothing is announced. Nothing on the start box either.
-  if (marks && !starting) {
+  // The previous API sends no marks: nothing is announced. On the start box only a final protocol,
+  // one whose text was emptied, has anything to say.
+  if (marks && (marks.final || !starting)) {
     if (marks.final) {
       const label = labelOf(marks.final);
       // Who cannot edit has no Connect, Record or Save: everything fits much sooner.
@@ -130,7 +131,8 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
   const close = () => setOpen(null);
   /** Cancel, Escape, X or recorded. */
   const closeAmend = () => {
-    setDraft(null);
+    // On its way, the reason waits for the answer: once recorded there is nothing left to amend.
+    if (!doc.saving) setDraft(null);
     close();
   };
   /** After the mark or the amend dialog: their button may be gone, or off. */
@@ -177,8 +179,8 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
         onClose={close}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          // Opened from More actions, which stays.
-          document.getElementById(MORE_BUTTON_ID)?.focus();
+          // Opened from More actions, which a withdrawal on the start box can take away.
+          focusMoreControl();
         }}
       />
     </>

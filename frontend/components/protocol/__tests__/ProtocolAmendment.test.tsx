@@ -338,6 +338,62 @@ describe('recording an amendment', () => {
     expect(reasonField()).toHaveValue(expected);
   });
 
+  /** Record, then leave the dialog while the request is held; `answer` is what it then gets. */
+  async function leftWhileSending(leave: () => Promise<void>, answer?: () => Response) {
+    const view = await mountAmendable();
+    await openAmend();
+    await userEvent.type(reasonField(), 'On its way');
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    // With no answer of its own, the fake server gives it.
+    server.use(http.post(`${ROUTE}/marks`, async () => (await held, answer?.())));
+    await recordNow();
+    await leave();
+    await closed();
+    const arrive = async () => {
+      await act(async () => release());
+      await waitFor(() => expect(recordButton() ?? versions()).toBeEnabled());
+    };
+    return {...view, arrive};
+  }
+  const escape = async () => void (await userEvent.keyboard('{Escape}'));
+
+  it.each([
+    ['Cancel', () => userEvent.click(within(dialog()).getByRole('button', {name: 'Cancel'}))],
+    ['Escape', escape],
+    ['the X', () => userEvent.click(within(dialog()).getByRole('button', {name: 'Close'}))],
+  ])('closed by %s while it is sent, a send that then fails keeps the reason', async (_how, leave) => {
+    const {arrive} = await leftWhileSending(leave, () => HttpResponse.error());
+    await arrive();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not record this. Try again.'));
+    await openAmend();
+    expect(reasonField()).toHaveValue('On its way');
+    // Closed with nothing on its way, it is dropped as ever.
+    await escape();
+    await closed();
+    await openAmend();
+    expect(reasonField()).toHaveValue('');
+  });
+
+  it('closed while it is sent, a refusal with something still to amend keeps the reason', async () => {
+    const {fake, arrive} = await leftWhileSending(escape);
+    fake.externalWrite({review_rationale: 'A colleague'});
+    await arrive();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(CHANGED));
+    await openAmend();
+    expect(reasonField()).toHaveValue('On its way');
+  });
+
+  it('closed while it is sent, once recorded the next one starts empty', async () => {
+    const {fake, reread, arrive} = await leftWhileSending(escape);
+    await arrive();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('The amendment is recorded.'));
+    fake.externalWrite({review_title: 'A third title'});
+    await reread();
+    await openAmend();
+    expect(reasonField()).toHaveValue('');
+  });
+
   it('recorded, the next one starts empty', async () => {
     const {fake, reread} = await mountAmendable();
     await openAmend();

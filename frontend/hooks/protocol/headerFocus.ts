@@ -29,6 +29,11 @@ export function focusVersionsControl(): void {
   focusFirstShown([VERSIONS_BUTTON_ID, MORE_BUTTON_ID]);
 }
 
+/** The More actions menu, or Versions where the menu has nothing to hold and is not drawn. */
+export function focusMoreControl(): void {
+  focusFirstShown([MORE_BUTTON_ID, VERSIONS_BUTTON_ID]);
+}
+
 /** The same for Connect AI agent. */
 export function focusConnectControl(): void {
   focusFirstShown([CONNECT_BUTTON_ID, MORE_BUTTON_ID]);
