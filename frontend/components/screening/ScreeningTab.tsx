@@ -38,6 +38,7 @@ import {SetupButton} from './SetupButton';
 import {AllRecords} from './title/AllRecords';
 import {Announcer} from './title/Announcer';
 import {KeysView} from './title/KeysView';
+import {UnsavedLine} from './title/RecordRows';
 import {SecondLook} from './title/SecondLook';
 import {SetupView} from './title/SetupView';
 import {TitleHome} from './title/TitleHome';
@@ -142,9 +143,19 @@ function CurrentView({projectId, config, check}: ViewProps) {
     if (replaceWith !== null) replaceRef.current();
   }, [replaceWith]);
 
-  if (place.view === 'full_text') return <FullText projectId={projectId} config={config} />;
-  if (place.view === 'duplicates') return <DuplicatesView projectId={projectId} config={config} check={check} />;
-  if (place.view === 'calibration') return <Calibration projectId={projectId} config={config} />;
+  let other;
+  if (place.view === 'full_text') other = <FullText projectId={projectId} config={config} />;
+  else if (place.view === 'duplicates') other = <DuplicatesView projectId={projectId} config={config} check={check} />;
+  else if (place.view === 'calibration') other = <Calibration projectId={projectId} config={config} />;
+  if (other) {
+    return (
+      // An answer given in Title & abstract may fail or be refused after the person came here.
+      <div className="flex h-full flex-col">
+        <UnsavedLine projectId={projectId} className="px-3 pt-2" />
+        <div className="min-h-0 flex-1">{other}</div>
+      </div>
+    );
+  }
 
   const views: SidePanelView[] = [
     {

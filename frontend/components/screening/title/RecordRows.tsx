@@ -54,24 +54,24 @@ export function useOpenRecord(projectId: string, list: 'all_records' | 'second_l
 }
 
 /** "1 answer not saved": Retry opens the record, where it can be sent again. `Announcer` reads it out. */
-export function UnsavedLine({projectId}: {projectId: string}) {
+export function UnsavedLine({projectId, className}: {projectId: string; className?: string}) {
   const {state} = useAnswerQueue(projectId);
   const refusal = useNewRefusal(state);
   const [, setSearchParams] = useSearchParams();
   const {failed} = state;
-  if (!failed) return refusal && <p className="shrink-0 text-[13px] text-foreground">{refusal}</p>;
+  if (!failed) return refusal && <p className={cn('shrink-0 text-[13px] text-foreground', className)}>{refusal}</p>;
   const open = () =>
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.set('screeningTab', 'title_abstract');
       // A queue answer comes back in the queue; a change or a ruling on its own record.
-      next.delete(failed.kind === 'answer' ? 'article' : 'read');
+      ['article', 'status', 'read'].forEach((name) => next.delete(name));
       if (failed.kind === 'answer') next.set('read', '1');
       else next.set('article', failed.record.articleId);
       return next;
     });
   return (
-    <p className="flex shrink-0 items-center gap-2 text-[13px] text-foreground">
+    <p className={cn('flex shrink-0 items-center gap-2 text-[13px] text-foreground', className)}>
       {t('screeningLists', 'notSaved')}
       <Button type="button" size="xs" variant="outline" onClick={open}>
         {t('screeningLists', 'retry')}
