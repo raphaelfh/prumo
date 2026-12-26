@@ -109,7 +109,7 @@ ENV SOURCE_COMMIT=${SOURCE_COMMIT}
 # the application.
 #
 # `python -m app.migrate` is `alembic upgrade head`, tried again (6 attempts, about
-# 5 minutes) only when a lock was in its way: the previous worker may hold a table.
+# 2 minutes) only when a lock was in its way: the previous worker may hold a table.
 #
 # `python -m app.infrastructure.privileges apply` makes the ACLs of schema
 # `public` equal `app/infrastructure/privileges/manifest.json`. Migrations

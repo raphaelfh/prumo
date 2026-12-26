@@ -26,8 +26,9 @@ logger = get_logger(__name__)
 #: lock_not_available (what ``lock_timeout`` raises) and deadlock_detected.
 _LOCK_SQLSTATES = frozenset({"55P03", "40P01"})
 MAX_ATTEMPTS = 6
-#: With the 10 s each attempt waits for its lock, about 5 minutes in all.
-WAIT_S = 50.0
+#: With the 10 s each attempt waits for its lock, about 2 minutes in all: a new container
+#: has a limited time to become healthy.
+WAIT_S = 10.0
 _PASSWORD_IN_URL = re.compile(r"(://[^:/@\s]*:)\S+(@)")
 
 

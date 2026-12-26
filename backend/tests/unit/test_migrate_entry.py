@@ -60,11 +60,11 @@ def test_a_lock_in_the_way_is_waited_for(run: Run, sqlstate: str) -> None:
     )
 
 
-def test_it_gives_up_after_six_attempts_in_about_five_minutes(run: Run) -> None:
+def test_it_gives_up_after_six_attempts_in_about_two_minutes(run: Run) -> None:
     code, upgrade, waits, logs = run(*[_db_error("55P03")] * 7)
-    assert (code, upgrade.call_count, len(waits)) == (1, 6, 5)
+    assert (code, upgrade.call_count, waits) == (1, 6, [10.0] * 5)
     lock_waits = 6 * 10
-    assert 280 <= sum(waits) + lock_waits <= 330
+    assert sum(waits) + lock_waits == 110
     assert [line["attempt"] for line in logs] == [1, 2, 3, 4, 5, 6]
     assert logs[-1]["event"] == "migration_gave_up"
 
