@@ -32,6 +32,16 @@ export function aDraft(over: Partial<ProtocolDraft> = {}): ProtocolDraft {
   };
 }
 
+/** What a caller who may try another question is offered. */
+export const anAgain = (over: Partial<NonNullable<ProtocolDraftState['again']>> = {}): NonNullable<ProtocolDraftState['again']> => ({
+  draft_id: '00000000-0000-4000-8000-0000000000bb',
+  version: 3,
+  idea: 'Do statins help?',
+  ask: null,
+  questions_until: null,
+  ...over,
+});
+
 export const draftState = (over: Partial<ProtocolDraftState> = {}): ProtocolDraftState => ({
   asks: true,
   engine_problem: null,
@@ -56,7 +66,7 @@ export function previousDraftState(over: Partial<ProtocolDraftState> = {}): Prot
   return {...state, draft: previousDraft(state.draft), kept: previousDraft(state.kept)};
 }
 
-export type PostAnswer = {status: number; code?: string} | 'offline';
+export type PostAnswer = {status: number; code?: string; details?: Record<string, unknown>} | 'offline';
 
 export function serveDraft(initial: Partial<ProtocolDraftState> = {}) {
   const fake = {
@@ -86,8 +96,8 @@ export function serveDraft(initial: Partial<ProtocolDraftState> = {}) {
       fake.onPost?.(body);
       if (fake.post === 'offline') return HttpResponse.error();
       if (fake.post) {
-        const {status, code = 'REFUSED'} = fake.post;
-        return HttpResponse.json({ok: false, error: {code, message: code}}, {status});
+        const {status, code = 'REFUSED', details} = fake.post;
+        return HttpResponse.json({ok: false, error: {code, message: code, details}}, {status});
       }
       const known = [fake.state.draft, fake.state.kept].some((draft) => draft?.request_id === body.request_id);
       if (!known) {

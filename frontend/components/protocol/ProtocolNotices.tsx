@@ -1,12 +1,13 @@
 import {useQueryClient} from '@tanstack/react-query';
-import {useEffect, useId, useRef, useState} from 'react';
+import {useId, useRef, useState} from 'react';
 import {get, useFormState, useWatch} from 'react-hook-form';
 import {toast} from 'sonner';
 
 import {AlreadyDrafted} from '@/components/protocol/AlreadyDrafted';
 import {AskedQuestions} from '@/components/protocol/AskedQuestions';
 import {ClashSides} from '@/components/protocol/ChangeList';
-import {DRAFT_LIMIT, endedSentence, engineSentence, OUTCOME_CLASS, refusalSentence, skippedSentences} from '@/components/protocol/draftCopy';
+import {DRAFT_LIMIT, endedSentence, engineSentence, LINE, OUTCOME_CLASS, refusalSentence} from '@/components/protocol/draftCopy';
+import {DoneLine, RunningLine} from '@/components/protocol/DraftOutcome';
 import {Button} from '@/components/ui/button';
 import {CLASH_FIRST_BUTTON_ID, CLASH_NOTICE_ID, focusVersionsControl} from '@/hooks/protocol/headerFocus';
 import {useAskedQuestions, type AskedQuestions as Asked} from '@/hooks/protocol/useAskedQuestions';
@@ -18,7 +19,6 @@ import {
   refusalState,
   useDocumentReadFailed,
   useEndedDraft,
-  useFocusHandOff,
   useProtocolDraft,
   useRefusalFocus,
   useStartDraft,
@@ -29,13 +29,10 @@ import {fieldLabel, PROTOCOL_KEYS, readValue, type FieldValue, type ProtocolFiel
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {QUESTION_LIMIT} from '@/lib/protocol/rules';
 import {protocolKeys} from '@/lib/query-keys/protocol';
-import type {ProtocolDraft, ProtocolDraftState} from '@/services/protocolDraftService';
+import type {ProtocolDraftState} from '@/services/protocolDraftService';
 import {changeIdea, clearStartText, dismissStartText, useStartText} from '@/stores/protocolStartText';
 
 const QUESTION: ProtocolFieldKey = 'protocol_metadata.review_question';
-
-/** A flat line above the document, never a card: what the page must say before anything else. */
-const LINE = 'flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-border/40 px-4 py-2 text-[13px]';
 
 /** The two choices of a line, side by side and together however narrow the page is. */
 const CHOICES = 'flex shrink-0 items-center gap-2';
@@ -123,66 +120,6 @@ function KeptText({doc, text, lead, failed, onDraft, busy, limit, refused}: Kept
       </div>
       {limit && <LimitLine sentence={limit} refused={refused} />}
     </div>
-  );
-}
-
-/** A draft that filled fields: how many, what it could not, and whether the page shows them yet. */
-function DoneLine({doc, draft, onCheckAgain}: {doc: ProtocolDocumentApi; draft: ProtocolDraft; onCheckAgain: () => void}) {
-  const dirty = useProtocolFact(doc, isDirty);
-  const unread = useDocumentReadFailed(doc.projectId);
-  const {version, labels} = doc.ledger.read;
-  const drafted = draft.version ?? 0;
-  // Saved over since, by me or anyone: the news is old.
-  if ((version ?? 0) > drafted) return null;
-  if ((version ?? 0) < drafted) {
-    if (dirty) {
-      return (
-        <p role="status" {...OUTCOME} className={`${LINE} ${OUTCOME_CLASS}`}>
-          {t('protocolStart', 'noticePending')}
-        </p>
-      );
-    }
-    // With nothing edited the page is about to read it, unless that read failed.
-    if (!unread) return null;
-    return (
-      <div role="status" className={LINE}>
-        <p {...OUTCOME} className={OUTCOME_CLASS}>
-          {t('protocolStart', 'draftUnread')}
-        </p>
-        <Button size="sm" variant="outline" onClick={onCheckAgain}>
-          {t('protocolStart', 'draftCheckAgain')}
-        </Button>
-      </div>
-    );
-  }
-  const count = draft.filled.length;
-  const sentences = [
-    count === 1 ? t('protocolStart', 'noticeDoneOne') : fillCopy(t('protocolStart', 'noticeDone'), {n: count}),
-    ...skippedSentences(draft, labels),
-    draft.source === 'protocol' ? t('protocolStart', 'noticeReviewStage') : '',
-  ];
-  return (
-    <p role="status" {...OUTCOME} className={`${LINE} ${OUTCOME_CLASS}`}>
-      {sentences.filter(Boolean).join(' ')}
-    </p>
-  );
-}
-
-/** The draft is running: what the person fills in stays. */
-function RunningLine({checkFailed, takeFocus, onFocused}: {checkFailed: boolean; takeFocus: boolean; onFocused: () => void}) {
-  const line = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    if (!takeFocus) return;
-    // Only from a control that went away with the press: a person who went on to a field stays there.
-    if (document.activeElement === document.body) line.current?.focus();
-    onFocused();
-  }, [takeFocus]);
-  useFocusHandOff(line);
-  return (
-    <p ref={line} tabIndex={-1} role="status" className={`${LINE} ${OUTCOME_CLASS}`}>
-      {t('protocolStart', 'noticeRunning')}
-      {checkFailed && <span>{t('protocolStart', 'noticeRetrying')}</span>}
-    </p>
   );
 }
 
@@ -316,8 +253,10 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
 
   return (
     <>
-      {running && (
+      {/* The panel under the review question says my own suggestion. */}
+      {running && !(draft?.kind === 'suggest' && draft.mine) && (
         <RunningLine
+          draft={draft}
           checkFailed={state.isError}
           takeFocus={wantsFocus && !busy}
           onFocused={() => setWantsFocus(false)}

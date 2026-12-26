@@ -1,5 +1,5 @@
 /** The sentences for how a draft was refused or ended: the start box and the notices say the same. */
-import {DraftRefused} from '@/hooks/protocol/useProtocolDraft';
+import {DraftRefused, REFUSED_AGAIN} from '@/hooks/protocol/useProtocolDraft';
 import {t} from '@/lib/copy';
 import {formatLocalFrom} from '@/lib/format-date';
 import {fieldLabel, isFieldKey, type ProtocolRead} from '@/lib/protocol/fields';
@@ -76,6 +76,9 @@ export const isEngineCode = (code: string | null): boolean => code !== null && c
 
 export const OUTCOME_CLASS = 'rounded focus-visible:outline-2 focus-visible:outline-ring';
 
+/** A flat line above the document, never a card: what the page must say before anything else. */
+export const LINE = 'flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-border/40 px-4 py-2 text-[13px]';
+
 /**
  * What happened to a draft of mine that gave nothing back, said over its text. `canStart`: no draft
  * runs and the engine can be used, so starting over is offered.
@@ -83,9 +86,13 @@ export const OUTCOME_CLASS = 'rounded focus-visible:outline-2 focus-visible:outl
 export function endedSentence(draft: ProtocolDraft, canStart: boolean): string {
   // Asked, and nothing left to choose from: a save ended the questions.
   if (draft.status === 'asked') return t('protocolAsk', 'ended');
-  if (draft.status === 'nothing') return t('protocolStart', 'draftNothing');
+  if (draft.status === 'nothing') {
+    return draft.replaces ? t('protocolAgain', 'nothingReplaced') : t('protocolStart', 'draftNothing');
+  }
   const failure = failureSentence(draft.error_code ?? 'DRAFT_FAILED');
-  return `${failure} ${t('protocolStart', canStart ? 'draftStartOver' : 'draftTextKept')}`;
+  // Refused for what the protocol now is: starting over is not what is offered.
+  const startOver = canStart && !REFUSED_AGAIN.some((code) => code === draft.error_code);
+  return `${failure} ${t('protocolStart', startOver ? 'draftStartOver' : 'draftTextKept')}`;
 }
 
 /** A refused start in words; null when what the page shows says it by itself. */
@@ -93,5 +100,8 @@ export function refusalSentence(error: Error | null): string | null {
   if (!(error instanceof DraftRefused) || error.why === null) return null;
   if (error.why === 'tooMany') return t('protocolStart', 'draftTooMany');
   if (error.why === 'notStarted') return t('protocolStart', 'draftNotStarted');
-  return engineSentence(error.why);
+  // The engine's first: the state it comes in has an `again` key of its own.
+  if ('engine_problem' in error.why) return engineSentence(error.why);
+  if ('again' in error.why) return t('protocolAgain', AGAIN[error.why.again]);
+  return fillCopy(t('protocolAgain', 'limit'), {time: formatLocalFrom(error.why.questionsUntil)});
 }
