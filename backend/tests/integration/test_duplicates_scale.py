@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from coverage import Coverage
-from sqlalchemy import insert, text
+from sqlalchemy import insert, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.main import app
@@ -125,10 +125,9 @@ async def _fill_pairs(db: AsyncSession) -> UUID:
                 "id": uuid4(),
                 "project_id": project_id,
                 "article_id": pair["kept_article_id"],
-                "phase": phase,
+                "phase": FULL_TEXT,
             }
             for pair in sides
-            for phase in (TITLE_ABSTRACT, FULL_TEXT)
         ],
     )
     await db.execute(
@@ -406,21 +405,20 @@ async def _fill_groups(db: AsyncSession, group_size: int) -> UUID:
             for copy, kept in zip(ids[-_REMOVED:], keepers, strict=True)
         ],
     )
-    assignments = [
-        {"id": uuid4(), "project_id": project_id, "article_id": i, "phase": TITLE_ABSTRACT}
-        for i in ids
-    ]
-    await db.execute(insert(ScreeningAssignment), assignments)
+    entered = select(ScreeningAssignment.article_id, ScreeningAssignment.id).where(
+        ScreeningAssignment.project_id == project_id, ScreeningAssignment.phase == TITLE_ABSTRACT
+    )
+    assignments = dict((await db.execute(entered)).tuples().all())
     await db.execute(
         insert(ScreeningDecision),
         [
             {
                 "id": uuid4(),
-                "assignment_id": assignment["id"],
+                "assignment_id": assignments[article],
                 "reviewer_id": SEED.primary_profile,
                 "decision": "include",
             }
-            for assignment in assignments[::4]
+            for article in ids[::4]
         ],
     )
     return project_id

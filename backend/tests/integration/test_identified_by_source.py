@@ -31,8 +31,9 @@ from tests.integration.helpers.search_events import (
 )
 from tests.integration.helpers.shared_fixtures import make_project
 
-#: ``prisma_counts`` on a project with no choice of who decides.
-PRISMA_STATEMENTS = 12
+#: ``prisma_counts`` on a project with no choice of who decides: two of them ask whether it
+#: has begun.
+PRISMA_STATEMENTS = 14
 BUDGET_MS = 1_500
 
 

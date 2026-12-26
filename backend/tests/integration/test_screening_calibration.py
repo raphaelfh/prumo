@@ -314,6 +314,11 @@ async def test_a_disagreement_on_a_possible_duplicate_is_withheld(db_session: As
     )
     article = rows[world.assignments[0]].article_id
     other = await make_screening_article(db, world.project_id, title="A copy")
+    # Answered too: a copy still in the queue could end the blind prefix before the record.
+    (copy,) = await enroll_articles(db, world.project_id, [other], by=MANAGER)
+    for _ in range(2):
+        reviewer = await add_member(db, world.project_id, "reviewer")
+        await add_decision(db, copy, reviewer, "include")
     await _wait(db, world.project_id, (other, article))
 
     (key,) = (await _get(db, MANAGER, world.project_id))["keys"]

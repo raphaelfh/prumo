@@ -61,6 +61,16 @@
       "authenticated": [],
       "public": []
     },
+    "enter_full_text()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "enter_title_abstract()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
     "find_user_id_by_email(text,uuid)": {
       "anon": [],
       "authenticated": [

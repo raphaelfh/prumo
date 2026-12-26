@@ -61,6 +61,7 @@ from tests.integration.helpers.screening_fixtures import (
     add_member,
     enroll_articles,
     make_screening_article,
+    remove_duplicate,
     set_policy,
 )
 from tests.integration.helpers.shared_fixtures import throwaway_project
@@ -1557,3 +1558,62 @@ async def test_an_answer_that_waits_for_a_deletion_finds_no_record(
             assert refused.code == "SCREENING_NOT_LAST_ANSWER"
         else:
             assert isinstance(refused, AssignmentNotFoundError)
+
+
+async def _full_text_in(s: AsyncSession, article_id: UUID) -> int:
+    rows = select(ScreeningAssignment.id).where(
+        ScreeningAssignment.article_id == article_id, ScreeningAssignment.phase == "full_text"
+    )
+    return len((await s.execute(rows)).all())
+
+
+@pytest.mark.parametrize("write", ["answer", "ruling"])
+async def test_keeping_a_record_while_its_article_is_deleted_is_no_deadlock(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch, write: str
+) -> None:
+    """The write came first: it holds the record, and the full-text row it adds needs the
+    article. The deletion must be waiting for the article, not hold it while it waits for the
+    record. The other order is the test above."""
+    async with _screening(session_factory, reviewers=2) as (project_id, (a, b), assignment):
+        async with session_factory() as s:
+            row = await s.get(ScreeningAssignment, assignment)
+            assert row is not None
+            article_id = row.article_id
+            answers = []
+            if write == "ruling":
+                # Only its removed copy was kept, so the ruling is what enters it in full text.
+                copy = await make_screening_article(s, project_id)
+                [copied] = await enroll_articles(s, project_id, [copy], by=MANAGER)
+                for person in (a, b):
+                    answers.append(await add_decision(s, assignment, person, "exclude"))
+                    await add_decision(s, copied, person, "include")
+                await remove_duplicate(s, project_id, copy, article_id)
+            await s.commit()
+
+        deletions: list[asyncio.Task[None]] = []
+        saw_waiter: list[bool] = []
+        name = {"answer": "add_decision", "ruling": "add_arbitration"}[write]
+        add = getattr(ScreeningRepository, name)
+
+        async def delete_then_add(*args: Any, **kwargs: Any) -> Any:
+            deletions.append(
+                asyncio.create_task(_delete_article(session_factory, project_id, article_id))
+            )
+            saw_waiter.append(await _wait_for_a_lock_waiter(session_factory))
+            return await add(*args, **kwargs)
+
+        monkeypatch.setattr(ScreeningRepository, name, delete_then_add)
+        async with asyncio.timeout(20), session_factory() as s:
+            service = ScreeningReviewService(s)
+            if write == "answer":
+                await service.decide(assignment, a, INCLUDE)
+            else:
+                body = ScreeningArbitrationCreate(decision="include", ruled_on_decision_ids=answers)
+                await service.arbitrate(assignment, MANAGER, body)
+            assert await _full_text_in(s, article_id) == 1
+            await s.commit()
+            results = await asyncio.gather(*deletions, return_exceptions=True)
+
+        assert (saw_waiter, results) == ([True], [None])
+        async with session_factory() as s:
+            assert await _full_text_in(s, article_id) == 0

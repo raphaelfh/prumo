@@ -9,14 +9,16 @@ from uuid import UUID
 
 import pytest
 from httpx import Response
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
 from app.models.article import ArticleFile
 from app.models.article_duplicate import ArticleDuplicateCheck
-from app.models.screening import FULL_TEXT, ScreeningAssignment
+from app.models.screening import FULL_TEXT
 from app.services.duplicate_rules import RULE_VERSION
+from app.services.screening_assignment_states import assignment_states
+from app.services.screening_policy import load_policy
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.screening_ai_fixtures import request
@@ -350,15 +352,15 @@ async def _ft_project(db: AsyncSession, *, ta: int = 2, ft: int = 2) -> UUID:
 async def _ft_enroll(db: AsyncSession, project_id: UUID, articles: list[UUID]) -> list[UUID]:
     """Full-text assignments in input order (explicit, distinct enrolment times).
 
-    A record with no title/abstract assignment gets one, ruled include, so it is kept.
+    A record nobody answered or ruled on is ruled include, so it is kept.
     """
-    for article in articles:
-        stmt = select(ScreeningAssignment.id).where(
-            ScreeningAssignment.project_id == project_id, ScreeningAssignment.article_id == article
-        )
-        if (await db.execute(stmt)).first() is None:
-            (ta,) = await enroll_articles(db, project_id, [article], by=MANAGER)
-            await add_ruling(db, ta, MANAGER, "include")
+    policy = await load_policy(db, project_id)
+    states = await assignment_states(
+        db, project_id=project_id, phase="title_abstract", policy=policy
+    )
+    for record in states.values():
+        if record.article_id in articles and not (record.decisions or record.ruling):
+            await add_ruling(db, record.assignment_id, MANAGER, "include")
     return [
         (
             await enroll_articles(
@@ -453,6 +455,7 @@ async def test_full_text_rows_carry_the_title_abstract_outcome(db_session: Async
     await add_decision(db, ta_split, a, "include")
     await add_decision(db, ta_split, b, "exclude", reason="Not ML")
     await add_ruling(db, ta_split, k, "maybe")
+    await add_decision(db, ta_pending, a, "include")
     await _ft_enroll(db, project_id, [agreed, split, pending])
 
     rows = _by_article(await _ft_records(db, MANAGER, project_id))
@@ -461,7 +464,7 @@ async def test_full_text_rows_carry_the_title_abstract_outcome(db_session: Async
         (r["ta_outcome"], r["ta_outcome_kind"], r["ta_reviewer_count"])
         for r in (rows[str(i)] for i in (agreed, split))
     ] == [("include", "consensus", 2), ("maybe", "arbitrated", 2)]
-    assert str(pending) not in rows  # sent, but not kept at title/abstract
+    assert str(pending) not in rows  # in full text already, but not kept yet
 
 
 async def test_title_abstract_rows_have_no_ta_fields(db_session: AsyncSession) -> None:
