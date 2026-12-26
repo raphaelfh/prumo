@@ -140,6 +140,34 @@ async def test_model_for_resolves_the_key_and_reports_its_scope(
     )
 
 
+async def test_model_for_can_refuse_the_deployment_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: dict[str, bool] = {}
+    credentials = engine_credentials.EngineCredentials(
+        api_key="k",
+        key_scope=KeyScope.USER_BYOK,
+        base_url=None,
+        connection_id=None,
+        output_mode=None,
+    )
+
+    async def resolve(_db: Any, **who: Any) -> Any:
+        asked["resolve"] = who["allow_global_key"]
+        return credentials
+
+    def build(*_names: str, **how: Any) -> str:
+        asked["build"] = how["allow_global_key"]
+        return "model"
+
+    monkeypatch.setattr(engine_credentials, "resolve_engine_credentials", resolve)
+    monkeypatch.setattr(provider, "build_model", build)
+    target = LlmTarget(provider="openai", model="gpt-test")
+
+    seam = _model.model_for(MagicMock(), allow_global_key=False)
+    await seam(target, user_id=uuid4(), project_id=uuid4())
+
+    assert asked == {"resolve": False, "build": False}
+
+
 def test_a_kick_queues_only_the_draft_id(monkeypatch: pytest.MonkeyPatch) -> None:
     delay = MagicMock()
     monkeypatch.setattr(tasks.run_protocol_draft_task, "delay", delay)

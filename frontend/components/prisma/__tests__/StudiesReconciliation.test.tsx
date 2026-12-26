@@ -39,7 +39,7 @@ const VERIFIED = {
 };
 
 function setup(counts: typeof VERIFIED | typeof UNVERIFIED, role: 'manager' | 'reviewer' = 'manager') {
-  vi.mocked(useProjectMemberRole).mockReturnValue({role, isManager: role === 'manager', loading: false});
+  vi.mocked(useProjectMemberRole).mockReturnValue({role, isManager: role === 'manager', loading: false, reload: vi.fn()});
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   render(

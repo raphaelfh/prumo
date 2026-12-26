@@ -1,0 +1,42 @@
+{
+  "name": "repeats_only",
+  "note": "Everything suggested is in the concept already.",
+  "concept": {
+    "id": "c1",
+    "name": "Sepsis",
+    "terms": [
+      {
+        "kind": "word",
+        "text": "sepsis"
+      },
+      {
+        "kind": "nearby",
+        "text": "septic shock"
+      },
+      {
+        "kind": "mesh",
+        "heading": "Sepsis",
+        "descriptor": "D018805"
+      }
+    ]
+  },
+  "others": [],
+  "question": null,
+  "reply": {
+    "words": [
+      "Sepsis",
+      "septic  SHOCK",
+      " sepsis "
+    ],
+    "headings": [
+      "SEPSIS"
+    ]
+  },
+  "mesh": {
+    "Sepsis": "D018805"
+  },
+  "expect": {
+    "terms": [],
+    "unknown_headings": 0
+  }
+}

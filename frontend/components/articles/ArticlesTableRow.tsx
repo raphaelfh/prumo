@@ -264,16 +264,17 @@ function ArticlesTableRow({
                 <TableCell className={`${TABLE_CELL_CLASS} ${ARTICLE_COLUMN_CLASS.keywords}`}
                            style={getColumnStyle('keywords')}>
                     {article.keywords && article.keywords.length > 0 ? (
-                        <div className="flex flex-wrap gap-1">
+                        // Contained, or the text of a chip on one line would widen the column.
+                        <div className="flex items-center gap-1 contain-inline-size">
                             {article.keywords.slice(0, 1).map((keyword, idx) => (
                                 <Badge key={idx} variant="outline"
-                                       className="text-[10px] h-4.5 px-1 font-medium bg-transparent border-border/60">
-                                    {keyword ?? '\u2013'}
+                                       className="min-w-0 text-[10px] h-4.5 px-1 font-medium bg-transparent border-border/60">
+                                    <span className="truncate" title={keyword ?? undefined}>{keyword ?? '\u2013'}</span>
                                 </Badge>
                             ))}
                             {article.keywords.length > 1 && (
                                 <Badge variant="outline"
-                                       className="text-[10px] h-4.5 px-1 font-medium bg-transparent border-border/60">
+                                       className="shrink-0 text-[10px] h-4.5 px-1 font-medium bg-transparent border-border/60">
                                     +{article.keywords.length - 1}
                                 </Badge>
                             )}

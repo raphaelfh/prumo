@@ -50,6 +50,7 @@ import {protocolTexts} from './protocolTexts';
 import {strategy} from './strategy';
 import {protocolAgain} from './protocolAgain';
 import {protocolFinal} from './protocolFinal';
+import {suggest} from './suggest';
 import {protocolExport} from './protocolExport';
 
 export {
@@ -111,6 +112,7 @@ const copy = {
     strategy,
     protocolAgain,
     protocolFinal,
+    suggest,
     protocolExport,
 } as const;
 

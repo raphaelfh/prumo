@@ -30,7 +30,7 @@ This file records only the **top-level milestones** (one bullet each) — the
   - `ask` (2026-12-25, #1162): a vague idea gets candidate questions before the draft.
   - `again` (2026-12-26, #1166): try another question; only text an idea draft wrote is replaced.
   - `final` (2026-12-26, #1169): the protocol is marked as final; later changes are recorded as amendments.
-  - `word` (this release): one Export menu, with the protocol as a Word file.
+  - `word` (2026-12-26, #1172): one Export menu, with the protocol as a Word file.
 
 ## Deferred to a future spec
 

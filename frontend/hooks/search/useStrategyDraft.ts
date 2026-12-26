@@ -36,11 +36,11 @@ export interface StrategyDraft {
   /** `null`: nothing saved, or after `startOver`. */
   document: StrategyDocument | null;
   /**
-   * Does nothing before the read answered, or during a conflict. `from` is the
+   * Whether the draft took it: not before the read answered, nor during a conflict. `from` is the
    * version `next` was written over, when a newer one has arrived since: the
    * save then meets a conflict instead of replacing what was never seen.
    */
-  edit(next: StrategyDocument, from?: StrategyRead | null): void;
+  edit(next: StrategyDocument, from?: StrategyRead | null): boolean;
   /** Drops the document; `saved` stays, and nothing is sent until the next edit. */
   startOver(): void;
   /**
@@ -301,7 +301,7 @@ export function useStrategyDraft(projectId: string, enabled: boolean, visible: b
     },
     document,
     edit(next, from) {
-      if (!query.data || current().conflict) return;
+      if (!query.data || current().conflict) return false;
       abandoned.current = false;
       const {local, status} = current();
       const base = from !== undefined ? from : followsServer(current(), server) ? server : (local?.base ?? null);
@@ -311,6 +311,7 @@ export function useStrategyDraft(projectId: string, enabled: boolean, visible: b
         status: status === 'failed' ? 'idle' : status,
         timer: window.setTimeout(flush, SAVE_DELAY_MS),
       });
+      return true;
     },
     startOver() {
       discard();

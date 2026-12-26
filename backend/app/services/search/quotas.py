@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from math import ceil
 from uuid import UUID
 
 from limits import RateLimitItem, parse
@@ -20,6 +21,10 @@ REGISTER_CHECKS = parse("10/minute")
 REGISTER_WORDS = parse("30/minute")
 #: ESearch calls that count a term or test known articles.
 TERM_COUNTS = parse("60/minute")
+#: New requests for AI-suggested terms; each one is a model call.
+SUGGESTIONS = parse("5/minute")
+#: Spent with it: a request may use 40,000 tokens of a key the project shares.
+SUGGESTIONS_HOURLY = parse("30/hour")
 
 _COUNTED = {
     "check": "PubMed checks",
@@ -28,6 +33,7 @@ _COUNTED = {
     "register_words": "ClinicalTrials.gov word counts",
     "mesh": "MeSH lookups",
     "term": "PubMed term counts",
+    "suggest": "term suggestions",
 }
 
 
@@ -35,7 +41,9 @@ def spend(quota: RateLimitItem, name: str, user_id: UUID) -> None:
     """Consume one unit of the person's ``quota``; 429 with ``retry_after`` when none is left."""
     keys = ("search", name, str(user_id))
     if not hit_shared(quota, *keys):
+        seconds = retry_after(quota, *keys)
+        minutes = ceil(seconds / 60)
+        wait = "a minute" if minutes == 1 else f"{minutes} minutes"
         raise RateLimitError(
-            f"Too many {_COUNTED[name]}. Try again in a minute.",
-            retry_after=retry_after(quota, *keys),
+            f"Too many {_COUNTED[name]}. Try again in {wait}.", retry_after=seconds
         )

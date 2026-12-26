@@ -5,6 +5,7 @@ import {
   addTerm,
   canBeNearby,
   documentToSave,
+  hasTerm,
   newBlocksStrategy,
   removeConcept,
   removeTerm,
@@ -218,5 +219,21 @@ describe('restoreConcept', () => {
     expect(restoreConcept(there, gone, 0, [])).toBe(there);
     const full = named(...Array.from({length: 10}, (_, i) => `x${i}`));
     expect(restoreConcept(full, gone, 0, [])).toBe(full);
+  });
+});
+
+describe('hasTerm', () => {
+  const mesh = {kind: 'mesh', heading: 'Asthma', descriptor: 'D001249', narrower: false} as const;
+  const held = concept([{kind: 'nearby', text: 'Heart  failure'}, mesh]) as BlocksStrategy['concepts'][number];
+
+  it('a word and nearby words are the same text', () => {
+    expect(hasTerm(held, {kind: 'word', text: 'heart failure'})).toBe(true);
+    expect(hasTerm(held, {kind: 'word', text: 'heart'})).toBe(false);
+  });
+
+  it('a heading is its descriptor, and never a word', () => {
+    expect(hasTerm(held, {...mesh, narrower: true})).toBe(true);
+    expect(hasTerm(held, {...mesh, descriptor: 'D000001'})).toBe(false);
+    expect(hasTerm(held, {kind: 'word', text: 'asthma'})).toBe(false);
   });
 });

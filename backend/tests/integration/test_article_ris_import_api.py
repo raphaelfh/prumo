@@ -112,7 +112,7 @@ async def _assert_imports(client: AsyncClient, db_session: AsyncSession) -> None
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["ok"] is True
-    assert _result(response) == {"created": 2, "skipped": 0, "failed": []}
+    assert _result(response) == {"created": 2, "skipped": 0, "failed": [], "left_out": []}
     assert await _ris_count(db_session) == 2
 
 
@@ -145,11 +145,12 @@ async def test_duplicates_and_partial_failure_are_reported(
         "created": 1,
         "skipped": 2,
         "failed": [{"index": 1, "title": "", "reason": "MISSING_TITLE", "fields": []}],
+        "left_out": [],
     }
     assert await _ris_count(db_session) == 1
 
 
-async def test_a_field_over_its_cap_skips_that_row_only(
+async def test_a_field_over_its_cap_is_left_out_and_named(
     db_session: AsyncSession, client_as_manager: AsyncClient
 ) -> None:
     response = await client_as_manager.post(
@@ -157,7 +158,7 @@ async def test_a_field_over_its_cap_skips_that_row_only(
         json=_body(
             _record("fine one", doi="10.1/one"),
             _record("long abstract", abstract="x" * 100_001, journal_title="y" * 2_001),
-            _record("fine two", doi="10.1/two"),
+            _record("z" * 5_001),
         ),
     )
 
@@ -166,19 +167,16 @@ async def test_a_field_over_its_cap_skips_that_row_only(
         "created": 2,
         "skipped": 0,
         "failed": [
-            {
-                "index": 1,
-                "title": "long abstract",
-                "reason": "FIELD_TOO_LONG",
-                "fields": ["abstract", "journal_title"],
-            }
+            {"index": 2, "title": "z" * 200, "reason": "FIELD_TOO_LONG", "fields": ["title"]}
+        ],
+        "left_out": [
+            {"index": 1, "title": "long abstract", "fields": ["abstract", "journal_title"]}
         ],
     }
-    assert await _ris_count(db_session) == 2
     stored = (
         await db_session.execute(select(Article.title).where(Article.ingestion_source == "RIS"))
     ).scalars()
-    assert sorted(stored) == ["fine one", "fine two"]
+    assert sorted(stored) == ["fine one", "long abstract"]
 
 
 async def test_a_batch_with_every_record_refused_is_a_result(
@@ -186,7 +184,7 @@ async def test_a_batch_with_every_record_refused_is_a_result(
 ) -> None:
     response = await client_as_manager.post(
         _URL.format(pid=SEED.primary_project),
-        json=_body(_record("a", abstract="x" * 100_001), _record("  ")),
+        json=_body(_record("a" * 5_001), _record("  ")),
     )
 
     assert response.status_code == 200, response.text
@@ -194,9 +192,10 @@ async def test_a_batch_with_every_record_refused_is_a_result(
         "created": 0,
         "skipped": 0,
         "failed": [
-            {"index": 0, "title": "a", "reason": "FIELD_TOO_LONG", "fields": ["abstract"]},
+            {"index": 0, "title": "a" * 200, "reason": "FIELD_TOO_LONG", "fields": ["title"]},
             {"index": 1, "title": "", "reason": "MISSING_TITLE", "fields": []},
         ],
+        "left_out": [],
     }
     assert await _ris_count(db_session) == 0
 
@@ -223,7 +222,7 @@ async def test_a_large_record_is_stored_whole(
     )
 
     assert response.status_code == 200, response.text
-    assert _result(response) == {"created": 1, "skipped": 0, "failed": []}
+    assert _result(response) == {"created": 1, "skipped": 0, "failed": [], "left_out": []}
     row = (
         await db_session.execute(select(Article).where(Article.ingestion_source == "RIS"))
     ).scalar_one()
@@ -287,7 +286,15 @@ async def test_the_first_batch_answers_its_run(client_as_manager: AsyncClient) -
     )
 
     data = response.json()["data"]
-    assert set(data) == {"sync_run_id", "created", "skipped", "failed", "search", "search_existed"}
+    assert set(data) == {
+        "sync_run_id",
+        "created",
+        "skipped",
+        "failed",
+        "left_out",
+        "search",
+        "search_existed",
+    }
     assert UUID(data["sync_run_id"])
 
 

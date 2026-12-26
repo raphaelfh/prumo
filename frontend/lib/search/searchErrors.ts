@@ -42,6 +42,12 @@ export function isAnswerLost(error: unknown): boolean {
   return error.status >= 500 && !ANSWERED.includes(error.code);
 }
 
+/** A server without the route: the framework's 404 or 405, not the envelope's "no such project". */
+export function isRouteMissing(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false;
+  return error.status === 405 || (error.status === 404 && error.code !== 'NOT_FOUND');
+}
+
 /** `split`: what to do about a search above the limit. */
 export function searchErrorMessage(error: unknown, split = t('search', 'tooManySplit')): string {
   if (isAnswerLost(error)) return t('search', 'errLost');
@@ -140,10 +146,7 @@ export function registerErrorMessage(
   if (isAnswerLost(error)) return asked === 'run' ? t('search', 'errLost') : t('register', 'notChecked');
   if (!(error instanceof ApiError)) return t('search', 'errGeneric');
   if (error.status === 429) return t('search', 'errTryLater');
-  // A server without the route: the framework's 404 or 405, not the envelope's "no such project".
-  if (error.status === 405 || (error.status === 404 && error.code !== 'NOT_FOUND')) {
-    return t('search', 'errUnavailable');
-  }
+  if (isRouteMissing(error)) return t('search', 'errUnavailable');
   switch (error.code) {
     case 'SERVICE_UNAVAILABLE':
       return t('search', 'errUnavailable');

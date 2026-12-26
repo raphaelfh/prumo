@@ -14,10 +14,11 @@ from app.llm.prompts import (
     protocol_question,
     quality_assessment,
     screening_title_abstract,
+    search_terms,
     section_extraction,
 )
 
-PassKind = Literal["extract", "identify", "verify", "entailment", "screen", "draft"]
+PassKind = Literal["extract", "identify", "verify", "entailment", "screen", "draft", "suggest"]
 
 PASS_KIND_BY_PROMPT: dict[str, PassKind] = {
     section_extraction.NAME: "extract",
@@ -28,4 +29,5 @@ PASS_KIND_BY_PROMPT: dict[str, PassKind] = {
     screening_title_abstract.NAME: "screen",
     protocol_draft.NAME: "draft",
     protocol_question.NAME: "draft",
+    search_terms.NAME: "suggest",
 }

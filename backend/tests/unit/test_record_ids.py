@@ -8,12 +8,15 @@ from uuid import UUID, uuid4
 import pytest
 
 from app.repositories.article_repository import StoredArticle
-from app.repositories.record_id_repository import HeldId, StrongId
+from app.repositories.record_id_repository import FileEvent, HeldId, StrongId
 from app.schemas.article_import import RisArticleRecord
 from app.services.search.record_ids import (
+    IdentityIndex,
     SeenRecords,
     has_another_number,
     ids_to_look_up,
+    is_same_study,
+    known_titles,
     record_id,
     renamed_ids,
     title_key,
@@ -30,15 +33,19 @@ def _record(title: str = "A study", tags: Tags | None = None, **fields: Any) -> 
     return RisArticleRecord(title=title, ris_fields=tags or {}, **fields)
 
 
-def _held(article_id: UUID, record_id: str = "L1", **fields: Any) -> HeldId:
-    values: dict[str, Any] = {
-        "event_title_key": None,
-        "article_title": "A study",
-        "pmid": None,
-        "doi": None,
-        **fields,
-    }
-    return HeldId(record_id=record_id, article_id=article_id, **values)
+def _held(
+    article_id: UUID,
+    record_id: str = "L1",
+    *,
+    article_title: str = "A study",
+    event_title_key: str | None = None,
+    event_id: UUID | None = None,
+    is_doubtful: bool = False,
+    **article: Any,
+) -> HeldId:
+    values: dict[str, Any] = {"pmid": None, "doi": None, **article}
+    stored = StoredArticle(article_id, article_title, **values)
+    return HeldId(record_id, event_title_key, stored, event_id, is_doubtful)
 
 
 def _seen(
@@ -46,7 +53,17 @@ def _seen(
     in_run: list[tuple[str, UUID | None, int]] | None = None,
     matched: list[StoredArticle] | None = None,
 ) -> SeenRecords:
-    return SeenRecords(by_position={}, held=held, in_run=in_run or [], matched=matched or [])
+    return SeenRecords(
+        file_events=[],
+        held=held,
+        in_run=in_run or [],
+        matched=matched or [],
+        titles=known_titles([*(one.article for one in held), *(matched or [])], []),
+    )
+
+
+def _at(position: int, article: StoredArticle, *, is_doubtful: bool = False) -> FileEvent:
+    return FileEvent(uuid4(), uuid4(), position, None, None, is_doubtful, article)
 
 
 @pytest.mark.parametrize(
@@ -160,7 +177,13 @@ def test_an_equal_identifier_wins_over_an_equal_title() -> None:
 
 def test_the_position_answers_first() -> None:
     there = StoredArticle(uuid4(), "Edited", None, None)
-    seen = SeenRecords(by_position={3: there}, held=[_held(ARTICLE)], in_run=[], matched=[])
+    seen = SeenRecords(
+        file_events=[_at(3, there)],
+        held=[_held(ARTICLE)],
+        in_run=[],
+        matched=[],
+        titles=known_titles([there, _held(ARTICLE).article], []),
+    )
 
     assert seen.find(3, _record(), "L1") == there.id
     assert seen.find(4, _record(), "L1") == ARTICLE
@@ -275,10 +298,11 @@ def test_a_fingerprint_skips_what_the_run_holds_further_on() -> None:
 def test_a_matched_article_is_held_with_its_own_identity(by_position: bool) -> None:
     own = StoredArticle(ARTICLE, "Its own title", "5", "10.1/own")
     seen = SeenRecords(
-        by_position={0: own} if by_position else {},
+        file_events=[_at(0, own)] if by_position else [],
         held=[],
         in_run=[],
         matched=[] if by_position else [own],
+        titles=known_titles([own], []),
     )
     seen.store(0, _record("A study", doi="10.1/row"), "L1", ARTICLE)
 
@@ -322,7 +346,7 @@ def test_renamed_ids() -> None:
 
 
 def test_renaming_goes_on_after_the_ninth_holder() -> None:
-    held = [_strong(one.record_id, one.article_id, to_rename=False) for one in _nine_holders()]
+    held = [_strong(one.record_id, one.article.id, to_rename=False) for one in _nine_holders()]
     tenth, eleventh = _strong("L1", uuid4()), _strong("L1#2", uuid4())
 
     assert renamed_ids([*held, tenth, eleventh]) == {
@@ -362,3 +386,223 @@ def test_renumber_keeps_one_id_per_article() -> None:
     another = uuid4()
     assert renumber(another, in_this_run=True) == "100#3"
     assert seen.store(1, record, "100", another) == ("100#3", True)
+
+
+LINK = "https://example.org/congress.pdf"
+OTHER_LINK = "https://example.org/other"
+
+
+def _article(title: str = "A study", **fields: Any) -> StoredArticle:
+    values: dict[str, Any] = {"pmid": None, "doi": None, "url_landing": LINK, **fields}
+    return StoredArticle(uuid4(), title, **values)
+
+
+@pytest.mark.parametrize(
+    ("one", "other", "same"),
+    [
+        ("Silva, Maria", "Silva, M", True),
+        ("Silva, Maria", "Souza, Maria", False),
+        ("Conceição, A", "CONCEICAO, Ana", True),
+        ("O'Brien, K", "OBrien, K", True),
+        ("Smith-Jones, K", "Smith Jones, K", True),
+        ("Santos, M", "Silva Santos, M", False),
+        ("Silva JA", "Silva, Maria", True),
+        ("J. A. Silva", "Silva, Maria", True),
+        ("Maria Silva", "Silva, Maria", True),
+        ("Maria Silva", "Souza, Maria", False),
+        ("Maria Silva", "Maria Souza", False),
+        ("Silva JA", "Silva Maria", True),
+        ("LI Wei", "Li, Wei", True),
+        ("LI Wei", "Wu, Jun", False),
+        ("", "Silva, M", True),
+        (", M", "Silva, M", True),
+        (None, "Silva, M", True),
+        # The parser once left character references as they are written.
+        ("M&uuml;ller, K", "Müller, K", True),
+        ("K. M&#252;ller", "Müller, K", True),
+        ("M&uuml;ller, K", "Möller, K", False),
+    ],
+)
+def test_the_family_name_of_the_first_author(one: str | None, other: str, same: bool) -> None:
+    for first, second in ((one, other), (other, one)):
+        record = _record(authors=None if first is None else [first, "Other, X"], url_landing=LINK)
+        article = _article(first_author=second)
+
+        assert is_same_study(record, article, {title_key("A study")}) is same
+
+
+@pytest.mark.parametrize("field", ["volume", "issue", "pages"])
+@pytest.mark.parametrize(
+    ("one", "other", "same"),
+    [
+        ("12", "13", False),
+        ("12", "Vol. 12", True),
+        ("v12", "V 012", True),
+        ("n. 3", "No 03", True),
+        ("nº 3", "3", True),
+        ("p. 7", "pp. 7", True),
+        ("12 Suppl 1", "12(suppl. 1)", True),
+        ("12 Suppl 1", "12", False),
+        ("S12", "12", False),
+        ("12p", "12", False),  # a prefix stands in front
+        ("Nov", "v", False),  # a word is not a prefix
+        ("V", "N", False),  # nor is all there is
+        ("0", "3", False),
+        ("0", "00", True),
+        (None, "3", True),
+        ("", "3", True),
+        (" - ", "3", True),
+        ("N/A", "3", True),  # says that there is none
+        ("n.a.", "3", True),
+        ("[s.n.]", "3", True),
+        ("S/N", "3", True),
+        ("NA12", "12", False),
+    ],
+)
+def test_the_volume_the_issue_and_the_start_page(
+    field: str, one: str | None, other: str, same: bool
+) -> None:
+    for first, second in ((one, other), (other, one)):
+        record = _record(url_landing=LINK, **{field: first})
+
+        assert is_same_study(record, _article(**{field: second}), {title_key("A study")}) is same
+
+
+@pytest.mark.parametrize(
+    ("one", "other", "same"),
+    [
+        ("123-30", "123-130", True),
+        ("123", "123\u2013130", True),
+        ("123-130", "124-130", False),
+        ("S12-S14", "s12", True),
+        ("P-123", "P-124", False),
+        ("P-123-P-125", "P-123", True),
+        ("ix-xii", "ix", True),
+        ("ix-xii", "x-xii", False),
+        # The parser once took LILACS's link in SP for a page.
+        ("https://bvs.example/a.pdf-12", "12", True),
+        (" WWW.bvs.example/a1.pdf-12", "12", True),
+        ("https://bvs.example/a.pdf", "https://bvs.example/b.pdf", True),
+        ("12-https://bvs.example/a.pdf", "13", False),
+    ],
+)
+def test_only_the_start_page_is_compared(one: str, other: str, same: bool) -> None:
+    for first, second in ((one, other), (other, one)):
+        record = _record(url_landing=LINK, pages=first)
+
+        assert is_same_study(record, _article(pages=second), {title_key("A study")}) is same
+
+
+@pytest.mark.parametrize(
+    ("url", "same"),
+    [
+        ("https://clinicaltrials.gov/study/NCT00000001", True),
+        ("http://www.clinicaltrials.gov/ct2/show/NCT00000001", True),
+        ("https://clinicaltrials.gov/ct2/show/results/NCT00000001?term=x", True),
+        ("https://clinicaltrials.gov/show/NCT00000001", True),
+        ("https://clinicaltrials.gov/search?term=NCT00000001", False),
+        ("https://clinicaltrials.gov/study/NCT000000012", False),
+        ("https://clinicaltrials.gov", False),
+        ("https://example.org/clinicaltrials.gov/study/NCT00000001", False),
+        ("https://notclinicaltrials.gov/study/NCT00000001", False),
+    ],
+)
+def test_the_page_of_a_registered_study(url: str, same: bool) -> None:
+    record = _record("Brief title", url_landing=url)
+    article = _article("Official title", url_landing=url)
+
+    assert is_same_study(record, article, {title_key("Official title")}) is same
+    # Of the study at that address only.
+    assert not is_same_study(record, _article("Official title"), {title_key("Official title")})
+
+
+def test_a_link_leads_to_the_first_article_that_agrees() -> None:
+    other = _article("Other")
+    contradicts = _article(publication_year=1999)
+    agrees, too_late = _article(), _article()
+    articles = [other, contradicts, agrees, too_late]
+    index = IdentityIndex(articles, known_titles(articles, []))
+
+    assert index.find(_record(url_landing=LINK, publication_year=2020)) == agrees.id
+    assert index.find(_record("Unknown", url_landing=LINK)) is None
+    # A title learned later does not change who is first.
+    index.learn(other.id, title_key("A study"))
+    assert index.find(_record(url_landing=LINK, publication_year=2020)) == other.id
+
+
+def test_a_title_stored_with_character_references_is_known_decoded_too() -> None:
+    article = _article("Caf&eacute; &amp; sleep")
+    # What an event stored is still the key of the title as it was written.
+    as_written = title_key("Caf&eacute; &amp; sleep")
+    assert as_written != title_key("Café & sleep")
+
+    titles = known_titles([article], [(article.id, as_written)])
+    assert titles[article.id] == {as_written, title_key("Café & sleep")}
+    for index in (IdentityIndex([article], titles), IdentityIndex([article], known_titles([], []))):
+        assert index.find(_record("Café & sleep", url_landing=LINK)) == article.id
+        assert index.find(_record("Caf&eacute; &amp; sleep", url_landing=LINK)) == article.id
+        assert index.find(_record("Cafe & sleep", url_landing=LINK)) is None
+
+
+def test_a_doubtful_join_is_kept_only_for_the_same_study() -> None:
+    article = StoredArticle(ARTICLE, "Kept", "5", "10.1/a", LINK, 2020, "Silva, M")
+    titles = known_titles([article], [(ARTICLE, title_key("Its first title"))])
+    event = _at(0, article, is_doubtful=True)
+    seen = SeenRecords(file_events=[event], held=[], in_run=[], matched=[], titles=titles)
+
+    for record, kept in (
+        (_record("Other", pmid="5"), True),
+        (_record("Other", doi="10.1/A"), True),
+        (_record("Its first title"), True),
+        (_record("Kept", publication_year=2019), False),
+        (_record("Other", url_landing=LINK), False),
+        (_record("Kept", url_landing=LINK), True),
+        (_record("Kept", url_landing=OTHER_LINK), False),
+        (_record("Other", pmid="5", url_landing=OTHER_LINK), True),
+        (_record("Other", doi="10.1/a", url_landing=OTHER_LINK), True),
+    ):
+        base = record_id(record, "ris")
+        assert seen.find(0, record, base) == (ARTICLE if kept else None)
+        assert seen.release(0, record, base, uuid4()) == ({} if kept else {event.event_id: False})
+
+
+def test_a_released_id_is_free_for_the_record_it_names() -> None:
+    lost = title_key("Lost")
+    wrong = _held(
+        ARTICLE, article_title="Kept", event_title_key=lost, event_id=uuid4(), is_doubtful=True
+    )
+    seen, record, own = _seen(wrong), _record("Lost"), uuid4()
+
+    assert seen.find(0, record, "L1") is None
+    assert seen.release(0, record, "L1", own) == {wrong.event_id: True}
+    assert seen.store(0, record, "L1", own) == ("L1", False)
+
+    # Another record with that number does not take the id away.
+    seen = _seen(wrong)
+    assert seen.release(0, _record("Third"), "L1", own) == {}
+    assert seen.store(0, _record("Third"), "L1", own) == ("L1#2", False)
+
+
+@pytest.mark.parametrize(
+    ("article", "record"),
+    [
+        ({"publication_year": 2001}, {"publication_year": 2002}),
+        ({"first_author": "Silva, M"}, {"authors": ["Souza, M"]}),
+        ({"issue": "1"}, {"issue": "2"}),
+        ({"url_landing": LINK}, {"url_landing": OTHER_LINK}),
+    ],
+    ids=["year", "author", "issue", "link"],
+)
+def test_a_doubtful_id_does_not_confirm_what_the_link_rule_refuses(
+    article: dict[str, Any], record: dict[str, Any]
+) -> None:
+    held = {"event_title_key": title_key("A study"), "event_id": uuid4(), **article}
+    row = _record(**record)
+    doubtful, sure = _held(ARTICLE, is_doubtful=True, **held), _held(ARTICLE, **held)
+
+    assert _seen(doubtful).find(0, row, "L1") is None
+    assert _seen(doubtful).release(0, row, "L1", uuid4()) == {doubtful.event_id: True}
+    assert _seen(doubtful).find(0, _record(), "L1") == ARTICLE
+    # An id that is surely the article's needs no more than the title.
+    assert _seen(sure).find(0, row, "L1") == ARTICLE
+    assert _seen(sure).release(0, row, "L1", uuid4()) == {}
