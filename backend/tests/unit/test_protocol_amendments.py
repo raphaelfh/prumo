@@ -252,3 +252,38 @@ def test_not_final_with_no_saved_version_has_no_rows() -> None:
     assert amendments(state, [], began=_at(1), stored={}, history_from=None) == Amendments(
         (), _at(1), None, False
     )
+
+
+def test_a_first_row_last_written_outside_prumo_has_no_date() -> None:
+    stored = {
+        1: _snap("a", review_rationale="why"),
+        2: _snap("b", review_rationale="other"),
+        3: _snap("c", review_rationale="more"),
+    }
+    history = [
+        _version(1, _TITLE),
+        VersionFacts(2, "external", None, [_TITLE, _WHY], _at(2)),
+        _version(3, _WHY),  # a person wrote the rationale afterwards
+    ]
+
+    for marks in ([_mark(1, 3, begun=True)], []):
+        found = _rows(stored, history, marks, began=_at(1))
+
+        assert [(r.key, r.date, r.after_version) for r in found.rows] == [
+            (_TITLE, None, 3),
+            (_WHY, _at(3), 3),
+        ]
+    # An amendment is dated by its mark, whoever wrote the text.
+    amended = _rows(stored, history, [_mark(1, 1), _mark(2, 2, "amendment")])
+    assert [r.date for r in amended.rows] == [_at(22), _at(22)]
+
+
+def test_a_first_row_blank_on_both_sides_is_left_out() -> None:
+    stored = {1: _snap("a"), 2: _snap("a", review_rationale="   ")}
+    history = [_version(1, _TITLE), _version(2, _WHY)]
+
+    for marks in ([_mark(1, 2, begun=True)], []):
+        assert _rows(stored, history, marks, began=_at(1)).rows == ()
+    # A numbered amendment keeps its row.
+    amended = _rows(stored, history, [_mark(1, 1), _mark(2, 2, "amendment")])
+    assert [(r.number, r.key, r.before, r.after) for r in amended.rows] == [(1, _WHY, None, None)]

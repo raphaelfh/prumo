@@ -26,7 +26,7 @@ from app.services.protocol_page_service import LiveState
 @dataclass(frozen=True, slots=True)
 class AmendmentRow:
     number: int | Literal["before_final", "not_final"]
-    date: datetime | None  # None: "Not recorded"
+    date: datetime | None  # None, "Not recorded": the change was made outside prumo
     key: str
     before: ProtocolFieldValue  # None: nobody had decided it in that text
     after: ProtocolFieldValue
@@ -135,6 +135,8 @@ def amendments(
             else {key for v in history for key in v.changed_fields}.union(state.stale),
         )
         for key in changes_since(old, new):
+            if before[key] is None and after[key] is None:
+                continue  # only blanks moved: nothing to show
             unsaved = end is None and key in state.stale
             written = [
                 v
@@ -144,10 +146,13 @@ def amendments(
                 and key in v.changed_fields
             ]
             latest = history[-1].number
+            # An ``external`` version is dated when prumo noticed the change, not when
+            # it was made.
+            undated = unsaved or not written or written[-1].origin == "external"
             rows.append(
                 AmendmentRow(
                     number="before_final" if chain else "not_final",
-                    date=written[-1].created_at if written and not unsaved else None,
+                    date=None if undated else written[-1].created_at,
                     key=key,
                     before=before[key],
                     after=after[key],

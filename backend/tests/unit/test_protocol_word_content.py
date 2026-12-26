@@ -328,7 +328,7 @@ def test_the_amendments_sentence_follows_the_mark() -> None:
 
     assert said(_inputs(**_IS_FINAL)) == Text("No amendments.")
     assert said(_inputs()) == Text(
-        "The protocol has not been marked as final, so no amendment is recorded."
+        "The protocol is not marked as final, so no amendment is recorded."
     )
 
 
@@ -643,14 +643,20 @@ def test_a_long_cell_is_cut_and_names_its_version() -> None:
 
 
 _BEGAN = datetime(2027, 1, 2, 12, tzinfo=UTC)
-_NOT_FINAL = "The protocol has not been marked as final, so no amendment is recorded."
-_FIRST_FINAL = (
-    "Screening began on 2 January 2027, before the protocol was marked as final. "
-    "The first rows are the changes made in between."
+_NOT_FINAL = "The protocol is not marked as final, so no amendment is recorded."
+_NONE_YET = "No amendments."
+_FINAL_LEAD = "Screening began on 2 January 2027, before the protocol was marked as final. "
+_DRAFT_LEAD = "Screening began on 2 January 2027 and the protocol is not marked as final. "
+_FIRST_FINAL = _FINAL_LEAD + "The first rows are the changes made in between."
+_FIRST_DRAFT = _DRAFT_LEAD + "The rows are the changes made since."
+_NO_NET_FINAL = _FINAL_LEAD + "No net change was recorded in between."
+_NO_NET_DRAFT = _DRAFT_LEAD + "No net change has been recorded since."
+_NEVER_SAVED = (
+    _DRAFT_LEAD + "No version of the protocol was saved, so changes made since are not recorded."
 )
-_FIRST_DRAFT = (
-    "Screening began on 2 January 2027 and the protocol is not marked as final. "
-    "The rows are the changes made since."
+_UNDATED = (
+    "A change whose date is not recorded was made outside prumo and may be older than the "
+    "start of screening."
 )
 _GONE = (
     "Screening had begun when the protocol was marked as final. When it began is no longer "
@@ -659,17 +665,28 @@ _GONE = (
 
 
 def _found(
-    *numbers: Any, began: datetime | None = None, late: bool = False, lost: bool = False
+    *numbers: Any,
+    began: datetime | None = None,
+    late: bool = False,
+    lost: bool = False,
+    undated: bool = False,
 ) -> Amendments:
-    return Amendments(tuple(_row(number=n) for n in numbers), began, _FROM if late else None, lost)
+    rows = tuple(_row(number=n, **({"date": None} if undated else {})) for n in numbers)
+    return Amendments(rows, began, _FROM if late else None, lost)
 
 
 @pytest.mark.parametrize(
     ("final", "found", "sentences"),
     [
         pytest.param(False, _found(), [_NOT_FINAL], id="not-final"),
-        pytest.param(True, _found(), ["No amendments."], id="final-unamended"),
+        pytest.param(True, _found(), [_NONE_YET], id="final-unamended"),
         pytest.param(True, _found(1), [], id="amended"),
+        pytest.param(
+            True,
+            _found("before_final", began=_BEGAN),
+            [_FIRST_FINAL, _NONE_YET],
+            id="first-rows-unamended",
+        ),
         pytest.param(
             True, _found("before_final", 1, began=_BEGAN), [_FIRST_FINAL], id="first-rows"
         ),
@@ -678,19 +695,40 @@ def _found(
         ),
         pytest.param(
             True,
+            _found("before_final", 1, began=_BEGAN, undated=True),
+            [_FIRST_FINAL, _UNDATED],
+            id="undated-first-row",
+        ),
+        pytest.param(
+            False,
+            _found("not_final", began=_BEGAN, undated=True, late=True),
+            [_FIRST_DRAFT, _UNDATED, _LATE],
+            id="undated-not-final",
+        ),
+        pytest.param(
+            True,
             _found("before_final", began=_BEGAN, late=True),
-            [_FIRST_FINAL, _LATE],
+            [_FIRST_FINAL, _NONE_YET, _LATE],
             id="history-starts-later",
         ),
         pytest.param(
             True,
             _found(began=_BEGAN, late=True),
-            ["No amendments.", _LATE],
+            [_NO_NET_FINAL, _NONE_YET, _LATE],
             id="later-and-nothing-changed",
         ),
-        pytest.param(True, _found(began=_BEGAN), ["No amendments."], id="nothing-in-between"),
-        pytest.param(False, _found(began=_BEGAN), [_NOT_FINAL], id="nothing-since"),
-        pytest.param(True, _found(lost=True), ["No amendments.", _GONE], id="start-gone"),
+        pytest.param(
+            True, _found(began=_BEGAN), [_NO_NET_FINAL, _NONE_YET], id="nothing-in-between"
+        ),
+        pytest.param(True, _found(1, began=_BEGAN), [_NO_NET_FINAL], id="nothing-before-amendment"),
+        pytest.param(False, _found(began=_BEGAN), [_NO_NET_DRAFT], id="nothing-since"),
+        pytest.param(
+            False,
+            _found(began=_BEGAN, late=True),
+            [_NO_NET_DRAFT, _LATE],
+            id="nothing-since-later",
+        ),
+        pytest.param(True, _found(lost=True), [_NONE_YET, _GONE], id="start-gone"),
         pytest.param(True, _found(1, lost=True), [_GONE], id="start-gone-amended"),
     ],
 )
@@ -698,8 +736,20 @@ def test_each_sentence_of_the_amendments_section(
     final: bool, found: Amendments, sentences: list[str]
 ) -> None:
     standing = _final() if final else _NOTHING
-    section = _section(_inputs(standing=standing, amendments=found))
+    inputs = _inputs(
+        standing=standing,
+        amendments=found,
+        version=None if final else 19,
+        saved_at=None if final else _FROM,
+    )
+    section = _section(inputs)
 
     assert [b.text for b in section if isinstance(b, Text)] == sentences
     # The sentences first; a table only when there are rows.
     assert [type(b) for b in section] == [Text] * len(sentences) + [Table] * bool(found.rows)
+
+
+def test_screening_begun_with_no_saved_version() -> None:
+    section = _section(_inputs(amendments=_found(began=_BEGAN)))
+
+    assert section == [Text(_NEVER_SAVED)]

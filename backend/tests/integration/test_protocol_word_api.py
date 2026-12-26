@@ -736,7 +736,8 @@ async def test_screening_began_before_the_first_mark(db_session: AsyncSession) -
     assert _amendments_of(body) == (
         [
             f"Screening began on {day}, before the protocol was marked as final. "
-            "The first rows are the changes made in between."
+            "The first rows are the changes made in between.",
+            "No amendments.",
         ],
         [["Before final", day, "Rationale", "Not yet decided", "Why", "Reason not given", "Yes"]],
     )
@@ -794,6 +795,34 @@ async def test_screening_began_before_the_history(before: str, db_session: Async
     sentences, rows = _amendments_of(await _download(db_session, pid))
 
     unrecorded = [f"Changes made before {await _day(db_session, pid, 1)} were not recorded."]
-    assert sentences[1:] == (unrecorded if before == "text" else [])
+    assert sentences[1:] == ["No amendments.", *(unrecorded if before == "text" else [])]
     assert sentences[0].startswith("Screening began on ")
     assert [row[2:5] for row in rows] == [["Title", "Not yet decided", "A title"]]
+
+
+@pytest.mark.asyncio
+async def test_not_final_with_a_change_made_outside_prumo(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    await _set_title(db_session, pid, None, "A title")
+    await ScreeningPolicyRepository(db_session).add(
+        project_id=pid, phase="title_abstract", decides="two_people", set_by=SEED.primary_profile
+    )
+    await _write_as(db_session, pid, _PERSON, review_rationale="Why")
+    await db_session.execute(
+        text("UPDATE public.projects SET condition_studied = 'By SQL' WHERE id = :pid"),
+        {"pid": str(pid)},
+    )
+    day = await _day(db_session, pid, (await versions_of(db_session, pid))[-1]["number"])
+
+    sentences, rows = _amendments_of(await _download(db_session, pid))
+
+    assert sentences == [
+        f"Screening began on {day} and the protocol is not marked as final. "
+        "The rows are the changes made since.",
+        "A change whose date is not recorded was made outside prumo and may be older than "
+        "the start of screening.",
+    ]
+    assert sorted(row[:5] for row in rows) == [
+        ["Not final", day, "Rationale", "Not yet decided", "Why"],
+        ["Not final", "Not recorded", "Condition", "Not yet decided", "By SQL"],
+    ]

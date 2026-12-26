@@ -115,10 +115,14 @@ Table headers repeat on each page. The template's own "python-docx" author and c
 | Query, saved in Search only | "Query saved in Search (PubMed, version 4):" then the query |
 | Query, the two differ | the protocol's text, then "The query saved in Search (PubMed, version 4) is different:" and the query |
 | Query, unreadable | "The query saved in Search could not be read when this file was made." |
-| No amendment | "No amendments." |
-| Not final | "The protocol has not been marked as final, so no amendment is recorded." |
+| No amendment, final | "No amendments.", after the first-rows sentence when there is one |
+| Not final, no first rows looked for | "The protocol is not marked as final, so no amendment is recorded." |
 | First rows, final | "Screening began on 2 January 2027, before the protocol was marked as final. The first rows are the changes made in between." |
 | First rows, not final | "Screening began on 2 January 2027 and the protocol is not marked as final. The rows are the changes made since." |
+| No first row, final | "Screening began on 2 January 2027, before the protocol was marked as final. No net change was recorded in between." |
+| No first row, not final | "Screening began on 2 January 2027 and the protocol is not marked as final. No net change has been recorded since." |
+| No first row, not final, no saved version | "Screening began on 2 January 2027 and the protocol is not marked as final. No version of the protocol was saved, so changes made since are not recorded." |
+| A first row with no date, after the first-rows sentence | "A change whose date is not recorded was made outside prumo and may be older than the start of screening." |
 | History starts later | "Changes made before 3 January 2027 were not recorded." |
 | Start of screening gone | "Screening had begun when the protocol was marked as final. When it began is no longer recorded, so changes made in between are not listed." |
 | Cut cell | "… (cut here; the whole text is in version 14 in prumo)"; for unversioned text, "… (cut here; the whole text is in prumo)" |
@@ -172,7 +176,7 @@ Seven columns: **No.**, **Date**, **Field**, **Before**, **After**, **Reason**, 
 
 - **The chain** is the mark in force's last `final` mark and the amendments after it. Amendment *n* gives one row for each field of `changes_since(snapshot of the mark before, its own snapshot)`, with its number, its date, its reason or "Reason not given", and its stored `screening_begun` as Yes or No.
 - **Changes after the last mark** are not an amendment: the status line names them.
-- **First rows.** When the first mark of the chain says screening had begun, the rows before amendment 1 are the changes between the start of screening and that mark: No. "Before final", Reason "Reason not given", screening Yes. Start: the last version saved at or before `screening_began_at`; when none is that old, version 1, with "History starts later". End: the marked version. The change is the net one, so a field changed and put back is not listed. Date: the newest version in between that changed the field.
+- **First rows.** When the first mark of the chain says screening had begun, the rows before amendment 1 are the changes between the start of screening and that mark: No. "Before final", Reason "Reason not given", screening Yes. Start: the last version saved at or before `screening_began_at`; when none is that old, version 1, with "History starts later". End: the marked version. The change is the net one, so a field changed and put back is not listed. Date: the newest version in between that changed the field; "Not recorded" when that version is `external`, whose time is when prumo noticed the change. A first row whose Before and After both print "Not yet decided" is left out; a row of a numbered amendment always stays.
 - **The start is gone or later than the mark** (the only answered record was deleted): no first rows, and the sentence says so. The mark's own word is kept.
 - **Not final, screening begun** (never marked, or withdrawn): the same rows, ending at the text being downloaded; No. is "Not final". A field changed outside the versions has "Not recorded" as its date.
 

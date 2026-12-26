@@ -227,21 +227,42 @@ def _amendment_row(row: AmendmentRow, inputs: WordInputs) -> tuple[Cell, ...]:
     )
 
 
-def _amendment_sentences(inputs: WordInputs) -> list[str]:
-    found, final = inputs.amendments, inputs.standing.final is not None
-    sentences = []
-    if found.began and any(row.number in _ROW_NUMBERS for row in found.rows):
-        began = f"Screening began on {_date(found.began)}"
-        sentences.append(
-            f"{began}, before the protocol was marked as final. "
+def _screening_sentence(inputs: WordInputs, began: datetime, *, rows: bool) -> str:
+    final = inputs.standing.final is not None
+    lead = f"Screening began on {_date(began)}" + (
+        ", before the protocol was marked as final."
+        if final
+        else " and the protocol is not marked as final."
+    )
+    if rows:
+        rest = (
             "The first rows are the changes made in between."
             if final
-            else f"{began} and the protocol is not marked as final. "
-            "The rows are the changes made since."
+            else "The rows are the changes made since."
         )
+    elif final:
+        rest = "No net change was recorded in between."
+    elif inputs.version is None:
+        rest = "No version of the protocol was saved, so changes made since are not recorded."
+    else:
+        rest = "No net change has been recorded since."
+    return f"{lead} {rest}"
+
+
+def _amendment_sentences(inputs: WordInputs) -> list[str]:
+    found, final = inputs.amendments, inputs.standing.final is not None
+    first = [row for row in found.rows if row.number in _ROW_NUMBERS]
+    sentences = []
+    if found.began:
+        sentences.append(_screening_sentence(inputs, found.began, rows=bool(first)))
+        if any(row.date is None for row in first):
+            sentences.append(
+                "A change whose date is not recorded was made outside prumo and may be older "
+                "than the start of screening."
+            )
     elif not final:
-        sentences.append("The protocol has not been marked as final, so no amendment is recorded.")
-    elif not found.rows:
+        sentences.append("The protocol is not marked as final, so no amendment is recorded.")
+    if final and len(first) == len(found.rows):  # no numbered amendment
         sentences.append("No amendments.")
     if found.start_lost:
         sentences.append(
