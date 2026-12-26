@@ -21,8 +21,11 @@ const row = (over: Partial<SearchRow> = {}): SearchRow => ({
   refused: 0,
   files: [],
   import_run: null,
+  register_run: null,
   not_found_count: 0,
   not_found: [],
+  unreadable_count: 0,
+  unreadable: [],
   created_at: '2026-12-01T10:00:00Z',
   created_by_name: 'Ana',
   corrected_at: null,
@@ -89,15 +92,48 @@ describe('rowStatus', () => {
     ],
     [
       'some records not returned',
-      {imported: 810, not_found_count: 2, import_run: run({done: 812, total: 812})},
+      {source: 'pubmed', imported: 810, not_found_count: 2, import_run: run({done: 812, total: 812})},
       '810 of 812 imported',
       ['PubMed did not return 2 records'],
     ],
     [
       'one record refused and one not returned',
-      {imported: 810, refused: 1, not_found_count: 1},
+      {source: 'pubmed', imported: 810, refused: 1, not_found_count: 1},
       '810 of 812 imported',
       ['1 record was refused', 'PubMed did not return 1 record'],
+    ],
+    [
+      'studies the register did not return',
+      {source: 'clinicaltrials', not_found_count: 2},
+      '812 imported',
+      ['ClinicalTrials.gov did not return 2 records'],
+    ],
+    [
+      'one study the register did not return',
+      {source: 'clinicaltrials', not_found_count: 1},
+      '812 imported',
+      ['ClinicalTrials.gov did not return 1 record'],
+    ],
+    [
+      'a study not returned and one that could not be read',
+      {source: 'clinicaltrials', reported_count: 30, imported: 28, not_found_count: 1, unreadable_count: 1},
+      '28 of 30 imported',
+      [
+        'ClinicalTrials.gov did not return 1 record',
+        '1 record came back from ClinicalTrials.gov but could not be read',
+      ],
+    ],
+    [
+      'records of PubMed that could not be read',
+      {source: 'pubmed', imported: 810, unreadable_count: 1200},
+      '810 of 812 imported',
+      ['1,200 records came back from PubMed but could not be read'],
+    ],
+    [
+      'a withdrawn search with a record that could not be read',
+      {withdrawn_at: '2026-12-10T12:00:00Z', withdrawn_by_name: 'Bia', unreadable_count: 1},
+      'Withdrawn by Bia on Dec 10, 2026',
+      [],
     ],
   ])('%s', (_name, over, text, notes) => {
     expect(rowStatus(row(over))).toEqual({text, notes});

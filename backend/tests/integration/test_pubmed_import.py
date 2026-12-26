@@ -34,7 +34,8 @@ from app.repositories.article_repository import ArticleSyncRunRepository
 from app.services import pubmed_import_service
 from app.services.prisma_service import prisma_counts
 from app.services.pubmed_client import MAX_ATTEMPTS
-from app.services.pubmed_import_service import IMPORT_RUN_STALE_AFTER, PubmedImportService
+from app.services.pubmed_import_service import PubmedImportService
+from app.services.queued_import_service import IMPORT_RUN_STALE_AFTER
 from app.worker import queue_health
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as

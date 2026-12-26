@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {matchesSourceFilter} from '@/lib/articlesListDisplay';
+import {matchesSourceFilter, sourceChip} from '@/lib/articlesListDisplay';
 
 describe('matchesSourceFilter', () => {
   it('matches a PubMed article case-insensitively', () => {
@@ -16,7 +16,18 @@ describe('matchesSourceFilter', () => {
     expect(matchesSourceFilter('zotero', ['PUBMED'])).toBe(false);
   });
 
+  it('matches a ClinicalTrials.gov study', () => {
+    expect(matchesSourceFilter('clinicaltrials', ['CLINICALTRIALS'])).toBe(true);
+  });
+
   it('matches RIS', () => {
     expect(matchesSourceFilter('RIS', ['RIS'])).toBe(true);
+  });
+});
+
+describe('sourceChip', () => {
+  it('writes the register in its own letters and any other source in capitals', () => {
+    expect(sourceChip('clinicaltrials')).toBe('ClinicalTrials.gov');
+    expect(['pubmed', 'RIS', null].map(sourceChip)).toEqual(['PUBMED', 'RIS', 'MANUAL']);
   });
 });

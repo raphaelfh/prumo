@@ -130,6 +130,8 @@ function DryRunCounts({counts}: {counts: {received: number; already_in_project: 
 
 const FAILED_KEY = {
   NCBI_UNAVAILABLE: 'importFailedNcbi',
+  // This dialog follows no register run: a text that names no service.
+  REGISTER_UNAVAILABLE: 'importFailed',
   IMPORT_STALE: 'importFailedStale',
   IMPORT_TIME_LIMIT: 'importFailedTimeLimit',
 } as const satisfies Record<NonNullable<ImportRunRead['error_code']>, string>;

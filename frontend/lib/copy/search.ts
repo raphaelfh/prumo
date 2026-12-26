@@ -46,8 +46,10 @@ export const search = {
     statusRefusedOne: '1 record was refused',
     statusFileOpen: '{{file}} is not complete',
     unnamedFile: 'A file',
-    statusNotReturned: 'PubMed did not return {{n}} records',
-    statusNotReturnedOne: 'PubMed did not return 1 record',
+    statusNotReturned: '{{source}} did not return {{n}} records',
+    statusNotReturnedOne: '{{source}} did not return 1 record',
+    statusUnreadable: '{{n}} records came back from {{source}} but could not be read',
+    statusUnreadableOne: '1 record came back from {{source}} but could not be read',
     notReturnedFirst: 'The first {{n}} are listed.',
     withdrawnBy: 'Withdrawn by {{name}} on {{date}}',
     someone: 'someone',
@@ -89,6 +91,7 @@ export const search = {
     errLost: 'No answer came back. The search may have been saved: look at the list before you try again.',
     errLostCheck:
         'No answer came back. Check whether this search is already in the list: if it is, add the file on its row. If it is not, add it here.',
+    runEnded: 'Your PubMed search: {{message}}',
     savedNotStarted: 'The search is saved, but its import did not start. Press Try again on its row.',
     sentToPubmed:
         'Checking or running sends this text to PubMed, at the U.S. National Library of Medicine. Your name and e-mail are not sent.',

@@ -71,7 +71,7 @@ async def withdraw_search(db: AsyncSession, search_id: UUID) -> None:
 async def add_run(
     db: AsyncSession, project_id: UUID, channel: str, *, search: UUID | None = None
 ) -> UUID:
-    """An import run on ``channel`` (pubmed, ris, zotero), linked to ``search`` when given."""
+    """An import run on ``channel``, linked to ``search`` when given."""
     run_id = uuid4()
     await db.execute(
         text(
@@ -98,21 +98,29 @@ async def add_event(
     status: str,
     rid: str | None = None,
     pmid: str | None = None,
+    nct: str | None = None,
+    error_code: str | None = None,
 ) -> None:
-    """One event of ``run``, later than every event added before it."""
+    """One event of ``run``, later than every event added before it.
+
+    ``pmid`` and ``nct`` are the id asked for, as a PubMed or a register import keeps it.
+    """
+    asked = {"pmid": pmid, "nct": nct}
+    payload = {key: value for key, value in asked.items() if value is not None}
     await db.execute(
         text(
             "INSERT INTO public.article_sync_events (id, project_id, sync_run_id, article_id,"
-            " status, source_record_id, event_payload, processed_at)"
-            " SELECT gen_random_uuid(), r.project_id, r.id, :article, :status, :rid,"
+            " status, error_code, source_record_id, event_payload, processed_at)"
+            " SELECT gen_random_uuid(), r.project_id, r.id, :article, :status, :error, :rid,"
             " CAST(:payload AS jsonb), :at FROM public.article_sync_runs r WHERE r.id = :run"
         ),
         {
             "run": run,
             "article": article,
             "status": status,
+            "error": error_code,
             "rid": rid,
-            "payload": None if pmid is None else json.dumps({"pmid": pmid}),
+            "payload": json.dumps(payload) if payload else None,
             "at": datetime.now(UTC),
         },
     )

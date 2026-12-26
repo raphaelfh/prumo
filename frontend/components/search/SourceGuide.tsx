@@ -8,7 +8,13 @@ import {fill} from '@/lib/reporting/fill';
 import {SOURCE_GUIDE} from '@/lib/search/sourceGuide';
 import {searchSourceLabel, type SearchSource} from '@/lib/search/sources';
 
-export function SourceGuide({source, onPaste}: {source: SearchSource; onPaste: () => void}) {
+interface SourceGuideProps {
+  source: SearchSource;
+  onPaste: () => void;
+  onSearchRegister: () => void;
+}
+
+export function SourceGuide({source, onPaste, onSearchRegister}: SourceGuideProps) {
   const id = useId();
   const {steps, limit, pages} = SOURCE_GUIDE[source];
   return (
@@ -21,6 +27,14 @@ export function SourceGuide({source, onPaste}: {source: SearchSource; onPaste: (
           <p>{t('search', 'pubmedRunsHere')}</p>
           <Button type="button" variant="outline" size="sm" onClick={onPaste}>
             {t('search', 'pasteOpen')}
+          </Button>
+        </>
+      )}
+      {source === 'clinicaltrials' && (
+        <>
+          <p>{t('register', 'offerRegister')}</p>
+          <Button type="button" variant="outline" size="sm" onClick={onSearchRegister}>
+            {t('register', 'title')}
           </Button>
         </>
       )}

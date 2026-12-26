@@ -295,6 +295,7 @@ export const articles = {
     listNoPdf: 'No PDF',
     listPdfStatusFailed: 'PDF status could not be loaded',
     listSourcePubmed: 'PubMed',
+    listSourceClinicaltrials: 'ClinicalTrials.gov',
     listDisplayOptions: 'Display options',
     listDisplayAndSort: 'Display & sort',
     listOrdering: 'Ordering',

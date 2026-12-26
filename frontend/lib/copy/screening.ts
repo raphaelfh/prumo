@@ -199,6 +199,7 @@ export const screening = {
   prismaEmptyBody: 'Counts appear once screening starts.',
   prismaIdentification: 'Identification',
   prismaSourcePubmed: 'PubMed',
+  prismaSourceClinicaltrials: 'ClinicalTrials.gov',
   prismaSourceZotero: 'Zotero',
   prismaSourceRis: 'RIS',
   prismaSourceManual: 'Manual',

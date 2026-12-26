@@ -97,6 +97,7 @@ const ARTICLES_FILTER_FIELDS: FilterFieldConfig[] = [
             {value: 'MANUAL', label: 'Manual'},
             {value: 'RIS', label: 'RIS'},
             {value: 'PUBMED', label: t('articles', 'listSourcePubmed')},
+            {value: 'CLINICALTRIALS', label: t('articles', 'listSourceClinicaltrials')},
         ]
     },
     {

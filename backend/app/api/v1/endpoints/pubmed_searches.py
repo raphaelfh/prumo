@@ -1,7 +1,7 @@
-"""PubMed searches of a project: check a query, run it, retry its import.
+"""PubMed searches of a project: check a query, run it, retry the import of any search.
 
 Envelope and enqueue only; the role, the quota and the call live in
-``app.services.search.preview`` and ``app.services.search.pubmed_run``. A search that is
+``app.services.search``: ``preview``, ``pubmed_run`` and ``queued_run``. A search that is
 saved is a 202, also when its import could not be queued.
 """
 
@@ -23,11 +23,12 @@ from app.schemas.pubmed_search import (
     PubmedCheckRead,
     PubmedQuery,
     PubmedRunQuery,
-    PubmedSearchStarted,
+    SearchStarted,
 )
 from app.services.pubmed_client import MAX_SEARCH_RECORDS
 from app.services.search.preview import OpenPubMed, preview_search
-from app.services.search.pubmed_run import QueuedImport, retry_pubmed_search, run_pubmed_search
+from app.services.search.pubmed_run import run_pubmed_search
+from app.services.search.queued_run import QueuedImport, retry_search
 from app.utils.rate_limiter import limiter
 
 logger = get_logger(__name__)
@@ -84,9 +85,9 @@ async def check_pubmed_query(
     return ApiResponse.success(read, trace_id=getattr(request.state, "trace_id", None))
 
 
-async def _started(
+async def started_answer(
     db: DbSession, request: Request, project_id: UUID, saved: QueuedImport
-) -> ApiResponse[PubmedSearchStarted]:
+) -> ApiResponse[SearchStarted]:
     """Queue the saved import, if there is one, and say what became of it."""
     trace_id = getattr(request.state, "trace_id", None)
     import_status: Literal["pending", "failed"] | None = None
@@ -96,20 +97,22 @@ async def _started(
                 db,
                 project_id=project_id,
                 sync_run_id=saved.sync_run_id,
-                pmids=saved.pmids,
+                source=saved.source,
+                ids=saved.ids,
                 trace_id=trace_id,
             )
         except Exception as exc:
             # Not queued, and its row still says ``pending``. The search is saved, so the
             # answer says that; the run reads as failed once it is stale.
             logger.error(
-                "pubmed_import_not_marked_failed",
+                "import_not_marked_failed",
+                source=saved.source,
                 sync_run_id=str(saved.sync_run_id),
                 error_type=type(exc).__name__,
             )
             queued = False
         import_status = "pending" if queued else "failed"
-    started = PubmedSearchStarted(
+    started = SearchStarted(
         search_id=saved.search_id,
         sync_run_id=saved.sync_run_id,
         count=saved.count,
@@ -121,7 +124,7 @@ async def _started(
 @router.post(
     "/{project_id}/searches/pubmed",
     status_code=status.HTTP_202_ACCEPTED,
-    response_model=ApiResponse[PubmedSearchStarted],
+    response_model=ApiResponse[SearchStarted],
     responses={
         status.HTTP_403_FORBIDDEN: {"description": "A member without a reviewer role"},
         status.HTTP_404_NOT_FOUND: {
@@ -152,7 +155,7 @@ async def run_pubmed_query(
     db: DbSession,
     user_sub: UUID = Depends(get_current_user_sub),
     open_client: OpenPubMed = Depends(pubmed_opener),
-) -> ApiResponse[PubmedSearchStarted]:
+) -> ApiResponse[SearchStarted]:
     """Run the query on PubMed, save it as a search and import every record it found."""
     saved = await run_pubmed_search(
         db,
@@ -163,13 +166,13 @@ async def run_pubmed_query(
         strategy_version=body.strategy_version,
         open_client=open_client,
     )
-    return await _started(db, request, project_id, saved)
+    return await started_answer(db, request, project_id, saved)
 
 
 @router.post(
     "/{project_id}/searches/{search_run_id}/import",
     status_code=status.HTTP_202_ACCEPTED,
-    response_model=ApiResponse[PubmedSearchStarted],
+    response_model=ApiResponse[SearchStarted],
     responses={
         status.HTTP_403_FORBIDDEN: {"description": "A member without a reviewer role"},
         status.HTTP_404_NOT_FOUND: {
@@ -185,7 +188,7 @@ async def run_pubmed_query(
             "description": "Over 5 searches a minute, retries included"
         },
         status.HTTP_503_SERVICE_UNAVAILABLE: {
-            "description": "NCBI_EMAIL unset or task queue unavailable; nothing was saved"
+            "description": "NCBI_EMAIL unset (a PubMed search) or task queue unavailable; nothing was saved"
         },
     },
 )
@@ -196,9 +199,9 @@ async def retry_pubmed_import(
     request: Request,
     db: DbSession,
     user_sub: UUID = Depends(get_current_user_sub),
-) -> ApiResponse[PubmedSearchStarted]:
+) -> ApiResponse[SearchStarted]:
     """Import again the records of the search that never got an answer."""
-    saved = await retry_pubmed_search(
+    saved = await retry_search(
         db, project_id=project_id, user_id=user_sub, search_run_id=search_run_id
     )
-    return await _started(db, request, project_id, saved)
+    return await started_answer(db, request, project_id, saved)

@@ -68,6 +68,7 @@ type CopyKey = keyof typeof screening;
 
 const SOURCE_LABEL: Record<string, CopyKey> = {
   pubmed: 'prismaSourcePubmed',
+  clinicaltrials: 'prismaSourceClinicaltrials',
   zotero: 'prismaSourceZotero',
   ris: 'prismaSourceRis',
   manual: 'prismaSourceManual',

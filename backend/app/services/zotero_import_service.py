@@ -29,7 +29,7 @@ from app.schemas.search_run import ImportSearch
 from app.schemas.zotero import ZoteroSyncErrorCode
 from app.services.article_file_ingest_service import ArticleFileIngestService
 from app.services.article_source_normalization import normalize_zotero_item
-from app.services.pubmed_import_service import logged_search_id
+from app.services.queued_import_service import logged_search_id
 from app.services.zotero_service import ZOTERO_PAGE_SIZE, ZoteroService, is_article_item
 
 # Below the task's soft time limit, which a blocking call or a broad ``except``

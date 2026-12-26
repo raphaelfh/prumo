@@ -27,10 +27,10 @@ from app.schemas.pubmed_import import (
     PubmedImportRequest,
 )
 from app.schemas.search_run import ImportSearch
-from app.services.pubmed_import_service import (
+from app.services.pubmed_import_service import NcbiEmailMissingError
+from app.services.queued_import_service import (
     ImportQueueUnavailableError,
     ImportRunNotFoundError,
-    NcbiEmailMissingError,
     run_counts,
 )
 

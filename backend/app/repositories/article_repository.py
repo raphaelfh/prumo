@@ -36,6 +36,20 @@ def doi_match_key(
 FillOutcome = Literal["inserted", "updated", "unchanged"]
 
 
+#: The channels a worker imports by id, each with the key of its events' payload.
+QUEUED_CHANNELS = {"pubmed": "pmid", "clinicaltrials": "nct"}
+
+
+def asked_id() -> ColumnElement[str | None]:
+    """The id an event answers, null on every other channel; the query joins the event's run."""
+    return case(
+        *(
+            (ArticleSyncRun.source == channel, ArticleSyncEvent.event_payload[key].astext)
+            for channel, key in QUEUED_CHANNELS.items()
+        )
+    )
+
+
 def _is_blank(value: Any) -> bool:
     if value is None:
         return True
@@ -44,6 +58,11 @@ def _is_blank(value: Any) -> bool:
     if isinstance(value, list):
         return not value
     return False
+
+
+def has_all(article: Article, fields: Sequence[str]) -> bool:
+    """Whether none of ``fields`` is blank: a fill-only write of them would change nothing."""
+    return not any(_is_blank(getattr(article, name)) for name in fields)
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +118,7 @@ class ArticleRepository(BaseRepository[Article]):
         project_id: UUID | str,
         *,
         include_files: bool = False,
+        fresh: bool = False,
     ) -> list[Article]:
         """
         Fetch articles by ID list scoped to a project.
@@ -107,6 +127,7 @@ class ArticleRepository(BaseRepository[Article]):
             article_ids: Article IDs.
             project_id: Project ID (articles must belong to it).
             include_files: Whether to eager-load related files.
+            fresh: Overwrite the copies the session already holds with the stored rows.
 
         Returns:
             Matching articles in the same order as requested IDs.
@@ -122,6 +143,8 @@ class ArticleRepository(BaseRepository[Article]):
         )
         if include_files:
             query = query.options(selectinload(Article.files))
+        if fresh:
+            query = query.execution_options(populate_existing=True)
         result = await self.db.execute(query)
         rows = list(result.scalars().all())
         # Preserve requested ID order.
@@ -247,8 +270,7 @@ class ArticleRepository(BaseRepository[Article]):
         return {
             article.pmid: article.id
             for article in result.scalars().all()
-            if article.pmid is not None
-            and not any(_is_blank(getattr(article, field)) for field in fields)
+            if article.pmid is not None and has_all(article, fields)
         }
 
     async def upsert_by_canonical_identity(
@@ -300,6 +322,19 @@ class ArticleRepository(BaseRepository[Article]):
             doi=canonical_identity.get("doi"),
             url_landing=canonical_identity.get("url_landing"),
         )
+        return await self.fill_or_create(
+            existing, project_id=project_id, payload=payload, fill_fields=fill_fields
+        )
+
+    async def fill_or_create(
+        self,
+        existing: Article | None,
+        *,
+        project_id: UUID,
+        payload: dict[str, Any],
+        fill_fields: Sequence[str],
+    ) -> tuple[Article, FillOutcome]:
+        """``fill_only_upsert`` once the caller has its match, or knows there is none."""
         if existing:
             filled = False
             for field in fill_fields:
@@ -509,18 +544,20 @@ class ArticleSyncEventRepository(BaseRepository[ArticleSyncEvent]):
         )
         return await self.create(event)
 
-    async def pmids_with_events(self, sync_run_id: UUID, pmids: Sequence[str]) -> set[str]:
-        """The subset of ``pmids`` that already has an event in the run."""
-        if not pmids:
+    async def ids_with_events(self, sync_run_id: UUID, ids: Sequence[str]) -> set[str]:
+        """The subset of ``ids`` that already has an event in the run."""
+        if not ids:
             return set()
-        pmid = ArticleSyncEvent.event_payload["pmid"].astext
+        asked = asked_id()
         result = await self.db.execute(
-            select(pmid)
+            select(asked)
+            .select_from(ArticleSyncEvent)
+            .join(ArticleSyncRun, ArticleSyncRun.id == ArticleSyncEvent.sync_run_id)
             .where(ArticleSyncEvent.sync_run_id == sync_run_id)
-            .where(pmid.in_(list(pmids)))
+            .where(asked.in_(list(ids)))
             .distinct()
         )
-        return set(result.scalars().all())
+        return {one for one in result.scalars().all() if one is not None}
 
     async def events_by_position(
         self, sync_run_id: UUID, *, first: int, last: int

@@ -197,8 +197,20 @@ describe('background jobs are scoped to one identity', () => {
     await emit('SIGNED_IN', sessionFor('account-b'));
     expect(usePubmedImportRuns.getState().searchRuns).toEqual({});
   });
+  it('drops a refused query and tells the sign-ins apart, but not at a token refresh', async () => {
+    await boot();
+    await signInAs('account-a');
+    const {signIn, keepRefusedQuery} = usePubmedImportRuns.getState();
+    act(() => keepRefusedQuery('project', 'asthma'));
+    await emit('TOKEN_REFRESHED', sessionFor('account-a'));
+    expect(usePubmedImportRuns.getState()).toMatchObject({signIn, refusedQueries: {project: 'asthma'}});
+    await emit('SIGNED_OUT', null);
+    await signInAs('account-a');
+    expect(usePubmedImportRuns.getState().refusedQueries).toEqual({});
+    expect(usePubmedImportRuns.getState().signIn).not.toBe(signIn);
+  });
   beforeEach(() => {
-    usePubmedImportRuns.setState({ownerId: null, runs: {}, searchRuns: {}});
+    usePubmedImportRuns.setState({ownerId: null, runs: {}, searchRuns: {}, refusedQueries: {}});
     useSectionExtractionJobs.setState({ownerId: null, records: {}});
     hoisted.authCallback = null;
     hoisted.storedSession = null;

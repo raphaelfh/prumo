@@ -84,8 +84,8 @@ found AS (
 -- and only when a withdrawn search created the article, the first import that still holds it.
 owned AS (
     SELECT *, coalesce(
-        min(n) FILTER (WHERE live AND art_chan IN ('pubmed', 'zotero') AND run_chan = art_chan)
-            OVER article,
+        min(n) FILTER (WHERE live AND art_chan IN ('pubmed', 'zotero', 'clinicaltrials')
+                             AND run_chan = art_chan) OVER article,
         min(n) FILTER (WHERE live AND logged AND art_chan = 'ris' AND run_chan = 'ris'
                              AND status = 'inserted') OVER article,
         CASE WHEN bool_or(NOT live AND status IN ('inserted', 'success')) OVER article
@@ -111,7 +111,7 @@ held AS (
     GROUP BY article_id, art_chan, own_n, src, lbl, run_id, rid
 ),
 -- With no event that names the origin, the article's first strong id in its own channel is its
--- origin's id: only ``pubmed`` is both a channel and a source.
+-- origin's id: only ``pubmed`` and ``clinicaltrials`` are both a channel and a source.
 placed AS (
     SELECT *,
            CASE WHEN own_n IS NULL THEN src = art_chan AND lbl = ''

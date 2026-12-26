@@ -11,7 +11,7 @@ import type {components} from '@/types/api/schema';
 export type SearchListRead = components['schemas']['SearchListRead'];
 export type SearchRow = components['schemas']['SearchRow'];
 export type PubmedCheckRead = components['schemas']['PubmedCheckRead'];
-export type PubmedSearchStarted = components['schemas']['PubmedSearchStarted'];
+export type SearchStarted = components['schemas']['SearchStarted'];
 export type QueryWarning = components['schemas']['QueryWarning'];
 export type SearchLog = components['schemas']['SearchLog'];
 export type SearchCorrection = components['schemas']['SearchCorrection'];
@@ -45,10 +45,10 @@ export interface PubmedRun {
 export function runPubmedQuery(
   projectId: string,
   {query, strategyVersion}: PubmedRun,
-): Promise<ErrorResult<PubmedSearchStarted>> {
+): Promise<ErrorResult<SearchStarted>> {
   return toResult(
     () =>
-      apiClient<PubmedSearchStarted>(`/api/v1/projects/${projectId}/searches/pubmed`, {
+      apiClient<SearchStarted>(`/api/v1/projects/${projectId}/searches/pubmed`, {
         method: 'POST',
         body: {query_text: query, searched_on: localToday(), strategy_version: strategyVersion},
       }),
@@ -56,10 +56,10 @@ export function runPubmedQuery(
   );
 }
 
-export function retrySearchImport(projectId: string, searchId: string): Promise<ErrorResult<PubmedSearchStarted>> {
+export function retrySearchImport(projectId: string, searchId: string): Promise<ErrorResult<SearchStarted>> {
   return toResult(
     () =>
-      apiClient<PubmedSearchStarted>(`/api/v1/projects/${projectId}/searches/${searchId}/import`, {method: 'POST'}),
+      apiClient<SearchStarted>(`/api/v1/projects/${projectId}/searches/${searchId}/import`, {method: 'POST'}),
     'searchService.retrySearchImport',
   );
 }

@@ -1,7 +1,18 @@
 """Every route of the search module has a rate limit of its own."""
 
-from app.api.v1.endpoints import pubmed_searches, search_runs, search_strategies
-from app.services.search.quotas import CHECKS, LOOKUPS, RUNS
+from app.api.v1.endpoints import (
+    pubmed_searches,
+    register_searches,
+    search_runs,
+    search_strategies,
+)
+from app.services.search.quotas import (
+    CHECKS,
+    LOOKUPS,
+    REGISTER_CHECKS,
+    REGISTER_WORDS,
+    RUNS,
+)
 from app.utils.rate_limiter import limiter
 
 
@@ -14,6 +25,7 @@ def test_every_search_route_has_a_limit() -> None:
         *search_runs.router.routes,
         *pubmed_searches.router.routes,
         *search_strategies.router.routes,
+        *register_searches.router.routes,
     ]
     assert routes
     unlimited = [
@@ -33,6 +45,20 @@ def test_the_run_limits_are_above_the_quota() -> None:
     for endpoint in (pubmed_searches.run_pubmed_query, pubmed_searches.retry_pubmed_import):
         (limit,) = limiter._route_limits[_name(endpoint)]
         assert limit.limit.amount == 30 > RUNS.amount
+
+
+def test_the_register_limits_are_above_the_quotas() -> None:
+    for endpoint, quota in (
+        (register_searches.check_register_search, REGISTER_CHECKS),
+        (register_searches.run_register_query, RUNS),
+    ):
+        (limit,) = limiter._route_limits[_name(endpoint)]
+        assert limit.limit.amount == 30 > quota.amount
+
+
+def test_the_register_word_limit_is_above_the_quota() -> None:
+    (limit,) = limiter._route_limits[_name(register_searches.count_register_words)]
+    assert limit.limit.amount == 60 > REGISTER_WORDS.amount
 
 
 def test_the_lookup_limits_are_above_the_quota() -> None:
