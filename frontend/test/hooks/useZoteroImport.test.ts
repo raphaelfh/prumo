@@ -12,7 +12,7 @@ vi.mock('@/services/zoteroImportService', () => ({
 }));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn()}}));
 
-async function importWith(truncatedAt?: number, success = true) {
+async function importWith(truncatedAt?: number, success = true, searchNotSaved?: true) {
     vi.mocked(importZoteroCollection).mockResolvedValue({
         ok: true,
         data: {
@@ -21,6 +21,7 @@ async function importWith(truncatedAt?: number, success = true) {
             errors: [],
             duration: 1,
             truncatedAt,
+            searchNotSaved,
         },
     });
     const {result} = renderHook(() => useZoteroImport());
@@ -54,5 +55,22 @@ describe('useZoteroImport toast', () => {
 
         expect(toast.success).toHaveBeenCalledTimes(1);
         expect(toast.warning).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])('warns until closed that the search was not saved, success %s', async (success) => {
+        await importWith(undefined, success, true);
+
+        expect(toast.warning).toHaveBeenCalledExactlyOnceWith(
+            'The search was not saved with this import. When it ends, import the same collection again to add it.',
+            {duration: Infinity},
+        );
+        expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it('tells the cut and the lost search apart', async () => {
+        await importWith(1000, true, true);
+
+        expect(toast.warning).toHaveBeenCalledTimes(2);
+        expect(toast.success).not.toHaveBeenCalled();
     });
 });

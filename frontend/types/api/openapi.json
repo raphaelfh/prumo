@@ -25203,6 +25203,18 @@
             "title": "Message",
             "type": "string"
           },
+          "searchRunId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The search the import was saved under; null when it has none.",
+            "title": "Searchrunid"
+          },
           "status": {
             "title": "Status",
             "type": "string"
@@ -25413,7 +25425,8 @@
               {
                 "enum": [
                   "ZOTERO_PAGE_FAILED",
-                  "IMPORT_TIME_LIMIT"
+                  "IMPORT_TIME_LIMIT",
+                  "IMPORT_STALE"
                 ],
                 "type": "string"
               },

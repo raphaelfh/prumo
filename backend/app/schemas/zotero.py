@@ -11,8 +11,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.search_run import ImportSearch
 
-# Why a sync run stopped short of the whole collection.
-ZoteroSyncErrorCode = Literal["ZOTERO_PAGE_FAILED", "IMPORT_TIME_LIMIT"]
+# Why a sync run stopped short of the whole collection. ``IMPORT_STALE``: its task failed
+# on every try.
+ZoteroSyncErrorCode = Literal["ZOTERO_PAGE_FAILED", "IMPORT_TIME_LIMIT", "IMPORT_STALE"]
 
 # =================== REQUEST SCHEMAS ===================
 
@@ -247,6 +248,11 @@ class SyncCollectionResponse(BaseModel):
     sync_run_id: str = Field(alias="syncRunId")
     status: str
     message: str
+    search_run_id: str | None = Field(
+        default=None,
+        alias="searchRunId",
+        description="The search the import was saved under; null when it has none.",
+    )
 
     model_config = ConfigDict(populate_by_name=True)
 

@@ -213,6 +213,7 @@ async def zotero_action(
                         syncRunId=str(sync_run.id),
                         status="pending",
                         message="Sync started",
+                        searchRunId=str(sync_run.search_run_id) if sync_run.search_run_id else None,
                     ),
                     trace_id=trace_id,
                 )
