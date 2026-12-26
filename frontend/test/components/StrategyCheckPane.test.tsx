@@ -47,12 +47,13 @@ function start(document: StrategyDocument = textStrategy(), setUp?: (pubmed: Ret
   return {api, pubmed, reads, rows};
 }
 
-/** The run route: the search it saves appears in the list. */
-function serveRun(rows: SearchRow[], importStatus: 'pending' | 'failed' = 'pending') {
+/** The run route: the search it saves appears in the list. `held` keeps its answer back. */
+function serveRun(rows: SearchRow[], importStatus: 'pending' | 'failed' = 'pending', held?: Promise<void>) {
   const sent: Record<string, unknown>[] = [];
   server.use(
     http.post(RUN_URL, async ({request}) => {
       sent.push((await request.json()) as Record<string, unknown>);
+      await held;
       rows.push(searchRow({id: 'ran', source: 'pubmed', query_origin: 'run_here'}));
       const data = {search_id: 'ran', sync_run_id: 'r1', count: 812, import_status: importStatus};
       return HttpResponse.json({ok: true, data}, {status: 202});
@@ -248,6 +249,67 @@ describe('StrategyCheckPane', () => {
     await waitFor(() => expect(pubmed.checks).toEqual(['asthma', 'theirs']));
     await act(() => Promise.resolve());
     expect(screen.getByRole('alert')).toHaveTextContent('Nothing was run.');
+  });
+
+  /** A run whose answer is kept back, and a query edited while it is. */
+  async function editDuringRun(serve: (held: Promise<void>) => void) {
+    let answer = () => {};
+    serve(new Promise<void>((resolve) => (answer = resolve)));
+    await userEvent.click(await findRun());
+    await userEvent.type(box(), ' more');
+    return () => answer();
+  }
+
+  it.each([
+    ['pending', null],
+    ['failed', /The search is saved, but its import did not start/],
+  ] as const)('an edit during a run keeps its outcome: import %s', async (importStatus, said) => {
+    const {api, rows} = start();
+    const answer = await editDuringRun((held) => serveRun(rows, importStatus, held));
+    answer();
+    await waitFor(() => expect(window.location.search).toContain('searchTab=sources'));
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-search-id', 'ran'));
+    if (said) expect(screen.getByText(said)).toBeVisible();
+    // Leaving the view sends the edit.
+    await waitFor(() => expect(api.puts.map((put) => put.document)).toEqual([textStrategy('asthma more')]));
+  });
+
+  it('a refusal that arrives after an edit is said, until the edit after the next save', async () => {
+    const {api} = start();
+    const answer = await editDuringRun((held) =>
+      server.use(
+        http.post(RUN_URL, async () => {
+          await held;
+          return refusal(409, 'STRATEGY_CHANGED');
+        }),
+      ),
+    );
+    const reads = api.gets;
+    answer();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nothing was run.');
+    await waitFor(() => expect(api.gets).toBeGreaterThan(reads));
+    // Still the same spell of typing.
+    await userEvent.type(box(), ' text');
+    expect(screen.getByRole('alert')).toHaveTextContent('Nothing was run.');
+    await waitFor(() => expect(screen.getByText('Saved')).toBeInTheDocument(), {timeout: 3000});
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    await userEvent.type(box(), ' again');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a run stays busy, and Start over closed, through an edit that is saved and checked', async () => {
+    const {pubmed, rows} = start();
+    let sent: unknown[] = [];
+    const answer = await editDuringRun((held) => (sent = serveRun(rows, 'pending', held)));
+    await waitFor(() => expect(pubmed.checks).toHaveLength(2), {timeout: 3000});
+    const button = await screen.findByRole('button', {name: 'Running...'});
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', {name: 'Start over'})).toBeDisabled();
+    await userEvent.click(button);
+    expect(sent).toHaveLength(1);
+    answer();
+    await waitFor(() => expect(window.location.search).toContain('searchTab=sources'));
   });
 
   it('the PubMed notice and credit are shown', async () => {

@@ -1,13 +1,13 @@
 /** What PubMed says of the saved query, all concepts together, and the run of it as a search of the project. */
 import {ChevronRight} from 'lucide-react';
-import {useEffect, useId, useRef} from 'react';
+import {useEffect, useEffectEvent, useId, useRef} from 'react';
 
 import {PubmedCheckResult} from '@/components/search/PubmedCheckResult';
 import {PubmedCredit} from '@/components/search/PubmedCredit';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {SECTION_HEADING} from '@/components/ui/typography';
-import {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
+import type {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
 import type {StrategyCheck} from '@/hooks/search/useStrategyCheck';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
@@ -24,21 +24,21 @@ function checkFailure(error: Error): string {
 }
 
 interface StrategyCheckPaneProps {
-  projectId: string;
   draft: StrategyDraft;
   check: StrategyCheck;
   /** The saved query being asked about; `null`: nothing to ask. */
   queryText: string | null;
   counts: TermCounts;
   canReview: boolean;
+  /** Held by the view: a run must not go with the pane. */
+  run: ReturnType<typeof useRunPubmedQuery>;
   onStarted: (started: PubmedSearchStarted) => void;
 }
 
 export function StrategyCheckPane(props: StrategyCheckPaneProps) {
-  const {projectId, draft, check, queryText, counts, canReview, onStarted} = props;
+  const {draft, check, queryText, counts, canReview, run, onStarted} = props;
   const titleId = useId();
   const reasonId = useId();
-  const run = useRunPubmedQuery(projectId);
   const {saved} = draft;
   const {result, failed, checking} = check;
   // The answer outlives the render that sent the run: it goes to the latest handler.
@@ -47,12 +47,15 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
     started.current = onStarted;
   });
 
-  // As in the paste panel, what was said of a run is over once the person edits.
-  const editing = draft.state === 'waiting';
-  const {reset} = run;
+  // What was said of a run is over once the person starts to edit again. Never while it is
+  // in flight: `reset` would drop its outcome.
+  const dropAnswer = useEffectEvent(() => {
+    if (!run.isBusy) run.reset();
+  });
+  const editing = draft.state !== 'saved';
   useEffect(() => {
-    if (editing) reset();
-  }, [editing, reset]);
+    if (editing) dropAnswer();
+  }, [editing]);
 
   const outdated = result !== undefined && (draft.unsaved || check.askedText !== queryText);
   const reason = draft.unsaved
@@ -64,7 +67,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
         : null;
 
   const send = () => {
-    if (run.isPending || !saved) return;
+    if (!saved) return;
     run.mutate(
       {query: saved.query_text, strategyVersion: saved.row_version},
       {
@@ -137,11 +140,11 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
             size="sm"
             disabled={reason !== null}
             // aria-disabled while busy: a disabled button would drop the focus it holds.
-            aria-disabled={run.isPending}
+            aria-disabled={run.isBusy}
             aria-describedby={reason ? reasonId : undefined}
             onClick={send}
           >
-            {runLabel(result.count, run.isPending)}
+            {runLabel(result.count, run.isBusy)}
           </Button>
           {reason && (
             <p id={reasonId} className="text-muted-foreground">

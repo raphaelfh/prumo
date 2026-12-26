@@ -10,6 +10,7 @@ import {StrategySkeleton} from '@/components/search/strategy/StrategySkeleton';
 import {StrategyStart} from '@/components/search/strategy/StrategyStart';
 import {TextStrategyEditor} from '@/components/search/strategy/TextStrategyEditor';
 import {Button} from '@/components/ui/button';
+import {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
 import {useStrategyCheck} from '@/hooks/search/useStrategyCheck';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useTermCounts} from '@/hooks/search/useTermCounts';
@@ -40,6 +41,7 @@ export function StrategyView({projectId, draft, visible, onLogSearch, onStarted}
   const root = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
+  const run = useRunPubmedQuery(projectId);
 
   // Only the stored version is checked, counted and run: never a half-saved draft. A viewer asks nothing.
   const canAsk = page?.can_review === true;
@@ -119,7 +121,8 @@ export function StrategyView({projectId, draft, visible, onLogSearch, onStarted}
               <Button
                 variant="ghost"
                 size="sm"
-                disabled={conflict !== null}
+                // Not during a run: the pane that says how it ended goes with the document.
+                disabled={conflict !== null || run.isBusy}
                 onClick={() => {
                   opener.current = focusedOpener();
                   setStartingOver(true);
@@ -165,9 +168,9 @@ export function StrategyView({projectId, draft, visible, onLogSearch, onStarted}
             </div>
             {strategyDocument && (
               <StrategyCheckPane
-                projectId={projectId}
                 draft={draft}
                 check={check}
+                run={run}
                 queryText={queryText}
                 counts={counts}
                 canReview={canReview}
