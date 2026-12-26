@@ -6,7 +6,7 @@ registration field is left out.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
@@ -16,27 +16,36 @@ from app.repositories.protocol_draft_repository import WrittenBy
 from app.repositories.protocol_version_repository import VersionFacts
 from app.schemas.protocol import ProtocolFieldValue
 from app.services.exports.protocol.docx_file import Block, Bullets, Cell, Heading, Table, Text
+from app.services.protocol_amendments import AmendmentRow, Amendments
 from app.services.protocol_fields import PROTOCOL_FIELDS
-from app.services.protocol_history import AiDraft, review_type_chosen
+from app.services.protocol_history import AiDraft
 from app.services.protocol_labels import (
     DESCRIPTION,
     EXCLUDE,
     FIELD_LABELS,
     GENERAL_CRITERIA,
     INCLUDE,
-    PHASE_LABELS,
-    REVIEW_TYPE_LABELS,
-    STATE_LABELS,
-    STATUS_LABELS,
     field_name,
+    printed,
 )
 from app.services.protocol_marks import Standing
 from app.services.protocol_needs import waiting_slots
 from app.services.search.strategy import CurrentStrategy
 
 _GAP = "Not yet decided"
+_NO_REASON = "Reason not given"
+_ROW_NUMBERS = {"before_final": "Before final", "not_final": "Not final"}
+_AMENDMENT_COLUMNS = (
+    "No.",
+    "Date",
+    "Field",
+    "Before",
+    "After",
+    "Reason",
+    "Screening had begun",
+)
+_CELL_LIMIT = 4000  # characters of a Before or After cell
 _META = "protocol_metadata"
-_LIVING = f"{_META}.is_living_review"
 
 
 def _meta(*names: str) -> tuple[str, ...]:
@@ -94,6 +103,7 @@ class WordInputs:
     written_by: Mapping[int, WrittenBy]  # by version number
     recorded_from: datetime | None  # when the history starts at a baseline that held text
     strategy: CurrentStrategy | Literal["unreadable"] | None  # the query saved in Search
+    amendments: Amendments
 
 
 def document_title(inputs: WordInputs) -> str:
@@ -106,54 +116,10 @@ def _date(moment: datetime) -> str:
     return f"{utc.day} {utc:%B %Y}"
 
 
-def _printed(
-    key: str, value: ProtocolFieldValue, *, type_chosen: bool, living_set: bool
-) -> str | None:
-    """The field as one text, or ``None`` when nobody decided it."""
-    if key == "review_type":
-        if not type_chosen or not isinstance(value, str):
-            return None
-        return REVIEW_TYPE_LABELS.get(value, value)
-    if isinstance(value, bool):
-        if value:
-            return "Yes"
-        return "No" if living_set else None
-    if isinstance(value, list):
-        return "; ".join(value) or None
-    if isinstance(value, dict):
-        started = [
-            f"{PHASE_LABELS.get(phase, phase)}: {STATE_LABELS.get(state, state)}"
-            for phase, state in value.items()
-            if state != "not_started"
-        ]
-        return "\n".join(started) or None
-    if value is None or not value.strip():
-        return None
-    return STATUS_LABELS.get(value, value) if key == f"{_META}.review_status" else value
-
-
 def _value(key: str, inputs: WordInputs) -> str | None:
-    return _printed(
+    return printed(
         key, inputs.values[key], type_chosen=inputs.type_chosen, living_set=inputs.living_set
     )
-
-
-def gap_fields(values: Mapping[str, ProtocolFieldValue], changed: Collection[str]) -> set[str]:
-    """The fields of one stored version that would print as not decided.
-
-    ``changed``: the fields that version changed, so somebody chose their values. The
-    switch is never printed and is in no answer.
-    """
-    type_chosen = review_type_chosen(values["review_type"], history=(), stale=changed)
-    return {
-        field.key
-        for field in PROTOCOL_FIELDS
-        if field.kind != "switch"
-        and _printed(
-            field.key, values[field.key], type_chosen=type_chosen, living_set=_LIVING in changed
-        )
-        is None
-    }
 
 
 def _field(key: str, inputs: WordInputs) -> Text:
@@ -223,10 +189,77 @@ def _status(inputs: WordInputs) -> str:
     return " ".join(sentences)
 
 
-def _amendments(inputs: WordInputs) -> Text:
-    if inputs.standing.final is None:
-        return Text("The protocol has not been marked as final, so no amendment is recorded.")
-    return Text("No amendments.")
+def _cut(items: list[str], version: int | None) -> list[str]:
+    """``items`` up to the cell's limit, a line break between two counting as one. What
+    is cut ends by saying where the whole text is."""
+    left = _CELL_LIMIT
+    for index, item in enumerate(items):
+        if len(item) > left:
+            where = f" in version {version}" if version is not None else ""
+            said = f"… (cut here; the whole text is{where} in prumo)"
+            return [*items[:index], item[: max(left, 0)] + said]
+        left -= len(item) + 1
+    return items
+
+
+def _compared(key: str, value: ProtocolFieldValue, version: int | None) -> Cell:
+    """A Before or After cell. ``value`` is ``None`` when nobody had decided it."""
+    if isinstance(value, list):
+        return (Bullets(tuple(_cut(value, version))),)
+    text = printed(key, value, type_chosen=True, living_set=True)
+    if text is None:
+        return (Text(_GAP, muted=True),)
+    return (Text(_cut([text], version)[0]),)
+
+
+def _amendment_row(row: AmendmentRow, inputs: WordInputs) -> tuple[Cell, ...]:
+    def plain(text: str) -> Cell:
+        return (Text(text),)
+
+    return (
+        plain(_ROW_NUMBERS.get(str(row.number), str(row.number))),
+        plain(_date(row.date) if row.date else "Not recorded"),
+        plain(field_name(row.key, inputs.labels)),
+        _compared(row.key, row.before, row.before_version),
+        _compared(row.key, row.after, row.after_version),
+        plain(row.reason or _NO_REASON),
+        plain("Yes" if row.screening_begun else "No"),
+    )
+
+
+def _amendment_sentences(inputs: WordInputs) -> list[str]:
+    found, final = inputs.amendments, inputs.standing.final is not None
+    sentences = []
+    if found.began and any(row.number in _ROW_NUMBERS for row in found.rows):
+        began = f"Screening began on {_date(found.began)}"
+        sentences.append(
+            f"{began}, before the protocol was marked as final. "
+            "The first rows are the changes made in between."
+            if final
+            else f"{began} and the protocol is not marked as final. "
+            "The rows are the changes made since."
+        )
+    elif not final:
+        sentences.append("The protocol has not been marked as final, so no amendment is recorded.")
+    elif not found.rows:
+        sentences.append("No amendments.")
+    if found.start_lost:
+        sentences.append(
+            "Screening had begun when the protocol was marked as final. When it began is no "
+            "longer recorded, so changes made in between are not listed."
+        )
+    if found.recorded_from:
+        sentences.append(f"Changes made before {_date(found.recorded_from)} were not recorded.")
+    return sentences
+
+
+def _amendments(inputs: WordInputs) -> list[Block]:
+    """The sentences, then the table when there is a row for it."""
+    blocks: list[Block] = [Text(sentence) for sentence in _amendment_sentences(inputs)]
+    if inputs.amendments.rows:
+        rows = tuple(_amendment_row(row, inputs) for row in inputs.amendments.rows)
+        blocks.append(Table(header=_AMENDMENT_COLUMNS, rows=rows, landscape=True))
+    return blocks
 
 
 def _strategy(inputs: WordInputs) -> list[Block]:
@@ -332,7 +365,7 @@ def word_blocks(inputs: WordInputs) -> list[Block]:
         *fields(_meta("planned_ai_use")),
         *_how_drafted(inputs),
         Heading("Amendments", 1),
-        _amendments(inputs),
+        *_amendments(inputs),
     ]
     registered = [_field(key, inputs) for key in _REGISTRATION if _value(key, inputs)]
     if registered:

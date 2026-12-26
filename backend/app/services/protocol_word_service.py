@@ -6,10 +6,10 @@ commits to release the project row, and renders after that.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import status
@@ -22,6 +22,7 @@ from app.repositories.protocol_mark_repository import ProtocolMarkRepository
 from app.repositories.protocol_version_repository import ProtocolVersionRepository, VersionFacts
 from app.schemas.common import ApiErrorCode
 from app.services.exports.protocol.docx_file import Block
+from app.services.protocol_amendments import amendments, versions_compared
 from app.services.protocol_fields import PROTOCOL_FIELDS, field_values
 from app.services.protocol_history import (
     AI_ORIGINS,
@@ -29,15 +30,11 @@ from app.services.protocol_history import (
     protocol_is_empty,
     review_type_chosen,
 )
+from app.services.protocol_labels import gap_fields
 from app.services.protocol_marks import changes_since, standing_of
 from app.services.protocol_page_service import live_state, page_labels
-from app.services.protocol_version_service import owned_protocol_version
-from app.services.protocol_word_content import (
-    WordInputs,
-    document_title,
-    gap_fields,
-    word_blocks,
-)
+from app.services.protocol_word_content import WordInputs, document_title, word_blocks
+from app.services.screening_policy import screening_began_at
 from app.services.search.strategy import (
     CurrentStrategy,
     StrategyUnreadableError,
@@ -63,19 +60,22 @@ async def _saved_query(
         return "unreadable"
 
 
-async def _left_empty(
-    db: AsyncSession, project_id: UUID, history: Sequence[VersionFacts]
+def _read_for_history(history: Sequence[VersionFacts]) -> list[VersionFacts]:
+    """The versions whose text the history alone does not tell enough about: the AI ones,
+    and the baseline."""
+    return [
+        version
+        for index, version in enumerate(history)
+        if version.origin in AI_ORIGINS or (index == 0 and version.origin == "baseline")
+    ]
+
+
+def _left_empty(
+    history: Sequence[VersionFacts], stored: Mapping[int, Mapping[str, Any]]
 ) -> tuple[dict[int, set[str]], datetime | None]:
-    """What the history alone does not say: the fields each AI version left empty, and since
-    when changes are recorded. The latter is ``None`` when the baseline held no text: nothing
-    was there to record."""
-    first = history[0] if history and history[0].origin == "baseline" else None
-    read = [version for version in history if version.origin in AI_ORIGINS]
-    if first is not None:
-        read.append(first)
-    stored = await ProtocolVersionRepository(db).snapshots(
-        project_id, [version.number for version in read]
-    )
+    """The fields each AI version left empty, and since when changes are recorded. The
+    latter is ``None`` when the baseline held no text: nothing was there to record."""
+    read = _read_for_history(history)
     gaps = {
         version.number: gap_fields(field_values(stored[version.number]), version.changed_fields)
         for version in read
@@ -85,6 +85,7 @@ async def _left_empty(
         for version in read
         if version.origin in AI_ORIGINS
     }
+    first = next((version for version in read if version.origin == "baseline"), None)
     had_text = first is not None and any(
         field.kind != "switch" and field.key not in gaps[first.number] for field in PROTOCOL_FIELDS
     )
@@ -106,16 +107,21 @@ async def protocol_word(db: AsyncSession, project_id: UUID, *, now: datetime) ->
             message="The protocol has no text yet.",
             status_code=status.HTTP_409_CONFLICT,
         )
+    began = await screening_began_at(db, project_id)
+    # One read for every stored text the file needs. The numbers come from the project's
+    # own history and marks.
+    stored = await ProtocolVersionRepository(db).snapshots(
+        project_id,
+        {version.number for version in _read_for_history(state.history)}
+        | versions_compared(state.history, marks, began),
+    )
     if current.final is not None:
-        marked = await owned_protocol_version(
-            db, project_id=project_id, number=current.final.version
-        )
-        current = replace(current, marked=marked.snapshot)
+        current = replace(current, marked=stored[current.final.version])
     review_type = values["review_type"]
     version = state.latest.number if state.latest else None
     living = "protocol_metadata.is_living_review"
     written = await ProtocolDraftRepository(db).written_by(project_id)
-    blanked, recorded_from = await _left_empty(db, project_id, state.history)
+    blanked, recorded_from = _left_empty(state.history, stored)
     inputs = WordInputs(
         project_name=state.project.name,
         values=values,
@@ -137,6 +143,7 @@ async def protocol_word(db: AsyncSession, project_id: UUID, *, now: datetime) ->
         written_by={draft.version: draft for draft in written},
         recorded_from=recorded_from,
         strategy=await _saved_query(db, project_id),
+        amendments=amendments(state, marks, began=began, stored=stored, history_from=recorded_from),
     )
     return WordFile(
         title=document_title(inputs),

@@ -15,6 +15,7 @@ from app.models.protocol_mark import ProtocolMark
 from app.repositories.protocol_draft_repository import WrittenBy
 from app.repositories.protocol_version_repository import VersionFacts
 from app.services.exports.protocol.docx_file import Block, Bullets, Heading, Table, Text
+from app.services.protocol_amendments import AmendmentRow, Amendments
 from app.services.protocol_fields import PROTOCOL_FIELDS, field_values
 from app.services.protocol_history import AiDraft
 from app.services.protocol_labels import FIELD_LABELS
@@ -36,6 +37,7 @@ _HEADINGS = [
     "Registration and administrative information",
 ]
 _NOTHING = Standing(None, None, None, None)
+_UNAMENDED = Amendments((), None, None, False)
 
 
 def _inputs(review_type: str = "interventional", **over: Any) -> WordInputs:
@@ -58,6 +60,7 @@ def _inputs(review_type: str = "interventional", **over: Any) -> WordInputs:
         "written_by": {},
         "recorded_from": None,
         "strategy": None,
+        "amendments": _UNAMENDED,
     }
     return WordInputs(**{**base, **over})
 
@@ -332,6 +335,10 @@ def test_the_amendments_sentence_follows_the_mark() -> None:
 def test_no_fixed_sentence_says_a_forbidden_word() -> None:
     states = [_inputs(), _inputs(**_IS_FINAL, outside=True, changed_since=("review_title",))]
     states.append(replace(states[1], standing=Standing(_AMENDED, _AMENDED, 1, {})))
+    everything = _found(
+        "before_final", began=datetime(2027, 1, 2, tzinfo=UTC), late=True, lost=True
+    )
+    states += [replace(state, amendments=everything) for state in states[:2]]
     for inputs in states:
         printed = _all(word_blocks(inputs)).lower()
         assert not re.search(r"approved|validated|locked", printed)
@@ -508,3 +515,191 @@ def test_the_search_strategy(field: str, search: Any, printed: list[Block]) -> N
     inputs = _inputs(values={"search_strategy": field}, strategy=search)
 
     assert _strategy_part(word_blocks(inputs)) == printed
+
+
+def _row(**over: Any) -> AmendmentRow:
+    base: dict[str, Any] = {
+        "number": 1,
+        "date": datetime(2027, 1, 9, 23, 0, tzinfo=UTC),
+        "key": "review_rationale",
+        "before": "Old",
+        "after": "New",
+        "before_version": 3,
+        "after_version": 14,
+        "reason": "Why",
+        "screening_begun": True,
+    }
+    return AmendmentRow(**{**base, **over})
+
+
+def _final() -> Standing:
+    mark = ProtocolMark(number=1, kind="final", version=14, created_at=_FROM)
+    return Standing(mark, mark, None, None)
+
+
+def _section(inputs: WordInputs) -> list[Block]:
+    blocks = word_blocks(inputs)
+    start = blocks.index(Heading("Amendments", 1))
+    return blocks[start + 1 :]
+
+
+def _cells(rows: tuple[AmendmentRow, ...]) -> list[list[Any]]:
+    inputs = _inputs(standing=_final(), amendments=Amendments(rows, None, None, False))
+    table = _section(inputs)[-1]
+    assert isinstance(table, Table) and table.landscape
+    return [[list(cell) for cell in row] for row in table.rows]
+
+
+def test_the_seven_columns_and_the_words() -> None:
+    rows = (
+        _row(),
+        _row(
+            number="before_final",
+            reason=None,
+            key="picots.population.inclusion",
+            before=None,
+            after=["adults", "stroke"],
+        ),
+        _row(
+            number="not_final",
+            date=None,
+            reason=None,
+            screening_begun=False,
+            key="protocol_metadata.is_living_review",
+            before=False,
+            after=True,
+        ),
+        _row(number=2, key="review_type", before="scoping", after="diagnostic"),
+    )
+    inputs = _inputs(standing=_final(), amendments=Amendments(rows, None, None, False))
+
+    (table,) = _section(inputs)
+
+    assert isinstance(table, Table)
+    assert table.header == (
+        "No.",
+        "Date",
+        "Field",
+        "Before",
+        "After",
+        "Reason",
+        "Screening had begun",
+    )
+    printed = [[[t for part in cell for t in _texts(part)] for cell in row] for row in table.rows]
+    assert printed == [
+        [["1"], ["9 January 2027"], ["Rationale"], ["Old"], ["New"], ["Why"], ["Yes"]],
+        [
+            ["Before final"],
+            ["9 January 2027"],
+            ["Population: Include"],
+            ["Not yet decided"],
+            ["adults", "stroke"],
+            ["Reason not given"],
+            ["Yes"],
+        ],
+        [
+            ["Not final"],
+            ["Not recorded"],
+            ["Living review"],
+            ["No"],
+            ["Yes"],
+            ["Reason not given"],
+            ["No"],
+        ],
+        [
+            ["2"],
+            ["9 January 2027"],
+            ["Review type"],
+            ["Scoping review"],
+            ["Diagnostic tests"],
+            ["Why"],
+            ["Yes"],
+        ],
+    ]
+    assert table.rows[1][3] == (Text("Not yet decided", muted=True),)
+    assert table.rows[1][4] == (Bullets(("adults", "stroke")),)
+
+
+def test_a_long_cell_is_cut_and_names_its_version() -> None:
+    whole, long = "x" * 4000, "y" * 4001
+    named = "… (cut here; the whole text is in version {} in prumo)"
+    unversioned = "… (cut here; the whole text is in prumo)"
+
+    (row,) = _cells((_row(before=whole, after=long),))
+    assert row[3] == [Text(whole)]
+    assert row[4] == [Text("y" * 4000 + named.format(14))]
+    (row,) = _cells((_row(before=long, after=long, after_version=None),))
+    assert row[3] == [Text("y" * 4000 + named.format(3))]
+    assert row[4] == [Text("y" * 4000 + unversioned)]
+
+    # A list counts one character for each line break between its items.
+    fits, over = ["a" * 2000, "b" * 1999], ["a" * 2000, "b" * 2000, "c"]
+    (row,) = _cells((_row(before=fits, after=over),))
+    assert row[3] == [Bullets(tuple(fits))]
+    assert row[4] == [Bullets(("a" * 2000, "b" * 1999 + named.format(14)))]
+    (row,) = _cells((_row(before=["a" * 4000, "b"], after=["a" * 4001]),))
+    assert row[3] == [Bullets(("a" * 4000, named.format(3)))]
+    assert row[4] == [Bullets(("a" * 4000 + named.format(14),))]
+
+
+_BEGAN = datetime(2027, 1, 2, 12, tzinfo=UTC)
+_NOT_FINAL = "The protocol has not been marked as final, so no amendment is recorded."
+_FIRST_FINAL = (
+    "Screening began on 2 January 2027, before the protocol was marked as final. "
+    "The first rows are the changes made in between."
+)
+_FIRST_DRAFT = (
+    "Screening began on 2 January 2027 and the protocol is not marked as final. "
+    "The rows are the changes made since."
+)
+_GONE = (
+    "Screening had begun when the protocol was marked as final. When it began is no longer "
+    "recorded, so changes made in between are not listed."
+)
+
+
+def _found(
+    *numbers: Any, began: datetime | None = None, late: bool = False, lost: bool = False
+) -> Amendments:
+    return Amendments(tuple(_row(number=n) for n in numbers), began, _FROM if late else None, lost)
+
+
+@pytest.mark.parametrize(
+    ("final", "found", "sentences"),
+    [
+        pytest.param(False, _found(), [_NOT_FINAL], id="not-final"),
+        pytest.param(True, _found(), ["No amendments."], id="final-unamended"),
+        pytest.param(True, _found(1), [], id="amended"),
+        pytest.param(
+            True, _found("before_final", 1, began=_BEGAN), [_FIRST_FINAL], id="first-rows"
+        ),
+        pytest.param(
+            False, _found("not_final", began=_BEGAN), [_FIRST_DRAFT], id="first-rows-not-final"
+        ),
+        pytest.param(
+            True,
+            _found("before_final", began=_BEGAN, late=True),
+            [_FIRST_FINAL, _LATE],
+            id="history-starts-later",
+        ),
+        pytest.param(
+            True,
+            _found(began=_BEGAN, late=True),
+            ["No amendments.", _LATE],
+            id="later-and-nothing-changed",
+        ),
+        pytest.param(True, _found(began=_BEGAN), ["No amendments."], id="nothing-in-between"),
+        pytest.param(False, _found(began=_BEGAN), [_NOT_FINAL], id="nothing-since"),
+        pytest.param(True, _found(lost=True), ["No amendments.", _GONE], id="start-gone"),
+        pytest.param(True, _found(1, lost=True), [_GONE], id="start-gone-amended"),
+    ],
+)
+def test_each_sentence_of_the_amendments_section(
+    final: bool, found: Amendments, sentences: list[str]
+) -> None:
+    standing = _final() if final else _NOTHING
+    section = _section(_inputs(standing=standing, amendments=found))
+
+    assert [b.text for b in section if isinstance(b, Text)] == sentences
+    # The sentences first; a table only when there are rows.
+    assert [type(b) for b in section] == [Text] * len(sentences) + [Table] * bool(found.rows)

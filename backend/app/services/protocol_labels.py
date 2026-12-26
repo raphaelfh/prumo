@@ -1,4 +1,5 @@
-"""The protocol page's labels, in English, for the file the server writes.
+"""The protocol page's labels, in English, for the file the server writes, and what
+that file prints for a value.
 
 A second copy of ``frontend/lib/copy``: ``test_protocol_labels`` compares them one by
 one. The names of the PICOTS elements come from ``page_labels``, which the page is sent.
@@ -6,7 +7,11 @@ one. The names of the PICOTS elements come from ``page_labels``, which the page 
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
+
+from app.schemas.protocol import ProtocolFieldValue
+from app.services.protocol_fields import PROTOCOL_FIELDS
+from app.services.protocol_history import review_type_chosen
 
 DESCRIPTION = "Description"
 INCLUDE = "Include"
@@ -14,6 +19,7 @@ EXCLUDE = "Exclude"
 GENERAL_CRITERIA = "General criteria"
 
 _META = "protocol_metadata"
+_LIVING = f"{_META}.is_living_review"
 
 FIELD_LABELS: Mapping[str, str] = {
     "review_title": "Title",
@@ -115,3 +121,47 @@ def field_name(key: str, labels: Mapping[str, str]) -> str:
     if key == "condition_studied":
         return labels.get(key, FIELD_LABELS[key])
     return FIELD_LABELS[key]
+
+
+def printed(
+    key: str, value: ProtocolFieldValue, *, type_chosen: bool, living_set: bool
+) -> str | None:
+    """The field as one text, or ``None`` when nobody decided it."""
+    if key == "review_type":
+        if not type_chosen or not isinstance(value, str):
+            return None
+        return REVIEW_TYPE_LABELS.get(value, value)
+    if isinstance(value, bool):
+        if value:
+            return "Yes"
+        return "No" if living_set else None
+    if isinstance(value, list):
+        return "; ".join(value) or None
+    if isinstance(value, dict):
+        started = [
+            f"{PHASE_LABELS.get(phase, phase)}: {STATE_LABELS.get(state, state)}"
+            for phase, state in value.items()
+            if state != "not_started"
+        ]
+        return "\n".join(started) or None
+    if value is None or not value.strip():
+        return None
+    return STATUS_LABELS.get(value, value) if key == f"{_META}.review_status" else value
+
+
+def gap_fields(values: Mapping[str, ProtocolFieldValue], changed: Collection[str]) -> set[str]:
+    """The fields of one stored version that would print as not decided.
+
+    ``changed``: the fields that version changed, so somebody chose their values. The
+    switch is never printed and is in no answer.
+    """
+    type_chosen = review_type_chosen(values["review_type"], history=(), stale=changed)
+    return {
+        field.key
+        for field in PROTOCOL_FIELDS
+        if field.kind != "switch"
+        and printed(
+            field.key, values[field.key], type_chosen=type_chosen, living_set=_LIVING in changed
+        )
+        is None
+    }

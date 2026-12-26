@@ -28,6 +28,7 @@ from app.models.protocol_mark import ProtocolMark
 from app.repositories.protocol_draft_repository import ProtocolDraftRepository, WrittenBy
 from app.repositories.protocol_mark_repository import ProtocolMarkRepository
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
+from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.schemas.project_details import ProjectDetailsExpected as E
 from app.schemas.project_details import ProjectDetailsFields as F
 from app.schemas.protocol import ProtocolFieldsWrite
@@ -248,10 +249,12 @@ def _date_the_marks(monkeypatch: pytest.MonkeyPatch, *days: int) -> None:
     monkeypatch.setattr(ProtocolMarkRepository, "add", dated)
 
 
-async def _mark(db: AsyncSession, pid: UUID, kind: str, last: int | None) -> int:
+async def _mark(
+    db: AsyncSession, pid: UUID, kind: str, last: int | None, reason: str | None = None
+) -> int:
     """Mark the live text; the version it is at."""
     base = (await live_state(db, pid)).base_version
-    body = ProtocolMarkRequest(kind=kind, base_version=base, last_mark=last)
+    body = ProtocolMarkRequest(kind=kind, base_version=base, last_mark=last, reason=reason)
     await mark_protocol(db, pid, author_id=SEED.primary_profile, body=body)
     return base
 
@@ -663,3 +666,134 @@ async def test_the_unrecorded_sentence_needs_text_before_the_history(
         assert said == [f"Changes made before {await _day(db_session, pid, 1)} were not recorded."]
     else:
         assert said == []
+
+
+def _amendments_of(body: bytes) -> tuple[list[str], list[list[str]]]:
+    """Section 8 as it is in the file: its sentences, and the rows under the header."""
+    document = docx.Document(io.BytesIO(body))
+    texts = [p.text for p in document.paragraphs]
+    after = texts[texts.index("Amendments") + 1 :]
+    registration = "Registration and administrative information"
+    if registration in after:
+        after = after[: after.index(registration)]
+    rows = [
+        [cell.text for cell in row.cells]
+        for table in document.tables
+        if len(table.columns) == 7
+        for row in table.rows[1:]
+    ]
+    return [line for line in after if line], rows
+
+
+@pytest.mark.asyncio
+async def test_the_table_after_real_marks(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _date_the_marks(monkeypatch, 1, 5, 9)
+    pid = await make_project(db_session)
+    await _set_title(db_session, pid, None, "First")
+    await _mark(db_session, pid, "final", None)
+    await _set_title(db_session, pid, "First", "Second")
+    await _mark(db_session, pid, "amendment", 1, "New evidence")
+    await _write_as(db_session, pid, _PERSON, review_rationale="Why")
+    await _set_title(db_session, pid, "Second", "Third")
+    await _mark(db_session, pid, "amendment", 2)
+
+    body = await _download(db_session, pid)
+
+    assert _amendments_of(body) == (
+        [],
+        [
+            ["1", "5 December 2026", "Title", "First", "Second", "New evidence", "No"],
+            ["2", "9 December 2026", "Title", "Second", "Third", "Reason not given", "No"],
+            [
+                "2",
+                "9 December 2026",
+                "Rationale",
+                "Not yet decided",
+                "Why",
+                "Reason not given",
+                "No",
+            ],
+        ],
+    )
+
+
+@pytest.mark.asyncio
+async def test_screening_began_before_the_first_mark(db_session: AsyncSession) -> None:
+    # Real clocks: versions, the choice and the mark each take ``clock_timestamp()``.
+    pid = await make_project(db_session)
+    await _set_title(db_session, pid, None, "A title")
+    await ScreeningPolicyRepository(db_session).add(
+        project_id=pid, phase="title_abstract", decides="two_people", set_by=SEED.primary_profile
+    )
+    await _write_as(db_session, pid, _PERSON, review_rationale="Why")
+    version = await _mark(db_session, pid, "final", None)
+    day = await _day(db_session, pid, version)
+
+    body = await _download(db_session, pid)
+
+    assert _amendments_of(body) == (
+        [
+            f"Screening began on {day}, before the protocol was marked as final. "
+            "The first rows are the changes made in between."
+        ],
+        [["Before final", day, "Rationale", "Not yet decided", "Why", "Reason not given", "Yes"]],
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_change_after_the_last_mark_is_in_the_status_line_only(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    await _set_title(db_session, pid, None, "First")
+    await _mark(db_session, pid, "final", None)
+    await _set_title(db_session, pid, "First", "Second")
+
+    body = await _download(db_session, pid)
+
+    assert _paragraphs(body)[1].endswith("not recorded as an amendment: Title.")
+    assert _amendments_of(body) == (["No amendments."], [])
+
+
+@pytest.mark.asyncio
+async def test_an_outside_change_before_an_amendment(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    await _set_title(db_session, pid, None, "First")
+    await _mark(db_session, pid, "final", None)
+    await db_session.execute(
+        text("UPDATE public.projects SET review_title = 'Changed by SQL' WHERE id = :pid"),
+        {"pid": str(pid)},
+    )
+    version = await _mark(db_session, pid, "amendment", 1)
+    assert (await versions_of(db_session, pid))[version - 1]["origin"] == "external"
+
+    body = await _download(db_session, pid)
+
+    sentences, rows = _amendments_of(body)
+    assert sentences == []
+    assert [row[2:5] for row in rows] == [["Title", "First", "Changed by SQL"]]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("before", ["nothing", "text"])
+async def test_screening_began_before_the_history(before: str, db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    await ScreeningPolicyRepository(db_session).add(
+        project_id=pid, phase="title_abstract", decides="two_people", set_by=SEED.primary_profile
+    )
+    if before == "text":
+        await db_session.execute(
+            text("UPDATE public.projects SET review_rationale = 'Old' WHERE id = :pid"),
+            {"pid": str(pid)},
+        )
+    await _set_title(db_session, pid, None, "A title")
+    await _mark(db_session, pid, "final", None)
+
+    sentences, rows = _amendments_of(await _download(db_session, pid))
+
+    unrecorded = [f"Changes made before {await _day(db_session, pid, 1)} were not recorded."]
+    assert sentences[1:] == (unrecorded if before == "text" else [])
+    assert sentences[0].startswith("Screening began on ")
+    assert [row[2:5] for row in rows] == [["Title", "Not yet decided", "A title"]]
