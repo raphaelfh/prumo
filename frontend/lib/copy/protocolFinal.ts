@@ -32,6 +32,7 @@ export const protocolFinal = {
     reason: 'Why did the plan change?',
     reasonOptional: 'Optional. Left empty, it reads "Reason not given".',
     compareFailed: 'The earlier text could not be loaded.',
+    incomplete: 'This page cannot show every change. Reload it before you record.',
     amendDone: 'The amendment is recorded.',
     rowFinal: 'Marked as final by {{who}} on {{date}}',
     rowAmendment: 'Amendment {{a}} by {{who}} on {{date}}',

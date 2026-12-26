@@ -25,6 +25,24 @@ export const NOTE_LIMIT = 500;
 /** The reason of an amendment holds this much, as the API declares. */
 export const REASON_LIMIT = 2000;
 
+/**
+ * `next` within the limit, counted in code points as the server counts it (`maxLength` counts UTF-16
+ * units). What goes over is cut from what was just put in, not from the end of `previous`.
+ */
+export function withinReasonLimit(previous: string, next: string): string {
+  const points = [...next];
+  const over = points.length - REASON_LIMIT;
+  if (over <= 0) return next;
+  const before = [...previous];
+  // What was put in lies between the common start and the common end of the two texts.
+  let head = 0;
+  while (head < before.length && before[head] === points[head]) head += 1;
+  let tail = 0;
+  while (tail < before.length - head && before[before.length - 1 - tail] === points[points.length - 1 - tail]) tail += 1;
+  points.splice(points.length - tail - over, over);
+  return points.join('');
+}
+
 /** What reaches the AI of the review question: where the backend's renderer cuts it (`MAX_REVIEW_CONTEXT_CHARS`). */
 export const AI_CONTEXT_LIMIT = 4000;
 

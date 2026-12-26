@@ -1,11 +1,9 @@
 /** The final mark in the page's header: the label, the button, the two dialogs and where focus goes. */
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {act, fireEvent, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
-import {MemoryRouter} from 'react-router';
 import {toast} from 'sonner';
-import {beforeEach, describe, expect, it, onTestFinished, vi} from 'vitest';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: vi.fn(async () => ({data: {session: {access_token: 'test-token'}}}))}},
@@ -13,114 +11,35 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn(), info: vi.fn()}}));
 
-import {ProtocolPage} from '@/components/protocol/ProtocolPage';
-import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
 import {protocolFinal} from '@/lib/copy/protocolFinal';
-import {fieldId, type ProtocolFieldKey, type ProtocolRead} from '@/lib/protocol/fields';
-import {protocolKeys} from '@/lib/query-keys/protocol';
-import {createProtocolServer, previousRead, protocolReadWith, sampleValue} from '@/test/helpers/protocolFixtures';
+import {fieldId, type ProtocolRead} from '@/lib/protocol/fields';
+import {previousRead} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
+import {type Fake, ROUTE, closed, dialog, hideFolded, markButton, more, mount, mountMarked, openMenu, slot, versions, wordsFrom, written} from '@/test/helpers/protocolPage';
 
-const ROUTE = '*/api/v1/projects/p1/protocol';
 const MARK = 'Mark as final';
 
-function Slot() {
-  return <div data-testid="slot">{useHeaderActions()}</div>;
-}
-const slot = () => within(screen.getByTestId('slot'));
-
-type Values = NonNullable<Parameters<typeof createProtocolServer>[0]>;
-type Need = ProtocolRead['needs'][number];
-type Fake = ReturnType<typeof createProtocolServer>;
-
-/** Every needed field written but those `open` picks. */
-function written(open: (need: Need) => boolean = () => false): Values {
-  const needs = protocolReadWith({}).needs.filter((need) => !open(need));
-  return Object.fromEntries(needs.map((need) => [need.key, sampleValue(need.key as ProtocolFieldKey)]));
-}
 /** Two of the protocol and one of registration open. */
 const twoOpen = () => written((need) => ['review_rationale', 'search_strategy', 'protocol_metadata.funding'].includes(need.key));
 
-async function mount({
-  values = written(),
-  read,
-  waitFor: label = 'Title',
-}: {values?: Values; read?: (stored: ProtocolRead) => ProtocolRead; waitFor?: string | null} = {}) {
-  const fake = createProtocolServer(values);
-  server.use(...fake.handlers, fake.versionRead);
-  if (read) server.use(http.get(ROUTE, () => HttpResponse.json({ok: true, data: read(fake.read())})));
-  const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
-  render(
-    <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/projects/p1?tab=protocol']}>
-        <HeaderActionsProvider>
-          <Slot />
-          <ProtocolPage projectId="p1" projectName="Heart study" />
-        </HeaderActionsProvider>
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-  if (label) await screen.findByLabelText(label);
-  else await screen.findByTestId('slot');
-  /** A colleague's write reaching this page. */
-  const reread = () =>
-    act(async () => {
-      await queryClient.refetchQueries({queryKey: protocolKeys.document('p1')});
-      // TanStack tells its observers on a timeout.
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-  return {fake, queryClient, reread};
-}
-
-/** jsdom has no container queries: this stands for the width at which the bar folds its controls away. */
-const hideFolded = () => {
-  const style = document.createElement('style');
-  style.textContent = '.hidden { display: none; }';
-  document.head.append(style);
-  onTestFinished(() => style.remove());
-};
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
-const more = () => slot().getByRole('button', {name: 'More actions'});
-const versions = () => slot().getByRole('button', {name: /^Versions/});
-const openMenu = async () => {
-  await userEvent.click(more());
-  await screen.findByRole('menuitem', {name: 'Copy for PROSPERO'});
-};
 const closeMenu = async () => {
   await userEvent.keyboard('{Escape}');
   await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
 };
-const markButton = () => slot().queryByRole('button', {name: MARK});
-const dialog = () => screen.getByRole('dialog');
 const openMark = async () => {
   await userEvent.click(slot().getByRole('button', {name: MARK}));
   return dialog();
 };
 const confirmName = /^Mark as final( with \d+ open)?$/;
 const confirm = () => userEvent.click(within(dialog()).getByRole('button', {name: confirmName}));
-const closed = () => waitFor(() => expect(screen.queryByRole('dialog') ?? screen.queryByRole('alertdialog')).toBeNull());
 const openWithdraw = async () => {
   await openMenu();
   await userEvent.click(screen.getByRole('menuitem', {name: 'Withdraw final mark'}));
   return screen.findByRole('alertdialog');
 };
 const withdraw = () => userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', {name: 'Withdraw'}));
-/** Marked by a colleague before the page is read. */
-async function mountMarked(over: {read?: (stored: ProtocolRead) => ProtocolRead} = {}) {
-  const view = await mount(over);
-  view.fake.externalMark('final');
-  await view.reread();
-  return view;
-}
 
-/** The button shows its icon alone under `rem` of bar, and its words from there. */
-const wordsFrom = (rem: string, names: (string | RegExp)[]) => {
-  for (const name of names) {
-    const button = slot().getByRole('button', {name});
-    expect(button.querySelector('span')).toHaveClass('sr-only', `@[${rem}]/headerbar:not-sr-only`);
-    expect(button.querySelector('svg')).toHaveClass(`@[${rem}]/headerbar:mr-1.5`);
-  }
-};
 beforeEach(() => {
   vi.mocked(toast.error).mockClear();
   vi.mocked(toast.success).mockClear();
@@ -550,250 +469,5 @@ describe('the final mark in the header', () => {
 
   it('never says approved, validated or locked', () => {
     for (const sentence of Object.values(protocolFinal)) expect(sentence).not.toMatch(/approv|validat|lock/i);
-  });
-});
-
-const RECORD = 'Record amendment';
-const REASON = 'Why did the plan change?';
-const CHANGED = 'Someone changed the protocol or its mark meanwhile, so nothing was recorded. The page now shows the latest.';
-const recordButton = () => slot().queryByRole('button', {name: RECORD});
-const reasonField = () => within(dialog()).getByRole('textbox', {name: REASON});
-const confirmRecord = () => within(dialog()).getByRole('button', {name: RECORD});
-const recordNow = () => userEvent.click(confirmRecord());
-/** The list of changes in the dialog: the label of each field. */
-const listed = () =>
-  Array.from(within(dialog()).getByRole('list', {name: 'Changes since the mark'}).children).map((row) => row.querySelector('p')?.textContent);
-const openAmend = async () => {
-  await userEvent.click(slot().getByRole('button', {name: RECORD}));
-  await within(dialog()).findByRole('list', {name: 'Changes since the mark'});
-  return within(dialog());
-};
-const markBodies = (fake: Fake) => fake.requests.filter((entry) => entry.path === 'marks').map((entry) => entry.body);
-/** Marked, and then changed: there is something to amend. */
-async function mountAmendable(over: Values = {review_title: 'A new title'}) {
-  const view = await mount();
-  view.fake.externalMark('final');
-  view.fake.externalWrite(over);
-  await view.reread();
-  return view;
-}
-
-describe('recording an amendment', () => {
-  it('shows each changed field, before and now, and no other', async () => {
-    const {fake} = await mountAmendable({
-      review_title: 'A new title',
-      'study_design.types': ['cohort'],
-      // Differs between the two texts, and the server does not count it.
-      'protocol_metadata.funding': 'A grant',
-    });
-    const inside = await openAmend();
-    expect(inside.getByText('Record an amendment')).toBeInTheDocument();
-    expect(inside.getByText('What changed since v3:')).toBeInTheDocument();
-    expect(inside.getByText('An amendment cannot be changed or withdrawn later.')).toBeInTheDocument();
-    expect(listed()).toEqual(['Title', 'Study designs']);
-    expect(inside.getByText(String(sampleValue('review_title'))).tagName).toBe('DEL');
-    expect(inside.getByText('A new title').tagName).toBe('INS');
-    expect(inside.getByText('cohort').tagName).toBe('INS');
-    expect(inside.queryByText('A grant')).toBeNull();
-    expect(markBodies(fake)).toEqual([]);
-  });
-
-  it.each([
-    ['A reviewer found a gap.', 'A reviewer found a gap.'],
-    ['   ', null],
-  ])('sends the reason %j as %j, says it is recorded and moves the focus on', async (typed, sent) => {
-    const {fake} = await mountAmendable();
-    const inside = await openAmend();
-    expect(inside.getByText('Optional. Left empty, it reads "Reason not given".')).toBeInTheDocument();
-    await userEvent.type(reasonField(), typed);
-    await recordNow();
-    await closed();
-    expect(markBodies(fake)).toEqual([{kind: 'amendment', reason: sent, base_version: 4, last_mark: 1}]);
-    expect(toast.success).toHaveBeenCalledWith('The amendment is recorded.');
-    await waitFor(() => expect(versions()).toHaveFocus());
-  });
-
-  it('a cancelled dialog records nothing and gives focus back to its button', async () => {
-    const {fake} = await mountAmendable();
-    await openAmend();
-    await userEvent.click(within(dialog()).getByRole('button', {name: 'Cancel'}));
-    await closed();
-    await waitFor(() => expect(recordButton()).toHaveFocus());
-    expect(markBodies(fake)).toEqual([]);
-  });
-
-  it('then reads Amendment 1 and the version, with no changes; the second starts from the first', async () => {
-    const {fake, reread} = await mountAmendable();
-    await openAmend();
-    await recordNow();
-    await closed();
-    expect(slot().getByText('Amendment 1 · v4')).toBeInTheDocument();
-    expect(recordButton()).toBeNull();
-    fake.externalWrite({review_title: 'A third title'});
-    await reread();
-    const inside = await openAmend();
-    expect(inside.getByText('What changed since v4:')).toBeInTheDocument();
-    expect(inside.getByText('A new title').tagName).toBe('DEL');
-    expect(inside.getByText('A third title').tagName).toBe('INS');
-  });
-
-  it('says when screening has already begun, and that unsaved edits are not covered', async () => {
-    const unsaved = 'You have unsaved edits. This covers the saved text, not those edits.';
-    const begun = 'Screening has already begun. The record will say so.';
-    const {fake, reread} = await mountAmendable();
-    await openAmend();
-    expect(screen.queryByText(unsaved)).toBeNull();
-    expect(screen.queryByText(begun)).toBeNull();
-    await userEvent.keyboard('{Escape}');
-    await closed();
-    fake.beginScreening();
-    await reread();
-    await userEvent.type(screen.getByLabelText('Rationale'), ' typed');
-    await openAmend();
-    expect(screen.getByText(unsaved)).toBeInTheDocument();
-    expect(screen.getByText(begun)).toBeInTheDocument();
-    // The list is of the saved text.
-    expect(listed()).toEqual(['Title']);
-  });
-
-  it('loading, and failed with a retry; nothing can be recorded meanwhile', async () => {
-    const {fake} = await mountAmendable();
-    let release: () => void = () => {};
-    const held = new Promise<void>((resolve) => (release = resolve));
-    server.use(
-      http.get(`${ROUTE}/versions/:number`, async () => {
-        await held;
-        return HttpResponse.json({ok: false, error: {code: 'INTERNAL', message: 'no'}}, {status: 500});
-      }),
-    );
-    await userEvent.click(slot().getByRole('button', {name: RECORD}));
-    expect(within(dialog()).getByRole('status')).toHaveTextContent('Loading');
-    expect(confirmRecord()).toBeDisabled();
-    await act(async () => release());
-    expect(await within(dialog()).findByText('The earlier text could not be loaded.')).toBeInTheDocument();
-    expect(confirmRecord()).toBeDisabled();
-    await userEvent.type(reasonField(), 'Why{Meta>}{Enter}{/Meta}');
-    expect(markBodies(fake)).toEqual([]);
-    server.use(fake.versionRead);
-    await userEvent.click(within(dialog()).getByRole('button', {name: 'Try again'}));
-    await within(dialog()).findByRole('list', {name: 'Changes since the mark'});
-    expect(confirmRecord()).toBeEnabled();
-  });
-
-  it('takes 2,000 characters, with the counter; Cmd+Enter records', async () => {
-    const {fake} = await mountAmendable();
-    const inside = await openAmend();
-    expect(inside.getByText('0 / 2000')).toBeInTheDocument();
-    await userEvent.click(reasonField());
-    await userEvent.paste('x'.repeat(2001));
-    expect(reasonField()).toHaveValue('x'.repeat(2000));
-    expect(inside.getByText('2000 / 2000')).toBeInTheDocument();
-    await userEvent.keyboard('{Meta>}{Enter}{/Meta}');
-    await closed();
-    expect(fake.marks()).toEqual(['final', 'amendment']);
-  });
-
-  it('failed, or refused with the new changes listed: the reason is still there', async () => {
-    const {fake} = await mountAmendable();
-    await openAmend();
-    await userEvent.type(reasonField(), 'Kept words');
-    fake.failSaves('network');
-    await recordNow();
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not record this. Try again.'));
-    expect(reasonField()).toHaveValue('Kept words');
-    fake.failSaves(null);
-    fake.externalWrite({review_rationale: 'A colleague'});
-    await waitFor(() => expect(confirmRecord()).not.toHaveAttribute('aria-disabled', 'true'));
-    await recordNow();
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(CHANGED));
-    await waitFor(() => expect(listed()).toEqual(['Title', 'Rationale']));
-    expect(reasonField()).toHaveValue('Kept words');
-    await recordNow();
-    await closed();
-    expect(fake.marks()).toEqual(['final', 'amendment']);
-    expect(markBodies(fake).at(-1)).toMatchObject({reason: 'Kept words', base_version: 5});
-  });
-
-  it('refused and nothing left to record: it closes and says so', async () => {
-    const {fake} = await mountAmendable();
-    await openAmend();
-    fake.externalMark('amendment');
-    await recordNow();
-    await closed();
-    expect(toast.error).toHaveBeenCalledWith(CHANGED);
-    expect(toast.success).not.toHaveBeenCalled();
-  });
-
-  it('a newer read while it is open: the list and the request follow', async () => {
-    const {fake, reread} = await mountAmendable();
-    await openAmend();
-    fake.externalWrite({review_rationale: 'A colleague'});
-    await reread();
-    await waitFor(() => expect(listed()).toEqual(['Title', 'Rationale']));
-    await recordNow();
-    await closed();
-    expect(markBodies(fake)).toEqual([{kind: 'amendment', reason: null, base_version: 5, last_mark: 1}]);
-  });
-
-  it('with unsaved edits the newer read waits, and the request names what is shown', async () => {
-    const {fake, reread} = await mountAmendable();
-    await userEvent.type(screen.getByLabelText('Keywords'), 'typed');
-    await openAmend();
-    fake.externalWrite({review_rationale: 'A colleague'});
-    await reread();
-    expect(listed()).toEqual(['Title']);
-    await recordNow();
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(CHANGED));
-    expect(markBodies(fake)).toEqual([{kind: 'amendment', reason: null, base_version: 4, last_mark: 1}]);
-  });
-
-  it.each([
-    ['the text is put back', (fake: Fake) => fake.externalWrite({review_title: sampleValue('review_title')})],
-    ['a colleague amends', (fake: Fake) => fake.externalMark('amendment')],
-    ['the member may no longer edit', (fake: Fake) => server.use(http.get(ROUTE, () => HttpResponse.json({ok: true, data: {...fake.read(), can_edit: false}})))],
-  ])('under the open dialog, %s: it closes', async (_why, happen) => {
-    const {fake, reread} = await mountAmendable();
-    await openAmend();
-    happen(fake);
-    await reread();
-    await closed();
-    expect(toast.error).not.toHaveBeenCalled();
-    await waitFor(() => expect(versions()).toHaveFocus());
-  });
-
-  it('is off while a field waits for a choice', async () => {
-    const {fake} = await mountAmendable();
-    fake.externalWrite({review_title: 'theirs'});
-    await userEvent.type(screen.getByLabelText('Title'), ' mine');
-    expect(recordButton()).toBeEnabled();
-    await userEvent.click(slot().getByRole('button', {name: 'Save'}));
-    await userEvent.click(within(dialog()).getByRole('button', {name: 'Save'}));
-    await closed();
-    await screen.findByRole('button', {name: 'Keep mine'});
-    expect(recordButton()).toBeDisabled();
-  });
-
-  it('takes the place of Mark as final, words from the wider bar, and folds into the menu', async () => {
-    await mountAmendable();
-    expect(markButton()).toBeNull();
-    wordsFrom('70rem', [RECORD]);
-    hideFolded();
-    await openMenu();
-    await userEvent.click(screen.getByRole('menuitem', {name: RECORD}));
-    expect(await screen.findByRole('dialog')).toHaveTextContent('Record an amendment');
-  });
-
-  it('no changes, a reader, or the previous API: no button', async () => {
-    const {reread, fake} = await mountMarked();
-    expect(recordButton()).toBeNull();
-    fake.externalWrite({review_title: 'Another'});
-    await reread();
-    expect(recordButton()).toBeInTheDocument();
-    server.use(http.get(ROUTE, () => HttpResponse.json({ok: true, data: {...fake.read(), can_edit: false}})));
-    await reread();
-    expect(recordButton()).toBeNull();
-    server.use(http.get(ROUTE, () => HttpResponse.json({ok: true, data: previousRead({document: fake.read().document})})));
-    await reread();
-    expect(recordButton()).toBeNull();
   });
 });

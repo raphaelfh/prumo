@@ -1,4 +1,5 @@
 /** The marks of one version, under its row in the versions list. */
+import {Clamped} from '@/components/protocol/ChangeList';
 import {t} from '@/lib/copy';
 import {formatTimestamp} from '@/lib/format-date';
 import {fieldLabel, isFieldKey} from '@/lib/protocol/fields';
@@ -31,7 +32,9 @@ export function MarkLines({marks, labels}: {marks: Mark[]; labels: Record<string
           <li key={mark.number} className="break-words text-muted-foreground">
             <span className="block text-foreground">{sentenceOf(mark)}</span>
             {mark.kind === 'amendment' && (
-              <span className="block whitespace-pre-wrap">{mark.reason ?? t('protocolFinal', 'noReason')}</span>
+              <div>
+              <Clamped className="whitespace-pre-wrap break-words" text={mark.reason ?? t('protocolFinal', 'noReason')} />
+            </div>
             )}
             {mark.screening_begun && <span className="block">{t('protocolFinal', 'rowBegun')}</span>}
             {open.length > 0 && (

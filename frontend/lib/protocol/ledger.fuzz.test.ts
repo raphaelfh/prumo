@@ -68,7 +68,8 @@ function random(seed: number) {
 type Flight =
   | {kind: 'save'; sent: Edits; body: ReturnType<typeof saveBody>; result?: {read?: ProtocolRead; clashes?: {key: string; current: FieldValue}[]}}
   | {kind: 'restore'; asked: Edits; base: number; result?: {read?: ProtocolRead; stale?: true}}
-  | {kind: 'load'; asked: Edits; waiting: string[]; result?: {read: ProtocolRead}};
+  | {kind: 'load'; asked: Edits; waiting: string[]; result?: {read: ProtocolRead}}
+  | {kind: 'mark'; base: number; result?: {read?: ProtocolRead; stale?: true}};
 
 function run(seed: number): {bad: string[]; log: string[]} {
   const rand = random(seed);
@@ -142,7 +143,7 @@ function run(seed: number): {bad: string[]; log: string[]} {
   };
 
   for (let step = 0; step < STEPS; step += 1) {
-    const op = pick(['type', 'type', 'type', 'coll', 'save', 'server', 'server', 'answer', 'answer', 'keep', 'load', 'get', 'restore', 'discard']);
+    const op = pick(['type', 'type', 'type', 'coll', 'save', 'server', 'server', 'answer', 'answer', 'keep', 'load', 'get', 'restore', 'discard', 'mark']);
     if (op === 'type') {
       const key = pick(KEYS);
       const value = pick(VALUES[key]);
@@ -172,6 +173,10 @@ function run(seed: number): {bad: string[]; log: string[]} {
     } else if (op === 'restore' && !flight && Object.keys(edits()).length === 0) {
       log.push('restore');
       flight = {kind: 'restore', asked: {}, base: ledger.read.base_version};
+    } else if (op === 'mark' && !flight) {
+      // A mark writes no text: it lands a read, or is refused because something was saved meanwhile.
+      log.push('mark');
+      flight = {kind: 'mark', base: ledger.read.base_version};
     } else if (op === 'discard' && !flight) {
       log.push('discard');
       ledger = {...ledger, clashes: [], kept: [], refused: null};
@@ -186,6 +191,7 @@ function run(seed: number): {bad: string[]; log: string[]} {
       adoptNewest();
     } else if (op === 'server' && flight && !flight.result) {
       if (flight.kind === 'load') flight.result = {read: read()};
+      else if (flight.kind === 'mark') flight.result = flight.base === latest ? {read: read()} : {stale: true};
       else if (flight.kind === 'restore') {
         if (flight.base !== latest) flight.result = {stale: true};
         else {
@@ -211,6 +217,8 @@ function run(seed: number): {bad: string[]; log: string[]} {
       flight = null;
       log.push(`answer ${done.kind}`);
       const result = done.result as {read?: ProtocolRead; clashes?: {key: string; current: FieldValue}[]; stale?: true};
+      // Only Load latest and Keep mine answer a waiting choice.
+      const unanswered = done.kind === 'load' ? [] : ledger.clashes.map((clash) => clash.key as ProtocolFieldKey);
       if (done.kind === 'save' && result.clashes) {
         ledger = refuse(ledger, result.clashes as never, 'n');
         see();
@@ -242,11 +250,17 @@ function run(seed: number): {bad: string[]; log: string[]} {
       } else {
         const fresh = read();
         cache = fresh;
-        const settled = rebase(ledger, edits(), fresh, {asked: (done as {asked: Edits}).asked});
+        // A refused restore or mark reads again as the hook does: a landing that sent nothing.
+        const settled = settle(ledger, edits(), fresh, {});
         ledger = settled.ledger;
         form = settled.values;
         see();
-        check('stale restore');
+        check(`refused ${done.kind}`);
+      }
+      for (const key of unanswered) {
+        if (done.kind !== 'save' && !sameValue(readValue(form, key), readValue(ledger.read.document, key), key)) {
+          if (!ledger.clashes.some((clash) => clash.key === key)) bad.push(`${done.kind}: the waiting choice of ${key} was dropped`);
+        }
       }
       adoptNewest();
     }

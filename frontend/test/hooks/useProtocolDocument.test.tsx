@@ -558,6 +558,33 @@ describe('useProtocolDocument', () => {
       expect(finalOf(h)).toBeNull();
     });
 
+    it.each(['final', 'amendment', 'withdrawn'] as const)(
+      'a field waiting for a choice still waits after a refused %s and after a recorded one',
+      async (kind) => {
+        const h = setup(written);
+        if (kind !== 'final') h.fake.externalMark('final');
+        h.fake.externalWrite({[TITLE]: 'theirs'});
+        await type(h, 'title', 'mine');
+        await act(async () => {
+          expect(await h.result.current.doc.save('why')).toBe('clash');
+        });
+        const waiting = () => {
+          expect(h.result.current.doc.ledger.clashes).toEqual([{key: TITLE, current: 'theirs'}]);
+          expect(h.result.current.clashKeys).toBe(TITLE);
+          expect(h.result.current.title.value).toBe('mine');
+        };
+        // The page still stands on the read before the clash: the server refuses, and it reads again.
+        expect(await step(h, kind)).toBe('refused');
+        waiting();
+        expect(await step(h, kind)).toBe('marked');
+        waiting();
+        await act(async () => {
+          expect(await h.result.current.doc.save('again')).toBe('clash');
+        });
+        expect(h.fake.stored(TITLE)).toBe('theirs');
+      },
+    );
+
     it('unsaved edits stay, and are not in the mark', async () => {
       const h = setup(written);
       await type(h, 'funding', 'my funding');

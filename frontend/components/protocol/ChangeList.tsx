@@ -2,6 +2,7 @@ import {useId, useState} from 'react';
 
 import {Button} from '@/components/ui/button';
 import {t} from '@/lib/copy';
+import {cn} from '@/lib/utils';
 import type {FieldChange} from '@/lib/protocol/changes';
 import {
   fieldLabel,
@@ -34,12 +35,12 @@ function wording(key: ProtocolFieldKey, value: FieldValue): string {
 /** A long text shows three lines and the rest on demand; a short one shows as it is. */
 const CLAMP_AT = 200;
 
-function Clamped({text}: {text: string}) {
+export function Clamped({text, className}: {text: string; className?: string}) {
   const [open, setOpen] = useState(false);
   const long = text.length > CLAMP_AT;
   return (
     <span className="min-w-0">
-      <span className={long && !open ? 'line-clamp-3' : undefined}>{text}</span>
+      <span className={cn(className, long && !open && 'line-clamp-3')}>{text}</span>
       {long && (
         <Button type="button" variant="ghost" size="xs" className="mt-0.5" onClick={() => setOpen(!open)}>
           {t('protocol', open ? 'showLess' : 'showMore')}

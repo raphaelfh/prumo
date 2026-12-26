@@ -312,6 +312,17 @@ describe('VersionsDialog', () => {
       expect(linesUnder(/^v4\b/)[0]).not.toHaveTextContent('Open at that time');
     });
 
+    it('shows three lines of a long reason, and the rest on demand', async () => {
+      const long = 'The registry asked for it. '.repeat(20);
+      const marks = [markOf(1, 3, {kind: 'amendment', amendment: 1, reason: long}), markOf(2, 4, {kind: 'amendment', amendment: 2, reason: 'Short.'})];
+      await open({marks});
+      const reason = within(linesUnder(/^v3\b/)[0]).getByText(long.trim());
+      expect(reason).toHaveClass('line-clamp-3', 'whitespace-pre-wrap');
+      await userEvent.click(within(linesUnder(/^v3\b/)[0]).getByRole('button', {name: 'Show more'}));
+      expect(reason).not.toHaveClass('line-clamp-3');
+      expect(within(linesUnder(/^v4\b/)[0]).queryByRole('button')).toBeNull();
+    });
+
     it('a marked write of an agent stands alone, not in its group', async () => {
       await open({marks: [markOf(1, 6)]});
       expect(linesUnder(/^v6\b/)).toHaveLength(1);

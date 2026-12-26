@@ -130,6 +130,22 @@ describe('ledger', () => {
     expect(readValue(values, FUNDING)).toBe('old');
   });
 
+  it('a waiting clash survives a landing that did not send its key', () => {
+    const theirs = at(5, {[FUNDING]: 'theirs'});
+    // The read the form stands on already holds their text: only the clash says it was never answered.
+    const waiting = {...newLedger(theirs), clashes: [{key: FUNDING, current: 'theirs'}]};
+    const landed = settle(waiting, {[FUNDING]: 'mine'}, at(6, {[FUNDING]: 'theirs', review_title: 'by another'}), {});
+    expect(landed.ledger.clashes).toEqual([{key: FUNDING, current: 'theirs'}]);
+    expect(readValue(landed.values, FUNDING)).toBe('mine');
+    const other = settle(waiting, {[FUNDING]: 'mine', review_title: 'New'}, at(6, {[FUNDING]: 'theirs'}), {review_title: 'New'});
+    expect(other.ledger.clashes).toEqual([{key: FUNDING, current: 'theirs'}]);
+    const moved = settle(waiting, {[FUNDING]: 'mine'}, at(7, {[FUNDING]: 'newer'}), {});
+    expect(moved.ledger.clashes).toEqual([{key: FUNDING, current: 'newer'}]);
+    // Nothing is left to choose once both say the same.
+    const agreed = settle(waiting, {[FUNDING]: 'mine'}, at(7, {[FUNDING]: 'mine'}), {});
+    expect(agreed.ledger.clashes).toEqual([]);
+  });
+
   it('a field in a clash or kept is an edit whatever its value', () => {
     const base = newLedger(at(3, {[FUNDING]: 'old'}));
     const form = applyEdits(base.read.document, {});

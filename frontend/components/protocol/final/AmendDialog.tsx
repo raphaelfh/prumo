@@ -1,5 +1,4 @@
 /** Each field changed since the mark, before and now, and why: recorded as an amendment. */
-import {useState} from 'react';
 import {toast} from 'sonner';
 
 import {ChangeList} from '@/components/protocol/ChangeList';
@@ -13,29 +12,32 @@ import {useProtocolVersion} from '@/hooks/protocol/useProtocolVersions';
 import {t} from '@/lib/copy';
 import {diffDocuments} from '@/lib/protocol/changes';
 import {fillCopy} from '@/lib/protocol/fillCopy';
-import {REASON_LIMIT} from '@/lib/protocol/rules';
+import {REASON_LIMIT, withinReasonLimit} from '@/lib/protocol/rules';
 
 interface AmendFormProps {
   doc: ProtocolDocumentApi;
   onClose: () => void;
   unsaved: boolean;
+  /** Held by the caller: it outlives the form when a field to choose closes the dialog. */
+  reason: string;
+  onReasonChange: (reason: string) => void;
 }
 
-/** Mounted while the dialog is open: the typed reason lives as long as that, through a failure or a refusal. */
-function AmendForm({doc, onClose, unsaved}: AmendFormProps) {
+function AmendForm({doc, onClose, unsaved, reason, onReasonChange}: AmendFormProps) {
   const {read} = doc.ledger;
   const final = read.marks?.final;
   const before = useProtocolVersion(doc.projectId, final?.version ?? null);
-  const [reason, setReason] = useState('');
   // Which fields count is the server's to say; the two texts only word them.
   const changes =
     final && before.data
       ? diffDocuments(before.data.document, read.document).filter((change) => final.changed.includes(change.key))
       : null;
+  // An older tab may not know a field the server counts: nobody records what the page cannot show.
+  const complete = changes !== null && final!.changed.every((key) => changes.some((change) => change.key === key));
 
   const record = async () => {
     // Nobody records what they have not seen.
-    if (!changes) return;
+    if (!complete) return;
     // What this list is drawn from: a read that lands meanwhile makes the server refuse.
     const outcome = await doc.mark(
       {kind: 'amendment', reason: reason.trim() ? reason : null},
@@ -60,8 +62,13 @@ function AmendForm({doc, onClose, unsaved}: AmendFormProps) {
             since: fillCopy(t('protocol', 'versionNumber'), {n: String(final?.version ?? '')}),
           })}
         </p>
+        {changes && !complete && (
+          <p role="alert" className="text-destructive">
+            {t('protocolFinal', 'incomplete')}
+          </p>
+        )}
         {changes ? (
-          <ChangeList changes={changes} labels={read.labels} label={t('protocolFinal', 'changesSinceLabel')} />
+          changes.length > 0 && <ChangeList changes={changes} labels={read.labels} label={t('protocolFinal', 'changesSinceLabel')} />
         ) : before.isError ? (
           <div className="space-y-2">
             <p role="alert" className="text-destructive">
@@ -86,10 +93,11 @@ function AmendForm({doc, onClose, unsaved}: AmendFormProps) {
           grip={false}
           id="protocol-amend-reason"
           size="sm"
-          maxLength={REASON_LIMIT}
+          // Low enough to leave the list and the footer in the sheet of a phone.
+          className="max-h-24"
           aria-describedby="protocol-amend-reason-hint"
           value={reason}
-          onChange={(event) => setReason(event.target.value)}
+          onChange={(event) => onReasonChange(withinReasonLimit(reason, event.target.value))}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
               event.preventDefault();
@@ -99,7 +107,7 @@ function AmendForm({doc, onClose, unsaved}: AmendFormProps) {
         />
         <div className="flex items-start justify-between gap-3 text-[11px] text-muted-foreground">
           <p id="protocol-amend-reason-hint">{t('protocolFinal', 'reasonOptional')}</p>
-          <p className="shrink-0 tabular-nums">{fillCopy(t('protocol', 'previewCounter'), {n: reason.length, max: REASON_LIMIT})}</p>
+          <p className="shrink-0 tabular-nums">{fillCopy(t('protocol', 'previewCounter'), {n: [...reason].length, max: REASON_LIMIT})}</p>
         </div>
       </div>
       <DialogFooter>
@@ -107,7 +115,7 @@ function AmendForm({doc, onClose, unsaved}: AmendFormProps) {
           {t('common', 'cancel')}
         </Button>
         {/* `aria-disabled` keeps the focus here while it saves; a second press is answered `busy`. */}
-        <Button type="button" size="sm" disabled={!changes} aria-disabled={doc.saving || undefined} onClick={() => void record()}>
+        <Button type="button" size="sm" disabled={!complete} aria-disabled={doc.saving || undefined} onClick={() => void record()}>
           {t('protocolFinal', 'amendButton')}
         </Button>
       </DialogFooter>

@@ -223,10 +223,11 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     return keepNewest(result.data);
   };
 
-  const reload = async (asked: Edits): Promise<boolean> => {
+  /** `asked` is Load latest's alone: theirs for every waiting clash. A refused write leaves them waiting. */
+  const reload = async (asked?: Edits): Promise<boolean> => {
     const read = await fetchFresh();
     if (!read) return false;
-    const rebased = rebase(latest.current, edits(), read, {asked});
+    const rebased = asked ? rebase(latest.current, edits(), read, {asked}) : settle(latest.current, edits(), read, {});
     const shown = structuredClone(form.getValues());
     form.reset(rebased.values);
     commit(rebased.ledger);
@@ -309,14 +310,13 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
 
   const restore = (number: number, shownBase: number) =>
     exclusive<'restored' | 'stale' | 'failed' | 'busy'>('busy', 'failed', t('protocolFields', 'restoreFailed'), async () => {
-      const asked = edits();
       const result = await forThisAccount(restoreProtocolVersion(projectId, number, shownBase));
       if (result.ok) {
         await land(result.data, {});
         return 'restored';
       }
       if (isStale(result.error)) {
-        if (!(await reload(asked))) toast.error(t('protocolFields', 'restoreReloadFailed'));
+        if (!(await reload())) toast.error(t('protocolFields', 'restoreReloadFailed'));
         return 'stale';
       }
       toast.error(t('protocolFields', 'restoreFailed'));
@@ -343,7 +343,6 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
 
   const mark: ProtocolDocumentApi['mark'] = (step, seen) =>
     exclusive<MarkOutcome>('busy', 'failed', t('protocolFinal', 'failed'), async () => {
-      const asked = edits();
       const body = {...step, base_version: seen.base, last_mark: seen.last};
       const result = await forThisAccount(markProtocol(projectId, body));
       // "Try another question" depends on the mark, and a mark usually adds no version to tell by.
@@ -360,7 +359,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
       }
       readDraftAgain();
       // A reload that rejects is one that failed: the refusal stands.
-      const loaded = await reload(asked).catch((error: unknown) => {
+      const loaded = await reload().catch((error: unknown) => {
         if (error instanceof AccountChanged) throw error;
         return false;
       });

@@ -1,0 +1,381 @@
+/** Recording an amendment: the changes since the mark, the reason, and what takes the dialog away. */
+import {act, screen, waitFor, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {http, HttpResponse} from 'msw';
+import {toast} from 'sonner';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {auth: {getSession: vi.fn(async () => ({data: {session: {access_token: 'test-token'}}}))}},
+}));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
+vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn(), info: vi.fn()}}));
+
+import {previousRead, sampleValue} from '@/test/helpers/protocolFixtures';
+import {server} from '@/test/mocks/server';
+import {type Fake, ROUTE, type Values, closed, dialog, hideFolded, markButton, mount, mountMarked, openMenu, slot, versions, wordsFrom} from '@/test/helpers/protocolPage';
+
+const RECORD = 'Record amendment';
+const REASON = 'Why did the plan change?';
+const CHANGED = 'Someone changed the protocol or its mark meanwhile, so nothing was recorded. The page now shows the latest.';
+const recordButton = () => slot().queryByRole('button', {name: RECORD});
+const reasonField = () => within(dialog()).getByRole('textbox', {name: REASON});
+const confirmRecord = () => within(dialog()).getByRole('button', {name: RECORD});
+const recordNow = () => userEvent.click(confirmRecord());
+/** The list of changes in the dialog: the label of each field. */
+const listed = () =>
+  Array.from(within(dialog()).getByRole('list', {name: 'Changes since the mark'}).children).map((row) => row.querySelector('p')?.textContent);
+const openAmend = async () => {
+  await userEvent.click(slot().getByRole('button', {name: RECORD}));
+  await within(dialog()).findByRole('list', {name: 'Changes since the mark'});
+  return within(dialog());
+};
+const markBodies = (fake: Fake) => fake.requests.filter((entry) => entry.path === 'marks').map((entry) => entry.body);
+/** Marked, and then changed: there is something to amend. */
+async function mountAmendable(over: Values = {review_title: 'A new title'}) {
+  const view = await mount();
+  view.fake.externalMark('final');
+  view.fake.externalWrite(over);
+  await view.reread();
+  return view;
+}
+
+beforeEach(() => {
+  vi.mocked(toast.error).mockClear();
+  vi.mocked(toast.success).mockClear();
+});
+
+describe('recording an amendment', () => {
+  it('shows each changed field, before and now, and no other', async () => {
+    const {fake} = await mountAmendable({
+      review_title: 'A new title',
+      'study_design.types': ['cohort'],
+      // Differs between the two texts, and the server does not count it.
+      'protocol_metadata.funding': 'A grant',
+    });
+    const inside = await openAmend();
+    expect(inside.getByText('Record an amendment')).toBeInTheDocument();
+    expect(inside.getByText('What changed since v3:')).toBeInTheDocument();
+    expect(inside.getByText('An amendment cannot be changed or withdrawn later.')).toBeInTheDocument();
+    expect(listed()).toEqual(['Title', 'Study designs']);
+    expect(inside.getByText(String(sampleValue('review_title'))).tagName).toBe('DEL');
+    expect(inside.getByText('A new title').tagName).toBe('INS');
+    expect(inside.getByText('cohort').tagName).toBe('INS');
+    expect(inside.queryByText('A grant')).toBeNull();
+    expect(markBodies(fake)).toEqual([]);
+  });
+
+  it.each([
+    ['A reviewer found a gap.', 'A reviewer found a gap.'],
+    ['   ', null],
+  ])('sends the reason %j as %j, says it is recorded and moves the focus on', async (typed, sent) => {
+    const {fake} = await mountAmendable();
+    const inside = await openAmend();
+    expect(inside.getByText('Optional. Left empty, it reads "Reason not given".')).toBeInTheDocument();
+    await userEvent.type(reasonField(), typed);
+    await recordNow();
+    await closed();
+    expect(markBodies(fake)).toEqual([{kind: 'amendment', reason: sent, base_version: 4, last_mark: 1}]);
+    expect(toast.success).toHaveBeenCalledWith('The amendment is recorded.');
+    await waitFor(() => expect(versions()).toHaveFocus());
+  });
+
+  it('a cancelled dialog records nothing and gives focus back to its button', async () => {
+    const {fake} = await mountAmendable();
+    await openAmend();
+    await userEvent.click(within(dialog()).getByRole('button', {name: 'Cancel'}));
+    await closed();
+    await waitFor(() => expect(recordButton()).toHaveFocus());
+    expect(markBodies(fake)).toEqual([]);
+  });
+
+  it('then reads Amendment 1 and the version, with no changes; the second starts from the first', async () => {
+    const {fake, reread} = await mountAmendable();
+    await openAmend();
+    await recordNow();
+    await closed();
+    expect(slot().getByText('Amendment 1 · v4')).toBeInTheDocument();
+    expect(recordButton()).toBeNull();
+    fake.externalWrite({review_title: 'A third title'});
+    await reread();
+    const inside = await openAmend();
+    expect(inside.getByText('What changed since v4:')).toBeInTheDocument();
+    expect(inside.getByText('A new title').tagName).toBe('DEL');
+    expect(inside.getByText('A third title').tagName).toBe('INS');
+  });
+
+  it('says when screening has already begun, and that unsaved edits are not covered', async () => {
+    const unsaved = 'You have unsaved edits. This covers the saved text, not those edits.';
+    const begun = 'Screening has already begun. The record will say so.';
+    const {fake, reread} = await mountAmendable();
+    await openAmend();
+    expect(screen.queryByText(unsaved)).toBeNull();
+    expect(screen.queryByText(begun)).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    await closed();
+    fake.beginScreening();
+    await reread();
+    await userEvent.type(screen.getByLabelText('Rationale'), ' typed');
+    await openAmend();
+    expect(screen.getByText(unsaved)).toBeInTheDocument();
+    expect(screen.getByText(begun)).toBeInTheDocument();
+    // The list is of the saved text.
+    expect(listed()).toEqual(['Title']);
+  });
+
+  it('loading, and failed with a retry; nothing can be recorded meanwhile', async () => {
+    const {fake} = await mountAmendable();
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.get(`${ROUTE}/versions/:number`, async () => {
+        await held;
+        return HttpResponse.json({ok: false, error: {code: 'INTERNAL', message: 'no'}}, {status: 500});
+      }),
+    );
+    await userEvent.click(slot().getByRole('button', {name: RECORD}));
+    expect(within(dialog()).getByRole('status')).toHaveTextContent('Loading');
+    expect(confirmRecord()).toBeDisabled();
+    await userEvent.type(reasonField(), 'Too soon{Meta>}{Enter}{/Meta}');
+    expect(markBodies(fake)).toEqual([]);
+    await act(async () => release());
+    expect(await within(dialog()).findByText('The earlier text could not be loaded.')).toBeInTheDocument();
+    expect(confirmRecord()).toBeDisabled();
+    await userEvent.type(reasonField(), 'Why{Meta>}{Enter}{/Meta}');
+    expect(markBodies(fake)).toEqual([]);
+    server.use(fake.versionRead);
+    await userEvent.click(within(dialog()).getByRole('button', {name: 'Try again'}));
+    await within(dialog()).findByRole('list', {name: 'Changes since the mark'});
+    expect(confirmRecord()).toBeEnabled();
+  });
+
+  it('takes 2,000 characters, with the counter; Cmd+Enter records', async () => {
+    const {fake} = await mountAmendable();
+    const inside = await openAmend();
+    expect(inside.getByText('0 / 2000')).toBeInTheDocument();
+    await userEvent.click(reasonField());
+    await userEvent.paste('x'.repeat(2001));
+    expect(reasonField()).toHaveValue('x'.repeat(2000));
+    expect(inside.getByText('2000 / 2000')).toBeInTheDocument();
+    await userEvent.keyboard('{Meta>}{Enter}{/Meta}');
+    await closed();
+    expect(fake.marks()).toEqual(['final', 'amendment']);
+  });
+
+  it('failed, or refused with the new changes listed: the reason is still there', async () => {
+    const {fake} = await mountAmendable();
+    await openAmend();
+    await userEvent.type(reasonField(), 'Kept words');
+    fake.failSaves('network');
+    await recordNow();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not record this. Try again.'));
+    expect(reasonField()).toHaveValue('Kept words');
+    fake.failSaves(null);
+    fake.externalWrite({review_rationale: 'A colleague'});
+    await waitFor(() => expect(confirmRecord()).not.toHaveAttribute('aria-disabled', 'true'));
+    await recordNow();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(CHANGED));
+    await waitFor(() => expect(listed()).toEqual(['Title', 'Rationale']));
+    expect(reasonField()).toHaveValue('Kept words');
+    await recordNow();
+    await closed();
+    expect(fake.marks()).toEqual(['final', 'amendment']);
+    expect(markBodies(fake).at(-1)).toMatchObject({reason: 'Kept words', base_version: 5});
+  });
+
+  it('refused and nothing left to record: it closes and says so', async () => {
+    const {fake} = await mountAmendable();
+    await openAmend();
+    fake.externalMark('amendment');
+    await recordNow();
+    await closed();
+    expect(toast.error).toHaveBeenCalledWith(CHANGED);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('a newer read while it is open: the list and the request follow', async () => {
+    const {fake, reread} = await mountAmendable();
+    await openAmend();
+    fake.externalWrite({review_rationale: 'A colleague'});
+    await reread();
+    await waitFor(() => expect(listed()).toEqual(['Title', 'Rationale']));
+    await recordNow();
+    await closed();
+    expect(markBodies(fake)).toEqual([{kind: 'amendment', reason: null, base_version: 5, last_mark: 1}]);
+  });
+
+  it('with unsaved edits the newer read waits, and the request names what is shown', async () => {
+    const {fake, reread} = await mountAmendable();
+    await userEvent.type(screen.getByLabelText('Keywords'), 'typed');
+    await openAmend();
+    fake.externalWrite({review_rationale: 'A colleague'});
+    await reread();
+    expect(listed()).toEqual(['Title']);
+    await recordNow();
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(CHANGED));
+    expect(markBodies(fake)).toEqual([{kind: 'amendment', reason: null, base_version: 4, last_mark: 1}]);
+  });
+
+  it.each([
+    ['the text is put back', (fake: Fake) => fake.externalWrite({review_title: sampleValue('review_title')})],
+    ['a colleague amends', (fake: Fake) => fake.externalMark('amendment')],
+    ['the member may no longer edit', (fake: Fake) => server.use(http.get(ROUTE, () => HttpResponse.json({ok: true, data: {...fake.read(), can_edit: false}})))],
+  ])('under the open dialog, %s: it closes', async (_why, happen) => {
+    const {fake, reread} = await mountAmendable();
+    await openAmend();
+    happen(fake);
+    await reread();
+    await closed();
+    expect(toast.error).not.toHaveBeenCalled();
+    await waitFor(() => expect(versions()).toHaveFocus());
+  });
+
+  it.each([
+    ['the button', () => recordNow()],
+    ['Cmd+Enter', () => userEvent.type(reasonField(), '{Meta>}{Enter}{/Meta}')],
+  ])('refused by %s with a field to choose: it closes, goes to the choice and keeps the reason', async (_how, press) => {
+    const {fake} = await mountAmendable();
+    await userEvent.type(screen.getByLabelText('Title'), ' mine');
+    await openAmend();
+    await userEvent.type(reasonField(), 'Kept words');
+    fake.externalWrite({review_title: 'theirs'});
+    await press();
+    await closed();
+    expect(toast.error).toHaveBeenCalledWith(CHANGED);
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Load latest'})).toHaveFocus());
+    expect(screen.getByLabelText('Title')).toHaveValue('A new title mine');
+    expect(recordButton()).toBeDisabled();
+    expect(fake.marks()).toEqual(['final']);
+    await userEvent.click(screen.getByRole('button', {name: 'Keep mine'}));
+    await waitFor(() => expect(recordButton()).toBeEnabled());
+    await openAmend();
+    expect(reasonField()).toHaveValue('Kept words');
+    await recordNow();
+    await closed();
+    expect(markBodies(fake).at(-1)).toMatchObject({reason: 'Kept words'});
+  });
+
+  it.each([
+    ['Cancel', () => userEvent.click(within(dialog()).getByRole('button', {name: 'Cancel'}))],
+    ['Escape', () => userEvent.keyboard('{Escape}')],
+    ['the X', () => userEvent.click(within(dialog()).getByRole('button', {name: 'Close'}))],
+  ])('closed by %s, it starts empty the next time', async (_how, leave) => {
+    await mountAmendable();
+    await openAmend();
+    await userEvent.type(reasonField(), 'Dropped words');
+    await leave();
+    await closed();
+    await openAmend();
+    expect(reasonField()).toHaveValue('');
+  });
+
+  it('closed because there is nothing left to amend, it starts empty the next time', async () => {
+    const {fake, reread} = await mountAmendable();
+    await openAmend();
+    await userEvent.type(reasonField(), 'Dropped words');
+    fake.externalMark('amendment');
+    await reread();
+    await closed();
+    fake.externalWrite({review_title: 'A third title'});
+    await reread();
+    await openAmend();
+    expect(reasonField()).toHaveValue('');
+  });
+
+  it('recorded, the next one starts empty', async () => {
+    const {fake, reread} = await mountAmendable();
+    await openAmend();
+    await userEvent.type(reasonField(), 'Once');
+    await recordNow();
+    await closed();
+    fake.externalWrite({review_title: 'A third title'});
+    await reread();
+    await openAmend();
+    expect(reasonField()).toHaveValue('');
+  });
+
+  it.each([
+    ['the button', () => userEvent.dblClick(confirmRecord())],
+    ['Cmd+Enter', () => userEvent.type(reasonField(), '{Meta>}{Enter}{Enter}{/Meta}')],
+  ])('pressed twice by %s while it is being recorded, records one amendment', async (_how, press) => {
+    const {fake} = await mountAmendable();
+    await openAmend();
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    // Answers nothing itself: the fake server does, once released.
+    server.use(http.post(`${ROUTE}/marks`, async () => void (await held)));
+    await press();
+    await act(async () => release());
+    await closed();
+    expect(markBodies(fake)).toHaveLength(1);
+    expect(fake.marks()).toEqual(['final', 'amendment']);
+  });
+
+  it.each([
+    ['a key it does not know', ['a_field_from_later'], 0],
+    ['one beside a key it knows', ['review_title', 'a_field_from_later'], 1],
+  ])('cannot show %s: it says so and records nothing', async (_why, changed, shown) => {
+    const {fake, reread} = await mountAmendable();
+    const newer = () => {
+      const read = fake.read();
+      const marks = read.marks!;
+      return {...read, marks: {...marks, final: {...marks.final!, changed}}};
+    };
+    server.use(http.get(ROUTE, () => HttpResponse.json({ok: true, data: newer()})));
+    await reread();
+    await userEvent.click(slot().getByRole('button', {name: RECORD}));
+    expect(await within(dialog()).findByText('This page cannot show every change. Reload it before you record.')).toBeInTheDocument();
+    expect(within(dialog()).queryAllByRole('listitem')).toHaveLength(shown);
+    expect(confirmRecord()).toBeDisabled();
+    await userEvent.type(reasonField(), 'Why{Meta>}{Enter}{/Meta}');
+    expect(markBodies(fake)).toEqual([]);
+  });
+
+  it('takes 2,000 characters beyond the basic plane, and not 2,001', async () => {
+    const {fake} = await mountAmendable();
+    const inside = await openAmend();
+    await userEvent.click(reasonField());
+    await userEvent.paste('😀'.repeat(2001));
+    expect(reasonField()).toHaveValue('😀'.repeat(2000));
+    expect(inside.getByText('2000 / 2000')).toBeInTheDocument();
+    await recordNow();
+    await closed();
+    expect(markBodies(fake)).toEqual([{kind: 'amendment', reason: '😀'.repeat(2000), base_version: 4, last_mark: 1}]);
+  });
+
+  it('is off while a field waits for a choice', async () => {
+    const {fake} = await mountAmendable();
+    fake.externalWrite({review_title: 'theirs'});
+    await userEvent.type(screen.getByLabelText('Title'), ' mine');
+    expect(recordButton()).toBeEnabled();
+    await userEvent.click(slot().getByRole('button', {name: 'Save'}));
+    await userEvent.click(within(dialog()).getByRole('button', {name: 'Save'}));
+    await closed();
+    await screen.findByRole('button', {name: 'Keep mine'});
+    expect(recordButton()).toBeDisabled();
+  });
+
+  it('takes the place of Mark as final, words from the wider bar, and folds into the menu', async () => {
+    await mountAmendable();
+    expect(markButton()).toBeNull();
+    wordsFrom('70rem', [RECORD]);
+    hideFolded();
+    await openMenu();
+    await userEvent.click(screen.getByRole('menuitem', {name: RECORD}));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Record an amendment');
+  });
+
+  it('no changes, a reader, or the previous API: no button', async () => {
+    const {reread, fake} = await mountMarked();
+    expect(recordButton()).toBeNull();
+    fake.externalWrite({review_title: 'Another'});
+    await reread();
+    expect(recordButton()).toBeInTheDocument();
+    server.use(http.get(ROUTE, () => HttpResponse.json({ok: true, data: {...fake.read(), can_edit: false}})));
+    await reread();
+    expect(recordButton()).toBeNull();
+    server.use(http.get(ROUTE, () => HttpResponse.json({ok: true, data: previousRead({document: fake.read().document})})));
+    await reread();
+    expect(recordButton()).toBeNull();
+  });
+});

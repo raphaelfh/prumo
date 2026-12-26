@@ -6,7 +6,7 @@ import {describe, expect, it} from 'vitest';
 
 import {protocolReadWith} from '@/test/helpers/protocolFixtures';
 import {applyEdits, PROTOCOL_FIELDS, type ProtocolDocument, type ProtocolFieldKey, type ProtocolRead} from './fields';
-import {AI_CONTEXT_LIMIT, NOTE_LIMIT, PROTOCOL_RULES, protocolResolver} from './rules';
+import {AI_CONTEXT_LIMIT, NOTE_LIMIT, PROTOCOL_RULES, protocolResolver, REASON_LIMIT, withinReasonLimit} from './rules';
 
 type Node = {
   $ref?: string;
@@ -32,6 +32,22 @@ function declared(key: ProtocolFieldKey): Node {
 
 const KEYS = Object.keys(PROTOCOL_FIELDS) as ProtocolFieldKey[];
 const options = {fields: {}, names: [], shouldUseNativeValidation: false} as unknown as ResolverOptions<ProtocolDocument>;
+
+describe('the reason of an amendment', () => {
+  const full = 'a'.repeat(REASON_LIMIT - 1) + 'z';
+
+  it('is counted in code points, as the server counts it', () => {
+    expect(withinReasonLimit('', '😀'.repeat(REASON_LIMIT))).toBe('😀'.repeat(REASON_LIMIT));
+    expect(withinReasonLimit('', '😀'.repeat(REASON_LIMIT + 1))).toBe('😀'.repeat(REASON_LIMIT));
+  });
+
+  it('cuts what was just put in, not the end of the text', () => {
+    expect(withinReasonLimit(full, 'bb' + full)).toBe(full);
+    const room = 'a'.repeat(REASON_LIMIT - 2) + 'z';
+    expect(withinReasonLimit(room, 'xyz' + room)).toBe('x' + room);
+    expect(withinReasonLimit(room, room + 'xyz')).toBe(room + 'x');
+  });
+});
 
 describe('protocol rules', () => {
   it('declares for every field exactly the bounds the API declares', () => {

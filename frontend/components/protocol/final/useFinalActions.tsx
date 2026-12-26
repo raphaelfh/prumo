@@ -48,13 +48,19 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
   const [open, setOpen] = useState<'mark' | 'amend' | 'withdraw' | null>(null);
   // The field asked for in the dialog: the focus moves there once the dialog has closed.
   const goingTo = useRef<ProtocolFieldKey | null>(null);
+  // The amendment's reason, kept only when a field to choose takes its dialog away.
+  const [reason, setReason] = useState('');
   const off = doc.saving || clashing;
   const markable = Boolean(marks && !marks.final && canEdit && !empty);
   const amendable = Boolean(canEdit && marks?.final && marks.final.changed.length > 0);
   const withdrawable = Boolean(canEdit && marks?.can_withdraw);
   // A newer read can take away what an open dialog asks about: it closes, and cannot come back by itself.
-  if ((open === 'mark' && !markable) || (open === 'amend' && !amendable) || (open === 'withdraw' && !withdrawable)) {
+  const gone = (open === 'mark' && !markable) || (open === 'amend' && !amendable) || (open === 'withdraw' && !withdrawable);
+  // A field waiting for a choice is answered on the page: nothing is amended until then.
+  const toChoose = open === 'amend' && clashing && !doc.saving;
+  if (gone || toChoose) {
     setOpen(null);
+    if (open === 'amend' && !clashing) setReason('');
   }
 
   const foldable: Foldable[] = [];
@@ -122,6 +128,11 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
   }
 
   const close = () => setOpen(null);
+  /** Cancel, Escape, X or recorded. */
+  const closeAmend = () => {
+    setReason('');
+    close();
+  };
   /** After the mark or the amend dialog: their button may be gone, or off. */
   const focusAfterDialog = () => {
     // A refusal can leave a clash, which turns the button off: the choice it asks for takes the focus, as after Save.
@@ -151,8 +162,10 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
       <AmendDialog
         doc={doc}
         open={open === 'amend'}
-        onClose={close}
+        onClose={closeAmend}
         unsaved={unsaved}
+        reason={reason}
+        onReasonChange={setReason}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           focusAfterDialog();
