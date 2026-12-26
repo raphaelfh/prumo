@@ -44,7 +44,7 @@ region `sa-east-1`, São Paulo). The frontend stays on Vercel at
 
 | Service | Builder | Start | Public | Healthcheck | Limits |
 | --- | --- | --- | --- | --- | --- |
-| `prumo-web` | Coolify Dockerfile build of `backend/Dockerfile` (base directory `/backend`, branch `main`) | Dockerfile `CMD`: `python -m app.migrate && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn -k UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000}` | yes — `https://prumo-api.healthnumbers.com.br` (port 8000 behind Traefik) | none in Coolify (see below) | 1 GB, 1.5 CPU |
+| `prumo-web` | Coolify Dockerfile build of `backend/Dockerfile` (base directory `/backend`, branch `main`) | Dockerfile `CMD`: `python -m app.migrate && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn -k UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000}` | yes — `https://prumo-api.healthnumbers.com.br` (port 8000 behind Traefik) | Coolify HTTP probe on `GET /health` (see below) | 1 GB, 1.5 CPU |
 | `prumo-worker` | same build, same image | `celery -A app.worker.celery_app worker --loglevel=info --queues=extractions,imports,exports,celery`, set with the Custom Docker Option `--entrypoint` (it replaces the Dockerfile `CMD`) | no | none (Celery serves no HTTP) | 2 GB, 2 CPU |
 | `prumo-redis` | Coolify database `redis:8.2` | no persistence (broker only: `task_acks_late` + `task_reject_on_worker_lost` cover a restart) | no — internal network only | Coolify default | — |
 
@@ -54,7 +54,13 @@ this file and fails when a routed queue is missing. Change both together.
 
 **Health checks.** Coolify's HTTP probe runs inside the container, so the
 image installs `curl` and `prumo-web` is probed on `GET /health` (port 8000): a
-build whose container never answers is not rolled out. The image carries no
+build whose container never answers is not rolled out. Set on 2026-12-26: `GET
+http://localhost:8000/health`, expected 200, interval 5 s, timeout 5 s, retries
+60, start period 5 s; a change there applies from the next deploy on. That gives a
+new container about 5 minutes, and it needs them: the migrations (tried again for
+up to 2 minutes when a lock is in the way), the privileges and the seed all run
+before the first answer. A shorter window could give the container up after its
+migrations committed, and leave the old code on the new database. The image carries no
 `HEALTHCHECK` (it would mark every worker container unhealthy, since web and
 worker share the image). The worker has no probe of its own: while it runs it
 leaves a sign of life in Redis (`app/worker/queue_health.py`, kept 3 minutes),
