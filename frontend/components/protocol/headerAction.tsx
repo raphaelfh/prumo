@@ -29,8 +29,8 @@ export interface Foldable {
 
 /** The class that takes More actions away once every control folded into it is drawn, by the widest. */
 export const MENU_GONE = {
-  27: '@[27rem]/headerbar:hidden',
-  30: '@[30rem]/headerbar:hidden',
+  27.5: '@[27.5rem]/headerbar:hidden',
+  30.75: '@[30.75rem]/headerbar:hidden',
   37.5: '@[37.5rem]/headerbar:hidden',
   61.75: '@[61.75rem]/headerbar:hidden',
 };
@@ -56,8 +56,11 @@ export interface Fold {
  * nothing where More goes, and where Withdraw keeps it, 50px to be found in the room they had.
  */
 export const FOLD = {
-  /** 740px: Connect and Versions with nothing of the final mark beside them; Save in every state. */
-  alone: {words: 'sr-only @[46.25rem]/headerbar:not-sr-only', icon: '@[46.25rem]/headerbar:mr-1.5'},
+  /** 740px: Save, in every state. */
+  save: {words: 'sr-only @[46.25rem]/headerbar:not-sr-only', icon: '@[46.25rem]/headerbar:mr-1.5'},
+  /** 824px: Connect and Versions with nothing of the final mark beside them. By touch, with "Nothing
+   * missing", Export and Save's word, the page's name is cut under about 821px. */
+  alone: {words: 'sr-only @[51.5rem]/headerbar:not-sr-only', icon: '@[51.5rem]/headerbar:mr-1.5'},
   /** 956px: Connect and Versions beside Mark as final, or beside the final mark's label for who cannot
    * edit; Export where nothing of the final mark is offered. */
   besideMark: {words: 'sr-only @[59.75rem]/headerbar:not-sr-only', icon: '@[59.75rem]/headerbar:mr-1.5'},
@@ -71,10 +74,10 @@ export const FOLD = {
 
 /** The bar width from which a button is drawn at all; under it, it is an item of More actions. */
 export const DRAWN = {
-  /** 432px: Connect and Versions. By touch the bar holds them with Export from about 429px. */
-  alone: '@[27rem]/headerbar:inline-flex',
-  /** 480px: Mark as final or Record amendment. On a phone it would cut the page's name in the breadcrumb. */
-  mark: '@[30rem]/headerbar:inline-flex',
+  /** 440px: Connect and Versions. By touch, with Export and Save, the page's name is cut under 439px. */
+  alone: '@[27.5rem]/headerbar:inline-flex',
+  /** 492px: Mark as final or Record amendment. By touch, under 491px it cuts the page's name in the breadcrumb. */
+  mark: '@[30.75rem]/headerbar:inline-flex',
 };
 
 export function LabelledButton({

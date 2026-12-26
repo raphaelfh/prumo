@@ -39,8 +39,8 @@ const focusSave = () => document.getElementById(SAVE_BUTTON_ID)?.focus();
 
 /*
  * Where the bar folds (container `headerbar`, the top bar's own width). Connect AI agent and
- * Versions are buttons from 27rem (432px), Mark as final and Record amendment from 30rem (480px), and
- * items of More actions below that (`DRAWN`). Export is drawn at every width. Connect, Versions and
+ * Versions are buttons from 27.5rem (440px), Mark as final and Record amendment from 30.75rem (492px),
+ * and items of More actions below that (`DRAWN`). Export is drawn at every width. Connect, Versions and
  * Export have words from where the whole bar fits (`FOLD`, by what the final mark adds), Save from
  * 46.25rem in every state; below, the icon stays and `title` holds the words. The missing total is a
  * button from 37.5rem (600px) and the menu's first item below; "Nothing missing", the wider of the
@@ -158,14 +158,14 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
           {
             action: connect,
             buttonId: CONNECT_BUTTON_ID,
-            from: 27 as const,
+            from: 27.5 as const,
             button: <LabelledButton key={CONNECT_BUTTON_ID} action={connect} id={CONNECT_BUTTON_ID} fold={final.fold} />,
           },
         ]
       : []),
     ...final.foldable,
     ...(hasVersions
-      ? [{action: versions, buttonId: VERSIONS_BUTTON_ID, from: 27 as const, button: <LabelledButton key={VERSIONS_BUTTON_ID} action={versions} id={VERSIONS_BUTTON_ID} fold={final.fold} />}]
+      ? [{action: versions, buttonId: VERSIONS_BUTTON_ID, from: 27.5 as const, button: <LabelledButton key={VERSIONS_BUTTON_ID} action={versions} id={VERSIONS_BUTTON_ID} fold={final.fold} />}]
       : []),
   ];
   const measureFolded = (open: boolean) => {
@@ -238,8 +238,8 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
           disabled={doc.saving || clashing}
           aria-describedby={clashing ? CLASH_NOTICE_ID : undefined}
           onClick={() => void save()}>
-          <Save className={cn('h-3.5 w-3.5', FOLD.alone.icon)} strokeWidth={1.5} aria-hidden="true" />
-          <span className={FOLD.alone.words}>{t('common', 'save')}</span>
+          <Save className={cn('h-3.5 w-3.5', FOLD.save.icon)} strokeWidth={1.5} aria-hidden="true" />
+          <span className={FOLD.save.words}>{t('common', 'save')}</span>
         </Button>
       )}
     </div>,

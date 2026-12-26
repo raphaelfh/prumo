@@ -175,13 +175,13 @@ describe('ProtocolHeaderActions: Connect AI agent', () => {
   /** No marks, so nothing of the final mark takes room in the bar. */
   const unmarked = (): ProtocolRead => ({...fiveLeft(), marks: undefined});
 
-  it('Connect and Versions are buttons from 432, with words from 740', async () => {
+  it('Connect and Versions are buttons from 440, with words from 824', async () => {
     await mount({read: unmarked()});
     for (const [button, words] of [[connectButton(), CONNECT], [versionsButton(), 'Versions v3']] as const) {
-      expect(button).toHaveClass('hidden', '@[27rem]/headerbar:inline-flex');
-      expect(within(button).getByText(words)).toHaveClass('sr-only', '@[46.25rem]/headerbar:not-sr-only');
+      expect(button).toHaveClass('hidden', '@[27.5rem]/headerbar:inline-flex');
+      expect(within(button).getByText(words)).toHaveClass('sr-only', '@[51.5rem]/headerbar:not-sr-only');
       // Alone, the icon is centred: its margin comes with the words.
-      expect(button.querySelector('svg')).toHaveClass('@[46.25rem]/headerbar:mr-1.5');
+      expect(button.querySelector('svg')).toHaveClass('@[51.5rem]/headerbar:mr-1.5');
       expect(button.querySelector('svg')).not.toHaveClass('mr-1.5');
       expect(button).toHaveAttribute('title', words);
       // The words are the name; a label would only repeat them.
@@ -191,7 +191,7 @@ describe('ProtocolHeaderActions: Connect AI agent', () => {
 
   it('a member who has no Connect gets Versions at the same widths', async () => {
     await mount({read: reader()});
-    expect(versionsButton()).toHaveClass('hidden', '@[27rem]/headerbar:inline-flex');
+    expect(versionsButton()).toHaveClass('hidden', '@[27.5rem]/headerbar:inline-flex');
   });
 
   it('Save has its word from 740 and keeps its name under that', async () => {
@@ -230,7 +230,7 @@ describe('ProtocolHeaderActions: Connect AI agent', () => {
   ])('on the start box %s, More actions goes where it would open empty', async (_name, read) => {
     await mount({read});
     expect(connectButton()).toBeInTheDocument();
-    expect(more()).toHaveClass('@[27rem]/headerbar:hidden');
+    expect(more()).toHaveClass('@[27.5rem]/headerbar:hidden');
   });
 
   it.each([

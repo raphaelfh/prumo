@@ -104,7 +104,7 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
         foldable.push({
           action,
           buttonId: MARK_BUTTON_ID,
-          from: 30,
+          from: 30.75,
           button: <LabelledButton key={MARK_BUTTON_ID} id={MARK_BUTTON_ID} action={action} fold={FOLD.record} drawn={DRAWN.mark} variant="outline" />,
         });
       }
@@ -121,7 +121,7 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
       foldable.push({
         action,
         buttonId: MARK_BUTTON_ID,
-        from: 30,
+        from: 30.75,
         button: <LabelledButton key={MARK_BUTTON_ID} id={MARK_BUTTON_ID} action={action} fold={FOLD.mark} drawn={DRAWN.mark} variant="outline" />,
       });
     }

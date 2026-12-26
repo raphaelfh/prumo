@@ -474,9 +474,9 @@ describe('More actions without Copy and Export', () => {
 
   it.each([
     ['something is missing', '@[37.5rem]/headerbar:hidden', {values: protocolValues(5), read: nothingMissing}],
-    ['only Mark as final is left to fold', '@[30rem]/headerbar:hidden', {read: nothingMissing}],
-    ['the previous API', '@[27rem]/headerbar:hidden', {read: (stored: ProtocolRead) => previousRead(stored)}],
-    ['a reader', '@[27rem]/headerbar:hidden', {read: (stored: ProtocolRead) => ({...stored, can_edit: false})}],
+    ['only Mark as final is left to fold', '@[30.75rem]/headerbar:hidden', {read: nothingMissing}],
+    ['the previous API', '@[27.5rem]/headerbar:hidden', {read: (stored: ProtocolRead) => previousRead(stored)}],
+    ['a reader', '@[27.5rem]/headerbar:hidden', {read: (stored: ProtocolRead) => ({...stored, can_edit: false})}],
   ])('goes when it would be empty: %s', async (_name, gone, options) => {
     await mount(options);
     expect(more()).toHaveClass(gone);
@@ -553,7 +553,7 @@ describe('at every width that matters, each control is in one place and More act
     ['the previous API', () => mount({read: (stored) => previousRead(stored)})],
   ])('%s', async (_name, render) => {
     await render();
-    for (const width of [320, 431, 432, 479, 480, 599, 600, 987, 988, 1600]) {
+    for (const width of [320, 439, 440, 491, 492, 599, 600, 987, 988, 1600]) {
       const remove = barAt(width);
       const drawn = (id: string) => {
         const control = document.getElementById(id);
@@ -574,9 +574,9 @@ describe('at every width that matters, each control is in one place and More act
         expect(places, `${id} at ${width}`).toBe(1);
       }
       expect(drawn('protocol-connect-button'), `Connect at ${width}`).toBe(
-        document.getElementById('protocol-connect-button') !== null && width >= 432,
+        document.getElementById('protocol-connect-button') !== null && width >= 440,
       );
-      expect(drawn('protocol-versions-button'), `Versions at ${width}`).toBe(width >= 432);
+      expect(drawn('protocol-versions-button'), `Versions at ${width}`).toBe(width >= 440);
       remove();
     }
   });
