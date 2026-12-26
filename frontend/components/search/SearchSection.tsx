@@ -134,10 +134,11 @@ export function SearchSection(props: SearchSectionProps) {
   // Unsaved text keeps its panel while the URL is away from it.
   const shown = logUnsaved ? 'log' : pasteUnsaved ? 'paste' : panel;
 
-  // As the paste panel opens, whatever opened it, its box gets back the text of a run under way or refused.
-  const [lastShown, setLastShown] = useState<string | null>(null);
-  if (shown !== lastShown) {
-    setLastShown(shown);
+  // As the paste panel opens, whatever opened it, or as the refusal arrives while it is open,
+  // its empty box gets back the text of a run under way or refused.
+  const [seen, setSeen] = useState<{shown: string | null; refusedQuery?: string}>({shown: null});
+  if (shown !== seen.shown || refusedQuery !== seen.refusedQuery) {
+    setSeen({shown, refusedQuery});
     const queryBack = sentQuery ?? refusedQuery;
     if (shown === 'paste' && box.text === '' && queryBack) setBox((current) => ({...current, text: queryBack}));
   }

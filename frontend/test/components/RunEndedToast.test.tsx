@@ -203,6 +203,15 @@ describe('the pasted text after its run was refused', () => {
     expect(await box()).toHaveValue('');
   });
 
+  it('is back in the open, empty box when the refusal arrives after the person came back', async () => {
+    const release = await runOf('paste', refused);
+    await leave();
+    await comeBack();
+    expect(await box()).toHaveValue('');
+    release();
+    await waitFor(async () => expect(await box()).toHaveValue('asthma'));
+  });
+
   it('of the Strategy view is never put in the paste box', async () => {
     const release = await runOf('strategy', () => refused());
     await leave();
