@@ -2,7 +2,7 @@
  * The protocol page's calls. Each returns `ErrorResult<T>`: no toast, no throw.
  * A refusal keeps its `ApiError`; `clashesOf` and `fieldErrorsOf` read it.
  */
-import {ApiError, apiClient} from '@/integrations/api/client';
+import {ApiError, apiBlobClient, apiClient} from '@/integrations/api/client';
 import {toResult, type ErrorResult} from '@/lib/error-utils';
 import {
   isFieldKey,
@@ -75,6 +75,19 @@ export function markProtocol(projectId: string, body: ProtocolMarkRequest): Prom
   return toResult(
     () => apiClient<ProtocolRead>(`${base(projectId)}/marks`, {method: 'POST', body}),
     'protocolService.markProtocol',
+    (error) => conflictOf(error) !== null,
+  );
+}
+
+/** The saved protocol as a Word file, with the name the server gives it. Given up after 60 seconds. */
+export function downloadProtocolWord(projectId: string): Promise<ErrorResult<{blob: Blob; filename: string}>> {
+  return toResult(
+    async () => {
+      const result = await apiBlobClient(`${base(projectId)}/word`, {signal: AbortSignal.timeout(60_000)}, 'protocol.docx');
+      if (result.kind !== 'sync') throw new ApiError('INVALID_RESPONSE', 'The Word file is never queued', 202);
+      return {blob: result.blob, filename: result.filename};
+    },
+    'protocolService.downloadProtocolWord',
     (error) => conflictOf(error) !== null,
   );
 }

@@ -9,7 +9,7 @@ adr_number: '0027'
 
 > **Status:** Accepted · Date: 2026-12-22 · Deciders: @raphaelfh
 > **Supersedes:** N/A · **Superseded by:** N/A
-> **Amended:** 2026-12-26, see "Amendment: final is a mark on a version"
+> **Amended:** 2026-12-26, see the two amendments after "Decision Outcome"
 
 ## Context and Problem Statement
 
@@ -67,6 +67,14 @@ A manager may mark the protocol as final, record amendments to it and withdraw t
 - **`?version=final`** reads the version of the latest mark that stands; a protocol with none answers 404.
 - **A mark can write a version without a save:** the starting point of a protocol with none, or an outside change not yet recorded.
 - Bad — Rolling back past 0113 drops the table: the marks are lost, the versions stay.
+
+## Amendment: a second derivation from the versions (2026-12-26)
+
+"The marks are derived" now has a second derivation.
+
+- `protocol_history.last_writes` gives the version that last wrote a field. The page's AI marks come from it.
+- `protocol_history.ai_drafts` gives the newest AI version that drafted a field, and keeps it after a person's edit or a change made outside prumo. The Word file states from it what an AI drafted.
+- Both replay the same versions. Neither result is stored.
 
 ## Pros and Cons of the Options
 

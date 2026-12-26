@@ -41,17 +41,18 @@ export async function mount({
   values = written(),
   read,
   waitFor: label = 'Title',
-}: {values?: Values; read?: (stored: ProtocolRead) => ProtocolRead; waitFor?: string | null} = {}) {
+  projectName = 'Heart study',
+}: {values?: Values; read?: (stored: ProtocolRead) => ProtocolRead; waitFor?: string | null; projectName?: string} = {}) {
   const fake = createProtocolServer(values);
   server.use(...fake.handlers, fake.versionRead);
   if (read) server.use(http.get(ROUTE, () => HttpResponse.json({ok: true, data: read(fake.read())})));
   const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
-  render(
+  const {unmount} = render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={['/projects/p1?tab=protocol']}>
         <HeaderActionsProvider>
           <Slot />
-          <ProtocolPage projectId="p1" projectName="Heart study" />
+          <ProtocolPage projectId="p1" projectName={projectName} />
         </HeaderActionsProvider>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -65,7 +66,7 @@ export async function mount({
       // TanStack tells its observers on a timeout.
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-  return {fake, queryClient, reread};
+  return {fake, queryClient, reread, unmount};
 }
 
 /** jsdom has no container queries: this stands for the width at which the bar folds its controls away. */
@@ -82,7 +83,7 @@ export const versions = () => slot().getByRole('button', {name: /^Versions/});
 
 export const openMenu = async () => {
   await userEvent.click(more());
-  await screen.findByRole('menuitem', {name: 'Copy for PROSPERO'});
+  await screen.findByRole('menu');
 };
 
 export const markButton = () => slot().queryByRole('button', {name: MARK});

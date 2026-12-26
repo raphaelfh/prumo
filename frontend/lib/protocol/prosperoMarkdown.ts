@@ -182,7 +182,11 @@ export function prosperoMarkdown(
   return sections.join('\n') + '\n';
 }
 
+/** The project's name as part of a file name; '' when nothing Latin is left of it. */
+export function projectSlug(projectName: string): string {
+  return projectName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
 export function protocolFilename(projectName: string): string {
-  const slug = (projectName || 'protocol').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  return `${slug || 'protocol'}-prospero-protocol.md`;
+  return `${projectSlug(projectName) || 'protocol'}-prospero-protocol.md`;
 }

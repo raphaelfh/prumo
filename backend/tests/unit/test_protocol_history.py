@@ -10,6 +10,8 @@ import pytest
 from app.repositories.protocol_version_repository import VersionFacts
 from app.services.protocol_fields import field_values
 from app.services.protocol_history import (
+    AiDraft,
+    ai_drafts,
     ai_marked_fields,
     changed_since,
     eligibility_changes_since,
@@ -236,3 +238,123 @@ def test_changed_since_a_version_is_what_every_later_one_changed():
     h = [_v(1, "edit", ["a"]), _v(2, "edit", ["b"]), _v(3, "external", ["c"])]
     assert changed_since(h, 1) == {"b", "c"}
     assert changed_since(h, 3) == set()
+
+
+_T = "review_title"
+_DRAFT = _v(2, "ai_draft", [_T])
+_AGENT = _v(2, "agent", [_T])
+
+
+def _restore(number: int, of: int) -> VersionFacts:
+    return _v(number, "restore", [_T], restored_from=of)
+
+
+@pytest.mark.parametrize(
+    ("history", "stale", "expected"),
+    [
+        pytest.param([_DRAFT], (), (2, "untouched"), id="drafted"),
+        pytest.param([_DRAFT, _v(3, "ai_draft", [_T])], (), (3, "untouched"), id="redraw"),
+        pytest.param([_DRAFT, _v(3, "edit", [_T])], (), (2, "person"), id="person"),
+        pytest.param(
+            [_DRAFT, _v(3, "edit", [_T]), _v(4, "edit", [_T])], (), (2, "person"), id="twice"
+        ),
+        pytest.param([_DRAFT, _v(3, "agent", [_T])], (), (3, "untouched"), id="agent-over-draft"),
+        pytest.param([_v(2, "edit", [_T]), _v(3, "agent", [_T])], (), (3, "untouched"), id="agent"),
+        pytest.param([_AGENT, _v(3, "edit", [_T])], (), (2, "person"), id="agent-then-person"),
+        pytest.param(
+            [_DRAFT, _v(3, "edit", [_T]), _restore(4, 2)],
+            (),
+            (2, "untouched"),
+            id="restore-of-the-draft",
+        ),
+        pytest.param(
+            [_v(2, "edit", [_T]), _v(3, "ai_draft", [_T]), _restore(4, 2)],
+            (),
+            None,
+            id="restore-older-than-the-draft",
+        ),
+        pytest.param(
+            [_DRAFT, _v(3, "edit", [_T]), _v(4, "ai_draft", [_T]), _restore(5, 3)],
+            (),
+            (2, "person"),
+            id="restore-of-an-edited-draft",
+        ),
+        pytest.param(
+            [_DRAFT, _v(3, "edit", [_T]), _restore(4, 2), _v(5, "edit", [_T]), _restore(6, 4)],
+            (),
+            (2, "untouched"),
+            id="restore-of-a-restore",
+        ),
+        pytest.param(
+            [_DRAFT, _v(3, "edit", [_T]), _v(4, "ai_draft", [_T])],
+            (),
+            (4, "untouched"),
+            id="edit-then-redraw",
+        ),
+        pytest.param([_DRAFT, _v(3, "external", [_T])], (), (2, "outside"), id="external"),
+        pytest.param([_DRAFT], (_T,), (2, "outside"), id="stale"),
+        pytest.param(
+            [_DRAFT, _v(3, "external", [_T]), _v(4, "edit", [_T]), _restore(5, 3)],
+            (),
+            (2, "outside"),
+            id="restore-of-an-external-version",
+        ),
+        pytest.param(
+            [_DRAFT, _v(3, "external", [_T]), _v(4, "edit", [_T])],
+            (),
+            (2, "person"),
+            id="external-then-person",
+        ),
+        pytest.param(
+            [_DRAFT, _v(3, "edit", [_T]), _v(4, "external", [_T])],
+            (),
+            (2, "outside"),
+            id="person-then-external",
+        ),
+        pytest.param([_v(2, "baseline", [_T])], (), None, id="baseline"),
+        pytest.param([_DRAFT, _v(3, "baseline", [_T])], (), None, id="baseline-over-a-draft"),
+        pytest.param([_v(2, "edit", [_T])], (), None, id="edit-without-a-draft"),
+        pytest.param([_v(2, "external", [_T])], (_T,), None, id="outside-without-a-draft"),
+    ],
+)
+def test_who_drafted(history, stale, expected):
+    drafts = ai_drafts([_START, *history], stale, {})
+
+    if expected is None:
+        assert drafts == {}
+        return
+    number, since = expected
+    version = next(v for v in history if v.number == number)
+    assert drafts == {_T: AiDraft(version=version, since=since)}
+
+
+_EMPTYING = _v(3, "ai_draft", [_T])
+
+
+@pytest.mark.parametrize(
+    ("history", "expected"),
+    [
+        pytest.param(
+            [_DRAFT, _EMPTYING, _v(4, "edit", [_T])], None, id="redraw-empties-person-fills"
+        ),
+        pytest.param(
+            [_v(2, "edit", [_T]), _v(3, "agent", [_T]), _v(4, "edit", [_T])],
+            None,
+            id="agent-clears-person-fills",
+        ),
+        pytest.param(
+            [_DRAFT, _EMPTYING, _v(4, "edit", [_T]), _restore(5, 3), _v(6, "edit", [_T])],
+            None,
+            id="restore-of-the-emptying-then-person-fills",
+        ),
+        pytest.param(
+            [_DRAFT, _EMPTYING, _v(4, "ai_draft", [_T])], 4, id="redraw-empties-redraw-fills"
+        ),
+    ],
+)
+def test_a_field_the_ai_emptied_is_not_drafted(history, expected):
+    drafts = ai_drafts([_START, *history], (), {3: {_T}})
+
+    assert {key: draft.version.number for key, draft in drafts.items()} == (
+        {} if expected is None else {_T: expected}
+    )

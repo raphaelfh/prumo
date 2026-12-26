@@ -394,10 +394,10 @@ describe('recording an amendment', () => {
     expect(reasonField()).toHaveValue('');
   });
 
-  /** A phone: the mark's buttons are in More actions (under 480px of bar), Versions is still in the bar. */
+  /** A phone: the mark's buttons are in More actions (under 492px of bar), Versions is still in the bar. */
   function phoneBar() {
     const style = document.createElement('style');
-    style.textContent = '[class*="@[30rem]/headerbar:inline-flex"] { display: none; }';
+    style.textContent = '[class*="@[30.75rem]/headerbar:inline-flex"] { display: none; }';
     document.head.append(style);
     onTestFinished(() => style.remove());
   }

@@ -74,6 +74,15 @@ class IdeaDraft:
     question: str | None  # the review question it proposed
 
 
+@dataclass(frozen=True, slots=True)
+class WrittenBy:
+    """What wrote a version: the model of a draft, and what it drafted from."""
+
+    version: int
+    model: str
+    source: str  # 'idea' | 'protocol' (pasted)
+
+
 _S = TypeVar("_S", bound=Select[Any] | Update)
 
 
@@ -240,6 +249,16 @@ class ProtocolDraftRepository:
             .order_by(ProtocolDraft.created_at.desc())
         )
         return [IdeaDraft(*row) for row in await self.db.execute(statement)]
+
+    async def written_by(self, project_id: UUID) -> list[WrittenBy]:
+        """The versions the project's drafts wrote. Reads no text of a draft: only one that
+        ended ``done`` wrote, and its ``seen_version`` is then the version it wrote."""
+        statement = select(
+            ProtocolDraft.seen_version,
+            ProtocolDraft.engine["model"].astext,
+            ProtocolDraft.source,
+        ).where(ProtocolDraft.project_id == project_id, ProtocolDraft.outcome == "done")
+        return [WrittenBy(*row) for row in await self.db.execute(statement)]
 
     async def add(
         self,

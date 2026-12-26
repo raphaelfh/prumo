@@ -82,14 +82,25 @@ const menuItems = (page: Page): Locator => page.getByRole("menuitem");
 /** "Final · v2 · Dec 26, 2026": the date as the page writes dates. */
 const finalLabel = (version: number, since = ""): RegExp => new RegExp(`^Final · v${version} · [A-Z][a-z]{2} \\d{1,2}, \\d{4}${since}$`);
 
-/** Opens More actions, says what it holds, and closes it. */
+/** Opens More actions, says what it holds, and closes it; where the bar draws no More actions, nothing. */
 async function menuOf(page: Page): Promise<string[]> {
+  await expect(versionsButton(page).or(more(page)).first()).toBeVisible();
+  if (!(await more(page).isVisible())) return [];
   await more(page).click();
   await expect(menuItems(page).first()).toBeVisible();
   const items = await menuItems(page).allInnerTexts();
   await page.keyboard.press("Escape");
   await expect(menuItems(page)).toHaveCount(0);
   return items.map((item) => item.trim());
+}
+
+/** More actions has nothing to hold and is gone; the exports are in Export. */
+async function expectOnlyExports(page: Page): Promise<void> {
+  await expect(more(page)).toBeHidden();
+  await page.locator("header").getByRole("button", { name: "Export", exact: true }).click();
+  await expect(menuItems(page)).toHaveText(["Download Word", "Copy for PROSPERO", "Export .md"]);
+  await page.keyboard.press("Escape");
+  await expect(menuItems(page)).toHaveCount(0);
 }
 
 /** The whole button is in the window and nothing covers its middle. */
@@ -222,10 +233,11 @@ test.describe("The final mark", () => {
     await confirmWithdraw(page).click();
     await expect(page.getByText(protocolFinal.begun)).toBeVisible();
     await expect(withdrawDialog(page)).toHaveCount(0);
-    await expect(more(page)).toBeFocused();
+    // More actions went with Withdraw: the focus goes to Versions.
+    await expect(versionsButton(page)).toBeFocused();
     await page.reload();
     await expect(label(page)).toHaveText(finalLabel(SAVED), { timeout: 30_000 });
-    expect(await menuOf(page)).toEqual(["Copy for PROSPERO", "Export .md"]);
+    await expectOnlyExports(page);
 
     await versionsButton(page).click();
     await expect(marksIn(page)).toHaveText([/^Marked as final by /, /^Final mark withdrawn by /, /^Marked as final by /]);
@@ -246,7 +258,7 @@ test.describe("The final mark", () => {
     await expect(label(reader)).toBeVisible();
     await expect(markButton(reader)).toHaveCount(0);
     await expect(amendButton(reader)).toHaveCount(0);
-    expect(await menuOf(reader)).toEqual(["Copy for PROSPERO", "Export .md"]);
+    await expectOnlyExports(reader);
     await versionsButton(reader).click();
     await expect(marksIn(reader)).toHaveText([/^Marked as final by /]);
   });
@@ -274,7 +286,7 @@ test.describe("The final mark", () => {
     await expect(label(page)).toHaveCount(0);
     await expect(markButton(page)).toHaveCount(0);
     await expect(amendButton(page)).toHaveCount(0);
-    expect(await menuOf(page)).toEqual(["Copy for PROSPERO", "Export .md"]);
+    await expectOnlyExports(page);
     await versionsButton(page).click();
     await expect(versionsDialog(page).getByRole("list", { name: "Versions" })).toContainText("Edited");
     await expect(marksIn(page)).toHaveCount(0);
@@ -351,16 +363,16 @@ test.describe("The final mark", () => {
     ["the bar", 1280, false],
     ["More actions", 360, false],
     // Versions is in the bar here, and what opens the dialogs is not.
-    ["More actions, by touch", 414, true],
+    ["More actions, by touch", 460, true],
   ] as const) {
     test(`the focus after each way out of the three dialogs, opened from ${where} at ${width}px`, async ({ browser }) => {
       const page = touch ? await touchPage(browser, width, 800) : await browser.newPage({ viewport: { width, height: 800 } });
       made.windows.add(page.context());
       const seat = await savedProject(page, "final focus", BASE);
-      const folded = width < 480;
+      const folded = width < 492;
       const opener = (button: Locator) => (folded ? more(page) : button);
       // Once it is done the button it came from is gone, and so is its item.
-      const done = width < 384 ? more(page) : versionsButton(page);
+      const done = width < 440 ? more(page) : versionsButton(page);
       const waysBack = async (action: string, dialog: Locator, back: Locator) => {
         const leave: [string, () => Promise<void>][] = [
           ["Escape", () => page.keyboard.press("Escape")],
@@ -392,7 +404,8 @@ test.describe("The final mark", () => {
       await choose(page, protocolFinal.withdrawButton);
       await confirmWithdraw(page).click();
       await expect(withdraw).toHaveCount(0);
-      await expect(more(page)).toBeFocused();
+      // At 1280 More actions held Withdraw alone, and is gone with it.
+      await expect(folded ? more(page) : versionsButton(page)).toBeFocused();
 
       await mark(seat, "final");
       await saveFields(page, seat.token, seat.projectId, { condition_studied: "Type 2 diabetes" });
@@ -582,7 +595,7 @@ test.describe("The final mark", () => {
     test.setTimeout(300_000);
     const seat = await savedProject(page, "final widths", BASE);
     page.on("dialog", (dialog) => void dialog.accept());
-    const widths = [383, 384, 479, 480, 599, 600, 739, 740, 899, 900, 987, 988, 991, 992, 1119, 1120, 1343, 1344];
+    const widths = [439, 440, 491, 492, 599, 600, 739, 740, 823, 824, 899, 900, 987, 988, 991, 992, 1119, 1120, 1343, 1344];
     for (let width = 320; width <= 1600; width += 40) widths.push(width);
     widths.sort((one, next) => next - one);
     for (const [name, text, step] of STATES) {
@@ -688,10 +701,10 @@ test.describe("The final mark", () => {
     await saveFields(page, seat.token, seat.projectId, { condition_studied: "Type 2 diabetes" });
     await openProtocolOf(seat);
     await title(page).fill("Unsaved title");
-    for (const width of [390, 414, 480]) {
+    for (const width of [390, 430, 492]) {
       await page.setViewportSize({ width, height: 740 });
       expect(await barFaults(page, { wholeCrumbs: true }), `the bar at ${width}px`).toEqual([]);
-      await expect(amendButton(page), `${width}px`).toBeVisible({ visible: width >= 480 });
+      await expect(amendButton(page), `${width}px`).toBeVisible({ visible: width >= 492 });
     }
   });
 });

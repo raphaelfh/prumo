@@ -34,6 +34,13 @@ app/services/exports/extraction/sheet_spec.py:attribute:data_type
 app/services/exports/extraction/sheet_spec.py:attribute:freeze_panes
 app/services/exports/extraction/sheet_spec.py:attribute:quotePrefix
 app/services/exports/extraction/sheet_spec.py:attribute:tabColor
+app/services/exports/protocol/docx_file.py:attribute:comments
+app/services/exports/protocol/docx_file.py:attribute:italic
+app/services/exports/protocol/docx_file.py:attribute:keep_with_next
+app/services/exports/protocol/docx_file.py:attribute:last_modified_by
+app/services/exports/protocol/docx_file.py:attribute:modified
+app/services/exports/protocol/docx_file.py:attribute:orientation
+app/services/exports/protocol/docx_file.py:attribute:rgb
 app/worker/celery_app.py:method:on_failure
 app/worker/celery_app.py:method:on_retry
 app/worker/celery_app.py:method:on_success

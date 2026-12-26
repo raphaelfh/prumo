@@ -577,8 +577,12 @@ for (const [width, height, touch] of [
     await page.getByRole("button", { name: "Title *", exact: true }).click();
     await page.getByRole("textbox", { name: "Title *", exact: true }).fill(title);
     await page.getByRole("button", { name: "Create article", exact: true }).click();
-    // A table on a desktop, cards on a phone.
-    await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
+    // The form is gone once the article is saved: on a phone its panel closes, elsewhere it is empty.
+    const panel = page.getByTestId("articles-shell-panel");
+    const saved = { timeout: 15_000 };
+    if (touch) await expect(panel).toHaveCount(0, saved);
+    else await expect(panel).toContainText("No article selected", saved);
+    await expect(page.getByTestId("articles-shell-list").getByText(title, { exact: true })).toBeVisible();
 
     await page.goto(`${SCREENING_URL}&screeningTab=title_abstract`);
     await expect(page.getByRole("tab", { name: "To screen 5", exact: true })).toBeVisible();
