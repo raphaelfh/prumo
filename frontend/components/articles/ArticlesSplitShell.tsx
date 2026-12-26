@@ -13,7 +13,7 @@
  * reaches this shell via ProjectView -> URL mode=add, never through
  * `onArticleClick`, so a mount-time snapshot would leave the add form
  * unreachable once the shell is already on screen. Instead we keep the
- * previous `hasSelection` in state and open only on its false->true edge —
+ * last selection in state and open the panel only when another one arrives —
  * that also means collapsing the panel while a selection stays active does
  * NOT get undone by an unrelated re-render.
  */
@@ -78,20 +78,17 @@ export function ArticlesSplitShell({
   >(null);
 
   // Adjusted during render, so no frame shows the new selection with the old panel.
-  const [hadSelection, setHadSelection] = useState(hasSelection);
-  if (hadSelection !== hasSelection) {
-    setHadSelection(hasSelection);
-    if (hasSelection) {
-      // "Add article" routes straight to mode=add. A panel the user collapsed
-      // stays collapsed while the selection does not change.
-      setPanelOpen(true);
-    } else {
-      // The selection was cleared out from under the panel (Create, Save,
-      // Cancel): ArticleSidePanel unmounts without ever calling
-      // onDirtyChange(false), so a stranded `dirty` would raise the discard
-      // dialog over an empty placeholder.
-      setDirty(false);
-    }
+  const selection = hasSelection ? `${mode}:${articleId ?? ''}` : null;
+  const [lastSelection, setLastSelection] = useState(selection);
+  if (lastSelection !== selection) {
+    setLastSelection(selection);
+    // The form of the last selection unmounts without ever calling
+    // onDirtyChange(false): a stranded `dirty` would raise the discard dialog
+    // over edits that no longer exist.
+    setDirty(false);
+    // "Add article" routes straight to mode=add. A panel the user collapsed
+    // stays collapsed while the selection does not change.
+    if (hasSelection) setPanelOpen(true);
   }
   // On a phone the panel covers the list, so it closes the moment it has nothing
   // to show; elsewhere an empty one stays open beside the list.

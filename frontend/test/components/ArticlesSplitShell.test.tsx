@@ -363,10 +363,13 @@ describe('ArticlesSplitShell when the selection goes', () => {
     it('on a phone Back to list lets the selection go, so Add article opens the form again', async () => {
         setPhone();
         const onDismiss = vi.fn();
-        render(<Page mode="add" onDismiss={onDismiss}/>);
+        const view = render(<Page mode="add" onDismiss={onDismiss}/>);
         await userEvent.click(screen.getByRole('button', {name: 'backToList'}));
         expect(panel()).not.toBeInTheDocument();
         expect(onDismiss).toHaveBeenCalledOnce();
+        view.rerender(<Page mode={null}/>);
+        view.rerender(<Page mode="add"/>);
+        expect(screen.getByTestId('article-side-panel')).toHaveTextContent('none:details');
     });
 
     it('on a wide screen collapsing the panel keeps the selection', async () => {
@@ -375,5 +378,14 @@ describe('ArticlesSplitShell when the selection goes', () => {
         await userEvent.click(getToggle());
         expect(panel()).not.toBeInTheDocument();
         expect(onDismiss).not.toHaveBeenCalled();
+    });
+
+    it('a collapsed panel opens for another selection, and only for another', async () => {
+        const view = render(<Page mode="edit" articleId="a1"/>);
+        await userEvent.click(getToggle());
+        view.rerender(<Page mode="edit" articleId="a1" onDismiss={vi.fn()}/>);
+        expect(panel()).not.toBeInTheDocument();
+        view.rerender(<Page mode="add"/>);
+        expect(screen.getByTestId('article-side-panel')).toHaveTextContent('none:details');
     });
 });
