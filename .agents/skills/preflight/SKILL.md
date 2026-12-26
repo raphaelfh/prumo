@@ -294,7 +294,7 @@ When a credential IS available (PATH 1 or 2), run three checks:
      Mismatch → FAIL ("auth/storage migration drift"); match → PASS. If the
      migrations source is unavailable on the chosen path, note "migrations not
      checked on this path" (does not block). NOTE: Alembic state is checked
-     indirectly via the remote-deploys gate (the web Dockerfile runs `alembic upgrade head`).
+     indirectly via the remote-deploys gate (the web Dockerfile runs `python -m app.migrate`).
 
   C. Recent errors (last 5 min, level=error / status>=500). MCP query_logs, or
      the Management API logs endpoint. Any errors → WARN; none → PASS. If logs

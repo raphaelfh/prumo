@@ -27,6 +27,7 @@ app/llm/observability.py:attribute:_attributes
 app/llm/observability.py:method:on_end
 app/llm/observability.py:method:on_start
 app/llm/registry.py:function:provider_ids
+app/migrate.py:attribute:hide_parameters
 app/repositories/article_repository.py:attribute:last_synced_at
 app/services/article_file_service.py:attribute:extraction_error
 app/services/exports/extraction/sheet_spec.py:attribute:data_type
