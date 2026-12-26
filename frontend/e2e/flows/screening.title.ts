@@ -403,7 +403,15 @@ export function titleTests() {
         made.windows.add(context);
         const page = await context.newPage();
         await loginViaUiAs(page, OWNER_EMAIL, FIXTURE_PASSWORD);
-        await reading(page, "layout", 2);
+        // More criteria than a phone shows at once; the protocol itself is not what is tested here.
+        await page.route(/\/screening\/records\?/, async (route) => {
+          const response = await route.fetch();
+          const body = await response.json();
+          body.data.inclusion_criteria = Array.from({ length: 40 }, (_, n) => `Criterion ${n + 1}: adults followed for a year or longer`);
+          await route.fulfill({ response, json: body });
+        });
+        made.routed.add(page);
+        const { queue } = await reading(page, "layout", 3);
         const layout = async (where: string) => {
           await settled(page);
           const found = await page.evaluate(() => {
@@ -426,15 +434,21 @@ export function titleTests() {
               headers: [...document.querySelectorAll("header")].map((header) => header.getBoundingClientRect().height),
               content: box("main").width,
               text: box("article").left,
+              // The buttons stand at its foot, so only its own height tells when its line grows.
+              bar: document.querySelector('[role=group][aria-label="Your answer"]')!.parentElement!.getBoundingClientRect().height,
               answers: [...document.querySelectorAll('[role=group][aria-label="Your answer"] button')].map((button) => {
                 const { left, right, top, bottom } = button.getBoundingClientRect();
                 return { left, right, top, bottom };
               }),
               longest: Math.max(...lines.values()),
+              textSize: getComputedStyle(abstract).fontSize,
+              textWidth: box("article").width,
             };
           });
           expect(found.sideways, where).toBeLessThanOrEqual(0);
           expect(found.headers, where).toEqual([48]);
+          expect(found.textSize, where).toBe("16px");
+          expect(found.textWidth, `${where}: 36em of text`).toBeLessThanOrEqual(36 * 16);
           expect(found.longest, `${where}: characters in a line`).toBeLessThanOrEqual(80);
           expect(found.answers, where).toHaveLength(3);
           for (const { left, right, top, bottom } of found.answers) {
@@ -446,11 +460,32 @@ export function titleTests() {
           }
           return found;
         };
+        /** The bar has one height, whatever its line says: no answer moves under the finger. */
+        const barStays = async (empty: Awaited<ReturnType<typeof layout>>) => {
+          await answerWith(page, "e");
+          await expect(recordTitle(page, queue[1])).toBeVisible();
+          await expect(page.getByText("You: Exclude.")).toBeVisible();
+          const { bar, answers: boxes } = await layout("the line with the last record");
+          expect({ bar, boxes }).toEqual({ bar: empty.bar, boxes: empty.answers });
+        };
         if (width < 800) {
-          await layout("Criteria closed");
+          const closed = await layout("Criteria closed");
           await page.getByRole("button", { name: "Criteria", exact: true }).tap();
-          await expect(page.getByRole("region", { name: "Criteria" })).toBeVisible();
-          await layout("Criteria open");
+          const criteria = page.getByRole("region", { name: "Criteria" });
+          await expect(criteria).toBeVisible();
+          expect((await layout("Criteria open")).answers).toEqual(closed.answers);
+          const sheet = await criteria.evaluate((element) => {
+            const list = element.lastElementChild!;
+            return {
+              share: element.getBoundingClientRect().height / element.parentElement!.getBoundingClientRect().height,
+              scrolls: list.scrollHeight > list.clientHeight,
+            };
+          });
+          expect(sheet.scrolls, "the criteria do not fit").toBe(true);
+          expect(sheet.share).toBeLessThanOrEqual(0.601);
+          await criteria.getByRole("button", { name: "Close" }).tap();
+          await expect(criteria).toBeHidden();
+          await barStays(closed);
           return;
         }
 
@@ -459,6 +494,13 @@ export function titleTests() {
         await expect(criteria).toBeVisible();
         const open = await layout("panel open");
         expect(open.content).toBeGreaterThanOrEqual(480);
+        await barStays(open);
+        await openSetup(page);
+        await expect(page.getByText("Answer keys wait while Setup is open. Esc closes it.")).toBeVisible();
+        const waiting = await layout("the line with a message");
+        expect({ bar: waiting.bar, boxes: waiting.answers }).toEqual({ bar: open.bar, boxes: open.answers });
+        await page.keyboard.press("Escape");
+        await expect(criteria).toBeVisible();
         const toggle = await panelToggle(page).boundingBox();
         await page.keyboard.press("Control+Shift+B");
         await expect(criteria).toBeHidden();
