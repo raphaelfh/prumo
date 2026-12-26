@@ -112,6 +112,35 @@ def test_the_order_of_the_headings() -> None:
     assert [b.text for b in blocks if isinstance(b, Heading) and b.level == 1] == _HEADINGS
 
 
+def _under(blocks: list[Block], heading: str) -> Block:
+    return blocks[blocks.index(Heading(heading, 1)) + 1]
+
+
+@pytest.mark.parametrize("value", ["Why", ""], ids=["filled", "empty"])
+def test_a_label_that_repeats_the_heading_above_it_is_left_out(value: str) -> None:
+    values = {
+        "review_title": "T",
+        "review_rationale": value,
+        "protocol_metadata.review_question": value,
+    }
+    blocks = word_blocks(_inputs(values=values))
+
+    said = Text(value) if value else Text("Not yet decided", muted=True)
+    assert _under(blocks, "Rationale") == said
+    assert _under(blocks, "Review question") == said
+    # Every other label stays, also one that repeats a heading further up.
+    assert {"Review type", "Search strategy", "Study selection"} <= set(_labelled(blocks))
+    # With the title's gap between them, the label is not directly under the heading.
+    untitled = word_blocks(_inputs(values={**values, "review_title": ""}))
+    assert _labelled(untitled)["Review question"].muted is not bool(value)
+
+
+def test_a_label_is_compared_with_its_heading_without_case() -> None:
+    inputs = _inputs(labels={**page_labels("interventional"), "review_rationale": "RATIONALE"})
+
+    assert _under(word_blocks(inputs), "Rationale") == Text("Not yet decided", muted=True)
+
+
 def test_every_field_is_printed_once() -> None:
     inputs = _inputs(values=_filled(), type_chosen=True, living_set=True)
     printed = document_title(inputs) + "\n" + _all(word_blocks(inputs))
@@ -151,6 +180,8 @@ def test_an_empty_protocol_field_says_so(key: str) -> None:
     if key in _CELLS:
         row, column = _CELLS[key]
         assert _rows(blocks)[row][column] == _GAP
+    elif key == "review_rationale":  # its label is the heading above it
+        assert _under(blocks, "Rationale") == Text("Not yet decided", muted=True)
     else:
         label = FIELD_LABELS[key]
         assert _labelled(blocks).get(label) == Text("Not yet decided", label=label, muted=True)

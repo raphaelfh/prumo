@@ -7,7 +7,7 @@ registration field is left out.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -355,8 +355,20 @@ def _how_drafted(inputs: WordInputs) -> list[Block]:
     return blocks
 
 
-def word_blocks(inputs: WordInputs) -> list[Block]:
+def _unrepeated(blocks: list[Block]) -> list[Block]:
+    """``blocks`` with no label that says again the heading directly above it."""
 
+    def under(above: Block | None, block: Block) -> Block:
+        if not (isinstance(above, Heading) and isinstance(block, Text) and block.label):
+            return block
+        if block.label.casefold() != above.text.casefold():
+            return block
+        return replace(block, label=None)
+
+    return [under(above, block) for above, block in zip([None, *blocks], blocks, strict=False)]
+
+
+def word_blocks(inputs: WordInputs) -> list[Block]:
     def fields(keys: tuple[str, ...]) -> list[Block]:
         return [_field(key, inputs) for key in keys]
 
@@ -391,4 +403,4 @@ def word_blocks(inputs: WordInputs) -> list[Block]:
     registered = [_field(key, inputs) for key in _REGISTRATION if _value(key, inputs)]
     if registered:
         blocks += [Heading("Registration and administrative information", 1), *registered]
-    return blocks
+    return _unrepeated(blocks)
