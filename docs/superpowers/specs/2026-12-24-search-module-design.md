@@ -460,7 +460,7 @@ Nearby words need a phrase of two words or more without `*`. An unfinished item 
 complete. Known articles are tested at the moment of the check, and the result is not kept.
 
 ClinicalTrials.gov reads whole words only and adds synonyms by itself. The limits of the strategy are not used there, and
-nearby words are searched as an exact phrase.
+nearby words are searched as a phrase, with its synonyms too.
 
 What the counting rule cannot know, with the data the files carry:
 
