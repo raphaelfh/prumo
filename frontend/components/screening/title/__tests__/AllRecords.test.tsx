@@ -1,0 +1,313 @@
+import {act, cleanup, fireEvent, screen, waitFor, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {http, HttpResponse} from 'msw';
+import {useEffect} from 'react';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
+}));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
+
+import {assignmentFor, config, DECIDE_URL, ok, row, RECORDS_URL, VIEWER} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+import {AllRecords} from '@/components/screening/title/AllRecords';
+import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
+import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
+import {clearAnswerQueues, type AnswerQueue} from '@/lib/screening/answerQueue';
+import {setSingleKeys} from '@/lib/singleKeys';
+import {server} from '@/test/mocks/server';
+
+import {address, fakeScrolling, renderList, serveLists, windowWidth} from './listHarness';
+
+const ALPHA = row({my_decision: 'exclude', status: 'excluded', outcome: 'exclude'});
+const BETA = row({article_id: 'art2', assignment_id: 'a2', queue_rank: 2, title: 'Beta cohort', first_author: 'Barros, M'});
+/** A colleague answered; the server says nothing of it to me. */
+const GAMMA = row({article_id: 'art3', assignment_id: 'a3', queue_rank: 3, title: 'Gamma review'});
+
+const show = (overrides: Parameters<typeof config>[0] = {}) =>
+  renderList(<AllRecords projectId="p1" config={config(overrides)} />, 'all_records');
+
+const many = (count: number) =>
+  Array.from({length: count}, (_, n) =>
+    row({article_id: `art${n}`, assignment_id: `a${n}`, queue_rank: n, title: `Record ${n}`}),
+  );
+
+/** The shell's `G` sequences, which the app always has mounted. */
+function ShellKeys() {
+  useKeyboardShortcuts({enabled: true, bindings: [{type: 'sequence', prefix: 'g', key: 'r', handler: () => {}}]});
+  return null;
+}
+
+const opener = (name: string) => screen.getByRole('button', {name});
+
+let restoreScrolling: () => void;
+let width: ReturnType<typeof windowWidth>;
+
+beforeEach(() => {
+  restoreScrolling = fakeScrolling();
+  width = windowWidth(1280);
+});
+
+afterEach(() => {
+  cleanup();
+  clearAnswerQueues();
+  restoreScrolling();
+  width.restore();
+  setSingleKeys(true);
+  vi.restoreAllMocks();
+});
+
+describe('AllRecords', () => {
+  it('lists record, year, source and my answer in queue order', async () => {
+    serveLists([BETA, ALPHA]);
+    show();
+    const table = await screen.findByRole('table');
+    expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
+      '',
+      'Record',
+      'Year',
+      'Source',
+      'Your answer',
+    ]);
+    const [, first, second] = within(table).getAllByRole('row');
+    expect(first).toHaveTextContent(/Alpha trial.*Smith J.*2021.*PubMed.*Exclude/);
+    expect(second).toHaveTextContent(/Beta cohort.*Barros, M/);
+  });
+
+  it('a viewer reads the outcome in place of Your answer', async () => {
+    serveLists([
+      row({status: 'included', outcome: 'include'}),
+      row({article_id: 'art2', assignment_id: 'a2', queue_rank: 2, title: 'Beta cohort', status: 'in_review'}),
+    ]);
+    show(VIEWER);
+    const table = await screen.findByRole('table');
+    expect(within(table).queryByRole('columnheader', {name: 'Your answer'})).toBeNull();
+    expect(within(table).getByRole('columnheader', {name: 'Outcome'})).toBeInTheDocument();
+    const [, first, second] = within(table).getAllByRole('row');
+    expect(first).toHaveTextContent('Include');
+    expect(second).toHaveTextContent('In review');
+  });
+
+  it("a reviewer's list never shows an outcome that is not theirs to see", async () => {
+    serveLists([
+      GAMMA,
+      row({article_id: 'art4', assignment_id: 'a4', queue_rank: 4, title: 'Delta', status: 'waiting', my_decision: 'maybe'}),
+    ]);
+    show();
+    const table = await screen.findByRole('table');
+    const [, gamma, delta] = within(table).getAllByRole('row');
+    for (const word of ['Include', 'Exclude', 'Maybe']) expect(gamma).not.toHaveTextContent(word);
+    expect(delta).toHaveTextContent('Maybe');
+    expect(delta).not.toHaveTextContent('Include');
+  });
+
+  it('opens a record with a history step', async () => {
+    const user = userEvent.setup();
+    serveLists([ALPHA, BETA]);
+    show();
+    await screen.findByRole('table');
+    await user.click(opener('Beta cohort'));
+    expect(address().get('screeningTab')).toBe('all_records');
+    expect(address().get('article')).toBe('art2');
+    await user.click(screen.getByRole('button', {name: 'Back to the list'}));
+    await waitFor(() => expect(document.activeElement).toBe(opener('Beta cohort')));
+  });
+
+  it('is one tab stop; arrows, J, K, Enter and x', async () => {
+    const user = userEvent.setup();
+    serveLists([ALPHA, BETA, GAMMA]);
+    show();
+    const table = await screen.findByRole('table');
+    const stops = () => [...table.querySelectorAll<HTMLElement>('tbody button')].filter((el) => el.tabIndex === 0);
+    expect(stops()).toEqual([opener('Alpha trial')]);
+
+    opener('Alpha trial').focus();
+    await user.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(opener('Beta cohort'));
+    expect(stops()).toEqual([opener('Beta cohort')]);
+    await user.keyboard('j');
+    expect(document.activeElement).toBe(opener('Gamma review'));
+    await user.keyboard('k');
+    expect(document.activeElement).toBe(opener('Beta cohort'));
+    await user.keyboard('{ArrowUp}');
+    expect(document.activeElement).toBe(opener('Alpha trial'));
+    await user.keyboard('x');
+    expect(screen.getByRole('checkbox', {name: 'Select Alpha trial'})).toBeChecked();
+    await user.keyboard('x');
+    expect(screen.getByRole('checkbox', {name: 'Select Alpha trial'})).not.toBeChecked();
+    await user.keyboard('j{Enter}');
+    expect(address().get('article')).toBe('art2');
+  });
+
+  it('with single keys off, arrows and Enter still work, and J and x do nothing', async () => {
+    const user = userEvent.setup();
+    setSingleKeys(false);
+    serveLists([ALPHA, BETA]);
+    show();
+    await screen.findByRole('table');
+    opener('Alpha trial').focus();
+    await user.keyboard('jx');
+    expect(document.activeElement).toBe(opener('Alpha trial'));
+    expect(screen.getByRole('checkbox', {name: 'Select Alpha trial'})).not.toBeChecked();
+    await user.keyboard('{ArrowDown}{Enter}');
+    expect(address().get('article')).toBe('art2');
+  });
+
+  it('a letter after G runs no list key', async () => {
+    const user = userEvent.setup();
+    serveLists([ALPHA, BETA]);
+    renderList(
+      <>
+        <ShellKeys />
+        <AllRecords projectId="p1" config={config()} />
+      </>,
+      'all_records',
+    );
+    await screen.findByRole('table');
+    opener('Alpha trial').focus();
+    await user.keyboard('gj');
+    expect(document.activeElement).toBe(opener('Alpha trial'));
+  });
+
+  it('Back gives the focus to a row that was outside the window', async () => {
+    const user = userEvent.setup();
+    serveLists(many(300));
+    show();
+    const table = await screen.findByRole('table');
+    expect(screen.queryByRole('button', {name: 'Record 200'})).toBeNull();
+    table.closest<HTMLElement>('[data-record-scroller]')!.scrollTo({top: 200 * 48});
+    await user.click(await screen.findByRole('button', {name: 'Record 200'}));
+    await user.click(screen.getByRole('button', {name: 'Back to the list'}));
+    await waitFor(() => expect(document.activeElement).toHaveTextContent('Record 200'), {timeout: 3000});
+  });
+
+  it('2,000 rows draw only the visible ones', async () => {
+    serveLists(many(2000));
+    show();
+    const table = await screen.findByRole('table');
+    expect(table).toHaveAttribute('aria-rowcount', '2001');
+    expect(within(table).getAllByRole('row').length).toBeLessThan(60);
+  });
+
+  it('search keeps focus and text when the width crosses 800', async () => {
+    const user = userEvent.setup();
+    serveLists([ALPHA, BETA]);
+    show();
+    await screen.findByRole('table');
+    const field = screen.getByPlaceholderText('Search records…');
+    await user.type(field, 'beta');
+    for (const next of [799, 390, 1280]) {
+      act(() => width.set(next));
+      expect(screen.getByPlaceholderText('Search records…')).toBe(field);
+      expect(document.activeElement).toBe(field);
+      expect(field).toHaveValue('beta');
+    }
+    expect(screen.queryByRole('button', {name: 'Alpha trial'})).toBeNull();
+  });
+
+  it('⌘F goes to the search field', async () => {
+    serveLists([ALPHA]);
+    show();
+    await screen.findByRole('table');
+    fireEvent.keyDown(window, {key: 'f', metaKey: true});
+    expect(document.activeElement).toBe(screen.getByPlaceholderText('Search records…'));
+  });
+
+  it('at 390 each record is a card: title, name and year, my answer', async () => {
+    width.set(390);
+    serveLists([row({my_decision: 'include', status: 'included', first_author: 'Barros, M', publication_year: 2022})]);
+    show();
+    const card = (await screen.findByRole('button', {name: 'Alpha trial'})).closest<HTMLElement>('[role="listitem"]')!;
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(card).toHaveTextContent(/Alpha trial.*Barros 2022.*Include/);
+  });
+
+  it('export holds the checked rows', async () => {
+    const user = userEvent.setup();
+    const blobs: Blob[] = [];
+    URL.createObjectURL = vi.fn((blob: Blob) => (blobs.push(blob), 'blob:x'));
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    serveLists([ALPHA, BETA, GAMMA]);
+    show();
+    await screen.findByRole('table');
+    await user.click(screen.getByRole('checkbox', {name: 'Select Beta cohort'}));
+    await user.click(screen.getByRole('button', {name: 'Export selected'}));
+    const csv = await blobs[0].text();
+    expect(csv.split('\r\n')).toHaveLength(2);
+    expect(csv).toContain('art2');
+  });
+
+  it('shift-click checks a range, and the header box checks every shown row', async () => {
+    const user = userEvent.setup();
+    serveLists(many(5));
+    show();
+    await screen.findByRole('table');
+    await user.click(screen.getByRole('checkbox', {name: 'Select Record 1'}));
+    await user.keyboard('{Shift>}');
+    await user.click(screen.getByRole('checkbox', {name: 'Select Record 3'}));
+    await user.keyboard('{/Shift}');
+    expect(screen.getByText('3 selected')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', {name: 'Select all records'}));
+    expect(screen.getByText('5 selected')).toBeInTheDocument();
+  });
+
+  it('says when nothing matches the search, and clears it', async () => {
+    const user = userEvent.setup();
+    serveLists([ALPHA]);
+    show();
+    await screen.findByRole('table');
+    await user.type(screen.getByPlaceholderText('Search records…'), 'zzz');
+    expect(screen.getByText('No records match')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Clear filters'}));
+    expect(opener('Alpha trial')).toBeInTheDocument();
+  });
+
+  it('an empty project has one sentence and the way to Articles', async () => {
+    serveLists([]);
+    show();
+    expect(await screen.findByRole('link', {name: 'Import records'})).toBeInTheDocument();
+  });
+
+  it('an answer not saved shows with Retry, which opens that record', async () => {
+    const user = userEvent.setup();
+    serveLists([ALPHA, BETA]);
+    server.use(
+      http.get('*/api/v1/screening/assignments/:assignmentId', () => ok(assignmentFor(BETA))),
+      http.post(DECIDE_URL, () => HttpResponse.error()),
+    );
+    let queue: AnswerQueue | undefined;
+    function Holder() {
+      const held = useAnswerQueue('p1');
+      useEffect(() => {
+        queue = held.queue;
+      }, [held.queue]);
+      return null;
+    }
+    renderList(
+      <>
+        <Holder />
+        <AllRecords projectId="p1" config={config()} />
+      </>,
+      'all_records',
+    );
+    await screen.findByRole('table');
+    expect(screen.queryByText('1 answer not saved.')).toBeNull();
+    await act(async () => {
+      void queue!.change(
+        {id: 'a2', articleId: 'art2', name: 'Barros 2021', rank: 2},
+        {decision: 'include'},
+      );
+    });
+    const line = await screen.findByText('1 answer not saved.', {}, {timeout: 5000});
+    await user.click(within(line).getByRole('button', {name: 'Retry'}));
+    expect(address().get('screeningTab')).toBe('title_abstract');
+    expect(address().get('article')).toBe('art2');
+  });
+
+  it('a failed read shows one line and Retry', async () => {
+    server.use(http.get(RECORDS_URL, () => HttpResponse.json({ok: false, error: {code: 'X', message: 'Broke'}}, {status: 500})));
+    show();
+    expect(await screen.findByRole('button', {name: 'Try again'}, {timeout: 5000})).toBeInTheDocument();
+  });
+});
