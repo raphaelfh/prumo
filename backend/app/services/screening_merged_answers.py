@@ -2,7 +2,8 @@
 
 A removed copy leaves screening, but its answer was given to the same report. When it is on the
 other side of the kept record's outcome, that record needs a second look
-(``screening_assignment_states``) until it is ruled on while the copy is merged into it.
+(``screening_assignment_states``) until it is ruled on while the copy is merged into it. A ruling
+that settled it goes with its record: when that one is removed in turn, only the ruling speaks.
 
 Nothing here is served: a caller learns only that a record needs a second look.
 """
@@ -11,7 +12,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import UUID
 
@@ -52,7 +53,9 @@ def differs(outcome: Outcome, answer: MergedAnswer, phase: ScreeningPhase) -> bo
     )
 
 
-def ruled_while_merged(ruling: CurrentRuling | None, answer: MergedAnswer) -> bool:
+def ruled_while_merged(
+    ruling: CurrentRuling | ScreeningArbitration | None, answer: MergedAnswer
+) -> bool:
     """THE test of a settled difference: the ruling is not older than the answer, and when it was
     made every step from the copy to the kept record was a current removal. Comparing dates
     alone would ask again after a Restore and its Undo."""
@@ -101,6 +104,7 @@ async def load_merged_answers(db: AsyncSession, project_id: UUID) -> MergedAnswe
 
     said: dict[UUID, list[ScreeningDecision | ScreeningArbitration]] = defaultdict(list)
     rulings = await screening.latest_rulings(project_id=project_id, assignment_ids=list(copies))
+    ruled = {copies[assignment_id]: ruling for assignment_id, ruling in rulings.items()}
     for assignment_id, ruling in rulings.items():
         said[assignment_id].append(ruling)
     for answer, _ in await screening.current_decisions(
@@ -121,10 +125,14 @@ async def load_merged_answers(db: AsyncSession, project_id: UUID) -> MergedAnswe
             )
             for copy, kept in way
         )
-        merged[way[-1][1], phase] += [
-            MergedAnswer(row.decision, row.exclusion_reason, row.created_at, steps)
-            for row in said[assignment_id]
-        ]
+        for row in said[assignment_id]:
+            told = MergedAnswer(row.decision, row.exclusion_reason, row.created_at, steps)
+            if not any(
+                ruled_while_merged(ruled.get((record, phase)), replace(told, steps=steps[:n]))
+                for n, (record, _) in enumerate(way)
+                if n
+            ):
+                merged[way[-1][1], phase].append(told)
     return {key: tuple(answers) for key, answers in merged.items()}
 
 

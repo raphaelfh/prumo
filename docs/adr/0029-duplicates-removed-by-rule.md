@@ -73,8 +73,8 @@ Every step appends a verdict; no row is edited or deleted.
 
 ### After a merge
 
-- **Second look.** A decided record whose removed copy holds an answer on the other side reads as a conflict until somebody rules on it with the copy merged in. Differences at title and abstract stop counting once the kept record has a full-text answer.
-- **Hold-out.** While a group waits, a copy that matches the kept record directly waits outside the queue of a phase, as long as the kept one is in that phase. For this the kept one is chosen without looking at answers (extraction data, PDF, abstract, identifier, oldest); otherwise a colleague's answer would move records in somebody's queue and tell them of it. It blocks nothing: a held copy can be opened and answered, and PRISMA counts it as not yet screened.
+- **Second look.** A decided record whose removed copy holds an answer on the other side reads as a conflict until somebody rules on it with the copy merged in. When that record is itself removed later, its ruling speaks for the copies it settled. Differences at title and abstract stop counting once the kept record has a full-text answer.
+- **Hold-out.** While a group waits, a copy that matches the kept record directly waits outside the queue of a phase, as long as the kept one is in that phase. For this the kept one is chosen without looking at answers (extraction data, PDF, abstract, identifier, oldest); otherwise a colleague's answer would move records in somebody's queue and tell them of it. Nothing is held on pairs stored by a check on other rules. It blocks nothing: a held copy can be opened and answered, and PRISMA counts it as not yet screened.
 
 ### Rule versions
 

@@ -317,6 +317,31 @@ async def test_a_second_copy_after_the_ruling_asks_again(db_session: AsyncSessio
     assert await _seen(db, world, kept) == ("conflict", None, True)
 
 
+async def test_a_difference_settled_before_the_kept_record_was_merged_stays_settled(
+    db_session: AsyncSession,
+) -> None:
+    """The ruling on the middle record settled its copy; only what that ruling says goes on."""
+    db = db_session
+    world = await _world(db)
+    agrees, differs = await _record(db, world, INCLUDE), await _record(db, world, EXCLUDE)
+    for last, expected in (
+        (agrees, ("decided", "include", False)),
+        (differs, ("conflict", None, True)),
+    ):
+        middle, copy = await _record(db, world, INCLUDE), await _record(db, world, EXCLUDE)
+        await _verdict(db, world, copy, middle)
+        await _rule(db, world.one, world, middle, INCLUDE)
+        await _verdict(db, world, middle, last)
+        assert await _seen(db, world, last) == expected
+
+    # Ruled while the copy was not merged into it: that settled nothing.
+    middle, copy = await _record(db, world, INCLUDE), await _record(db, world, EXCLUDE)
+    await add_ruling(db, (await _snapshot(db, world, middle)).assignment_id, BOSS, "include")
+    await _verdict(db, world, copy, middle)
+    await _verdict(db, world, middle, agrees)
+    assert await _seen(db, world, agrees) == ("conflict", None, True)
+
+
 async def test_a_restore_that_is_taken_back_does_not_ask_again(db_session: AsyncSession) -> None:
     db = db_session
     world = await _world(db)
