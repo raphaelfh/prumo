@@ -20,11 +20,12 @@ const ENGINE = {
   LLM_ENDPOINT_UNAVAILABLE: 'draftConnectionUnavailable',
 } as const satisfies Record<Exclude<NonNullable<EngineBlock['engine_problem']>, 'PROTOCOL_DRAFT_LIMIT'>, string>;
 
-/** Why a redraw wrote nothing. */
+/** Why a redraw wrote nothing, or a suggestion offered nothing. */
 const AGAIN = {
   QUESTION_CHANGED: 'failedQuestionChanged',
   SCREENING_BEGUN: 'failedScreeningBegun',
   DRAFTED_AGAIN: 'failedDraftedAgain',
+  PROTOCOL_QUESTION_LIMIT: 'failedQuestionLimit',
 } as const;
 
 const FAILURES = {

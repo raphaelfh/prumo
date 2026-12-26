@@ -442,10 +442,9 @@ _CHOICE = {"draft_id": str(uuid4()), "index": 0}
         {"choice": _CHOICE, "kind": "ask"},
         {"choice": {**_CHOICE, "index": 3}},
         {"choice": {**_CHOICE, "candidate": _MARKER}},
-        {"text": _QUESTION, "kind": "suggest"},
         {"text": _QUESTION, "may_replace": True},
     ],
-    ids=["both", "neither", "asked_choice", "index", "choice_extra", "suggest", "may_replace"],
+    ids=["both", "neither", "asked_choice", "index", "choice_extra", "may_replace"],
 )
 @pytest.mark.usefixtures("engine_ready")
 async def test_the_body_takes_a_text_or_a_choice(
@@ -688,3 +687,30 @@ async def test_again_is_for_managers(
 
     assert response.status_code == 403
     assert (await _stored(db_session, project_id), kicked) == (stored, [])
+
+
+@pytest.mark.usefixtures("engine_ready")
+async def test_a_suggestion_needs_the_draft_it_reconsiders(
+    db_session: AsyncSession, project_id: UUID, kicked: list[UUID]
+) -> None:
+    before = await drafted(db_session, project_id)
+    stored = await _stored(db_session, project_id)
+    path = f"{project_id}/protocol/draft"
+    base = {"request_id": str(uuid4()), "kind": "suggest"}
+
+    for body in (
+        {"text": _QUESTION},
+        {"choice": _CHOICE, "again": str(before)},
+        {"again": str(before)},
+        {"text": _MARKER.ljust(1_000, "x"), "again": str(before)},
+    ):
+        response = await _request(db_session, "POST", path, json={**base, **body})
+        assert response.status_code == 422, response.text
+        assert _MARKER not in response.text
+    assert (await _stored(db_session, project_id), kicked) == (stored, [])
+
+    started = await _post_again(db_session, project_id, before, kind="suggest")
+
+    assert started.status_code == 202, started.text
+    assert started.json()["data"]["draft"]["kind"] == "suggest"
+    assert len(kicked) == 1

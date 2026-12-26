@@ -4,7 +4,8 @@ The claim is committed before anything else and succeeds once, so a second deliv
 the task finds nothing to do. An ``ask`` draft of an idea, over an empty protocol, first
 asks which question is meant (``protocol_draft_question``). A vague idea ends the run
 ``asked``, unless the protocol got text meanwhile; in every other case the run goes on to
-the draft. The version, the filled fields and the draft's result are one transaction,
+the draft. A ``suggest`` run makes that one call, for other questions than the
+protocol's, and ends ``asked`` or ``failed``; it never drafts. The version, the filled fields and the draft's result are one transaction,
 under the project row lock every protocol writer takes: only a field that is empty there,
 and that nobody changed since the start, is written. A draft that may replace also writes
 over idea text (``protocol_draft_again.redraw``), and only while that is still offered,
@@ -64,6 +65,7 @@ from app.services.protocol_draft_fields import (
 from app.services.protocol_draft_question import (
     QUESTION_SECONDS,
     Asked,
+    Ending,
     ask_question,
     call_record,
     spent_usage,
@@ -88,6 +90,13 @@ from app.services.screening_ai_runner import ModelFor
 logger = get_logger(__name__)
 
 _QUESTION = "protocol_metadata.review_question"
+#: How a suggestion that offers nothing ends, by how its call did.
+_NOT_SUGGESTED: Mapping[Ending, DraftErrorCode] = {
+    "limit": "PROTOCOL_QUESTION_LIMIT",
+    "timeout": "TIMEOUT",
+    "unusable": "INVALID_OUTPUT",
+    "failed": "DRAFT_FAILED",
+}
 RUN_SECONDS = 300
 LIMITS = UsageLimits(request_limit=3, total_tokens_limit=200_000)
 # 20,000 covers the largest draft plus the thinking that counts in it. Every field is
@@ -194,6 +203,9 @@ async def run_protocol_draft(
     trace = _Trace()
     try:
         engine = await _engine(db, request, model_for)
+        if request.kind == "suggest":
+            await _suggest(db, request, engine, llm=llm, sink=sink)
+            return
         if request.kind == "ask":
             asked = await _ask_which(db, request, engine, llm=llm, sink=sink)
             if asked.ending == "vague" and await _end_as_asked(db, request):
@@ -295,6 +307,41 @@ async def _ask_which(
 ) -> Asked:
     """The question step of an ``ask`` draft; what it did is committed to the draft."""
     asked = await _question(db, request, engine, llm=llm, sink=sink)
+    await _keep(db, request, asked)
+    return asked
+
+
+async def _suggest(
+    db: AsyncSession,
+    request: _Request,
+    engine: _Engine,
+    *,
+    llm: StructuredCall,
+    sink: UsageSink,
+) -> None:
+    """The whole run of a ``suggest`` draft: other questions, or why there are none."""
+    basis = await _offered(db, request)
+    current = str(field_values(basis.state.snapshot)[_QUESTION])
+    if not await _take_question_use(db, request, engine):
+        raise _GivenUpError(_NOT_SUGGESTED["limit"])
+    asked = await ask_question(
+        text=request.text,
+        current=current,
+        target=engine.target,
+        model=engine.model,
+        context=engine.context,
+        llm=llm,
+        sink=sink,
+        seconds=QUESTION_SECONDS,
+    )
+    await _keep(db, request, asked)
+    if asked.ending != "vague":
+        raise _GivenUpError(_NOT_SUGGESTED[asked.ending])
+    await _end_as_asked(db, request)
+
+
+async def _keep(db: AsyncSession, request: _Request, asked: Asked) -> None:
+    """Commit what the question call did to the draft, or give up when it is over."""
     kept = await ProtocolDraftRepository(db).keep_question(
         request.project_id, request.draft_id, asked.record
     )
@@ -311,7 +358,6 @@ async def _ask_which(
         ending=asked.ending,
         candidates=len(asked.candidates),
     )
-    return asked
 
 
 async def _question(
@@ -329,15 +375,8 @@ async def _question(
         or not await _protocol_is_empty(db, request.project_id)
     ):
         return Asked.without_a_call("skipped")
-    if engine.context.key_scope == KeyScope.GLOBAL_SERVICE:
-        if await locked_full_until(db, request.user_id, kind="question") is not None:
-            # A start locks a draft row, then the person: let go before the row is written.
-            await db.commit()
-            return Asked.without_a_call("limit")
-        uses = ProtocolDraftUseRepository(db)
-        await uses.add(request.user_id, request.draft_id, kind="question")
-    # The use is taken for good, and no transaction is open during the call.
-    await db.commit()
+    if not await _take_question_use(db, request, engine):
+        return Asked.without_a_call("limit")
     return await ask_question(
         text=request.text,
         target=engine.target,
@@ -349,14 +388,30 @@ async def _question(
     )
 
 
+async def _take_question_use(db: AsyncSession, request: _Request, engine: _Engine) -> bool:
+    """Take one question use on the deployment's key; ``False`` when the person has none
+    left. Commits either way: no lock and no transaction is open during the call."""
+    if engine.context.key_scope == KeyScope.GLOBAL_SERVICE:
+        if await locked_full_until(db, request.user_id, kind="question") is not None:
+            # A start locks a draft row, then the person: let go before the row is written.
+            await db.commit()
+            return False
+        uses = ProtocolDraftUseRepository(db)
+        await uses.add(request.user_id, request.draft_id, kind="question")
+    # The use is taken for good.
+    await db.commit()
+    return True
+
+
 async def _end_as_asked(db: AsyncSession, request: _Request) -> bool:
-    """Close the draft with its questions; ``False`` when the protocol got text meanwhile."""
+    """Close the draft with its questions; ``False`` when it may not end with them: an
+    ``ask`` draft whose protocol got text meanwhile."""
     drafts = ProtocolDraftRepository(db)
     await ProjectRepository(db).lock_for_update(request.project_id)
     if await drafts.lock_open(request.draft_id) is None:
         raise _GivenUpError("STOPPED")
     await _still_manager(db, request)
-    if not await _protocol_is_empty(db, request.project_id):
+    if request.kind == "ask" and not await _protocol_is_empty(db, request.project_id):
         await db.commit()  # lets both rows go before the draft's call
         return False
     await drafts.finish(

@@ -28,6 +28,7 @@ from app.core.error_handler import (
     request_validation_error_handler,
 )
 from app.llm.prompts import protocol_draft as prompt
+from app.llm.prompts import protocol_question as question_prompt
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_draft_repository import ProtocolDraftRepository
 from app.repositories.protocol_draft_use_repository import ProtocolDraftUseRepository
@@ -1425,9 +1426,10 @@ async def test_any_other_start_may_not(db_session: AsyncSession, how: str) -> No
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("kind", ["draft", "suggest"])
 @pytest.mark.parametrize("code", ["DRAFTED_AGAIN", "QUESTION_CHANGED", "SCREENING_BEGUN"])
 async def test_a_refused_start_stores_nothing_and_takes_no_use(
-    db_session: AsyncSession, code: str
+    db_session: AsyncSession, code: str, kind: str
 ) -> None:
     pid = await make_project(db_session)
     before = await drafted(db_session, pid)
@@ -1448,6 +1450,7 @@ async def test_a_refused_start_stores_nothing_and_takes_no_use(
             request_id=uuid4(),
             text="my own words",
             engine=replace(_ENGINE, deployment_key=True),
+            kind=kind,
             again=named,
         )
 
@@ -1512,3 +1515,24 @@ async def _clear_title(db: AsyncSession, pid: UUID) -> None:
         await write_project_columns(db, project, columns={"review_title": ""})
 
     await versioned_write(db, pid, actor=VersionActor(user_id=_USER), write=write)
+
+
+@pytest.mark.asyncio
+async def test_a_suggestion_is_stored_with_no_system_prompt_and_repeats_as_one(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    before, request_id = await drafted(db_session, pid), uuid4()
+
+    async def suggest() -> UUID | None:
+        return await _ask(db_session, pid, request_id, "my own words", kind="suggest", again=before)
+
+    draft_id = await suggest()
+
+    assert await suggest() == draft_id
+    row = (await _rows(db_session, pid))[-1]
+    assert (row["id"], row["kind"], row["choice"]) == (draft_id, "suggest", None)
+    assert row["prompt"] == {
+        "name": question_prompt.NAME,
+        "version": question_prompt.SUGGEST_VERSION,
+    }

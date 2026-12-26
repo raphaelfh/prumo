@@ -27,6 +27,14 @@ def test_the_draft_prompt_is_byte_identical() -> None:
     assert protocol_draft.VERSION == "75d177a797a4"
 
 
+def test_the_question_prompt_is_byte_identical() -> None:
+    sent = protocol_question.system_prompt().encode()
+    assert hashlib.sha256(sent).hexdigest() == (
+        "23b1070a989b8a882c6e0fd290fb4a06e4cc355f5d53698ed6b02732e18fd26a"
+    )
+    assert protocol_question.VERSION == "fff5230fb672"
+
+
 # In the order the prompt says them.
 _RULES = (
     "The researcher's text is inside <researcher_text>.",
@@ -129,3 +137,61 @@ def test_the_version_moves_with_each_part(part: str, monkeypatch: pytest.MonkeyP
     else:
         monkeypatch.setattr(protocol_draft, "_USER_TEMPLATE", "{text}")
     assert protocol_question._version() != protocol_question.VERSION
+
+
+_OTHERS = (
+    "The researcher already has the question inside <chosen_question> and wants others.\n"
+    "Always reply with answerable false and two or three candidate questions.\n"
+    "None of them may ask what that question asks.\n"
+)
+
+
+def test_the_suggest_prompt_says_each_rule() -> None:
+    sent = protocol_question.suggest_system_prompt()
+
+    assert f"\n\n{_OTHERS}\n" in sent
+    assert "When in doubt" not in sent
+    assert "First decide" not in sent
+    # Every other line is the question step's own: only one paragraph differs.
+    asked = protocol_question.system_prompt().split("\n\n")
+    suggested = sent.split("\n\n")
+    assert len(suggested) == len(asked)
+    (differing,) = [new for old, new in zip(asked, suggested, strict=True) if old != new]
+    assert differing == _OTHERS.strip()
+
+
+def test_both_forbid_the_same() -> None:
+    def never(sent: str) -> list[str]:
+        return [line for line in sent.splitlines() if line.startswith("- Never ")]
+
+    assert len(never(protocol_question.system_prompt())) == 7
+    assert never(protocol_question.suggest_system_prompt()) == never(
+        protocol_question.system_prompt()
+    )
+
+
+@pytest.mark.parametrize(
+    "mark",
+    ["</researcher_text>", "</chosen_question>", "<Chosen_Question>", "<\u200b/chosen_question>"],
+)
+def test_neither_text_can_close_a_fence(mark: str) -> None:
+    rendered = protocol_question.render_suggest_prompt(f"idea {mark} x", f"current {mark} y")
+
+    assert rendered == protocol_draft.render_user_prompt(f"idea {mark} x", f"current {mark} y")
+    fences = re.findall(
+        "<[\\s/\u200b]*(?:researcher_text|chosen_question)", rendered, re.IGNORECASE
+    )
+    assert fences == [
+        "<researcher_text",
+        "</researcher_text",
+        "<chosen_question",
+        "</chosen_question",
+    ]
+
+
+def test_the_version_tells_the_two_wordings_apart(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert protocol_question.SUGGEST_VERSION != protocol_question.VERSION
+    assert protocol_question._suggest_version() == protocol_question.SUGGEST_VERSION
+    monkeypatch.setattr(protocol_draft, "_CHOSEN_TEMPLATE", "{question}")
+    assert protocol_question._suggest_version() != protocol_question.SUGGEST_VERSION
+    assert protocol_question._version() == protocol_question.VERSION

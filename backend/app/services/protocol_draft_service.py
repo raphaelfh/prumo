@@ -24,7 +24,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Literal
 from uuid import UUID
 
 from sqlalchemy.exc import DBAPIError, IntegrityError
@@ -35,6 +34,7 @@ from app.core.integrity import violates_constraint
 from app.core.logging import get_logger
 from app.llm.catalog import find_entry
 from app.llm.prompts import protocol_draft as prompt
+from app.llm.prompts import protocol_question as question_prompt
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.protocol_draft_repository import (
     TEXT_KEPT_FOR,
@@ -46,6 +46,7 @@ from app.repositories.protocol_draft_use_repository import ProtocolDraftUseRepos
 from app.schemas.common import ApiErrorCode
 from app.schemas.protocol_draft import (
     DraftErrorCode,
+    DraftKind,
     EngineProblem,
     ProtocolDraftAsk,
     ProtocolDraftChoice,
@@ -82,6 +83,15 @@ def _limit_reached(until: datetime) -> AppError:
     return AppError(
         code=ApiErrorCode.PROTOCOL_DRAFT_LIMIT,
         message="You have used today's AI drafts.",
+        status_code=429,
+        details={"limit_until": until.isoformat()},
+    )
+
+
+def _question_limit_reached(until: datetime) -> AppError:
+    return AppError(
+        code=ApiErrorCode.PROTOCOL_QUESTION_LIMIT,
+        message="You have used today's question suggestions.",
         status_code=429,
         details={"limit_until": until.isoformat()},
     )
@@ -125,7 +135,7 @@ async def start_draft(
     request_id: UUID,
     text: str | None,
     engine: DraftEngine,
-    kind: Literal["ask", "draft"] = "draft",
+    kind: DraftKind = "draft",
     choice: ProtocolDraftChoice | None = None,
     again: UUID | None = None,
 ) -> UUID | None:
@@ -133,6 +143,9 @@ async def start_draft(
     cleaned, or ``choice``: then it drafts from the idea that was asked and the question
     chosen from it. ``again``: the idea draft it reconsiders; it starts only while that is
     offered (``again_basis``), and may then replace idea text.
+
+    A ``suggest`` start takes no draft use and is refused only while its author has no
+    question use left; the run takes that one.
 
     The same request again makes no other: it answers with its draft while that one still
     waits for a worker, as its message may be lost, and with ``None`` once a worker took it
@@ -175,10 +188,11 @@ async def start_draft(
     if not queue_health.is_worker_alive():
         raise QueueUnavailableError
     uses = ProtocolDraftUseRepository(db)
+    suggesting = kind == "suggest"
     if engine.deployment_key:
-        until = await locked_full_until(db, user_id, kind="draft")
+        until = await locked_full_until(db, user_id, kind="question" if suggesting else "draft")
         if until is not None:
-            raise _limit_reached(until)
+            raise _question_limit_reached(until) if suggesting else _limit_reached(until)
     # A choice was asked as an idea, however long it is.
     source = "idea" if choice is not None else source_of(text)
     try:
@@ -189,7 +203,11 @@ async def start_draft(
             source=source,
             input_text=text,
             engine=engine.target.model_dump(mode="json"),
-            prompt={
+            # A suggestion's row holds no system prompt: a worker that does not know the
+            # kind would draft it, and stops at the missing one before any call.
+            prompt={"name": question_prompt.NAME, "version": question_prompt.SUGGEST_VERSION}
+            if suggesting
+            else {
                 "name": prompt.NAME,
                 "version": prompt.VERSION,
                 "system_prompt": prompt.system_prompt(source, chosen=choice is not None),
@@ -217,7 +235,7 @@ async def start_draft(
             message="The draft could not be saved.",
             status_code=500,
         ) from None
-    if engine.deployment_key:
+    if engine.deployment_key and not suggesting:
         await uses.add(user_id, draft.id, kind="draft")
     return draft.id
 

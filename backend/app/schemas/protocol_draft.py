@@ -34,6 +34,7 @@ DraftErrorCode = Literal[
     "DRAFTED_AGAIN",
     "QUESTION_CHANGED",
     "SCREENING_BEGUN",
+    "PROTOCOL_QUESTION_LIMIT",
 ]
 DraftKind = Literal["ask", "draft", "suggest"]
 UseKind = Literal["draft", "question"]
@@ -110,10 +111,11 @@ class ProtocolDraftStart(BaseModel):
     request_id: UUID
     # A factory: a published default makes the generated client type require the key, and
     # the page must not send it to an API that does not know it.
-    kind: Literal["ask", "draft"] = Field(
+    kind: DraftKind = Field(
         default_factory=lambda: "draft",
         description="``ask``: an idea that is vague may end with questions to choose from "
-        "instead of a draft. Left out: ``draft``.",
+        "instead of a draft. ``suggest``: other questions than the protocol's, never a "
+        "draft; takes a ``text`` and ``again``. Left out: ``draft``.",
     )
     choice: ProtocolDraftChoice | None = None
     again: UUID | None = Field(
@@ -129,6 +131,8 @@ class ProtocolDraftStart(BaseModel):
             raise ValueError("Send either a text or a choice.")
         if self.choice is not None and self.kind != "draft":
             raise ValueError("A choice is always drafted.")
+        if self.kind == "suggest" and self.again is None:
+            raise ValueError("A suggestion names the draft it reconsiders.")
         if self.again is not None:
             if self.kind == "ask":
                 raise ValueError("Drafting again never asks.")

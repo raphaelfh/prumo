@@ -134,12 +134,22 @@ def _checked(raw: RawCandidate) -> ProtocolDraftCandidate | None:
         return None
 
 
-def usable_candidates(reply: QuestionReply) -> list[ProtocolDraftCandidate]:
-    """The first three candidates that pass the checks, each question once."""
+def _same(question: str) -> str:
+    """``question`` as two are compared: case and spaces aside."""
+    return " ".join(question.split()).casefold()
+
+
+def usable_candidates(
+    reply: QuestionReply, *, without: str | None = None
+) -> list[ProtocolDraftCandidate]:
+    """The first three candidates that pass the checks, each question once, and never the
+    question ``without``."""
     kept: dict[str, ProtocolDraftCandidate] = {}
     for raw in reply.candidates:
         if candidate := _checked(raw):
-            kept.setdefault(candidate.question.casefold(), candidate)
+            kept.setdefault(_same(candidate.question), candidate)
+    if without is not None:
+        kept.pop(_same(without), None)
     return list(kept.values())[:_OFFERED_MAX]
 
 
@@ -149,7 +159,12 @@ def read_reply(
     """How the reply ends the step; candidates are offered only when the idea is vague."""
     if reply.answerable:
         return "clear", []
-    candidates = usable_candidates(reply)
+    return _offer(usable_candidates(reply))
+
+
+def _offer(
+    candidates: list[ProtocolDraftCandidate],
+) -> tuple[Literal["vague", "unusable"], list[ProtocolDraftCandidate]]:
     if len(candidates) < _OFFERED_MIN:
         return "unusable", []
     return "vague", candidates
@@ -177,18 +192,23 @@ async def ask_question(
     llm: StructuredCall,
     sink: UsageSink,
     seconds: float,
+    current: str | None = None,
 ) -> Asked:
     """Ask which question is meant, within ``seconds``; call it with no transaction open.
+
+    ``current``: the question the protocol has now; then the reply is read as suggestions:
+    others than that one, whatever it says of ``answerable``.
 
     Never raises an ``Exception``: it is an ending. A cancellation leaves it. The record
     holds neither the text nor an error's message, which can quote it.
     """
-    prompt = {
-        "name": prompt_module.NAME,
-        "version": prompt_module.VERSION,
-        "system_prompt": prompt_module.system_prompt(),
-    }
-    user_prompt = prompt_module.render_user_prompt(text)
+    if current is None:
+        version, system = prompt_module.VERSION, prompt_module.system_prompt()
+        user_prompt = prompt_module.render_user_prompt(text)
+    else:
+        version, system = prompt_module.SUGGEST_VERSION, prompt_module.suggest_system_prompt()
+        user_prompt = prompt_module.render_suggest_prompt(text, current)
+    prompt = {"name": prompt_module.NAME, "version": version, "system_prompt": system}
     ending: Ending
     candidates: list[ProtocolDraftCandidate] = []
     failure: dict[str, str] = {}
@@ -204,7 +224,11 @@ async def ask_question(
                 usage_limits=QUESTION_LIMITS,
                 options=QUESTION_OPTIONS,
             )
-        ending, candidates = read_reply(reply)
+        ending, candidates = (
+            read_reply(reply)
+            if current is None
+            else _offer(usable_candidates(reply, without=current))
+        )
     except Exception as error:
         usage = spent_usage(error)
         ending = "timeout" if timed_out(error) else "failed"

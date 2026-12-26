@@ -40,7 +40,7 @@ _FORBIDDEN = "Not a manager of the project, or no such project"
         status.HTTP_409_CONFLICT: {
             "description": "No usable engine (MISSING_API_KEY, ENGINE_RETIRED, "
             "LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), "
-            "or ``again`` names a draft that cannot be drawn again (DRAFTED_AGAIN, "
+            "or ``again`` names a draft that cannot be reconsidered (DRAFTED_AGAIN, "
             "QUESTION_CHANGED, SCREENING_BEGUN)"
         },
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
@@ -48,8 +48,9 @@ _FORBIDDEN = "Not a manager of the project, or no such project"
         },
         status.HTTP_429_TOO_MANY_REQUESTS: {
             "description": "The caller used all their drafts on the deployment's key "
-            "(PROTOCOL_DRAFT_LIMIT; ``details.limit_until`` says when the next is free), or "
-            "sent too many requests in a minute"
+            "(PROTOCOL_DRAFT_LIMIT), or for ``suggest`` all their question suggestions "
+            "(PROTOCOL_QUESTION_LIMIT); ``details.limit_until`` says when the next is free. "
+            "Or they sent too many requests in a minute"
         },
         status.HTTP_503_SERVICE_UNAVAILABLE: {
             "description": "The background queue is unavailable. A draft this request "
@@ -66,7 +67,8 @@ async def start_protocol_draft(
     manager: UUID = Depends(require_project_manager),
 ) -> JSONResponse | ApiResponse[ProtocolDraftState]:
     """Keep the text, or the question chosen from an earlier idea, as a draft and queue
-    the run that fills the empty protocol fields.
+    the run that fills the empty protocol fields; ``suggest`` queues the run that only
+    offers other questions.
 
     The same ``request_id`` again answers with the draft it already made, and queues that
     one again while no worker has taken it.

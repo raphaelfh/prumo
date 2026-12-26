@@ -25,6 +25,7 @@ from app.worker import queue_health
 from app.worker.queue_health import QueueUnavailableError
 from tests.integration.conftest import SEED
 from tests.integration.helpers.committed_project import session_factory  # noqa: F401 - fixture
+from tests.integration.helpers.protocol_drafted import drafted
 from tests.integration.helpers.shared_fixtures import make_project, throwaway_project
 
 _CLAUDE = LlmTarget(provider="anthropic", model="claude-sonnet-5-6")
@@ -440,3 +441,54 @@ async def test_two_starts_at_once_never_pass_the_limit_together(
             waiting.cancel()
     async with session_factory() as db:
         assert len(await _uses(db)) == 10
+
+
+# =================== SUGGESTIONS ===================
+
+
+async def _suggest(db: AsyncSession, pid: UUID, again: UUID, engine: DraftEngine) -> UUID | None:
+    return await service.start_draft(
+        db,
+        pid,
+        user_id=_USER,
+        request_id=uuid4(),
+        text="my words",
+        engine=engine,
+        kind="suggest",
+        again=again,
+    )
+
+
+async def test_a_suggestion_takes_no_draft_use(db_session: AsyncSession) -> None:
+    """Not at its start, and drafts used up do not stop it."""
+    pid = await make_project(db_session)
+    before = await drafted(db_session, pid)
+    await _used(db_session, 10, age=timedelta(hours=5), kind="draft")
+
+    assert await _suggest(db_session, pid, before, _COUNTED) is not None
+
+    assert await _kinds(db_session) == ["draft"] * 10
+
+
+async def test_the_21st_suggestion_is_refused_before_any_call(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    before = await drafted(db_session, pid)
+    await _used(db_session, 20, age=timedelta(hours=5), kind="question")
+    oldest, drafts = (await _uses(db_session))[0], await _drafts(db_session, pid)
+
+    with pytest.raises(AppError) as refused:
+        await _suggest(db_session, pid, before, _COUNTED)
+
+    error = refused.value
+    assert (error.code, error.status_code) == ("PROTOCOL_QUESTION_LIMIT", 429)
+    assert error.details == {"limit_until": (oldest + _DAY).isoformat()}
+    assert await _drafts(db_session, pid) == drafts
+    assert await _kinds(db_session) == ["question"] * 20
+
+
+async def test_own_key_is_never_refused_for_questions(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    before = await drafted(db_session, pid)
+    await _used(db_session, 20, age=timedelta(hours=5), kind="question")
+
+    assert await _suggest(db_session, pid, before, _OWN) is not None

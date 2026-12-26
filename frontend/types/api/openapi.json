@@ -15435,7 +15435,8 @@
                   "DRAFT_FAILED",
                   "DRAFTED_AGAIN",
                   "QUESTION_CHANGED",
-                  "SCREENING_BEGUN"
+                  "SCREENING_BEGUN",
+                  "PROTOCOL_QUESTION_LIMIT"
                 ],
                 "type": "string"
               },
@@ -15614,10 +15615,11 @@
             ]
           },
           "kind": {
-            "description": "``ask``: an idea that is vague may end with questions to choose from instead of a draft. Left out: ``draft``.",
+            "description": "``ask``: an idea that is vague may end with questions to choose from instead of a draft. ``suggest``: other questions than the protocol's, never a draft; takes a ``text`` and ``again``. Left out: ``draft``.",
             "enum": [
               "ask",
-              "draft"
+              "draft",
+              "suggest"
             ],
             "title": "Kind",
             "type": "string"
@@ -29898,7 +29900,7 @@
         ]
       },
       "post": {
-        "description": "Keep the text, or the question chosen from an earlier idea, as a draft and queue\nthe run that fills the empty protocol fields.\n\nThe same ``request_id`` again answers with the draft it already made, and queues that\none again while no worker has taken it.",
+        "description": "Keep the text, or the question chosen from an earlier idea, as a draft and queue\nthe run that fills the empty protocol fields; ``suggest`` queues the run that only\noffers other questions.\n\nThe same ``request_id`` again answers with the draft it already made, and queues that\none again while no worker has taken it.",
         "operationId": "start_protocol_draft_api_v1_projects__project_id__protocol_draft_post",
         "parameters": [
           {
@@ -29940,13 +29942,13 @@
             "description": "The chosen question is not one the caller can draft from"
           },
           "409": {
-            "description": "No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), or ``again`` names a draft that cannot be drawn again (DRAFTED_AGAIN, QUESTION_CHANGED, SCREENING_BEGUN)"
+            "description": "No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), or ``again`` names a draft that cannot be reconsidered (DRAFTED_AGAIN, QUESTION_CHANGED, SCREENING_BEGUN)"
           },
           "422": {
             "description": "neither a text nor a choice, both, or an invalid one"
           },
           "429": {
-            "description": "The caller used all their drafts on the deployment's key (PROTOCOL_DRAFT_LIMIT; ``details.limit_until`` says when the next is free), or sent too many requests in a minute"
+            "description": "The caller used all their drafts on the deployment's key (PROTOCOL_DRAFT_LIMIT), or for ``suggest`` all their question suggestions (PROTOCOL_QUESTION_LIMIT); ``details.limit_until`` says when the next is free. Or they sent too many requests in a minute"
           },
           "503": {
             "description": "The background queue is unavailable. A draft this request stored is closed, unless a worker had already taken it: read the state"

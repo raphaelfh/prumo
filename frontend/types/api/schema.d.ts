@@ -1460,7 +1460,8 @@ export interface paths {
         /**
          * Start Protocol Draft
          * @description Keep the text, or the question chosen from an earlier idea, as a draft and queue
-         *     the run that fills the empty protocol fields.
+         *     the run that fills the empty protocol fields; ``suggest`` queues the run that only
+         *     offers other questions.
          *
          *     The same ``request_id`` again answers with the draft it already made, and queues that
          *     one again while no worker has taken it.
@@ -9362,7 +9363,7 @@ export interface components {
              */
             created_at: string;
             /** Error Code */
-            error_code: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "INVALID_OUTPUT" | "TIMEOUT" | "STOPPED" | "ACCESS_LOST" | "DRAFT_FAILED" | "DRAFTED_AGAIN" | "QUESTION_CHANGED" | "SCREENING_BEGUN") | null;
+            error_code: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE" | "INVALID_OUTPUT" | "TIMEOUT" | "STOPPED" | "ACCESS_LOST" | "DRAFT_FAILED" | "DRAFTED_AGAIN" | "QUESTION_CHANGED" | "SCREENING_BEGUN" | "PROTOCOL_QUESTION_LIMIT") | null;
             /** Filled */
             filled: string[];
             /**
@@ -9434,10 +9435,10 @@ export interface components {
             choice?: components["schemas"]["ProtocolDraftChoice"] | null;
             /**
              * Kind
-             * @description ``ask``: an idea that is vague may end with questions to choose from instead of a draft. Left out: ``draft``.
+             * @description ``ask``: an idea that is vague may end with questions to choose from instead of a draft. ``suggest``: other questions than the protocol's, never a draft; takes a ``text`` and ``again``. Left out: ``draft``.
              * @enum {string}
              */
-            kind?: "ask" | "draft";
+            kind?: "ask" | "draft" | "suggest";
             /**
              * Request Id
              * Format: uuid
@@ -16934,7 +16935,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), or ``again`` names a draft that cannot be drawn again (DRAFTED_AGAIN, QUESTION_CHANGED, SCREENING_BEGUN) */
+            /** @description No usable engine (MISSING_API_KEY, ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), a draft is already running (PROTOCOL_DRAFT_ACTIVE), or ``again`` names a draft that cannot be reconsidered (DRAFTED_AGAIN, QUESTION_CHANGED, SCREENING_BEGUN) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16948,7 +16949,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The caller used all their drafts on the deployment's key (PROTOCOL_DRAFT_LIMIT; ``details.limit_until`` says when the next is free), or sent too many requests in a minute */
+            /** @description The caller used all their drafts on the deployment's key (PROTOCOL_DRAFT_LIMIT), or for ``suggest`` all their question suggestions (PROTOCOL_QUESTION_LIMIT); ``details.limit_until`` says when the next is free. Or they sent too many requests in a minute */
             429: {
                 headers: {
                     [name: string]: unknown;
