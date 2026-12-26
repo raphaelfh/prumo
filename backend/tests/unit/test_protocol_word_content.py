@@ -12,12 +12,16 @@ from uuid import uuid4
 import pytest
 
 from app.models.protocol_mark import ProtocolMark
+from app.repositories.protocol_draft_repository import WrittenBy
+from app.repositories.protocol_version_repository import VersionFacts
 from app.services.exports.protocol.docx_file import Block, Bullets, Heading, Table, Text
 from app.services.protocol_fields import PROTOCOL_FIELDS, field_values
+from app.services.protocol_history import AiDraft
 from app.services.protocol_labels import FIELD_LABELS
 from app.services.protocol_marks import Standing
 from app.services.protocol_page_service import page_labels
 from app.services.protocol_word_content import WordInputs, document_title, word_blocks
+from app.services.search.strategy import CurrentStrategy
 
 _NOW = datetime(2027, 1, 10, 9, 0, tzinfo=UTC)
 _HEADINGS = [
@@ -50,6 +54,10 @@ def _inputs(review_type: str = "interventional", **over: Any) -> WordInputs:
         "saved_at": None,
         "outside": False,
         "now": _NOW,
+        "drafts": {},
+        "written_by": {},
+        "recorded_from": None,
+        "strategy": None,
     }
     return WordInputs(**{**base, **over})
 
@@ -155,7 +163,7 @@ def test_an_empty_review_type_says_so() -> None:
 
 def test_an_empty_registration_field_is_left_out() -> None:
     blocks = word_blocks(_inputs())
-    headings = [b.text for b in blocks if isinstance(b, Heading)]
+    headings = [b.text for b in blocks if isinstance(b, Heading) and b.level == 1]
     assert headings == _HEADINGS[:-1]
 
     stage = dict.fromkeys(("pilot", "screening"), "not_started")
@@ -327,3 +335,176 @@ def test_no_fixed_sentence_says_a_forbidden_word() -> None:
     for inputs in states:
         printed = _all(word_blocks(inputs)).lower()
         assert not re.search(r"approved|validated|locked", printed)
+
+
+def _version(number: int, origin: str = "ai_draft", day: int = 24) -> VersionFacts:
+    return VersionFacts(number, origin, None, [], datetime(2026, 12, day, 23, 30, tzinfo=UTC))
+
+
+def _by(number: int, source: str = "idea", model: str = "claude-sonnet-5-6") -> WrittenBy:
+    return WrittenBy(version=number, model=model, source=source)
+
+
+def _how(inputs: WordInputs) -> list[Block]:
+    """What stands under "How this text was drafted", up to the next part."""
+    blocks = word_blocks(inputs)
+    start = blocks.index(Heading("How this text was drafted", 2))
+    return blocks[start + 1 : blocks.index(Heading("Amendments", 1))]
+
+
+_DRAFTED_VALUES = {
+    "review_rationale": "Why",
+    "picots.population.inclusion": ["adults"],
+    "condition_studied": "Stroke",
+}
+_NONE = "No text of this version of the protocol is recorded as drafted by AI."
+_LATE = "Changes made before 3 January 2027 were not recorded."
+_FROM = datetime(2027, 1, 3, 12, tzinfo=UTC)
+
+
+def test_the_two_lists_with_model_and_date() -> None:
+    first, second = _version(3), _version(5, day=26)
+    drafts = {
+        # Not in registry order, and the later version first.
+        "condition_studied": AiDraft(second, "untouched"),
+        "picots.population.inclusion": AiDraft(first, "untouched"),
+        "review_rationale": AiDraft(first, "untouched"),
+        "review_title": AiDraft(first, "person"),
+    }
+    inputs = _inputs(
+        values={**_DRAFTED_VALUES, "review_title": "T"},
+        drafts=drafts,
+        written_by={3: _by(3), 5: _by(5, model="other-model")},
+    )
+
+    assert _how(inputs) == [
+        Text("Drafted by AI:"),
+        Bullets(
+            (
+                "claude-sonnet-5-6, 24 December 2026, version 3: Rationale; Population: Include",
+                "other-model, 26 December 2026, version 5: Condition",
+            )
+        ),
+        Text("Drafted by AI, then edited by a person:"),
+        Bullets(("claude-sonnet-5-6, 24 December 2026, version 3: Title",)),
+    ]
+    assert _how(_inputs()) == [Text(_NONE)]
+    assert _how(_inputs(recorded_from=_FROM)) == [Text(_NONE), Text(_LATE)]
+    assert _how(replace(inputs, recorded_from=_FROM))[-1] == Text(_LATE)
+    blocks = word_blocks(inputs)
+    heading = blocks.index(Heading("How this text was drafted", 2))
+    assert blocks[heading - 1].label == "Planned use of AI"
+
+
+def test_a_pasted_text_an_agent_and_a_missing_model() -> None:
+    pasted, agent, unknown = _version(3), _version(5, "agent"), _version(7)
+    inputs = _inputs(
+        values=_DRAFTED_VALUES,
+        drafts={
+            "review_rationale": AiDraft(pasted, "untouched"),
+            "picots.population.inclusion": AiDraft(agent, "untouched"),
+            "condition_studied": AiDraft(unknown, "untouched"),
+        },
+        # The agent's version has no draft row; one for its number must not be read.
+        written_by={3: _by(3, source="protocol"), 5: _by(5, model="never-printed")},
+    )
+
+    assert _how(inputs) == [
+        Text("Drafted by AI:"),
+        Bullets(
+            (
+                "claude-sonnet-5-6, 24 December 2026, version 3, "
+                "from a text a person pasted: Rationale",
+                "a connected agent, whose model is not recorded, 24 December 2026, "
+                "version 5: Population: Include",
+                "model not recorded, 24 December 2026, version 7: Condition",
+            )
+        ),
+    ]
+
+
+def test_an_outside_change_is_in_neither_list() -> None:
+    inputs = _inputs(
+        values=_DRAFTED_VALUES,
+        drafts={"review_rationale": AiDraft(_version(3), "outside")},
+        written_by={3: _by(3)},
+    )
+
+    assert _how(inputs) == [
+        Text("Drafted by AI, then changed outside prumo. Who changed it is not recorded:"),
+        Bullets(("claude-sonnet-5-6, 24 December 2026, version 3: Rationale",)),
+    ]
+
+
+def test_an_empty_field_and_the_switch_are_not_listed() -> None:
+    version = _version(3)
+    drafts = {
+        key: AiDraft(version, "untouched")
+        for key in (
+            "picots_enabled",
+            "picots.population.inclusion",
+            "review_rationale",
+            "review_type",
+        )
+    }
+
+    assert _how(_inputs(values={"picots_enabled": True}, drafts=drafts)) == [Text(_NONE)]
+
+
+_SAVED = "Query saved in Search (PubMed, version 4):"
+_DIFFERS = "The query saved in Search (PubMed, version 4) is different:"
+_UNREADABLE = "The query saved in Search could not be read when this file was made."
+_LONG = "(stroke[tiab]) OR " * 3000
+
+
+def _query(text: str) -> CurrentStrategy:
+    return CurrentStrategy(query_text=text, version=4, mode="text")
+
+
+def _strategy_part(blocks: list[Block]) -> list[Block]:
+    """From the search strategy field to the field after it."""
+    labels = [b.label if isinstance(b, Text) else None for b in blocks]
+    return blocks[labels.index("Search strategy") : labels.index("Other sources")]
+
+
+def _field(value: str) -> Text:
+    return Text(value, label="Search strategy")
+
+
+_GAP_FIELD = Text("Not yet decided", label="Search strategy", muted=True)
+
+
+@pytest.mark.parametrize(
+    ("field", "search", "printed"),
+    [
+        pytest.param(
+            "a AND\n  b ", _query("a  AND b"), [_field("a AND\n  b ")], id="equal-but-for-spacing"
+        ),
+        pytest.param(
+            "a AND b",
+            _query("a OR b"),
+            [_field("a AND b"), Text(_DIFFERS), Text("a OR b")],
+            id="differ",
+        ),
+        pytest.param(
+            "",
+            _query("a OR b"),
+            [Text(_SAVED, label="Search strategy"), Text("a OR b")],
+            id="search-only",
+        ),
+        pytest.param("a AND b", None, [_field("a AND b")], id="field-only"),
+        pytest.param("", None, [_GAP_FIELD], id="none"),
+        pytest.param(
+            "a AND b", "unreadable", [_field("a AND b"), Text(_UNREADABLE)], id="unreadable"
+        ),
+        pytest.param("", "unreadable", [_GAP_FIELD, Text(_UNREADABLE)], id="unreadable-only"),
+        pytest.param(
+            "", _query(_LONG), [Text(_SAVED, label="Search strategy"), Text(_LONG)], id="long"
+        ),
+    ],
+)
+def test_the_search_strategy(field: str, search: Any, printed: list[Block]) -> None:
+    assert len(_LONG) > 50_000
+    inputs = _inputs(values={"search_strategy": field}, strategy=search)
+
+    assert _strategy_part(word_blocks(inputs)) == printed

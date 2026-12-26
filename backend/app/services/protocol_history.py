@@ -2,14 +2,16 @@
 
 Pure rules over the facts of the versions. The page uses them to mark the text an
 AI wrote and nobody has touched since, and to tell a protocol never written to
-from one a person left blank on purpose.
+from one a person left blank on purpose. The Word file also says which text an AI
+drafted and what happened to it afterwards.
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Literal
+from typing import Literal, TypeVar
 
 from app.repositories.protocol_version_repository import VersionFacts
 from app.schemas.protocol import ProtocolFieldValue
@@ -25,24 +27,74 @@ _UNCHOSEN: Mapping[str, tuple[ProtocolFieldValue, ...]] = {
 }
 
 
+_T = TypeVar("_T")
+
+
+def _replay(
+    history: Sequence[VersionFacts], step: Callable[[dict[str, _T], VersionFacts], None]
+) -> dict[str, _T]:
+    """``step`` folded over the versions in order, by field.
+
+    A ``restore`` brings back the whole state as it stood after the version it copies.
+    """
+    after: dict[int, dict[str, _T]] = {}
+    state: dict[str, _T] = {}
+    for version in history:
+        if version.origin == "restore":
+            state = dict(after.get(version.restored_from or 0, {}))
+        else:
+            step(state, version)
+        after[version.number] = dict(state)
+    return state
+
+
+def _write_step(state: dict[str, VersionFacts], version: VersionFacts) -> None:
+    if version.origin == "edit" or version.origin in _AI_ORIGINS:
+        state.update(dict.fromkeys(version.changed_fields, version))
+    else:
+        for key in version.changed_fields:
+            state.pop(key, None)
+
+
 def last_writes(history: Sequence[VersionFacts]) -> dict[str, VersionFacts]:
     """The version that last wrote each field the history knows a writer of, folded in order.
 
     ``baseline`` and ``external`` are nobody's: they forget the fields they changed.
-    A ``restore`` brings back the whole state as it stood after the version it copies.
     """
-    after: dict[int, dict[str, VersionFacts]] = {}
-    state: dict[str, VersionFacts] = {}
-    for version in history:
-        if version.origin == "restore":
-            state = dict(after.get(version.restored_from or 0, {}))
-        elif version.origin == "edit" or version.origin in _AI_ORIGINS:
-            state.update(dict.fromkeys(version.changed_fields, version))
-        else:
-            for key in version.changed_fields:
-                state.pop(key, None)
-        after[version.number] = dict(state)
-    return state
+    return _replay(history, _write_step)
+
+
+@dataclass(frozen=True, slots=True)
+class AiDraft:
+    """The newest AI version that wrote a field, and what happened to its text afterwards."""
+
+    version: VersionFacts
+    since: Literal["untouched", "person", "outside"]
+
+
+def _draft_step(state: dict[str, AiDraft], version: VersionFacts) -> None:
+    for key in version.changed_fields:
+        if version.origin in _AI_ORIGINS:
+            state[key] = AiDraft(version, "untouched")
+        elif version.origin == "baseline":
+            state.pop(key, None)
+        elif key in state:
+            since: Literal["person", "outside"] = (
+                "person" if version.origin == "edit" else "outside"
+            )
+            state[key] = replace(state[key], since=since)
+
+
+def ai_drafts(history: Sequence[VersionFacts], stale: Collection[str]) -> dict[str, AiDraft]:
+    """The fields an AI drafted, over the whole ``history``.
+
+    Unlike ``last_writes``, a later edit does not forget the draft. ``stale`` is the
+    fields changed outside the versions since the latest one.
+    """
+    drafts = _replay(history, _draft_step)
+    for key in drafts.keys() & set(stale):
+        drafts[key] = replace(drafts[key], since="outside")
+    return drafts
 
 
 def field_origins(history: Sequence[VersionFacts]) -> dict[str, Writer]:

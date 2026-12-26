@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from fastapi import status
@@ -15,15 +16,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import AppError
 from app.repositories.project_repository import ProjectRepository
+from app.repositories.protocol_draft_repository import ProtocolDraftRepository
 from app.repositories.protocol_mark_repository import ProtocolMarkRepository
 from app.schemas.common import ApiErrorCode
 from app.services.exports.protocol.docx_file import Block
 from app.services.protocol_fields import field_values
-from app.services.protocol_history import protocol_is_empty, review_type_chosen
+from app.services.protocol_history import ai_drafts, protocol_is_empty, review_type_chosen
 from app.services.protocol_marks import changes_since, standing_of
 from app.services.protocol_page_service import live_state, page_labels
 from app.services.protocol_version_service import owned_protocol_version
 from app.services.protocol_word_content import WordInputs, document_title, word_blocks
+from app.services.search.strategy import (
+    CurrentStrategy,
+    StrategyUnreadableError,
+    current_strategy,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +39,16 @@ class WordFile:
     blocks: tuple[Block, ...]
     filename: str
     version: int | None
+
+
+async def _saved_query(
+    db: AsyncSession, project_id: UUID
+) -> CurrentStrategy | Literal["unreadable"] | None:
+    """A strategy saved by a newer prumo does not stop the file; any other error does."""
+    try:
+        return await current_strategy(db, project_id)
+    except StrategyUnreadableError:
+        return "unreadable"
 
 
 async def protocol_word(db: AsyncSession, project_id: UUID, *, now: datetime) -> WordFile:
@@ -57,6 +74,8 @@ async def protocol_word(db: AsyncSession, project_id: UUID, *, now: datetime) ->
     review_type = values["review_type"]
     version = state.latest.number if state.latest else None
     living = "protocol_metadata.is_living_review"
+    written = await ProtocolDraftRepository(db).written_by(project_id)
+    first = state.history[0] if state.history else None
     inputs = WordInputs(
         project_name=state.project.name,
         values=values,
@@ -74,6 +93,10 @@ async def protocol_word(db: AsyncSession, project_id: UUID, *, now: datetime) ->
         saved_at=state.latest.created_at if state.latest else None,
         outside=bool(state.stale),
         now=now,
+        drafts=ai_drafts(state.history, state.stale),
+        written_by={draft.version: draft for draft in written},
+        recorded_from=first.created_at if first and first.origin == "baseline" else None,
+        strategy=await _saved_query(db, project_id),
     )
     return WordFile(
         title=document_title(inputs),

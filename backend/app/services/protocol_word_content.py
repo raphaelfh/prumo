@@ -9,11 +9,15 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Literal
 
 from app.models.protocol_mark import ProtocolMark
+from app.repositories.protocol_draft_repository import WrittenBy
+from app.repositories.protocol_version_repository import VersionFacts
 from app.schemas.protocol import ProtocolFieldValue
 from app.services.exports.protocol.docx_file import Block, Bullets, Cell, Heading, Table, Text
 from app.services.protocol_fields import PROTOCOL_FIELDS
+from app.services.protocol_history import AiDraft
 from app.services.protocol_labels import (
     DESCRIPTION,
     EXCLUDE,
@@ -28,6 +32,7 @@ from app.services.protocol_labels import (
 )
 from app.services.protocol_marks import Standing
 from app.services.protocol_needs import waiting_slots
+from app.services.search.strategy import CurrentStrategy
 
 _GAP = "Not yet decided"
 _META = "protocol_metadata"
@@ -51,16 +56,13 @@ _AFTER_ELIGIBILITY_TABLE = (
     *_meta("study_date_restrictions", "additional_outcomes"),
     "review_context",
 )
-_SEARCHES = (
-    *_meta(
-        "databases",
-        "search_date_from",
-        "search_date_to",
-        "language_restrictions",
-    ),
-    "search_strategy",
-    *_meta("other_id_methods", "unpublished_studies", "published_search_url"),
+_BEFORE_THE_STRATEGY = _meta(
+    "databases",
+    "search_date_from",
+    "search_date_to",
+    "language_restrictions",
 )
+_AFTER_THE_STRATEGY = _meta("other_id_methods", "unpublished_studies", "published_search_url")
 _METHODS = _meta(
     "screening_plan",
     "data_extraction_plan",
@@ -88,6 +90,10 @@ class WordInputs:
     saved_at: datetime | None
     outside: bool
     now: datetime
+    drafts: Mapping[str, AiDraft]
+    written_by: Mapping[int, WrittenBy]  # by version number
+    recorded_from: datetime | None  # when version 1 is a baseline: nothing earlier is known
+    strategy: CurrentStrategy | Literal["unreadable"] | None  # the query saved in Search
 
 
 def document_title(inputs: WordInputs) -> str:
@@ -198,6 +204,78 @@ def _amendments(inputs: WordInputs) -> Text:
     return Text("No amendments.")
 
 
+def _strategy(inputs: WordInputs) -> list[Block]:
+    """The protocol's strategy, then the query saved in Search when it says something else.
+
+    Only the first is versioned and amended, so the second never takes its place.
+    """
+    field = _field("search_strategy", inputs)
+    saved = inputs.strategy
+    if saved is None:
+        return [field]
+    if saved == "unreadable":
+        return [field, Text("The query saved in Search could not be read when this file was made.")]
+    name = f"PubMed, version {saved.version}"
+    written = _value("search_strategy", inputs)
+    if written is None:
+        return [
+            Text(f"Query saved in Search ({name}):", label=field.label),
+            Text(saved.query_text),
+        ]
+    if written.split() == saved.query_text.split():
+        return [field]
+    return [
+        field,
+        Text(f"The query saved in Search ({name}) is different:"),
+        Text(saved.query_text),
+    ]
+
+
+_LEADS: Mapping[str, str] = {
+    "untouched": "Drafted by AI:",
+    "person": "Drafted by AI, then edited by a person:",
+    "outside": "Drafted by AI, then changed outside prumo. Who changed it is not recorded:",
+}
+
+
+def _writer(version: VersionFacts, inputs: WordInputs) -> str:
+    """Who drafted ``version``, when, and from what. An agent's own name is not printed:
+    it is what the client calls itself."""
+    when = f"{_date(version.created_at)}, version {version.number}"
+    if version.origin == "agent":
+        return f"a connected agent, whose model is not recorded, {when}"
+    draft = inputs.written_by.get(version.number)
+    if draft is None:
+        return f"model not recorded, {when}"
+    pasted = ", from a text a person pasted" if draft.source == "protocol" else ""
+    return f"{draft.model}, {when}{pasted}"
+
+
+def _how_drafted(inputs: WordInputs) -> list[Block]:
+    """One list per thing that happened since, one bullet per version, oldest first."""
+    listed: dict[str, dict[int, tuple[VersionFacts, list[str]]]] = {since: {} for since in _LEADS}
+    for field in PROTOCOL_FIELDS:  # so the names are in registry order
+        draft = inputs.drafts.get(field.key)
+        if draft is None or field.kind == "switch" or _value(field.key, inputs) is None:
+            continue
+        _, names = listed[draft.since].setdefault(draft.version.number, (draft.version, []))
+        names.append(field_name(field.key, inputs.labels))
+    blocks: list[Block] = [Heading("How this text was drafted", 2)]
+    for since, versions in listed.items():
+        if not versions:
+            continue
+        bullets = tuple(
+            f"{_writer(version, inputs)}: {'; '.join(names)}"
+            for _, (version, names) in sorted(versions.items())
+        )
+        blocks += [Text(_LEADS[since]), Bullets(bullets)]
+    if len(blocks) == 1:
+        blocks.append(Text("No text of this version of the protocol is recorded as drafted by AI."))
+    if inputs.recorded_from is not None:
+        blocks.append(Text(f"Changes made before {_date(inputs.recorded_from)} were not recorded."))
+    return blocks
+
+
 def word_blocks(inputs: WordInputs) -> list[Block]:
 
     def fields(keys: tuple[str, ...]) -> list[Block]:
@@ -220,11 +298,14 @@ def word_blocks(inputs: WordInputs) -> list[Block]:
         _eligibility_table(inputs),
         *fields(_AFTER_ELIGIBILITY_TABLE),
         Heading("Information sources and search strategy", 1),
-        *fields(_SEARCHES),
+        *fields(_BEFORE_THE_STRATEGY),
+        *_strategy(inputs),
+        *fields(_AFTER_THE_STRATEGY),
         Heading("Methods", 1),
         *fields(_METHODS),
         Heading("Use of AI", 1),
         *fields(_meta("planned_ai_use")),
+        *_how_drafted(inputs),
         Heading("Amendments", 1),
         _amendments(inputs),
     ]

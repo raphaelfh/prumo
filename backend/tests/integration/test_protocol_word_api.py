@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import zipfile
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
@@ -24,6 +25,7 @@ from app.core.security import TokenPayload, get_current_user
 from app.llm.observability import instrument_api
 from app.main import app, create_app
 from app.models.protocol_mark import ProtocolMark
+from app.repositories.protocol_draft_repository import ProtocolDraftRepository, WrittenBy
 from app.repositories.protocol_mark_repository import ProtocolMarkRepository
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
 from app.schemas.project_details import ProjectDetailsExpected as E
@@ -32,12 +34,18 @@ from app.schemas.protocol_mark import ProtocolMarkRequest
 from app.services.exports.protocol.docx_file import render
 from app.services.project_details_service import update_details
 from app.services.protocol_mark_service import mark_protocol
-from app.services.protocol_page_service import live_state
+from app.services.protocol_page_service import live_state, read_protocol, restore_version
 from app.services.protocol_version_service import VersionActor, versioned_write
 from app.services.protocol_word_service import WordFile, protocol_word
+from app.services.search.strategy import save_strategy
+from app.worker import queue_health
+from tests.fakes.recorded_llm import RecordedLlm
 from tests.integration.conftest import SEED
 from tests.integration.helpers import committed_project, engine_setup
+from tests.integration.helpers.protocol_drafted import PASTED, REPLY, drafted, ran, started
+from tests.integration.helpers.protocol_versions import versions_of
 from tests.integration.helpers.screening_fixtures import add_member
+from tests.integration.helpers.search_strategy import document, text_mode
 from tests.integration.helpers.shared_fixtures import make_project
 
 client_as_outsider = engine_setup.client_as_outsider
@@ -342,3 +350,241 @@ async def test_the_trace_of_a_download_holds_none_of_the_text(
     spans = capfire.exporter.exported_spans_as_dict()
     assert spans
     assert _MARKER not in repr(spans) + repr(logs) + caplog.text + repr(response.headers)
+
+
+async def _write_as(db: AsyncSession, pid: UUID, actor: VersionActor, **fields: str) -> None:
+    """Fields written one by one over what is stored, as ``actor``."""
+    stored = (await live_state(db, pid)).snapshot
+    await versioned_write(
+        db,
+        pid,
+        actor=actor,
+        write=lambda: update_details(
+            db,
+            project_id=pid,
+            fields=F(**fields),
+            expected=E(**{key: stored[key] for key in fields}),
+        ),
+    )
+
+
+async def _day(db: AsyncSession, pid: UUID, number: int) -> str:
+    """The UTC date of version ``number``, as the file writes it."""
+    version = next(v for v in await versions_of(db, pid) if v["number"] == number)
+    created = version["created_at"].astimezone(UTC)
+    return f"{created.day} {created:%B %Y}"
+
+
+def _how(paragraphs: list[str]) -> list[str]:
+    start = paragraphs.index("How this text was drafted")
+    return paragraphs[start + 1 : paragraphs.index("Amendments")]
+
+
+async def _download(db: AsyncSession, pid: UUID, profile: UUID = SEED.primary_profile) -> bytes:
+    response = await _get(db, pid, profile)
+    assert response.status_code == 200, response.text
+    return response.content
+
+
+_FILLED = "Review question; Review type; Condition; Population: Include"
+
+
+@pytest.mark.asyncio
+async def test_drafted_then_edited_through_the_real_writes(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    await drafted(db_session, pid)  # version 1 is the baseline, 2 the draft
+    await _write_as(db_session, pid, _PERSON, review_title="A person's title")  # 3
+    agent = VersionActor(
+        user_id=SEED.primary_profile,
+        origin="agent",
+        agent_connection_id=uuid4(),
+        agent_name="zz-agent-name",
+    )
+    await _write_as(db_session, pid, agent, condition_studied="The agent's condition")  # 4
+    await _write_as(db_session, pid, _PERSON, condition_studied="A person's condition")  # 5
+    base = (await read_protocol(db_session, pid, can_edit=True)).base_version
+    await restore_version(  # 6: the agent's condition again
+        db_session, pid, number=4, user_id=SEED.primary_profile, base_version=base
+    )
+    day = await _day(db_session, pid, 2)
+
+    body = await _download(db_session, pid)
+
+    assert _how(_paragraphs(body)) == [
+        "Drafted by AI:",
+        f"gpt-test, {day}, version 2: Review question; Review type; Population: Include",
+        "a connected agent, whose model is not recorded, "
+        f"{await _day(db_session, pid, 4)}, version 4: Condition",
+        "Drafted by AI, then edited by a person:",
+        f"gpt-test, {day}, version 2: Title",
+        f"Changes made before {await _day(db_session, pid, 1)} were not recorded.",
+    ]
+    assert "zz-agent-name" not in _xml(body)
+
+
+def _xml(body: bytes) -> str:
+    """Everything the file holds, its properties and comments too."""
+    with zipfile.ZipFile(io.BytesIO(body)) as parts:
+        return "".join(parts.read(name).decode("utf-8", "replace") for name in parts.namelist())
+
+
+@pytest.mark.asyncio
+async def test_a_redraw_names_its_own_model(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(queue_health, "is_worker_alive", lambda: True)
+    pid = await make_project(db_session)
+    basis = await drafted(db_session, pid, model="first-model")  # 2
+    redrawn = {**REPLY, "review_title": "Gait after stroke: a systematic review"}
+    redraw = await started(db_session, pid, again=basis, model="second-model")
+    await ran(db_session, redraw, RecordedLlm(draft=redrawn))  # 3
+    # A draft that failed ended at version 3 too, and wrote none of it.
+    failed = await started(db_session, pid, again=redraw, model="failed-model")
+
+    async def broken(**_kwargs: object) -> None:
+        raise RuntimeError("the provider failed")
+
+    await ran(db_session, failed, broken)
+    stored = await db_session.execute(
+        text("SELECT outcome, seen_version FROM public.protocol_drafts WHERE id = :id"),
+        {"id": str(failed)},
+    )
+    assert tuple(stored.one()) == ("failed", 3)
+
+    written = await ProtocolDraftRepository(db_session).written_by(pid)
+    body = await _download(db_session, pid)
+
+    assert sorted(written, key=lambda w: w.version) == [
+        WrittenBy(version=2, model="first-model", source="idea"),
+        WrittenBy(version=3, model="second-model", source="idea"),
+    ]
+    assert _how(_paragraphs(body))[:3] == [
+        "Drafted by AI:",
+        f"first-model, {await _day(db_session, pid, 2)}, version 2: {_FILLED}",
+        f"second-model, {await _day(db_session, pid, 3)}, version 3: Title",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_another_project_with_the_same_numbers_stays_out(db_session: AsyncSession) -> None:
+    mine, other = await make_project(db_session), await make_project(db_session)
+    await drafted(db_session, mine, model="my-model", reply={**REPLY, "review_title": "My title"})
+    await drafted(
+        db_session, other, model="other-model", reply={**REPLY, "review_title": "Other title"}
+    )
+    await _mark(db_session, mine, "final", None)
+
+    for pid, model, title, status, foreign in (
+        (mine, "my-model", "My title", "Final since ", ("other-model", "Other title")),
+        (other, "other-model", "Other title", "Draft, version 2, ", ("my-model", "My title")),
+    ):
+        written = await ProtocolDraftRepository(db_session).written_by(pid)
+        body = await _download(db_session, pid)
+        paragraphs = _paragraphs(body)
+
+        assert written == [WrittenBy(version=2, model=model, source="idea")]
+        assert paragraphs[0] == title
+        assert paragraphs[1].startswith(status)
+        assert _how(paragraphs)[1].startswith(f"{model}, ")
+        for marker in foreign:
+            assert marker not in _xml(body)
+
+
+@pytest.mark.asyncio
+async def test_a_drafts_private_text_is_in_no_file(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    colleague = await add_member(db_session, pid, "reviewer")
+    await _set_title(db_session, pid, None, "A person's title")
+    reply = {
+        **REPLY,
+        "review_title": "zz-kept-out",  # a person's title stands
+        "protocol_metadata__funding": "zz-skipped",  # a fact the pasted text does not say
+    }
+    draft = await drafted(db_session, pid, body=f"{PASTED} zz-pasted", reply=reply)
+    result = await db_session.scalar(
+        text("SELECT result::text FROM public.protocol_drafts WHERE id = :id"), {"id": str(draft)}
+    )
+    assert "zz-kept-out" in result and "not_in_text" in result  # one kept out, one skipped
+
+    body = await _download(db_session, pid, colleague)
+
+    assert "from a text a person pasted" in _xml(body)
+    for marker in ("zz-pasted", "zz-kept-out", "zz-skipped"):
+        assert marker not in _xml(body)
+
+
+@pytest.mark.asyncio
+async def test_an_outside_change_reaches_the_file(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    await drafted(db_session, pid)
+    await db_session.execute(
+        text("UPDATE public.projects SET review_title = 'Changed by SQL' WHERE id = :pid"),
+        {"pid": str(pid)},
+    )
+
+    paragraphs = _paragraphs(await _download(db_session, pid))
+
+    assert paragraphs[1].endswith("The text also has changes made outside prumo's versions.")
+    assert _how(paragraphs)[2:4] == [
+        "Drafted by AI, then changed outside prumo. Who changed it is not recorded:",
+        f"gpt-test, {await _day(db_session, pid, 2)}, version 2: Title",
+    ]
+
+
+async def _save_query(db: AsyncSession, pid: UUID, query: str) -> None:
+    await save_strategy(
+        db,
+        project_id=pid,
+        user_id=SEED.primary_profile,
+        row_version=None,
+        document=document(text_mode(query)),
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_saved_query_is_printed_and_never_logged(
+    traced: AsyncClient,
+    db_session: AsyncSession,
+    capfire: CaptureLogfire,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    pid = await make_project(db_session)
+    await _set_title(db_session, pid, None, "A title")
+    query = f"{_MARKER}[tiab] OR stroke[tiab]"
+    await _save_query(db_session, pid, query)
+    capfire.exporter.clear()
+    caplog.set_level(logging.DEBUG)
+
+    with capture_logs() as logs:
+        response = await traced.get(_URL.format(pid=pid))
+
+    assert response.status_code == 200, response.text
+    paragraphs = _paragraphs(response.content)
+    at = paragraphs.index("Query saved in Search (PubMed, version 1):")
+    assert paragraphs[at - 1 : at + 2] == [
+        "Search strategy",
+        "Query saved in Search (PubMed, version 1):",
+        query,
+    ]
+    spans = capfire.exporter.exported_spans_as_dict()
+    assert spans and any(line["event"] == "protocol_word_made" for line in logs)
+    assert _MARKER not in repr(spans) + repr(logs) + caplog.text + repr(response.headers)
+
+
+@pytest.mark.asyncio
+async def test_a_query_from_a_newer_prumo_does_not_stop_the_file(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    await _set_title(db_session, pid, None, "A title")
+    await _save_query(db_session, pid, "stroke[tiab]")
+    await db_session.execute(
+        text(
+            "UPDATE public.search_strategies SET document = '{\"version\": 99}' "
+            "WHERE project_id = :pid"
+        ),
+        {"pid": str(pid)},
+    )
+
+    paragraphs = _paragraphs(await _download(db_session, pid))
+
+    assert "The query saved in Search could not be read when this file was made." in paragraphs
+    assert "stroke[tiab]" not in paragraphs

@@ -49,6 +49,7 @@ async def drafted(
     reply: dict[str, Any] = REPLY,
     user: UUID = SEED.primary_profile,
     body: str = IDEA,
+    model: str = "gpt-test",
 ) -> UUID:
     """A draft of ``user`` that ran to its end on ``body``, answered with ``reply``."""
     source = source_of(body)
@@ -58,7 +59,7 @@ async def drafted(
         request_id=uuid4(),
         source=source,
         input_text=body,
-        engine={"provider": "openai", "model": "gpt-test"},
+        engine={"provider": "openai", "model": model},
         prompt={
             "name": prompt.NAME,
             "version": prompt.VERSION,
@@ -96,6 +97,7 @@ async def started(
     choice: tuple[UUID, int] | None = None,
     user: UUID = SEED.primary_profile,
     deployment_key: bool = False,
+    model: str = "gpt-test",
 ) -> UUID:
     """A draft started as the endpoint starts it, waiting. ``choice``: (draft, index), and
     no ``body``. The caller makes the worker look alive."""
@@ -106,7 +108,7 @@ async def started(
         request_id=uuid4(),
         text=None if choice else body,
         engine=DraftEngine(
-            LlmTarget(provider="openai", model="gpt-test"), deployment_key=deployment_key
+            LlmTarget(provider="openai", model=model), deployment_key=deployment_key
         ),
         kind=kind,
         choice=ProtocolDraftChoice(draft_id=choice[0], index=choice[1]) if choice else None,
