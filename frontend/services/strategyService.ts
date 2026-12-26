@@ -8,6 +8,9 @@ export type StrategyRead = components['schemas']['StrategyRead'];
 type MeshHeadingsRead = components['schemas']['MeshHeadingsRead'];
 export type MeshHeadingRead = components['schemas']['MeshHeadingRead'];
 type StrategySave = components['schemas']['StrategySave'];
+type TermCountsRead = components['schemas']['TermCountsRead'];
+export type TermCount = components['schemas']['TermCount'];
+type Term = components['schemas']['TermCountsRequest']['terms'][number];
 
 const url = (projectId: string) => `/api/v1/projects/${projectId}/search-strategy`;
 
@@ -23,6 +26,14 @@ export function saveStrategy(projectId: string, body: StrategySave): Promise<Err
 }
 
 /* The text goes in the body, never in a URL of ours. */
+
+/** PubMed's count of each term alone, at most five a call. */
+export function countTerms(projectId: string, terms: Term[]): Promise<ErrorResult<TermCountsRead>> {
+  return toResult(
+    () => apiClient<TermCountsRead>(`${url(projectId)}/term-counts`, {method: 'POST', body: {terms}}),
+    'strategyService.countTerms',
+  );
+}
 
 export function searchMeshHeadings(projectId: string, text: string): Promise<ErrorResult<MeshHeadingsRead>> {
   return toResult(

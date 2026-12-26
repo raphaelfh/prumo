@@ -27,6 +27,12 @@ export const screeningKeys = {
   searches: (projectId: string) => [...screeningKeys.project(projectId), 'searches'] as const,
   /** The search strategy: under `project`, so it is read again with the searches. A save writes it here itself. */
   strategy: (projectId: string) => [...screeningKeys.project(projectId), 'strategy'] as const,
+  /**
+   * PubMed's answer about a query text. Outside `project`: a screening write does not change it, and
+   * reading it again would spend the person's quota.
+   */
+  pubmedCheck: (projectId: string, queryText: string | null) =>
+    [...screeningKeys.all, 'pubmed-check', projectId, queryText] as const,
   importRun: (projectId: string, syncRunId: string) =>
     [...screeningKeys.project(projectId), 'import-run', syncRunId] as const,
   records: (projectId: string, phase?: ScreeningPhase) =>

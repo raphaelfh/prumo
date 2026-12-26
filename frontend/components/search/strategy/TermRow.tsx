@@ -1,22 +1,39 @@
-/** One term: its text, how PubMed matches it, the place of its count, and its removal. */
+/**
+ * One term: its text, how PubMed matches it, its count alone and its removal. A
+ * term PubMed leaves out of a query says so, with the ways out.
+ */
 import {X} from 'lucide-react';
+import {useRef} from 'react';
 
 import {IconButton} from '@/components/patterns/IconButton';
 import {MatchAs} from '@/components/search/strategy/AddTerm';
+import {Button} from '@/components/ui/button';
 import {Checkbox} from '@/components/ui/checkbox';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {canBeNearby, type Term} from '@/lib/search/strategyDocument';
+import type {TermCount} from '@/services/strategyService';
 
 interface TermRowProps {
   term: Term;
   canReview: boolean;
   locked: boolean;
+  /** `undefined`: not answered yet. */
+  count: TermCount | undefined;
   onChange: (next: Term) => void;
   onRemove: () => void;
 }
 
-export function TermRow({term, canReview, locked, onChange, onRemove}: TermRowProps) {
+/** A viewer asks PubMed nothing, so only who reviews reads a count. */
+function countText(count: TermCount | undefined): string {
+  if (!count) return t('strategy', 'counting');
+  if (count.status !== 'counted' || count.count === null) return t('strategy', 'notCounted');
+  // Left out of the query: the line below says so instead of a figure.
+  return count.skipped ? '' : count.count.toLocaleString('en-US');
+}
+
+export function TermRow({term, canReview, locked, count, onChange, onRemove}: TermRowProps) {
+  const removeButton = useRef<HTMLButtonElement>(null);
   const text = term.kind === 'mesh' ? term.heading : term.text;
   const tag = term.kind === 'mesh' ? 'tagMesh' : term.kind === 'nearby' ? 'tagNearby' : 'tagWord';
   return (
@@ -46,10 +63,12 @@ export function TermRow({term, canReview, locked, onChange, onRemove}: TermRowPr
             (term.narrower ?? true) && <span>{t('strategy', 'narrower')}</span>
           ))}
       </div>
-      {/* The count of the term goes here. */}
-      <span className="min-w-12" />
+      <span className="min-w-12 text-right text-xs tabular-nums text-muted-foreground">
+        {canReview && countText(count)}
+      </span>
       {canReview && (
         <IconButton
+          ref={removeButton}
           data-remove-term
           size="icon-xs"
           label={fill(t('strategy', 'removeTerm'), {term: text})}
@@ -57,6 +76,29 @@ export function TermRow({term, canReview, locked, onChange, onRemove}: TermRowPr
           disabled={locked}
           onClick={onRemove}
         />
+      )}
+      {canReview && count?.skipped && (
+        <div className="col-span-full flex flex-wrap items-center gap-x-2 text-xs">
+          <p className="text-foreground">{t('strategy', term.kind === 'mesh' ? 'unknownHeading' : 'outsideIndex')}</p>
+          {term.kind !== 'mesh' && <p className="text-muted-foreground">{t('strategy', 'outsideIndexWhy')}</p>}
+          {term.kind === 'word' && canBeNearby(term.text) && (
+            <Button
+              variant="outline"
+              size="xs"
+              disabled={locked}
+              onClick={() => {
+                // This button goes with the label: the focus moves to what stays.
+                removeButton.current?.focus();
+                onChange({kind: 'nearby', text: term.text});
+              }}
+            >
+              {t('strategy', 'matchNearby')}
+            </Button>
+          )}
+          <Button variant="ghost" size="xs" disabled={locked} onClick={onRemove}>
+            {t('strategy', 'remove')}
+          </Button>
+        </div>
       )}
     </li>
   );

@@ -12,6 +12,7 @@ import {MeshPicker} from '@/components/search/strategy/MeshPicker';
 import {SynonymList} from '@/components/search/strategy/SynonymList';
 import {TermRow} from '@/components/search/strategy/TermRow';
 import {Input} from '@/components/ui/input';
+import type {TermCounts} from '@/hooks/search/useTermCounts';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {
@@ -40,6 +41,7 @@ interface ConceptBlockProps {
   /** The protocol's own words for its element: shown, never made a term. */
   protocolText: string;
   saved: StrategyRead | null;
+  countOf: TermCounts['countOf'];
   canReview: boolean;
   locked: boolean;
   /** Just added: the name box takes the focus. */
@@ -60,7 +62,7 @@ function rowKeys(terms: Term[]): string[] {
 }
 
 export function ConceptBlock(props: ConceptBlockProps) {
-  const {projectId, concept, protocolText, saved, canReview, locked, autoFocus, onChange, onRemove} = props;
+  const {projectId, concept, protocolText, saved, countOf, canReview, locked, autoFocus, onChange, onRemove} = props;
   const errorId = useId();
   const fullId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -161,6 +163,7 @@ export function ConceptBlock(props: ConceptBlockProps) {
               term={term}
               canReview={canReview}
               locked={locked}
+              count={countOf(term)}
               onChange={(next) => replace(index, next)}
               onRemove={() => remove(index)}
             />

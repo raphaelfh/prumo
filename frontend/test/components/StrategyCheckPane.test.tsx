@@ -1,0 +1,260 @@
+/** The pane beside the strategy: what PubMed says of it, its terms' counts and the run. */
+import {act, screen, waitFor, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {http, HttpResponse} from 'msw';
+import {describe, expect, it, vi} from 'vitest';
+
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
+}));
+
+import {
+  blocksStrategy,
+  checkRead,
+  clickTwice,
+  lostAnswer,
+  refusal,
+  renderSearch,
+  RUN_URL,
+  searchRow,
+  servePubmed,
+  serveSearches,
+  serveStrategy,
+  STRATEGY_PATH,
+  strategyRead,
+  termCount,
+  textStrategy,
+  word,
+} from '@/test/helpers/searchHarness';
+import {server} from '@/test/mocks/server';
+import {formatLocalDate} from '@/lib/format-date';
+import type {StrategyDocument} from '@/lib/search/strategyDocument';
+import type {SearchRow} from '@/services/searchService';
+
+const box = () => screen.getByRole('textbox', {name: 'PubMed query'});
+const run = () => screen.getByRole('button', {name: /^(Run and import|Log it as zero)/});
+const findRun = () => screen.findByRole('button', {name: /^(Run and import|Log it as zero)/});
+const press = (name: string) => userEvent.click(screen.getByRole('button', {name}));
+const row = (text: string) => screen.getByText(text, {selector: 'li > span'}).closest('li')!;
+
+function start(document: StrategyDocument = textStrategy(), setUp?: (pubmed: ReturnType<typeof servePubmed>) => void) {
+  const rows: SearchRow[] = [];
+  const reads = serveSearches(() => rows);
+  const api = serveStrategy(strategyRead(document));
+  const pubmed = servePubmed();
+  setUp?.(pubmed);
+  renderSearch(STRATEGY_PATH);
+  return {api, pubmed, reads, rows};
+}
+
+/** The run route: the search it saves appears in the list. */
+function serveRun(rows: SearchRow[], importStatus: 'pending' | 'failed' = 'pending') {
+  const sent: Record<string, unknown>[] = [];
+  server.use(
+    http.post(RUN_URL, async ({request}) => {
+      sent.push((await request.json()) as Record<string, unknown>);
+      rows.push(searchRow({id: 'ran', source: 'pubmed', query_origin: 'run_here'}));
+      const data = {search_id: 'ran', sync_run_id: 'r1', count: 812, import_status: importStatus};
+      return HttpResponse.json({ok: true, data}, {status: 202});
+    }),
+  );
+  return sent;
+}
+
+describe('StrategyCheckPane', () => {
+  it('the count with its date', async () => {
+    start();
+    const said = await screen.findByText(`812 records on ${formatLocalDate(new Date().toISOString())}`);
+    expect(said).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'PubMed, all concepts together'})).toBeInTheDocument();
+    expect(screen.getByText('read by PubMed')).toBeInTheDocument();
+    await press('Show the query');
+    expect(screen.getByText('asthma', {selector: 'p'})).toBeInTheDocument();
+  });
+
+  it('nothing to check', async () => {
+    const {pubmed} = start(blocksStrategy());
+    expect(await screen.findByText('Add a term to see how many records PubMed has.')).toBeInTheDocument();
+    expect(pubmed.checks).toHaveLength(0);
+  });
+
+  it('after an edit the result is marked outdated until the new one', async () => {
+    const {pubmed} = start();
+    await screen.findByText(/^812 records on/);
+    pubmed.answer = () => checkRead({count: 5});
+    const answer = pubmed.hold('check');
+    await userEvent.type(box(), ' more');
+    expect(screen.getByText(/You changed the query after this check/)).toBeInTheDocument();
+    await waitFor(() => expect(pubmed.checks).toHaveLength(2), {timeout: 3000});
+    expect(screen.getByText(/You changed the query after this check/)).toBeInTheDocument();
+    expect(screen.getByText(/^812 records on/)).toBeInTheDocument();
+    answer();
+    expect(await screen.findByText(/^5 records on/)).toBeInTheDocument();
+    expect(screen.queryByText(/You changed the query after this check/)).toBeNull();
+  });
+
+  it('PubMed is down: it says so, and editing goes on', async () => {
+    const {api, pubmed} = start(textStrategy(), (p) => (p.answer = () => refusal(502, 'EXTERNAL_SERVICE_ERROR')));
+    expect(await screen.findByText('Not checked: PubMed did not answer')).toBeInTheDocument();
+    await userEvent.type(box(), ' more');
+    await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
+    await waitFor(() => expect(pubmed.checks).toHaveLength(2));
+    pubmed.answer = () => checkRead();
+    await userEvent.click(await screen.findByRole('button', {name: 'Check again'}));
+    expect(await screen.findByText(/^812 records on/)).toBeInTheDocument();
+  });
+
+  it('too many checks: try again in a minute', async () => {
+    start(textStrategy(), (p) => (p.answer = () => refusal(429, 'RATE_LIMIT_EXCEEDED')));
+    expect(await screen.findByText('Too many requests. Try again in a minute.')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Check again'})).toBeInTheDocument();
+  });
+
+  const outside = (text: string) => (p: ReturnType<typeof servePubmed>) =>
+    (p.countOf = (term) => (term === text ? termCount({count: 0, skipped: true}) : termCount()));
+
+  it('a phrase outside the index is labelled, and Match nearby words replaces it', async () => {
+    const {api} = start(blocksStrategy(word('old heart'), word('sepsis')), outside('old heart'));
+    expect(await screen.findByText("Not in PubMed's phrase index")).toBeInTheDocument();
+    const phrase = within(row('old heart'));
+    expect(phrase.getByText('PubMed leaves this phrase out of the query without a word.')).toBeInTheDocument();
+    expect(within(row('sepsis')).getByText('40')).toBeInTheDocument();
+    await userEvent.click(phrase.getByRole('button', {name: 'Match nearby words'}));
+    expect(phrase.getByRole('button', {name: 'Remove old heart'})).toHaveFocus();
+    await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
+    expect(api.puts[0].document).toMatchObject({concepts: [{terms: [{kind: 'nearby', text: 'old heart'}, {}]}]});
+  });
+
+  it('Remove takes the phrase out', async () => {
+    const {api} = start(blocksStrategy(word('old heart'), word('sepsis')), outside('old heart'));
+    await screen.findByText("Not in PubMed's phrase index");
+    await userEvent.click(within(row('old heart')).getByRole('button', {name: 'Remove'}));
+    await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
+    expect(api.puts[0].document).toMatchObject({concepts: [{terms: [{text: 'sepsis'}]}]});
+  });
+
+  it.each([
+    ['a one-word term', 'sepsis'],
+    ['a phrase with a wildcard', 'heart fail*'],
+  ])('%s outside the index offers only Remove', async (_, text) => {
+    start(blocksStrategy(word(text)), outside(text));
+    await screen.findByText("Not in PubMed's phrase index");
+    expect(screen.getByRole('button', {name: 'Remove'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Match nearby words'})).toBeNull();
+  });
+
+  it('a heading PubMed does not know says so', async () => {
+    const heading = {kind: 'mesh', heading: 'Heart Failurez', descriptor: 'D000001', narrower: true} as const;
+    start(blocksStrategy(heading), outside('Heart Failurez'));
+    expect(await screen.findByText('PubMed does not know this heading')).toBeInTheDocument();
+    expect(screen.queryByText("Not in PubMed's phrase index")).toBeNull();
+  });
+
+  it('a term not counted is marked, never zero', async () => {
+    const {pubmed} = start(blocksStrategy(word('asthma'), word('sepsis')), (p) => {
+      p.countOf = (term) => (term === 'sepsis' ? termCount({status: 'not_counted', count: null}) : termCount());
+    });
+    expect(await within(await waitFor(() => row('sepsis'))).findByText('Not counted')).toBeInTheDocument();
+    expect(within(row('sepsis')).queryByText('0')).toBeNull();
+    pubmed.countOf = () => termCount({count: 7});
+    await press('Count again');
+    expect(await within(row('sepsis')).findByText('7')).toBeInTheDocument();
+    expect(pubmed.counted).toEqual([['asthma', 'sepsis'], ['sepsis']]);
+    expect(screen.queryByRole('button', {name: 'Count again'})).toBeNull();
+  });
+
+  it('a counts call that fails marks its terms', async () => {
+    start(blocksStrategy(word('asthma')), (p) => (p.countsFail = () => refusal(429, 'RATE_LIMIT_EXCEEDED')));
+    expect(await screen.findByText('Not counted')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Count again'})).toBeInTheDocument();
+  });
+
+  it('above 9,999 the count is shown and Run is closed with the reason', async () => {
+    start(textStrategy(), (p) => (p.answer = () => checkRead({count: 23_713})));
+    expect(await screen.findByText(/^23,713 records on/)).toBeInTheDocument();
+    expect(run()).toBeDisabled();
+    expect(run()).toHaveAccessibleDescription('Too many records for one run. Narrow the query or split it by date.');
+  });
+
+  it('Run is closed while an edit is not saved or not checked', async () => {
+    const {pubmed} = start();
+    expect(await findRun()).toBeEnabled();
+    const answer = pubmed.hold('check');
+    await userEvent.type(box(), ' more');
+    expect(run()).toBeDisabled();
+    expect(run()).toHaveAccessibleDescription('Save your changes first.');
+    await waitFor(() => expect(pubmed.checks).toHaveLength(2), {timeout: 3000});
+    expect(run()).toBeDisabled();
+    expect(run()).toHaveAccessibleDescription('Wait for the check of this query.');
+    answer();
+    await waitFor(() => expect(run()).toBeEnabled());
+  });
+
+  it('Run sends the version, then the new row in Sources has the focus', async () => {
+    const {rows} = start();
+    const sent = serveRun(rows);
+    await userEvent.click(await findRun());
+    await waitFor(() => expect(window.location.search).toContain('searchTab=sources'));
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-search-id', 'ran'));
+    expect(sent).toEqual([expect.objectContaining({query_text: 'asthma', strategy_version: 1})]);
+    expect(screen.queryByText(/its import did not start/)).toBeNull();
+  });
+
+  it('a run whose import did not start says in Sources that the search is saved', async () => {
+    const {rows} = start();
+    serveRun(rows, 'failed');
+    await userEvent.click(await findRun());
+    expect(await screen.findByText(/The search is saved, but its import did not start/)).toBeVisible();
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-search-id', 'ran'));
+  });
+
+  it('Run is closed while the query box has a text that was not saved', async () => {
+    start();
+    await findRun();
+    await userEvent.clear(box());
+    expect(run()).toBeDisabled();
+    expect(run()).toHaveAccessibleDescription('Save your changes first.');
+  });
+
+  it('two presses make one run', async () => {
+    const {rows} = start();
+    const sent = serveRun(rows);
+    await clickTwice(await findRun());
+    await waitFor(() => expect(window.location.search).toContain('searchTab=sources'));
+    expect(sent).toHaveLength(1);
+  });
+
+  it('a lost answer says the search may have been saved', async () => {
+    const {reads} = start();
+    server.use(http.post(RUN_URL, () => lostAnswer()));
+    await findRun();
+    const before = reads.count;
+    await userEvent.click(run());
+    expect(await screen.findByRole('alert')).toHaveTextContent('The search may have been saved');
+    await waitFor(() => expect(reads.count).toBeGreaterThan(before));
+    expect(window.location.search).toContain('searchTab=strategy');
+  });
+
+  it('a strategy changed by someone else: nothing was run, and theirs is loaded', async () => {
+    const {api, pubmed} = start();
+    server.use(http.post(RUN_URL, () => refusal(409, 'STRATEGY_CHANGED')));
+    await findRun();
+    api.stored = strategyRead(textStrategy('theirs'), 2);
+    await userEvent.click(run());
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Someone else changed this strategy. Nothing was run.',
+    );
+    await waitFor(() => expect(box()).toHaveValue('theirs'));
+    await waitFor(() => expect(pubmed.checks).toEqual(['asthma', 'theirs']));
+    await act(() => Promise.resolve());
+    expect(screen.getByRole('alert')).toHaveTextContent('Nothing was run.');
+  });
+
+  it('the PubMed notice and credit are shown', async () => {
+    start();
+    expect(screen.queryByRole('link', {name: 'NCBI disclaimer and copyright notice'})).toBeNull();
+    expect(await screen.findByRole('link', {name: 'NCBI disclaimer and copyright notice'})).toBeInTheDocument();
+    expect(screen.getByText(/Checking or running sends this text to PubMed/)).toBeInTheDocument();
+    expect(screen.getByText(/Data from PubMed/)).toBeInTheDocument();
+  });
+});

@@ -9,6 +9,7 @@ import {ConceptBlock, type ChangeBlocks} from '@/components/search/strategy/Conc
 import {Button} from '@/components/ui/button';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
+import type {TermCounts} from '@/hooks/search/useTermCounts';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {
@@ -33,12 +34,13 @@ interface ConceptListProps {
   document: BlocksStrategy;
   page: StrategyPageRead;
   saved: StrategyDraft['saved'];
+  countOf: TermCounts['countOf'];
   /** A conflict waits for its answer: the controls stay, and do nothing. */
   locked: boolean;
   onEdit: StrategyDraft['edit'];
 }
 
-export function ConceptList({projectId, document, page, saved, locked, onEdit}: ConceptListProps) {
+export function ConceptList({projectId, document, page, saved, countOf, locked, onEdit}: ConceptListProps) {
   const canReview = page.can_review;
   const [added, setAdded] = useState<string | null>(null);
   const [refused, setRefused] = useState<ReturnType<typeof termProblem>>(null);
@@ -122,6 +124,7 @@ export function ConceptList({projectId, document, page, saved, locked, onEdit}: 
               concept={concept}
               protocolText={page.concepts.find((p) => p.element === concept.element)?.description ?? ''}
               saved={saved}
+              countOf={countOf}
               canReview={canReview}
               locked={locked}
               autoFocus={added === concept.id}

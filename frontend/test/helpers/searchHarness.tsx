@@ -10,9 +10,12 @@ import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsC
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
 import {server} from '@/test/mocks/server';
-import type {SearchRow} from '@/services/searchService';
-import type {StrategyDocument} from '@/lib/search/strategyDocument';
+import type {PubmedCheckRead, SearchRow} from '@/services/searchService';
+import type {StrategyDocument, Term} from '@/lib/search/strategyDocument';
 import type {StrategyPageRead, StrategyRead} from '@/services/strategyService';
+import type {components} from '@/types/api/schema';
+
+type TermCount = components['schemas']['TermCount'];
 
 export const SEARCHES_URL = '*/api/v1/projects/:projectId/searches';
 export const LIST_PATH = '/projects/p1?tab=search';
@@ -85,10 +88,98 @@ export const textStrategy = (query_text = 'asthma', over: object = {}) =>
     ...over,
   }) as unknown as StrategyDocument;
 
+/** A small stand-in for the server's renderer: enough for the query to change when a term does. */
+const queryOf = (document: StrategyDocument): string =>
+  document.mode === 'text'
+    ? document.query_text
+    : document.concepts
+        .filter((concept) => concept.terms.length > 0)
+        .map((concept) => `(${concept.terms.map(renderedTerm).join(' OR ')})`)
+        .join(' AND ');
+
+const renderedTerm = (term: Term) =>
+  term.kind === 'mesh' ? `"${term.heading}"[mh]` : `"${term.text}"[tiab${term.kind === 'nearby' ? ':~0' : ''}]`;
+
+export const blocksStrategy = (...terms: Term[]) =>
+  ({
+    version: 1,
+    mode: 'blocks',
+    concepts: [{id: 'c1', name: 'Population', element: null, terms}],
+    limits: {dates: null, languages: null, types: null, humans: null},
+    known_articles: [],
+    reused: [],
+  }) as StrategyDocument;
+
+export const word = (text: string): Term => ({kind: 'word', text});
+
+export const CHECK_URL = '*/api/v1/projects/:projectId/searches/pubmed/check';
+export const COUNTS_URL = '*/api/v1/projects/:projectId/search-strategy/term-counts';
+export const RUN_URL = '*/api/v1/projects/:projectId/searches/pubmed';
+
+export const checkRead = (over: Partial<PubmedCheckRead> = {}): PubmedCheckRead => ({
+  count: 812,
+  reading: 'read by PubMed',
+  skipped: [],
+  warnings: [],
+  limit: 9999,
+  ...over,
+});
+
+export const termCount = (over: Partial<TermCount> = {}): TermCount => ({
+  status: 'counted',
+  count: 40,
+  skipped: false,
+  ...over,
+});
+
+/**
+ * The check and the term counts. `answer` and `countOf` decide what is said;
+ * a `Response` is sent as it is. `hold` keeps the next answers of one route back.
+ */
+export function servePubmed() {
+  const gates: {check: Promise<void> | null; counts: Promise<void> | null} = {check: null, counts: null};
+  const pubmed = {
+    checks: [] as string[],
+    counted: [] as string[][],
+    answer: (_query: string): PubmedCheckRead | Response => checkRead(),
+    countOf: (_term: string): TermCount => termCount(),
+    countsFail: null as null | (() => Response),
+    hold(route: 'check' | 'counts'): () => void {
+      let open = () => {};
+      gates[route] = new Promise<void>((resolve) => (open = resolve));
+      return () => {
+        gates[route] = null;
+        open();
+      };
+    },
+  };
+  server.use(
+    http.post(CHECK_URL, async ({request}) => {
+      const {query_text} = (await request.json()) as {query_text: string};
+      pubmed.checks.push(query_text);
+      await gates.check;
+      const answer = pubmed.answer(query_text);
+      return answer instanceof Response ? answer : HttpResponse.json({ok: true, data: answer});
+    }),
+    http.post(COUNTS_URL, async ({request}) => {
+      const {terms} = (await request.json()) as {terms: Term[]};
+      const texts = terms.map((term) => (term.kind === 'mesh' ? term.heading : term.text));
+      pubmed.counted.push(texts);
+      await gates.counts;
+      if (pubmed.countsFail) return pubmed.countsFail();
+      return HttpResponse.json({ok: true, data: {counts: texts.map((text) => pubmed.countOf(text))}});
+    }),
+  );
+  return pubmed;
+}
+
+export const refusal = (status: number, code: string) =>
+  HttpResponse.json({ok: false, error: {code, message: code}}, {status});
+
 export const strategyRead = (document: StrategyDocument = textStrategy(), row_version = 1): StrategyRead => ({
   row_version,
   document,
-  query_text: document.mode === 'text' ? document.query_text : '',
+  query_text: queryOf(document),
   updated_at: '2026-12-20T12:00:00Z',
   updated_by_name: 'Bia',
 });

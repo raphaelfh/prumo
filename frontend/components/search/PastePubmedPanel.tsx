@@ -2,6 +2,7 @@
 import {useEffect, useId, useRef} from 'react';
 
 import {PubmedCheckResult} from '@/components/search/PubmedCheckResult';
+import {PubmedCredit} from '@/components/search/PubmedCredit';
 import {Button} from '@/components/ui/button';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
@@ -10,7 +11,7 @@ import {useCheckPubmedQuery, useRunPubmedQuery} from '@/hooks/search/usePubmedSe
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {isAnswerLost, searchErrorMessage} from '@/lib/search/searchErrors';
-import {MAX_QUERY_LENGTH} from '@/lib/search/sources';
+import {MAX_QUERY_LENGTH, runLabel} from '@/lib/search/sources';
 import type {PubmedSearchStarted} from '@/services/searchService';
 
 interface PastePubmedPanelProps {
@@ -104,31 +105,15 @@ export function PastePubmedPanel({projectId, text, onTextChange, onSaved, onClos
             aria-disabled={run.isPending}
             onClick={() => {
               if (run.isPending) return;
-              run.mutate(text, {onSuccess: onSaved});
+              run.mutate({query: text}, {onSuccess: onSaved});
             }}
           >
-            {run.isPending
-              ? t('search', 'running')
-              : result.count === 0
-                ? t('search', 'runZero')
-                : result.count === 1
-                  ? t('search', 'runOne')
-                  : fill(t('search', 'run'), {n: result.count.toLocaleString('en-US')})}
+            {runLabel(result.count, run.isPending)}
           </Button>
         )}
       </div>
 
-      <p className="max-w-[36em] text-muted-foreground">
-        {t('search', 'credit')}{' '}
-        <a
-          className="underline underline-offset-2 hover:text-foreground"
-          href="https://www.ncbi.nlm.nih.gov/home/about/policies/"
-          target="_blank"
-          rel="noreferrer"
-        >
-          {t('search', 'creditLink')}
-        </a>
-      </p>
+      <PubmedCredit />
     </section>
   );
 }

@@ -1,30 +1,36 @@
-/** The Strategy view: the ways in, the document, how its saving goes, and a conflict. */
+/** The Strategy view: the ways in, the document, how its saving goes, a conflict, and PubMed beside it. */
 import {useRef, useState} from 'react';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {ConceptList} from '@/components/search/strategy/ConceptList';
+import {StrategyCheckPane} from '@/components/search/strategy/StrategyCheckPane';
 import {StartOverDialog} from '@/components/search/strategy/StartOverDialog';
 import {StrategyConflictDialog} from '@/components/search/strategy/StrategyConflictDialog';
 import {StrategySkeleton} from '@/components/search/strategy/StrategySkeleton';
 import {StrategyStart} from '@/components/search/strategy/StrategyStart';
 import {TextStrategyEditor} from '@/components/search/strategy/TextStrategyEditor';
 import {Button} from '@/components/ui/button';
+import {useStrategyCheck} from '@/hooks/search/useStrategyCheck';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
+import {useTermCounts} from '@/hooks/search/useTermCounts';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur, focusedOpener, returnFocus} from '@/lib/dialogOpener';
 import {newBlocksStrategy} from '@/lib/search/strategyDocument';
+import type {PubmedSearchStarted} from '@/services/searchService';
 
 interface StrategyViewProps {
   projectId: string;
   draft: StrategyDraft;
   visible: boolean;
   onLogSearch: () => void;
+  /** A run made a search of the project. */
+  onStarted: (started: PubmedSearchStarted) => void;
 }
 
 /** Outside the component: there the React Compiler reads a call named `use...` as a hook. */
 const takeTheirs = (draft: StrategyDraft) => draft.useTheirs();
 
-export function StrategyView({projectId, draft, visible, onLogSearch}: StrategyViewProps) {
+export function StrategyView({projectId, draft, visible, onLogSearch, onStarted}: StrategyViewProps) {
   const {page, document: strategyDocument, saved, state, conflict, revision} = draft;
   // *Paste a PubMed query*: an editor with no document until a good query is in it.
   const [pasting, setPasting] = useState<number | null>(null);
@@ -34,6 +40,17 @@ export function StrategyView({projectId, draft, visible, onLogSearch}: StrategyV
   const root = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
+
+  // Only the stored version is checked, counted and run: never a half-saved draft. A viewer asks nothing.
+  const canAsk = page?.can_review === true;
+  const queryText = (canAsk && strategyDocument && saved?.query_text) || null;
+  const check = useStrategyCheck(projectId, queryText);
+  const settled = !check.checking && (check.failed !== null || check.askedText === queryText);
+  const counts = useTermCounts(
+    projectId,
+    strategyDocument?.mode === 'blocks' ? strategyDocument.concepts.flatMap((concept) => concept.terms) : [],
+    queryText !== null && !draft.unsaved && settled,
+  );
 
   if (!page) {
     return (
@@ -65,7 +82,7 @@ export function StrategyView({projectId, draft, visible, onLogSearch}: StrategyV
           : t('strategy', 'noStrategy');
 
   return (
-    <div ref={root} hidden={!visible} className="space-y-3 p-2 text-[13px]">
+    <div ref={root} hidden={!visible} className="@container/strategy space-y-3 p-2 text-[13px]">
       {!canReview && <p className="max-w-[36em] text-muted-foreground">{t('strategy', 'readOnly')}</p>}
       {conflict && (
         <div role="status" className="flex max-w-[36em] flex-wrap items-center gap-x-2 text-destructive">
@@ -112,29 +129,52 @@ export function StrategyView({projectId, draft, visible, onLogSearch}: StrategyV
               </Button>
             )}
           </div>
-          {strategyDocument?.mode === 'blocks' ? (
-            <ConceptList
-              key={revision}
-              projectId={projectId}
-              document={strategyDocument}
-              page={page}
-              saved={saved}
-              locked={conflict !== null}
-              onEdit={draft.edit}
-            />
-          ) : (
-            writing && (
-              <TextStrategyEditor
-                key={revision}
-                document={textDocument}
-                saved={saved}
-                readOnly={!canReview || conflict !== null}
-                autoFocus={pasting === revision}
-                onEdit={draft.edit}
-                onRefused={draft.holdText}
+          {/* One column, the pane first; two from 900 px of the view, the pane second. */}
+          <div
+            className={
+              strategyDocument
+                ? 'grid gap-4 @[56.25rem]/strategy:grid-cols-[minmax(0,36em)_minmax(0,1fr)] @[56.25rem]/strategy:items-start'
+                : undefined
+            }
+          >
+            <div className="min-w-0">
+              {strategyDocument?.mode === 'blocks' ? (
+                <ConceptList
+                  key={revision}
+                  projectId={projectId}
+                  document={strategyDocument}
+                  page={page}
+                  saved={saved}
+                  countOf={counts.countOf}
+                  locked={conflict !== null}
+                  onEdit={draft.edit}
+                />
+              ) : (
+                writing && (
+                  <TextStrategyEditor
+                    key={revision}
+                    document={textDocument}
+                    saved={saved}
+                    readOnly={!canReview || conflict !== null}
+                    autoFocus={pasting === revision}
+                    onEdit={draft.edit}
+                    onRefused={draft.holdText}
+                  />
+                )
+              )}
+            </div>
+            {strategyDocument && (
+              <StrategyCheckPane
+                projectId={projectId}
+                draft={draft}
+                check={check}
+                queryText={queryText}
+                counts={counts}
+                canReview={canReview}
+                onStarted={onStarted}
               />
-            )
-          )}
+            )}
+          </div>
         </>
       )}
       <StartOverDialog

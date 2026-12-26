@@ -24,6 +24,8 @@ export function searchErrorMessage(error: unknown): string {
       return t('search', 'errUnavailable');
     case 'EXTERNAL_SERVICE_ERROR':
       return t('search', 'errPubmed');
+    case 'STRATEGY_CHANGED':
+      return t('strategy', 'changedBeforeRun');
     case 'SEARCH_TOO_LARGE': {
       const {count, limit} = error.details ?? {};
       return `${tooLargeMessage(Number(count), Number(limit))} ${t('search', 'tooManySplit')}`;

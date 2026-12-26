@@ -20,10 +20,10 @@ const started = {search_id: 's1', sync_run_id: null, count: 0, import_status: nu
 type Write = () => {mutateAsync: (input: never) => Promise<unknown>};
 
 const MUTATIONS: [string, Write, string, unknown][] = [
-  ['run', () => useRunPubmedQuery('p1'), '*/api/v1/projects/p1/searches/pubmed', 'asthma'],
+  ['run', () => useRunPubmedQuery('p1'), '*/api/v1/projects/p1/searches/pubmed', {query: 'asthma'}],
   ['retry', () => useRetrySearchImport('p1'), '*/api/v1/projects/p1/searches/s1/import', 's1'],
   // The same write as `run`, from the text a row kept.
-  ['run again', () => useRunPubmedQuery('p1'), '*/api/v1/projects/p1/searches/pubmed', 'asthma AND hea*'],
+  ['run again', () => useRunPubmedQuery('p1'), '*/api/v1/projects/p1/searches/pubmed', {query: 'asthma AND hea*'}],
   ['log', () => useLogSearch('p1'), '*/api/v1/projects/p1/searches', {source: 'embase', searched_on: '2026-12-01', reported_count: 0}],
   ['correct', () => useCorrectSearch('p1'), '*/api/v1/projects/p1/searches/s1', {id: 's1', body: {platform: 'Ovid'}}],
   ['withdraw', () => useWithdrawSearch('p1'), '*/api/v1/projects/p1/searches/s1/withdraw', 's1'],
@@ -46,6 +46,28 @@ describe.each(MUTATIONS)('%s', (_name, useIt, url, input) => {
     await act(() => result.current.mutateAsync(input as never).catch(() => undefined));
 
     for (const key of KEYS) expect(client.getQueryState(key('p1'))?.isInvalidated).toBe(true);
+    client.clear();
+  });
+});
+
+describe('the run of a strategy', () => {
+  it.each([
+    [{query: 'asthma', strategyVersion: 3}, {query_text: 'asthma', strategy_version: 3}],
+    [{query: 'asthma'}, {query_text: 'asthma'}],
+  ])('sends %o', async (input, body) => {
+    const sent: unknown[] = [];
+    server.use(
+      http.post('*/api/v1/projects/p1/searches/pubmed', async ({request}) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ok: true, data: started}, {status: 202});
+      }),
+    );
+    const client = new QueryClient();
+    const {result} = renderHook(() => useRunPubmedQuery('p1'), {
+      wrapper: ({children}: {children: ReactNode}) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await act(() => result.current.mutateAsync(input));
+    expect(sent).toEqual([{...body, searched_on: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/)}]);
     client.clear();
   });
 });

@@ -220,6 +220,7 @@ export function SearchListRow({row, isLatest, actions}: {row: SearchRow; isLates
                 {note}
               </p>
             ))}
+            {row.strategy === 'earlier' && <p className="text-muted-foreground">{t('search', 'earlierStrategy')}</p>}
             {isLatest && <p className="text-muted-foreground">{lastSearched(row.searched_on, localToday())}</p>}
           </div>
         </div>

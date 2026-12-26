@@ -1,6 +1,7 @@
 /**
  * The Search section's two views. Both stay mounted once seen, one hidden, so a
- * switch loses no typed text; the strategy draft is read here, above both.
+ * switch loses no typed text; the strategy draft is read here, above both, and so
+ * is the search just started, which either view may start and Sources shows.
  */
 import {useEffect, useRef, useState} from 'react';
 import {useLocation, useSearchParams} from 'react-router';
@@ -10,6 +11,7 @@ import {SearchSection} from '@/components/search/SearchSection';
 import {StrategyView} from '@/components/search/strategy/StrategyView';
 import {useStrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
+import type {PubmedSearchStarted} from '@/services/searchService';
 
 export function SearchTab({projectId}: {projectId: string}) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -20,6 +22,13 @@ export function SearchTab({projectId}: {projectId: string}) {
   const [visited, setVisited] = useState(onStrategy);
   if (onStrategy && !visited) setVisited(true);
   const draft = useStrategyDraft(projectId, visited);
+  // The last search run here: said when its import did not start, and focused.
+  const [saved, setSaved] = useState<PubmedSearchStarted | null>(null);
+  const [toFocus, setToFocus] = useState<string | null>(null);
+  const onStarted = (started: PubmedSearchStarted | null) => {
+    setSaved(started);
+    if (started) setToFocus(started.search_id);
+  };
 
   const wasOnStrategy = useRef(onStrategy);
   useEffect(() => {
@@ -39,6 +48,10 @@ export function SearchTab({projectId}: {projectId: string}) {
       <SearchSection
         projectId={projectId}
         visible={!onStrategy}
+        saved={saved}
+        toFocus={toFocus}
+        onStarted={onStarted}
+        onFocus={setToFocus}
         unsavedStrategy={draft.unsaved}
         strategySentOnLeave={draft.sentOnLeave}
         onAbandonStrategy={draft.abandon}
@@ -49,6 +62,10 @@ export function SearchTab({projectId}: {projectId: string}) {
           projectId={projectId}
           draft={draft}
           visible={onStrategy}
+          onStarted={(started) => {
+            onStarted(started);
+            setSearchParams(paramsWith({searchTab: 'sources'}), {replace: true});
+          }}
           // Guarded: the panel it opens would take the place of one with unsaved text.
           onLogSearch={() => guardedNavigate(`${pathname}?${paramsWith({searchTab: 'sources', searchPanel: 'log'})}`)}
         />
