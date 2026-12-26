@@ -482,7 +482,7 @@ test.describe("The final mark", () => {
         await setBarWidth(page, width);
         await expect(label(page), where).toBeVisible({ visible: labelled && width >= 988 });
         await expect(page.getByRole("button", { name: "Save", exact: true }), where).toBeVisible();
-        // On a phone only the page's name is in the breadcrumb: it is never cut for a button of the mark.
+        // From 400 to 740 only the page's name is in the breadcrumb, and it is whole.
         expect(await barFaults(page, { wholeCrumbs: width >= 400 && width < 740 }), where).toEqual([]);
       }
     };
@@ -555,5 +555,16 @@ test.describe("The final mark", () => {
     await choose(page, (await menuOf(page)).find((item) => item.startsWith("Versions"))!);
     await expect(marksIn(page)).toHaveCount(2);
     await both("the versions", DIALOG);
+    await page.keyboard.press("Escape");
+
+    // Record amendment and Save at once, on the larger phones: the page's name stays whole.
+    await saveFields(page, seat.token, seat.projectId, { condition_studied: "Type 2 diabetes" });
+    await openProtocolOf(seat);
+    await title(page).fill("Unsaved title");
+    for (const width of [390, 414, 480]) {
+      await page.setViewportSize({ width, height: 740 });
+      expect(await barFaults(page, { wholeCrumbs: true }), `the bar at ${width}px`).toEqual([]);
+      await expect(amendButton(page), `${width}px`).toBeVisible({ visible: width >= 480 });
+    }
   });
 });
