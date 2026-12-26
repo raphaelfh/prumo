@@ -1,0 +1,297 @@
+/**
+ * The home of Title & abstract: how many are left, one button, the last record and the quiet
+ * rows; under them my last answers, or the criteria on a first visit. No set-up step stands
+ * before the button, whatever is chosen. The tab holds the panel and the duplicate check.
+ */
+import {useQuery} from '@tanstack/react-query';
+import {useEffect, useRef, useState} from 'react';
+import {Link, useSearchParams} from 'react-router';
+
+import {ErrorState} from '@/components/patterns/ErrorState';
+import {Button} from '@/components/ui/button';
+import {KbdBadge} from '@/components/ui/kbd-badge';
+import {useAuth} from '@/contexts/AuthContext';
+import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
+import type {DuplicateCheckRequest} from '@/hooks/screening/useDuplicates';
+import {useScreeningCounts} from '@/hooks/screening/useScreeningCounts';
+import {screeningRecordsQueryOptions} from '@/hooks/screening/useScreeningRecords';
+import {useIsPhone} from '@/hooks/use-mobile';
+import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
+import {t} from '@/lib/copy';
+import {recordName, type AnswerQueueState, type FailedAnswer} from '@/lib/screening/answerQueue';
+import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
+import {
+  homeNumbers,
+  isNewRecords,
+  lastAnswers,
+  lastRecord,
+  rememberDone,
+  whoDecides,
+  type HomeNumbers,
+} from '@/lib/screening/home';
+import {inMyQueue, isReadOnly} from '@/lib/screening/records';
+import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
+import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
+
+import {DuplicateCheckLine} from '../duplicates/DuplicateCheckLine';
+import {LoadingState, NoRecords} from '../ScreeningParts';
+import type {Answer} from './AnswerMark';
+import {CriteriaView} from './CriteriaView';
+import {HomeRows} from './HomeRows';
+import {LastAnswers} from './LastAnswers';
+import {LastRecord} from './LastRecord';
+import {NothingLeft} from './NothingLeft';
+
+const COUNT = new Intl.NumberFormat('en-US');
+/** While a colleague's answer is awaited. */
+const WAITING_READ_MS = 60_000;
+
+const isWaiting = ({left, waiting}: HomeNumbers) => left === 0 && waiting > 0;
+
+interface TitleHomeProps {
+  projectId: string;
+  config: ScreeningConfigRead;
+  check: DuplicateCheckRead | undefined;
+  request: DuplicateCheckRequest;
+  onSetup: () => void;
+  onMethods: () => void;
+}
+
+export function TitleHome({projectId, config, check, request, onSetup, onMethods}: TitleHomeProps) {
+  const viewer = isReadOnly(config);
+  const records = useQuery({
+    ...screeningRecordsQueryOptions(projectId, 'title_abstract'),
+    refetchOnMount: 'always',
+    refetchInterval: ({state}) =>
+      !viewer && state.data && isWaiting(homeNumbers(state.data.rows)) ? WAITING_READ_MS : false,
+  });
+
+  if (records.data === undefined) {
+    if (!records.isError) return <LoadingState />;
+    return <ErrorState message={t('screeningHome', 'loadError')} onRetry={() => void records.refetch()} />;
+  }
+  const {rows, inclusion_criteria: inclusion, undoable} = records.data;
+  if (rows.length === 0) return <NoRecords canImport={!viewer} />;
+  return (
+    <Home
+      projectId={projectId}
+      config={config}
+      rows={rows}
+      // The protocol's own exclusion reasons: the read's may be the usual ones, which are no criteria.
+      criteria={{inclusion, exclusion: config.exclusion_reasons}}
+      undoable={undoable}
+      check={check}
+      request={request}
+      onSetup={onSetup}
+      onMethods={onMethods}
+    />
+  );
+}
+
+interface HomeProps extends TitleHomeProps {
+  rows: ScreeningRecordRow[];
+  criteria: {inclusion: string[]; exclusion: string[]};
+  undoable: Parameters<typeof lastRecord>[1];
+}
+
+function Home({projectId, config, rows, criteria, undoable, check, request, onSetup, onMethods}: HomeProps) {
+  const viewer = isReadOnly(config);
+  const userId = useAuth().user?.id ?? '';
+  const phone = useIsPhone();
+  const [, setSearchParams] = useSearchParams();
+  const {queue, state} = useAnswerQueue(projectId);
+  const counts = useScreeningCounts(projectId, !viewer);
+  const [refusal, setRefusal] = useState<string | null>(null);
+
+  const numbers = homeNumbers(rows);
+  const {total, answered, decided, left, held} = numbers;
+  const nothingLeft = !viewer && left === 0;
+  const newRecords = !viewer && left > 0 && isNewRecords(userId, projectId, rows.filter(inMyQueue).map((r) => r.article_id));
+
+  const heldKey = held.join(',');
+  useEffect(() => {
+    if (nothingLeft) rememberDone(userId, projectId, heldKey ? heldKey.split(',') : []);
+  }, [nothingLeft, userId, projectId, heldKey]);
+
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  /** Another address of Screening: the record, queue and filter of this one are dropped. */
+  const go = (view: string, extra: Record<string, string> = {}) =>
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      ['article', 'status', 'read'].forEach((name) => next.delete(name));
+      next.set('screeningTab', view);
+      Object.entries(extra).forEach(([name, value]) => next.set(name, value));
+      return next;
+    });
+  const openQueue = () => go('title_abstract', {read: '1'});
+  const lookAgain = (article: string) => go('title_abstract', {article});
+
+  const undo = () => {
+    setRefusal(null);
+    void queue.undo().then((undone) => {
+      if (!mounted.current) return;
+      if (undone) return openQueue();
+      const {notice} = queue.snapshot();
+      if (notice?.kind === 'refused') setRefusal(answerErrorMessage(notice.error));
+    });
+  };
+
+  const answeredBefore = rows.some((row) => row.my_decision !== null);
+  let main: {label: string; run: () => void} | null = null;
+  if (left > 0 && !viewer) {
+    main = {label: t('screeningHome', answeredBefore ? 'continue' : 'start'), run: openQueue};
+  } else if (nothingLeft) {
+    if (counts.second_look > 0) main = {label: t('screeningHome', 'openSecondLook'), run: () => go('second_look')};
+    else if (counts.full_text > 0) main = {label: t('screeningHome', 'openFullText'), run: () => go('full_text')};
+    else if (held.length > 0 && config.can_manage) {
+      main = {label: t('screeningHome', 'openDuplicates'), run: () => go('duplicates')};
+    }
+  }
+  useKeyboardShortcuts({
+    bindings: [
+      {type: 'chord', key: 'Enter', yieldToControls: true, ignoreRepeat: true, handler: () => main?.run()},
+    ],
+    enabled: main !== null,
+  });
+
+  const last = viewer ? null : lastRecord(rows, undoable);
+  const answers = viewer ? [] : lastAnswers(rows);
+  const hasCriteria = criteria.inclusion.length + criteria.exclusion.length > 0;
+
+  let headline = t('screeningHome', 'left').replace('{{n}}', COUNT.format(left));
+  if (viewer) {
+    headline = t('screeningHome', 'viewerCounts')
+      .replace('{{total}}', COUNT.format(total))
+      .replace('{{decided}}', COUNT.format(decided));
+  } else if (newRecords) {
+    headline =
+      left === 1 ? t('screeningHome', 'newOne') : t('screeningHome', 'newMany').replace('{{n}}', COUNT.format(left));
+  }
+
+  return (
+    <div className="@container p-4 sm:p-6">
+      <div
+        data-testid="home-grid"
+        className="grid grid-cols-1 gap-x-10 gap-y-8 @[40rem]:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] @[60rem]:gap-x-16"
+      >
+        <div className="flex min-w-0 flex-col items-start gap-3">
+          {nothingLeft ? (
+            <NothingLeft
+              projectId={projectId}
+              userId={userId}
+              numbers={numbers}
+              toResolve={counts.second_look}
+              forFullText={counts.full_text}
+              canManage={config.can_manage}
+            />
+          ) : (
+            <h1 className="text-2xl font-semibold text-foreground">{headline}</h1>
+          )}
+          {!viewer && left > 0 && <p className="text-sm text-muted-foreground">{t('screeningHome', 'intro')}</p>}
+          {!hasCriteria && config.can_manage && (
+            <p className="text-[13px] text-muted-foreground">
+              {t('screeningHome', 'noCriteria')}{' '}
+              <Link to={{search: '?tab=protocol&section=eligibility'}} className="text-foreground underline">
+                {t('screeningHome', 'addCriteria')}
+              </Link>
+            </p>
+          )}
+          {main && (
+            <Button type="button" className="mt-1 h-11 w-full gap-2 @[40rem]:h-10 @[40rem]:w-auto" onClick={main.run}>
+              {main.label}
+              <KbdBadge keys={['Enter']} className="border-primary-foreground/40 bg-transparent text-primary-foreground" />
+            </Button>
+          )}
+          {!viewer && (
+            <div className="w-full min-w-0 empty:hidden">
+              {state.failed ? (
+                <NotSaved
+                  failed={state.failed}
+                  canManage={config.can_manage}
+                  onRetry={() => void queue.retry()}
+                  onOpen={({kind, record}: FailedAnswer) => (kind === 'answer' ? openQueue() : lookAgain(record.articleId))}
+                  onSetup={onSetup}
+                />
+              ) : (
+                last && (
+                  <LastRecord
+                    record={recordName(last.row.first_author, last.row.publication_year, last.row.title)}
+                    answer={last.row.my_decision as Answer}
+                    onLookAgain={() => lookAgain(last.row.article_id)}
+                    onUndo={last.undo ? undo : undefined}
+                  />
+                )
+              )}
+            </div>
+          )}
+          <p role="status" className="text-[13px] text-foreground empty:hidden">
+            {refusal}
+          </p>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-3">
+          {config.can_manage && <DuplicateCheckLine check={check} request={request} />}
+          <HomeRows
+            decides={whoDecides(config).title_abstract}
+            answered={viewer ? decided : answered}
+            total={total}
+            onSetup={onSetup}
+            onAllRecords={() => go('all_records')}
+            onMethods={onMethods}
+          />
+        </div>
+
+        {!viewer && (
+          <div className="min-w-0 empty:hidden @[40rem]:col-span-2">
+            {answers.length === 0
+              ? !answeredBefore && hasCriteria && <CriteriaView criteria={criteria} />
+              : !phone && <LastAnswers rows={answers} onOpen={lookAgain} />}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface NotSavedProps {
+  failed: NonNullable<AnswerQueueState['failed']>;
+  canManage: boolean;
+  onRetry: () => void;
+  onOpen: (failed: FailedAnswer) => void;
+  onSetup: () => void;
+}
+
+/** An answer the server does not have, in the place of the last record. */
+function NotSaved({failed, canManage, onRetry, onOpen, onSetup}: NotSavedProps) {
+  return (
+    <div className="flex flex-col items-start gap-1 text-[13px]">
+      <p className="font-medium text-foreground">
+        {t('screeningHome', 'notSaved').replace('{{record}}', () => failed.record.name)}
+      </p>
+      <p className="text-muted-foreground">{answerErrorMessage(failed.error)}</p>
+      <div className="flex flex-wrap gap-2">
+        {failed.retry ? (
+          <Button type="button" variant="outline" size="xs" onClick={onRetry}>
+            {t('screeningHome', 'retry')}
+          </Button>
+        ) : (
+          <Button type="button" variant="outline" size="xs" onClick={() => onOpen(failed)}>
+            {t('screeningHome', 'openRecord')}
+          </Button>
+        )}
+        {canManage && answerFailure(failed.error) === 'needs_setup' && (
+          <Button type="button" variant="outline" size="xs" onClick={onSetup}>
+            {t('screeningHome', 'openSetup')}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

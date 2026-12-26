@@ -16,11 +16,12 @@ vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
 import {toast} from 'sonner';
 
-import {WhoDecides} from '@/components/screening/WhoDecides';
+import {WhoDecides, WhoDecidesRead} from '@/components/screening/WhoDecides';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import type {
   ScreeningPolicyPreview,
   ScreeningPolicyRead,
+  ScreeningConfigRead,
 } from '@/services/screeningService';
 import {server} from '@/test/mocks/server';
 
@@ -630,5 +631,43 @@ describe('WhoDecides', () => {
     await user.click(screen.getByRole('button', {name: 'Try again'}));
 
     expect(await group(TA)).toBeInTheDocument();
+  });
+});
+
+describe('WhoDecidesRead', () => {
+  const renderRead = (overrides: Partial<ScreeningConfigRead>) =>
+    render(
+      <WhoDecidesRead
+        config={{reviewer_count: null, full_text_reviewer_count: null, ...overrides} as ScreeningConfigRead}
+      />,
+    );
+  const section = (name: string) => screen.getByRole('region', {name});
+
+  it('says the stored choices with no control', () => {
+    renderRead({
+      reviewer_count: 2,
+      full_text_reviewer_count: null,
+      title_abstract_decides: 'two_people',
+      full_text_decides: 'none',
+    });
+
+    expect(section(TA)).toHaveTextContent(TWO);
+    expect(section(FT)).toHaveTextContent(NO_FT);
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('reads the counts where the new fields are missing', () => {
+    renderRead({reviewer_count: 1, full_text_reviewer_count: 2});
+
+    expect(section(TA)).toHaveTextContent(ONE);
+    expect(section(FT)).toHaveTextContent(TWO);
+  });
+
+  it('says that nobody has chosen', () => {
+    renderRead({});
+
+    expect(screen.getByText('Nobody has chosen yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('region')).toBeNull();
   });
 });
