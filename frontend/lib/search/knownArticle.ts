@@ -23,6 +23,7 @@ export function parseKnownArticle(text: string): KnownArticle | null {
   const id = PUBMED_URL.exec(written)?.[1] ?? written;
   if (PMID.test(id)) return {kind: 'pmid', value: id};
   const path = DOI_URL.exec(written)?.[1];
-  const doi = path === undefined ? written : unescaped(path);
-  return doi !== null && DOI.test(doi) ? {kind: 'doi', value: doi.toLowerCase()} : null;
+  // Tested as it is stored: lower case can be longer.
+  const doi = (path === undefined ? written : unescaped(path))?.toLowerCase();
+  return doi !== undefined && DOI.test(doi) ? {kind: 'doi', value: doi} : null;
 }

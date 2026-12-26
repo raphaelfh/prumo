@@ -26,6 +26,8 @@ describe('parseKnownArticle', () => {
     '10.1056/has"quote',
     '10.1056/has[bracket]',
     `10.1056/${'a'.repeat(201)}`,
+    // Longer in lower case, as the server measures it.
+    `10.1056/${'\u0130'.repeat(150)}`,
     'https://example.org/31452104',
     'https://doi.org/heart',
     'https://doi.org/10.1056/%E0%A4%A',
