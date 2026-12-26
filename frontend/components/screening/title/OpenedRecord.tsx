@@ -18,10 +18,12 @@ import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
-import {holdUnsavedAnswer, recordName, type RuledOn} from '@/lib/screening/answerQueue';
+import type {RuledOn} from '@/lib/screening/answerQueue';
+import {holdUnsavedAnswer} from '@/lib/screening/answerQueues';
 import type {ScreeningView} from '@/lib/screening/place';
 import {recordMode, recordStatus} from '@/lib/screening/recordMode';
 import {secondLookRows} from '@/lib/screening/records';
+import {recordName} from '@/lib/screening/recordMeta';
 import {cn} from '@/lib/utils';
 
 import {RecordStatusChip} from '../RecordStatusChip';

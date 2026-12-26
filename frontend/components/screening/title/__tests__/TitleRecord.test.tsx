@@ -45,7 +45,7 @@ import {TooltipProvider} from '@/components/ui/tooltip';
 import {HeaderActionsProvider, useHeaderActions, useHeaderBack, usePanelToggle} from '@/contexts/HeaderActionsContext';
 import {SidebarProvider} from '@/contexts/SidebarContext';
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
-import {clearAnswerQueues} from '@/lib/screening/answerQueue';
+import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {ScreeningAssignmentRead, ScreeningConfigRead, ScreeningDecisionCreate} from '@/services/screeningService';
 import {server} from '@/test/mocks/server';
 

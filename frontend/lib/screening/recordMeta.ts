@@ -1,6 +1,6 @@
 /**
  * Display rules for the screened record's meta line: which language and
- * article-type values earn a chip, and the PubMed link for a PMID.
+ * article-type values earn a chip, the PubMed link for a PMID, and a record's short name.
  */
 import {formatZoteroItemTypeForDisplay} from '@/lib/zoteroItemTypes';
 
@@ -44,4 +44,11 @@ export function articleTypeChipLabel(raw: string | null | undefined): string | n
 export function pubmedUrl(pmid: string | null | undefined): string | null {
   const value = pmid?.trim() ?? '';
   return PMID.test(value) ? `https://pubmed.ncbi.nlm.nih.gov/${value}/` : null;
+}
+
+/** "Barros 2022", from an author kept as "Last, First"; the title where no author is known. */
+export function recordName(firstAuthor: string | null, year: number | null, title: string): string {
+  const last = firstAuthor?.split(',')[0].trim();
+  if (!last) return title;
+  return year === null ? last : `${last} ${year}`;
 }

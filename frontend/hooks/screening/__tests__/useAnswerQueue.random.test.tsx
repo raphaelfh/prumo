@@ -32,7 +32,8 @@ import {assignmentQueryOptions} from '@/hooks/screening/useScreeningAssignment';
 import {ApiError} from '@/integrations/api/client';
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
 import {screeningKeys} from '@/lib/query-keys/screening';
-import {clearAnswerQueues, type AnswerQueue} from '@/lib/screening/answerQueue';
+import type {AnswerQueue} from '@/lib/screening/answerQueue';
+import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {
   ScreeningArbitrationCreate,
   ScreeningAssignmentRead,

@@ -3,7 +3,7 @@ import {useId} from 'react';
 
 import {t} from '@/lib/copy';
 import {sourceLabel} from '@/lib/duplicates/groups';
-import {recordName} from '@/lib/screening/answerQueue';
+import {recordName} from '@/lib/screening/recordMeta';
 import type {ScreeningRecordRow} from '@/services/screeningService';
 import {decisionLabel} from '../ScreeningParts';
 import {AnswerMark, type Answer} from './AnswerMark';

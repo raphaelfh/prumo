@@ -7,7 +7,7 @@ import {IS_LOCAL_SUPABASE, SUPABASE_ENV, SUPABASE_EXPECTED_ISSUER, SUPABASE_STOR
 import {useNavigate} from "react-router";
 import {forgetExit} from "@/hooks/useLeaveGuard";
 import {RESET_PASSWORD_PATH} from "@/lib/routes";
-import {clearAnswerQueues} from "@/lib/screening/answerQueue";
+import {clearAnswerQueues} from "@/lib/screening/answerQueues";
 import {usePubmedImportRuns} from "@/stores/pubmedImportRuns";
 import {useSectionExtractionJobs} from "@/stores/sectionExtractionJobs";
 import {clearAllStrategyDrafts} from "@/stores/strategyDrafts";

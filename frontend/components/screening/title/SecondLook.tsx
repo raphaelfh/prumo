@@ -9,9 +9,9 @@ import {KbdBadge} from '@/components/ui/kbd-badge';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
-import {recordName} from '@/lib/screening/answerQueue';
 import {screeningErrorMessage} from '@/lib/screening/errors';
 import {isReadOnly, secondLookRows} from '@/lib/screening/records';
+import {recordName} from '@/lib/screening/recordMeta';
 import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
 
 import {LoadingState, Notice} from '../ScreeningParts';

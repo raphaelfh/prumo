@@ -106,13 +106,8 @@ import {newProject} from '@/lib/copy/newProject';
 import {protocolStart} from '@/lib/copy/protocolStart';
 import {modifierKey} from '@/lib/platform';
 import {ApiError} from '@/integrations/api/client';
-import {
-  answerQueueOf,
-  anyUnsavedAnswer,
-  clearAnswerQueues,
-  createAnswerQueue,
-  type AnswerQueue,
-} from '@/lib/screening/answerQueue';
+import {createAnswerQueue, type AnswerQueue} from '@/lib/screening/answerQueue';
+import {answerQueueOf, anyUnsavedAnswer, clearAnswerQueues} from '@/lib/screening/answerQueues';
 import {createProject} from '@/services/projectsService';
 import type {ScreeningAssignmentRead} from '@/services/screeningService';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';

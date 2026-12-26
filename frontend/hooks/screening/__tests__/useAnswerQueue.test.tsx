@@ -28,7 +28,8 @@ import {
   row,
 } from '@/components/screening/__tests__/screeningWorkspace.fixtures';
 import {useAnswerQueue, useQueueRecord} from '@/hooks/screening/useAnswerQueue';
-import {clearAnswerQueues, type AnswerQueue} from '@/lib/screening/answerQueue';
+import type {AnswerQueue} from '@/lib/screening/answerQueue';
+import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import type {ScreeningAssignmentRead, ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';

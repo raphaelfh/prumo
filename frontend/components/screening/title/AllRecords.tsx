@@ -10,10 +10,10 @@ import {EmptyListState, ListCount, ListToolbarSearch} from '@/components/shared/
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useListKeyboardShortcuts} from '@/hooks/useListKeyboardShortcuts';
 import {t} from '@/lib/copy';
-import {recordName} from '@/lib/screening/answerQueue';
 import {screeningErrorMessage} from '@/lib/screening/errors';
 import {prismaSourceLabel} from '@/lib/screening/prismaSource';
 import {filterRecords, isReadOnly, sortRecords} from '@/lib/screening/records';
+import {recordName} from '@/lib/screening/recordMeta';
 import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
 
 import {LoadingState, NoRecords, decisionLabel} from '../ScreeningParts';

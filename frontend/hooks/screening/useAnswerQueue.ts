@@ -18,18 +18,13 @@ import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import type {ErrorResult} from '@/lib/error-utils';
 import {screeningKeys} from '@/lib/query-keys/screening';
-import {
-  answerQueueOf,
-  createAnswerQueue,
-  recordName,
-  type AnswerQueue,
-  type AnswerQueueState,
-  type RecordChange,
-} from '@/lib/screening/answerQueue';
+import {createAnswerQueue, type AnswerQueue, type AnswerQueueState, type RecordChange} from '@/lib/screening/answerQueue';
+import {answerQueueOf} from '@/lib/screening/answerQueues';
 import {answerErrorMessage} from '@/lib/screening/errors';
 import {noticeText} from '@/lib/screening/notices';
 import {recordStatus} from '@/lib/screening/recordMode';
 import {inMyQueue} from '@/lib/screening/records';
+import {recordName} from '@/lib/screening/recordMeta';
 import {
   fetchAssignment,
   submitArbitration,

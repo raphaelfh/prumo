@@ -9,7 +9,7 @@ vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}))
 
 import {config, row, VIEWER} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
 import {SecondLook} from '@/components/screening/title/SecondLook';
-import {clearAnswerQueues} from '@/lib/screening/answerQueue';
+import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {ScreeningRecordRow} from '@/services/screeningService';
 
 import {address, fakeScrolling, renderList, serveLists, windowWidth} from './listHarness';

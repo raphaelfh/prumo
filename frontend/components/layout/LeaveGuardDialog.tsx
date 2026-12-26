@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import {confirmLeave, forgetExit, noteRefusal} from '@/hooks/useLeaveGuard';
 import {useShellLocation} from '@/hooks/useShellLocation';
-import {anyUnsavedAnswer, watchRefusals, watchUnsavedAnswers} from '@/lib/screening/answerQueue';
+import {anyUnsavedAnswer, watchRefusals, watchUnsavedAnswers} from '@/lib/screening/answerQueues';
 import {noticeText} from '@/lib/screening/notices';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
 import {forgetArrival, leaveCreation, useAnyStartText} from '@/stores/protocolStartText';

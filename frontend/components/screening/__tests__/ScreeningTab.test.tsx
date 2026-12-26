@@ -37,7 +37,7 @@ import {TooltipProvider} from '@/components/ui/tooltip';
 import {HeaderActionsProvider, useHeaderActions, useHeaderBack, usePanelToggle} from '@/contexts/HeaderActionsContext';
 import {SidebarProvider} from '@/contexts/SidebarContext';
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
-import {clearAnswerQueues} from '@/lib/screening/answerQueue';
+import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
 import type {ScreeningConfigRead, ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
 import {group} from '@/test/helpers/duplicateGroups';

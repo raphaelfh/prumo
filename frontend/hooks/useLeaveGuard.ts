@@ -15,7 +15,7 @@
  */
 import {useCallback, useEffect, useRef} from 'react';
 import {useNavigate, type NavigateOptions} from 'react-router';
-import {anyUnsavedAnswer} from '@/lib/screening/answerQueue';
+import {anyUnsavedAnswer} from '@/lib/screening/answerQueues';
 import {useLeaveGuardStore, type GuardedPage} from '@/stores/leaveGuard';
 import {anyStartText} from '@/stores/protocolStartText';
 

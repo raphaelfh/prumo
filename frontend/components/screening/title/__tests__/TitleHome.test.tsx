@@ -35,7 +35,7 @@ import {SetupView} from '@/components/screening/title/SetupView';
 import {TitleHome} from '@/components/screening/title/TitleHome';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import type {DuplicateCheckRequest} from '@/hooks/screening/useDuplicates';
-import {answerQueueOf, clearAnswerQueues} from '@/lib/screening/answerQueue';
+import {answerQueueOf, clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
 import type {ScreeningConfigRead, ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
 import {server} from '@/test/mocks/server';

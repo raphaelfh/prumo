@@ -18,9 +18,10 @@ import {useIsPanelCover} from '@/hooks/use-mobile';
 import {isDialogOpen} from '@/hooks/useKeyboardShortcuts';
 import {useSidePanel} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
-import {recordName, type AnswerQueueState} from '@/lib/screening/answerQueue';
+import type {AnswerQueueState} from '@/lib/screening/answerQueue';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
 import {lastRecord} from '@/lib/screening/home';
+import {recordName} from '@/lib/screening/recordMeta';
 import type {ScreeningAssignmentRead, ScreeningConfigRead, ScreeningRecordsRead} from '@/services/screeningService';
 
 import {AiSuggestionPanel} from '../AiSuggestionPanel';

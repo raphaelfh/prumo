@@ -22,7 +22,19 @@
  * more is sent, and a late response changes nothing.
  */
 import {ApiError} from '@/integrations/api/client';
-import {answerFailure, RECORD_CHANGED, SETTLED_BY_COLLEAGUE, SETTLED_DIFFERENTLY} from '@/lib/screening/errors';
+import {
+  bodyOf,
+  canTake,
+  hasArrived,
+  isStored,
+  rationaleOf,
+  settledByColleague,
+  type DecisionWrite,
+  type Sent,
+  type Write,
+} from '@/lib/screening/answerWrite';
+import {answerFailure, RECORD_CHANGED, SETTLED_BY_COLLEAGUE} from '@/lib/screening/errors';
+import {recordName} from '@/lib/screening/recordMeta';
 import type {
   ScreeningArbitrationCreate,
   ScreeningAssignmentRead,
@@ -184,79 +196,6 @@ export interface AnswerQueue {
   /** The server gives one record no more. */
   lost(assignmentId: string): void;
   close(): void;
-}
-
-interface Sent {
-  record: RecordRef;
-  /** Read the record first: an earlier try may have arrived. */
-  check: boolean;
-  /** The record stays open until the answer is stored. */
-  stays: boolean;
-  keeps: boolean;
-  /** The note typed for this record when it was given: Retry sends a later one. */
-  draft: string | undefined;
-  /** The decision the server stored. */
-  decisionId: string | null;
-  done(stored: boolean): void;
-}
-type DecisionWrite = Sent & {
-  kind: 'answer' | 'change';
-  body: ScreeningDecisionCreate;
-  /** What was sent for this record without an answer: the server may hold one of them. */
-  lost: ScreeningDecisionCreate[];
-};
-type RulingWrite = Sent & {
-  kind: 'ruling';
-  body: ScreeningArbitrationCreate & {decision: Decision};
-  /** An earlier try had another note. A read never shows a ruling's note, so this one is sent anyway. */
-  renoted: boolean;
-};
-type Write = DecisionWrite | RulingWrite;
-
-/** The server does not normalise a note, so each try carries the very same one: none when blank. */
-function rationaleOf(note: string | undefined): {rationale?: string} {
-  const rationale = note?.trim();
-  return rationale ? {rationale} : {};
-}
-
-function bodyOf({decision, note, aiSuggestionId}: GivenAnswer): ScreeningDecisionCreate {
-  return {
-    decision,
-    ...rationaleOf(note),
-    ...(aiSuggestionId ? {ai_suggestion_id: aiSuggestionId} : {}),
-  };
-}
-
-function isStored(body: ScreeningDecisionCreate, {my_decision: mine}: ScreeningAssignmentRead): boolean {
-  return (
-    mine !== null &&
-    mine.decision === body.decision &&
-    mine.rationale === (body.rationale ?? null) &&
-    mine.exclusion_reason === null
-  );
-}
-
-function hasArrived(write: Write, read: ScreeningAssignmentRead): boolean {
-  if (write.kind !== 'ruling') return isStored(write.body, read);
-  // A ruling is made to differ from what stood, so the same outcome is this one, or a colleague's.
-  return read.outcome?.kind === 'arbitrated' && read.outcome.decision === write.body.decision;
-}
-
-/** What to say when a colleague has settled the record and this ruling was given without seeing it. */
-function settledByColleague(write: Write, {outcome, ruling_id}: ScreeningAssignmentRead): ApiError | null {
-  if (write.kind !== 'ruling' || outcome?.kind !== 'arbitrated' || outcome.settled_by_me !== false) return null;
-  if (ruling_id && ruling_id === write.body.seen_ruling_id) return null;
-  return outcome.decision === write.body.decision
-    ? new ApiError(SETTLED_BY_COLLEAGUE, 'settled the same way', 409, undefined, {
-        note: Boolean(write.body.rationale),
-        ruling: ruling_id,
-      })
-    : new ApiError(SETTLED_DIFFERENTLY, 'settled differently', 409, undefined, {decision: outcome.decision});
-}
-
-function canTake(write: Write, read: ScreeningAssignmentRead): boolean {
-  if (write.kind === 'ruling') return read.can_resolve;
-  return read.can_change || read.status === 'awaiting_me';
 }
 
 export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
@@ -812,72 +751,4 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       emit();
     },
   };
-}
-
-/** "Barros 2022", from an author kept as "Last, First"; the title where no author is known. */
-export function recordName(firstAuthor: string | null, year: number | null, title: string): string {
-  const last = firstAuthor?.split(',')[0].trim();
-  if (!last) return title;
-  return year === null ? last : `${last} ${year}`;
-}
-
-/** The queues of the account signed in, by person and project. */
-const queues = new Map<string, AnswerQueue>();
-const watchers = new Set<() => void>();
-const refusalWatchers = new Set<(refusal: AnswerRefusal) => void>();
-const tell = () => watchers.forEach((watcher) => watcher());
-
-export function answerQueueOf(userId: string, projectId: string, make: () => AnswerQueue): AnswerQueue {
-  const key = `${userId}:${projectId}`;
-  const held = queues.get(key);
-  if (held) return held;
-  const queue = make();
-  queues.set(key, queue);
-  let heard: AnswerNotice | null = null;
-  queue.subscribe(() => {
-    const {notice} = queue.snapshot();
-    const isNews = notice !== heard;
-    heard = notice;
-    // First, so that nothing goes on as if the answer had been saved.
-    if (isNews && notice?.kind === 'refused') refusalWatchers.forEach((watcher) => watcher(notice));
-    tell();
-  });
-  return queue;
-}
-
-/** Answers that no queue holds and a screen still shows as not saved. */
-const onScreen = new Set<symbol>();
-
-/** An answer that a screen shows as not saved counts too, until the function returned is called. */
-export function holdUnsavedAnswer(): () => void {
-  const held = Symbol('answer');
-  onScreen.add(held);
-  tell();
-  return () => {
-    if (onScreen.delete(held)) tell();
-  };
-}
-
-/** Whether signing out or closing the window would lose an answer, in any project. */
-export const anyUnsavedAnswer = (): boolean =>
-  onScreen.size > 0 || [...queues.values()].some((queue) => queue.snapshot().unsaved);
-
-export function watchUnsavedAnswers(watcher: () => void): () => void {
-  watchers.add(watcher);
-  return () => void watchers.delete(watcher);
-}
-
-/** Hears each answer or undo that was refused, in any project. */
-export function watchRefusals(watcher: (refusal: AnswerRefusal) => void): () => void {
-  refusalWatchers.add(watcher);
-  return () => void refusalWatchers.delete(watcher);
-}
-
-/** Another account, or none: nothing of the last one is sent or shown any more. */
-export function clearAnswerQueues(): void {
-  const all = [...queues.values()];
-  queues.clear();
-  onScreen.clear();
-  all.forEach((queue) => queue.close());
-  tell();
 }

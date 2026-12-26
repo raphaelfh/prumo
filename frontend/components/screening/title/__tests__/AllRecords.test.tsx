@@ -13,7 +13,8 @@ import {assignmentFor, config, DECIDE_URL, ok, row, RECORDS_URL, VIEWER} from '@
 import {AllRecords} from '@/components/screening/title/AllRecords';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
-import {clearAnswerQueues, type AnswerQueue} from '@/lib/screening/answerQueue';
+import type {AnswerQueue} from '@/lib/screening/answerQueue';
+import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import {setSingleKeys} from '@/lib/singleKeys';
 import {server} from '@/test/mocks/server';
 

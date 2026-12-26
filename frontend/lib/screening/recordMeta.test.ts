@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {articleTypeChipLabel, languageChipLabel, pubmedUrl} from '@/lib/screening/recordMeta';
+import {articleTypeChipLabel, languageChipLabel, pubmedUrl, recordName} from '@/lib/screening/recordMeta';
 
 describe('languageChipLabel', () => {
   it.each(['eng', 'EN', 'English', 'en-GB', 'en_US', ' eng ', '', '  ', null, undefined])(
@@ -62,5 +62,17 @@ describe('pubmedUrl', () => {
 
   it.each(['abc', '12a', '', null, undefined])('returns null for a non-numeric PMID (%j)', (raw) => {
     expect(pubmedUrl(raw)).toBeNull();
+  });
+});
+
+describe('recordName', () => {
+  it.each([
+    ['Barros, Luiz', 2022, 'Barros 2022'],
+    ['WHO Working Group', 2020, 'WHO Working Group 2020'],
+    ['Barros, Luiz', null, 'Barros'],
+    [null, 2022, 'A title'],
+    ['  ', 2022, 'A title'],
+  ])('%s, %s: %s', (author, year, name) => {
+    expect(recordName(author, year, 'A title')).toBe(name);
   });
 });
