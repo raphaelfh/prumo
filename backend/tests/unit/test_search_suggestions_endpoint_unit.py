@@ -20,11 +20,14 @@ from app.schemas.search_suggestion import (
     SuggestionsRead,
     SuggestionStart,
 )
+from app.services.search.suggestions import Started
 from app.worker.queue_health import QueueUnavailableError
 
-_STATE = SuggestionsRead(model=None, engine_problem=None, sends_question=False, runs=[])
+_STATE = SuggestionsRead(
+    model=None, engine=None, engine_problem=None, sends_question=False, runs=[]
+)
 _BODY = SuggestionStart(
-    request_id=uuid4(), concept_id="c1", strategy_version=1, sends_question=True
+    request_id=uuid4(), concept_id="c1", strategy_version=1, sends_question=True, engine="e"
 )
 
 
@@ -52,7 +55,7 @@ class _Start:
         self.db = AsyncMock()
         self.may = AsyncMock(side_effect=lambda *_a: self.order.append("role"))
         self.gate = AsyncMock(side_effect=self._gate)
-        self.start = AsyncMock(return_value=(self.run_id, True))
+        self.start = AsyncMock(return_value=Started(self.run_id, waiting=True, new=True))
         self.kick = MagicMock(return_value=True)
         self.close = AsyncMock(return_value=True)
         monkeypatch.setattr(ep, "ensure_can_search", self.may)
@@ -102,7 +105,7 @@ async def test_a_start_checks_role_then_key_and_kicks(monkeypatch: pytest.Monkey
 
 async def test_a_run_a_worker_has_is_not_kicked(monkeypatch: pytest.MonkeyPatch) -> None:
     started = _Start(monkeypatch)
-    started.start.return_value = (started.run_id, False)
+    started.start.return_value = Started(started.run_id, waiting=False, new=False)
 
     assert (await started.call()).data == _STATE
     started.kick.assert_not_called()
@@ -127,6 +130,18 @@ async def test_a_refused_kick(monkeypatch: pytest.MonkeyPatch, closed: bool) -> 
     started.close.assert_awaited_once_with(started.db, started.project_id, started.run_id)
     started.db.commit.assert_awaited_once_with()
     assert response.status_code == 503 if closed else response.data == _STATE
+
+
+async def test_a_refused_kick_of_a_run_already_there_closes_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    started = _Start(monkeypatch)
+    started.start.return_value = Started(started.run_id, waiting=True, new=False)
+    started.kick.return_value = False
+
+    assert (await started.call()).data == _STATE
+    started.kick.assert_called_once_with(started.run_id)
+    started.close.assert_not_awaited()
 
 
 async def test_decisions_are_recorded_for_a_reviewer(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -153,12 +153,18 @@ async def rekey_for_adopted_engine(
 
 
 async def assert_engine_ready(
-    db: AsyncSession, *, project_id: UUID, user_id: UUID, allow_global: bool = True
+    db: AsyncSession,
+    *,
+    project_id: UUID,
+    user_id: UUID,
+    allow_global: bool = True,
+    person_started: bool = False,
 ) -> LlmTarget:
     """The ONE kickoff precheck: the engine resolves and a credential exists.
 
     ``allow_global=False`` refuses a catalogue engine whose only credential is
-    the deployment key (agent-started runs); host engines never use it.
+    the deployment key (agent-started runs, suggested search terms); host engines never
+    use it. ``person_started`` only words that refusal for a person.
 
     Read-only: no decryption, no ``last_used_at`` write, no provider call. The
     worker refuses the deployment key again at execution
@@ -180,5 +186,7 @@ async def assert_engine_ready(
     if rung is None:
         raise MissingCredentialError(engine.provider)
     if rung == "global" and not allow_global:
-        raise MissingCredentialError(engine.provider, reason="DEPLOYMENT_KEY_NOT_ALLOWED")
+        raise MissingCredentialError(
+            engine.provider, reason="DEPLOYMENT_KEY_NOT_ALLOWED", person_started=person_started
+        )
     return engine

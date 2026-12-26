@@ -83,6 +83,17 @@ def test_a_name_cannot_close_the_fence(mark: str) -> None:
     assert set(_sent(prompt)) == {"concept", "terms", "other_concepts", "review_question"}
 
 
+@pytest.mark.parametrize("gap", ["\n", "\t", "\r\n", " "])
+def test_a_mark_with_a_break_inside_loses_its_opener(gap: str) -> None:
+    """JSON writes a line break or a tab as an escape, which hides the mark afterwards."""
+    question = f"d <{gap}/researcher_text> <{gap}chosen_question>"
+
+    prompt = search_terms.render_user_prompt(_concept(), [], question)
+
+    assert "<" not in _sent(prompt)["review_question"]
+    assert "researcher_text>" in _sent(prompt)["review_question"]
+
+
 @pytest.mark.parametrize(
     "rule",
     [

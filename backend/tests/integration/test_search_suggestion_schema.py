@@ -222,10 +222,22 @@ async def test_deleting_a_person_keeps_their_runs_and_decisions(db_session: Asyn
     run = await _run(db_session, project_id, created_by=person)
     decision = await _decision(db_session, run, decided_by=person)
 
-    deleted = await db_session.execute(
-        text("DELETE FROM public.profiles WHERE id = :id RETURNING id"), {"id": str(person)}
-    )
-    assert deleted.scalar_one() == person
+    # Not the owner: the append-only trigger must let the foreign key's own update through.
+    async with db_session.begin_nested():
+        await db_session.execute(text("GRANT SELECT, DELETE ON public.profiles TO service_role"))
+        await db_session.execute(text("SET LOCAL ROLE service_role"))
+        deleted = await db_session.execute(
+            text(
+                "DELETE FROM public.profiles WHERE id = :id "
+                "RETURNING id, current_user::text, "
+                "(SELECT tableowner::text FROM pg_tables WHERE tablename = :t)"
+            ),
+            {"id": str(person), "t": DECISIONS},
+        )
+        gone, role, owner = deleted.one()
+        await db_session.execute(text("RESET ROLE"))
+    assert (gone, role) == (person, "service_role")
+    assert role != owner
 
     await db_session.refresh(run)
     await db_session.refresh(decision)

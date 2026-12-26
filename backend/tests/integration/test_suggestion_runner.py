@@ -333,11 +333,23 @@ async def test_the_whole_call_has_its_own_time(
     monkeypatch.setattr(runner, "CALL_SECONDS", 0.05)
     run_id = await ask.start()
 
-    await ask.run(run_id, RecordedLlm(during=lambda _call: asyncio.sleep(5)))
+    async def cut(_call: Call) -> None:
+        try:
+            await asyncio.sleep(5)
+        except asyncio.CancelledError as cancelled:
+            attach_failed_usage(cancelled, _SPENT)  # as the real call does
+            raise
+
+    await ask.run(run_id, RecordedLlm(during=cut))
 
     row = await ask.read(run_id)
     assert (row.outcome, row.error_code) == ("failed", "TIMEOUT")
-    assert _snapshot(row)["usage"] == _UNUSED
+    assert _snapshot(row)["usage"] == {
+        "prompt_tokens": 100,
+        "completion_tokens": 7,
+        "request_ids": ["resp-1"],
+    }
+    assert [entry.outcome for entry in ask.sink.entries] == ["failed"]
 
 
 async def test_no_transaction_is_open_during_the_calls(ask: _Suggestion) -> None:
@@ -572,10 +584,15 @@ async def test_a_run_closed_meanwhile_keeps_its_end(ask: _Suggestion, fails: boo
         await _close(ask, run_id)
 
     fail: dict[str, BaseException] = {search_terms.NAME: RuntimeError("x")} if fails else {}
-    await ask.run(run_id, RecordedLlm(suggestions=_REPLY, during=close, fail=fail))
+    with capture_logs() as logs:
+        await ask.run(run_id, RecordedLlm(suggestions=_REPLY, during=close, fail=fail))
 
     row = await ask.read(run_id)
     assert (row.outcome, row.error_code, row.candidates) == ("failed", "STOPPED", [])
+    (told,) = [log for log in logs if "stored" in log]
+    assert told["stored"] is False
+    if fails:
+        assert (told["error_code"], told["error_type"]) == (None, "RuntimeError")
 
 
 async def test_a_run_closed_before_its_call_makes_none(ask: _Suggestion) -> None:
@@ -667,10 +684,13 @@ async def test_how_each_error_ends(ask: _Suggestion, error: Exception, code: str
     run_id = await ask.start()
     attach_failed_usage(error, _SPENT)
 
-    await ask.run(run_id, RecordedLlm(fail={search_terms.NAME: error}))
+    with capture_logs() as logs:
+        await ask.run(run_id, RecordedLlm(fail={search_terms.NAME: error}))
 
     row = await ask.read(run_id)
     assert (row.outcome, row.error_code, row.candidates) == ("failed", code, [])
+    (told,) = [log for log in logs if log["event"] == "search_suggestion.failed"]
+    assert (told["stored"], told["error_code"]) == (True, code)
     assert _snapshot(row)["usage"]["prompt_tokens"] == 100
     assert [entry.outcome for entry in ask.sink.entries] == ["failed"]
 
@@ -695,6 +715,26 @@ async def test_how_each_error_before_the_call_ends(
     await ask.run(run_id, llm)
 
     await ask.assert_nothing_sent(run_id, llm, code)
+
+
+async def test_an_end_that_cannot_be_stored_still_tells_the_failure(
+    ask: _Suggestion, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def down(*_args: Any, **_kwargs: Any) -> bool:
+        raise ConnectionError
+
+    monkeypatch.setattr(SearchSuggestionRepository, "finish", down)
+    run_id = await ask.start()
+
+    with capture_logs() as logs, pytest.raises(ConnectionError):
+        await ask.run(run_id, RecordedLlm(fail={search_terms.NAME: RuntimeError("x")}))
+
+    (told,) = [log for log in logs if log["event"] == "search_suggestion.failed"]
+    assert (told["stored"], told["error_code"], told["error_type"]) == (
+        False,
+        None,
+        "RuntimeError",
+    )
 
 
 async def test_a_lost_ledger_row_is_a_failure(ask: _Suggestion) -> None:

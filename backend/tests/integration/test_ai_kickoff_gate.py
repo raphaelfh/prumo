@@ -65,6 +65,11 @@ async def test_the_deployment_key_is_refused_when_asked(
         409,
         {"reason": "DEPLOYMENT_KEY_NOT_ALLOWED"},
     )
+    # A person asked, not an agent.
+    assert error.message == (
+        "This needs your own or the project's own key for openai; "
+        "the deployment key is not used. Add one in Settings."
+    )
 
 
 async def test_the_deployment_key_still_serves_the_other_kickoffs(

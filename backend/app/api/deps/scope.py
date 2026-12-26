@@ -102,7 +102,11 @@ async def assert_ai_kickoff(
     else:
         await ensure_project_reviewer(db, project_id, current_user_sub)
     return await engine_credentials.assert_engine_ready(
-        db, project_id=project_id, user_id=current_user_sub, allow_global=allow_global
+        db,
+        project_id=project_id,
+        user_id=current_user_sub,
+        allow_global=allow_global,
+        person_started=True,
     )
 
 

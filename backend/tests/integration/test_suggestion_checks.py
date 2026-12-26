@@ -12,6 +12,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from structlog.testing import capture_logs
 
 from app.core.config import settings
 from app.core.error_handler import AuthorizationError, NotFoundError
@@ -193,6 +194,54 @@ async def test_a_term_that_would_break_the_query_is_dropped(session_factory: Fac
     assert (checked.unknown_headings, checked.unchecked_headings) == (0, 0)
     assert checks.mesh.calls == []
     assert checks.pubmed.queries == ['"cough"[tiab]']
+
+
+async def test_a_term_with_an_invisible_character_is_dropped(session_factory: Factory) -> None:
+    hidden = ["heart failure\u200b", "heart\u202eeruliaf", "co\u00adugh", "\ufeffcough"]
+    async with _checks(session_factory) as checks:
+        checked = await checks.run(
+            [*hidden, "cough"], hidden, has=[{"kind": "word", "text": "heart failure"}]
+        )
+
+    assert _names(checked) == ["cough"]
+    assert (checked.unknown_headings, checks.mesh.calls) == (0, [])
+
+
+@pytest.mark.parametrize(
+    ("why", "error_type"),
+    [
+        ("no_answer", "ExternalServiceError"),
+        ("quota", "RateLimitError"),
+        ("time", "TimeoutError"),
+    ],
+)
+async def test_why_headings_were_not_checked_is_logged_once(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch, why: str, error_type: str
+) -> None:
+    async with _checks(session_factory) as checks:
+        if why == "no_answer":
+            checks.mesh = MeshStub(_KNOWN, fails={"Sepsis"})
+        elif why == "quota":
+            for _ in range(LOOKUPS.amount):
+                spend(LOOKUPS, "mesh", checks.user)
+        else:
+            monkeypatch.setattr(suggestion_checks, "HEADINGS_SECONDS", 0)
+        with capture_logs() as logs:
+            checked = await checks.run(headings=["Sepsis", "Asthma"])
+
+    told = [log for log in logs if log["event"] == "search_suggestion.headings_unchecked"]
+    assert [(log["error_type"], log["unchecked"]) for log in told] == [(error_type, 2)]
+    assert checked.unchecked_headings == 2
+    assert "sepsis" not in repr(logs).lower()
+    assert "asthma" not in repr(logs).lower()
+
+
+async def test_nothing_is_logged_when_every_heading_was_checked(session_factory: Factory) -> None:
+    async with _checks(session_factory) as checks:
+        with capture_logs() as logs:
+            await checks.run(headings=["Sepsis", "Made Up"])
+
+    assert "search_suggestion.headings_unchecked" not in [log["event"] for log in logs]
 
 
 async def test_a_spent_quota_leaves_terms_not_counted(session_factory: Factory) -> None:

@@ -14045,6 +14045,11 @@ export interface components {
             /** Concept Id */
             concept_id: string;
             /**
+             * Engine
+             * @description The engine the page named, as the state gave it. Another one now: 409.
+             */
+            engine: string;
+            /**
              * Request Id
              * Format: uuid
              * @description Made by the browser: the same id never runs twice.
@@ -14063,6 +14068,11 @@ export interface components {
          * @description The newest run of each concept, and what the caller's next one would use.
          */
         SuggestionsRead: {
+            /**
+             * Engine
+             * @description Names that engine (provider, model and connection). A start sends it back.
+             */
+            engine: string | null;
             /** Engine Problem */
             engine_problem: ("MISSING_API_KEY" | "ENGINE_RETIRED" | "OWN_ENGINE_RETIRED" | "LLM_ENDPOINT_UNAVAILABLE") | null;
             /**
@@ -20051,7 +20061,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No usable engine or key of the caller's or the project's (MISSING_API_KEY, LLM_ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), or another strategy version is stored, or it has no such concept (STRATEGY_CHANGED) */
+            /** @description No usable engine or key of the caller's or the project's (MISSING_API_KEY, LLM_ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), or another engine than the page named (ENGINE_CHANGED), or another strategy version is stored, or it has no such concept (STRATEGY_CHANGED) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20072,7 +20082,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Over 5 new suggestion requests or 30 requests a minute */
+            /** @description Over 5 new suggestion requests a minute or 30 an hour, or over 30 requests a minute */
             429: {
                 headers: {
                     [name: string]: unknown;

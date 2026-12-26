@@ -75,12 +75,14 @@ async def read_search_suggestions(
         status.HTTP_409_CONFLICT: {
             "description": "No usable engine or key of the caller's or the project's "
             "(MISSING_API_KEY, LLM_ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), or another "
-            "strategy version is stored, or it has no such concept (STRATEGY_CHANGED)"
+            "engine than the page named (ENGINE_CHANGED), or another strategy version is "
+            "stored, or it has no such concept (STRATEGY_CHANGED)"
         },
         status.HTTP_413_CONTENT_TOO_LARGE: {"description": "A request body over 2,000,000 bytes"},
         status.HTTP_422_UNPROCESSABLE_CONTENT: {"description": "An unknown or invalid field"},
         status.HTTP_429_TOO_MANY_REQUESTS: {
-            "description": "Over 5 new suggestion requests or 30 requests a minute"
+            "description": "Over 5 new suggestion requests a minute or 30 an hour, or over "
+            "30 requests a minute"
         },
         status.HTTP_503_SERVICE_UNAVAILABLE: {
             "description": "The background queue is unavailable. A run this request stored "
@@ -108,13 +110,16 @@ async def start_search_suggestion(
         db, project_id=project_id, current_user_sub=user_sub, allow_global=False
     )
     try:
-        run_id, kick = await start_suggestion(
+        started = await start_suggestion(
             db, project_id=project_id, user_id=user_sub, engine=engine, body=body
         )
     except QueueUnavailableError:
         return queue_unavailable_response(str(trace_id))
-    if kick and not kick_search_suggestion(run_id):
-        closed = await close_unqueued(db, project_id, run_id)
+    queued = not started.waiting or kick_search_suggestion(started.run_id)
+    # A run that was already there may have its first message in the queue: it stays open,
+    # and its deadline ends it should that message be lost.
+    if started.new and not queued:
+        closed = await close_unqueued(db, project_id, started.run_id)
         await db.commit()
         if closed:  # else a worker has it: the first message arrived
             return queue_unavailable_response(str(trace_id))

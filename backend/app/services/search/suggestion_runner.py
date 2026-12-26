@@ -194,15 +194,24 @@ async def run_suggestion(
         return
     # Outside the handler: an error raised here must not carry the first one along.
     await db.rollback()
-    logger.warning(
-        "search_suggestion.failed", run_id=str(run_id), error_code=code, error_type=error_type
-    )
-    await finish(
-        outcome="failed",
-        error_code=code,
-        snapshot=trace.call.snapshot(spent) if trace.call else None,
-    )
-    await db.commit()
+    stored = False
+    try:
+        written = await finish(
+            outcome="failed",
+            error_code=code,
+            snapshot=trace.call.snapshot(spent) if trace.call else None,
+        )
+        await db.commit()
+        stored = written
+    finally:
+        # The code only when the row has it: a run closed meanwhile keeps its own end.
+        logger.warning(
+            "search_suggestion.failed",
+            run_id=str(run_id),
+            error_code=code if stored else None,
+            error_type=error_type,
+            stored=stored,
+        )
 
 
 async def _prepare(db: AsyncSession, request: _Request, model_for: ModelFor) -> _Prepared:

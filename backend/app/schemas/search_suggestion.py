@@ -37,6 +37,11 @@ class SuggestionStart(KnownKeysOnly):
     sends_question: bool = Field(
         description="Whether the page said that the review question is sent. It can only withhold."
     )
+    engine: str = Field(
+        min_length=1,
+        max_length=64,
+        description="The engine the page named, as the state gave it. Another one now: 409.",
+    )
 
 
 class SuggestionDecision(KnownKeysOnly):
@@ -79,6 +84,9 @@ class SuggestionsRead(BaseModel):
     """The newest run of each concept, and what the caller's next one would use."""
 
     model: str | None = Field(description="The label of the model the caller's next run uses.")
+    engine: str | None = Field(
+        description="Names that engine (provider, model and connection). A start sends it back."
+    )
     engine_problem: (
         Literal[
             "MISSING_API_KEY", "ENGINE_RETIRED", "OWN_ENGINE_RETIRED", "LLM_ENDPOINT_UNAVAILABLE"

@@ -918,6 +918,7 @@ class TestAssertAiKickoff:
             "project_id": pid,
             "user_id": uid,
             "allow_global": True,
+            "person_started": True,
         }
 
 

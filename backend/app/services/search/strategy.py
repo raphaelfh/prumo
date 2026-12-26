@@ -211,7 +211,8 @@ async def strategy_at(db: AsyncSession, project_id: UUID, version: int) -> Strat
 
     No role is checked: the caller runs ``ensure_can_search`` first, in the same session.
     """
-    saved = await saved_document(db, project_id)
-    if saved is None or saved[1] != version:
+    row = await _row(db, project_id)
+    # Before the document is read: a newer one may have a shape this code does not know.
+    if row is None or row.row_version != version:
         raise StrategyChangedError()
-    return saved[0]
+    return _document(row)

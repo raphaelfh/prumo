@@ -34,7 +34,7 @@ from app.schemas.llm_connection import (
 from app.schemas.llm_target import LlmTarget
 from app.services import engine_credentials
 from app.services.llm_connection_service import LlmConnectionService
-from app.services.search.quotas import SUGGESTIONS, spend
+from app.services.search.quotas import SUGGESTIONS, SUGGESTIONS_HOURLY, spend
 from app.services.search.strategy import save_strategy
 from app.worker import queue_health
 from tests.integration.conftest import SEED
@@ -71,6 +71,7 @@ class _Api:
         self.project_id, self.person = project_id, person
         self.url = f"/api/v1/projects/{project_id}/search-strategy/suggestions"
         self.kicked: list[UUID] = []
+        self.engine: str | None = None  # what the page read
 
     def body(self, **changes: Any) -> dict[str, Any]:
         return {
@@ -78,6 +79,7 @@ class _Api:
             "concept_id": "c1",
             "strategy_version": 1,
             "sends_question": True,
+            "engine": self.engine,
         } | changes
 
     def _headers(self, who: UUID | None) -> dict[str, str]:
@@ -207,6 +209,7 @@ async def api(session_factory: Factory, monkeypatch: pytest.MonkeyPatch) -> Asyn
                         row_version=None,
                         document=document(_strategy()),
                     )
+                made.engine = (await made.read()).json()["data"]["engine"]
                 yield made
         finally:
             app.dependency_overrides.clear()
@@ -256,6 +259,7 @@ async def test_only_the_deployment_key_is_409(api: _Api, monkeypatch: pytest.Mon
     response = await api.start(await api.member(keyed=False))
 
     assert _error(response) == (409, "MISSING_API_KEY")
+    assert "gent-started" not in response.json()["error"]["message"]
     assert (await api.runs(), api.kicked) == ([], [])
 
 
@@ -321,6 +325,77 @@ async def test_two_people_press_at_once_and_one_run_starts(
         assert [r["id"] for r in response.json()["data"]["runs"]] == [str(run.id)]
 
 
+async def _choose_engine(
+    api: _Api, *, model: str = _MODEL, provider: str = "openai", connection_id: str | None = None
+) -> None:
+    await api.sql(
+        "INSERT INTO public.user_project_engines "
+        "(user_id, project_id, provider, model, connection_id) "
+        "VALUES (:uid, :pid, :provider, :model, CAST(:connection AS uuid))",
+        uid=str(api.person),
+        provider=provider,
+        model=model,
+        connection=connection_id,
+    )
+
+
+async def test_an_engine_changed_since_the_page_was_read_gets_nothing(api: _Api) -> None:
+    await _choose_engine(api, model=_OTHER_MODEL)
+
+    refused = await api.start()
+
+    assert _error(refused) == (409, "ENGINE_CHANGED")
+    assert (await api.runs(), api.kicked) == ([], [])
+    now = (await api.read()).json()["data"]
+    assert (now["model"], now["engine"] != api.engine) == ("GPT-5.6 Sol", True)
+    assert (await api.start(engine=now["engine"])).status_code == 202
+    # The refused press spent nothing.
+    assert units_left(SUGGESTIONS, "suggest", api.person) == SUGGESTIONS.amount - 1
+
+
+async def test_another_host_of_the_same_model_is_another_engine(
+    api: _Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def usable(*_args: Any) -> object:
+        return object()
+
+    monkeypatch.setattr(engine_credentials, "owned_user_connection", usable)
+    host = str(uuid4())
+
+    async def on_host(*_args: Any) -> LlmTarget:
+        return LlmTarget(provider="openai_compatible", model="m", connection_id=host)
+
+    monkeypatch.setattr(engine_credentials, "resolve_engine", on_host)
+    first = (await api.read()).json()["data"]["engine"]
+    assert host not in first
+    host = str(uuid4())
+
+    assert _error(await api.start(engine=first)) == (409, "ENGINE_CHANGED")
+    assert await api.runs() == []
+
+
+async def test_a_run_already_there_is_answered_whatever_the_engine_is_now(api: _Api) -> None:
+    """Nothing more is sent for it, so there is nothing to refuse."""
+    request_id = str(uuid4())
+    run_id = await api.started(request_id=request_id)
+    await _choose_engine(api, model=_OTHER_MODEL)
+
+    response = await api.start(request_id=request_id)
+
+    assert response.status_code == 202, response.text
+    assert [r.id for r in await api.runs()] == [run_id]
+
+
+async def test_the_hour_has_a_limit_too(api: _Api) -> None:
+    for _ in range(SUGGESTIONS_HOURLY.amount):
+        spend(SUGGESTIONS_HOURLY, "suggest", api.person)
+
+    response = await api.start()
+
+    assert _error(response) == (429, "RATE_LIMIT_EXCEEDED")
+    assert await api.runs() == []
+
+
 async def test_the_sixth_new_run_in_a_minute_is_refused(api: _Api) -> None:
     for _ in range(5):
         await api.done()
@@ -364,11 +439,28 @@ async def test_a_refused_enqueue_closes_the_run(api: _Api, monkeypatch: pytest.M
     assert (run.outcome, run.error_code) == ("failed", "STOPPED")
 
 
-async def test_a_refused_second_enqueue_leaves_a_claimed_run_alone(
-    api: _Api, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("by", ["the_same_request", "another_person"])
+async def test_a_refused_second_enqueue_leaves_a_queued_run_open(
+    api: _Api, monkeypatch: pytest.MonkeyPatch, by: str
 ) -> None:
     request_id = str(uuid4())
     run_id = await api.started(request_id=request_id)
+    other = await api.member()
+    monkeypatch.setattr(endpoint, "kick_search_suggestion", lambda _run_id: False)
+
+    if by == "another_person":
+        response = await api.start(other)
+    else:
+        response = await api.start(request_id=request_id)
+
+    assert response.status_code == 202, response.text
+    assert [r["status"] for r in response.json()["data"]["runs"]] == ["running"]
+    await api.claim(run_id)  # its first message still runs it
+
+
+async def test_a_refused_enqueue_leaves_a_claimed_run_alone(
+    api: _Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
     close_unqueued = endpoint.close_unqueued
 
     async def claimed_meanwhile(db: AsyncSession, project_id: UUID, refused: UUID) -> bool:
@@ -378,11 +470,12 @@ async def test_a_refused_second_enqueue_leaves_a_claimed_run_alone(
     monkeypatch.setattr(endpoint, "kick_search_suggestion", lambda _run_id: False)
     monkeypatch.setattr(endpoint, "close_unqueued", claimed_meanwhile)
 
-    response = await api.start(request_id=request_id)
+    response = await api.start()
 
     assert response.status_code == 202, response.text
     assert [r["status"] for r in response.json()["data"]["runs"]] == ["running"]
-    await api.finish(run_id)
+    (run,) = await api.runs()
+    await api.finish(run.id)
     (run,) = await api.runs()
     assert run.outcome == "done"
 
@@ -466,7 +559,7 @@ async def test_the_state_tells_each_engine_problem(
 
     assert response.status_code == 200, response.text
     data = response.json()["data"]
-    assert (data["engine_problem"], data["model"]) == (problem, None)
+    assert (data["engine_problem"], data["model"], data["engine"]) == (problem, None, None)
 
 
 async def test_the_state_tells_whether_the_question_goes(api: _Api) -> None:

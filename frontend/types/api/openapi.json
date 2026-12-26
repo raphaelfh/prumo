@@ -25327,6 +25327,13 @@
             "title": "Concept Id",
             "type": "string"
           },
+          "engine": {
+            "description": "The engine the page named, as the state gave it. Another one now: 409.",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Engine",
+            "type": "string"
+          },
           "request_id": {
             "description": "Made by the browser: the same id never runs twice.",
             "format": "uuid",
@@ -25348,7 +25355,8 @@
           "request_id",
           "concept_id",
           "strategy_version",
-          "sends_question"
+          "sends_question",
+          "engine"
         ],
         "title": "SuggestionStart",
         "type": "object"
@@ -25356,6 +25364,18 @@
       "SuggestionsRead": {
         "description": "The newest run of each concept, and what the caller's next one would use.",
         "properties": {
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Names that engine (provider, model and connection). A start sends it back.",
+            "title": "Engine"
+          },
           "engine_problem": {
             "anyOf": [
               {
@@ -25399,6 +25419,7 @@
         },
         "required": [
           "model",
+          "engine",
           "engine_problem",
           "sends_question",
           "runs"
@@ -34864,7 +34885,7 @@
             "description": "Not a member of the project, or no such project"
           },
           "409": {
-            "description": "No usable engine or key of the caller's or the project's (MISSING_API_KEY, LLM_ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), or another strategy version is stored, or it has no such concept (STRATEGY_CHANGED)"
+            "description": "No usable engine or key of the caller's or the project's (MISSING_API_KEY, LLM_ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), or another engine than the page named (ENGINE_CHANGED), or another strategy version is stored, or it has no such concept (STRATEGY_CHANGED)"
           },
           "413": {
             "description": "A request body over 2,000,000 bytes"
@@ -34873,7 +34894,7 @@
             "description": "An unknown or invalid field"
           },
           "429": {
-            "description": "Over 5 new suggestion requests or 30 requests a minute"
+            "description": "Over 5 new suggestion requests a minute or 30 an hour, or over 30 requests a minute"
           },
           "503": {
             "description": "The background queue is unavailable. A run this request stored is closed"

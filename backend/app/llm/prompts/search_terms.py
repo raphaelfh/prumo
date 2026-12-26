@@ -53,13 +53,17 @@ class SuggestionReply(BaseModel):
 
 def render_user_prompt(concept: Concept, others: Sequence[str], question: str | None) -> str:
     """``others``: the names of the other concepts. ``question`` ``None`` is left out."""
+    # Each text on its own, before the JSON: that writes a line break as an escape, which
+    # would hide a fence mark with one inside.
+    inert = protocol_draft.inert
+    terms = [t.heading if isinstance(t, MeshTerm) else t.text for t in concept.terms]
     data: dict[str, Any] = {
-        "concept": concept.name,
-        "terms": [t.heading if isinstance(t, MeshTerm) else t.text for t in concept.terms],
-        "other_concepts": list(others),
+        "concept": inert(concept.name),
+        "terms": [inert(term) for term in terms],
+        "other_concepts": [inert(other) for other in others],
     }
     if question is not None:
-        data["review_question"] = question
+        data["review_question"] = inert(question)
     return protocol_draft.fenced(json.dumps(data, ensure_ascii=False))
 
 
