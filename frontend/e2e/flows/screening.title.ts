@@ -213,11 +213,12 @@ export function titleTests() {
       const page = await ownerPage(browser);
       const { projectId } = await reading(page, "go to", 2);
       const sent = countAnswers(page);
-      for (const [key, tab] of [["e", "extraction"], ["r", "prisma"]]) {
+      // Data extraction completes its own address when it opens, which would undo a Back sent before it.
+      for (const [key, address] of [["e", /[?&]extractionTab=/], ["r", /[?&]tab=prisma\b/]] as const) {
         await pastKeyGuard(page);
         await page.keyboard.press("g");
         await page.keyboard.press(key);
-        await expect(page).toHaveURL(new RegExp(`[?&]tab=${tab}\\b`));
+        await expect(page).toHaveURL(address);
         await page.goBack();
         await expect(answers(page)).toBeVisible();
       }
