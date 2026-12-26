@@ -124,8 +124,9 @@ strategy"). Phone: one column; uploads work, licensed exports are expected on a 
   study in ClinicalTrials.gov is that study's own: there the link is enough. In doubt the record is imported: the duplicate
   check shows a copy too many, nobody sees a lost study.
 - **A join from before that rule** is judged again when its record comes back, in the same file or by its id. A refused one
-  gives the record its own article, and its earlier events go with it: one record more in the project, one copy less in
-  PRISMA, the same number identified.
+  gives the record its own article, and its earlier events go with it: one record more in the project. With a search that
+  is one copy less in PRISMA and the same number identified; without one, where the join was not counted as a copy, it is
+  one more identified.
 - **A register run** matches a study by its NCT number alone, held in source `clinicaltrials` by an article still in the
   project (suffixes included, oldest first): the register gives one number to one study. Never by title or link. Every event
   that has an article stores the number that was asked for (`nct`) and the key of the title the register gave
@@ -529,6 +530,8 @@ What the counting rule cannot know, with the data the files carry:
 - Deleting an article also removes the matches it held.
 - A record that joined, before the "Same link" rule, an article whose title was edited since may come in as a copy when its
   file is imported again.
+- Two studies with one generic title ("Editorial"), one link and no PMID, DOI, year or author that differs are one article,
+  also when their site numbers, issues or pages differ.
 - One study whose title is written in two ways, with no PMID or DOI, is two articles even with one link.
 - A study brought in by a run and again by a file that has its brief title and no link counts twice, as two articles.
 - The record number of a CENTRAL export is not known (§12): until a tester sends a file, its records count by PMID or

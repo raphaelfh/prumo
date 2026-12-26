@@ -24,6 +24,8 @@ import re
 import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Collection, Iterable, Sequence
+from dataclasses import dataclass
+from functools import lru_cache
 from hashlib import sha256
 from itertools import chain, count
 from urllib.parse import unquote
@@ -123,18 +125,23 @@ def _is_initials(part: str, *, first: bool) -> bool:
     return len(letters) <= 1 or (not first and len(letters) <= 3 and part.isupper())
 
 
-def _other_family_name(one: str | None, other: str | None) -> bool:
-    """Whether two authors, both known, have different family names.
+# A link with thousands of articles compares each of their authors with every row of a batch.
+@lru_cache(maxsize=32_768)
+def _family_name(author: str) -> tuple[tuple[str, ...], bool]:
+    """The words of the name to compare, and whether they are the family name alone.
 
     It stands before the comma. Without one it can be at either end of the name.
     """
-    names = [
-        (_name_words(name.split(",", 1)[0]), True)
-        if "," in name
-        else (_full_name_words(name), False)
-        for name in (one or "", other or "")
-    ]
-    (a, a_is_family), (b, b_is_family) = names
+    if "," in author:
+        return _name_words(author.split(",", 1)[0]), True
+    return _full_name_words(author), False
+
+
+def _other_family_name(one: str | None, other: str | None) -> bool:
+    """Whether two authors, both known, have different family names."""
+    if not one or not other:
+        return False
+    (a, a_is_family), (b, b_is_family) = _family_name(one), _family_name(other)
     if not a or not b or "".join(a) == "".join(b):
         return False
     if a_is_family and b_is_family:
@@ -148,15 +155,41 @@ def _differ(one: object, other: object) -> bool:
     return bool(one) and bool(other) and one != other
 
 
-def _contradicts(record: RisArticleRecord, article: StoredArticle) -> bool:
-    """Whether a PMID, DOI, year or first author that both have says they are two studies."""
-    pmid, doi, _ = identity(record)
-    return (
-        _differ(pmid, article.pmid)
-        or _differ(doi, article.doi)
-        or _differ(record.publication_year, article.publication_year)
-        or _other_family_name(next(iter(record.authors or ()), None), article.first_author)
-    )
+@dataclass(frozen=True, slots=True)
+class _Study:
+    """What a record says of its study, worked out once for all the articles it is compared with."""
+
+    title_key: str
+    pmid: str | None
+    doi: str | None
+    url: str | None
+    year: int | None
+    first_author: str | None
+
+    @classmethod
+    def of(cls, record: RisArticleRecord) -> _Study:
+        return cls(
+            title_key(record.title),
+            *identity(record),
+            record.publication_year,
+            next(iter(record.authors or ()), None),
+        )
+
+    def is_that_of(self, article: StoredArticle, titles: Collection[str]) -> bool:
+        """The rule of ``is_same_study``."""
+        url = self.url
+        if url is not None and url == article.url_landing and _STUDY_PAGE.match(url):
+            return True
+        return self.title_key in titles and not self._contradicts(article)
+
+    def _contradicts(self, article: StoredArticle) -> bool:
+        """Whether a PMID, DOI, year or first author that both have says they are two studies."""
+        return (
+            _differ(self.pmid, article.pmid)
+            or _differ(self.doi, article.doi)
+            or _differ(self.year, article.publication_year)
+            or _other_family_name(self.first_author, article.first_author)
+        )
 
 
 def is_same_study(
@@ -168,10 +201,7 @@ def is_same_study(
     have made by the link alone. ``titles`` are the article's known ones. The page of a study
     in ClinicalTrials.gov is that study's own, whatever the title.
     """
-    url = identity(record)[2]
-    if url is not None and url == article.url_landing and _STUDY_PAGE.match(url):
-        return True
-    return title_key(record.title) in titles and not _contradicts(record, article)
+    return _Study.of(record).is_that_of(article, titles)
 
 
 class IdentityIndex:
@@ -214,19 +244,20 @@ class IdentityIndex:
                 self._by_title[(url, key)].add(place)
 
     def find(self, record: RisArticleRecord) -> UUID | None:
-        pmid, doi, url = identity(record)
-        if pmid is not None and pmid in self._by_pmid:
-            return self._by_pmid[pmid]
-        if doi is not None and doi in self._by_doi:
-            return self._by_doi[doi]
+        study = _Study.of(record)
+        if study.pmid is not None and study.pmid in self._by_pmid:
+            return self._by_pmid[study.pmid]
+        if study.doi is not None and study.doi in self._by_doi:
+            return self._by_doi[study.doi]
+        url = study.url
         if url is None or url not in self._by_link:
             return None
         # The first one of the link is all that the page of a registered study needs.
-        places = {self._by_link[url], *self._by_title.get((url, title_key(record.title)), ())}
+        places = {self._by_link[url], *self._by_title.get((url, study.title_key), ())}
         for place in sorted(places):
             article = self._linked[place]
             article_id: UUID = article.id
-            if is_same_study(record, article, self._titles[article_id]):
+            if study.is_that_of(article, self._titles[article_id]):
                 return article_id
         return None
 
@@ -303,22 +334,17 @@ def record_id(record: RisArticleRecord, source: str) -> str:
     return _fingerprint(record)
 
 
-def _shares_identifier(record: RisArticleRecord, held: HeldId) -> bool:
+def _shares_identifier(record: RisArticleRecord, article: StoredArticle) -> bool:
     pmid, doi, _ = identity(record)
-    return (pmid is not None and pmid == held.pmid) or (doi is not None and doi == held.doi)
+    return (pmid is not None and pmid == article.pmid) or (doi is not None and doi == article.doi)
 
 
-def _same_title(record: RisArticleRecord, held: HeldId, known: Collection[str]) -> bool:
-    """The article's title or the one the source gave, when no PMID or DOI says otherwise.
-
-    The one a doubtful event holds may be a lost study's: the article's ``known`` titles stand
-    for it.
-    """
+def _same_title(record: RisArticleRecord, held: HeldId) -> bool:
+    """The article's title or the one the source gave, when no PMID or DOI says otherwise."""
     pmid, doi, _ = identity(record)
-    if _differ(pmid, held.pmid) or _differ(doi, held.doi):
+    if _differ(pmid, held.article.pmid) or _differ(doi, held.article.doi):
         return False
-    given = known if held.is_doubtful else (held.event_title_key,)
-    return title_key(record.title) in (*given, title_key(held.article_title))
+    return title_key(record.title) in (held.event_title_key, title_key(held.article.title))
 
 
 def id_bases(record: RisArticleRecord, base: str) -> tuple[str, ...]:
@@ -454,10 +480,7 @@ class SeenRecords:
 
     def _add(self, held: HeldId) -> None:
         """A strong id is looked up by its family, a fingerprint exactly as it is."""
-        self._articles.setdefault(
-            held.article_id,
-            StoredArticle(held.article_id, held.article_title, held.pmid, held.doi),
-        )
+        self._articles.setdefault(held.article.id, held.article)
         self._held[_lookup_key(held.record_id)].append(held)
 
     def _numbered(self, position: int, fingerprint: str) -> str:
@@ -476,26 +499,33 @@ class SeenRecords:
         for event in self._by_position[position]:
             if self.confirms(event, record):
                 return event.article.id
-        for is_same in (_shares_identifier, self._is_titled):
-            for held in self._candidates(position, record, base):
-                if is_same(record, held):
-                    return held.article_id
+        candidates = self._candidates(position, record, base)
+        for held in candidates:
+            if _shares_identifier(record, held.article):
+                return held.article.id
+        for held in candidates:
+            if self._is_titled(record, held):
+                return held.article.id
         return None
 
     def confirms(self, event: FileEvent, record: RisArticleRecord) -> bool:
         """Whether the record, at the event's position in the file, is still of its article."""
-        if not event.is_doubtful:
-            return True
-        pmid, doi, _ = identity(record)
         article = event.article
         return (
-            (pmid is not None and pmid == article.pmid)
-            or (doi is not None and doi == article.doi)
+            not event.is_doubtful
+            or _shares_identifier(record, article)
             or is_same_study(record, article, self._titles[article.id])
         )
 
     def _is_titled(self, record: RisArticleRecord, held: HeldId) -> bool:
-        return _same_title(record, held, self._titles[held.article_id])
+        """Whether an equal title makes the record that of the id's article.
+
+        The title and id of a doubtful event may be a lost study's own, so they prove nothing:
+        the join is judged by the rule for a link.
+        """
+        if held.is_doubtful:
+            return is_same_study(record, held.article, self._titles[held.article.id])
+        return _same_title(record, held)
 
     def _candidates(self, position: int, record: RisArticleRecord, base: str) -> list[HeldId]:
         if base.startswith(FINGERPRINT):
@@ -520,9 +550,9 @@ class SeenRecords:
             if (
                 held.is_doubtful
                 and held.event_id is not None
-                and held.article_id != article_id
+                and held.article.id != article_id
                 and held.event_title_key == key
-                and not _shares_identifier(record, held)
+                and not _shares_identifier(record, held.article)
                 and not self._is_titled(record, held)
             ):
                 released[held.event_id] = True
@@ -556,16 +586,7 @@ class SeenRecords:
     def _hold(self, new_id: str, record: RisArticleRecord, article_id: UUID) -> None:
         # An article that no read brought is the one just made from this row.
         article = self._articles.get(article_id, new_article(article_id, record))
-        self._add(
-            HeldId(
-                new_id,
-                article_id,
-                title_key(record.title),
-                article.title,
-                pmid=article.pmid,
-                doi=article.doi,
-            )
-        )
+        self._add(HeldId(new_id, title_key(record.title), article))
 
     def renumber(
         self, record: RisArticleRecord, base: str, article_id: UUID, *, in_this_run: bool
@@ -592,5 +613,5 @@ class SeenRecords:
             (nth_id(overflow, n) for n in count(1)),
         )
         return _own_or_free(
-            [(held.record_id, held.article_id) for held in holders], article_id, free
+            [(held.record_id, held.article.id) for held in holders], article_id, free
         )

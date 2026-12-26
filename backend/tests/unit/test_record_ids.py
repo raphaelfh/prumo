@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -34,15 +33,19 @@ def _record(title: str = "A study", tags: Tags | None = None, **fields: Any) -> 
     return RisArticleRecord(title=title, ris_fields=tags or {}, **fields)
 
 
-def _held(article_id: UUID, record_id: str = "L1", **fields: Any) -> HeldId:
-    values: dict[str, Any] = {
-        "event_title_key": None,
-        "article_title": "A study",
-        "pmid": None,
-        "doi": None,
-        **fields,
-    }
-    return HeldId(record_id=record_id, article_id=article_id, **values)
+def _held(
+    article_id: UUID,
+    record_id: str = "L1",
+    *,
+    article_title: str = "A study",
+    event_title_key: str | None = None,
+    event_id: UUID | None = None,
+    is_doubtful: bool = False,
+    **article: Any,
+) -> HeldId:
+    values: dict[str, Any] = {"pmid": None, "doi": None, **article}
+    stored = StoredArticle(article_id, article_title, **values)
+    return HeldId(record_id, event_title_key, stored, event_id, is_doubtful)
 
 
 def _seen(
@@ -55,7 +58,7 @@ def _seen(
         held=held,
         in_run=in_run or [],
         matched=matched or [],
-        titles=known_titles(matched or [], []),
+        titles=known_titles([*(one.article for one in held), *(matched or [])], []),
     )
 
 
@@ -179,7 +182,7 @@ def test_the_position_answers_first() -> None:
         held=[_held(ARTICLE)],
         in_run=[],
         matched=[],
-        titles=known_titles([there], []),
+        titles=known_titles([there, _held(ARTICLE).article], []),
     )
 
     assert seen.find(3, _record(), "L1") == there.id
@@ -343,7 +346,7 @@ def test_renamed_ids() -> None:
 
 
 def test_renaming_goes_on_after_the_ninth_holder() -> None:
-    held = [_strong(one.record_id, one.article_id, to_rename=False) for one in _nine_holders()]
+    held = [_strong(one.record_id, one.article.id, to_rename=False) for one in _nine_holders()]
     tenth, eleventh = _strong("L1", uuid4()), _strong("L1#2", uuid4())
 
     assert renamed_ids([*held, tenth, eleventh]) == {
@@ -480,8 +483,9 @@ def test_a_doubtful_join_is_kept_only_for_the_same_study() -> None:
 
 def test_a_released_id_is_free_for_the_record_it_names() -> None:
     lost = title_key("Lost")
-    wrong = _held(ARTICLE, article_title="Kept", event_title_key=lost, is_doubtful=True)
-    wrong = replace(wrong, event_id=uuid4())
+    wrong = _held(
+        ARTICLE, article_title="Kept", event_title_key=lost, event_id=uuid4(), is_doubtful=True
+    )
     seen, record, own = _seen(wrong), _record("Lost"), uuid4()
 
     assert seen.find(0, record, "L1") is None
@@ -492,3 +496,26 @@ def test_a_released_id_is_free_for_the_record_it_names() -> None:
     seen = _seen(wrong)
     assert seen.release(0, _record("Third"), "L1", own) == {}
     assert seen.store(0, _record("Third"), "L1", own) == ("L1#2", False)
+
+
+@pytest.mark.parametrize(
+    ("article", "record"),
+    [
+        ({"publication_year": 2001}, {"publication_year": 2002}),
+        ({"first_author": "Silva, M"}, {"authors": ["Souza, M"]}),
+    ],
+    ids=["year", "author"],
+)
+def test_a_doubtful_id_does_not_confirm_what_the_link_rule_refuses(
+    article: dict[str, Any], record: dict[str, Any]
+) -> None:
+    held = {"event_title_key": title_key("A study"), "event_id": uuid4(), **article}
+    row = _record(**record)
+    doubtful, sure = _held(ARTICLE, is_doubtful=True, **held), _held(ARTICLE, **held)
+
+    assert _seen(doubtful).find(0, row, "L1") is None
+    assert _seen(doubtful).release(0, row, "L1", uuid4()) == {doubtful.event_id: True}
+    assert _seen(doubtful).find(0, _record(), "L1") == ARTICLE
+    # An id that is surely the article's needs no more than the title.
+    assert _seen(sure).find(0, row, "L1") == ARTICLE
+    assert _seen(sure).release(0, row, "L1", uuid4()) == {}

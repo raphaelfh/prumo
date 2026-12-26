@@ -109,13 +109,13 @@ class RegisterImportService(QueuedImportService[ClinicalTrialsClient, Study, Reg
         articles = {
             article.id: article
             for article in await self._articles.get_by_ids(
-                list({one.article_id for one in held}), project_id, fresh=True
+                list({one.article.id for one in held}), project_id, fresh=True
             )
         }
         matches: dict[str, RegisterMatch] = {}
         # Oldest event first, so a later title key replaces an earlier one.
         for one in held:
-            article = articles.get(one.article_id)
+            article = articles.get(one.article.id)
             if article is None:
                 continue
             nct = one.record_id.split("#", 1)[0]

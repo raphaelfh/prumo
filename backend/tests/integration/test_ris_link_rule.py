@@ -22,6 +22,7 @@ from app.services.search.record_ids import title_key
 from tests.integration.conftest import SEED
 from tests.integration.helpers.ris_import import (
     OTHER_SHA,
+    SHA,
     Factory,
     bvs_medline_record,
     count_rows,
@@ -83,19 +84,21 @@ async def _figures(factory: Factory, project_id: UUID) -> tuple[dict[str, int], 
         return counts, (await prisma_counts(session, project_id)).duplicates_removed
 
 
-async def _join_as_before(factory: Factory, project_id: UUID, title: str, to: str) -> None:
-    """The history the old rule left: the record ``title`` was a copy of the article ``to``."""
-    ids = await _articles(factory, project_id)
+async def _join_as_before(factory: Factory, project_id: UUID) -> None:
+    """The history the old rule left: the file's second record was a copy of its first."""
+    article_at = {
+        e.event_payload["position"]: e.article_id for e in await ris_events(factory, project_id)
+    }
     await run_sql(
         factory,
         update(ArticleSyncEvent)
-        .where(ArticleSyncEvent.article_id == ids[title])
+        .where(ArticleSyncEvent.article_id == article_at[1])
         .values(
-            article_id=ids[to],
+            article_id=article_at[0],
             status="skipped",
             event_payload=ArticleSyncEvent.event_payload.op("-")("titles_compared"),
         ),
-        text("DELETE FROM public.articles WHERE id = :a").bindparams(a=ids[title]),
+        text("DELETE FROM public.articles WHERE id = :a").bindparams(a=article_at[1]),
     )
 
 
@@ -241,7 +244,7 @@ async def test_the_same_file_again_brings_in_the_lost_study_once(
     records = [_with_link(kept), _with_link(lost)]
     async with throwaway_project(session_factory) as pid:
         first = await import_file(session_factory, pid, records, search=LILACS)
-        await _join_as_before(session_factory, pid, "Lost", to="Kept")
+        await _join_as_before(session_factory, pid)
         if not keys:
             await run_sql(session_factory, forget_ids(pid))
         else:
@@ -267,7 +270,7 @@ async def test_a_lost_study_with_a_repeat_in_the_file_comes_back_once(
     records = [_with_link(lilacs_record("lil-1", "Kept")), lost, lost]
     async with throwaway_project(session_factory) as pid:
         await import_file(session_factory, pid, records, search=LILACS)
-        await _join_as_before(session_factory, pid, "Lost", to="Kept")
+        await _join_as_before(session_factory, pid)
 
         [answer] = await import_file(session_factory, pid, records, search=LILACS)
 
@@ -282,7 +285,7 @@ async def test_another_file_with_the_records_id_brings_it_in_too(session_factory
     ]
     async with throwaway_project(session_factory) as pid:
         first = await import_file(session_factory, pid, records, search=LILACS)
-        await _join_as_before(session_factory, pid, "Lost", to="Kept")
+        await _join_as_before(session_factory, pid)
 
         [answer] = await import_file(
             session_factory, pid, records[1:], sha=OTHER_SHA, search=LILACS
@@ -295,6 +298,75 @@ async def test_another_file_with_the_records_id_brings_it_in_too(session_factory
         assert (moved.article_id, moved.source_record_id) == (ids["Lost"], "lil-2")
 
 
+@pytest.mark.parametrize("sha", [SHA, OTHER_SHA], ids=["same-file", "other-file"])
+@pytest.mark.parametrize("size", [2, 1], ids=["one-batch", "across-batches"])
+@pytest.mark.parametrize("strong", [False, True], ids=["weak", "strong"])
+@pytest.mark.parametrize(
+    ("kept", "lost"),
+    [
+        ({"publication_year": 2001}, {"publication_year": 2002}),
+        ({"authors": ["Silva, Maria"]}, {"authors": ["Souza, Maria"]}),
+    ],
+    ids=["year", "author"],
+)
+async def test_a_lost_study_with_the_same_title_comes_back_once(
+    session_factory: Factory,
+    kept: dict[str, Any],
+    lost: dict[str, Any],
+    strong: bool,
+    size: int,
+    sha: str,
+) -> None:
+    """The old join holds the lost record's own id and a title that both have."""
+    records = [
+        _with_link(
+            lilacs_record(f"lil-{n}", "Editorial", **fields)
+            if strong
+            else ris_record("Editorial", **fields)
+        )
+        for n, fields in enumerate((kept, lost))
+    ]
+    async with throwaway_project(session_factory) as pid:
+        [first] = await import_file(session_factory, pid, records, search=LILACS)
+        await _join_as_before(session_factory, pid)
+        assert await _figures(session_factory, pid) == ({"lilacs": 2}, 1)
+
+        for created in (1, 0):
+            answers = await import_file(
+                session_factory, pid, records, size=size, sha=sha, search=LILACS
+            )
+
+            assert sum(a.created for a in answers) == created
+            assert sum(a.skipped for a in answers) == 2 - created
+            assert await count_rows(session_factory, Article, pid) == 2
+            assert await _figures(session_factory, pid) == ({"lilacs": 2}, 0)
+        # Each record has one article in every import, the first one too.
+        events = await ris_events(session_factory, pid)
+        by_position = [
+            {e.article_id for e in events if e.event_payload["position"] == n} for n in (0, 1)
+        ]
+        assert [len(ids) for ids in by_position] == [1, 1]
+        assert by_position[0].isdisjoint(by_position[1])
+
+
+async def test_without_a_search_the_way_back_adds_to_the_identified(
+    session_factory: Factory,
+) -> None:
+    """Such a file counts the articles it holds, so the old join was never a duplicate."""
+    records = [_linked("Kept"), _linked("Lost")]
+    async with throwaway_project(session_factory) as pid:
+        await import_file(session_factory, pid, records)
+        fresh = await _figures(session_factory, pid)
+        await _join_as_before(session_factory, pid)
+        before = await _figures(session_factory, pid)
+
+        await import_file(session_factory, pid, records)
+
+        after = await _figures(session_factory, pid)
+        assert (before, after) == (({"ris": 1}, 0), ({"ris": 2}, 0))
+        assert after == fresh
+
+
 async def test_a_file_whose_numbers_change_with_its_source_brings_it_in(
     session_factory: Factory,
 ) -> None:
@@ -302,7 +374,7 @@ async def test_a_file_whose_numbers_change_with_its_source_brings_it_in(
     records = [_with_link(ris_record("Kept")), _with_link(bvs_medline_record("100", "Lost"))]
     async with throwaway_project(session_factory) as pid:
         await import_file(session_factory, pid, records)
-        await _join_as_before(session_factory, pid, "Lost", to="Kept")
+        await _join_as_before(session_factory, pid)
 
         [answer] = await import_file(session_factory, pid, records, search=PUBMED)
 
@@ -363,7 +435,7 @@ async def test_an_unfinished_import_brings_in_what_it_had_lost(session_factory: 
     records = [_linked("Kept"), _linked("Lost"), _linked("Same", pages="1"), _linked("Same")]
     async with throwaway_project(session_factory) as pid:
         [first] = await import_file(session_factory, pid, records, total=5, search=LILACS)
-        await _join_as_before(session_factory, pid, "Lost", to="Kept")
+        await _join_as_before(session_factory, pid)
 
         body = ris_batch(records, total=5)
         again = await send_batch(session_factory, pid, body)
@@ -385,7 +457,7 @@ async def test_the_way_back_also_works_row_by_row(session_factory: Factory) -> N
     records = [_linked("Kept"), _linked("Lost"), _linked("Refused", publication_year=2**40)]
     async with throwaway_project(session_factory) as pid:
         await import_file(session_factory, pid, records)
-        await _join_as_before(session_factory, pid, "Lost", to="Kept")
+        await _join_as_before(session_factory, pid)
 
         [answer] = await import_file(session_factory, pid, records)
 

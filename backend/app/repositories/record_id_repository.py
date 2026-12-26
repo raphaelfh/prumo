@@ -35,7 +35,6 @@ from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
 from app.models.search_run import SearchRun
 from app.repositories.article_repository import (
     StoredArticle,
-    doi_match_key,
     stored_article_columns,
 )
 from app.repositories.duplicate_repository import DuplicateRepository
@@ -63,11 +62,8 @@ class HeldId:
     """An id an article of the project holds, and what tells whether a row is the same record."""
 
     record_id: str
-    article_id: UUID
     event_title_key: str | None  # of the title the source gave with the id
-    article_title: str
-    pmid: str | None
-    doi: str | None  # as ``doi_match_key`` gives it
+    article: StoredArticle
     event_id: UUID | None = None  # none for a row of the batch being written
     is_doubtful: bool = False  # see ``_is_doubtful``
 
@@ -209,9 +205,7 @@ class RecordIdRepository:
             select(
                 found,
                 Article.project_id,
-                Article.title,
-                Article.pmid,
-                doi_match_key(Article.doi).label("doi"),
+                *(one.label(f"stored_{n}") for n, one in enumerate(stored_article_columns())),
             )
             .join(Article, Article.id == found.c.article_id)
             .cte("holders")
@@ -220,13 +214,10 @@ class RecordIdRepository:
         rows = await self.db.execute(
             select(
                 holders.c.source_record_id,
-                holders.c.article_id,
                 holders.c.title_key,
-                holders.c.title,
-                holders.c.pmid,
-                holders.c.doi,
                 holders.c.id,
                 holders.c.is_doubtful,
+                *(one for one in holders.c if one.name.startswith("stored_")),
             )
             .join(ArticleSyncRun, ArticleSyncRun.id == holders.c.sync_run_id)
             .outerjoin(SearchRun, SearchRun.id == ArticleSyncRun.search_run_id)
@@ -236,7 +227,10 @@ class RecordIdRepository:
             )
             .order_by(holders.c.processed_at, holders.c.id)
         )
-        return [HeldId(*row) for row in rows.tuples()]
+        return [
+            HeldId(record_id, key, StoredArticle(*article), event_id, doubtful)
+            for record_id, key, event_id, doubtful, *article in rows
+        ]
 
     async def kept_titles(
         self, project_id: UUID, article_ids: Collection[UUID]

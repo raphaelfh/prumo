@@ -444,7 +444,7 @@ async def test_ids_of_another_source_are_not_held(db_session: AsyncSession) -> N
         project_id=project_id, source="ris", label="", bases=["L1"]
     )
 
-    assert {(h.record_id, h.event_title_key, h.doi) for h in held} == {
+    assert {(h.record_id, h.event_title_key, h.article.doi) for h in held} == {
         ("L1", "ris", "10.1/x"),
         ("L1#9", "ris", "10.1/x"),
     }

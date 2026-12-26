@@ -494,9 +494,13 @@ class ArticleRisImportService:
         # Only a link and a doubtful join ask for an article's titles.
         in_doubt = {article.id for article in matched if article.url_landing}
         in_doubt |= {one.article.id for one in batch.file_events if one.is_doubtful}
-        in_doubt |= {one.article_id for one in held if one.is_doubtful}
+        in_doubt |= {one.article.id for one in held if one.is_doubtful}
         titles = known_titles(
-            [*matched, *(one.article for one in batch.file_events)],
+            [
+                *matched,
+                *(one.article for one in batch.file_events),
+                *(one.article for one in held),
+            ],
             await self._record_ids.kept_titles(run.project_id, in_doubt),
         )
         seen = SeenRecords(
