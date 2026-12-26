@@ -83,29 +83,36 @@ class IntervalGate:
 
 
 class RedisIntervalGate:
-    """One Redis lock for every PubMed request of the deployment.
+    """One Redis lock for every request of the deployment to one service.
 
     A request starts by setting the lock, which lives one interval and is never
     released: two requests anywhere start at least that far apart, however long
-    they take, and a crashed process holds nothing.
+    they take, and a crashed process holds nothing. The defaults are PubMed's.
     """
 
-    def __init__(self, redis: Redis, *, blocking_timeout_s: float = 60.0) -> None:
+    def __init__(
+        self,
+        redis: Redis,
+        *,
+        blocking_timeout_s: float = 60.0,
+        key: str = GATE_LOCK_KEY,
+        interval_s: float = MIN_REQUEST_INTERVAL_S,
+    ) -> None:
         self._redis = redis
         self._blocking_timeout_s = blocking_timeout_s
+        self._key = key
+        self._interval_s = interval_s
 
     async def wait(self) -> None:
         lock = self._redis.lock(
-            GATE_LOCK_KEY,
-            timeout=MIN_REQUEST_INTERVAL_S,
-            blocking_timeout=self._blocking_timeout_s,
+            self._key, timeout=self._interval_s, blocking_timeout=self._blocking_timeout_s
         )
         try:
             acquired = await lock.acquire()
         except RedisError as exc:
-            raise GateBusyError(GATE_LOCK_KEY) from exc
+            raise GateBusyError(self._key) from exc
         if not acquired:
-            raise GateBusyError(GATE_LOCK_KEY)
+            raise GateBusyError(self._key)
 
 
 def _retry_after_s(response: httpx.Response) -> float | None:
