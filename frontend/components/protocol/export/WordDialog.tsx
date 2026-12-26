@@ -6,7 +6,7 @@
  * So the dialog itself takes the focus, not a button a key meant for the text would press, and on
  * close the focus goes back to where it was. The question goes back to Export.
  */
-import {useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 import {
   AlertDialog,
@@ -24,7 +24,8 @@ import {isShown} from '@/lib/isShown';
 
 /** Back to `before` while it can take the focus; else into the dialog still open, never behind it; else Export. */
 function returnFocus(before: HTMLElement | null): void {
-  if (before && before !== document.body && before.isConnected && isShown(before)) {
+  // `focus()` does nothing on a control that is off.
+  if (before && before !== document.body && before.isConnected && isShown(before) && !before.matches(':disabled')) {
     before.focus();
     return;
   }
@@ -49,10 +50,18 @@ export function WordDialog({asking, failure, onDownload, onClose}: WordDialogPro
   const failed = shown !== null;
   /** What held the focus when the failure arrived. */
   const before = useRef<HTMLElement | null>(null);
+  const content = useRef<HTMLDivElement>(null);
+  // A failure that lands while the last dialog still fades reopens the same content, with no
+  // `onOpenAutoFocus`: it takes the focus here, and the place remembered first stays. A dialog that
+  // is only now mounting has no content yet.
+  useEffect(() => {
+    if (failure !== null) content.current?.focus();
+  }, [failure]);
 
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onClose()}>
       <AlertDialogContent
+        ref={content}
         onOpenAutoFocus={(event) => {
           before.current = null;
           // The question keeps the focus on Cancel.

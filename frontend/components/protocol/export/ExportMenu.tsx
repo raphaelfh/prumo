@@ -4,6 +4,7 @@
  */
 import {Copy, Download, FileDown, FileText, Loader2} from 'lucide-react';
 import {useState} from 'react';
+import {createPortal} from 'react-dom';
 import {toast} from 'sonner';
 
 import {useWordDownload} from '@/components/protocol/export/useWordDownload';
@@ -58,10 +59,14 @@ export function ExportMenu({doc, projectName, fold}: ExportMenuProps) {
   const Icon = pending ? Loader2 : Download;
   return (
     <>
-      {/* `aria-live` too: an open menu or dialog hides everything else but live regions. */}
-      <span role="status" aria-live="polite" className="sr-only">
-        {pending ? t('protocolExport', 'preparing') : ''}
-      </span>
+      {/* `aria-live` too: an open menu or dialog hides everything else but live regions. Outside the
+          bar's row, so that the row is hidden as a whole, with whatever appears in it later. */}
+      {createPortal(
+        <span role="status" aria-live="polite" className="sr-only">
+          {pending ? t('protocolExport', 'preparing') : ''}
+        </span>,
+        document.body,
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button id={EXPORT_BUTTON_ID} variant="ghost" size="sm" title={label} aria-label={label}>

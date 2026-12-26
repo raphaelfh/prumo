@@ -135,7 +135,7 @@ describe('the Export menu', () => {
     await mount();
     expect(exportButton().querySelector('svg')).not.toHaveClass('animate-spin');
     await choose('Download Word');
-    expect(await slot().findByText('Preparing the Word file')).toHaveAttribute('role', 'status');
+    expect(await screen.findByText('Preparing the Word file')).toHaveAttribute('role', 'status');
     expect(exportButton().querySelector('svg')).toHaveClass('animate-spin');
     await openExport();
     const item = screen.getByRole('menuitem', {name: 'Download Word'});
@@ -147,7 +147,7 @@ describe('the Export menu', () => {
     release();
     await waitFor(() => expect(downloads()).toHaveLength(1));
     expect(calls()).toBe(1);
-    expect(slot().queryByText('Preparing the Word file')).toBeNull();
+    expect(screen.queryByText('Preparing the Word file')).toBeNull();
   });
 
   it.each([
@@ -223,7 +223,7 @@ describe('the Export menu', () => {
     const release = heldWord(file);
     await mount();
     await choose('Download Word');
-    const line = await slot().findByText('Preparing the Word file', {ignore: false});
+    const line = await screen.findByText('Preparing the Word file', {ignore: false});
     expect(line).toHaveAttribute('aria-live', 'polite');
     expect(line).toHaveAttribute('role', 'status');
     await openExport();
@@ -234,6 +234,133 @@ describe('the Export menu', () => {
     expect(line.closest('[aria-hidden="true"]')).toBeNull();
     release();
     await waitFor(() => expect(downloads()).toHaveLength(1));
+  });
+
+  it('a control that appears in the bar under an open dialog is hidden with it, and the line is not', async () => {
+    const release = heldWord(file);
+    const view = await mount();
+    await choose('Download Word');
+    const line = await screen.findByText('Preparing the Word file', {ignore: false});
+    await userEvent.click(versions());
+    await screen.findByRole('dialog', {name: 'Versions'});
+    view.fake.externalMark('final');
+    await view.reread();
+    await waitFor(() => expect(document.getElementById('protocol-final-label')).not.toBeNull());
+    expect(document.getElementById('protocol-final-label')!.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(line.closest('[aria-hidden="true"]')).toBeNull();
+    release();
+    await waitFor(() => expect(downloads()).toHaveLength(1));
+  });
+
+  /**
+   * The dialog's exit animation, which jsdom has none of: while `fading`, Radix keeps a closed
+   * dialog's content mounted, so the next failure reopens that same node.
+   */
+  function exitAnimation() {
+    const state = {fading: true};
+    const real = window.getComputedStyle.bind(window);
+    const spy = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const style = real(element, pseudo);
+      if (element.getAttribute('role') !== 'alertdialog') return style;
+      return new Proxy(style, {
+        get: (target, key) => {
+          if (key === 'animationName') {
+            if (!state.fading) return 'none';
+            return element.getAttribute('data-state') === 'closed' ? 'exit' : 'enter';
+          }
+          const value = Reflect.get(target, key);
+          return typeof value === 'function' ? value.bind(target) : value;
+        },
+      });
+    });
+    onTestFinished(() => spy.mockRestore());
+    return state;
+  }
+
+  /** The failure is back in the same content node: it has the focus, and a stray key asks nothing. */
+  async function expectFailureAgain(node: HTMLElement, calls: () => number, asked: number) {
+    await waitFor(() => expect(calls()).toBe(asked));
+    await settle();
+    expect(alert()).toBe(node);
+    expect(node).toHaveFocus();
+    await userEvent.keyboard(' {Enter}');
+    await settle();
+    expect(calls()).toBe(asked);
+  }
+
+  it('a failure that returns while the dialog fades after Try again takes the focus, and keeps the first place', async () => {
+    const exit = exitAnimation();
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let first = true;
+    const calls = word(async () => {
+      if (first) {
+        first = false;
+        await held;
+      }
+      return failing();
+    });
+    await mount();
+    await choose('Download Word');
+    const title = screen.getByLabelText('Title');
+    await userEvent.click(title);
+    release();
+    const node = await findAlert();
+    await settle();
+    await userEvent.click(within(node).getByRole('button', {name: 'Try again'}));
+    await expectFailureAgain(node, calls, 2);
+    exit.fading = false;
+    await userEvent.click(within(node).getByRole('button', {name: 'Close'}));
+    await closed();
+    await waitFor(() => expect(title).toHaveFocus());
+  });
+
+  it('a failure that returns while the question fades takes the focus, and closes to Export', async () => {
+    const exit = exitAnimation();
+    const calls = word(failing);
+    await mount();
+    await type('Title', ' typed');
+    await choose('Download Word');
+    const node = await findAlert();
+    await userEvent.click(within(node).getByRole('button', {name: 'Download the saved text'}));
+    await expectFailureAgain(node, calls, 1);
+    exit.fading = false;
+    await userEvent.click(within(node).getByRole('button', {name: 'Close'}));
+    await closed();
+    await waitFor(() => expect(exportButton()).toHaveFocus());
+  });
+
+  it('a remembered control that is off by then passes the focus to Export', async () => {
+    const release = heldWord(failing);
+    await mount();
+    await choose('Download Word');
+    const title = screen.getByLabelText<HTMLInputElement>('Title');
+    await userEvent.click(title);
+    release();
+    const dialog = await findAlert();
+    title.disabled = true;
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Close'}));
+    await closed();
+    await waitFor(() => expect(exportButton()).toHaveFocus());
+  });
+
+  it('a remembered control that is off gives way to the dialog still open', async () => {
+    const release = heldWord(failing);
+    await mount();
+    await choose('Download Word');
+    await userEvent.click(versions());
+    const beneath = await screen.findByRole('dialog', {name: 'Versions'});
+    await settle();
+    const before = document.activeElement as HTMLButtonElement;
+    expect(beneath).toContainElement(before);
+    expect(before).not.toBe(beneath);
+    release();
+    await findAlert();
+    before.disabled = true;
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await settle();
+    expect(beneath).toContainElement(document.activeElement as HTMLElement);
   });
 
   it('after the page was left, the file is still saved and said', async () => {

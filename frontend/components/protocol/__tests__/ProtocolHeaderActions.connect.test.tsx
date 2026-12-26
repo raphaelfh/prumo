@@ -16,7 +16,6 @@ vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}))
 
 import {ProtocolPage} from '@/components/protocol/ProtocolPage';
 import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
-import {CONNECT_BUTTON_ID} from '@/hooks/protocol/headerFocus';
 import {protocolReadWith, createProtocolServer, sampleValue} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 import type {ProtocolFieldKey, ProtocolRead} from '@/lib/protocol/fields';
@@ -122,8 +121,6 @@ const slot = () => within(screen.getByTestId('slot'));
 const where = () => screen.getByTestId('where');
 const more = () => slot().getByRole('button', {name: 'More actions'});
 const connectButton = () => slot().getByRole('button', {name: CONNECT});
-// Under an open dialog the button itself is aria-hidden, so it has no name to be found by.
-const connectUnderDialog = () => document.getElementById(CONNECT_BUTTON_ID);
 const heading = () => screen.queryByRole('heading', {name: CONNECT});
 const openMenu = async () => {
   await userEvent.click(more());
@@ -276,7 +273,7 @@ describe('ProtocolHeaderActions: Connect AI agent', () => {
     await settle();
     connections([row()]);
     await userEvent.click(connectButton());
-    await waitFor(() => expect(connectUnderDialog()).toHaveAttribute('title', CONNECTED));
+    await waitFor(() => expect(slot().getByRole('button', {name: CONNECTED, hidden: true})).toBeInTheDocument());
   });
 
   it('stops reading Connected when a later check fails', async () => {
@@ -285,7 +282,7 @@ describe('ProtocolHeaderActions: Connect AI agent', () => {
     await userEvent.click(await slot().findByRole('button', {name: CONNECTED}));
     connections('fail');
     await userEvent.click(await screen.findByRole('button', {name: 'Check the connection'}));
-    await waitFor(() => expect(connectUnderDialog()).toHaveAttribute('title', CONNECT));
+    await waitFor(() => expect(slot().getByRole('button', {name: CONNECT, hidden: true})).toBeInTheDocument());
   });
 
   it('?connect=agent opens it; closing removes only that param and adds no history entry', async () => {
