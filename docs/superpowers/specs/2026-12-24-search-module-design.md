@@ -232,11 +232,16 @@ npm translator of Bond University is not used: we hold a structure, so there is 
   a cache key; tests with a marker cover the term counts, the known articles and the day cache too.
 - **What the AI is sent is what the person was told.** The start carries whether the page said that the review question is
   sent. The job sends it only when that and the project's switch at that moment both allow it: the flag can only withhold.
+  It also carries the engine (provider, model and connection, as one opaque value) that the page named. When another one
+  would get the text now, the start is refused (409 `ENGINE_CHANGED`), with no run and no quota spent.
 - **Whose key.** Suggestions run on a key of the person or the project. Neither the deployment's keys nor
   `PROTOCOL_DRAFT_ANTHROPIC_API_KEY`, which is for protocol drafts only ([ADR 0028](../../adr/0028-protocol-draft-key.md)),
   ever pay for one.
 - **What managers see of a suggestion.** The project's audit log lists its model call as *Suggested search terms*: who
   asked, model, tokens and outcome, never a term, a concept or the question.
+- **What members can read of a suggestion.** Through the database API any member, a viewer too, can read whole rows of both
+  tables: also who asked, the engine with its connection id, and the snapshot (whose kind of key, tokens, request ids). No key
+  and no question text is in them. prumo's own routes answer a viewer 403.
 - **A role lost during a suggestion** ends the run as lost access. After that nothing more is sent, to the model, MeSH or
   PubMed.
 - **Budget.** One NCBI gate spaces the START of requests and is shared by searches, checks and imports. Quotas are per
@@ -244,8 +249,9 @@ npm translator of Bond University is not used: we hold a structure, so there is 
   term counts a minute. Every route also has its own `@limiter.limit`, above the person's quota. The web process and the
   worker use the same gate; the web client is built in one place, which tests replace. ClinicalTrials.gov has a gate of its
   own (another key, 1.5 s between starts), shared by the web process and the worker in the same way, and per person 10
-  checks and 30 words a minute; its runs share the 5 of PubMed runs and retries. *Suggest terms*: 5 a minute per person, and
-  its checks spend that person's lookups and term counts.
+  checks and 30 words a minute; its runs share the 5 of PubMed runs and retries. *Suggest terms*: 5 a minute and 30 an
+  hour per person, and its checks spend that person's lookups and term counts. A request may use 40,000 tokens, so one person
+  can spend at most 1.2 million tokens an hour of a key; nothing bounds a project as a whole.
 - **Order of a route that calls out.** The role first, then what the call needs from the database, in one short session
   closed before the quota is spent and before any network call. A person without the role costs no call and no quota.
 - **Strategy document.** Every text of it refuses U+0000 with 422, and the body has a byte cap (413) applied before it is
@@ -408,11 +414,12 @@ problem is a new version, not the old one. No false key is stored to please the 
 ### 8.6 `suggest`: terms from the user's own AI key (migration)
 
 `search_suggestion_runs` (project, person, status, generation snapshot, candidates) and append-only decisions per
-candidate. A worker job with polling, as the protocol draft does. A start that could not be queued never closes a run that a
-worker already has. A strategy that changed since the page read it is read again before the next press.
+candidate. A worker job with polling, as the protocol draft does. A start that could not be queued closes only the run
+it stored itself, and never one that a worker already has. A strategy that changed since the page read it is read again before the next press.
 
 The same migration widens the CHECK on `ai_usage_ledger.pass_kind` by `suggest`, with the lock care of 0106: the ledger is
-closed until the commit, and a lock not taken in 10 seconds fails the upgrade. An older web or browser lists such a row in
+closed until the commit, and a lock not taken in 10 seconds fails the upgrade. All pending revisions
+share one transaction: a failure leaves the revision that was deployed, and the locks of the earlier ones last until the end. An older web or browser lists such a row in
 the audit log with the raw word.
 
 An older web image does not start over this migration: roll forward. To go back, export the two tables and the `suggest`

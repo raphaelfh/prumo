@@ -17,12 +17,18 @@ transaction and its locks last until it commits: from that DROP on, the ledger i
 reads and writes, scan included, and ``NOT VALID`` shortens nothing here. Count its rows
 before a deploy. ``projects`` and ``profiles`` can be read but not written meanwhile: the
 new foreign keys lock them (SHARE ROW EXCLUSIVE). A lock it cannot get in 10 seconds fails
-the upgrade and leaves 0114 as it was.
+the upgrade.
+
+``env.py`` runs every pending revision in ONE transaction. Deployed with earlier ones, their
+locks too last until this one has scanned the ledger, and a failure here undoes them all: the
+database stays at the revision that was deployed, which need not be 0114.
 
 The downgrade deletes the ``suggest`` ledger rows BEFORE narrowing the CHECK, which would
 refuse them, then drops both tables. It loses every run, every decision and the record of
 the usage of those calls. Ledger rows of every other kind stay, and so do the terms that
-people added to their strategies.
+people added to their strategies. From each DROP to the commit it closes the ledger, and
+then ``projects`` and ``profiles``, to reads and writes; it too gives up on a lock after 10
+seconds.
 
 Revision ID: 0115_search_suggestions
 Revises: 0114_screening_entry
@@ -179,6 +185,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("SET LOCAL lock_timeout = '10s'")
     op.execute("DELETE FROM public.ai_usage_ledger WHERE pass_kind = 'suggest'")
     _pass_kind(_PASS_NARROW)
     op.drop_table(_DECISIONS, schema="public")

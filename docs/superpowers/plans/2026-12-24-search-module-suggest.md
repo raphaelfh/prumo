@@ -23,7 +23,7 @@ owner: '@raphaelfh'
 - **No real model call and no outside call in any test.** Models are `RecordedLlm` stubs with `ALLOW_MODEL_REQUESTS=False`; PubMed is `PubMedStub`, MeSH `httpx.MockTransport`, Redis `MemoryRedis`.
 - **Never the deployment's key:** refused at the start (`assert_ai_kickoff(allow_global=False)`) and again in the job (`worker._model.model_for(db, allow_global_key=False)`). There is no second model builder. `PROTOCOL_DRAFT_ANTHROPIC_API_KEY` ([ADR 0028](../../adr/0028-protocol-draft-key.md)) pays for protocol drafts only: nothing of this slice reads it, nor imports `protocol_draft_engine` (`draft_model_for`, `draft_engine`).
 - **Metering: a pass kind of its own, `suggest`.** Every model call of a run is one row of `ai_usage_ledger` with `pass_kind = 'suggest'`, never `draft`.
-- **Order of a start:** member 404, reviewer role 403, key 409, strategy version 409, worker 503, quota 429, then the insert, the commit and the kick.
+- **Order of a start:** member 404, reviewer role 403, key 409, engine 409, strategy version 409, worker 503, quota 429, then the insert, the commit and the kick.
 - **No network call in an open transaction or under a lock.** That covers the model, PubMed and MeSH.
 - **No text of a query, term, concept name, question or candidate in a log, span, trace, exception, URL, `localStorage`, `sessionStorage` or `history.state`.** Log ids, codes, counts and the exception type only.
 - Every route has `@limiter.limit`, a typed `ApiResponse` and `responses=` descriptions; request bodies extend `KnownKeysOnly`. Each new handler also gets a direct coroutine unit test through `__wrapped__`.
@@ -130,7 +130,7 @@ A command that answers `command not found: pg` lacks the first line: add it, nev
 - **The usage of a call** is one row of `ai_usage_ledger`, of kind `suggest`: who asked, provider, model, whose key, prompt version, tokens, outcome and the provider's request id, and no text. A failed call has its row too; a run that ended before the call has none. Managers see it in Reporting, Audit log, as *Suggested search terms*. The row has no link to the suggestion run: its `run_id` is for extraction runs.
 - **A role lost during the job** ends it as `ACCESS_LOST`, before or after the model call, and never as a failure of the AI. After the call no MeSH or PubMed request is made for that person.
 - **A strategy changed** since the page read it (`STRATEGY_CHANGED`): the page reads the strategy again, so the other version appears and the next press is about it.
-- **Quotas:** a new `SUGGESTIONS`, 5 a minute per person. The checks spend that person's `LOOKUPS` and `TERM_COUNTS`, as typed terms do.
+- **Quotas:** a new `SUGGESTIONS`, 5 a minute per person, and `SUGGESTIONS_HOURLY`, 30 an hour. The checks spend that person's `LOOKUPS` and `TERM_COUNTS`, as typed terms do.
 - **Prompt injection:** names, terms and question go as JSON inside `protocol_draft.fenced`, called data in the system prompt. An injected instruction can at most yield another candidate string, which is checked, shown as text and enters nothing without a press.
 
 **What slice `report` will read** (no read is built now, since this UI does not need it). `search_suggestion_runs`: `created_at`, `finished_at`, `outcome`, `generation_snapshot -> 'engine' ->> 'provider'` and `->> 'model'`, `jsonb_array_length(candidates)`. `search_suggestion_decisions`: `run_id`, `candidate`, `verdict`. AI was used when a run has a `generation_snapshot`: text may have left, also when the run failed or was killed (`finished_at` null past its `deadline`, empty usage). `generation_snapshot -> 'question_sent'` tells whether the question went. Accepted: candidates with an `accepted` row. Dismissed: with a `dismissed` row and no `accepted` one. The rest are "not decided". The ledger is not a source for the report: it has no link to a run.
@@ -151,6 +151,7 @@ class SuggestionStart(KnownKeysOnly):
     concept_id: ConceptId
     strategy_version: int          # ge 1
     sends_question: bool           # what the page said is sent; it can only withhold
+    engine: str                    # the engine the page named, as the state gave it
 class SuggestionDecision(KnownKeysOnly):
     candidate: int                 # 0 to 19
     verdict: Verdict
@@ -174,6 +175,7 @@ class SuggestionRunRead(BaseModel):
     unchecked_headings: int        # MeSH did not answer
 class SuggestionsRead(BaseModel):
     model: str | None              # the label of the model the caller's next run uses
+    engine: str | None             # opaque: provider, model and connection of that model
     engine_problem: Literal["MISSING_API_KEY", "ENGINE_RETIRED", "OWN_ENGINE_RETIRED", "LLM_ENDPOINT_UNAVAILABLE"] | None
     sends_question: bool
     runs: list[SuggestionRunRead]  # the newest of each concept, 50 at most
@@ -182,7 +184,7 @@ class SuggestionsRead(BaseModel):
 | Route | Limit | Answers |
 |---|---|---|
 | `GET ""` → `SuggestionsRead` | 120/min | 404, 403 |
-| `POST ""` → 202 `SuggestionsRead` | 30/min | 404; 403; 409 `MISSING_API_KEY`, `LLM_ENGINE_RETIRED`, `LLM_ENDPOINT_UNAVAILABLE`, `STRATEGY_CHANGED` (another version, or no such concept); 422; 429; 503 queue (not when a worker has the run already: then 202) |
+| `POST ""` → 202 `SuggestionsRead` | 30/min | 404; 403; 409 `MISSING_API_KEY`, `LLM_ENGINE_RETIRED`, `LLM_ENDPOINT_UNAVAILABLE`, `ENGINE_CHANGED` (not the engine the page named), `STRATEGY_CHANGED` (another version, or no such concept); 422; 429; 503 queue (not when a worker has the run already, nor when the run was there before this request: then 202) |
 | `POST "/{run_id}/decisions"` → `SuggestionRunRead` | 120/min | 404 (also a run of another project); 403; 422 (no such candidate) |
 
 A viewer gets 403 on all three, and the page does not ask.
@@ -191,7 +193,7 @@ A viewer gets 403 on all three, and the page does not ask.
 
 Web (which migrates at boot), worker, then the frontend. Each piece is safe alone:
 
-- **While the migration runs:** it is one transaction, and from the change of the CHECK to the commit `ai_usage_ledger` is closed to reads and writes, scan included. A model call that ends then waits with its ledger row, and the audit log waits. Count the rows of the ledger before the deploy. `projects` and `profiles` can be read but not written meanwhile (the new foreign keys). A lock not taken in 10 s fails the upgrade and leaves the previous revision as it was.
+- **While the migration runs:** it is one transaction, and from the change of the CHECK to the commit `ai_usage_ledger` is closed to reads and writes, scan included. A model call that ends then waits with its ledger row, and the audit log waits. Count the rows of the ledger before the deploy. `projects` and `profiles` can be read but not written meanwhile (the new foreign keys). A lock not taken in 10 s fails the upgrade. **All pending revisions share one transaction** (`backend/alembic/env.py`): in a joint promotion the locks of the earlier ones also last until this one has scanned the ledger, and a failure leaves the revision that production had, not 0114.
 - **Old web or worker, new tables:** nothing reads them. The CHECK only gets wider, so their own ledger rows are still accepted.
 - **Old web or old browser, a `suggest` row in the ledger:** the audit log lists it like any other. `action` is plain text in the query, in `AuditEntryRead` and in the browser, so the row shows the raw word `suggest` until the new frontend names it. Nothing fails, and the export holds the raw word in both versions.
 - **New web, old worker:** Celery there does not know the task, logs its name and discards it. The run reads as `STOPPED` after 300 s; *Try again* starts another.
