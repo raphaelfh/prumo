@@ -138,8 +138,10 @@ describe('useSuggestions', () => {
     expect(hook.result.current.runOf('c1')?.status).toBe('running');
 
     release = api.hold('read');
+    // The start stopped a read, which was made again: count from here.
+    const before = api.reads;
     act(() => hook.result.current.reload());
-    await waitFor(() => expect(api.reads).toBe(3));
+    await waitFor(() => expect(api.reads).toBe(before + 1));
     await decide(hook, 0, 'accepted', 'c2');
     await waitFor(() => expect(hook.result.current.runOf('c2')?.candidates[0].decision).toBe('accepted'));
     release();
@@ -157,6 +159,60 @@ describe('useSuggestions', () => {
     const other = hook.result.current.runOf('c2')!;
     expect(other.candidates[1].decision).toBeNull();
     expect(hook.result.current.decided(other, 1)).toBe(true);
+  });
+
+  it('a lost start that stored its run is read again after a decision made meanwhile', async () => {
+    const api = serveSuggestions({runs: [suggestionRun({id: 'run-9', concept_id: 'c2'})]});
+    const hook = await ready(api);
+    api.fail.start = lostAnswer;
+    api.stores = true;
+    const release = api.hold('read');
+    await start(hook);
+    await waitFor(() => expect(api.reads).toBe(2));
+    await decide(hook, 0, 'accepted', 'c2');
+    await waitFor(() => expect(hook.result.current.runOf('c2')?.candidates[0].decision).toBe('accepted'));
+    release();
+    await waitFor(() => expect(hook.result.current.runOf('c1')?.status).toBe('running'));
+    expect(hook.result.current.refusal).toBeNull();
+  });
+
+  it('the read a failed batch asked for is made when the batches after it are sent', async () => {
+    const api = serveSuggestions({runs: [suggestionRun(), suggestionRun({id: 'run-9', concept_id: 'c2'})]});
+    const hook = await ready(api);
+    api.fail.decide = () => {
+      delete api.fail.decide;
+      return lostAnswer();
+    };
+    const release = api.hold('decide');
+    await decide(hook, 0);
+    await decide(hook, 0, 'accepted', 'c2');
+    await waitFor(() => expect(api.decisions).toHaveLength(1));
+    api.state = {...api.state, runs: [...api.state.runs, suggestionRun({id: 'run-3', concept_id: 'c3'})]};
+    release();
+    await waitFor(() => expect(hook.result.current.runOf('c3')).toBeDefined());
+    expect(api.decisions).toHaveLength(2);
+    expect(api.reads).toBe(2);
+    expect(hook.result.current.unrecorded('c1')).toBe(true);
+    expect(hook.result.current.runOf('c2')?.candidates[0].decision).toBe('accepted');
+  });
+
+  it('a read that an overlapping start cancels is made after the start', async () => {
+    const api = serveSuggestions({runs: [suggestionRun({id: 'run-9', concept_id: 'c2'})]});
+    const hook = await ready(api);
+    const releaseRead = api.hold('read');
+    act(() => hook.result.current.reload());
+    await waitFor(() => expect(api.reads).toBe(2));
+    const releaseStart = api.hold('start');
+    await start(hook);
+    await waitFor(() => expect(api.starts).toHaveLength(1));
+    // The decision ends first and reads again; the start cancels that read, with an older answer in hand.
+    await decide(hook, 0, 'accepted', 'c2');
+    await waitFor(() => expect(api.reads).toBe(3));
+    releaseStart();
+    await waitFor(() => expect(hook.result.current.starting).toBeNull());
+    releaseRead();
+    await waitFor(() => expect(hook.result.current.runOf('c2')?.candidates[0].decision).toBe('accepted'));
+    expect(hook.result.current.runOf('c1')?.status).toBe('running');
   });
 
   it('a recorded decision stays after leaving and coming back', async () => {

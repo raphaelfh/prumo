@@ -83,9 +83,20 @@ export function useSuggestions(projectId: string, enabled: boolean, onStrategyCh
     refetchInterval: ({state: {data}}) => (data?.runs.some((run) => run.status === 'running') ? SUGGEST_POLL_MS : false),
   });
 
+  /** A read is owed: a write failed, or stopped one on its way. */
+  const owed = useRef(false);
   /** A read on its way would put the older state back. */
-  const stopReading = () => forThisAccount(queryClient.cancelQueries({queryKey: key}));
-  const readAgain = () => void queryClient.invalidateQueries({queryKey: key});
+  const stopReading = () => {
+    if (queryClient.isFetching({queryKey: key})) owed.current = true;
+    return forThisAccount(queryClient.cancelQueries({queryKey: key}));
+  };
+  /** When a write ends. A write still under way that stops this read owes it again. */
+  const payRead = () => {
+    if (!owed.current) return;
+    owed.current = false;
+    // Not returned: a press while the write waited for the read would never be sent.
+    void queryClient.invalidateQueries({queryKey: key});
+  };
 
   /** The request id of each concept whose start has no known answer. */
   const requests = useRef(new Map<string, string>());
@@ -107,8 +118,9 @@ export function useSuggestions(projectId: string, enabled: boolean, onStrategyCh
       if (!isAnswerLost(result.error)) requests.current.delete(body.concept_id);
       if (isStrategyChanged(result.error)) onStrategyChanged();
       setRefused({conceptId: body.concept_id, requestId: body.request_id, message: startMessage(result.error)});
-      readAgain();
+      owed.current = true;
     },
+    onSettled: payRead,
   });
 
   // The ref is what the sending loop reads, between renders and after an unmount too.
@@ -153,11 +165,12 @@ export function useSuggestions(projectId: string, enabled: boolean, onStrategyCh
           keep(queue.current.filter((one) => !sent.has(decisionKey(one.runId, one.candidate))));
         } else {
           keep(queue.current.map((one) => (one.runId === runId ? {...one, failed: true} : one)));
-          readAgain();
+          owed.current = true;
         }
         next = firstToSend();
       }
     },
+    onSettled: payRead,
   });
 
   const sendAll = (more: Pending[] = []) => {
