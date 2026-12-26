@@ -113,7 +113,7 @@ describe('the final mark in the header', () => {
       expect(slot().getByText('Amendment 1 · v4')).toBeInTheDocument();
       await waitFor(() => expect(versions()).toHaveFocus());
       // The label is all that is left to fold.
-      expect(more()).toHaveClass('@[67.75rem]/headerbar:hidden');
+      expect(more()).toHaveClass('@[61.75rem]/headerbar:hidden');
     });
 
     it('withdrawn there: nothing final is left, and the focus stays in the bar', async () => {
@@ -494,7 +494,7 @@ describe('the final mark in the header', () => {
     fake.externalMark('final');
     await reread();
     // One line, from the width where the whole bar holds it.
-    expect(slot().getByText(label)).toHaveClass('hidden', 'whitespace-nowrap', '@[67.75rem]/headerbar:inline');
+    expect(slot().getByText(label)).toHaveClass('hidden', 'whitespace-nowrap', '@[61.75rem]/headerbar:inline');
     expect(slot().getByText(label)).not.toHaveAttribute('role');
     expect(slot().getByText(label)).not.toHaveAttribute('aria-live');
     await openMenu();

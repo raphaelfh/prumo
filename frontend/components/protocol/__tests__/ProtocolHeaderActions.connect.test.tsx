@@ -178,10 +178,10 @@ describe('ProtocolHeaderActions: Connect AI agent', () => {
   /** No marks, so nothing of the final mark takes room in the bar. */
   const unmarked = (): ProtocolRead => ({...fiveLeft(), marks: undefined});
 
-  it('Connect and Versions are buttons from 384, with words from 740', async () => {
+  it('Connect and Versions are buttons from 432, with words from 740', async () => {
     await mount({read: unmarked()});
     for (const [button, words] of [[connectButton(), CONNECT], [versionsButton(), 'Versions v3']] as const) {
-      expect(button).toHaveClass('hidden', '@[24rem]/headerbar:inline-flex');
+      expect(button).toHaveClass('hidden', '@[27rem]/headerbar:inline-flex');
       expect(within(button).getByText(words)).toHaveClass('sr-only', '@[46.25rem]/headerbar:not-sr-only');
       // Alone, the icon is centred: its margin comes with the words.
       expect(button.querySelector('svg')).toHaveClass('@[46.25rem]/headerbar:mr-1.5');
@@ -194,7 +194,7 @@ describe('ProtocolHeaderActions: Connect AI agent', () => {
 
   it('a member who has no Connect gets Versions at the same widths', async () => {
     await mount({read: reader()});
-    expect(versionsButton()).toHaveClass('hidden', '@[24rem]/headerbar:inline-flex');
+    expect(versionsButton()).toHaveClass('hidden', '@[27rem]/headerbar:inline-flex');
   });
 
   it('Save has its word from 740 and keeps its name under that', async () => {
@@ -233,7 +233,7 @@ describe('ProtocolHeaderActions: Connect AI agent', () => {
   ])('on the start box %s, More actions goes where it would open empty', async (_name, read) => {
     await mount({read});
     expect(connectButton()).toBeInTheDocument();
-    expect(more()).toHaveClass('@[24rem]/headerbar:hidden');
+    expect(more()).toHaveClass('@[27rem]/headerbar:hidden');
   });
 
   it.each([

@@ -8,7 +8,7 @@ import {toast} from 'sonner';
 
 import {useWordDownload} from '@/components/protocol/export/useWordDownload';
 import {WordDialog} from '@/components/protocol/export/WordDialog';
-import {FOLD} from '@/components/protocol/headerAction';
+import type {Fold} from '@/components/protocol/headerAction';
 import {Button} from '@/components/ui/button';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import {EXPORT_BUTTON_ID} from '@/hooks/protocol/headerFocus';
@@ -24,7 +24,14 @@ import {cn} from '@/lib/utils';
 
 const ITEM = 'text-[13px] [@media(pointer:coarse)]:min-h-11';
 
-export function ExportMenu({doc, projectName}: {doc: ProtocolDocumentApi; projectName: string}) {
+interface ExportMenuProps {
+  doc: ProtocolDocumentApi;
+  projectName: string;
+  /** Where the button gets its word: by what else is in the bar. */
+  fold: Fold;
+}
+
+export function ExportMenu({doc, projectName, fold}: ExportMenuProps) {
   const dirty = useProtocolFact(doc, isDirty);
   const {pending, failure, start, clear} = useWordDownload(doc.projectId, projectName);
   const [asking, setAsking] = useState(false);
@@ -59,11 +66,11 @@ export function ExportMenu({doc, projectName}: {doc: ProtocolDocumentApi; projec
         <DropdownMenuTrigger asChild>
           <Button id={EXPORT_BUTTON_ID} variant="ghost" size="sm" title={label} aria-label={label}>
             <Icon
-              className={cn('h-3.5 w-3.5', FOLD.alone.icon, pending && 'animate-spin motion-reduce:animate-none')}
+              className={cn('h-3.5 w-3.5', fold.icon, pending && 'animate-spin motion-reduce:animate-none')}
               strokeWidth={1.5}
               aria-hidden="true"
             />
-            <span className={FOLD.alone.words}>{label}</span>
+            <span className={fold.words}>{label}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">

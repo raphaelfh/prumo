@@ -18,8 +18,9 @@ import {toast} from 'sonner';
 
 import {triggerDownload} from '@/lib/download';
 import type {ProtocolRead} from '@/lib/protocol/fields';
+import {isShown} from '@/lib/isShown';
 import {previousRead, protocolReadWith} from '@/test/helpers/protocolFixtures';
-import {closed, hideFolded, mount, mountMarked, ROUTE, slot, versions, written} from '@/test/helpers/protocolPage';
+import {closed, hideFolded, mount, mountMarked, ROUTE, slot, versions, wordsFrom, written} from '@/test/helpers/protocolPage';
 import {server} from '@/test/mocks/server';
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -307,13 +308,22 @@ describe('the Export menu', () => {
     expect(slot().queryByRole('button', {name: 'Export'})).toBeNull();
   });
 
-  it('is an icon that gets its word from 740, and is drawn at every width', async () => {
+  it('is an icon at every width until its word fits, and is drawn at every width', async () => {
     await mount();
     expect(exportButton()).toHaveAttribute('title', 'Export');
     expect(exportButton()).toHaveAttribute('aria-label', 'Export');
     expect(exportButton()).not.toHaveClass('hidden');
-    expect(within(exportButton()).getByText('Export')).toHaveClass('sr-only', '@[46.25rem]/headerbar:not-sr-only');
-    expect(exportButton().querySelector('svg')).toHaveClass('@[46.25rem]/headerbar:mr-1.5');
+  });
+
+  it.each([
+    ['while a mark can be made', '65.5rem', () => mount()],
+    ['final, for who can edit', '90rem', () => mountMarked()],
+    ['final, for a reader', '59.75rem', () => mountMarked({read: (stored) => ({...stored, can_edit: false})})],
+    ['not final, for a reader', '59.75rem', () => mount({read: (stored) => ({...stored, can_edit: false})})],
+    ['the previous API', '59.75rem', () => mount({read: (stored) => previousRead(stored)})],
+  ])('gets its word from the width the bar holds it: %s', async (_name, rem, render) => {
+    await render();
+    wordsFrom(rem, ['Export']);
   });
 
   it.each([
@@ -338,8 +348,8 @@ describe('More actions without Copy and Export', () => {
   it.each([
     ['something is missing', '@[37.5rem]/headerbar:hidden', {values: protocolValues(5), read: nothingMissing}],
     ['only Mark as final is left to fold', '@[30rem]/headerbar:hidden', {read: nothingMissing}],
-    ['the previous API', '@[24rem]/headerbar:hidden', {read: (stored: ProtocolRead) => previousRead(stored)}],
-    ['a reader', '@[24rem]/headerbar:hidden', {read: (stored: ProtocolRead) => ({...stored, can_edit: false})}],
+    ['the previous API', '@[27rem]/headerbar:hidden', {read: (stored: ProtocolRead) => previousRead(stored)}],
+    ['a reader', '@[27rem]/headerbar:hidden', {read: (stored: ProtocolRead) => ({...stored, can_edit: false})}],
   ])('goes when it would be empty: %s', async (_name, gone, options) => {
     await mount(options);
     expect(more()).toHaveClass(gone);
@@ -347,7 +357,7 @@ describe('More actions without Copy and Export', () => {
 
   it('goes once the final label is drawn, when the mark cannot be withdrawn', async () => {
     await mountMarked({read: (stored) => ({...stored, marks: stored.marks && {...stored.marks, can_withdraw: false}})});
-    expect(more()).toHaveClass('@[67.75rem]/headerbar:hidden');
+    expect(more()).toHaveClass('@[61.75rem]/headerbar:hidden');
   });
 
   it('stays with Withdraw', async () => {
@@ -371,6 +381,77 @@ describe('More actions without Copy and Export', () => {
     await closed();
     await waitFor(() => expect(versions()).toHaveFocus());
     expect(document.body).not.toHaveFocus();
+  });
+});
+
+/**
+ * The bar at `width` px: jsdom has no container queries, so the classes of the bar that hold at that
+ * width are written as plain rules.
+ */
+function barAt(width: number): () => void {
+  const rules = ['.hidden { display: none; }'];
+  const classes = new Set([...screen.getByTestId('slot').querySelectorAll('*')].flatMap((node) => [...node.classList]));
+  const at = [...classes]
+    .map((name) => ({name, match: /^@\[([\d.]+)rem\]\/headerbar:(inline-flex|inline|hidden)$/.exec(name)}))
+    .filter((entry) => entry.match && width >= Number(entry.match[1]) * 16)
+    .sort((one, other) => Number(one.match![1]) - Number(other.match![1]));
+  for (const {name, match} of at) rules.push(`[class~="${name}"] { display: ${match![2] === 'hidden' ? 'none' : match![2]}; }`);
+  const style = document.createElement('style');
+  style.textContent = rules.join('\n');
+  document.head.append(style);
+  return () => style.remove();
+}
+
+/** A control the bar folds, by its id, and the words of its item in More actions. */
+const FOLDABLE: [string, RegExp][] = [
+  ['protocol-missing-total', / left$/],
+  ['protocol-connect-button', /^(Connect AI agent|AI agent connected)$/],
+  ['protocol-final-label', /^(Final|Amendment) /],
+  ['protocol-mark-button', /^(Mark as final|Record amendment)$/],
+  ['protocol-versions-button', /^Versions/],
+];
+
+describe('at every width that matters, each control is in one place and More actions is never empty', () => {
+  const amendable = async () => {
+    const view = await mountMarked({read: (stored) => ({...stored, marks: stored.marks && {...stored.marks, can_withdraw: false}})});
+    view.fake.externalWrite({review_title: 'Changed since'});
+    await view.reread();
+  };
+  it.each([
+    ['not final, something missing', () => mount({values: protocolValues(5)})],
+    ['not final, nothing missing', () => mount()],
+    ['final, can be withdrawn', () => mountMarked()],
+    ['final with changes, cannot be withdrawn', amendable],
+    ['final, a reader', () => mountMarked({read: (stored) => ({...stored, can_edit: false})})],
+    ['the previous API', () => mount({read: (stored) => previousRead(stored)})],
+  ])('%s', async (_name, render) => {
+    await render();
+    for (const width of [320, 431, 432, 479, 480, 599, 600, 987, 988, 1600]) {
+      const remove = barAt(width);
+      const drawn = (id: string) => {
+        const control = document.getElementById(id);
+        return control !== null && isShown(control);
+      };
+      const trigger = screen.getByTestId('slot').querySelector<HTMLElement>('#protocol-more-button')!;
+      let items: string[] = [];
+      if (isShown(trigger)) {
+        await userEvent.click(trigger);
+        await screen.findByRole('menu');
+        items = screen.queryAllByRole('menuitem').map((item) => item.textContent ?? '');
+        await userEvent.keyboard('{Escape}');
+        expect(items, `More actions at ${width}`).not.toHaveLength(0);
+      }
+      for (const [id, words] of FOLDABLE) {
+        if (document.getElementById(id) === null) continue;
+        const places = Number(drawn(id)) + items.filter((item) => words.test(item)).length;
+        expect(places, `${id} at ${width}`).toBe(1);
+      }
+      expect(drawn('protocol-connect-button'), `Connect at ${width}`).toBe(
+        document.getElementById('protocol-connect-button') !== null && width >= 432,
+      );
+      expect(drawn('protocol-versions-button'), `Versions at ${width}`).toBe(width >= 432);
+      remove();
+    }
   });
 });
 

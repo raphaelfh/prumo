@@ -553,7 +553,7 @@ describe('recording an amendment', () => {
   it('takes the place of Mark as final, words from the wider bar, and folds into the menu', async () => {
     await mountAmendable();
     expect(markButton()).toBeNull();
-    wordsFrom('76rem', [RECORD]);
+    wordsFrom('70rem', [RECORD]);
     hideFolded();
     await openMenu();
     await userEvent.click(screen.getByRole('menuitem', {name: RECORD}));

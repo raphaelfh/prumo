@@ -41,6 +41,8 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
   dialogs: ReactNode;
   /** Where Connect and Versions get their words, given what this adds beside them. */
   fold: Fold;
+  /** Where Export gets its word. */
+  exportFold: Fold;
 } {
   const {marks, can_edit: canEdit, is_empty: empty} = doc.ledger.read;
   const clashing = useProtocolFact(doc, openClashKeys) !== '';
@@ -66,6 +68,7 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
   const foldable: Foldable[] = [];
   const menu: HeaderAction[] = [];
   let fold: Fold = FOLD.alone;
+  let exportFold: Fold = FOLD.besideMark;
   // The previous API sends no marks: nothing is announced. On the start box only a final protocol,
   // one whose text was emptied, has anything to say.
   if (marks && (marks.final || !starting)) {
@@ -73,17 +76,18 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
       const label = labelOf(marks.final);
       // Who cannot edit has no Connect, Record or Save: everything fits much sooner.
       fold = canEdit ? FOLD.besideFinal : FOLD.besideMark;
+      exportFold = fold;
       foldable.push({
         action: {id: 'final', label, icon: Flag, onSelect: () => {}},
         buttonId: FINAL_LABEL_ID,
         inert: true,
-        from: 67.75,
+        from: 61.75,
         button: (
-          // One line, from 1084px of bar: under that the longest label does not fit, and it is in the menu.
+          // One line, from 988px of bar: under that the longest label does not fit, and it is in the menu.
           <span
             key={FINAL_LABEL_ID}
             id={FINAL_LABEL_ID}
-            className="hidden whitespace-nowrap px-2 text-[13px] text-muted-foreground @[67.75rem]/headerbar:inline">
+            className="hidden whitespace-nowrap px-2 text-[13px] text-muted-foreground @[61.75rem]/headerbar:inline">
             {label}
           </span>
         ),
@@ -113,6 +117,7 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
         disabled: off,
       };
       fold = FOLD.besideMark;
+      exportFold = FOLD.mark;
       foldable.push({
         action,
         buttonId: MARK_BUTTON_ID,
@@ -189,5 +194,5 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
     </>
   );
 
-  return {foldable, menu, dialogs, fold};
+  return {foldable, menu, dialogs, fold, exportFold};
 }

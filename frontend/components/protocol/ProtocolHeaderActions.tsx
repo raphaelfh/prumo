@@ -39,14 +39,14 @@ const focusSave = () => document.getElementById(SAVE_BUTTON_ID)?.focus();
 
 /*
  * Where the bar folds (container `headerbar`, the top bar's own width). Connect AI agent and
- * Versions are buttons from 24rem (384px), Mark as final and Record amendment from 30rem (480px), and
- * items of More actions below that (`DRAWN`). Connect and Versions have words
- * from where the whole bar fits (`FOLD`, by what the final mark adds), Save and Export from 46.25rem in
- * every state; below, the icon stays and `title` holds the words. Export is drawn at every width. The
- * missing total is a button from 37.5rem (600px) and the menu's first item below; "Nothing missing",
- * the wider of the two, is drawn from 38.75rem (620px). The final mark's label is drawn from 67.75rem (1084px).
- * More actions goes once it would be empty: it holds Withdraw at every width, else what is still
- * folded, so it goes from the width of the last of those (`MENU_GONE`). Tailwind needs the class names
+ * Versions are buttons from 27rem (432px), Mark as final and Record amendment from 30rem (480px), and
+ * items of More actions below that (`DRAWN`). Export is drawn at every width. Connect, Versions and
+ * Export have words from where the whole bar fits (`FOLD`, by what the final mark adds), Save from
+ * 46.25rem in every state; below, the icon stays and `title` holds the words. The missing total is a
+ * button from 37.5rem (600px) and the menu's first item below; "Nothing missing", the wider of the
+ * two, is drawn from 38.75rem (620px). The final mark's label is drawn from 61.75rem (988px). More
+ * actions goes once it would be empty: it holds Withdraw at every width, else what is still folded,
+ * so it goes from the width of the last of those (`MENU_GONE`). Tailwind needs the class names
  * written out in full, so these widths are repeated below: change them together.
  */
 
@@ -158,14 +158,14 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
           {
             action: connect,
             buttonId: CONNECT_BUTTON_ID,
-            from: 24 as const,
+            from: 27 as const,
             button: <LabelledButton key={CONNECT_BUTTON_ID} action={connect} id={CONNECT_BUTTON_ID} fold={final.fold} />,
           },
         ]
       : []),
     ...final.foldable,
     ...(hasVersions
-      ? [{action: versions, buttonId: VERSIONS_BUTTON_ID, from: 24 as const, button: <LabelledButton key={VERSIONS_BUTTON_ID} action={versions} id={VERSIONS_BUTTON_ID} fold={final.fold} />}]
+      ? [{action: versions, buttonId: VERSIONS_BUTTON_ID, from: 27 as const, button: <LabelledButton key={VERSIONS_BUTTON_ID} action={versions} id={VERSIONS_BUTTON_ID} fold={final.fold} />}]
       : []),
   ];
   const measureFolded = (open: boolean) => {
@@ -189,7 +189,7 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
         <span className="hidden whitespace-nowrap px-2 text-[13px] text-muted-foreground @[38.75rem]/headerbar:inline">{total}</span>
       )}
       {foldable.map(({button}) => button)}
-      {!starting && <ExportMenu doc={doc} projectName={projectName} />}
+      {!starting && <ExportMenu doc={doc} projectName={projectName} fold={final.exportFold} />}
       <DropdownMenu onOpenChange={measureFolded}>
         <DropdownMenuTrigger asChild>
           <Button
