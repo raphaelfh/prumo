@@ -36,8 +36,15 @@ export function RecordAbstract({article}: {article: Article}) {
   );
 }
 
+interface AbstractAndDetailsProps {
+  article: Article;
+  /** What people answered with: the reasons and notes. */
+  given?: ReactNode;
+  children?: ReactNode;
+}
+
 /** Under the criteria of a full text. It stays as the person left it from record to record. */
-export function AbstractAndDetails({article, children}: {article: Article; children?: ReactNode}) {
+export function AbstractAndDetails({article, given, children}: AbstractAndDetailsProps) {
   const [open, setOpen] = useState(false);
   const id = useId();
   return (
@@ -54,10 +61,11 @@ export function AbstractAndDetails({article, children}: {article: Article; child
         <ChevronRight aria-hidden="true" className={cn(open && 'rotate-90')} />
         {t('screeningRead', 'abstractAndDetails')}
       </Button>
-      <div id={id} hidden={!open} className={cn('w-full min-w-0 flex-col gap-3 px-2 pb-2 wrap-anywhere', open && 'flex')}>
+      <div id={id} hidden={!open} className={cn('w-full min-w-0 flex-col gap-3 px-2 pb-2 wrap-anywhere [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0', open && 'flex')}>
         {open && (
           <>
             {children}
+            {given}
             <RecordAbstract article={article} />
             <RecordDetails article={article} />
           </>

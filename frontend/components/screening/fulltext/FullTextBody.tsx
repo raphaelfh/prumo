@@ -15,7 +15,7 @@ import type {ScreeningAssignmentRead} from '@/services/screeningService';
 
 import {FullTextFileNotice} from '../FullTextFileNotice';
 import {authorsText} from '../title/RecordDetails';
-import {NoPdf} from './NoPdf';
+import {NoPdf, type AddPdf} from './NoPdf';
 
 interface FullTextBodyProps {
   projectId: string;
@@ -29,6 +29,12 @@ interface FullTextBodyProps {
   /** The reason is asked. On a narrow page the list has the room of the title. */
   asked: boolean;
   headingRef: RefObject<HTMLHeadingElement | null>;
+  /** One sentence over the text. */
+  said?: string | null;
+  /** Without a PDF, where the bar does not hold it. */
+  addPdf?: AddPdf;
+  /** Without a PDF, under the abstract. */
+  children?: ReactNode;
 }
 
 export function FullTextBody({
@@ -40,6 +46,9 @@ export function FullTextBody({
   isNarrow,
   asked,
   headingRef,
+  said,
+  addPdf,
+  children,
 }: FullTextBodyProps) {
   const {article} = read;
   const [store] = useState(() => createViewerStore());
@@ -77,13 +86,18 @@ export function FullTextBody({
           </p>
         )}
       </div>
+      {said && (
+        <p className={cn('shrink-0 px-4 py-2 text-[13px] text-foreground', !hasPdf && 'min-[50rem]:px-6', isNarrow && asked && 'hidden')}>
+          {said}
+        </p>
+      )}
       <div className="px-4 py-2 empty:hidden">
         <FullTextFileNotice
           projectId={projectId}
           articleId={article.id}
           canAttach={canAttach}
           showMissing={false}
-          notRetrieved={read.my_decision?.decision === 'not_retrieved'}
+          notRetrieved={read.outcome?.decision === 'not_retrieved'}
         />
       </div>
       {hasPdf ? (
@@ -100,7 +114,9 @@ export function FullTextBody({
           </ArticleDocumentsBody>
         </div>
       ) : (
-        <NoPdf article={article} />
+        <NoPdf article={article} {...addPdf}>
+          {children}
+        </NoPdf>
       )}
     </div>
   );

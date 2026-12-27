@@ -26,6 +26,7 @@ import type {AnswerQueueState} from '@/lib/screening/answerQueue';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
 import {lastRecord} from '@/lib/screening/home';
 import {PLACE_PARAMS} from '@/lib/screening/place';
+import type {GivenReason} from '@/lib/screening/reasons';
 import {recordName} from '@/lib/screening/recordMeta';
 import {cn} from '@/lib/utils';
 import type {
@@ -38,6 +39,7 @@ import type {
 import {AiSuggestionPanel} from '../AiSuggestionPanel';
 import {NoteField, useDecisionNoteForm} from '../DecisionNote';
 import {FullTextBody} from '../fulltext/FullTextBody';
+import type {AddPdf} from '../fulltext/NoPdf';
 import {QuestionHeading, ReasonQuestion} from '../fulltext/ReasonQuestion';
 import {decisionLabel, LoadingState, RecordHeading} from '../ScreeningParts';
 import {SetupButton} from '../SetupButton';
@@ -158,12 +160,21 @@ interface RecordFrameProps {
   unread?: {text: string; focus?: boolean; onRetry: () => void};
   /** Changes each time a record opens or comes back: then the focus moves, and an opened empty note closes. */
   turn: number;
-  /** Under the text. */
+  /** Under the text; with a PDF, in Abstract and details. */
   children?: ReactNode;
   /** The queue is at its end: said in the place of the text. */
   ended?: string;
-  /** Full text only. `titleAnswer`: the person's own of title/abstract. */
-  fullText?: {hasPdf: boolean; titleAnswer: Answer | null};
+  /**
+   * Full text only. `titleAnswer`: the person's own of title/abstract. `given`: the reasons in use, which
+   * the question marks. `said`: one sentence over the text. `addPdf`: where the bar does not hold it.
+   */
+  fullText?: {
+    hasPdf: boolean;
+    titleAnswer: Answer | null;
+    given?: readonly GivenReason[];
+    said?: string | null;
+    addPdf?: AddPdf;
+  };
   /** Full text only: the question for the reason of an Exclude. `isRefused`: see `AnswerBar`. */
   question?: {asked: boolean; isRefused: boolean; onPick: (reason: string) => void; onCancel: () => void};
   /**
@@ -171,7 +182,7 @@ interface RecordFrameProps {
    * may open, whose answer keys would get what is typed. `onTyping`: whether the field has the focus.
    */
   note?: {id: string; text: string; closed: boolean; onTyping?: (typing: boolean) => void};
-  bar: Pick<AnswerBarProps, 'answers' | 'askRef' | 'onSkip' | 'refusal' | 'waits' | 'saving'>;
+  bar: Pick<AnswerBarProps, 'answers' | 'onChangeReason' | 'askRef' | 'onSkip' | 'refusal' | 'waits' | 'saving'>;
   /** The answer that is not saved. No `error`: `reason` says why. */
   notSaved?: {record?: string; error?: unknown; reason?: string; onRetry?: () => void};
   /** What the person decides on, when `line` holds it: it stays in sight while the line says "Not saved". */
@@ -256,12 +267,15 @@ export function RecordFrame({
           <ReasonQuestion
             criteria={criteria}
             reasons={read.exclusion_reasons}
+            given={fullText?.given}
             asked={asks}
             headingId={questionId}
             onPick={(reason) => question?.onPick(reason)}
           />
           {fullText?.hasPdf && !asked && (
-            <AbstractAndDetails article={read.article}>{cover && titleAnswer}</AbstractAndDetails>
+            <AbstractAndDetails article={read.article} given={children}>
+              {cover && titleAnswer}
+            </AbstractAndDetails>
           )}
         </div>
       )
@@ -296,7 +310,11 @@ export function RecordFrame({
         isNarrow={cover}
         asked={asked}
         headingRef={headingRef}
-      />
+        said={fullText.said}
+        addPdf={fullText.addPdf}
+      >
+        {children}
+      </FullTextBody>
     );
   } else if (read) {
     body = (

@@ -8,18 +8,16 @@
  */
 import {useEffect, useRef, useState} from 'react';
 
-import {ArticleFileUploadDialogNew} from '@/components/articles/ArticleFileUploadDialogNew';
 import {useSetHeaderBack} from '@/contexts/HeaderActionsContext';
-import {useArticleFilesQuery} from '@/hooks/extraction/useArticleFilesQuery';
 import {useAnswerKeys} from '@/hooks/screening/useAnswerKeys';
 import {useQueueRecord} from '@/hooks/screening/useAnswerQueue';
-import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {t} from '@/lib/copy';
 import {noticeText} from '@/lib/screening/notices';
 import type {ScreeningPlace} from '@/lib/screening/place';
-import {atFullText, hasMainPdf} from '@/lib/screening/recordMode';
+import {atFullText} from '@/lib/screening/recordMode';
 import {listedReasons} from '@/lib/screening/reasons';
 
+import {useFullText} from '../fulltext/useFullText';
 import type {Answer} from './AnswerMark';
 import {LastRecord, YourAnswer} from './LastRecord';
 import {OpenedRecord} from './OpenedRecord';
@@ -29,8 +27,9 @@ import {RECORD_GONE, useRecordGone} from './RecordGone';
 type TitleRecordProps = RecordScreenProps & Pick<ScreeningPlace, 'view' | 'record'>;
 
 export function TitleRecord({view, record, ...props}: TitleRecordProps) {
-  // Each phase has its own queue, failure and turn.
-  return record === null ? <QueueRecord key={props.phase} {...props} /> : <OpenedRecord key={record} articleId={record} view={view} {...props} />;
+  // Each phase has its own queue, failure and turn, and an article may have a record in both.
+  if (record === null) return <QueueRecord key={props.phase} {...props} />;
+  return <OpenedRecord key={`${props.phase}:${record}`} articleId={record} view={view} {...props} />;
 }
 
 function QueueRecord(props: RecordScreenProps) {
@@ -75,15 +74,14 @@ function QueueRecord(props: RecordScreenProps) {
   else if (failed && failed.kind !== 'answer') retry = () => lookAgain(failed.record.articleId);
 
   const articleId = open?.articleId;
-  const files = useArticleFilesQuery(isFullText ? articleId : null);
-  const isOpenRow = (row: {article_id: string}) => row.article_id === articleId;
-  const hasPdf = hasMainPdf(files.data, records.data?.rows.find(isOpenRow) ?? {has_pdf: false});
-  const titles = useScreeningRecords(projectId, 'title_abstract', true);
-  const titleAnswer = (titles.data?.rows.find(isOpenRow)?.my_decision ?? null) as Answer | null;
-
-  // Its own article: another record may open under the dialog.
-  const [upload, setUpload] = useState<{articleId: string; isOpen: boolean; isAdded: boolean} | null>(null);
-  const addPdfRef = useRef<HTMLButtonElement>(null);
+  const {hasPdf, titleAnswer, onAddPdf, addPdfRef, dialog} = useFullText({
+    projectId,
+    isFullText,
+    articleId,
+    rows: records.data?.rows,
+    canAdd: config.can_review,
+    headingRef,
+  });
 
   /** The turn at which a reason was refused because of the answers being saved. */
   const [refusedAt, setRefusedAt] = useState<number | null>(null);
@@ -145,10 +143,7 @@ function QueueRecord(props: RecordScreenProps) {
                   onAnswer: give,
                   offered: isFullText ? atFullText(hasPdf) : undefined,
                   unsaved: here ? (failed.decision as Answer) : undefined,
-                  onAddPdf:
-                    isFullText && !hasPdf && articleId && config.can_review
-                      ? () => setUpload({articleId, isOpen: true, isAdded: false})
-                      : undefined,
+                  onAddPdf,
                   addPdfRef,
                 },
           askRef,
@@ -175,20 +170,7 @@ function QueueRecord(props: RecordScreenProps) {
           )
         }
       />
-      {upload && (
-        <ArticleFileUploadDialogNew
-          open={upload.isOpen}
-          onOpenChange={(isOpen) => setUpload({...upload, isOpen})}
-          articleId={upload.articleId}
-          projectId={projectId}
-          onFileUploaded={() => setUpload({...upload, isOpen: false, isAdded: true})}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            const back = upload.isAdded ? null : addPdfRef.current;
-            (back ?? headingRef.current)?.focus();
-          }}
-        />
-      )}
+      {dialog}
     </>
   );
 }

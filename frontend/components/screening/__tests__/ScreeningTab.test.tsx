@@ -211,6 +211,12 @@ const SCREENS = {
   duplicates: () => screen.findByRole('heading', {name: 'Group 1 of 1'}),
   calibration: () => screen.findByText('No AI pre-screen has been run yet.'),
   record: () => screen.findByRole('heading', {name: 'Answered twice'}),
+  'full-text record': async () => {
+    const heading = await screen.findByRole('heading', {name: 'First report'});
+    // The reading screen, not the old one, which has status views.
+    await waitFor(() => expect(screen.queryByRole('tablist', {name: 'Status views'})).toBeNull());
+    return heading;
+  },
 };
 type Screen = keyof typeof SCREENS;
 
@@ -238,14 +244,18 @@ describe('ScreeningTab: addresses', () => {
     ['screeningTab=all_records&article=art2', 'record', 'screeningTab=all_records&article=art2'],
     ['screeningTab=second_look', 'second look', 'screeningTab=second_look'],
     ['screeningTab=all_records', 'all records', 'screeningTab=all_records'],
-    ['screeningTab=full_text&status=all&article=art3', 'full text', 'screeningTab=full_text&status=all&article=art3'],
     ['screeningTab=full_text&read=1', 'full-text queue', 'screeningTab=full_text&read=1'],
-    // The rest of full text is still the old screen, and none of its addresses is rewritten.
+    // The home and lists of full text are still the old screen, and none of its addresses is rewritten.
     ...[
       'full_text&list=1&pdf=missing',
-      'full_text&status=conflict', 'full_text&article=art3&read=1',
-      'second_look&article=art3&phase=full_text',
+      'full_text&status=conflict',
     ].map((rest): [string, Screen, string] => [`screeningTab=${rest}`, 'full text', `screeningTab=${rest}`]),
+    ...[
+      'full_text&status=all&article=art3',
+      'full_text&article=art3&read=1',
+      'full_text&article=art3&list=1&pdf=missing',
+      'second_look&article=art3&phase=full_text',
+    ].map((rest): [string, Screen, string] => [`screeningTab=${rest}`, 'full-text record', `screeningTab=${rest}`]),
     ['screeningTab=duplicates', 'duplicates', 'screeningTab=duplicates'],
     ['screeningTab=calibration', 'calibration', 'screeningTab=calibration'],
   ])('%s opens %s for a manager', async (place, shown, kept) => {
@@ -371,13 +381,12 @@ describe('ScreeningTab: going from view to view', () => {
     backend();
     open('screeningTab=second_look');
     await userEvent.click(await screen.findByRole('button', {name: 'Report in question'}));
-    await waitFor(() => expect(address()).toBe('?tab=screening&screeningTab=full_text&article=art4'));
-    const panel = await waitFor(() => {
-      const found = document.querySelector<HTMLElement>('[data-testid="screening-shell-panel"]');
-      expect(found).not.toBeNull();
-      return found!;
-    });
-    expect(await within(panel).findByRole('heading', {name: 'Report in question'})).toBeInTheDocument();
+    await waitFor(() =>
+      expect(address()).toBe('?tab=screening&screeningTab=second_look&article=art4&phase=full_text'),
+    );
+    expect(await screen.findByRole('heading', {name: 'Report in question'})).toBeInTheDocument();
+    await userEvent.click(button('Back: Second look'));
+    await SCREENS['second look']();
   });
 
   it.each([
@@ -462,7 +471,7 @@ describe('ScreeningTab: Setup and the panel', () => {
 
   it('full text keeps the one toggle of its own shell, and Calibration has none', async () => {
     backend(config({...MANAGER, ...FULL_TEXT}));
-    open('screeningTab=full_text&article=art3&status=all');
+    open('screeningTab=full_text&status=all');
     await SCREENS['full text']();
     await waitFor(() => expect(within(screen.getByTestId('toggles')).getAllByRole('button')).toHaveLength(1));
     expect(screen.queryByRole('button', {name: 'Toggle side panel'})).toBeNull();
@@ -604,7 +613,7 @@ describe('ScreeningTab: an answer that is not stored after the person went to an
     await SCREENS.calibration();
     expect(within(screen.getByRole('main')).getByText(/^Title & abstract, not saved: /)).toBeInTheDocument();
     cleanup();
-    open('screeningTab=full_text&status=all&article=art3&list=1&pdf=missing&phase=full_text');
+    open('screeningTab=full_text&status=all&list=1&pdf=missing&phase=full_text');
     await SCREENS['full text']();
     await userEvent.click(await screen.findByRole('button', {name: 'Retry'}));
     expect(await SCREENS.queue()).toBeInTheDocument();

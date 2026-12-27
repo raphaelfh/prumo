@@ -34,22 +34,22 @@ const CARD_HEIGHT = 80;
 /** The row last opened from each list, until that list shows again. */
 const opened = new Map<string, string>();
 
-/** Opens a record with a history step, so that the browser's Back returns to the list. */
+/**
+ * Opens a record with a history step, so that the browser's Back returns to the list. Second look holds
+ * both phases, so its address says which one the row is of.
+ */
 export function useOpenRecord(projectId: string, list: 'all_records' | 'second_look') {
   const [, setSearchParams] = useSearchParams();
-  return (
-    row: ScreeningRecordRow,
-    view: 'all_records' | 'second_look' | 'full_text' = list,
-    options?: {replace: boolean},
-  ) => {
+  return (row: ScreeningRecordRow, options?: {replace: boolean}) => {
     opened.set(`${projectId}:${list}`, row.assignment_id);
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       // All records keeps which list it is, so that Back returns to the same one.
       const stays: readonly string[] = list === 'all_records' ? ['list', 'pdf'] : [];
       PLACE_PARAMS.filter((name) => !stays.includes(name)).forEach((name) => next.delete(name));
-      next.set('screeningTab', view);
+      next.set('screeningTab', list);
       next.set('article', row.article_id);
+      if (list === 'second_look' && row.phase === 'full_text') next.set('phase', row.phase);
       return next;
     }, options);
   };

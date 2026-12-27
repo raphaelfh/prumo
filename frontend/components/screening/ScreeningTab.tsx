@@ -133,15 +133,14 @@ function CurrentView({projectId, config, check}: ViewProps) {
   });
 
   const isFullText = searchParams.get(TAB_PARAM) === 'full_text' || place.phase === 'full_text';
-  // Full text has its own reading screen for the queue. Its home, lists and single records are still the
+  // The queue and each record of full text have the reading screen. Its home and lists are still the
   // old screen, which reads its address itself; that also says why there is nothing to read.
-  const isTextQueue =
+  const isTextRecord =
     isFullText &&
-    place.view === 'queue' &&
-    place.record === null &&
+    (place.view === 'queue' || place.record !== null) &&
     whoDecides(config).title_abstract !== null &&
     hasFullTextStep(config);
-  const oldFullText = isFullText && !isTextQueue;
+  const oldFullText = isFullText && !isTextRecord;
   const replaceWith = isFullText ? null : (place.replaceWith?.toString() ?? null);
   const replaceRef = useRef(() => {});
   useEffect(() => {

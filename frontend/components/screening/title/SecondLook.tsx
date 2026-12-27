@@ -1,6 +1,6 @@
 /**
  * The one place for what needs another reading, in both phases, with why and both answers.
- * Start (Enter) opens the first. A full-text record opens in the full-text view. Who sees which
+ * Start (Enter) opens the first, a full-text record with its phase in the address. Who sees which
  * record is the server's rule: a row is here when the caller reads it as `conflict`.
  */
 import {ErrorState} from '@/components/patterns/ErrorState';
@@ -18,11 +18,9 @@ import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screening
 import {LoadingState, Notice} from '../ScreeningParts';
 import {ListFrame} from './ListFrame';
 import {RecordRows, useOpenRecord, type RecordColumn} from './RecordRows';
-import {AnswersGiven} from './SettleAnswers';
+import {AnswersGiven, whyDiffer} from './SettleAnswers';
 
 type Look = NonNullable<ScreeningRecordRow['second_look']>;
-
-const nameOf = (name: string | null) => name ?? t('screeningLists', 'unnamed');
 
 function why({why: reason, answers}: Look): string {
   if (reason === 'copies_differ') return t('screeningLists', 'whyCopiesDiffer');
@@ -30,14 +28,7 @@ function why({why: reason, answers}: Look): string {
     const own = answers.length === 1 && answers[0].mine && answers[0].decision === 'maybe';
     return t('screeningLists', own ? 'whyYourMaybe' : 'whyAnswerMaybe');
   }
-  const others = answers.filter((answer) => !answer.mine).map((answer) => nameOf(answer.reviewer_name));
-  if (others.length < answers.length) {
-    return t('screeningLists', 'whyYouDiffer').replace('{{name}}', () => others[0] ?? t('screeningLists', 'unnamed'));
-  }
-  const [first = t('screeningLists', 'unnamed'), second = t('screeningLists', 'unnamed')] = others;
-  return t('screeningLists', 'whyTheyDiffer')
-    .replace('{{first}}', () => first.charAt(0).toUpperCase() + first.slice(1))
-    .replace('{{second}}', () => second);
+  return whyDiffer(answers);
 }
 
 /** "Barros 2022", and which phase when it is not this one. */
@@ -60,8 +51,7 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
   const failed = reads.find((read) => read.isError && read.data === undefined);
   const rows = secondLookRows(title.data?.rows, hasFullText ? fullText.data?.rows : undefined);
 
-  const openRecord = useOpenRecord(projectId, 'second_look');
-  const open = (row: ScreeningRecordRow) => openRecord(row, row.phase === 'full_text' ? 'full_text' : 'second_look');
+  const open = useOpenRecord(projectId, 'second_look');
   const start = () => {
     if (rows.length > 0) open(rows[0]);
   };

@@ -17,6 +17,8 @@ export const screeningLists = {
   fullText: 'Full text',
   whyYouDiffer: 'You and {{name}} differ',
   whyTheyDiffer: '{{first}} and {{second}} differ',
+  whyYourReasons: 'You and {{name}} chose different reasons',
+  whyTheirReasons: '{{first}} and {{second}} chose different reasons',
   whyYourMaybe: 'Your maybe',
   whyAnswerMaybe: 'An answer was Maybe',
   whyCopiesDiffer: 'A removed copy was answered differently',

@@ -31,11 +31,18 @@ function Said({words, answer, reason}: {words: string; answer: Answer; reason?: 
   );
 }
 
+interface YourAnswerProps {
+  answer: Answer;
+  reason?: string | null;
+  /** What people agreed in a second look, not an answer of mine. */
+  agreed?: boolean;
+}
+
 /** Look again: the answer that stands. */
-export function YourAnswer({answer, reason}: {answer: Answer; reason?: string | null}) {
+export function YourAnswer({answer, reason, agreed = false}: YourAnswerProps) {
   return (
     <p className="flex min-w-0 text-[13px]">
-      <Said words={t('screeningRead', 'yourAnswerIs')} answer={answer} reason={reason} />
+      <Said words={t('screeningRead', agreed ? 'agreedIs' : 'yourAnswerIs')} answer={answer} reason={reason} />
     </p>
   );
 }
