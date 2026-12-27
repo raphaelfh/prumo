@@ -68,16 +68,10 @@ export const screening = {
   keywordsLabel: 'Keywords',
 
   // The home and the lists
-  panelToggle: 'Toggle the record panel',
   noArticlesTitle: 'No records yet',
   noArticlesBody: 'Records you import in Articles or Search appear here.',
   noArticlesViewerBody: 'Records appear here once a team member imports them.',
   noArticlesAction: 'Import records',
-
-  // Record panel
-  panelPlaceholderTitle: 'Select a record',
-  panelPlaceholderBody: 'Pick a row to screen it here.',
-  statusConflict: 'Second look',
 
   // The PDF of a full-text record
   parseFailedNotice: 'The text of this PDF could not be read. You can still read the PDF and answer.',
@@ -161,8 +155,8 @@ export const screening = {
   prismaInProgress: 'In progress',
 
   // Record lists
-  statusAll: 'All',
   statusToScreen: 'To screen',
+  statusConflict: 'Second look',
   statusPossibleDuplicate: 'Possible duplicate',
   statusSelectedElsewhere: 'Selected elsewhere',
   statusWaiting: 'Waiting for others',
