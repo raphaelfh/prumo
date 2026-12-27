@@ -468,15 +468,16 @@ describe('the registers offered in Sources', () => {
 
     rows = [row({}), ictrp];
     await refocus();
-    await waitFor(() => expect(registers().queryByRole('button', {name: LOG_OFFER})).toBeNull());
-    expect(ids('Registers')).toEqual(['ictrp']);
+    await waitFor(() => expect(ids('Registers')).toEqual(['ictrp']));
+    expect(registers().getByRole('button', {name: LOG_OFFER})).toBeInTheDocument();
+    expect(registers().getByText('WHO ICTRP')).toBeInTheDocument();
     expect(registers().getAllByRole('listitem')).toHaveLength(2);
     expect(registers().getByRole('button', {name: OFFER})).toBeInTheDocument();
 
     rows = [row({}), {...ictrp, withdrawn_at: '2026-12-10T12:00:00Z'}];
     await refocus();
-    expect(await screen.findByRole('button', {name: LOG_OFFER})).toBeInTheDocument();
-    expect(registers().getByRole('button', {name: '1 withdrawn run, not counted'})).toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: '1 withdrawn run, not counted'})).toBeInTheDocument();
+    expect(registers().getByRole('button', {name: LOG_OFFER})).toBeInTheDocument();
   });
 
   it('a viewer reads both rows and gets no button to search or log', async () => {

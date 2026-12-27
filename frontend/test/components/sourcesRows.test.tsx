@@ -17,6 +17,7 @@ import {
   serveSearches as serve,
   serveStrategy,
   SEARCHES_URL,
+  STRATEGY_URL,
 } from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 import type {SearchRow} from '@/services/searchService';
@@ -116,6 +117,65 @@ describe('one row per source', () => {
     );
     expect(buttons).toEqual(['Show the query', 'Show the query']);
     expect(screen.getByText(/Only reviewers and managers/)).toBeInTheDocument();
+  });
+
+  it.each([true, false])('the two registers say how they are searched only to who may search: %s', async (canReview) => {
+    start([], [], canReview);
+    await sourceRow('Registers', 'WHO ICTRP');
+    for (const line of ['Search it here, with whole words only.', 'Search on their site, then log it here.']) {
+      expect(screen.queryByText(line) !== null, line).toBe(canReview);
+    }
+  });
+
+  it('WHO ICTRP keeps its name and Log a search after a run, beside Log it again', async () => {
+    start([row({id: 'ictrp', source: 'ictrp', kind: 'register', query_text: 'asthma'})]);
+    const ictrp = await inRow('Registers', 'WHO ICTRP');
+    expect(ictrp.getByRole('button', {name: 'Log it again'})).toHaveAccessibleDescription('WHO ICTRP Dec 1, 2026');
+    const log = ictrp.getByRole('button', {name: LOG});
+    expect(log).toHaveAccessibleDescription('WHO ICTRP');
+    await userEvent.click(log);
+    const panel = within(await region('Log a search I already ran'));
+    expect(panel.getByRole('combobox', {name: 'Where the records came from'})).toHaveTextContent('ICTRP');
+    // Another search, not the one on the row.
+    expect(panel.getByRole('textbox', {name: 'The query, as you ran it'})).toHaveValue('');
+  });
+
+  it('a viewer gets no Log a search on a searched WHO ICTRP', async () => {
+    start([row({id: 'ictrp', source: 'ictrp', kind: 'register'})], [], false);
+    expect((await inRow('Registers', 'WHO ICTRP')).queryByRole('button', {name: LOG})).toBeNull();
+  });
+
+  it.each([
+    ['the strategy', 'answers'],
+    ['the strategy', 'fails'],
+    ['the resolver', 'answers'],
+    ['the resolver', 'fails'],
+  ])('the empty state is unseen until both are read; last, %s %s', async (last, how) => {
+    serve(() => []);
+    serveStrategy(null);
+    const protocol = protocolNaming();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    if (last === 'the resolver') {
+      protocol.query.hold = gate;
+      if (how === 'fails') protocol.query.fail = lostAnswer;
+    } else {
+      const page = {strategy: null, concepts: [], keywords: [], can_review: true};
+      server.use(
+        http.get(STRATEGY_URL, async () => {
+          await gate;
+          return how === 'fails' ? lostAnswer() : HttpResponse.json({ok: true, data: page});
+        }),
+      );
+    }
+    renderSearch(undefined, {protocol});
+    const empty = (await screen.findByText('No search yet')).parentElement!;
+    await waitFor(() => expect(protocol.query.gets).toBeGreaterThan(0));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 60)));
+    expect(empty).toHaveClass('invisible');
+    release();
+    await waitFor(() => expect(empty).not.toHaveClass('invisible'));
+    expect(empty).toBeInTheDocument();
   });
 
   it('without the route the list works and nothing is planned', async () => {

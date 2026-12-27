@@ -313,6 +313,8 @@ export function ArticlesList({
     const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
     // Held here: the filter popover goes while Sources is shown.
     const [optionSearch, setOptionSearch] = useState<OptionSearch>(null);
+    // Whoever closed the popover, a key included: opened again, none of its lists is open.
+    if (!filterPopoverOpen && optionSearch !== null) setOptionSearch(null);
 
     // Visible columns
     const [visibleColumns, setVisibleColumns] = useState<Record<string, boolean>>(() => {

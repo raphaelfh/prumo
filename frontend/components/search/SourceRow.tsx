@@ -9,7 +9,7 @@ import {useIsNarrow} from '@/hooks/use-mobile';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import type {SourceGroup} from '@/lib/search/sourceGroups';
-import {searchSourceLabel, type SearchSource} from '@/lib/search/sources';
+import {sourceRowName, type SearchSource} from '@/lib/search/sources';
 import {cn} from '@/lib/utils';
 import type {SearchListRead, SearchRow} from '@/services/searchService';
 
@@ -87,7 +87,7 @@ const HELP: Partial<Record<SearchSource, 'offerRegister' | 'offerIctrp'>> = {
   ictrp: 'offerIctrp',
 };
 
-/** The one action of a source that waits. */
+/** The one action of a source that waits; WHO ICTRP keeps it once searched. */
 function WaitingAction({
   group: {source, label},
   nameId,
@@ -144,17 +144,23 @@ export function SourceRow({group, ...props}: {group: SourceGroup} & SourceRowAct
           />
           {earlierUnfinished && <p className="max-w-[36em] text-muted-foreground">{t('search', 'earlierUnfinished')}</p>}
           {register && <div className="mt-1">{register}</div>}
+          {/* Its searches are made on its own site: the next one is logged from here too. */}
+          {source === 'ictrp' && canReview && (
+            <div className="mt-1">
+              <WaitingAction group={group} nameId={nameId} {...props} />
+            </div>
+          )}
         </>
       ) : (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span id={nameId} className={cn('min-w-0 break-words font-medium', !isNarrow && 'w-40')}>
-            {source === 'ictrp' ? t('register', 'ictrpName') : searchSourceLabel(source, label)}
+            {sourceRowName(source, label)}
           </span>
           {state === 'planned' && (
             <>
               <div className={cn('min-w-0 text-muted-foreground', isNarrow ? 'basis-full' : 'flex-1')}>
                 <p>{waitingWords(group)}</p>
-                {help && <p>{t('register', help)}</p>}
+                {help && canReview && <p>{t('register', help)}</p>}
               </div>
               {register || (canReview && <WaitingAction group={group} nameId={nameId} {...props} />)}
             </>

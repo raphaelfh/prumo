@@ -13,7 +13,7 @@ import {formatCalendarDate, formatLocalDate} from '@/lib/format-date';
 import {fill} from '@/lib/reporting/fill';
 import {importUnderWay, lastSearched, notRead, notReturned, rowStatus} from '@/lib/search/rowStatus';
 import {searchErrorMessage} from '@/lib/search/searchErrors';
-import {localToday, searchSourceLabel} from '@/lib/search/sources';
+import {localToday, searchSourceLabel, sourceRowName} from '@/lib/search/sources';
 import {cn} from '@/lib/utils';
 import type {SearchListRead, SearchRow} from '@/services/searchService';
 
@@ -249,7 +249,7 @@ export function SearchListRow({row, nameId: givenId, isLatest, comparedWith, act
   const isNarrow = useIsNarrow();
   const {text, notes} = rowStatus(row);
   const withdrawn = row.withdrawn_at !== null;
-  const name = searchSourceLabel(row.source, row.source_label);
+  const name = sourceRowName(row.source, row.source_label);
   const date = formatCalendarDate(row.searched_on);
   const Identity = withdrawn ? 's' : 'div';
 
