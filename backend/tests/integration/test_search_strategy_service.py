@@ -17,7 +17,11 @@ from sqlalchemy import select, text
 
 from app.core.error_handler import ValidationError
 from app.models.search_strategy import SearchStrategy
-from app.schemas.search_strategy import StrategyPageRead, StrategyRead
+from app.schemas.search_strategy import (
+    ProtocolLimitFields,
+    StrategyPageRead,
+    StrategyRead,
+)
 from app.services.search.strategy import (
     CurrentStrategy,
     StrategyChangedError,
@@ -284,6 +288,45 @@ async def test_reused_and_limits_come_back_as_saved(
     assert stored["reused"] == raw["reused"]
 
 
+async def test_the_read_carries_the_protocol_fields(
+    session_factory: Factory, project: UUID
+) -> None:
+    raw = blocks(
+        "sepsis",
+        limits={
+            "dates": {"from_date": "2010-01-01", "reason": "Assay introduced"},
+            "languages": {"languages": ["english", "portuguese"], "reason": "Team reads them"},
+        },
+    )
+
+    saved = await _save(session_factory, project, raw)
+
+    expected = ProtocolLimitFields(
+        search_date_from="2010-01-01", language_restrictions="English, Portuguese"
+    )
+    assert saved.protocol_fields == expected
+    strategy = (await _page(session_factory, project)).strategy
+    assert strategy is not None
+    assert strategy.protocol_fields == expected
+
+
+async def test_a_document_with_a_review_is_stored_and_returned(
+    session_factory: Factory, project: UUID
+) -> None:
+    review = {
+        "name": "Ana Souza",
+        "reviewed_on": "2026-01-10",
+        "note": None,
+        "query_text": '("sepsis"[tiab])',
+    }
+
+    saved = await _save(session_factory, project, blocks("sepsis", version=2, peer_review=review))
+
+    assert saved.document.model_dump(mode="json")["peer_review"] == review
+    assert (await _stored(session_factory, project)).document["peer_review"] == review
+    assert (await _page(session_factory, project)).strategy == saved
+
+
 async def test_a_query_above_50000_characters_is_refused(
     session_factory: Factory, project: UUID
 ) -> None:
@@ -306,6 +349,10 @@ async def test_a_query_above_50000_characters_is_refused(
 # =================== for other modules ===================
 
 
+#: The document takes no part in the equality of a ``CurrentStrategy``.
+_ANY = document(blocks())
+
+
 async def _current(factory: Factory, pid: UUID) -> CurrentStrategy | None:
     async with factory() as session:
         return await current_strategy(session, pid)
@@ -314,8 +361,8 @@ async def _current(factory: Factory, pid: UUID) -> CurrentStrategy | None:
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
-        (blocks("sepsis"), CurrentStrategy('("sepsis"[tiab])', 1, "blocks")),
-        (text_mode("sepsis[tiab]"), CurrentStrategy("sepsis[tiab]", 1, "text")),
+        (blocks("sepsis"), CurrentStrategy('("sepsis"[tiab])', 1, "blocks", _ANY)),
+        (text_mode("sepsis[tiab]"), CurrentStrategy("sepsis[tiab]", 1, "text", _ANY)),
         (None, None),
         (blocks(), None),
     ],
@@ -350,11 +397,11 @@ async def test_strategy_at_gives_only_the_stored_version(
 
 
 async def _write_newer_document(factory: Factory, project: UUID) -> None:
-    """Version 2, in a shape this code does not know."""
+    """Version 3, in a shape this code does not know."""
     async with factory() as session:
         await session.execute(
             text(
-                "UPDATE public.search_strategies SET document = '{\"version\": 2}', "
+                "UPDATE public.search_strategies SET document = '{\"version\": 3}', "
                 "row_version = 2 WHERE project_id = :pid"
             ),
             {"pid": str(project)},
@@ -395,4 +442,4 @@ async def test_a_document_of_a_newer_version_is_told(
     assert caught.value.message == (
         "This strategy was saved by a newer version of prumo. Reload the page in a few minutes."
     )
-    assert (await _stored(session_factory, project)).document == {"version": 2}
+    assert (await _stored(session_factory, project)).document == {"version": 3}

@@ -9,10 +9,13 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from pydantic import TypeAdapter
+from pydantic import ValidationError as PydanticValidationError
 from structlog.testing import capture_logs
 
 from app.api.v1.endpoints import project_protocol as pp
@@ -25,6 +28,8 @@ from app.schemas.protocol import (
     ProtocolRefusalCode,
     ProtocolRestore,
     ProtocolSave,
+    ProtocolSearchSave,
+    ProtocolStrategyChangedError,
     ProtocolTypeConfirm,
     ProtocolVersionDetail,
     ProtocolVersionPage,
@@ -36,6 +41,7 @@ from app.services.exports.protocol.docx_file import Text
 from app.services.protocol_facts_service import facts_of
 from app.services.protocol_page_service import ProtocolConflictError
 from app.services.protocol_word_service import WordFile
+from app.services.search.strategy import StrategyChangedError
 
 #: The handlers without ``@limiter.limit``'s wrapper, which refuses a non-starlette request.
 _handler = pp.read_project_protocol.__wrapped__
@@ -47,6 +53,7 @@ _facts_handler = pp.read_protocol_facts.__wrapped__
 _criteria_handler = pp.set_protocol_criteria.__wrapped__
 _confirm_handler = pp.confirm_protocol_review_type.__wrapped__
 _mark_handler = pp.mark_project_protocol.__wrapped__
+_search_handler = pp.save_protocol_search.__wrapped__
 
 _FACTS = facts_of({}, version=None, revision=1, history=[])
 
@@ -104,6 +111,7 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         facts=AsyncMock(return_value=_FACTS),
         set_criteria=AsyncMock(return_value=_FACTS),
         mark=AsyncMock(return_value=None),
+        save_search=AsyncMock(return_value=_page(True)),
         db=SimpleNamespace(commit=AsyncMock()),
     )
     monkeypatch.setattr(pp, "versions_with_marks", ns.versions)
@@ -116,6 +124,7 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(pp, "set_criteria", ns.set_criteria)
     monkeypatch.setattr(pp, "confirm_review_type", ns.confirm)
     monkeypatch.setattr(pp, "mark_protocol", ns.mark)
+    monkeypatch.setattr(pp, "save_to_protocol", ns.save_search)
     return ns
 
 
@@ -354,6 +363,30 @@ async def test_a_refused_mark_is_not_committed(collaborators: SimpleNamespace) -
     collaborators.db.commit.assert_not_awaited()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("refused", [False, True], ids=["saved", "refused"])
+async def test_save_protocol_search_handler(collaborators: SimpleNamespace, refused: bool) -> None:
+    project_id, user = uuid4(), uuid4()
+    body = ProtocolSearchSave(base_version=3, fields=ProtocolFieldsWrite(), strategy_version=2)
+    request = SimpleNamespace(state=SimpleNamespace(trace_id="t14"))
+
+    if refused:
+        refusal = AppError(code="STRATEGY_CHANGED", message="x", status_code=409)
+        collaborators.save_search.side_effect = refusal
+        with pytest.raises(AppError) as raised:
+            await _search_handler(project_id, body, request, collaborators.db, user)
+        assert raised.value is refusal
+        collaborators.db.commit.assert_not_awaited()
+    else:
+        response = await _search_handler(project_id, body, request, collaborators.db, user)
+        assert response.data == _page(True)
+        assert response.trace_id == "t14"
+        collaborators.db.commit.assert_awaited_once()
+    collaborators.save_search.assert_awaited_once_with(
+        collaborators.db, project_id, user_id=user, body=body
+    )
+
+
 _word_handler = pp.download_protocol_word.__wrapped__
 _MARKER = "zz-word-marker"
 
@@ -410,3 +443,23 @@ async def test_nothing_of_the_text_is_logged_or_traced(
     assert (line["project_id"], line["version"]) == (str(project_id), 3)
     assert line["bytes"] == len(response.body)
     assert _MARKER not in repr(logs) + caplog.text + repr(response.headers)
+
+
+def test_every_409_of_the_search_save_fits_its_declared_model() -> None:
+    [route] = [r for r in pp.router.routes if getattr(r, "name", "") == "save_protocol_search"]
+    declared = TypeAdapter(route.responses[409]["model"])  # type: ignore[attr-defined]
+    changed = StrategyChangedError()
+    typed = ProtocolConflictError(
+        code=ProtocolRefusalCode.STRATEGY_TEXT_TYPED, base_version=2, clashes=[]
+    )
+
+    def read(error: AppError) -> Any:
+        sent = {"code": error.code, "message": error.message, "details": error.details}
+        return declared.validate_python({"ok": False, "error": sent}).error
+
+    assert isinstance(read(changed), ProtocolStrategyChangedError)
+    assert read(typed).details.base_version == 2
+    with pytest.raises(PydanticValidationError):
+        declared.validate_python(
+            {"ok": False, "error": {"code": "FIELD_CLASH", "message": "x", "details": None}}
+        )

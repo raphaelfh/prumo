@@ -157,7 +157,10 @@ class ProtocolDraftAsk(BaseModel):
 
     draft_id: UUID = Field(description="The draft that asked: what a choice names.")
     candidates: list[ProtocolDraftCandidate]
-    version: int = Field(description="The protocol version they were made at; 0: none.")
+    version: int = Field(
+        description="The latest protocol version the questions still stand at; for "
+        "suggestions (``again.ask``), the version they were made at. 0: none."
+    )
 
 
 class ProtocolDraftAgain(BaseModel):

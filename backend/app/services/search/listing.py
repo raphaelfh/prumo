@@ -3,9 +3,9 @@
 A fixed number of statements whatever the number of searches, and the columns that can be
 large and are not shown (``found_ids``, ``corrections``, ``strategy_snapshot``) are not
 loaded. Nothing is written: a run that stalled reads as failed and is failed by its retry.
-A search run with the saved strategy is told apart by its query alone; the document it
-kept is never loaded. The caller has checked that the person is a member, and says what
-their role allows.
+A search run with a strategy is told apart by its query alone, against the protocol's query
+when its text holds one, else the working strategy's; the document it kept is never
+loaded. The caller has checked that the person is a member, and says what their role allows.
 """
 
 from __future__ import annotations
@@ -47,8 +47,15 @@ from app.schemas.search_run import (
 )
 from app.schemas.search_strategy import StrategyDocument
 from app.services.profile_names import profile_names
+from app.services.protocol_page_service import live_state
 from app.services.queued_import_service import LIVE_RUN_STATUSES, is_stale, run_error_code
 from app.services.search.identified import PROOF_STATUSES
+from app.services.search.protocol_query import (
+    document_of_source,
+    find_query,
+    protocol_text,
+    same_query,
+)
 from app.services.search.render.clinicaltrials import RegisterExpressionError, render_expression
 from app.services.search.strategy import StrategyUnreadableError, current_strategy
 
@@ -275,6 +282,7 @@ def _import_read(
 
 
 StrategyState = Literal["current", "earlier"]
+ComparedWith = Literal["protocol", "working"]
 
 
 def _expression(document: StrategyDocument, search: SearchRun) -> str | None:
@@ -288,25 +296,49 @@ def _expression(document: StrategyDocument, search: SearchRun) -> str | None:
 
 async def _strategy_states(
     db: AsyncSession, project_id: UUID, ran: Collection[SearchRun]
-) -> dict[UUID, StrategyState]:
-    """Whether the saved strategy still gives the query of each search that ran it.
+) -> tuple[dict[UUID, StrategyState], ComparedWith | None]:
+    """Whether each search that ran a strategy still has its query, and what it was compared with.
 
-    A register search is compared with what its picked concepts give now. Empty when the
-    stored strategy cannot be read: that must not close the list.
+    A register search is compared with what its picked concepts give now, and has no state
+    when the document to print them from cannot be read. A working strategy that cannot be
+    read must not close the list: without a query in the protocol, nothing is compared.
     """
+    state = await live_state(db, project_id)
+    unreadable = False
     try:
-        current = await current_strategy(db, project_id)
+        working = await current_strategy(db, project_id)
     except StrategyUnreadableError:
-        return {}
+        working, unreadable = None, True
+    source = (await find_query(db, project_id, protocol_text(state), working)).source
+
+    compared_with: ComparedWith
+    query_text: str | None = None
+    document: StrategyDocument | None = None
+    document_unreadable = False
+    if source is not None:
+        compared_with, query_text = "protocol", source.query_text
+        try:
+            document = document_of_source(source)
+        except StrategyUnreadableError:
+            document_unreadable = True
+    elif unreadable:
+        return {}, None
+    else:
+        compared_with = "working"
+        if working is not None:
+            query_text, document = working.query_text, working.document
+
     states: dict[UUID, StrategyState] = {}
     for search in ran:
-        query = None
-        if current is not None and search.source != "clinicaltrials":
-            query = current.query_text
-        elif current is not None and current.document is not None:
-            query = _expression(current.document, search)
-        states[search.id] = "current" if search.query_text == query else "earlier"
-    return states
+        query = query_text
+        if search.source == "clinicaltrials":
+            if document_unreadable:
+                continue
+            query = None if document is None else _expression(document, search)
+        # A search that ran a strategy has a query: only what it is compared with may be missing.
+        same = query is not None and same_query(search.query_text or "", query)
+        states[search.id] = "current" if same else "earlier"
+    return states, compared_with
 
 
 async def list_searches(
@@ -328,7 +360,9 @@ async def list_searches(
     ).all()
     searches = [search for search, _, _ in listed]
     corrected_at = {search: at for search, at, _ in listed}
-    states = await _strategy_states(db, project_id, [s for s, _, ran in listed if ran])
+    states, compared_with = await _strategy_states(
+        db, project_id, [s for s, _, ran in listed if ran]
+    )
     files = await _files(db, project_id)
     records = await _records_without_a_file(db, project_id)
     not_found = await _not_found(db, project_id)
@@ -385,7 +419,7 @@ async def list_searches(
                 }
             )
         )
-    return SearchListRead(searches=rows, can_review=can_review)
+    return SearchListRead(searches=rows, can_review=can_review, compared_with=compared_with)
 
 
 async def searches_without_records(

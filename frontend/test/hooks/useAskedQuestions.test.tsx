@@ -50,6 +50,17 @@ describe('useAskedQuestions', () => {
     expect(other.invalidate).not.toHaveBeenCalled();
   });
 
+  it('questions come back when the state is read at the newer version', async () => {
+    const {result, rerender, invalidate} = mount(draftState({draft: questions({}, 1)}), 2);
+    expect(result.current).toBeNull();
+    await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1));
+    // The search part alone was saved: the read gives the same questions at the newer version.
+    const read = questions({}, 2);
+    rerender({state: draftState({draft: read}), version: 2});
+    expect(result.current?.ask).toBe(read.ask);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+  });
+
   it('comes back with a failed choice', () => {
     const failed = aDraft({status: 'failed', error_code: 'TIMEOUT', input_text: 'an idea', ask: {draft_id: 'a1', version: 0, candidates: []}});
     const {result, rerender} = mount(draftState({draft: aDraft()}));

@@ -31,7 +31,7 @@ from app.repositories.protocol_version_repository import ProtocolVersionReposito
 from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.schemas.project_details import ProjectDetailsExpected as E
 from app.schemas.project_details import ProjectDetailsFields as F
-from app.schemas.protocol import ProtocolFieldsWrite
+from app.schemas.protocol import ProtocolFieldsWrite, ProtocolSearchSave
 from app.schemas.protocol_mark import ProtocolMarkRequest
 from app.services.exports.protocol.docx_file import render
 from app.services.project_details_service import update_details
@@ -44,12 +44,14 @@ from app.services.protocol_page_service import (
 )
 from app.services.protocol_version_service import VersionActor, versioned_write
 from app.services.protocol_word_service import WordFile, protocol_word
+from app.services.search.protocol_save import save_to_protocol
 from app.services.search.strategy import save_strategy
 from app.worker import queue_health
 from tests.fakes.recorded_llm import RecordedLlm
 from tests.integration.conftest import SEED
 from tests.integration.helpers import committed_project, engine_setup
 from tests.integration.helpers.protocol_drafted import PASTED, REPLY, drafted, ran, started
+from tests.integration.helpers.protocol_search import freeze, set_text
 from tests.integration.helpers.protocol_versions import versions_of
 from tests.integration.helpers.screening_fixtures import add_member
 from tests.integration.helpers.search_strategy import document, text_mode
@@ -543,14 +545,73 @@ async def test_an_outside_change_reaches_the_file(db_session: AsyncSession) -> N
     ]
 
 
-async def _save_query(db: AsyncSession, pid: UUID, query: str) -> None:
+async def _save_query(
+    db: AsyncSession, pid: UUID, query: str, row_version: int | None = None
+) -> None:
     await save_strategy(
         db,
         project_id=pid,
         user_id=SEED.primary_profile,
-        row_version=None,
+        row_version=row_version,
         document=document(text_mode(query)),
     )
+
+
+def _lines(body: bytes) -> list[str]:
+    return "\n".join(_paragraphs(body)).split("\n")
+
+
+@pytest.mark.asyncio
+async def test_the_file_prints_one_query_after_append(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    await set_text(db_session, pid, "A typed note.")
+    await _save_query(db_session, pid, "stroke[tiab]")
+    body = ProtocolSearchSave.model_validate(
+        {
+            "base_version": (await live_state(db_session, pid)).base_version,
+            "fields": {},
+            "strategy_version": 1,
+            "placement": "append",
+        }
+    )
+    await save_to_protocol(db_session, pid, user_id=SEED.primary_profile, body=body)
+
+    lines = _lines(await _download(db_session, pid))
+
+    assert "A typed note." in lines
+    assert "\n".join(lines).count("stroke[tiab]") == 1
+    assert not [line for line in lines if line.startswith("Working strategy")]
+
+
+@pytest.mark.asyncio
+async def test_a_working_query_beside_the_protocols_is_printed_once(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    first, second = "stroke[tiab]", "asthma[tiab]"
+    await freeze(db_session, pid, text_mode(first), 1)
+    await freeze(db_session, pid, text_mode(second), 2)
+    await set_text(db_session, pid, f"{second}\n\n{first}")
+    await _save_query(db_session, pid, first)
+
+    lines = _lines(await _download(db_session, pid))
+
+    assert "\n".join(lines).count(first) == 1
+    assert not [line for line in lines if line.startswith("Working strategy")]
+
+
+@pytest.mark.asyncio
+async def test_a_working_query_inside_a_longer_one_is_printed(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    longer = "asthma\nAND child"
+    await freeze(db_session, pid, text_mode(longer), 1)
+    await set_text(db_session, pid, longer)
+    await _save_query(db_session, pid, "asthma")
+
+    lines = _lines(await _download(db_session, pid))
+
+    at = lines.index("Working strategy, not in the protocol (PubMed, version 1):")
+    assert lines[at + 1] == "asthma"
 
 
 @pytest.mark.asyncio
@@ -572,10 +633,10 @@ async def test_the_saved_query_is_printed_and_never_logged(
 
     assert response.status_code == 200, response.text
     paragraphs = _paragraphs(response.content)
-    at = paragraphs.index("Query saved in Search (PubMed, version 1):")
+    at = paragraphs.index("Working strategy, not in the protocol (PubMed, version 1):")
     assert paragraphs[at - 1 : at + 2] == [
         "Search strategy",
-        "Query saved in Search (PubMed, version 1):",
+        "Working strategy, not in the protocol (PubMed, version 1):",
         query,
     ]
     spans = capfire.exporter.exported_spans_as_dict()

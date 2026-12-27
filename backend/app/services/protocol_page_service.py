@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from types import MappingProxyType
 from typing import Any
 from uuid import UUID
 
@@ -42,6 +43,7 @@ from app.services.protocol_history import (
     ai_marked_fields,
     field_is_empty,
     protocol_is_empty,
+    protocol_is_unstarted,
     review_type_chosen,
 )
 from app.services.protocol_marks import Standing, changes_since, standing
@@ -57,6 +59,9 @@ from app.services.screening_policy import screening_began_at
 _REFUSAL_MESSAGES = {
     ProtocolRefusalCode.FIELD_CLASH: "These fields changed since you read them.",
     ProtocolRefusalCode.STALE_VERSION: "The protocol changed since you read it.",
+    ProtocolRefusalCode.STRATEGY_TEXT_TYPED: (
+        "The protocol's search text does not hold a query saved from the search strategy."
+    ),
 }
 
 
@@ -162,6 +167,7 @@ async def read_protocol(db: AsyncSession, project_id: UUID, *, can_edit: bool) -
         revision=project.protocol_revision,
         can_edit=can_edit,
         is_empty=empty,
+        is_unstarted=protocol_is_unstarted(values, state.history),
         word=not empty,
         ai_fields=_marked_text(state, values),
         labels=labels,
@@ -212,16 +218,18 @@ def _merge(
     base: Mapping[str, ProtocolFieldValue] | None,
     current: Mapping[str, ProtocolFieldValue],
     kept: Mapping[str, ProtocolFieldValue],
+    computed: Collection[str] = (),
 ) -> tuple[dict[str, ProtocolFieldValue], list[ProtocolClash]]:
     """Three-way merge, field by field: what to write, and what both sides changed.
 
     ``kept`` is the caller's choice to keep its value over the stored one it was
-    shown: it applies only while the stored value is still that one.
+    shown: it applies only while the stored value is still that one. A ``computed``
+    value was not read from the page: one that equals the base is still an edit.
     """
     edits: dict[str, ProtocolFieldValue] = {}
     clashes: list[ProtocolClash] = []
     for key, value in mine.items():
-        if base is not None and value == base[key]:
+        if key not in computed and base is not None and value == base[key]:
             continue  # the caller did not change it
         if value == current[key]:
             continue  # already so
@@ -231,6 +239,52 @@ def _merge(
         else:
             clashes.append(ProtocolClash(key=key, current=current[key]))
     return edits, clashes
+
+
+def kept_values(
+    keep: Sequence[ProtocolClash], allowed: Collection[str]
+) -> dict[str, ProtocolFieldValue]:
+    """The stored values the caller chose to overwrite, or a 422 for a key not ``allowed``.
+
+    The message names protocol fields only and counts the rest: a key can be any text.
+    """
+    if refused := [clash.key for clash in keep if clash.key not in allowed]:
+        known = {field.key for field in PROTOCOL_FIELDS}
+        parts = [key for key in refused if key in known]
+        if unknown := len(refused) - len(parts):
+            parts.append(f"{unknown} unknown field{'' if unknown == 1 else 's'}")
+        raise ValidationError(
+            f"keep names fields this save cannot write: {', '.join(parts)}", field="keep"
+        )
+    return {clash.key: canonical_value(clash.key, clash.current) for clash in keep}
+
+
+async def checked_edits(
+    db: AsyncSession,
+    project_id: UUID,
+    state: LiveState,
+    *,
+    base_version: int,
+    sent: Mapping[str, ProtocolFieldValue],
+    kept: Mapping[str, ProtocolFieldValue],
+    computed: Mapping[str, ProtocolFieldValue] = MappingProxyType({}),
+) -> dict[str, ProtocolFieldValue]:
+    """What to write, or ``FIELD_CLASH``. A ``computed`` value was not read from the page, so
+    one that equals the base is still an edit when somebody changed the stored value."""
+    edits, clashes = _merge(
+        {**sent, **computed},
+        await _base_values(db, project_id, state, base_version),
+        field_values(state.snapshot),
+        kept,
+        computed,
+    )
+    if clashes:
+        raise ProtocolConflictError(
+            code=ProtocolRefusalCode.FIELD_CLASH,
+            base_version=state.base_version,
+            clashes=clashes,
+        )
+    return edits
 
 
 async def save_protocol(
@@ -250,26 +304,14 @@ async def save_protocol(
     The merge runs under the project row lock, against the stored row. Any clash
     refuses the whole save and writes nothing.
     """
-    known = {field.key for field in PROTOCOL_FIELDS}
-    if unknown := [clash.key for clash in keep if clash.key not in known]:
-        raise ValidationError(f"keep names unknown fields: {', '.join(unknown)}", field="keep")
+    kept = kept_values(keep, {field.key for field in PROTOCOL_FIELDS})
     mine = submitted_values(fields)
-    kept = {clash.key: canonical_value(clash.key, clash.current) for clash in keep}
 
     async def write() -> None:
         state = await live_state(db, project_id)
-        edits, clashes = _merge(
-            mine,
-            await _base_values(db, project_id, state, base_version),
-            field_values(state.snapshot),
-            kept,
+        edits = await checked_edits(
+            db, project_id, state, base_version=base_version, sent=mine, kept=kept
         )
-        if clashes:
-            raise ProtocolConflictError(
-                code=ProtocolRefusalCode.FIELD_CLASH,
-                base_version=state.base_version,
-                clashes=clashes,
-            )
         if not edits:
             return
         switch = edits.get("picots_enabled")

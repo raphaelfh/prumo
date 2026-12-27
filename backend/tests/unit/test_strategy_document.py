@@ -1,5 +1,7 @@
-"""The bounds of the search strategy document, version 1."""
+"""The bounds of the search strategy document, versions 1 and 2."""
 
+import json
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -46,6 +48,18 @@ def _text(**over: Any) -> dict[str, Any]:
         "reused": [],
         **over,
     }
+
+
+def _day(ahead: int) -> str:
+    return (datetime.now(UTC).date() + timedelta(days=ahead)).isoformat()
+
+
+def _review(**over: Any) -> dict[str, Any]:
+    return {"name": "Ana Souza", "reviewed_on": "2026-01-10", "query_text": "sepsis", **over}
+
+
+def _reviewed(**over: Any) -> dict[str, Any]:
+    return _blocks(version=2, peer_review=_review(**over))
 
 
 def _with_term(term: dict[str, Any]) -> dict[str, Any]:
@@ -323,6 +337,13 @@ def test_spaces_of_a_term_and_a_reason_are_trimmed() -> None:
         _with_concept(name="zz-marker\x00"),
         _with_term({"kind": "zz-marker", "text": "sepsis"}),
         _blocks(mode="zz-marker"),
+        _reviewed(name="zz-marker\nx"),
+        _reviewed(name="zz-marker" + "a" * 200),
+        _reviewed(note="zz-marker" + "a" * 1_000),
+        _reviewed(query_text="zz-marker\x00"),
+        _reviewed(reviewed_on="zz-marker"),
+        _reviewed(extra="zz-marker"),
+        _blocks(peer_review=_review(name="zz-marker")),
     ],
 )
 def test_no_message_repeats_the_text(document: dict[str, Any]) -> None:
@@ -347,3 +368,88 @@ def test_a_refused_year_is_not_repeated(document: dict[str, Any]) -> None:
     message = refused.value.errors()[0]["msg"]
     assert "1800 to 3000" in message
     assert "1234" not in message and "4321" not in message
+
+
+_DUMPED_TODAY = {
+    "blocks": (
+        _with_term(_word()),
+        {"version", "mode", "concepts", "limits", "known_articles", "reused"},
+    ),
+    "text": (
+        _text(),
+        {"version", "mode", "query_text", "limits_note", "known_articles", "reused"},
+    ),
+}
+
+
+@pytest.mark.parametrize(("raw", "keys"), _DUMPED_TODAY.values(), ids=_DUMPED_TODAY.keys())
+def test_a_version_1_document_is_dumped_as_before(raw: dict[str, Any], keys: set[str]) -> None:
+    """The image before this one forbids unknown keys, and reads what this one saves."""
+    saved = _ADAPTER.validate_python(raw)
+
+    assert set(saved.model_dump(mode="json")) == keys
+    assert set(json.loads(saved.model_dump_json())) == keys
+
+
+@pytest.mark.parametrize("raw", [_blocks(), _text()], ids=["blocks", "text"])
+def test_peer_review_makes_version_2(raw: dict[str, Any]) -> None:
+    review = _review(name="  Ana Souza  ", note="Checked the headings.\nAgreed.")
+
+    saved = _ADAPTER.validate_python({**raw, "version": 2, "peer_review": review})
+
+    assert saved.version == 2
+    assert saved.model_dump(mode="json")["peer_review"] == {**review, "name": "Ana Souza"}
+    assert _ADAPTER.validate_python(saved.model_dump(mode="json")) == saved
+    for wrong in ({**raw, "peer_review": review}, {**raw, "version": 2}):
+        with pytest.raises(ValidationError, match="version"):
+            _ADAPTER.validate_python(wrong)
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"name": "a" * 200},
+        {"note": "a" * 1_000},
+        {"note": None},
+        {"reviewed_on": _day(1)},
+    ],
+    ids=["name-200", "note-1000", "no-note", "tomorrow"],
+)
+def test_a_review_at_its_bounds(over: dict[str, Any]) -> None:
+    _ADAPTER.validate_python(_reviewed(**over))
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"name": "Ana\nSouza"},
+        {"name": "  "},
+        {"name": "a" * 201},
+        {"name": _BAD},
+        {"note": "a" * 1_001},
+        {"note": _BAD},
+        {"reviewed_on": _day(3)},
+        {"query_text": "  "},
+        {"extra": 1},
+    ],
+    ids=[
+        "two-lines",
+        "blank-name",
+        "name-201",
+        "name-nul",
+        "note-1001",
+        "note-nul",
+        "three-days-ahead",
+        "blank-query",
+        "unknown-key",
+    ],
+)
+def test_a_review_past_its_bounds_is_refused(over: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        _ADAPTER.validate_python(_reviewed(**over))
+
+
+def test_the_bounds_of_the_reviewers_name_are_published() -> None:
+    name = _ADAPTER.json_schema()["$defs"]["PeerReview"]["properties"]["name"]
+
+    assert (name["type"], name["minLength"], name["maxLength"]) == ("string", 1, 200)

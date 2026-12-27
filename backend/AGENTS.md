@@ -192,12 +192,18 @@ guard that drifted or was never made.
   the gate. Only the modules named in `scripts/fitness/check_protocol_boundary.py` read
   the columns or call `snapshot_of`; its list only shrinks. The first general criteria are
   written by `protocol_facts_service.set_criteria`, which refuses a protocol that has any.
+  `search.protocol_query` and `search.protocol_save` read `search_strategy`, the three
+  limit fields and `protocol_metadata.databases` from `live_state`, not from `protocol_facts`, because they need the exact
+  stored text, the base version and the history; `check_protocol_boundary.py` cannot see a
+  `.snapshot`, so this sentence is the record.
 - **Counting a query in a source** → `search.preview.preview_search`
   (`docs/reference/search-preview.md`); it checks the reviewer role and the person's quota
   itself, and never commits the caller's session.
 - **The search strategy** is read and written only through `search.strategy`
   (`docs/reference/current-strategy.md`); its query text is made only by
-  `search/render/pubmed.py`.
+  `search/render/pubmed.py`. Where a query stands in the protocol comes only from
+  `search.protocol_query`; the frozen rows and the protocol's query are written only by
+  `search.protocol_save`; the trigger of migration 0116 refuses to change or delete a row.
 - **Suggested search terms** are started only through `search.suggestions.start_suggestion`
   and run only by `suggestion_runner`, on the person's own or the project's key, never the
   deployment's; `search_suggestion_repository._by_id` is the only ownership predicate. A

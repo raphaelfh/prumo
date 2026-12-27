@@ -5,8 +5,9 @@ that. Nothing is written until PubMed has listed every record it counts, and no 
 is open while it, the queue or the quota's storage answers. So the role is read twice: before
 anything is spent, and in the transaction that writes.
 
-A run of the saved strategy keeps the version and document it ran, read with the first
-role check. ``queued_run`` holds what this shares with the other sources, and the retry.
+A run of a strategy version, saved or frozen for the protocol, keeps the document it ran,
+read with the first role check. ``queued_run`` holds what this shares with the other sources,
+and the retry.
 
 The query goes to PubMed and to its column: never to a log, an error or an answer.
 """
@@ -14,7 +15,6 @@ The query goes to PubMed and to its column: never to a log, an error or an answe
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
-from typing import Any
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +25,7 @@ from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.pubmed_client import MAX_SEARCH_RECORDS, PubMedFetchError, PubMedSearch
 from app.services.queued_import_service import IMPORT_LOCK
 from app.services.search.preview import OpenPubMed, ensure_can_search, web_pubmed_client
+from app.services.search.protocol_query import run_snapshot, runnable
 from app.services.search.query_warnings import query_warnings
 from app.services.search.queued_run import (
     QueuedImport,
@@ -32,9 +33,7 @@ from app.services.search.queued_run import (
     new_run,
     spend_a_run,
 )
-from app.services.search.render.pubmed import render_query
 from app.services.search.runs import kind_of
-from app.services.search.strategy import StrategyChangedError, strategy_at
 
 _SOURCE = "pubmed"
 
@@ -58,14 +57,6 @@ async def _found(query: str, open_client: OpenPubMed) -> tuple[PubMedSearch, lis
     return found, ids
 
 
-async def _snapshot(db: AsyncSession, project_id: UUID, version: int, query: str) -> dict[str, Any]:
-    """What the search keeps of the saved strategy, when ``query`` is its text at ``version``."""
-    document = await strategy_at(db, project_id, version)
-    if render_query(document) != query:
-        raise StrategyChangedError()
-    return {"row_version": version, "document": document.model_dump(mode="json")}
-
-
 async def run_pubmed_search(
     db: AsyncSession,
     *,
@@ -79,15 +70,14 @@ async def run_pubmed_search(
     """Search PubMed and save the search with every id it found, and the run to import them.
 
     ``searched_on`` is the person's own date; the UTC date when they did not send it.
-    With ``strategy_version``, ``query`` must be the text of the saved strategy at that
-    version (``StrategyChangedError`` before PubMed is asked), and the search keeps it.
+    With ``strategy_version``, ``query`` must be the text of the strategy at that version,
+    saved or frozen (``StrategyChangedError`` before PubMed is asked), and the search keeps it.
     """
     await ensure_can_search(db, project_id, user_id)
-    snapshot = (
-        None
-        if strategy_version is None
-        else await _snapshot(db, project_id, strategy_version, query)
-    )
+    snapshot = None
+    if strategy_version is not None:
+        ran = await runnable(db, project_id, strategy_version, query=query)
+        snapshot = await run_snapshot(db, project_id, strategy_version, ran)
     await spend_a_run(db, user_id, _SOURCE)
     found, ids = await _found(query, open_client)
 

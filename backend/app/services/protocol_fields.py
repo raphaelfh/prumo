@@ -214,6 +214,11 @@ PROTOCOL_FIELDS: tuple[ProtocolField, ...] = (
 
 _BY_KEY = {field.key: field for field in PROTOCOL_FIELDS}
 
+#: What a save of the search part of the protocol may touch.
+SEARCH_KEYS: frozenset[str] = frozenset(
+    field.key for field in PROTOCOL_FIELDS if field.section == "searches"
+)
+
 DraftRule = Literal["idea", "paste", "quote", "never"]
 
 

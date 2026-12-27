@@ -1622,6 +1622,54 @@
         "title": "ApiResponse[CloneTemplateResponse]",
         "type": "object"
       },
+      "ApiResponse_ConceptCounts_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConceptCounts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ConceptCounts]",
+        "type": "object"
+      },
       "ApiResponse_ConsensusResultResponse_": {
         "properties": {
           "data": {
@@ -4110,6 +4158,54 @@
           "ok"
         ],
         "title": "ApiResponse[ProtocolFacts]",
+        "type": "object"
+      },
+      "ApiResponse_ProtocolQueryRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolQueryRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ProtocolQueryRead]",
         "type": "object"
       },
       "ApiResponse_ProtocolRead_": {
@@ -8032,6 +8128,16 @@
             "title": "Mode",
             "type": "string"
           },
+          "peer_review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeerReview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "reused": {
             "items": {
               "$ref": "#/components/schemas/ReusedSource"
@@ -8041,7 +8147,10 @@
             "type": "array"
           },
           "version": {
-            "const": 1,
+            "enum": [
+              1,
+              2
+            ],
             "title": "Version",
             "type": "integer"
           }
@@ -8419,6 +8528,65 @@
           "terms"
         ],
         "title": "Concept",
+        "type": "object"
+      },
+      "ConceptCounts": {
+        "description": "How many records PubMed has for one concept, and for the query without it.",
+        "properties": {
+          "count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The concept alone, without the limits; null when PubMed did not answer.",
+            "title": "Count"
+          },
+          "without": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The query without this concept, with the limits; null when fewer than three concepts have a term, or when PubMed did not answer.",
+            "title": "Without"
+          }
+        },
+        "required": [
+          "count",
+          "without"
+        ],
+        "title": "ConceptCounts",
+        "type": "object"
+      },
+      "ConceptCountsRequest": {
+        "additionalProperties": false,
+        "description": "Count one concept of the saved strategy.",
+        "properties": {
+          "concept_id": {
+            "pattern": "^[a-z0-9-]{1,36}$",
+            "title": "Concept Id",
+            "type": "string"
+          },
+          "strategy_version": {
+            "description": "The saved version that is on screen.",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Strategy Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "strategy_version",
+          "concept_id"
+        ],
+        "title": "ConceptCountsRequest",
         "type": "object"
       },
       "ConceptProposal": {
@@ -14629,6 +14797,51 @@
         "title": "PeerDecisionRead",
         "type": "object"
       },
+      "PeerReview": {
+        "additionalProperties": false,
+        "description": "Who reviewed the query, when, and the query they read.",
+        "properties": {
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "query_text": {
+            "maxLength": 50000,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*[^\\x00\\s][^\\x00]*$",
+            "title": "Query Text",
+            "type": "string"
+          },
+          "reviewed_on": {
+            "format": "date",
+            "title": "Reviewed On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "reviewed_on",
+          "query_text"
+        ],
+        "title": "PeerReview",
+        "type": "object"
+      },
       "PersonalAccessTokenCreateRequest": {
         "additionalProperties": false,
         "description": "Body of ``POST /api/v1/me/tokens``.",
@@ -16901,7 +17114,7 @@
             "type": "string"
           },
           "version": {
-            "description": "The protocol version they were made at; 0: none.",
+            "description": "The latest protocol version the questions still stand at; for suggestions (``again.ask``), the version they were made at. 0: none.",
             "title": "Version",
             "type": "integer"
           }
@@ -17935,6 +18148,46 @@
         "title": "ProtocolGeneralCriteria",
         "type": "object"
       },
+      "ProtocolLimitFields": {
+        "description": "The strategy's limits as the protocol's text fields; null where it sets none.",
+        "properties": {
+          "language_restrictions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language Restrictions"
+          },
+          "search_date_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Date From"
+          },
+          "search_date_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Date To"
+          }
+        },
+        "title": "ProtocolLimitFields",
+        "type": "object"
+      },
       "ProtocolMarkRead": {
         "description": "One step on the marks, as the versions list shows it.",
         "properties": {
@@ -18602,6 +18855,149 @@
         "title": "ProtocolNeed",
         "type": "object"
       },
+      "ProtocolQueryRead": {
+        "description": "Which query the protocol's search text holds, and where it came from.",
+        "properties": {
+          "databases": {
+            "description": "The databases the protocol names.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Databases",
+            "type": "array"
+          },
+          "document": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "blocks": "#/components/schemas/BlocksStrategy",
+                    "text": "#/components/schemas/TextStrategy"
+                  },
+                  "propertyName": "mode"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/BlocksStrategy"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TextStrategy"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document"
+          },
+          "origin": {
+            "description": "``saved``: the text holds a strategy of this project; ``typed``: it holds none; ``none``: the text is blank.",
+            "enum": [
+              "saved",
+              "typed",
+              "none"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "protocol_text": {
+            "description": "The protocol's search text; \"\" when blank.",
+            "title": "Protocol Text",
+            "type": "string"
+          },
+          "protocol_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The protocol version that wrote the text; null before any version, and when the text was changed outside the versions.",
+            "title": "Protocol Version"
+          },
+          "query_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null unless ``saved``, like the next two.",
+            "title": "Query Text"
+          },
+          "question_changed": {
+            "description": "A later version changed the review question or a PICOTS element. False unless ``saved``.",
+            "title": "Question Changed",
+            "type": "boolean"
+          },
+          "saved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was saved to the protocol; null for the working strategy, which nobody saved there.",
+            "title": "Saved At"
+          },
+          "saved_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved By Name"
+          },
+          "strategy_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Version"
+          },
+          "written": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolLimitFields"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The limits of ``document`` as the protocol's text fields; null unless ``saved``."
+          }
+        },
+        "required": [
+          "origin",
+          "query_text",
+          "strategy_version",
+          "document",
+          "saved_at",
+          "saved_by_name",
+          "written",
+          "databases",
+          "protocol_text",
+          "protocol_version",
+          "question_changed"
+        ],
+        "title": "ProtocolQueryRead",
+        "type": "object"
+      },
       "ProtocolRead": {
         "description": "The protocol page in one read: the text, and what the page needs to draw it.",
         "properties": {
@@ -18629,6 +19025,18 @@
             "description": "Nothing has been written to the protocol yet.",
             "title": "Is Empty",
             "type": "boolean"
+          },
+          "is_unstarted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nothing but the search part has been written to the protocol.",
+            "title": "Is Unstarted"
           },
           "labels": {
             "additionalProperties": {
@@ -18748,7 +19156,8 @@
         "description": "Why a protocol write returned 409.\n\nSlice-local, like ``ProjectDetailsRefusalCode``: one surface's outcome, not\npart of the cross-cutting ``ApiErrorCode`` vocabulary.",
         "enum": [
           "FIELD_CLASH",
-          "STALE_VERSION"
+          "STALE_VERSION",
+          "STRATEGY_TEXT_TYPED"
         ],
         "title": "ProtocolRefusalCode",
         "type": "string"
@@ -18918,6 +19327,125 @@
           "end"
         ],
         "title": "ProtocolSearchDates",
+        "type": "object"
+      },
+      "ProtocolSearchSave": {
+        "additionalProperties": false,
+        "description": "One save of the search part of the protocol, with the query of the saved strategy.\n\n``fields`` and ``keep`` hold fields of the searches section only. The query and, for a\nstrategy of concepts, the dates and languages come from the strategy.",
+        "properties": {
+          "base_version": {
+            "description": "The ``base_version`` of the read the fields were edited from.",
+            "minimum": 1.0,
+            "title": "Base Version",
+            "type": "integer"
+          },
+          "fields": {
+            "$ref": "#/components/schemas/ProtocolFieldsWrite"
+          },
+          "keep": {
+            "description": "\"Keep mine\": the clashes a refusal showed, sent with the same fields and the same ``base_version``. A kept field is written only while its stored value is still the ``current`` shown; otherwise it clashes again. An entry for a field that does not clash does nothing.",
+            "items": {
+              "$ref": "#/components/schemas/ProtocolClash"
+            },
+            "maxItems": 68,
+            "title": "Keep",
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Said in the history; blank is no note.",
+            "title": "Note"
+          },
+          "placement": {
+            "anyOf": [
+              {
+                "enum": [
+                  "replace",
+                  "append"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What to do with a text somebody typed: write the query in its place, or after it. Null: refuse it (STRATEGY_TEXT_TYPED).",
+            "title": "Placement"
+          },
+          "strategy_version": {
+            "description": "The saved version of the strategy that is on screen.",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Strategy Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "base_version",
+          "fields",
+          "strategy_version"
+        ],
+        "title": "ProtocolSearchSave",
+        "type": "object"
+      },
+      "ProtocolStrategyChangedError": {
+        "properties": {
+          "code": {
+            "const": "STRATEGY_CHANGED",
+            "title": "Code",
+            "type": "string"
+          },
+          "details": {
+            "title": "Details",
+            "type": "null"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ProtocolStrategyChangedError",
+        "type": "object"
+      },
+      "ProtocolStrategyChangedResponse": {
+        "description": "The 409 body when the strategy is not the version sent: there is nothing to compare.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ProtocolStrategyChangedError"
+          },
+          "ok": {
+            "default": false,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ProtocolStrategyChangedResponse",
         "type": "object"
       },
       "ProtocolTypeConfirm": {
@@ -19460,6 +19988,7 @@
           "strategy_version": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
                 "minimum": 1.0,
                 "type": "integer"
               },
@@ -19467,7 +19996,7 @@
                 "type": "null"
               }
             ],
-            "description": "The version of the saved strategy this query is the text of.",
+            "description": "The version of the strategy this query is the text of, saved or frozen for the protocol.",
             "title": "Strategy Version"
           }
         },
@@ -19806,7 +20335,7 @@
       },
       "RegisterPick": {
         "additionalProperties": false,
-        "description": "Concepts of the saved strategy; their order does not matter.",
+        "description": "Concepts of a strategy; their order does not matter.",
         "properties": {
           "concept_ids": {
             "items": {
@@ -19819,7 +20348,7 @@
             "type": "array"
           },
           "strategy_version": {
-            "description": "The saved strategy the concepts are of.",
+            "description": "The version of the strategy the concepts are of, saved or frozen for the protocol.",
             "maximum": 2147483647.0,
             "minimum": 1.0,
             "title": "Strategy Version",
@@ -19861,7 +20390,7 @@
             "title": "Searched On"
           },
           "strategy_version": {
-            "description": "The saved strategy the concepts are of.",
+            "description": "The version of the strategy the concepts are of, saved or frozen for the protocol.",
             "maximum": 2147483647.0,
             "minimum": 1.0,
             "title": "Strategy Version",
@@ -23740,6 +24269,22 @@
             "title": "Can Review",
             "type": "boolean"
           },
+          "compared_with": {
+            "anyOf": [
+              {
+                "enum": [
+                  "protocol",
+                  "working"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What each row's strategy is compared with: the query in the protocol's text, or the working strategy; null when neither can be told.",
+            "title": "Compared With"
+          },
           "searches": {
             "items": {
               "$ref": "#/components/schemas/SearchRow"
@@ -24088,7 +24633,7 @@
                 "type": "null"
               }
             ],
-            "description": "Whether the strategy it ran still gives the same query; null for a search made without one, or when the saved strategy cannot be read.",
+            "description": "Whether what it ran is still the query it is compared with (compared_with); null for a search made without a strategy, or when that cannot be read.",
             "title": "Strategy"
           },
           "unreadable": {
@@ -24927,6 +25472,17 @@
               }
             ],
             "title": "Document"
+          },
+          "protocol_fields": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolLimitFields"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The limits as the protocol would write them."
           },
           "query_text": {
             "description": "The PubMed query; \"\" when there is nothing to search.",
@@ -27869,6 +28425,16 @@
             "title": "Mode",
             "type": "string"
           },
+          "peer_review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeerReview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "query_text": {
             "maxLength": 50000,
             "minLength": 1,
@@ -27885,7 +28451,10 @@
             "type": "array"
           },
           "version": {
-            "const": 1,
+            "enum": [
+              1,
+              2
+            ],
             "title": "Version",
             "type": "integer"
           }
@@ -33628,6 +34197,82 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/protocol/search": {
+      "post": {
+        "description": "Save the search strategy to the protocol: its query, its limits and the fields sent.",
+        "operationId": "save_protocol_search_api_v1_projects__project_id__protocol_search_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProtocolSearchSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProtocolRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a manager of the project, or no such project"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProtocolRefusalResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProtocolStrategyChangedResponse"
+                    }
+                  ],
+                  "title": "Response 409 Save Protocol Search Api V1 Projects  Project Id  Protocol Search Post"
+                }
+              }
+            },
+            "description": "Refused: somebody typed the search text and no placement was sent (STRATEGY_TEXT_TYPED), a field changed since the caller read it (FIELD_CLASH), or another version of the strategy is stored (STRATEGY_CHANGED, without details)"
+          },
+          "422": {
+            "description": "A strategy with nothing to search, dates or languages beside a strategy of concepts, a field outside the searches section, an unknown or invalid field, or a NUL character"
+          },
+          "503": {
+            "description": "The strategy was saved by a newer version of prumo"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Save Protocol Search",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/protocol/versions": {
       "get": {
         "description": "The versions of the protocol, newest first: who, how, what fields, and when; and\nthe marks on them.",
@@ -34859,6 +35504,76 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/search-strategy/concept-counts": {
+      "post": {
+        "description": "PubMed's count of one concept alone, and of the query without it.",
+        "operationId": "count_search_concept_api_v1_projects__project_id__search_strategy_concept_counts_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConceptCountsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ConceptCounts_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer role"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "409": {
+            "description": "Another version is stored, or none (STRATEGY_CHANGED)"
+          },
+          "413": {
+            "description": "A request body over 2,000,000 bytes"
+          },
+          "422": {
+            "description": "An unknown concept, a concept without terms, a strategy written as text, or an unknown or invalid field"
+          },
+          "429": {
+            "description": "Over 60 PubMed term counts or 60 requests a minute"
+          },
+          "503": {
+            "description": "PubMed is not configured on this server, or the strategy was saved by a newer version of prumo"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Count Search Concept",
+        "tags": [
+          "searches"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/search-strategy/known-articles": {
       "post": {
         "description": "Which known articles the saved query finds, and what leaves out the others.",
@@ -35061,6 +35776,61 @@
           }
         ],
         "summary": "Search Mesh Headings",
+        "tags": [
+          "searches"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/search-strategy/protocol": {
+      "get": {
+        "description": "The query the protocol holds, and the version of the protocol that wrote it.",
+        "operationId": "read_search_strategy_protocol_api_v1_projects__project_id__search_strategy_protocol_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProtocolQueryRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The working strategy, or the one the protocol holds, was saved by a newer version of prumo"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Read Search Strategy Protocol",
         "tags": [
           "searches"
         ]
@@ -35479,7 +36249,7 @@
             "description": "Not a member of the project, or no such project"
           },
           "409": {
-            "description": "No saved strategy, or not the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked"
+            "description": "No strategy saved, or frozen for the protocol, has the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked"
           },
           "422": {
             "description": "No concept or over ten, one listed twice, an unknown field, or an expression that cannot be sent (REGISTER_EXPRESSION_REFUSED); a date over a day from the UTC date; or more studies than one search can bring in (SEARCH_TOO_LARGE)"
@@ -35549,7 +36319,7 @@
             "description": "Not a member of the project, or no such project"
           },
           "409": {
-            "description": "No saved strategy, or not the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked"
+            "description": "No strategy saved, or frozen for the protocol, has the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked"
           },
           "422": {
             "description": "No concept or over ten, one listed twice, an unknown field, or an expression that cannot be sent (REGISTER_EXPRESSION_REFUSED)"
@@ -35680,7 +36450,7 @@
             "description": "Not a member of the project, or no such project"
           },
           "409": {
-            "description": "The saved strategy is not the version sent, or the query is not its text (STRATEGY_CHANGED); PubMed was not asked"
+            "description": "No strategy saved, or frozen for the protocol, has the version sent and this query (STRATEGY_CHANGED); PubMed was not asked"
           },
           "422": {
             "description": "A blank query, one over 50,000 characters or with NUL, a date over a day from the UTC date, an unknown field, or more records than one search can bring in (SEARCH_TOO_LARGE)"

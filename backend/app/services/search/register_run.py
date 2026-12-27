@@ -1,10 +1,11 @@
 """Check the picked concepts of the saved strategy on ClinicalTrials.gov, and run them.
 
-The server prints the expression; it goes to the register and to its column: never to a
-log or an error. Role, strategy and expression are read first, in a transaction closed
-before the quota and the register, so a refusal costs nothing and no connection waits on
-the network. A run then takes the import lock, reads the role again and writes the search
-with every number the register listed, or nothing.
+The strategy is the version the caller names, saved or frozen for the protocol. The server
+prints the expression; it goes to the register and to its column: never to a log or an error.
+Role, strategy and expression are read first, in a transaction closed before the quota and the
+register, so a refusal costs nothing and no connection waits on the network. A run then takes
+the import lock, reads the role again and writes the search with every number the register
+listed, or nothing.
 """
 
 from __future__ import annotations
@@ -13,7 +14,6 @@ import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import UTC, datetime
-from typing import Any
 from uuid import UUID
 
 from redis.asyncio import Redis
@@ -28,7 +28,6 @@ from app.schemas.register_search import (
     RegisterRunQuery,
     RegisterWord,
 )
-from app.schemas.search_strategy import StrategyDocument
 from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.clinicaltrials_client import (
     GATE_INTERVAL_S,
@@ -40,6 +39,7 @@ from app.services.clinicaltrials_client import (
 from app.services.pubmed_client import MAX_SEARCH_RECORDS, RedisIntervalGate
 from app.services.queued_import_service import IMPORT_LOCK
 from app.services.search.preview import ensure_can_search
+from app.services.search.protocol_query import Runnable, run_snapshot, runnable
 from app.services.search.queued_run import (
     QueuedImport,
     SearchTooLargeError,
@@ -49,7 +49,6 @@ from app.services.search.queued_run import (
 from app.services.search.quotas import REGISTER_CHECKS, spend
 from app.services.search.render.clinicaltrials import RegisterExpression, Words, render_expression
 from app.services.search.runs import kind_of
-from app.services.search.strategy import strategy_at
 
 _SOURCE = "clinicaltrials"
 _SERVICE = "ClinicalTrials.gov"
@@ -89,11 +88,11 @@ def _no_answer() -> ExternalServiceError:
 
 async def _picked(
     db: AsyncSession, project_id: UUID, user_id: UUID, pick: RegisterPick
-) -> tuple[StrategyDocument, RegisterExpression]:
-    """Role, then the saved strategy at its version, then the expression of the concepts."""
+) -> tuple[Runnable, RegisterExpression]:
+    """Role, then the strategy at its version, then the expression of the concepts."""
     await ensure_can_search(db, project_id, user_id)
-    document = await strategy_at(db, project_id, pick.strategy_version)
-    return document, render_expression(document, pick.concept_ids)
+    ran = await runnable(db, project_id, pick.strategy_version)
+    return ran, render_expression(ran.document, pick.concept_ids)
 
 
 def _words(words: Words) -> list[RegisterWord]:
@@ -164,11 +163,8 @@ async def run_register_search(
 
     ``query.searched_on`` is the person's own date; the UTC date when they did not send it.
     """
-    document, expression = await _picked(db, project_id, user_id, query)
-    snapshot: dict[str, Any] = {
-        "row_version": query.strategy_version,
-        "document": document.model_dump(mode="json"),
-    }
+    ran, expression = await _picked(db, project_id, user_id, query)
+    snapshot = await run_snapshot(db, project_id, query.strategy_version, ran, by_document=True)
     await spend_a_run(db, user_id, _SOURCE)
     try:
         async with asyncio.timeout(_RUN_DEADLINE_S), open_client() as client:

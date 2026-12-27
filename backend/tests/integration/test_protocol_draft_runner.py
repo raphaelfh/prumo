@@ -1795,6 +1795,43 @@ async def test_text_that_came_meanwhile_is_never_asked(
     assert await _kinds(session_factory, draft_id) == ["draft", "question"]
 
 
+_SEARCH_ONLY: dict[str, Any] = {
+    "search_strategy": "stroke AND walking",
+    "protocol_metadata": {"databases": ["PubMed"]},
+}
+
+
+async def test_a_search_only_protocol_is_still_asked(
+    session_factory: Sessions, project_id: UUID, counted: Start
+) -> None:
+    await _save(session_factory, project_id, 1, _SEARCH_ONLY)
+    draft_id = await counted()
+    llm = RecordedLlm(draft=_REPLY, question=_VAGUE)
+
+    await _run_counted(session_factory, draft_id, llm)
+
+    assert _names(llm) == [question_prompt.NAME]
+    assert (await _draft(session_factory, draft_id))["outcome"] == "asked"
+
+
+async def test_a_search_saved_meanwhile_does_not_stop_the_question(
+    session_factory: Sessions, project_id: UUID, counted: Start
+) -> None:
+    draft_id = await counted()
+
+    async def meanwhile(call: Any) -> None:
+        if _is_question(call):
+            await _save(session_factory, project_id, 1, _SEARCH_ONLY)
+
+    llm = RecordedLlm(draft=_REPLY, question=_VAGUE, during=meanwhile)
+
+    await _run_counted(session_factory, draft_id, llm)
+
+    assert _names(llm) == [question_prompt.NAME]
+    assert (await _draft(session_factory, draft_id))["outcome"] == "asked"
+    assert len(await _versions(session_factory, project_id)) == 2
+
+
 async def test_the_draft_gets_what_is_left_of_the_time(
     session_factory: Sessions, counted: Start
 ) -> None:

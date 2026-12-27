@@ -99,6 +99,26 @@ describe('sameDocument', () => {
   });
 });
 
+describe('a version 2 document', () => {
+  const review = {name: 'Ana Souza', reviewed_on: '2026-01-10', note: null, query_text: 'asthma[tiab]'};
+
+  it('a version 2 document keeps its review', () => {
+    const document = blocks({version: 2, peer_review: review, concepts: [concept([])]});
+    const changed = renameConcept(document as BlocksStrategy, 'c1', 'Population');
+
+    expect(documentToSave(changed)).toHaveProperty('version', 2);
+    expect((documentToSave(changed) as BlocksStrategy).peer_review).toEqual(review);
+  });
+
+  it('sameDocument counts the review', () => {
+    const reviewed = (over: object = {}) => blocks({version: 2, peer_review: {...review, ...over}});
+
+    expect(sameDocument(reviewed(), reviewed())).toBe(true);
+    expect(sameDocument(reviewed(), reviewed({name: 'Rui Lima'}))).toBe(false);
+    expect(sameDocument(reviewed(), blocks({version: 2, peer_review: null}))).toBe(false);
+  });
+});
+
 describe('newBlocksStrategy', () => {
   const proposal = (element: 'population' | 'outcomes', suggested: boolean) => ({
     element,

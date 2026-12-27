@@ -452,6 +452,7 @@ export function SearchSection(props: SearchSectionProps) {
           )}
           <SearchList
             searches={data.searches}
+            comparedWith={data.compared_with}
             actions={{
               projectId,
               onRunAgain: data.can_review ? runAgain : undefined,
