@@ -1,5 +1,5 @@
 ---
-status: draft
+status: approved
 last_reviewed: 2026-12-27
 owner: '@raphaelfh'
 ---
@@ -104,7 +104,8 @@ No backend, database or API change.
 
 ## 7. Open, for the owner
 
-- The author name in the citation, and whether anyone else is an author.
+- The design was approved on 2026-12-27, up to `dev`. The author name was not answered: work with "Haddad RF" (Raphael Federicci
+  Haddad) as sole author, and confirm it with the owner before the pull request is armed.
 - Later, if wanted: a first numbered release and a DOI through Zenodo, which needs the owner's own authorization there.
 
 ## 8. Order
