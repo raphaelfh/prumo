@@ -40,6 +40,7 @@ const SAVED = 'Saved to the protocol.';
 const FAILED = 'Could not save to the protocol. Try again.';
 const NOTHING = 'Nothing to save.';
 const CLASH_NOTICE = 'Someone else changed these fields while you were editing:';
+const CLASH = {name: 'The protocol has other values'};
 const LATER = {timeout: 3000};
 
 const since = (from_date: string): StrategyDocument => {
@@ -173,7 +174,11 @@ describe('what is sent', () => {
 
   it('the same query with a stale date in the protocol can be saved', async () => {
     const document = since('2010-01-01');
-    const {protocol} = open({document, query: savedQuery(document), values: {[FROM]: '2009-01-01'}});
+    const {protocol} = open({
+      document,
+      query: savedQuery(document, {written: {search_date_from: '2009-01-01', search_date_to: null, language_restrictions: null}}),
+      values: {[FROM]: '2009-01-01'},
+    });
     await saveNow();
     await screen.findByText(SAVED);
     expect(protocol.stored(FROM)).toBe('2010-01-01');
@@ -226,7 +231,7 @@ describe('a value kept over a newer one', () => {
     const {protocol, posts} = await keptAndUndone();
     protocol.externalWrite({[DATABASES]: ['Z']});
     await saveNow();
-    expect(await screen.findByRole('alert')).toHaveTextContent(FAILED);
+    expect(await screen.findByRole('dialog', CLASH)).toBeVisible();
     expect(posts).toHaveLength(0);
     expect(screen.queryByText(CLASH_NOTICE)).toBeNull();
     expect(screen.queryByRole('button', {name: 'Keep mine'})).toBeNull();
@@ -241,7 +246,7 @@ describe('a value kept over a newer one', () => {
     const {protocol, posts} = await keptAndUndone(since('2010-01-01'));
     protocol.externalWrite({[key]: theirs});
     await saveNow();
-    expect(await screen.findByRole('alert')).toHaveTextContent(FAILED);
+    expect(await screen.findByRole('dialog', CLASH)).toBeVisible();
     expect(posts).toHaveLength(0);
     expect(protocol.stored(key)).toBe(theirs);
   });
@@ -271,7 +276,9 @@ describe('what the page keeps', () => {
     await addDatabase('B');
     protocol.externalWrite({[DATABASES]: ['Y']});
     await saveNow();
-    expect(await screen.findByRole('alert')).toHaveTextContent(FAILED);
+    await screen.findByRole('dialog', CLASH);
+    await press('Cancel');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(posts).toHaveLength(1);
     expect(protocol.stored(DATABASES)).toEqual(['Y']);
     expect(screen.queryByText(CLASH_NOTICE)).toBeNull();

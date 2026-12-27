@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 
 import type {Edits} from '@/lib/protocol/fields';
-import {blockingEdit, searchEdits, whySaveIsOff, type SaveOff} from '@/lib/protocol/searchSave';
+import {blockingEdit, handTypedLimits, sameSearch, searchEdits, whySaveIsOff, type SaveOff} from '@/lib/protocol/searchSave';
 import {protocolQueryRead, protocolReadWith} from '@/test/helpers/protocolFixtures';
 import {blocksStrategy, strategyRead, textStrategy, word} from '@/test/helpers/searchHarness';
 import type {BlocksStrategy, StrategyDocument} from '@/lib/search/strategyDocument';
@@ -119,5 +119,58 @@ describe('searchEdits', () => {
     expect(searchEdits({review_title: 'Mine', search_strategy: 'mine', [DATABASES]: ['Embase']})).toEqual({
       [DATABASES]: ['Embase'],
     });
+  });
+});
+
+/** Of the strategy with concepts, with these dates. */
+const dated = (from_date: string | null, to_date: string | null = null, reason = 'New drug', over: object = {}) => {
+  const document = blocksStrategy(word('asthma')) as BlocksStrategy;
+  return strategyRead({...document, limits: {...document.limits, dates: {from_date, to_date, reason}}, ...over} as StrategyDocument, 4);
+};
+
+describe('sameSearch', () => {
+  const reused = [{note: 'From theirs', reference: 'Ana 2020', kind: 'review'}];
+
+  it('names, notes and reused sources do not count', () => {
+    const theirs = dated('2010-01-01', null, 'New drug', {reused});
+    (theirs.document as BlocksStrategy).concepts[0].name = 'Patients';
+    expect(sameSearch(concepts, {...theirs, row_version: 9})).toBe(true);
+    expect(sameSearch(text, strategyRead(textStrategy('asthma', {reused}), 5))).toBe(true);
+  });
+
+  it('the same text with line breaks around it is the same', () => {
+    expect(sameSearch(text, strategyRead(textStrategy('\nasthma\r\n'), 5))).toBe(true);
+  });
+
+  it.each<[string, typeof concepts, typeof concepts]>([
+    ['another reason of a limit', concepts, dated('2010-01-01', null, 'Another reason')],
+    ['another end date', concepts, dated('2010-01-01', '2020-01-01')],
+    ['no limit', concepts, strategyRead(blocksStrategy(word('asthma')), 4)],
+    ['other text', text, strategyRead(textStrategy('wheeze'), 4)],
+    ['another limits note of a text', text, strategyRead(textStrategy('asthma', {limits_note: 'Adults'}), 4)],
+    ['the same query written as text', concepts, strategyRead(textStrategy(concepts.query_text), 4)],
+  ])('%s is another search', (_, a, b) => {
+    expect(sameSearch(a, b)).toBe(false);
+    expect(sameSearch(b, a)).toBe(false);
+  });
+});
+
+describe('handTypedLimits', () => {
+  const TO = 'protocol_metadata.search_date_to';
+  const wrote = (search_date_from: string | null) => ({search_date_from, search_date_to: null, language_restrictions: null});
+  const row = {key: FROM, stored: '1999-01-01', next: '2010-01-01'};
+
+  it.each<[string, Parameters<typeof handTypedLimits>, unknown[]]>([
+    ['blank stored', [protocolReadWith({[FROM]: ' '}), concepts, null], []],
+    ['equal to the new one', [protocolReadWith({[FROM]: '2010-01-01'}), concepts, null], []],
+    ['what an earlier save wrote', [protocolReadWith({[FROM]: '1999-01-01'}), concepts, wrote('1999-01-01')], []],
+    ['typed and different', [protocolReadWith({[FROM]: '1999-01-01'}), concepts, wrote('2005-01-01')], [row]],
+    ['typed, beside a typed text', [protocolReadWith({[FROM]: '1999-01-01'}), concepts, null], [row]],
+    ['a limit the strategy does not have', [protocolReadWith({[TO]: '1999-01-01'}), concepts, null], []],
+    ['a text strategy', [protocolReadWith({[FROM]: '1999-01-01'}), text, null], []],
+    ['protocol_fields missing', [protocolReadWith({[FROM]: '1999-01-01'}), {...concepts, protocol_fields: undefined}, null], []],
+    ['protocol_fields null', [protocolReadWith({[FROM]: '1999-01-01'}), {...concepts, protocol_fields: null}, null], []],
+  ])('%s', (_, args, rows) => {
+    expect(handTypedLimits(...args)).toEqual(rows);
   });
 });

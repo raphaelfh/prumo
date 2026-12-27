@@ -1,4 +1,6 @@
 /** What a save of the strategy to the protocol carries, and why it can be off. */
+import {hashKey} from '@tanstack/react-query';
+
 import {
   PROTOCOL_FIELDS,
   PROTOCOL_KEYS,
@@ -8,7 +10,7 @@ import {
   type ProtocolRead,
 } from '@/lib/protocol/fields';
 import {sameQuery} from '@/lib/protocol/searchState';
-import type {StrategyDocument} from '@/lib/search/strategyDocument';
+import {documentToSave, type StrategyDocument} from '@/lib/search/strategyDocument';
 import type {ProtocolQueryRead, StrategyRead} from '@/services/strategyService';
 
 /** The fields a save from Search checks, and can be refused for. */
@@ -27,15 +29,65 @@ const LIMIT_NAMES = Object.keys(LIMITS) as LimitName[];
 /** The fields the server works out from a strategy with concepts. */
 export const LIMIT_KEYS: ProtocolFieldKey[] = Object.values(LIMITS);
 
-/** Whether the protocol holds this limit as the strategy writes it: none, null and blank are equal. */
-function holdsLimit(read: ProtocolRead, name: LimitName, fields: NonNullable<StrategyRead['protocol_fields']>): boolean {
-  return String(readValue(read.document, LIMITS[name]) ?? '').trim() === (fields[name] ?? '').trim();
+type LimitFields = NonNullable<StrategyRead['protocol_fields']>;
+
+const storedLimit = (read: ProtocolRead, name: LimitName) => String(readValue(read.document, LIMITS[name]) ?? '');
+/** None, null and blank are equal. */
+const sameLimit = (a: string | null | undefined, b: string | null | undefined) => (a ?? '').trim() === (b ?? '').trim();
+
+/** Whether the protocol holds this limit as the strategy writes it. */
+function holdsLimit(read: ProtocolRead, name: LimitName, fields: LimitFields): boolean {
+  return sameLimit(storedLimit(read, name), fields[name]);
 }
 
 /** The limits of a strategy with concepts that `read` holds as the strategy writes them. */
 export function limitsHeld(read: ProtocolRead, {document, protocol_fields: fields}: StrategyRead): ProtocolFieldKey[] {
   if (document.mode !== 'blocks' || !fields) return [];
   return LIMIT_NAMES.filter((name) => holdsLimit(read, name, fields)).map((name) => LIMITS[name]);
+}
+
+export interface HandTyped {
+  key: ProtocolFieldKey;
+  stored: string;
+  next: string;
+}
+
+/** Dates and languages a person typed in the protocol that this save would replace. `written`: what an earlier save wrote there. */
+export function handTypedLimits(
+  read: ProtocolRead,
+  {document, protocol_fields: fields}: StrategyRead,
+  written: ProtocolQueryRead['written'],
+): HandTyped[] {
+  if (document.mode !== 'blocks' || !fields) return [];
+  return LIMIT_NAMES.flatMap((name) => {
+    const stored = storedLimit(read, name);
+    const next = fields[name] ?? '';
+    // The server leaves typed text where the strategy has no such limit.
+    const asks = stored.trim() && next.trim() && !sameLimit(stored, next) && !sameLimit(stored, written?.[name]);
+    return asks ? [{key: LIMITS[name], stored, next}] : [];
+  });
+}
+
+/** What the strategy itself writes in this field; null where a save takes the page's edit. */
+export function writtenByStrategy(strategy: StrategyRead, key: ProtocolFieldKey): string | null {
+  if (key === 'search_strategy') return strategy.query_text;
+  const name = LIMIT_NAMES.find((one) => LIMITS[one] === key);
+  return name && strategy.document.mode === 'blocks' ? (strategy.protocol_fields?.[name] ?? '') : null;
+}
+
+/** The limits with their reasons: those of a strategy written as text are its note on limits. */
+function limitsOf(document: StrategyDocument) {
+  const stored = documentToSave(document);
+  return stored.mode === 'blocks' ? stored.limits : stored.limits_note;
+}
+
+/** Whether two saved strategies would write the same: query text and limits with their reasons, never names or notes. */
+export function sameSearch(a: StrategyRead, b: StrategyRead): boolean {
+  return (
+    a.document.mode === b.document.mode &&
+    sameQuery(a.query_text, b.query_text) &&
+    hashKey([limitsOf(a.document)]) === hashKey([limitsOf(b.document)])
+  );
 }
 
 /** The edits a save from Search takes along. Not the text: the server writes it. */

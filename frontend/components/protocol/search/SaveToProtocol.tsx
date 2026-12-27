@@ -1,5 +1,5 @@
 /** Save to protocol, why it is off, and what is said after it. */
-import {useId} from 'react';
+import {useId, type Ref} from 'react';
 
 import {Button} from '@/components/ui/button';
 import {useProtocolDraft} from '@/hooks/protocol/useProtocolDraft';
@@ -11,6 +11,7 @@ import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {t} from '@/lib/copy';
 import type {ProtocolFieldKey} from '@/lib/protocol/fields';
+import {fillCopy} from '@/lib/protocol/fillCopy';
 import {editsIn} from '@/lib/protocol/ledger';
 import {blockingEdit, whySaveIsOff, type SaveOff} from '@/lib/protocol/searchSave';
 
@@ -35,6 +36,7 @@ interface SaveToProtocolProps {
   saving: SaveSearch;
   /** The line that says whether the protocol holds this strategy. */
   stateId: string;
+  buttonRef: Ref<HTMLButtonElement>;
   goTo: (key: ProtocolFieldKey) => void;
   onAmend: () => void;
 }
@@ -44,7 +46,7 @@ export function SaveToProtocol(props: SaveToProtocolProps) {
   return <p className="text-muted-foreground">{t('protocolSearch', 'notManager')}</p>;
 }
 
-function ManagerSave({doc, draft, query, saving, stateId, goTo, onAmend}: SaveToProtocolProps) {
+function ManagerSave({doc, draft, query, saving, stateId, buttonRef, goTo, onAmend}: SaveToProtocolProps) {
   const reasonId = useId();
   const guardedNavigate = useGuardedNavigate();
   const {projectId, ledger} = doc;
@@ -66,7 +68,7 @@ function ManagerSave({doc, draft, query, saving, stateId, goTo, onAmend}: SaveTo
         edits,
       }) ?? '',
   );
-  const {running, outcome} = saving;
+  const {running, outcome, changedBy} = saving;
   const reason = running ? '' : off;
   const goToEdit = () => {
     const key = blockingEdit(editsIn(doc.form.getValues(), ledger), saved?.document.mode);
@@ -77,6 +79,7 @@ function ManagerSave({doc, draft, query, saving, stateId, goTo, onAmend}: SaveTo
   return (
     <div className="space-y-1">
       <Button
+        ref={buttonRef}
         size="sm"
         // Never disabled: it would drop the focus it holds after a save.
         aria-disabled={running || off !== ''}
@@ -103,6 +106,11 @@ function ManagerSave({doc, draft, query, saving, stateId, goTo, onAmend}: SaveTo
       {outcome === 'failed' && off !== 'same' && (
         <p role="alert" className="text-destructive">
           {t('protocolSearch', 'saveFailed')}
+        </p>
+      )}
+      {changedBy !== null && off !== 'same' && (
+        <p role="alert" className="text-destructive">
+          {fillCopy(t('protocolSearch', 'strategyChanged'), {name: changedBy})}
         </p>
       )}
       {outcome === 'saved' && (

@@ -5,6 +5,7 @@ import {useLocation, useNavigate} from 'react-router';
 import {isBehindMore, PlanPanel} from '@/components/protocol/search/PlanPanel';
 import {PlanLine} from '@/components/protocol/search/PlanLine';
 import {ProtocolState} from '@/components/protocol/search/ProtocolState';
+import {ReplaceDialog} from '@/components/protocol/search/ReplaceDialog';
 import {SaveToProtocol} from '@/components/protocol/search/SaveToProtocol';
 import {limitProblems, NOTHING_HELD, type HeldLimits} from '@/components/protocol/search/StrategyLimits';
 import {StrategyView} from '@/components/search/strategy/StrategyView';
@@ -41,6 +42,7 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
   const navigate = useNavigate();
   const container = useRef<HTMLDivElement>(null);
   const editButton = useRef<HTMLButtonElement>(null);
+  const saveButton = useRef<HTMLButtonElement>(null);
   const canEdit = doc.ledger.read.can_edit;
   // As it is typed now, saved or not.
   const fromQuestion = useProtocolFact(
@@ -124,6 +126,7 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
                 query={query}
                 saving={saving}
                 stateId={stateId}
+                buttonRef={saveButton}
                 goTo={goTo}
                 onAmend={onAmend}
               />
@@ -131,6 +134,15 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
           </>
         }
         primaryInSlot={canEdit}
+      />
+      <ReplaceDialog
+        doc={doc}
+        question={saving.question}
+        strategy={saving.askedFor}
+        visible={visible}
+        onAnswer={saving.answer}
+        onClose={saving.dismiss}
+        onCloseAutoFocus={(event) => returnFocus(event, saveButton.current)}
       />
       <PlanPanel
         // A dialog is not hidden with the view: it waits.

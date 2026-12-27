@@ -4,7 +4,7 @@
  * A test file that opens the Search view mocks `useAuth` itself.
  */
 import {act, render} from '@testing-library/react';
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {QueryClient, QueryClientProvider, type DefaultOptions} from '@tanstack/react-query';
 import {BrowserRouter, Route, Routes, useLocation} from 'react-router';
 import {http, HttpResponse} from 'msw';
 
@@ -343,10 +343,12 @@ interface ProtocolOf {
   protocol?: ReturnType<typeof createProtocolServer>;
   /** What the page reads of it, when it is not simply what is stored. */
   read?: (stored: ProtocolRead) => ProtocolRead;
+  /** Query defaults of the app, for a test that depends on what the cache answers. */
+  queries?: DefaultOptions['queries'];
 }
 
 /** The history starts at `path`, after one entry outside the project; no draft is kept from before. */
-export function renderSearch(path: string = LIST_PATH, {protocol = createProtocolServer(), read}: ProtocolOf = {}) {
+export function renderSearch(path: string = LIST_PATH, {protocol = createProtocolServer(), read, queries}: ProtocolOf = {}) {
   server.use(...protocol.handlers, ...createProtocolServer({}, 'p2').handlers);
   if (read) {
     const answer = () => HttpResponse.json({ok: true, data: read(protocol.read())});
@@ -356,7 +358,7 @@ export function renderSearch(path: string = LIST_PATH, {protocol = createProtoco
   usePubmedImportRuns.setState({refusedQueries: {}});
   window.history.replaceState(null, '', '/dashboard');
   window.history.pushState(null, '', path);
-  const queryClient = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
+  const queryClient = new QueryClient({defaultOptions: {queries: {...queries, retry: false, gcTime: queries?.gcTime ?? 0}}});
   return render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
