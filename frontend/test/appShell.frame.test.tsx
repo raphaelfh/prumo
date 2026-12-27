@@ -86,6 +86,14 @@ describe('AppShell frame', () => {
         expect(sidebar.parentElement).toBe(shell);
     });
 
+    // jsdom has no layout: `100vh` on a tablet counts the browser bar, which made the page scroll.
+    it('is as tall as the window that shows, not the one behind the browser bar', async () => {
+        const shell = await renderProjectPage();
+
+        expect(shell).toHaveClass('h-dvh');
+        expect(shell).not.toHaveClass('h-screen');
+    });
+
     it('draws the panel toggle outside the header, after it, and drops it with the page', async () => {
         await renderProjectPage();
 
