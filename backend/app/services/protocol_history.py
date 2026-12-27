@@ -8,7 +8,7 @@ drafted and what happened to it afterwards.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
@@ -16,7 +16,12 @@ from typing import Literal, TypeVar
 
 from app.repositories.protocol_version_repository import VersionFacts
 from app.schemas.protocol import ProtocolFieldValue
-from app.services.protocol_fields import ELIGIBILITY_CHANGE_KEYS, PROTOCOL_FIELDS, ProtocolField
+from app.services.protocol_fields import (
+    ELIGIBILITY_CHANGE_KEYS,
+    PROTOCOL_FIELDS,
+    SEARCH_KEYS,
+    ProtocolField,
+)
 
 Writer = Literal["person", "ai"]
 
@@ -168,13 +173,30 @@ def review_type_chosen(
     return value is not None and was_chosen("review_type", value, history=history, stale=stale)
 
 
-def protocol_is_empty(
-    values: Mapping[str, ProtocolFieldValue], history: Sequence[VersionFacts]
+def _all_empty(
+    fields: Iterable[ProtocolField],
+    values: Mapping[str, ProtocolFieldValue],
+    history: Sequence[VersionFacts],
 ) -> bool:
     origins = field_origins(history)
     return all(
-        field_is_empty(field, values[field.key], was_set=field.key in origins)
-        for field in PROTOCOL_FIELDS
+        field_is_empty(field, values[field.key], was_set=field.key in origins) for field in fields
+    )
+
+
+def protocol_is_empty(
+    values: Mapping[str, ProtocolFieldValue], history: Sequence[VersionFacts]
+) -> bool:
+    return _all_empty(PROTOCOL_FIELDS, values, history)
+
+
+def protocol_is_unstarted(
+    values: Mapping[str, ProtocolFieldValue], history: Sequence[VersionFacts]
+) -> bool:
+    """Empty but for the search part (the section ``searches``): a search alone does not
+    start the protocol."""
+    return _all_empty(
+        (field for field in PROTOCOL_FIELDS if field.key not in SEARCH_KEYS), values, history
     )
 
 

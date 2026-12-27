@@ -35,6 +35,7 @@ from app.services.protocol_marks import changes_since, standing_of
 from app.services.protocol_page_service import live_state, page_labels
 from app.services.protocol_word_content import WordInputs, document_title, word_blocks
 from app.services.screening_policy import screening_began_at
+from app.services.search.protocol_query import find_query, protocol_text
 from app.services.search.strategy import (
     CurrentStrategy,
     StrategyUnreadableError,
@@ -50,7 +51,7 @@ class WordFile:
     version: int | None
 
 
-async def _saved_query(
+async def _working_query(
     db: AsyncSession, project_id: UUID
 ) -> CurrentStrategy | Literal["unreadable"] | None:
     """A strategy saved by a newer prumo does not stop the file; any other error does."""
@@ -122,6 +123,13 @@ async def protocol_word(db: AsyncSession, project_id: UUID, *, now: datetime) ->
     living = "protocol_metadata.is_living_review"
     written = await ProtocolDraftRepository(db).written_by(project_id)
     blanked, recorded_from = _left_empty(state.history, stored)
+    working = await _working_query(db, project_id)
+    found = await find_query(
+        db,
+        project_id,
+        protocol_text(state),
+        working if isinstance(working, CurrentStrategy) else None,
+    )
     inputs = WordInputs(
         project_name=state.project.name,
         values=values,
@@ -142,7 +150,8 @@ async def protocol_word(db: AsyncSession, project_id: UUID, *, now: datetime) ->
         drafts=ai_drafts(state.history, state.stale, blanked),
         written_by={draft.version: draft for draft in written},
         recorded_from=recorded_from,
-        strategy=await _saved_query(db, project_id),
+        strategy=working,
+        working_in_protocol=found.holds_working,
         amendments=amendments(state, marks, began=began, stored=stored, history_from=recorded_from),
     )
     return WordFile(

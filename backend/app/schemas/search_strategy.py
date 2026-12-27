@@ -1,6 +1,8 @@
-"""The search strategy of a project, document version 1.
+"""The search strategy of a project, document versions 1 and 2.
 
 A slice that adds a field raises ``version``: the code before it forbids unknown keys.
+Version 2 is a document with a peer review; one without stays version 1, and is dumped
+as the code before it reads it.
 No validation message repeats the text it refuses.
 """
 
@@ -22,7 +24,7 @@ from pydantic_core import CoreSchema
 
 from app.schemas.common import KnownKeysOnly
 from app.schemas.project_protocol import PicotsSlotKey
-from app.schemas.search_run import Label, Note, QueryText
+from app.schemas.search_run import Label, Note, QueryText, not_after_tomorrow
 from app.utils.opaque_cursor import INT4_MAX
 
 # Above the largest document the bounds allow (about 1.1 MB).
@@ -266,6 +268,31 @@ class ReusedSource(KnownKeysOnly):
     reference: Note
 
 
+def _reviewer_name(value: str) -> str:
+    return _one_line(value, 200)
+
+
+# The bounds are checked after the trim, so they are only declared here.
+ReviewerName = Annotated[
+    str,
+    AfterValidator(_reviewer_name),
+    Field(json_schema_extra={"minLength": 1, "maxLength": 200}),
+]
+ReviewNote = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=1_000, pattern=r"^[^\x00]*$"),
+]
+
+
+class PeerReview(KnownKeysOnly):
+    """Who reviewed the query, when, and the query they read."""
+
+    name: ReviewerName
+    reviewed_on: Annotated[date, AfterValidator(not_after_tomorrow)]
+    note: ReviewNote | None = None
+    query_text: QueryText
+
+
 def _unique_articles(articles: list[KnownArticle]) -> list[KnownArticle]:
     _distinct([(article.kind, article.value) for article in articles])
     return articles
@@ -274,10 +301,25 @@ def _unique_articles(articles: list[KnownArticle]) -> list[KnownArticle]:
 KnownArticles = Annotated[list[KnownArticle], AfterValidator(_unique_articles)]
 
 
-class BlocksStrategy(KnownKeysOnly):
+class _Document(KnownKeysOnly):
+    """What both modes of a strategy carry."""
+
+    version: Literal[1, 2]
+    # Left out when there is none: a version 1 document is dumped as an older prumo reads it.
+    peer_review: PeerReview | None = Field(default=None, exclude_if=lambda review: review is None)
+
+    @model_validator(mode="after")
+    def _version_of_its_shape(self) -> Self:
+        if (self.version == 2) != (self.peer_review is not None):
+            raise ValueError(
+                "A document with a peer review is version 2, and one without is version 1"
+            )
+        return self
+
+
+class BlocksStrategy(_Document):
     """A strategy built from concepts: PubMed text is printed from it."""
 
-    version: Literal[1]
     mode: Literal["blocks"]
     concepts: list[Concept] = Field(max_length=10)
     limits: Limits = Limits()
@@ -290,10 +332,9 @@ class BlocksStrategy(KnownKeysOnly):
         return self
 
 
-class TextStrategy(KnownKeysOnly):
+class TextStrategy(_Document):
     """A strategy written as PubMed text."""
 
-    version: Literal[1]
     mode: Literal["text"]
     query_text: QueryText
     limits_note: Note | None = None
@@ -319,6 +360,14 @@ class StrategySave(KnownKeysOnly):
     document: StrategyDocument
 
 
+class ProtocolLimitFields(BaseModel):
+    """The strategy's limits as the protocol's text fields; null where it sets none."""
+
+    search_date_from: str | None = None
+    search_date_to: str | None = None
+    language_restrictions: str | None = None
+
+
 class StrategyRead(BaseModel):
     """The saved strategy."""
 
@@ -327,6 +376,11 @@ class StrategyRead(BaseModel):
     query_text: str = Field(description='The PubMed query; "" when there is nothing to search.')
     updated_at: datetime
     updated_by_name: str | None
+    # A factory: the generated type leaves it optional, so an older answer still fits.
+    protocol_fields: ProtocolLimitFields | None = Field(
+        default_factory=lambda: None,
+        description="The limits as the protocol would write them.",
+    )
 
 
 class ConceptProposal(BaseModel):
@@ -409,6 +463,27 @@ class KnownArticlesCheck(KnownKeysOnly):
 
     strategy_version: int = Field(
         ge=1, le=INT4_MAX, description="The saved version that is on screen."
+    )
+
+
+class ConceptCountsRequest(KnownKeysOnly):
+    """Count one concept of the saved strategy."""
+
+    strategy_version: int = Field(
+        ge=1, le=INT4_MAX, description="The saved version that is on screen."
+    )
+    concept_id: ConceptId
+
+
+class ConceptCounts(BaseModel):
+    """How many records PubMed has for one concept, and for the query without it."""
+
+    count: int | None = Field(
+        description="The concept alone, without the limits; null when PubMed did not answer."
+    )
+    without: int | None = Field(
+        description="The query without this concept, with the limits; null when fewer than "
+        "three concepts have a term, or when PubMed did not answer."
     )
 
 

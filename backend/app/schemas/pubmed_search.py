@@ -8,6 +8,7 @@ from pydantic import AfterValidator, BaseModel, Field
 
 from app.schemas.common import KnownKeysOnly
 from app.schemas.search_run import QueryText, SearchedOn, SearchSource
+from app.utils.opaque_cursor import INT4_MAX
 
 
 class PubmedQuery(KnownKeysOnly):
@@ -37,7 +38,9 @@ class PubmedRunQuery(PubmedQuery):
     strategy_version: int | None = Field(
         default=None,
         ge=1,
-        description="The version of the saved strategy this query is the text of.",
+        le=INT4_MAX,
+        description="The version of the strategy this query is the text of, saved or frozen "
+        "for the protocol.",
     )
 
 

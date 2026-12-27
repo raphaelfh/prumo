@@ -15,7 +15,7 @@ import {importUnderWay, lastSearched, notRead, notReturned, rowStatus} from '@/l
 import {searchErrorMessage} from '@/lib/search/searchErrors';
 import {localToday, searchSourceLabel} from '@/lib/search/sources';
 import {cn} from '@/lib/utils';
-import type {SearchRow} from '@/services/searchService';
+import type {SearchListRead, SearchRow} from '@/services/searchService';
 
 const Detail = ({label, children}: {label: string; children: ReactNode}) => (
   <div>
@@ -211,7 +211,14 @@ function RowMenu({row, onCorrect, onWithdraw}: {row: SearchRow} & Pick<RowAction
   );
 }
 
-export function SearchListRow({row, isLatest, actions}: {row: SearchRow; isLatest: boolean; actions: RowActions}) {
+interface SearchListRowProps {
+  row: SearchRow;
+  isLatest: boolean;
+  comparedWith: SearchListRead['compared_with'];
+  actions: RowActions;
+}
+
+export function SearchListRow({row, isLatest, comparedWith, actions}: SearchListRowProps) {
   const isNarrow = useIsNarrow();
   const {text, notes} = rowStatus(row);
   const withdrawn = row.withdrawn_at !== null;
@@ -246,7 +253,11 @@ export function SearchListRow({row, isLatest, actions}: {row: SearchRow; isLates
                 {note}
               </p>
             ))}
-            {row.strategy === 'earlier' && <p className="text-muted-foreground">{t('search', 'earlierStrategy')}</p>}
+            {row.strategy === 'earlier' && (
+              <p className="text-muted-foreground">
+                {comparedWith === 'protocol' ? t('search', 'differsFromProtocol') : t('search', 'differsFromWorking')}
+              </p>
+            )}
             {isLatest && <p className="text-muted-foreground">{lastSearched(row.searched_on, localToday())}</p>}
           </div>
         </div>

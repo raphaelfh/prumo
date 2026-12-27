@@ -131,7 +131,7 @@ async def started_answer(
             "description": "Not a member of the project, or no such project"
         },
         status.HTTP_409_CONFLICT: {
-            "description": "The saved strategy is not the version sent, or the query is not its text (STRATEGY_CHANGED); PubMed was not asked"
+            "description": "No strategy saved, or frozen for the protocol, has the version sent and this query (STRATEGY_CHANGED); PubMed was not asked"
         },
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
             "description": "A blank query, one over 50,000 characters or with NUL, a date over a day from the UTC date, an unknown field, or more records than one search can bring in (SEARCH_TOO_LARGE)"

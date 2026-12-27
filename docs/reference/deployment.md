@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-27
 owner: '@raphaelfh'
 ---
 
@@ -434,6 +434,9 @@ failed with `PROTOCOL_FINAL` to `STOPPED`, which the previous image can read.
 reads a full-text record as "sent by a manager", and the trigger makes one at the first
 include: it would show one reviewer a colleague's answer. Roll forward. The downgrade keeps
 every record it added, so it does not make the previous image safe.
+
+**After the saved search strategies** (migration 0116), roll forward: an older web image
+exits at boot. An older image also answers 503 for a strategy with a peer review.
 
 ## Backups
 

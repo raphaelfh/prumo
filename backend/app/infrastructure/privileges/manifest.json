@@ -138,6 +138,11 @@
       "authenticated": [],
       "public": []
     },
+    "refuse_search_strategy_version_change()": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
     "set_updated_at()": {
       "anon": [],
       "authenticated": [],
@@ -561,6 +566,11 @@
       "authenticated": [
         "SELECT"
       ],
+      "public": []
+    },
+    "search_strategy_versions": {
+      "anon": [],
+      "authenticated": [],
       "public": []
     },
     "search_suggestion_decisions": {

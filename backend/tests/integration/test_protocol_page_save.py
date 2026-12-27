@@ -352,6 +352,7 @@ async def test_a_bad_keep_is_422(keep: list[dict[str, Any]], db_session: AsyncSe
     response = await _save(db_session, pid, 1, {"review_title": "X"}, keep=keep)
 
     assert response.status_code == 422
+    assert "no.such.field" not in response.json()["error"]["message"]
     assert await versions_of(db_session, pid) == []
     assert await _column(db_session, pid, "review_title") is None
 

@@ -27,6 +27,7 @@ from app.services.search.render.pubmed import render_query
 from app.services.search.strategy import save_strategy
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
+from tests.integration.helpers.protocol_search import commit_frozen, commit_to_protocol, set_text
 from tests.integration.helpers.ris_import import (
     OTHER_SHA,
     Factory,
@@ -49,7 +50,7 @@ from tests.integration.helpers.search_listing import (
     run_here,
     writing,
 )
-from tests.integration.helpers.search_strategy import blocks, document
+from tests.integration.helpers.search_strategy import blocks, document, text_mode
 from tests.integration.helpers.search_terms import saved_strategy
 from tests.integration.helpers.shared_fixtures import throwaway_project
 
@@ -381,6 +382,7 @@ async def test_a_run_of_an_earlier_strategy_is_told(session_factory: Factory) ->
                 version = saved.row_version
             rows = {r.id: r for r in (await list_of(session_factory, pid)).searches}
             assert rows[pasted].strategy is None
+            assert (await list_of(session_factory, pid)).compared_with == "working"
             return rows[here.search_id].strategy
 
         assert await told_after() == "current"
@@ -412,6 +414,85 @@ async def test_an_unreadable_strategy_does_not_close_the_list(session_factory: F
         assert response.status_code == 200, response.text
         [row] = response.json()["data"]["searches"]
         assert row["strategy"] is None
+        assert response.json()["data"]["compared_with"] is None
+
+
+async def _ran(factory: Factory, pid: UUID, raw: dict[str, Any], version: int) -> UUID:
+    """A PubMed search run here with ``raw``."""
+    here = await run_here(factory, pid)
+    async with writing(factory) as session:
+        await session.execute(
+            update(SearchRun)
+            .where(SearchRun.id == here.search_id)
+            .values(
+                query_text=render_query(document(raw)),
+                strategy_snapshot={"row_version": version, "document": raw},
+            )
+        )
+    return here.search_id
+
+
+async def _told(factory: Factory, pid: UUID) -> tuple[str | None, dict[UUID, str | None]]:
+    listed = await list_of(factory, pid)
+    return listed.compared_with, {row.id: row.strategy for row in listed.searches}
+
+
+async def test_a_run_is_compared_with_the_protocols_query(session_factory: Factory) -> None:
+    first, second = text_mode("asthma"), text_mode("stroke")
+
+    async with throwaway_project(session_factory) as pid:
+        version = await saved_strategy(session_factory, pid, SEED.primary_profile, first)
+        await commit_to_protocol(session_factory, pid, SEED.primary_profile, version)
+        one = await _ran(session_factory, pid, first, version)
+        async with session_factory() as session:
+            moved = await save_strategy(
+                session,
+                project_id=pid,
+                user_id=SEED.primary_profile,
+                row_version=version,
+                document=document(second),
+            )
+        two = await _ran(session_factory, pid, second, moved.row_version)
+
+        assert await _told(session_factory, pid) == ("protocol", {one: "current", two: "earlier"})
+
+        async with writing(session_factory) as session:
+            await set_text(session, pid, "A description of the search, in prose.")
+
+        assert await _told(session_factory, pid) == ("working", {one: "earlier", two: "current"})
+
+
+async def test_a_line_break_after_the_query_makes_no_other_one(session_factory: Factory) -> None:
+    async with throwaway_project(session_factory) as pid:
+        pasted = text_mode("asthma\n")
+        version = await saved_strategy(session_factory, pid, SEED.primary_profile, pasted)
+        await commit_to_protocol(session_factory, pid, SEED.primary_profile, version)
+        with_break = await _ran(session_factory, pid, pasted, version)
+        without = await _ran(session_factory, pid, text_mode("asthma"), version)
+
+        assert await _told(session_factory, pid) == (
+            "protocol",
+            {with_break: "current", without: "current"},
+        )
+
+
+async def test_an_unreadable_strategy_does_not_hide_the_protocols(
+    session_factory: Factory,
+) -> None:
+    raw = text_mode("asthma")
+
+    async with throwaway_project(session_factory) as pid:
+        version = await saved_strategy(session_factory, pid, SEED.primary_profile, raw)
+        await commit_to_protocol(session_factory, pid, SEED.primary_profile, version)
+        ran = await _ran(session_factory, pid, raw, version)
+        async with writing(session_factory) as session:
+            await session.execute(
+                update(SearchStrategy)
+                .where(SearchStrategy.project_id == pid)
+                .values(document={"version": 99})
+            )
+
+        assert await _told(session_factory, pid) == ("protocol", {ran: "current"})
 
 
 # ---- cost
@@ -444,8 +525,14 @@ async def test_the_list_makes_a_fixed_number_of_statements(session_factory: Fact
         async with throwaway_project(session_factory) as pid:
             raw = blocks("sepsis")
             version = await saved_strategy(session_factory, pid, SEED.primary_profile, raw)
-            for _ in range(count):
+            queries = [f"query{n}" for n in range(count)]
+            for n, query in enumerate(queries):
                 await run_here(session_factory, pid, events={"1": "inserted"})
+                await commit_frozen(
+                    session_factory, pid, raw, n + 1, query, saver=SEED.primary_profile
+                )
+            async with writing(session_factory) as session:
+                await set_text(session, pid, "\n".join(queries))
             async with writing(session_factory) as session:
                 await session.execute(
                     update(SearchRun)
@@ -454,6 +541,7 @@ async def test_the_list_makes_a_fixed_number_of_statements(session_factory: Fact
                 )
             rows = (await list_of(session_factory, pid)).searches
             assert [row.strategy for row in rows] == ["earlier"] * count
+            assert (await list_of(session_factory, pid)).compared_with == "protocol"
             return await _statements(session_factory, pid)
 
     one, many = await of(1), await of(30)

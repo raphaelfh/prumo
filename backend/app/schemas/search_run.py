@@ -4,7 +4,14 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    model_validator,
+)
 
 from app.schemas.common import KnownKeysOnly
 
@@ -56,14 +63,14 @@ Note = Annotated[
 ]
 
 
-def _not_after_tomorrow(value: date) -> date:
+def not_after_tomorrow(value: date, info: ValidationInfo) -> date:
     # A day of margin: the date is the user's own, wherever they are.
     if value > datetime.now(UTC).date() + timedelta(days=1):
-        raise ValueError("searched_on is in the future")
+        raise ValueError(f"{info.field_name} is in the future")
     return value
 
 
-SearchedOn = Annotated[date, AfterValidator(_not_after_tomorrow)]
+SearchedOn = Annotated[date, AfterValidator(not_after_tomorrow)]
 
 
 class ImportSearch(KnownKeysOnly):
@@ -265,8 +272,8 @@ class SearchRow(SearchRunRef):
     withdrawn_by_name: str | None
     strategy: Literal["current", "earlier"] | None = Field(
         description=(
-            "Whether the strategy it ran still gives the same query; null for a search made "
-            "without one, or when the saved strategy cannot be read."
+            "Whether what it ran is still the query it is compared with (compared_with); null "
+            "for a search made without a strategy, or when that cannot be read."
         )
     )
     can_change: bool = Field(description="Whether the caller may correct or withdraw it.")
@@ -278,6 +285,14 @@ class SearchListRead(BaseModel):
     searches: list[SearchRow]
     can_review: bool = Field(
         description="Whether the caller may paste, log, run again and add files."
+    )
+    # Always sent; the default only makes it optional in the generated type, for an older API.
+    compared_with: Literal["protocol", "working"] | None = Field(
+        default_factory=lambda: None,
+        description=(
+            "What each row's strategy is compared with: the query in the protocol's text, or "
+            "the working strategy; null when neither can be told."
+        ),
     )
 
 

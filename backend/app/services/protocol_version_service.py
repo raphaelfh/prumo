@@ -10,7 +10,7 @@ and no new lock order.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, TypeVar, cast
@@ -74,10 +74,17 @@ async def latest_version_number(db: AsyncSession, project_id: UUID) -> int | Non
 
 
 async def saved_after(
-    db: AsyncSession, project_id: UUID, number: int, *, within: timedelta
+    db: AsyncSession,
+    project_id: UUID,
+    number: int,
+    *,
+    within: timedelta,
+    outside: Collection[str],
 ) -> bool | None:
     """See :meth:`ProtocolVersionRepository.saved_after`."""
-    return await ProtocolVersionRepository(db).saved_after(project_id, number, within=within)
+    return await ProtocolVersionRepository(db).saved_after(
+        project_id, number, within=within, outside=outside
+    )
 
 
 def _row(

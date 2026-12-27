@@ -51,13 +51,20 @@ class ProtocolVersionRepository:
             )
         ).scalar_one_or_none()
 
-    async def saved_after(self, project_id: UUID, number: int, *, within: timedelta) -> bool | None:
-        """Of the first version after ``number``: whether it is younger than ``within``, by
-        the database's clock. ``None``: there is none."""
+    async def saved_after(
+        self, project_id: UUID, number: int, *, within: timedelta, outside: Collection[str]
+    ) -> bool | None:
+        """Of the first version after ``number`` that changed a field not in ``outside``:
+        whether it is younger than ``within``, by the database's clock. ``None``: there is
+        none. A version that changed no field (``baseline``) is never that version."""
         return (
             await self.db.execute(
                 select(ProtocolVersion.created_at > func.clock_timestamp() - within)
-                .where(ProtocolVersion.project_id == project_id, ProtocolVersion.number > number)
+                .where(
+                    ProtocolVersion.project_id == project_id,
+                    ProtocolVersion.number > number,
+                    ~ProtocolVersion.changed_fields.contained_by(list(outside)),
+                )
                 .order_by(ProtocolVersion.number)
                 .limit(1)
             )
