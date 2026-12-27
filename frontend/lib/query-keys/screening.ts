@@ -36,6 +36,9 @@ export const screeningKeys = {
    */
   pubmedCheck: (projectId: string, queryText: string | null) =>
     [...screeningKeys.all, 'pubmed-check', projectId, queryText] as const,
+  /** PubMed's counts of one concept of a saved version. Outside `project` for the same reason. */
+  conceptCounts: (projectId: string, strategyVersion: number, conceptId: string) =>
+    [...screeningKeys.all, 'concept-counts', projectId, strategyVersion, conceptId] as const,
   importRun: (projectId: string, syncRunId: string) =>
     [...screeningKeys.project(projectId), 'import-run', syncRunId] as const,
   records: (projectId: string, phase?: ScreeningPhase) =>

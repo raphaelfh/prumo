@@ -43,6 +43,9 @@ export function isAnswerLost(error: unknown): boolean {
   return error.status >= 500 && !ANSWERED.includes(error.code);
 }
 
+/** The person's quota is spent. By status: a route's own limit answers without the envelope, so without a code. */
+export const isRateLimited = (error: unknown): boolean => error instanceof ApiError && error.status === 429;
+
 /** A server without the route: the framework's 404 or 405, not the envelope's "no such project". */
 export function isRouteMissing(error: unknown): boolean {
   if (!(error instanceof ApiError)) return false;
@@ -53,8 +56,7 @@ export function isRouteMissing(error: unknown): boolean {
 export function searchErrorMessage(error: unknown, split = t('search', 'tooManySplit')): string {
   if (isAnswerLost(error)) return t('search', 'errLost');
   if (!(error instanceof ApiError)) return t('search', 'errGeneric');
-  // By status: a route's own limit answers without the envelope, so without a code.
-  if (error.status === 429) return t('search', 'errTryLater');
+  if (isRateLimited(error)) return t('search', 'errTryLater');
   switch (error.code) {
     case 'NCBI_EMAIL_NOT_CONFIGURED':
     case 'SERVICE_UNAVAILABLE':
@@ -146,7 +148,7 @@ export function registerErrorMessage(
 ): string {
   if (isAnswerLost(error)) return asked === 'run' ? t('search', 'errLost') : t('register', 'notChecked');
   if (!(error instanceof ApiError)) return t('search', 'errGeneric');
-  if (error.status === 429) return t('search', 'errTryLater');
+  if (isRateLimited(error)) return t('search', 'errTryLater');
   if (isRouteMissing(error)) return t('search', 'errUnavailable');
   switch (error.code) {
     case 'SERVICE_UNAVAILABLE':

@@ -9,6 +9,7 @@ import {Choice} from '@/components/search/strategy/Choice';
 import {ConceptBlock, type ChangeBlocks} from '@/components/search/strategy/ConceptBlock';
 import type {Closed} from '@/components/search/strategy/SuggestTerms';
 import {Button} from '@/components/ui/button';
+import type {ConceptFigures} from '@/hooks/search/useConceptCounts';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import type {Suggestions} from '@/hooks/search/useSuggestions';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
@@ -18,6 +19,7 @@ import {fill} from '@/lib/reporting/fill';
 import {scrollIntoPane} from '@/lib/runs/paneScroll';
 import {
   addConcept,
+  canCompare,
   MAX_CONCEPTS,
   removeConcept,
   restoreConcept,
@@ -34,6 +36,9 @@ interface ConceptListProps {
   page: StrategyPageRead;
   saved: StrategyDraft['saved'];
   countOf: TermCounts['countOf'];
+  figureOf: ConceptFigures['figureOf'];
+  /** The concepts are not all counted, for the person's quota. */
+  quotaSpent: boolean;
   suggestions: Suggestions;
   closed: Closed;
   /** A conflict waits for its answer: the controls stay, and do nothing. */
@@ -135,6 +140,8 @@ export function ConceptList(props: ConceptListProps) {
     (proposal) => !document.concepts.some((concept) => concept.element === proposal.element),
   );
   const full = document.concepts.length >= MAX_CONCEPTS;
+  // In the saved one too: what is counted is that.
+  const comparable = canCompare(document) && canCompare(saved?.document ?? null);
 
   return (
     <div ref={root} className="grid max-w-[36em] gap-3">
@@ -158,6 +165,8 @@ export function ConceptList(props: ConceptListProps) {
               keywords={keywords}
               saved={saved}
               countOf={countOf}
+              figure={props.figureOf(concept.id)}
+              comparable={comparable && concept.terms.length > 0}
               suggestions={props.suggestions}
               closed={props.closed}
               canReview={canReview}
@@ -173,6 +182,10 @@ export function ConceptList(props: ConceptListProps) {
       </ul>
       {canReview && (
         <>
+          {/* Always there, so that what comes into it is read out. */}
+          <p role="status" className="text-xs text-foreground empty:sr-only">
+            {props.quotaSpent && t('strategy', 'countsQuota')}
+          </p>
           {full && (
             <p id={fullId} className="text-xs text-muted-foreground">
               {fill(t('strategy', 'conceptsFull'), {n: MAX_CONCEPTS})}

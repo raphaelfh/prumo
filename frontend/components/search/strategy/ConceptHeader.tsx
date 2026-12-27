@@ -2,8 +2,10 @@
 import {ChevronRight} from 'lucide-react';
 import {useId} from 'react';
 
+import type {ConceptFigures} from '@/hooks/search/useConceptCounts';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
+import {recordsText} from '@/lib/search/recordsText';
 import {cn} from '@/lib/utils';
 
 interface ConceptHeaderProps {
@@ -12,6 +14,8 @@ interface ConceptHeaderProps {
   name: string;
   /** How many it has. */
   terms: number;
+  /** What PubMed has for it alone. */
+  figure: ReturnType<ConceptFigures['figureOf']>;
   open: boolean;
   /** The part it opens and closes. */
   panelId: string;
@@ -20,7 +24,19 @@ interface ConceptHeaderProps {
   onToggle: () => void;
 }
 
-export function ConceptHeader({number, name, terms, open, panelId, notes, onToggle}: ConceptHeaderProps) {
+function Figure({figure}: {figure: NonNullable<ConceptHeaderProps['figure']>}) {
+  if (figure === 'counting') return <span>{t('strategy', 'counting')}</span>;
+  if (figure.count === null) return <span>{t('strategy', 'notCounted')}</span>;
+  return (
+    <>
+      <span className={cn(figure.earlier && 'opacity-60')}>{recordsText(figure.count, figure.earlier)}</span>{' '}
+      <span className="sr-only">{t('strategy', 'alone')}</span>
+    </>
+  );
+}
+
+export function ConceptHeader(props: ConceptHeaderProps) {
+  const {number, name, terms, figure, open, panelId, notes, onToggle} = props;
   const notesId = useId();
   return (
     <div>
@@ -39,8 +55,10 @@ export function ConceptHeader({number, name, terms, open, panelId, notes, onTogg
             <span aria-hidden="true">{number}</span>
           </span>{' '}
           <span className="min-w-0 flex-1 font-medium text-foreground">{name}</span>{' '}
-          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-            {terms === 1 ? t('strategy', 'termsOne') : fill(t('strategy', 'termsMany'), {n: terms})}
+          {/* Two lines where the header is narrow: the name keeps half of it. */}
+          <span className="flex max-w-1/2 shrink-0 flex-wrap justify-end gap-x-3 text-xs text-muted-foreground tabular-nums">
+            <span>{terms === 1 ? t('strategy', 'termsOne') : fill(t('strategy', 'termsMany'), {n: terms})}</span>{' '}
+            {figure && <Figure figure={figure} />}
           </span>
           <ChevronRight
             aria-hidden="true"

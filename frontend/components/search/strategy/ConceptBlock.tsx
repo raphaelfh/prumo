@@ -13,12 +13,14 @@ import {ConceptHeader} from '@/components/search/strategy/ConceptHeader';
 import {SuggestTerms, type Closed} from '@/components/search/strategy/SuggestTerms';
 import {TermRow} from '@/components/search/strategy/TermRow';
 import {Input} from '@/components/ui/input';
+import type {ConceptFigures} from '@/hooks/search/useConceptCounts';
 import type {Suggestions} from '@/hooks/search/useSuggestions';
 import {useTermBox} from '@/hooks/search/useTermBox';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
 import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
+import {recordsText} from '@/lib/search/recordsText';
 import {
   addTerm,
   MAX_TERMS,
@@ -32,6 +34,7 @@ import {
   type Term,
 } from '@/lib/search/strategyDocument';
 import {suggestionState, type SuggestionState} from '@/lib/search/suggestionState';
+import {cn} from '@/lib/utils';
 import type {StrategyRead} from '@/services/strategyService';
 
 type Concept = BlocksStrategy['concepts'][number];
@@ -55,6 +58,10 @@ interface ConceptBlockProps {
   keywords: string[];
   saved: StrategyRead | null;
   countOf: TermCounts['countOf'];
+  /** What PubMed has for it. */
+  figure: ReturnType<ConceptFigures['figureOf']>;
+  /** What the query finds without it says something, and can be known. */
+  comparable: boolean;
   suggestions: Suggestions;
   /** Why no term can be suggested over the strategy as it is, or `null`. */
   closed: Closed;
@@ -67,6 +74,21 @@ interface ConceptBlockProps {
   onChange: ChangeBlocks;
   onRemove: () => void;
   onUnfinished: OnUnfinished;
+}
+
+/** What the query finds without the concept; nothing while that is on its way. */
+function WithoutConcept({figure}: {figure: ConceptBlockProps['figure']}) {
+  if (!figure || figure === 'counting') return null;
+  const {without, earlier} = figure;
+  // The earlier query may have had too few concepts for it: nothing was missed.
+  if (without === null && earlier) return null;
+  return (
+    <p className={cn('text-xs text-muted-foreground tabular-nums', earlier && 'opacity-60')}>
+      {without === null
+        ? t('strategy', 'withoutNotCounted')
+        : fill(t('strategy', 'without'), {records: recordsText(without, earlier)})}
+    </p>
+  );
 }
 
 function suggestionNote(state: SuggestionState): string | null {
@@ -177,6 +199,7 @@ export function ConceptBlock(props: ConceptBlockProps) {
         number={props.number}
         name={concept.name}
         terms={concept.terms.length}
+        figure={canReview ? props.figure : undefined}
         open={open}
         panelId={panelId}
         notes={notes}
@@ -258,6 +281,7 @@ export function ConceptBlock(props: ConceptBlockProps) {
               reasonId={reasonId}
               onAdd={add}
             />
+            {props.comparable && <WithoutConcept figure={props.figure} />}
           </>
         )}
       </div>

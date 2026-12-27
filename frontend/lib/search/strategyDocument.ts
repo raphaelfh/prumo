@@ -67,6 +67,15 @@ export function sameDocument(a: StrategyDocument, b: StrategyDocument): boolean 
   return hashKey([documentToSave(a)]) === hashKey([documentToSave(b)]);
 }
 
+/** The ids of its concepts that have a term, in order: those of its query. */
+export const conceptsWithTerm = (document: StrategyDocument | null): string[] =>
+  document?.mode === 'blocks'
+    ? document.concepts.filter((concept) => concept.terms.length > 0).map((concept) => concept.id)
+    : [];
+
+/** From three concepts on, the query without one says more than the others alone; the server counts it from there. */
+export const canCompare = (document: StrategyDocument | null): boolean => conceptsWithTerm(document).length >= 3;
+
 /** Whether there is anything to search PubMed for. */
 export const hasQuery = (document: StrategyDocument | null): boolean =>
   document?.mode === 'blocks'

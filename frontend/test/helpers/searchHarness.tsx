@@ -22,7 +22,7 @@ import {server} from '@/test/mocks/server';
 import type {ProtocolRead} from '@/lib/protocol/fields';
 import type {PubmedCheckRead, SearchRow, SearchStarted} from '@/services/searchService';
 import type {StrategyDocument, Term} from '@/lib/search/strategyDocument';
-import type {StrategyPageRead, StrategyRead} from '@/services/strategyService';
+import type {ConceptCounts, StrategyPageRead, StrategyRead} from '@/services/strategyService';
 import type {components} from '@/types/api/schema';
 
 type TermCount = components['schemas']['TermCount'];
@@ -136,6 +136,7 @@ export const word = (text: string): Term => ({kind: 'word', text});
 
 export const CHECK_URL = '*/api/v1/projects/:projectId/searches/pubmed/check';
 export const COUNTS_URL = '*/api/v1/projects/:projectId/search-strategy/term-counts';
+export const CONCEPT_COUNTS_URL = '*/api/v1/projects/:projectId/search-strategy/concept-counts';
 export const RUN_URL = '*/api/v1/projects/:projectId/searches/pubmed';
 
 export const checkRead = (over: Partial<PubmedCheckRead> = {}): PubmedCheckRead => ({
@@ -155,18 +156,22 @@ export const termCount = (over: Partial<TermCount> = {}): TermCount => ({
 });
 
 /**
- * The check and the term counts. `answer` and `countOf` decide what is said;
- * a `Response` is sent as it is. `hold` keeps the next answers of one route back.
+ * The check, the term counts and the concept counts. `answer`, `countOf` and `conceptCount` decide
+ * what is said; a `Response` is sent as it is. `hold` keeps the next answers of one route back;
+ * those of the concepts were made before the wait.
  */
 export function servePubmed() {
-  const gates: {check: Promise<void> | null; counts: Promise<void> | null} = {check: null, counts: null};
+  type Route = 'check' | 'counts' | 'concepts';
+  const gates: Record<Route, Promise<void> | null> = {check: null, counts: null, concepts: null};
   const pubmed = {
     checks: [] as string[],
     counted: [] as string[][],
+    concepts: [] as {strategy_version: number; concept_id: string}[],
     answer: (_query: string): PubmedCheckRead | Response => checkRead(),
     countOf: (_term: string): TermCount => termCount(),
     countsFail: null as null | (() => Response),
-    hold(route: 'check' | 'counts'): () => void {
+    conceptCount: (_id: string): ConceptCounts | Response => ({count: 500, without: 300}),
+    hold(route: Route): () => void {
       let open = () => {};
       gates[route] = new Promise<void>((resolve) => (open = resolve));
       return () => {
@@ -190,6 +195,13 @@ export function servePubmed() {
       await gates.counts;
       if (pubmed.countsFail) return pubmed.countsFail();
       return HttpResponse.json({ok: true, data: {counts: texts.map((text) => pubmed.countOf(text))}});
+    }),
+    http.post(CONCEPT_COUNTS_URL, async ({request}) => {
+      const body = (await request.json()) as {strategy_version: number; concept_id: string};
+      pubmed.concepts.push(body);
+      const answer = pubmed.conceptCount(body.concept_id);
+      await gates.concepts;
+      return answer instanceof Response ? answer : HttpResponse.json({ok: true, data: answer});
     }),
   );
   return pubmed;

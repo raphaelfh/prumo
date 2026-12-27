@@ -13,6 +13,7 @@ import {StrategySkeleton} from '@/components/search/strategy/StrategySkeleton';
 import {StrategyStart} from '@/components/search/strategy/StrategyStart';
 import {TextStrategyEditor} from '@/components/search/strategy/TextStrategyEditor';
 import {Button} from '@/components/ui/button';
+import {useConceptCounts} from '@/hooks/search/useConceptCounts';
 import {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
 import {useStrategyCheck} from '@/hooks/search/useStrategyCheck';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
@@ -21,8 +22,8 @@ import {useTermCounts} from '@/hooks/search/useTermCounts';
 import type {OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur, focusedOpener, returnFocus} from '@/lib/dialogOpener';
-import {runErrorMessage, splitAdvice, strategyReadMessage, strategySaveMessage} from '@/lib/search/searchErrors';
-import {newBlocksStrategy} from '@/lib/search/strategyDocument';
+import {isRateLimited, runErrorMessage, splitAdvice, strategyReadMessage, strategySaveMessage} from '@/lib/search/searchErrors';
+import {conceptsWithTerm, newBlocksStrategy} from '@/lib/search/strategyDocument';
 
 interface StrategyViewProps {
   projectId: string;
@@ -69,11 +70,28 @@ export function StrategyView(props: StrategyViewProps) {
   const settled = !check.checking && (check.failed !== null || check.askedText === queryText);
   // A draft on its way to the server is counted once it is there; one that failed or conflicts is not.
   const onItsWay = draft.unsaved ? state === 'waiting' || state === 'saving' : queryText !== null;
-  const counts = useTermCounts(
+  const asking = !canAsk || !onItsWay ? 'never' : !draft.unsaved && settled ? 'now' : 'soon';
+  const termCounts = useTermCounts(
     projectId,
     strategyDocument?.mode === 'blocks' ? strategyDocument.concepts.flatMap((concept) => concept.terms) : [],
-    !canAsk || !onItsWay ? 'never' : !draft.unsaved && settled ? 'now' : 'soon',
+    asking,
   );
+  const figures = useConceptCounts(projectId, {
+    saved,
+    conceptIds: conceptsWithTerm(strategyDocument),
+    asking,
+    visible,
+    onChanged: draft.reload,
+  });
+  // One *Count again* for both.
+  const counts = {
+    countOf: termCounts.countOf,
+    canCountAgain: termCounts.canCountAgain || figures.canCountAgain,
+    countAgain() {
+      termCounts.countAgain();
+      figures.countAgain();
+    },
+  };
 
   const concepts = strategyDocument?.mode === 'blocks' ? strategyDocument.concepts : null;
   // By its id, never its place: another version may reorder them, or lack it.
@@ -201,6 +219,9 @@ export function StrategyView(props: StrategyViewProps) {
                 page={page}
                 saved={saved}
                 countOf={counts.countOf}
+                figureOf={figures.figureOf}
+                // The pane says it of the total.
+                quotaSpent={figures.quotaSpent && !isRateLimited(check.failed)}
                 suggestions={suggestions}
                 closed={
                   state === 'conflict' || state === 'failed' ? state : state !== 'saved' || draft.unsaved ? 'saving' : null

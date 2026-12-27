@@ -144,10 +144,12 @@ describe('one concept open at a time', () => {
     expect(opened()).toEqual(['People']);
   });
 
-  it('the header has number, name, terms', async () => {
+  it('the header has number, name, terms, figure', async () => {
     await start();
-    expect(conceptHeader('People')).toHaveAccessibleName('Concept 1 People 1 term');
-    expect(conceptHeader('Outcome')).toHaveAccessibleName('Concept 2 Outcome 3 terms');
+    await within(conceptHeader('Outcome')).findByText('500 records');
+    const alone = '500 records alone, without the limits';
+    expect(conceptHeader('People')).toHaveAccessibleName(`Concept 1 People 1 term ${alone}`);
+    expect(conceptHeader('Outcome')).toHaveAccessibleName(`Concept 2 Outcome 3 terms ${alone}`);
     const panel = document.getElementById(conceptHeader('Outcome').getAttribute('aria-controls')!);
     expect(panel).not.toBeVisible();
     await openConcept('Outcome');
@@ -310,7 +312,7 @@ describe('a closed concept says what waits in it', () => {
     answer();
     const HEART: Term = {kind: 'mesh', heading: 'Heart Failure', descriptor: 'D006333', narrower: true};
     await waitFor(() => expect(sent(strategy)?.[0].terms).toEqual([word('asthma'), HEART]), LATER);
-    expect(conceptHeader('People')).toHaveAccessibleName('Concept 1 People 2 terms');
+    expect(conceptHeader('People')).toHaveAccessibleName(/^Concept 1 People 2 terms /);
     expect(conceptStatus('People')).toBeEmptyDOMElement();
     expect(conceptHeader('Outcome')).toHaveFocus();
     expect(opened()).toEqual(['Outcome']);
@@ -341,7 +343,7 @@ describe('which concept opens', () => {
     await openConcept('Outcome');
     await takeOther(strategy, 'Outcome', {...OUTCOME, name: 'Deaths'}, PEOPLE);
     expect(opened()).toEqual(['Deaths']);
-    expect(conceptHeader('Deaths')).toHaveAccessibleName('Concept 1 Deaths 3 terms');
+    expect(conceptHeader('Deaths')).toHaveAccessibleName(/^Concept 1 Deaths 3 terms /);
   });
 
   it('an open concept that a colleague removed leaves the first open', async () => {
