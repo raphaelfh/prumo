@@ -35,8 +35,6 @@ export interface RunSplitShellProps {
    * Viewer.Root self-creates a store when none is passed.
    */
   viewerStore?: StoreApi<ViewerState>;
-  /** Rendered inside another shell that owns ⇧⌘\ and Escape: register neither. */
-  nested?: boolean;
 }
 
 /**
@@ -54,7 +52,6 @@ export function RunSplitShell({
   initialPdfOpen = false,
   pdfState,
   viewerStore,
-  nested = false,
 }: RunSplitShellProps) {
   const internalPdf = usePdfPanel({ initialOpen: initialPdfOpen });
   const pdf = pdfState ?? internalPdf;
@@ -65,7 +62,7 @@ export function RunSplitShell({
     bindings: [
       { type: "chord", key: "\\", code: "Backslash", mod: true, shift: true, handler: pdf.toggleExpanded },
     ],
-    enabled: !nested,
+    enabled: true,
   });
 
   // Escape leaves the expanded view.
@@ -81,7 +78,7 @@ export function RunSplitShell({
   // behind it. A second Escape then restores the split.
   const { isExpanded, collapse } = pdf;
   useEffect(() => {
-    if (nested || !isExpanded) return;
+    if (!isExpanded) return;
     const onKeyDownCapture = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || isDialogOpen()) return;
       event.preventDefault();
@@ -90,7 +87,7 @@ export function RunSplitShell({
     };
     window.addEventListener("keydown", onKeyDownCapture, { capture: true });
     return () => window.removeEventListener("keydown", onKeyDownCapture, { capture: true });
-  }, [nested, isExpanded, collapse]);
+  }, [isExpanded, collapse]);
 
   // Expanded: the PDF is the whole workspace. The form panel and handle leave
   // the tree rather than collapsing to zero width — a zero-width panel keeps
