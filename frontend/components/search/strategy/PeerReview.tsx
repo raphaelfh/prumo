@@ -4,7 +4,7 @@
  * another by the time of Save is shown first, never written over unseen.
  */
 import {hashKey} from '@tanstack/react-query';
-import {useId, useRef, useState} from 'react';
+import {useId, useLayoutEffect, useRef, useState} from 'react';
 import {flushSync} from 'react-dom';
 
 import {Button} from '@/components/ui/button';
@@ -18,6 +18,7 @@ import {useCopyToClipboard} from '@/hooks/useCopyToClipboard';
 import {t} from '@/lib/copy';
 import {formatCalendarDate} from '@/lib/format-date';
 import {sameQuery} from '@/lib/protocol/searchState';
+import {scrollIntoPane} from '@/lib/runs/paneScroll';
 import {reviewText} from '@/lib/search/reviewText';
 import {localToday} from '@/lib/search/sources';
 import {
@@ -27,13 +28,13 @@ import {
   withPeerReview,
   type StrategyDocument,
 } from '@/lib/search/strategyDocument';
+import {cn} from '@/lib/utils';
 import type {StrategyRead} from '@/services/strategyService';
 
 type Review = NonNullable<StrategyDocument['peer_review']>;
 
 /** The bound of the server. */
 const MAX_NOTE_LENGTH = 1_000;
-const TOUCH_BOX = '[@media(pointer:coarse)]:min-h-11';
 
 interface Written {
   name: string;
@@ -73,6 +74,8 @@ interface PeerReviewProps {
 export function PeerReview(props: PeerReviewProps) {
   const {document, saved, unsaved, canReview, locked, onEdit, onUnfinished} = props;
   const id = useId();
+  const section = useRef<HTMLElement>(null);
+  const formBox = useRef<HTMLFormElement>(null);
   const mainButton = useRef<HTMLButtonElement>(null);
   const newButton = useRef<HTMLButtonElement>(null);
   const [form, setForm] = useState<Form | null>(null);
@@ -85,6 +88,12 @@ export function PeerReview(props: PeerReviewProps) {
   const canRecord = canReview && (saved === null || saved.protocol_fields !== undefined);
   const shown = canRecord ? form : null;
   useUnfinished(shown !== null && hashKey([shown.written]) !== hashKey([shown.start]), onUnfinished);
+
+  const opened = shown !== null;
+  // The browser shows only the box that takes the focus, the rest of the form under the bar.
+  useLayoutEffect(() => {
+    if (opened && section.current) scrollIntoPane(section.current, 'nearest');
+  }, [opened]);
 
   /** Why the saved query cannot be reviewed or copied yet. */
   const wait =
@@ -127,7 +136,8 @@ export function PeerReview(props: PeerReviewProps) {
     const {kind, on, written} = shown;
     const problems = {name: nameProblem(written.name) !== null, date: !isPastDate(written.date)};
     if (problems.name || problems.date) {
-      setForm({...shown, problems, news: []});
+      flushSync(() => setForm({...shown, problems, news: []}));
+      formBox.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       return;
     }
     const present = saved?.query_text ?? '';
@@ -158,8 +168,13 @@ export function PeerReview(props: PeerReviewProps) {
     );
 
   return (
-    <section aria-labelledby={`${id}-title`} className="grid max-w-[36em] gap-2">
-      <h2 id={`${id}-title`} className={SECTION_HEADING}>
+    <section
+      ref={section}
+      aria-labelledby={`${id}-title`}
+      // With nothing in it, its button stands on the line of the title.
+      className={cn('max-w-[36em] gap-2', review || shown ? 'grid' : 'flex flex-wrap items-center')}
+    >
+      <h2 id={`${id}-title`} className={cn(SECTION_HEADING, 'min-w-0 flex-1')}>
         {t('strategy', 'review')}
       </h2>
       {review ? (
@@ -173,7 +188,7 @@ export function PeerReview(props: PeerReviewProps) {
           {earlier && <p className="text-muted-foreground">{t('strategy', 'reviewedEarlier')}</p>}
         </div>
       ) : (
-        <p className="text-muted-foreground">{t('strategy', 'reviewHelp')}</p>
+        <p className={cn('text-muted-foreground', !shown && 'order-1 basis-full')}>{t('strategy', 'reviewHelp')}</p>
       )}
       {canRecord && !shown && (
         <div className="flex flex-wrap items-center gap-2">
@@ -214,6 +229,7 @@ export function PeerReview(props: PeerReviewProps) {
       )}
       {shown && (
         <form
+          ref={formBox}
           // Our own sentence is said, not the browser's.
           noValidate
           aria-labelledby={`${id}-title`}
@@ -230,7 +246,7 @@ export function PeerReview(props: PeerReviewProps) {
               {...describe('name')}
               autoFocus
               size="sm"
-              className={TOUCH_BOX}
+              placeholder={t('strategy', 'reviewerHint')}
               readOnly={locked}
               value={shown.written.name}
               onChange={(event) => write({name: oneLine(event.target.value)})}
@@ -244,7 +260,6 @@ export function PeerReview(props: PeerReviewProps) {
               {...describe('date')}
               type="date"
               size="sm"
-              className={TOUCH_BOX}
               max={localToday()}
               readOnly={locked}
               value={shown.written.date}
@@ -257,8 +272,8 @@ export function PeerReview(props: PeerReviewProps) {
             <Textarea
               id={`${id}-note`}
               size="sm"
-              className={TOUCH_BOX}
               maxLength={MAX_NOTE_LENGTH}
+              placeholder={t('strategy', 'reviewNoteHint')}
               readOnly={locked}
               value={shown.written.note}
               onChange={(event) => write({note: event.target.value.replaceAll('\u0000', '')})}
@@ -289,7 +304,7 @@ export function PeerReview(props: PeerReviewProps) {
           </div>
         </form>
       )}
-      <div className="flex flex-wrap items-center gap-x-2">
+      <div className={cn('flex flex-wrap items-center gap-x-2', !shown && 'order-1 basis-full')}>
         <Button
           variant="ghost"
           size="sm"

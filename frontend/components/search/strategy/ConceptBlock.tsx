@@ -34,7 +34,6 @@ import {
   type Term,
 } from '@/lib/search/strategyDocument';
 import {suggestionState, type SuggestionState} from '@/lib/search/suggestionState';
-import {cn} from '@/lib/utils';
 import type {StrategyRead} from '@/services/strategyService';
 
 type Concept = BlocksStrategy['concepts'][number];
@@ -83,7 +82,7 @@ function WithoutConcept({figure}: {figure: ConceptBlockProps['figure']}) {
   // The earlier query may have had too few concepts for it: nothing was missed.
   if (without === null && earlier) return null;
   return (
-    <p className={cn('text-xs text-muted-foreground tabular-nums', earlier && 'opacity-60')}>
+    <p className="text-xs text-muted-foreground tabular-nums">
       {without === null
         ? t('strategy', 'withoutNotCounted')
         : fill(t('strategy', 'without'), {records: recordsText(without, earlier)})}
@@ -217,13 +216,13 @@ export function ConceptBlock(props: ConceptBlockProps) {
         notes={notes}
         onToggle={props.onToggle}
       />
-      <div id={panelId} hidden={!open} className="grid gap-2 py-2">
+      <div id={panelId} hidden={!open} className="grid gap-2 py-2 [@media(pointer:coarse)]:gap-3">
         {canReview && (
           <div className="flex items-center gap-1">
             <Input
               ref={nameRef}
               size="sm"
-              className="font-medium [@media(pointer:coarse)]:min-h-11"
+              className="font-medium"
               aria-label={t('strategy', 'conceptName')}
               aria-invalid={problem !== null}
               aria-describedby={problem ? errorId : undefined}

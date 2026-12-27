@@ -87,9 +87,9 @@ export function AddTermBox({box, concept, keywords, disabled, reasonId, boxRef, 
   };
 
   return (
-    <div ref={rootRef} data-term-box className="grid gap-1">
+    <div ref={rootRef} data-term-box className="grid gap-1 [@media(pointer:coarse)]:gap-3">
       <form
-        className="grid gap-1"
+        className="grid gap-1 [@media(pointer:coarse)]:gap-2"
         onSubmit={(event) => {
           event.preventDefault();
           box.add('word');
@@ -98,7 +98,6 @@ export function AddTermBox({box, concept, keywords, disabled, reasonId, boxRef, 
         <Input
           ref={boxRef}
           size="sm"
-          className="[@media(pointer:coarse)]:min-h-11"
           aria-label={t('strategy', 'addTerm')}
           placeholder={t('strategy', 'addTerm')}
           aria-invalid={problem?.invalid ?? false}
@@ -114,7 +113,7 @@ export function AddTermBox({box, concept, keywords, disabled, reasonId, boxRef, 
             role="group"
             data-ways
             aria-label={t('strategy', 'waysToAdd')}
-            className="flex flex-wrap gap-1"
+            className="flex flex-wrap gap-2"
           >
             <Button type="submit" variant="outline" size="sm" disabled={off} onKeyDown={walkWays}>
               {t('strategy', 'addPhrase')}
@@ -158,7 +157,7 @@ export function AddTermBox({box, concept, keywords, disabled, reasonId, boxRef, 
         {box.status}
       </p>
       {headings && (
-        <ul aria-label={t('strategy', 'meshHeadings')} className="flex flex-wrap gap-1">
+        <ul aria-label={t('strategy', 'meshHeadings')} className="flex flex-wrap gap-1.5 [@media(pointer:coarse)]:gap-3">
           {headings.map((heading) => (
             <li key={heading} className="min-w-0 max-w-full has-[>div]:w-full">
               <Choice
@@ -199,7 +198,7 @@ export function AddTermBox({box, concept, keywords, disabled, reasonId, boxRef, 
       )}
       {typed && shown.length > 0 && <p className="text-muted-foreground">{t('strategy', 'keywords')}</p>}
       {shown.length > 0 && (
-        <ul data-keywords aria-label={t('strategy', 'keywords')} className="flex flex-wrap gap-1">
+        <ul data-keywords aria-label={t('strategy', 'keywords')} className="flex flex-wrap gap-1.5 [@media(pointer:coarse)]:gap-3">
           {shown.map((keyword) => {
             const name = fill(t('strategy', 'addSynonym'), {term: keyword});
             return (

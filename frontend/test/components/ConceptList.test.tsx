@@ -116,12 +116,12 @@ describe('ConceptList', () => {
     expect(screen.getByText('Write a name. Until then the last one is kept.')).toBeInTheDocument();
     await userEvent.type(box, 'Adults');
     await press('Add a concept');
-    expect(nameBox(concept('Concept 1'))).toHaveFocus();
-    await saved(api, [{name: 'Adults'}, {name: 'Concept 1'}]);
+    expect(nameBox(concept('Concept 2'))).toHaveFocus();
+    await saved(api, [{name: 'Adults'}, {name: 'Concept 2'}]);
     await openConcept('Adults');
     await press('Remove concept', concept('Adults'));
-    expect(conceptHeader('Concept 1')).toHaveFocus();
-    await saved(api, [{name: 'Concept 1'}]);
+    expect(conceptHeader('Concept 2')).toHaveFocus();
+    await saved(api, [{name: 'Concept 2'}]);
   });
 
   it('a heading is added with its narrower headings, and can be used without them', async () => {

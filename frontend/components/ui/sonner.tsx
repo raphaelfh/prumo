@@ -1,5 +1,6 @@
 import {useTheme} from "@/contexts/ThemeContext";
 import {Toaster as Sonner} from "sonner";
+import {COARSE_HIT} from "@/components/ui/touch";
 
 type ToasterProps = React.ComponentProps<typeof Sonner>;
 
@@ -19,7 +20,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
           toast:
             "group toast group-[.toaster]:bg-background group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:shadow-lg",
           description: "group-[.toast]:text-muted-foreground",
-          actionButton: "group-[.toast]:bg-primary group-[.toast]:text-primary-foreground",
+          actionButton: `relative group-[.toast]:bg-primary group-[.toast]:text-primary-foreground ${COARSE_HIT}`,
+          // It is placed on the corner by the library: no `relative`.
+          closeButton: COARSE_HIT,
           cancelButton: "group-[.toast]:bg-muted group-[.toast]:text-muted-foreground",
         },
       }}

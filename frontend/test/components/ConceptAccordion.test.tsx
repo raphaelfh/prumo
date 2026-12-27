@@ -382,8 +382,8 @@ describe('which concept opens', () => {
   it('a new concept opens with the focus in its name', async () => {
     await start();
     await press('Add a concept');
-    expect(opened()).toEqual(['Concept 1']);
-    expect(nameBox('Concept 1')).toHaveFocus();
+    expect(opened()).toEqual(['Concept 3']);
+    expect(nameBox('Concept 3')).toHaveFocus();
   });
 
   it('Use X opens it', async () => {
@@ -413,13 +413,13 @@ describe('which concept opens', () => {
     await start();
     // One added here: its name box took the focus then, and does not as it comes back.
     await press('Add a concept');
-    await userEvent.type(termBox('Concept 1'), 'sepsis{Enter}');
+    await userEvent.type(termBox('Concept 3'), 'sepsis{Enter}');
     await press('Remove concept');
     expect(opened()).toEqual(['Outcome']);
     const undo = await screen.findByRole('button', {name: 'Undo'});
     // As in Safari, where a press gives a button no focus: the message then has none to give back.
     act(() => undo.click());
-    expect(opened()).toEqual(['Concept 1']);
+    expect(opened()).toEqual(['Concept 3']);
     expect(conceptHeader('Outcome')).toHaveFocus();
   });
 

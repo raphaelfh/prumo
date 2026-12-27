@@ -12,6 +12,7 @@ import {
   blocksStrategy,
   checkRead,
   renderSearch,
+  sentence,
   servePubmed,
   serveSearches,
   serveStrategy,
@@ -78,11 +79,11 @@ describe('the check of a strategy', () => {
     pubmed.hold('check')();
     type('copd');
     await wait();
-    expect(await screen.findByText(/^222 records on/)).toBeInTheDocument();
+    expect(await screen.findByText(sentence(/^222 records on/))).toBeInTheDocument();
     releaseOlder();
     await wait();
-    expect(screen.getByText(/^222 records on/)).toBeInTheDocument();
-    expect(screen.queryByText(/^111 records on/)).toBeNull();
+    expect(screen.getByText(sentence(/^222 records on/))).toBeInTheDocument();
+    expect(screen.queryByText(sentence(/^111 records on/))).toBeNull();
   });
 });
 

@@ -16,6 +16,7 @@ import {fill} from '@/lib/reporting/fill';
 import {overOf, writtenFrom, type Limits} from '@/lib/search/limitOver';
 import {LIMIT_COPY, limitDetail} from '@/lib/search/limitText';
 import type {BlocksStrategy} from '@/lib/search/strategyDocument';
+import {cn} from '@/lib/utils';
 import type {StrategyRead} from '@/services/strategyService';
 
 const KINDS: (keyof Limits)[] = ['dates', 'languages', 'types', 'humans'];
@@ -67,12 +68,17 @@ export function LimitsSection(props: LimitsSectionProps) {
   const fallback = () => addButton.current ?? focusableUntilBlur(section.current);
 
   return (
-    <section ref={section} aria-labelledby={titleId} className="grid max-w-[36em] gap-2">
-      <h2 id={titleId} className={SECTION_HEADING}>
+    <section
+      ref={section}
+      aria-labelledby={titleId}
+      // With no limit, its button stands on the line of the title.
+      className={cn('max-w-[36em] gap-2', applied.length > 0 ? 'grid' : 'flex flex-wrap items-center')}
+    >
+      <h2 id={titleId} className={cn(SECTION_HEADING, 'min-w-0 flex-1')}>
         {t('strategy', canReview ? 'moreLimits' : 'limits')}
       </h2>
       {applied.length === 0 ? (
-        <p className="text-muted-foreground">{t('strategy', 'noLimits')}</p>
+        <p className="order-1 basis-full text-muted-foreground">{t('strategy', 'noLimits')}</p>
       ) : (
         <ul className="grid gap-1">
           {applied.map((kind) => {

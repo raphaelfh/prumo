@@ -638,3 +638,10 @@ export function serveSuggestions(initial: Partial<SuggestionsRead> = {}) {
   );
   return api;
 }
+
+/** A sentence whose number is an element of its own: the total of PubMed. */
+export const sentence = (says: RegExp) => (_: string, element: Element | null) =>
+  element?.tagName === 'P' && says.test(element.textContent ?? '');
+
+/** Around what is about an earlier query: all of it in the muted colour, which still reads. */
+export const EARLIER_LOOK = '[class~="**:text-muted-foreground"]';

@@ -340,13 +340,14 @@ test("reads records of the strategy", async ({ page }) => {
   await concept.getByRole("textbox", { name: "Add a term" }).fill("numbat tracking");
   await page.keyboard.press("Enter");
   await expect(records(page).getByText("This result is about an earlier query.")).toBeVisible();
-  await expect(records(page).getByRole("list")).toHaveCSS("opacity", "0.6");
+  // Everything said of the earlier query still reads.
+  await expect(line(page, "Checking PubMed")).toBeVisible();
+  await expectAccessible(page, "while the edited query is checked");
   await expect(press(page, "Best match")).toHaveAttribute("aria-disabled", "true");
   await expect(line(page, "Saved")).toBeVisible();
   expect(asked.records).toHaveLength(before);
   release();
   await expect(records(page).getByText("This result is about an earlier query.")).toHaveCount(0);
-  await expect(records(page).getByRole("list")).toHaveCSS("opacity", "1");
   await expect(line(page, "Random records 1 to 10 of 1,234")).toBeVisible();
   const next = asked.records.at(-1)!;
   expect(next).toMatchObject({ order: "random", page: 0 });
@@ -579,6 +580,11 @@ test("by keyboard alone, and on a phone", async ({ page, browser }) => {
     form.getByLabel("Reviewed on", { exact: true }),
     form.getByRole("textbox", { name: "Note (optional)", exact: true }),
   ]);
+  // The keyboard of the phone takes half of the window.
+  await termBox(phone, SECOND).tap();
+  await phone.setViewportSize({ width: 390, height: 420 });
+  await expect.poll(() => outside(termBox(phone, SECOND), "pane"), "the box being written in").toEqual([]);
+  await phone.setViewportSize({ width: 390, height: 844 });
   // Two scrollers: this view's own, and the one of the fields, which stays mounted behind it.
   await expectFitsPhone(phone, "Search on a phone", ["main"], 2);
   await expectAccessible(phone, "on a phone");

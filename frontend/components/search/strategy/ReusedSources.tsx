@@ -18,6 +18,7 @@ import {t} from '@/lib/copy';
 import {focusableUntilBlur} from '@/lib/dialogOpener';
 import {fill} from '@/lib/reporting/fill';
 import {oneLine, type StrategyDocument} from '@/lib/search/strategyDocument';
+import {cn} from '@/lib/utils';
 
 type Source = StrategyDocument['reused'][number];
 
@@ -71,8 +72,13 @@ export function ReusedSources({document, canReview, locked, onEdit, onUnfinished
   };
 
   return (
-    <section ref={section} aria-labelledby={`${id}-title`} className="grid max-w-[36em] gap-2">
-      <h2 id={`${id}-title`} className={SECTION_HEADING}>
+    <section
+      ref={section}
+      aria-labelledby={`${id}-title`}
+      // With no source, its button stands on the line of the title.
+      className={cn('max-w-[36em] gap-2', sources.length > 0 ? 'grid' : 'flex flex-wrap items-center')}
+    >
+      <h2 id={`${id}-title`} className={cn(SECTION_HEADING, 'min-w-0 flex-1')}>
         {t('strategy', 'reused')}
       </h2>
       {sources.length > 0 && (
@@ -124,7 +130,7 @@ export function ReusedSources({document, canReview, locked, onEdit, onUnfinished
           {open && !full && (
             <form
               aria-labelledby={`${id}-title`}
-              className="grid gap-2"
+              className="grid basis-full gap-2"
               onSubmit={(event) => {
                 event.preventDefault();
                 add();

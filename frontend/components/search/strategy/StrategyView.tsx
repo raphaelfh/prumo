@@ -231,8 +231,8 @@ export function StrategyView(props: StrategyViewProps) {
                 saved={saved}
                 countOf={counts.countOf}
                 figureOf={figures.figureOf}
-                // The pane says it of the total.
-                quotaSpent={figures.quotaSpent && !isRateLimited(check.failed)}
+                // The pane says it of the total, and has the button it names.
+                quotaSpent={figures.quotaSpent && counts.canCountAgain && !isRateLimited(check.failed)}
                 suggestions={suggestions}
                 closed={
                   state === 'conflict' || state === 'failed' ? state : state !== 'saved' || draft.unsaved ? 'saving' : null

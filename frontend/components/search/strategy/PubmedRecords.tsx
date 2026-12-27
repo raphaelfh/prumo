@@ -14,7 +14,9 @@ import {t} from '@/lib/copy';
 import {focusableUntilBlur} from '@/lib/dialogOpener';
 import {doiUrl} from '@/lib/doi';
 import {fill} from '@/lib/reporting/fill';
+import {scrollIntoPane} from '@/lib/runs/paneScroll';
 import {pubmedUrl} from '@/lib/screening/recordMeta';
+import {EARLIER} from '@/lib/search/earlier';
 import {isPubmedUnanswered, isRandomTooLarge, isRouteMissing, searchErrorMessage} from '@/lib/search/searchErrors';
 import {cn} from '@/lib/utils';
 import type {PubmedRecordsRead, RecordsOrder} from '@/services/searchService';
@@ -77,9 +79,14 @@ function OutLink({href, children}: {href: string | null; children: string}) {
 function RecordRow({record}: {record: PubmedRecordsRead['records'][number]}) {
   const [open, setOpen] = useState(false);
   const detailsId = useId();
+  const row = useRef<HTMLLIElement>(null);
+  // What opened may be under the fold: a press would seem to do nothing.
+  useLayoutEffect(() => {
+    if (open && row.current) scrollIntoPane(row.current, 'nearest');
+  }, [open]);
   const source = [record.journal, record.year].filter(Boolean).join(' · ');
   return (
-    <li>
+    <li ref={row}>
       <button
         type="button"
         aria-expanded={open}
@@ -260,7 +267,7 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
           // Another ten start closed.
           key={`${list.order}:${list.page}:${list.askedText}`}
           role="list"
-          className={cn('divide-y divide-border/40', (earlier || waiting) && 'opacity-60')}
+          className={cn('divide-y divide-border/40', (earlier || waiting) && EARLIER)}
         >
           {list.read.records.map((record) => (
             <RecordRow key={record.pmid} record={record} />

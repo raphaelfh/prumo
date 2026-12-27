@@ -9,6 +9,7 @@ import {Button} from '@/components/ui/button';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
 import {t} from '@/lib/copy';
 import {canBeNearby, type Term} from '@/lib/search/strategyDocument';
+import {cn} from '@/lib/utils';
 
 interface TermRowProps {
   term: Term;
@@ -42,26 +43,29 @@ export function TermRow(props: TermRowProps) {
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 py-0.5 sm:grid-cols-[minmax(9rem,1fr)_auto_auto_auto]">
       <span className="text-foreground">{text}</span>
-      <div className="col-start-1 row-start-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground sm:col-start-2 sm:row-start-1">
-        <span>{t('strategy', tag)}</span>
+      <div className="col-start-1 row-start-2 relative flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground sm:col-start-2 sm:row-start-1 sm:justify-end sm:text-right">
+        {/* The usual one takes no line of its own on a phone: there it is only read out. */}
+        <span className={cn(tag === 'tagWord' && 'max-sm:sr-only')}>{t('strategy', tag)}</span>
         {term.kind === 'mesh' && (
           <span>{t('strategy', (term.narrower ?? true) ? 'narrower' : 'withoutNarrower')}</span>
         )}
       </div>
-      <span className="min-w-12 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground">
-        {canReview && countText(count)}
-      </span>
       {canReview && (
-        <TermMenu
-          term={term}
-          visible={props.visible}
-          disabled={locked}
-          meshPending={props.meshPending}
-          triggerRef={menu}
-          onChange={onChange}
-          onSynonyms={props.onSynonyms}
-          onRemove={onRemove}
-        />
+        <>
+          <span className="min-w-12 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground">
+            {countText(count)}
+          </span>
+          <TermMenu
+            term={term}
+            visible={props.visible}
+            disabled={locked}
+            meshPending={props.meshPending}
+            triggerRef={menu}
+            onChange={onChange}
+            onSynonyms={props.onSynonyms}
+            onRemove={onRemove}
+          />
+        </>
       )}
       {canReview && skipped && (
         <div className="col-span-full flex flex-wrap items-center gap-x-2 text-xs">
