@@ -194,4 +194,6 @@ export const strategy = {
     copyHeading: '{{term}} (MeSH)',
     copyHeadingNarrower: '{{term}} (MeSH, with narrower headings)',
     copyReused: 'Reused strategies and filters',
+    seeThem: 'See them',
+    noTotal: 'No total yet',
 } as const;

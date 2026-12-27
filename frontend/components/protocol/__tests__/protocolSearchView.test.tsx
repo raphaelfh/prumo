@@ -316,7 +316,7 @@ describe('the Search view: its start screen and its pane', () => {
   it('the results pane is measured from the view', async () => {
     open();
     const pane = await screen.findByRole('complementary');
-    expect(pane).toHaveClass('@[56.25rem]/strategy:max-h-[calc(100cqh-1rem)]');
+    expect(pane).toHaveClass('@[56rem]/strategy:max-h-[calc(100cqh-1rem)]');
     expect(pane.className).not.toContain('100dvh');
     expect(pane.closest('.\\[container-type\\:size\\]')).toHaveClass('overflow-y-auto');
   });

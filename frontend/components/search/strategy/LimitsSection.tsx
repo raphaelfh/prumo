@@ -123,7 +123,11 @@ export function LimitsSection(props: LimitsSectionProps) {
               }}
             >
               {unset.map((kind) => (
-                <DropdownMenuItem key={kind} onSelect={() => (picked.current = kind)}>
+                <DropdownMenuItem
+                  key={kind}
+                  className="[@media(pointer:coarse)]:min-h-11"
+                  onSelect={() => (picked.current = kind)}
+                >
                   {t('strategy', LIMIT_COPY[kind])}
                 </DropdownMenuItem>
               ))}

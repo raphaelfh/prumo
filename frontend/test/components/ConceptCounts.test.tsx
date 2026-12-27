@@ -280,7 +280,7 @@ describe('when PubMed is asked', () => {
       },
     });
     await header('People').findByText('Not counted');
-    expect(screen.getByText('Too many requests. Try again in a minute.')).toBeVisible();
+    expect(within(screen.getByRole('complementary')).getByText('Too many requests. Try again in a minute.')).toBeVisible();
     expect(screen.queryByText(QUOTA)).toBeNull();
   });
 

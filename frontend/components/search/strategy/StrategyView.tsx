@@ -1,5 +1,6 @@
 /** The search strategy: the ways in, the document, how its saving goes, a conflict, and PubMed beside it. */
 import {useRef, useState, type ReactNode} from 'react';
+import {createPortal} from 'react-dom';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {ConceptList} from '@/components/search/strategy/ConceptList';
@@ -13,6 +14,7 @@ import {StrategyConflictDialog} from '@/components/search/strategy/StrategyConfl
 import {StrategySkeleton} from '@/components/search/strategy/StrategySkeleton';
 import {StrategyStart} from '@/components/search/strategy/StrategyStart';
 import {TextStrategyEditor} from '@/components/search/strategy/TextStrategyEditor';
+import {TotalBar} from '@/components/search/strategy/TotalBar';
 import {Button} from '@/components/ui/button';
 import {useConceptCounts} from '@/hooks/search/useConceptCounts';
 import {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
@@ -23,6 +25,7 @@ import {useTermCounts} from '@/hooks/search/useTermCounts';
 import type {OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur, focusedOpener, returnFocus} from '@/lib/dialogOpener';
+import {scrollIntoPane} from '@/lib/runs/paneScroll';
 import {isRateLimited, runErrorMessage, splitAdvice, strategyReadMessage, strategySaveMessage} from '@/lib/search/searchErrors';
 import {conceptsWithTerm, newBlocksStrategy} from '@/lib/search/strategyDocument';
 
@@ -40,13 +43,15 @@ interface StrategyViewProps {
   protocolSlot?: ReactNode;
   /** Beside a strategy the slot holds the filled button of the view. */
   primaryInSlot?: boolean;
+  /** Where the bar with the total is drawn: under what scrolls. */
+  barSlot: HTMLElement | null;
 }
 
 /** Outside the component: there the React Compiler reads a call named `use...` as a hook. */
 const takeTheirs = (draft: StrategyDraft) => draft.useTheirs();
 
 export function StrategyView(props: StrategyViewProps) {
-  const {projectId, draft, visible, onWrite, questionUnsaved, onUnfinished, protocolSlot, primaryInSlot} = props;
+  const {projectId, draft, visible, onWrite, questionUnsaved, onUnfinished, protocolSlot, primaryInSlot, barSlot} = props;
   const {page, document: strategyDocument, saved, state, conflict, revision} = draft;
   // *Paste a PubMed query*: an editor with no document until a good query is in it.
   const [pasting, setPasting] = useState<number | null>(null);
@@ -57,6 +62,7 @@ export function StrategyView(props: StrategyViewProps) {
   const [chosen, setChosen] = useState<string | null | undefined>(undefined);
   const root = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLButtonElement>(null);
+  const pane = useRef<HTMLElement>(null);
   const statusLine = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const run = useRunPubmedQuery(projectId, {
@@ -135,7 +141,7 @@ export function StrategyView(props: StrategyViewProps) {
 
   return (
     // Long text without spaces wraps anywhere, so that no column grows past the view.
-    <div ref={root} className="@container/strategy space-y-3 p-2 text-[13px] wrap-anywhere">
+    <div ref={root} className="space-y-3 p-2 text-[13px] wrap-anywhere">
       {!canReview && <p className="max-w-[36em] text-muted-foreground">{t('strategy', 'readOnly')}</p>}
       {conflict && (
         <div role="status" className="flex max-w-[36em] flex-wrap items-center gap-x-2 text-destructive">
@@ -208,6 +214,7 @@ export function StrategyView(props: StrategyViewProps) {
                   onUnfinished={onUnfinished}
                   protocolSlot={protocolSlot}
                   primaryInSlot={primaryInSlot}
+                  paneRef={pane}
                 />
               )
             }
@@ -303,6 +310,22 @@ export function StrategyView(props: StrategyViewProps) {
         </>
       )}
       {!strategyDocument && protocolSlot}
+      {barSlot &&
+        canReview &&
+        strategyDocument &&
+        createPortal(
+          <TotalBar
+            check={check}
+            // As the pane says it.
+            outdated={check.result !== undefined && (draft.unsaved || check.askedText !== queryText)}
+            onSee={() => {
+              if (!pane.current) return;
+              scrollIntoPane(pane.current, 'start');
+              focusableUntilBlur(pane.current)?.focus({preventScroll: true});
+            }}
+          />,
+          barSlot,
+        )}
       <StartOverDialog
         // A dialog is not hidden with the view: it waits.
         open={visible && startingOver}

@@ -49,6 +49,7 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
   const location = useLocation();
   const navigate = useNavigate();
   const container = useRef<HTMLDivElement>(null);
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
   const canEdit = doc.ledger.read.can_edit;
@@ -125,70 +126,75 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
   const mayEdit = canEdit || (concepts !== null && draft.page?.can_review === true);
 
   return (
-    // It scrolls by itself, and the results pane measures its own height from it.
-    <div ref={container} hidden={!visible} className="min-h-0 flex-1 overflow-y-auto outline-hidden [container-type:size]">
-      <PlanLine
-        doc={doc}
-        concepts={concepts}
-        loading={loading}
-        onEdit={mayEdit ? () => setPanelOpen(true) : undefined}
-        editRef={editButton}
-      />
-      <div role="status" className="px-2 text-[13px] text-muted-foreground">
-        {notKept.dates && <p className="pt-1">{t('protocolSearch', 'datesNotKept')}</p>}
-        {notKept.languages && <p className="pt-1">{t('protocolSearch', 'languagesNotKept')}</p>}
+    // The strategy's columns and its bar ask this one box for the width: they turn together.
+    <div hidden={!visible} className="@container/strategy flex min-h-0 flex-1 flex-col">
+      {/* It scrolls by itself, and the results pane measures its own height from it. */}
+      <div ref={container} className="min-h-0 flex-1 overflow-y-auto outline-hidden [container-type:size]">
+        <PlanLine
+          doc={doc}
+          concepts={concepts}
+          loading={loading}
+          onEdit={mayEdit ? () => setPanelOpen(true) : undefined}
+          editRef={editButton}
+        />
+        <div role="status" className="px-2 text-[13px] text-muted-foreground">
+          {notKept.dates && <p className="pt-1">{t('protocolSearch', 'datesNotKept')}</p>}
+          {notKept.languages && <p className="pt-1">{t('protocolSearch', 'languagesNotKept')}</p>}
+        </div>
+        <StrategyView
+          projectId={doc.projectId}
+          draft={draft}
+          visible={visible}
+          questionUnsaved={questionUnsaved}
+          onWrite={canEdit ? () => goTo('search_strategy') : undefined}
+          onUnfinished={onUnfinished}
+          protocolSlot={
+            <>
+              <ProtocolState id={stateId} draft={draft} query={query} visible={visible} region={region} />
+              {draft.document && (
+                <SaveToProtocol
+                  doc={doc}
+                  draft={draft}
+                  off={off}
+                  saving={saving}
+                  stateId={stateId}
+                  buttonRef={saveButton}
+                  goTo={goTo}
+                  onAmend={onAmend}
+                />
+              )}
+            </>
+          }
+          primaryInSlot={canEdit}
+          barSlot={barSlot}
+        />
+        <ReplaceDialog
+          doc={doc}
+          question={saving.question}
+          strategy={saving.askedFor}
+          visible={visible}
+          onAnswer={saving.answer}
+          onClose={saving.dismiss}
+          onCloseAutoFocus={(event) => returnFocus(event, saveButton.current)}
+        />
+        <PlanPanel
+          // A dialog is not hidden with the view: it waits.
+          open={visible && panelOpen && mayEdit}
+          doc={doc}
+          draft={draft}
+          concepts={concepts}
+          loading={loading}
+          held={held}
+          onHold={hold}
+          more={more}
+          onMore={setMore}
+          asked={toFocus}
+          onArrived={() => setToFocus(null)}
+          onClose={closePanel}
+          onCloseAutoFocus={(event) => returnFocus(event, editButton.current)}
+        />
       </div>
-      <StrategyView
-        projectId={doc.projectId}
-        draft={draft}
-        visible={visible}
-        questionUnsaved={questionUnsaved}
-        onWrite={canEdit ? () => goTo('search_strategy') : undefined}
-        onUnfinished={onUnfinished}
-        protocolSlot={
-          <>
-            <ProtocolState id={stateId} draft={draft} query={query} visible={visible} region={region} />
-            {draft.document && (
-              <SaveToProtocol
-                doc={doc}
-                draft={draft}
-                off={off}
-                saving={saving}
-                stateId={stateId}
-                buttonRef={saveButton}
-                goTo={goTo}
-                onAmend={onAmend}
-              />
-            )}
-          </>
-        }
-        primaryInSlot={canEdit}
-      />
-      <ReplaceDialog
-        doc={doc}
-        question={saving.question}
-        strategy={saving.askedFor}
-        visible={visible}
-        onAnswer={saving.answer}
-        onClose={saving.dismiss}
-        onCloseAutoFocus={(event) => returnFocus(event, saveButton.current)}
-      />
-      <PlanPanel
-        // A dialog is not hidden with the view: it waits.
-        open={visible && panelOpen && mayEdit}
-        doc={doc}
-        draft={draft}
-        concepts={concepts}
-        loading={loading}
-        held={held}
-        onHold={hold}
-        more={more}
-        onMore={setMore}
-        asked={toFocus}
-        onArrived={() => setToFocus(null)}
-        onClose={closePanel}
-        onCloseAutoFocus={(event) => returnFocus(event, editButton.current)}
-      />
+      <div ref={setBarSlot} className="shrink-0" />
     </div>
   );
 }

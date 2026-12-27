@@ -159,7 +159,7 @@ describe('StrategyCheckPane', () => {
 
   it('PubMed is down: it says so, and editing goes on', async () => {
     const {api, pubmed} = start(textStrategy(), (p) => (p.answer = () => refusal(502, 'EXTERNAL_SERVICE_ERROR')));
-    expect(await screen.findByText('Not checked: PubMed did not answer')).toBeInTheDocument();
+    expect(await within(await screen.findByRole('complementary')).findByText('Not checked: PubMed did not answer')).toBeInTheDocument();
     await userEvent.type(box(), ' more');
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
     await waitFor(() => expect(pubmed.checks).toHaveLength(2));
@@ -170,7 +170,7 @@ describe('StrategyCheckPane', () => {
 
   it('too many checks: try again in a minute', async () => {
     start(textStrategy(), (p) => (p.answer = () => refusal(429, 'RATE_LIMIT_EXCEEDED')));
-    expect(await screen.findByText('Too many requests. Try again in a minute.')).toBeInTheDocument();
+    expect(await within(await screen.findByRole('complementary')).findByText('Too many requests. Try again in a minute.')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Check again'})).toBeInTheDocument();
   });
 
@@ -478,51 +478,11 @@ describe('StrategyCheckPane', () => {
     expect(screen.queryByText('Reviewer role required')).toBeNull();
   });
 
-  /** A browser that says how wide the columns are. */
-  function sizeColumns() {
-    const observers = new Set<(width: number) => void>();
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        private readonly report: (width: number) => void;
-        constructor(callback: ResizeObserverCallback) {
-          this.report = (width) =>
-            callback([{contentRect: {width}} as ResizeObserverEntry], this as unknown as ResizeObserver);
-        }
-        observe(element: Element) {
-          if (element.hasAttribute('data-strategy-columns')) observers.add(this.report);
-        }
-        unobserve() {}
-        disconnect() {
-          observers.delete(this.report);
-        }
-      },
-    );
-    return (width: number) => act(() => observers.forEach((report) => report(width)));
-  }
-
   it('in two columns the pane is never taller than the view, and scrolls by itself', async () => {
     start();
     expect(await screen.findByRole('complementary')).toHaveClass(
-      '@[56.25rem]/strategy:max-h-[calc(100cqh-1rem)]',
-      '@[56.25rem]/strategy:overflow-y-auto',
+      '@[56rem]/strategy:max-h-[calc(100cqh-1rem)]',
+      '@[56rem]/strategy:overflow-y-auto',
     );
-  });
-
-  it('in one column the pane comes first in the order of Tab, as it is drawn; in two, second', async () => {
-    const size = sizeColumns();
-    start();
-    await findRun();
-    const pane = () => screen.getByRole('complementary');
-    const paneFirst = () => Boolean(pane().compareDocumentPosition(box()) & Node.DOCUMENT_POSITION_FOLLOWING);
-    await size(374);
-    expect(paneFirst()).toBe(true);
-    await size(1100);
-    expect(paneFirst()).toBe(false);
-    // A box in use keeps the focus when the columns change.
-    box().focus();
-    await size(374);
-    expect(box()).toHaveFocus();
-    vi.unstubAllGlobals();
   });
 });

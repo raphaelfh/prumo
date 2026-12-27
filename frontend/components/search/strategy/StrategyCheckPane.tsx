@@ -1,6 +1,6 @@
 /** What PubMed says of the saved query, all concepts together, and the run of it as a search of the project. */
 import {ChevronRight} from 'lucide-react';
-import {useEffect, useEffectEvent, useId, useRef, type ReactNode} from 'react';
+import {useEffect, useEffectEvent, useId, type ReactNode, type RefObject} from 'react';
 
 import {PubmedCheckResult} from '@/components/search/PubmedCheckResult';
 import {PubmedCredit} from '@/components/search/PubmedCredit';
@@ -36,14 +36,15 @@ interface StrategyCheckPaneProps {
   protocolSlot?: ReactNode;
   /** The slot holds the filled button: the run is the second one. */
   primaryInSlot?: boolean;
+  paneRef: RefObject<HTMLElement | null>;
 }
 
 export function StrategyCheckPane(props: StrategyCheckPaneProps) {
-  const {projectId, draft, check, queryText, counts, canReview, run, onUnfinished, protocolSlot, primaryInSlot} = props;
+  const {projectId, draft, check, queryText, counts, canReview, run, onUnfinished, protocolSlot, primaryInSlot, paneRef} =
+    props;
   const titleId = useId();
   const reasonId = useId();
   const limitId = useId();
-  const pane = useRef<HTMLElement>(null);
   const {document, saved} = draft;
   const {result, failed, checking} = check;
   const blocks = document?.mode === 'blocks';
@@ -70,7 +71,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
   const tooMany = reason === null && result !== undefined && result.count > result.limit;
   /** These buttons go as they are pressed: the pane takes the focus first. */
   const askAgain = (ask: () => void) => {
-    focusableUntilBlur(pane.current)?.focus();
+    focusableUntilBlur(paneRef.current)?.focus();
     ask();
   };
 
@@ -88,11 +89,11 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
 
   return (
     <aside
-      ref={pane}
+      ref={paneRef}
       aria-labelledby={titleId}
-      // First in one column; second and in sight beside the concepts, never taller than the
+      // Under the concepts in one column; beside them it stays in sight, never taller than the
       // view it scrolls in. The padding keeps focus rings inside what scrolls.
-      className="order-first min-w-0 max-w-[36em] space-y-2 @[56.25rem]/strategy:sticky @[56.25rem]/strategy:top-2 @[56.25rem]/strategy:order-none @[56.25rem]/strategy:-ml-2 @[56.25rem]/strategy:max-h-[calc(100cqh-1rem)] @[56.25rem]/strategy:overflow-y-auto @[56.25rem]/strategy:py-1 @[56.25rem]/strategy:pl-2 @[56.25rem]/strategy:pr-1"
+      className="min-w-0 max-w-[36em] space-y-2 @[56rem]/strategy:sticky @[56rem]/strategy:top-2 @[56rem]/strategy:-ml-2 @[56rem]/strategy:max-h-[calc(100cqh-1rem)] @[56rem]/strategy:overflow-y-auto @[56rem]/strategy:py-1 @[56rem]/strategy:pl-2 @[56rem]/strategy:pr-1"
     >
       <h2 id={titleId} className={SECTION_HEADING}>
         {t('strategy', blocks ? 'paneTitle' : 'paneTitleText')}
