@@ -196,7 +196,7 @@ describe('the state line', () => {
     await wait(1200);
     // A missing route is not asked again by itself.
     expect(protocol.query.gets).toBe(1);
-    await userEvent.type(screen.getByRole('textbox', {name: 'Add a word or a phrase'}), 'wheeze{Enter}');
+    await userEvent.type(screen.getByRole('textbox', {name: 'Add a term'}), 'wheeze{Enter}');
     await waitFor(() => expect(api.puts).toHaveLength(1));
     expect(await screen.findByRole('button', {name: /^Run and import/})).toBeInTheDocument();
   });
@@ -304,6 +304,15 @@ describe("Use the protocol's strategy", () => {
     await confirm();
     await waitFor(() => expect(api.puts).toHaveLength(1));
     expect(api.puts[0].document).toEqual({...WHEEZE, version: 2, peer_review: review('Current')});
+  });
+
+  it('keeps the frozen peer review when the current strategy has none', async () => {
+    const frozen = {...WHEEZE, version: 2, peer_review: review('Frozen')} as StrategyDocument;
+    const {api} = open({read: savedQuery(frozen), document: textStrategy('asthma')});
+    await choose(USE);
+    await confirm();
+    await waitFor(() => expect(api.puts).toHaveLength(1));
+    expect(api.puts[0].document).toEqual(frozen);
   });
 
   it('a peer review over a frozen version 1 makes it version 2', async () => {
