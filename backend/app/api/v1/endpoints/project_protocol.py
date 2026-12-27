@@ -29,6 +29,7 @@ from app.schemas.protocol import (
     ProtocolRestore,
     ProtocolSave,
     ProtocolSearchSave,
+    ProtocolStrategyChangedResponse,
     ProtocolTypeConfirm,
     ProtocolVersionDetail,
     ProtocolVersionPage,
@@ -167,7 +168,7 @@ async def save_project_protocol(
             "description": "Not a manager of the project, or no such project"
         },
         status.HTTP_409_CONFLICT: {
-            "model": ProtocolRefusalResponse,
+            "model": ProtocolRefusalResponse | ProtocolStrategyChangedResponse,
             "description": "Refused: somebody typed the search text and no placement was sent "
             "(STRATEGY_TEXT_TYPED), a field changed since the caller read it (FIELD_CLASH), or "
             "another version of the strategy is stored (STRATEGY_CHANGED, without details)",

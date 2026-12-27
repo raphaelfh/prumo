@@ -14802,6 +14802,8 @@
         "description": "Who reviewed the query, when, and the query they read.",
         "properties": {
           "name": {
+            "maxLength": 200,
+            "minLength": 1,
             "title": "Name",
             "type": "string"
           },
@@ -17106,7 +17108,7 @@
             "type": "string"
           },
           "version": {
-            "description": "The latest protocol version they still stand at; 0: none.",
+            "description": "The latest protocol version the questions still stand at; for suggestions (``again.ask``), the version they were made at. 0: none.",
             "title": "Version",
             "type": "integer"
           }
@@ -19388,6 +19390,58 @@
         "title": "ProtocolSearchSave",
         "type": "object"
       },
+      "ProtocolStrategyChangedError": {
+        "properties": {
+          "code": {
+            "const": "STRATEGY_CHANGED",
+            "title": "Code",
+            "type": "string"
+          },
+          "details": {
+            "title": "Details",
+            "type": "null"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ProtocolStrategyChangedError",
+        "type": "object"
+      },
+      "ProtocolStrategyChangedResponse": {
+        "description": "The 409 body when the strategy is not the version sent: there is nothing to compare.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ProtocolStrategyChangedError"
+          },
+          "ok": {
+            "default": false,
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ProtocolStrategyChangedResponse",
+        "type": "object"
+      },
       "ProtocolTypeConfirm": {
         "additionalProperties": false,
         "description": "The review type the caller saw, to be recorded as chosen.",
@@ -19928,6 +19982,7 @@
           "strategy_version": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
                 "minimum": 1.0,
                 "type": "integer"
               },
@@ -19935,7 +19990,7 @@
                 "type": "null"
               }
             ],
-            "description": "The version of the saved strategy this query is the text of.",
+            "description": "The version of the strategy this query is the text of, saved or frozen for the protocol.",
             "title": "Strategy Version"
           }
         },
@@ -20274,7 +20329,7 @@
       },
       "RegisterPick": {
         "additionalProperties": false,
-        "description": "Concepts of the saved strategy; their order does not matter.",
+        "description": "Concepts of a strategy; their order does not matter.",
         "properties": {
           "concept_ids": {
             "items": {
@@ -20287,7 +20342,7 @@
             "type": "array"
           },
           "strategy_version": {
-            "description": "The saved strategy the concepts are of.",
+            "description": "The version of the strategy the concepts are of, saved or frozen for the protocol.",
             "maximum": 2147483647.0,
             "minimum": 1.0,
             "title": "Strategy Version",
@@ -20329,7 +20384,7 @@
             "title": "Searched On"
           },
           "strategy_version": {
-            "description": "The saved strategy the concepts are of.",
+            "description": "The version of the strategy the concepts are of, saved or frozen for the protocol.",
             "maximum": 2147483647.0,
             "minimum": 1.0,
             "title": "Strategy Version",
@@ -34024,7 +34079,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ProtocolRefusalResponse"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ProtocolRefusalResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ProtocolStrategyChangedResponse"
+                    }
+                  ],
+                  "title": "Response 409 Save Protocol Search Api V1 Projects  Project Id  Protocol Search Post"
                 }
               }
             },
@@ -36018,7 +36081,7 @@
             "description": "Not a member of the project, or no such project"
           },
           "409": {
-            "description": "No saved strategy, or not the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked"
+            "description": "No strategy saved, or frozen for the protocol, has the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked"
           },
           "422": {
             "description": "No concept or over ten, one listed twice, an unknown field, or an expression that cannot be sent (REGISTER_EXPRESSION_REFUSED); a date over a day from the UTC date; or more studies than one search can bring in (SEARCH_TOO_LARGE)"
@@ -36088,7 +36151,7 @@
             "description": "Not a member of the project, or no such project"
           },
           "409": {
-            "description": "No saved strategy, or not the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked"
+            "description": "No strategy saved, or frozen for the protocol, has the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked"
           },
           "422": {
             "description": "No concept or over ten, one listed twice, an unknown field, or an expression that cannot be sent (REGISTER_EXPRESSION_REFUSED)"
@@ -36219,7 +36282,7 @@
             "description": "Not a member of the project, or no such project"
           },
           "409": {
-            "description": "The saved strategy is not the version sent, or the query is not its text (STRATEGY_CHANGED); PubMed was not asked"
+            "description": "No strategy saved, or frozen for the protocol, has the version sent and this query (STRATEGY_CHANGED); PubMed was not asked"
           },
           "422": {
             "description": "A blank query, one over 50,000 characters or with NUL, a date over a day from the UTC date, an unknown field, or more records than one search can bring in (SEARCH_TOO_LARGE)"

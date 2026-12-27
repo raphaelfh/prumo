@@ -447,3 +447,9 @@ def test_a_review_at_its_bounds(over: dict[str, Any]) -> None:
 def test_a_review_past_its_bounds_is_refused(over: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         _ADAPTER.validate_python(_reviewed(**over))
+
+
+def test_the_bounds_of_the_reviewers_name_are_published() -> None:
+    name = _ADAPTER.json_schema()["$defs"]["PeerReview"]["properties"]["name"]
+
+    assert (name["type"], name["minLength"], name["maxLength"]) == ("string", 1, 200)

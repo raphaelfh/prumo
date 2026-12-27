@@ -10436,7 +10436,7 @@ export interface components {
             draft_id: string;
             /**
              * Version
-             * @description The latest protocol version they still stand at; 0: none.
+             * @description The latest protocol version the questions still stand at; for suggestions (``again.ask``), the version they were made at. 0: none.
              */
             version: number;
         };
@@ -11643,6 +11643,32 @@ export interface components {
              */
             strategy_version: number;
         };
+        /** ProtocolStrategyChangedError */
+        ProtocolStrategyChangedError: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "STRATEGY_CHANGED";
+            /** Details */
+            details?: null;
+            /** Message */
+            message: string;
+        };
+        /**
+         * ProtocolStrategyChangedResponse
+         * @description The 409 body when the strategy is not the version sent: there is nothing to compare.
+         */
+        ProtocolStrategyChangedResponse: {
+            error: components["schemas"]["ProtocolStrategyChangedError"];
+            /**
+             * Ok
+             * @default false
+             */
+            ok: boolean;
+            /** Trace Id */
+            trace_id?: string | null;
+        };
         /**
          * ProtocolTypeConfirm
          * @description The review type the caller saw, to be recorded as chosen.
@@ -11900,7 +11926,7 @@ export interface components {
             searched_on?: string | null;
             /**
              * Strategy Version
-             * @description The version of the saved strategy this query is the text of.
+             * @description The version of the strategy this query is the text of, saved or frozen for the protocol.
              */
             strategy_version?: number | null;
         };
@@ -12037,14 +12063,14 @@ export interface components {
         };
         /**
          * RegisterPick
-         * @description Concepts of the saved strategy; their order does not matter.
+         * @description Concepts of a strategy; their order does not matter.
          */
         RegisterPick: {
             /** Concept Ids */
             concept_ids: string[];
             /**
              * Strategy Version
-             * @description The saved strategy the concepts are of.
+             * @description The version of the strategy the concepts are of, saved or frozen for the protocol.
              */
             strategy_version: number;
         };
@@ -12062,7 +12088,7 @@ export interface components {
             searched_on?: string | null;
             /**
              * Strategy Version
-             * @description The saved strategy the concepts are of.
+             * @description The version of the strategy the concepts are of, saved or frozen for the protocol.
              */
             strategy_version: number;
         };
@@ -19252,7 +19278,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ProtocolRefusalResponse"];
+                    "application/json": components["schemas"]["ProtocolRefusalResponse"] | components["schemas"]["ProtocolStrategyChangedResponse"];
                 };
             };
             /** @description A strategy with nothing to search, dates or languages beside a strategy of concepts, a field outside the searches section, an unknown or invalid field, or a NUL character */
@@ -20872,7 +20898,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No saved strategy, or not the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked */
+            /** @description No strategy saved, or frozen for the protocol, has the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20947,7 +20973,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No saved strategy, or not the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked */
+            /** @description No strategy saved, or frozen for the protocol, has the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -21076,7 +21102,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The saved strategy is not the version sent, or the query is not its text (STRATEGY_CHANGED); PubMed was not asked */
+            /** @description No strategy saved, or frozen for the protocol, has the version sent and this query (STRATEGY_CHANGED); PubMed was not asked */
             409: {
                 headers: {
                     [name: string]: unknown;

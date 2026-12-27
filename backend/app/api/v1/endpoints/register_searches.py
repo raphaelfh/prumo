@@ -36,8 +36,8 @@ router = APIRouter()
 _FORBIDDEN = "A member without a reviewer role"
 _NOT_FOUND = "Not a member of the project, or no such project"
 _CHANGED = (
-    "No saved strategy, or not the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was"
-    " not asked"
+    "No strategy saved, or frozen for the protocol, has the version sent (STRATEGY_CHANGED);"
+    " ClinicalTrials.gov was not asked"
 )
 _UNPROCESSABLE = (
     "No concept or over ten, one listed twice, an unknown field, or an expression that cannot"

@@ -322,6 +322,20 @@ class ProtocolRefusalResponse(BaseModel):
     trace_id: str | None = None
 
 
+class ProtocolStrategyChangedError(BaseModel):
+    code: Literal["STRATEGY_CHANGED"]
+    message: str
+    details: None = None
+
+
+class ProtocolStrategyChangedResponse(BaseModel):
+    """The 409 body when the strategy is not the version sent: there is nothing to compare."""
+
+    ok: bool = False
+    error: ProtocolStrategyChangedError
+    trace_id: str | None = None
+
+
 class ProtocolRestore(BaseModel):
     """Restore an old version: checked against the version the caller read."""
 

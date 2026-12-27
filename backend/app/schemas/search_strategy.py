@@ -272,7 +272,12 @@ def _reviewer_name(value: str) -> str:
     return _one_line(value, 200)
 
 
-ReviewerName = Annotated[str, AfterValidator(_reviewer_name)]
+# The bounds are checked after the trim, so they are only declared here.
+ReviewerName = Annotated[
+    str,
+    AfterValidator(_reviewer_name),
+    Field(json_schema_extra={"minLength": 1, "maxLength": 200}),
+]
 ReviewNote = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=1_000, pattern=r"^[^\x00]*$"),

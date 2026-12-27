@@ -9,10 +9,13 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from pydantic import TypeAdapter
+from pydantic import ValidationError as PydanticValidationError
 from structlog.testing import capture_logs
 
 from app.api.v1.endpoints import project_protocol as pp
@@ -26,6 +29,7 @@ from app.schemas.protocol import (
     ProtocolRestore,
     ProtocolSave,
     ProtocolSearchSave,
+    ProtocolStrategyChangedError,
     ProtocolTypeConfirm,
     ProtocolVersionDetail,
     ProtocolVersionPage,
@@ -37,6 +41,7 @@ from app.services.exports.protocol.docx_file import Text
 from app.services.protocol_facts_service import facts_of
 from app.services.protocol_page_service import ProtocolConflictError
 from app.services.protocol_word_service import WordFile
+from app.services.search.strategy import StrategyChangedError
 
 #: The handlers without ``@limiter.limit``'s wrapper, which refuses a non-starlette request.
 _handler = pp.read_project_protocol.__wrapped__
@@ -438,3 +443,23 @@ async def test_nothing_of_the_text_is_logged_or_traced(
     assert (line["project_id"], line["version"]) == (str(project_id), 3)
     assert line["bytes"] == len(response.body)
     assert _MARKER not in repr(logs) + caplog.text + repr(response.headers)
+
+
+def test_every_409_of_the_search_save_fits_its_declared_model() -> None:
+    [route] = [r for r in pp.router.routes if getattr(r, "name", "") == "save_protocol_search"]
+    declared = TypeAdapter(route.responses[409]["model"])  # type: ignore[attr-defined]
+    changed = StrategyChangedError()
+    typed = ProtocolConflictError(
+        code=ProtocolRefusalCode.STRATEGY_TEXT_TYPED, base_version=2, clashes=[]
+    )
+
+    def read(error: AppError) -> Any:
+        sent = {"code": error.code, "message": error.message, "details": error.details}
+        return declared.validate_python({"ok": False, "error": sent}).error
+
+    assert isinstance(read(changed), ProtocolStrategyChangedError)
+    assert read(typed).details.base_version == 2
+    with pytest.raises(PydanticValidationError):
+        declared.validate_python(
+            {"ok": False, "error": {"code": "FIELD_CLASH", "message": "x", "details": None}}
+        )
