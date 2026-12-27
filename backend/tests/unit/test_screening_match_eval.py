@@ -1,0 +1,696 @@
+"""The comparison tool of the AI match: figures worked by hand, and what may be sent when.
+
+No model is ever called: the runner is given a stub in place of the call and of the build.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import os
+import subprocess
+import sys
+import zipfile
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+from pydantic_ai.exceptions import ModelHTTPError
+from screening_match_eval import prepare, runner, scoring
+from screening_match_eval.manifest import (
+    SYNERGY,
+    EvalRecord,
+    EvalReview,
+    EvalSet,
+    Role,
+    load_set,
+    save_set,
+)
+from screening_match_eval.scoring import (
+    Reading,
+    average_precision,
+    chosen_rule,
+    kept_above_line,
+    share,
+    unread_at_95,
+)
+
+from app.llm.extractor import LlmUsage
+from app.llm.prompts import screening_match as prompt
+from app.schemas.screening_match import MatchCriterion, MatchFinding, MatchOutput, MatchRecord
+
+BACKEND = Path(__file__).parents[2]
+
+
+# --- figures worked by hand -------------------------------------------------------------
+
+
+def test_average_precision_worked_by_hand() -> None:
+    # kept, other, kept: 1/1 * 1/2 + 2/3 * 1/2
+    assert average_precision([(90, True, 1), (80, False, 1), (70, True, 1)]) == pytest.approx(5 / 6)
+    assert average_precision([(90, True, 1), (80, True, 1), (70, False, 1)]) == 1.0
+
+
+def test_average_precision_takes_ties_together_in_any_order() -> None:
+    tied = [(50, True, 1.0), (50, False, 1.0), (50, False, 1.0)]
+    assert average_precision(tied) == pytest.approx(1 / 3)
+    assert average_precision(tied[::-1]) == pytest.approx(1 / 3)
+
+
+def test_average_precision_counts_weights() -> None:
+    # the other record stands for 9: 1/1 * 1/2 + 2/11 * 1/2... the second kept comes last
+    items = [(90, True, 1.0), (80, False, 9.0), (70, True, 1.0)]
+    assert average_precision(items) == pytest.approx(0.5 + 0.5 * 2 / 11)
+
+
+def test_average_precision_without_a_kept_record_is_nothing() -> None:
+    assert average_precision([(90, False, 1)]) is None
+
+
+def test_unread_at_95_worked_by_hand() -> None:
+    # 20 kept: 19 of them are 95%; the 19th stands at 40, with one other record above it.
+    kept = [(100 - 3 * i, True, 1.0) for i in range(19)] + [(1, True, 1.0)]
+    others = [(99, False, 1.0), (30, False, 6.0), (0, False, 3.0)]
+    # unread: the last kept, 6 and 3, out of 30
+    assert unread_at_95(kept + others) == pytest.approx(10 / 30)
+    tied = [(50, True, 1.0), (50, False, 1.0), (10, False, 2.0)]
+    assert unread_at_95(tied) == pytest.approx(0.5)
+
+
+def test_share_is_weighted_and_empty_is_nothing() -> None:
+    assert share([(True, 1.0), (False, 3.0)]) == 0.25
+    assert share([]) is None
+
+
+def test_the_line_is_the_plans_rule() -> None:
+    matches = list(range(1, 59))
+    assert scoring.line_of(matches) == 3  # 58 * 5 // 100 = 2: the third from below
+    assert sum(m >= 3 for m in matches) == 56
+    assert scoring.line_of(matches[:9]) is None
+
+
+def test_kept_above_the_line_uses_what_there_is() -> None:
+    assert kept_above_line(list(range(9)), 10) is None
+    assert kept_above_line([70] * 50, 30) == (30, 1.0)
+    # only 50 kept in the sample: all 50 are used, and 2 stand below
+    assert kept_above_line(list(range(50)), 60) == (50, pytest.approx(48 / 50))
+
+
+@pytest.mark.parametrize(
+    ("differences", "rule"),
+    [
+        ([0.03] * 6, "mean"),
+        ([0.029] * 6, "overall"),
+        ([0.2, 0.2, 0.2, 0.2, -0.01, -0.01], "overall"),  # better in 4 only
+        ([0.05, 0.05, 0.05, 0.05, 0.05, -0.05], "mean"),
+        ([0.05] * 5, None),  # five reviews cannot decide
+        ([0.05, 0.05, 0.05, 0.05, 0.05, None], None),
+    ],
+)
+def test_the_rule_is_the_plans(differences: list[float | None], rule: str | None) -> None:
+    pairs = [(None if d is None else 0.5, None if d is None else 0.5 + d) for d in differences]
+    assert chosen_rule(pairs) == rule
+
+
+def _readings(role: Role, matches: list[tuple[int, bool, str]], review: str) -> list[Reading]:
+    return [
+        Reading(
+            review=review,
+            role=role,
+            kept=kept,
+            weight=1.0,
+            match={"overall": m, "mean": m},
+            shown={"overall": side, "mean": side},  # type: ignore[dict-item]
+            findings=2,
+            lost=0,
+        )
+        for m, kept, side in matches
+    ]
+
+
+def test_the_two_stop_figures_worked_by_hand() -> None:
+    ten = [(80, True, "include")] * 18
+    rows: list[Reading] = []
+    for i in range(6):
+        extra = (
+            [(29, True, "exclude"), (30, True, "unsure")] if i < 4 else [(80, True, "include")] * 2
+        )
+        rows += _readings("deciding", [*ten, *extra, (10, False, "exclude")], f"r{i}")
+    rows += _readings("reported", [(0, True, "exclude")] * 50, "s")
+    rows += _readings("trial", [(0, True, "exclude")] * 50, "t")
+
+    report = scoring.build_report(rows, repeats=[], failed={}, about={})
+
+    # 4 of 120 kept records under 30, and the same 4 suggested Exclude
+    assert report["rule"] == "overall"
+    assert report["stops"]["kept_under_30"] == {"share": pytest.approx(4 / 120), "stop": False}
+    assert report["stops"]["kept_suggested_exclude"] == {
+        "share": pytest.approx(4 / 120),
+        "stop": False,
+    }
+
+    worse = [r for r in rows if r.role != "deciding"]
+    for i in range(6):
+        worse += _readings(
+            "deciding",
+            [*[(80, True, "include")] * 8, (29, True, "exclude"), (29, True, "unsure")],
+            f"r{i}",
+        ) + _readings("deciding", [(10, False, "exclude")], f"r{i}")
+    stops = scoring.build_report(worse, repeats=[], failed={}, about={})["stops"]
+    assert (stops["kept_under_30"]["stop"], stops["kept_suggested_exclude"]["stop"]) == (True, True)
+
+
+# --- the runner, with a stub in place of the model ----------------------------------------
+
+CRITERIA = [
+    MatchCriterion(id="c1", kind="inclusion", text="Adults"),
+    MatchCriterion(id="c2", kind="exclusion", text="Animal study"),
+]
+
+
+def _review(name: str, role: Role, kept: int, others: int) -> EvalReview:
+    records = [
+        EvalRecord(
+            id=f"{name}-{i}",
+            kept=i < kept,
+            sent=MatchRecord(title=f"{name} {i}", abstract=f"We studied adults, group {i}."),
+        )
+        for i in range(kept + others)
+    ]
+    return EvalReview(
+        id=name,
+        title=f"Review {name}",
+        role=role,
+        question="Q?",
+        criteria=CRITERIA,
+        kept_total=kept * 2,
+        others_total=others * 30,
+        without_abstract=1,
+        records=records,
+    )
+
+
+def _set(size: int = 20) -> EvalSet:
+    """``size`` records: a trial review, two that decide and one that is only reported."""
+    each = size // 4
+    roles: list[tuple[str, Role]] = [
+        ("trial", "trial"),
+        ("one", "deciding"),
+        ("two", "deciding"),
+        ("syn", "reported"),
+    ]
+    return EvalSet(notes=[], reviews=[_review(n, r, 2, each - 2) for n, r in roles])
+
+
+class Stub:
+    """Counts what would have been sent, and answers like a model."""
+
+    def __init__(self, tokens: int = 100) -> None:
+        self.sent: list[str] = []
+        self.built: list[tuple[str, str, str]] = []
+        self.tokens = tokens
+        self.fail: BaseException | None = None
+
+    def build(self, provider: str, model: str, *, api_key: str, allow_global_key: bool) -> str:
+        assert allow_global_key is False
+        self.built.append((provider, model, api_key))
+        return "model"
+
+    async def call(self, *, output_model: type[Any], user_prompt: str, **_: Any) -> Any:
+        assert output_model is MatchOutput
+        self.sent.append(user_prompt)
+        if self.fail is not None:
+            raise self.fail
+        reply = MatchOutput(
+            findings=[
+                MatchFinding(n=1, quotes=["studied adults"], verdict="met"),
+                MatchFinding(n=2, quotes=[], verdict="not_mentioned"),
+            ],
+            rating=80,
+            side="include",
+            sentence="Adults.",
+        )
+        return reply, LlmUsage(self.tokens, 0, ["r"])
+
+
+KEY = {runner.ENV_KEY: "a-test-key"}
+
+
+@pytest.fixture
+def folders(tmp_path: Path) -> tuple[Path, Path]:
+    save_set(tmp_path / "data", _set())
+    return tmp_path / "data", tmp_path / "report"
+
+
+def _start(
+    folders: tuple[Path, Path],
+    stub: Stub,
+    *extra: str,
+    environ: dict[str, str] | None = None,
+    say: Callable[[str], str] = lambda _: "yes",
+    budget: int = 1_000_000,
+) -> int:
+    data, out = folders
+    argv = ["--data", str(data), "--provider", "openai", "--model", "gpt-5.6-luna"]
+    argv += ["--out", str(out), "--budget-tokens", str(budget), *extra]
+    return runner.main(
+        argv, environ=KEY if environ is None else environ, ask=say, call=stub.call, build=stub.build
+    )
+
+
+@pytest.mark.parametrize("environ", [{}, {runner.ENV_KEY: "  "}, {"OPENAI_API_KEY": "other"}])
+def test_no_key_calls_nothing(folders: tuple[Path, Path], environ: dict[str, str]) -> None:
+    stub, asked = Stub(), []
+
+    with pytest.raises(SystemExit, match=runner.ENV_KEY):
+        _start(folders, stub, environ=environ, say=lambda q: asked.append(q) or "yes")  # type: ignore[func-returns-value]
+
+    assert (stub.sent, stub.built, asked) == ([], [], [])
+    assert not folders[1].exists()
+
+
+@pytest.mark.parametrize("typed", ["", "no", "y", "sure", "yes please", EOFError()])
+def test_no_key_or_no_confirmation_calls_nothing(
+    folders: tuple[Path, Path], typed: str | EOFError, capsys: pytest.CaptureFixture[str]
+) -> None:
+    stub = Stub()
+
+    def say(_: str) -> str:
+        shown = capsys.readouterr().out
+        assert "tokens" in shown and "US$" in shown  # the cost stands there before the question
+        if isinstance(typed, EOFError):
+            raise typed
+        return typed
+
+    assert _start(folders, stub, say=say) != 0
+    assert (stub.sent, stub.built) == ([], [])
+
+
+def test_ci_never_calls_a_model(folders: tuple[Path, Path]) -> None:
+    stub = Stub()
+
+    with pytest.raises(SystemExit, match="CI"):
+        _start(folders, stub, environ={**KEY, "CI": "true"})
+
+    assert (stub.sent, stub.built) == ([], [])
+
+
+def test_a_dry_run_needs_no_key_asks_nothing_and_writes_nothing(
+    folders: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stub = Stub()
+
+    def never(_: str) -> str:
+        raise AssertionError("a dry run asks nothing")
+
+    assert _start(folders, stub, "--dry-run", environ={"CI": "true"}, say=never) == 0
+
+    assert (stub.sent, stub.built) == ([], [])
+    shown = capsys.readouterr().out
+    # 20 records, and the 10 of the deciding reviews a second time
+    assert "30 calls" in shown and "Nothing was sent" in shown
+    assert not folders[1].exists()
+
+
+def test_a_whole_run_reads_each_record_once_and_writes_the_report(
+    folders: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stub = Stub()
+
+    assert _start(folders, stub) == 0
+
+    assert len(stub.sent) == 30 and len(set(stub.sent)) == 20
+    assert stub.built == [("openai", "gpt-5.6-luna", "a-test-key")]
+    report = json.loads((folders[1] / "report.json").read_text(encoding="utf-8"))
+    assert {r["read"] for r in report["reviews"]} == {5} and report["failed"] == 0
+    assert report["about"]["prompt_version"] == prompt.VERSION
+    assert report["rule"] is None  # two deciding reviews cannot decide
+    text = (folders[1] / "report.md").read_text(encoding="utf-8")
+    assert "cannot decide" in text
+    everything = capsys.readouterr().out + "".join(
+        p.read_text(encoding="utf-8") for p in folders[1].iterdir()
+    )
+    assert "a-test-key" not in everything
+    assert "We studied" not in text  # no text of a record in what may be committed
+
+    again = Stub()
+    assert _start(folders, again) == 0
+    assert again.sent == []  # everything is stored: nothing is paid twice
+
+
+def test_each_yes_is_asked_before_what_it_pays_for(folders: tuple[Path, Path]) -> None:
+    stub, at = Stub(), []
+
+    _start(folders, stub, say=lambda _: at.append(len(stub.sent)) or "yes")  # type: ignore[func-returns-value]
+
+    # before anything; after the trial review (5), when the prompt freezes; after the first 20
+    assert at == [0, 5, 20]
+
+
+def test_a_no_after_the_trial_leaves_the_prompt_free(folders: tuple[Path, Path]) -> None:
+    stub = Stub()
+    answers = iter(["yes", "no"])
+
+    assert _start(folders, stub, say=lambda _: next(answers)) != 0
+
+    assert len(stub.sent) == 5
+    assert not (folders[0] / "frozen.json").exists()
+
+
+def test_the_budget_stops_the_run_and_a_second_start_goes_on(
+    folders: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(runner, "TOKENS_OUT", 0)
+    monkeypatch.setattr(runner, "_tokens_in", lambda _: 100)
+    first = Stub(tokens=100)
+
+    assert _start(folders, first, budget=1_250) != 0
+
+    assert len(first.sent) == 12
+    assert "same command" in capsys.readouterr().out
+    assert not (folders[1] / "report.md").exists()
+
+    second = Stub(tokens=100)
+    assert _start(folders, second, budget=5_000) == 0
+    assert len(second.sent) == 18
+    assert sorted(first.sent + second.sent) == sorted(
+        [*set(first.sent + second.sent)]
+        + [s for s in set(first.sent + second.sent) if "one " in s or "two " in s]
+    )
+
+
+def test_a_half_written_line_is_read_again(folders: tuple[Path, Path]) -> None:
+    _start(folders, Stub())
+    replies = folders[1] / "replies.jsonl"
+    whole = replies.read_text(encoding="utf-8")
+    replies.write_text(whole[:-40], encoding="utf-8")
+
+    stub = Stub()
+    assert _start(folders, stub) == 0
+
+    assert len(stub.sent) == 1
+    third = Stub()
+    assert _start(folders, third) == 0
+    assert third.sent == []
+
+
+def test_a_changed_prompt_refuses_the_deciding_reviews(
+    folders: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _start(folders, Stub())
+    monkeypatch.setattr(prompt, "VERSION", "another")
+    stub = Stub()
+
+    for extra in ([], ["--dry-run"]):
+        with pytest.raises(SystemExit, match="prompt"):
+            _start(folders, stub, *extra)
+
+    other_report = (folders[0], folders[1].with_name("report-2"))
+    with pytest.raises(SystemExit, match="prompt"):
+        _start(other_report, stub)
+    assert stub.sent == []
+
+
+def test_changed_reviews_are_refused_after_the_first_deciding_run(
+    folders: tuple[Path, Path],
+) -> None:
+    _start(folders, Stub())
+    changed = load_set(folders[0])
+    changed.reviews[1].criteria[0] = MatchCriterion(id="c1", kind="inclusion", text="Children")
+    save_set(folders[0], changed)
+    stub = Stub()
+
+    with pytest.raises(SystemExit, match="changed"):
+        _start(folders, stub)
+    assert stub.sent == []
+
+
+@pytest.mark.parametrize("status", [401, 402, 403, 404, 429])
+def test_a_refused_key_stops_at_once_and_is_not_stored_as_read(
+    folders: tuple[Path, Path], status: int, capsys: pytest.CaptureFixture[str]
+) -> None:
+    stub = Stub()
+    stub.fail = ModelHTTPError(status, "gpt", body={"message": "secret words"})
+
+    assert _start(folders, stub) != 0
+
+    assert len(stub.sent) == 1
+    assert str(status) in (shown := capsys.readouterr().out) and "secret words" not in shown
+    whole = Stub()
+    assert _start(folders, whole) == 0
+    assert len(whole.sent) == 30
+
+
+def test_five_failures_in_a_row_stop_the_run(folders: tuple[Path, Path]) -> None:
+    stub = Stub()
+    stub.fail = RuntimeError("x")
+
+    assert _start(folders, stub) != 0
+    assert len(stub.sent) == 5
+
+
+def test_an_unknown_model_is_refused(folders: tuple[Path, Path]) -> None:
+    stub = Stub()
+    with pytest.raises(SystemExit, match="gpt-5.6-luna"):
+        _start(folders, stub, "--model", "gpt-none")
+    assert stub.built == []
+
+
+def test_the_folders_must_stand_outside_the_code(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="outside"):
+        _start((tmp_path / "data", BACKEND / "report"), Stub())
+    with pytest.raises(SystemExit, match="outside"):
+        prepare.main(["--cochrane", "a", "--synergy", "b", "--out", str(BACKEND / "data")])
+
+
+def test_the_command_reads_no_env_file_and_no_other_key(folders: tuple[Path, Path]) -> None:
+    """The real command in its own process, with every file it opens watched."""
+    watch = (
+        "import runpy, sys\n"
+        "seen = []\n"
+        "sys.addaudithook(lambda e, a: seen.append(str(a[0])) if e == 'open' else None)\n"
+        "module = sys.argv.pop(1)\n"
+        "try:\n    runpy.run_module(module, run_name='__main__', alter_sys=True)\n"
+        "except SystemExit as end:\n    assert not end.code, end.code\n"
+        "from app.core.config import settings\n"
+        "assert not settings.OPENAI_API_KEY, 'a key of the shell was read'\n"
+        "assert not [p for p in seen if p.endswith('.env')], 'an .env file was opened'\n"
+        "print('CLEAN')\n"
+    )
+    data, out = folders
+    argv = ["screening_match_eval.runner", "--data", str(data), "--provider", "openai"]
+    argv += ["--model", "gpt-5.6-luna", "--out", str(out), "--dry-run"]
+    done = subprocess.run(
+        [sys.executable, "-c", watch, *argv],
+        cwd=BACKEND,
+        env={**os.environ, "PYTHONPATH": "scripts:.", "OPENAI_API_KEY": "from-the-shell"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert "CLEAN" in done.stdout, done.stderr[-2000:]
+
+
+# --- prepare, with made-up downloads -------------------------------------------------------
+
+
+def _csv(rows: list[dict[str, Any]]) -> str:
+    held = io.StringIO()
+    writer = csv.DictWriter(held, fieldnames=list(rows[0]))
+    writer.writeheader()
+    writer.writerows(rows)
+    return held.getvalue()
+
+
+def _studies(review: str, kept: int, others: int) -> list[dict[str, Any]]:
+    labels = ["included", "excluded after full-text screening"] * kept
+    labels = labels[:kept] + ["excluded during title and abstract screening"] * others
+    return [
+        {
+            "review_id": review,
+            "title": f"{review} study {i}",
+            "abstract": f"Text {i}",
+            "label": label,
+        }
+        for i, label in enumerate(labels)
+    ]
+
+
+CRITERIA_TEXT = (
+    "We included randomised trials of adults. Trials that included children but excluded "
+    "infants were eligible. We excluded cross-over trials."
+)
+
+
+def _cochrane(folder: Path, reviews: int = 9) -> Path:
+    folder.mkdir(parents=True)
+    names = [f"CD{i:03}" for i in range(reviews)]
+    meta = [
+        {
+            "review_id": n,
+            "title": f"Review {n}",
+            "objectives": "To assess.",
+            "selection_criteria": CRITERIA_TEXT,
+        }
+        for n in names
+    ]
+    (folder / "manual_reviews.csv").write_text(_csv(meta), encoding="utf-8")
+    rows = [row for n in names for row in _studies(n, 60, 200)]
+    rows.append({"review_id": "CD000", "title": "No text", "abstract": " ", "label": "included"})
+    (folder / "manual_studies.csv").write_text(_csv(rows), encoding="utf-8")
+    return folder
+
+
+def _synergy(folder: Path, version: str = "synergy-dataset-v1.0") -> Path:
+    for source in SYNERGY:
+        home = folder / version / source.name
+        home.mkdir(parents=True)
+        ids = [f"https://openalex.org/W{i}" for i in range(80)]
+        labels = [{"openalex_id": i, "label_included": int(n < 12)} for n, i in enumerate(ids)]
+        (home / "labels.csv").write_text(_csv(labels), encoding="utf-8")
+        works = [
+            {
+                "id": i,
+                "title": f"Work {n}",
+                "abstract_inverted_index": {"trial": [1], "A": [0], str(n): [2]},
+                "publication_year": 2001,
+                "type": "article",
+            }
+            for n, i in enumerate(ids)
+        ]
+        with zipfile.ZipFile(home / "works_1.zip", "w") as held:
+            held.writestr("works_0.json", json.dumps(works[:70]))
+            held.writestr("works_1.json", json.dumps(works[70:]))
+    return folder
+
+
+def _prepare(cochrane: Path, synergy: Path, out: Path) -> int:
+    return prepare.main(["--cochrane", str(cochrane), "--synergy", str(synergy), "--out", str(out)])
+
+
+def test_prepare_makes_nine_reviews_with_their_roles_and_real_totals(tmp_path: Path) -> None:
+    argv = (_cochrane(tmp_path / "c"), _synergy(tmp_path / "s"))
+
+    assert _prepare(*argv, tmp_path / "data") == 0
+    made = load_set(tmp_path / "data")
+
+    roles = [r.role for r in made.reviews]
+    assert (roles.count("trial"), roles.count("deciding"), roles.count("reported")) == (1, 6, 2)
+    for review in made.reviews:
+        kept = sum(r.kept for r in review.records)
+        if review.role != "reported":
+            assert (kept, len(review.records) - kept) == (50, 150)
+            assert (review.kept_total, review.others_total) == (60, 200)
+            assert [(c.kind, c.text[:14]) for c in review.criteria] == [
+                ("inclusion", "We included ra"),
+                ("inclusion", "Trials that in"),
+                ("exclusion", "We excluded cr"),
+            ]
+        else:
+            assert (kept, len(review.records) - kept) == (12, 68)
+            assert review.records[0].sent.publication_year == 2001
+            assert (review.records[0].sent.abstract or "").startswith("A trial ")
+    assert sum(len(r.records) for r in made.reviews) <= 1_800
+
+    assert _prepare(*argv, tmp_path / "again") == 0  # fixed seed
+    assert load_set(tmp_path / "again") == made
+
+
+def test_prepare_reads_one_json_file_for_each_review(tmp_path: Path) -> None:
+    folder = tmp_path / "c" / "manual"
+    folder.mkdir(parents=True)
+    for i in range(7):
+        rows = _studies("x", 20, 60)
+        plain = [{"title": r["title"], "abstract": r["abstract"]} for r in rows]
+        review = {
+            "title": f"Review {i}",
+            "selection_criteria": CRITERIA_TEXT,
+            "included_studies": plain[:10],
+            "excluded_studies": plain[10:20],
+            "additional_studies": plain[20:],
+        }
+        (folder / f"CD{i}.json").write_text(json.dumps(review), encoding="utf-8")
+
+    assert _prepare(tmp_path / "c", _synergy(tmp_path / "s"), tmp_path / "data") == 0
+
+    first = load_set(tmp_path / "data").reviews[0]
+    assert (first.kept_total, first.others_total) == (20, 60)
+
+
+def test_prepare_says_so_when_the_simulated_searches_are_missing(tmp_path: Path) -> None:
+    folder = _cochrane(tmp_path / "c")
+    for path in list(folder.iterdir()):
+        path.rename(folder / path.name.replace("manual_", "main_"))
+
+    assert _prepare(folder, _synergy(tmp_path / "s"), tmp_path / "data") == 0
+
+    assert "main set" in " ".join(load_set(tmp_path / "data").notes)
+
+
+def test_prepare_never_guesses_at_which_step_a_record_was_excluded(tmp_path: Path) -> None:
+    folder = _cochrane(tmp_path / "c")
+    studies = folder / "manual_studies.csv"
+    text = studies.read_text(encoding="utf-8")
+    for long in (
+        "excluded after full-text screening",
+        "excluded during title and abstract screening",
+    ):
+        text = text.replace(long, "excluded")
+    studies.write_text(text, encoding="utf-8")
+
+    with pytest.raises(SystemExit, match="which step"):
+        _prepare(folder, _synergy(tmp_path / "s"), tmp_path / "data")
+    assert not (tmp_path / "data").exists()
+
+
+def test_prepare_names_the_columns_it_could_not_read_and_no_content(tmp_path: Path) -> None:
+    folder = tmp_path / "c"
+    folder.mkdir()
+    (folder / "strange.csv").write_text(
+        _csv([{"foo": "private words", "bar": 1}]), encoding="utf-8"
+    )
+
+    with pytest.raises(SystemExit) as stopped:
+        _prepare(folder, _synergy(tmp_path / "s"), tmp_path / "data")
+
+    said = str(stopped.value.code)
+    assert "strange.csv: foo, bar" in said and "private words" not in said
+
+
+def test_prepare_refuses_another_synergy_version_and_a_folder_already_used(tmp_path: Path) -> None:
+    cochrane = _cochrane(tmp_path / "c")
+    with pytest.raises(SystemExit, match="1.0"):
+        _prepare(cochrane, _synergy(tmp_path / "new", "synergy-dataset-v2.0"), tmp_path / "data")
+
+    good = _synergy(tmp_path / "s")
+    assert _prepare(cochrane, good, tmp_path / "data") == 0
+    (tmp_path / "data" / "frozen.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(SystemExit, match="new folder"):
+        _prepare(cochrane, good, tmp_path / "data")
+
+
+def test_a_label_is_read_only_when_it_is_clear() -> None:
+    label = prepare.step_of
+    assert {label(v) for v in ("included", "1", 1, 1.0, True, "Included studies")} == {"included"}
+    assert {label(v) for v in ("0.5", 0.5, "excluded_full_text")} == {"full_text"}
+    assert {label(v) for v in ("0", 0, False, "additional studies")} == {"title_abstract"}
+    assert label("excluded") == "excluded"
+    assert {label(v) for v in ("", None, "2", "not included", "maybe")} == {None}
+
+
+def test_prepare_refuses_labels_that_only_say_included_or_not(tmp_path: Path) -> None:
+    folder = _cochrane(tmp_path / "c")
+    studies = folder / "manual_studies.csv"
+    text = studies.read_text(encoding="utf-8")
+    for long, short in (
+        ("excluded after full-text screening", "0"),
+        ("excluded during title and abstract screening", "0"),
+        ("included", "1"),
+    ):
+        text = text.replace(long, short)
+    studies.write_text(text, encoding="utf-8")
+
+    with pytest.raises(SystemExit, match="which step"):
+        _prepare(folder, _synergy(tmp_path / "s"), tmp_path / "data")

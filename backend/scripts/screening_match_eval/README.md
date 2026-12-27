@@ -1,0 +1,122 @@
+# The comparison of the two match rules: what to do
+
+You run this once, on your own key, before the AI match goes live. It reads up to 1,800
+records of public reviews, 100 of them twice, and says which of two ways to form the match is
+better, and whether two figures are too high to go on.
+
+You need: a Mac, about 3 GB of free disk, a key of the AI provider you mean to screen with, and
+some hours in which the Mac stays awake. You can stop and go on at any time.
+
+Nothing is sent to an AI in steps 1 to 4. No step touches prumo's data.
+
+## 1. Download two sets
+
+Make a folder `prumo-comparison` in your home folder. In it make two folders, `cochrane` and
+`synergy`. Check the licence on each page before you download.
+
+| Page | What to download | Where to put it |
+|---|---|---|
+| <https://data.mendeley.com/datasets/7sgmg89zb6/1> (CC BY 4.0) | `20240827_Systematic_review_manual_search_data.zip` (106 MB) | unzip it (double click) inside `cochrane` |
+| <https://doi.org/10.34894/HE6NAQ>, version 1.0 (CC0) | Access Dataset, then the whole dataset as ZIP | unzip it inside `synergy` |
+
+Leave the many small `works_1.zip` files inside SYNERGY as they are.
+
+## 2. Open the Terminal in the right place
+
+Open the app Terminal. Type `cd `, with a space after it, drag the folder `backend` of this
+branch onto the window, and press Enter. Then paste this and press Enter:
+
+```bash
+uv sync --frozen --extra dev
+```
+
+Stay in this window until the end.
+
+## 3. Prepare the records (no AI, no key)
+
+```bash
+PYTHONPATH=scripts uv run python -m screening_match_eval.prepare --cochrane ~/prumo-comparison/cochrane --synergy ~/prumo-comparison/synergy --out ~/prumo-comparison/data
+```
+
+- It ends with `Ready`. Above that stand the nine reviews and their criteria. Read them.
+- For the two marked REPORTED, open the link and compare the criteria with the method section of
+  the paper. We typed them from the abstracts. If one is wrong, say so now: after the first run
+  they may not change.
+- If it says `Only ... usable Cochrane reviews were found`, nothing is broken. The page does not
+  say how its files look inside, so the tool may not know a column. Send the whole text to whoever
+  helps you with prumo. If it says that the reviews `have no selection criteria`, first download the
+  other file of that page too (`20240827_Systematic_Review_Data.zip`, 467 MB), unzip it inside
+  `cochrane`, and run step 3 again.
+
+## 4. See the cost (no AI, no key)
+
+```bash
+PYTHONPATH=scripts uv run python -m screening_match_eval.runner --data ~/prumo-comparison/data --provider openai --model gpt-5.6-luna --out ~/prumo-comparison/report --dry-run
+```
+
+It shows the number of calls, the tokens and, for the models below, the price in US$. It ends with
+`Nothing was sent`. Use the model you mean to screen with:
+
+| Model | Write | Expected for everything |
+|---|---|---|
+| GPT-5.6 Luna | `--provider openai --model gpt-5.6-luna` | about US$ 2 |
+| Claude Haiku 4.5 | `--provider anthropic --model claude-haiku-4-5` | about US$ 9 |
+| GPT-5.6 Terra | `--provider openai --model gpt-5.6-terra` | about US$ 20 |
+
+Prices were noted on 2026-12-27. Look at your provider's page today. A model that thinks first can
+cost several times more; step 5 shows the real figure after 20 records.
+
+## 5. Run it (this costs money)
+
+First set a spending limit on your provider's page. Then paste this line, press Enter, paste your
+key and press Enter again. The key does not show while you paste it, and it is not stored:
+
+```bash
+read -s "SCREENING_MATCH_EVAL_API_KEY?Paste your key: " && export SCREENING_MATCH_EVAL_API_KEY
+```
+
+Then, with the same model as in step 4:
+
+```bash
+PYTHONPATH=scripts uv run python -m screening_match_eval.runner --data ~/prumo-comparison/data --provider openai --model gpt-5.6-luna --out ~/prumo-comparison/report --budget-tokens 8000000
+```
+
+It stops and asks three times. Type `yes` and Enter to go on; anything else stops it.
+
+1. **Before anything is sent**, with the calls, tokens and price.
+2. **After 20 records**, with what they really cost and what the rest will cost.
+3. **After the trial review**, with its figures. That review never counts: it is the last moment to
+   say that the prompt must change. After this `yes` it may not change for these reviews.
+
+`--budget-tokens` is a limit for one start. When it is reached, the run stops by itself.
+
+## 6. Stop and go on
+
+- To stop: press Control and C together.
+- To go on: run the command of step 5 again, the same one. In a new Terminal window do step 2 and
+  the key line first. Records already read are not read or paid again.
+- `The provider refused the call`: check the key, the credit and the model on its page. With 429,
+  wait some minutes. Then start the same command again.
+
+## 7. The result
+
+It ends with `Done` and the place of `report.md`. Open that file. At the top stand:
+
+- which rule won, by the rule fixed before the run;
+- the two figures with their limits. If one says **STOP**, do not merge: talk about it first.
+
+If it says that some records could not be read, run the command once more to try those again.
+
+Send `report.md` back. It holds figures and names of reviews, no text of a record, and goes to
+`docs/reference/screening-match-comparison.md`. Do not share the folders `cochrane`, `synergy`,
+`data` or the file `replies.jsonl`. When all is done, close the Terminal window: the key is gone
+with it.
+
+## For a developer
+
+- `manifest.py` sizes, prices and the SYNERGY criteria; `prepare.py` the downloads; `runner.py`
+  the calls; `scoring.py` the figures and the report. Tests: `tests/unit/test_screening_match_eval.py`.
+- The inside of the Cochrane files was not known when this was written. An unknown column is one
+  more name in `NAMES` of `prepare.py`.
+- The run uses the prompt, checks and match functions of the app, opens no database, reads no
+  `.env`, and refuses to run in CI.
