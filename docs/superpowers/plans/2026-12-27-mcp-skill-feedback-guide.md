@@ -99,7 +99,7 @@ If a tool named here is not in your list, this connection does not include it. E
 ## Find and read
 
 1. `list_projects`, then `get_project`. When several projects fit, ask which one.
-2. `search_project_text` finds where a term appears. It searches only articles whose text prumo has parsed; to find the others, page through `list_articles` with no text filter and read has_text on each. It matches words as written: try the plural, other spellings and the other language of the articles before you say something is absent, and say which articles were not searched.
+2. `search_project_text` finds where a term appears. It searches only articles whose text prumo has parsed; to find the others, page through `list_articles` without filtering by text and see which ones have none. It matches words as written: try the plural, other spellings and the other language of the articles before you say something is absent, and say which articles were not searched.
 3. `list_articles` and `get_article` when the user names an article.
 4. `get_article_text` to read. Text comes in pages: continue until next_cursor is none. If you stopped early, say how far you read.
 5. `get_article_pdf` for figures or a garbled table. It returns a link that expires in 10 minutes. If you cannot open it, give it to the user and say you have not seen the figure.
