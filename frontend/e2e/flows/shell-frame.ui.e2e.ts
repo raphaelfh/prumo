@@ -26,7 +26,7 @@ const SIZES = [
 const SECTIONS = [
   ["Overview", "overview"],
   ["Configuration", "settings"],
-  ["Search", "search"],
+  ["Sources", "search"],
   ["Articles", "articles"],
   ["Screening", "screening"],
   ["Data extraction", "extraction"],

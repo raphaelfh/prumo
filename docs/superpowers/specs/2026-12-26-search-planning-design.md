@@ -243,6 +243,15 @@ Section **Searches** keeps its fields. `search_strategy` shows its text, "Same a
 - A strategy edit that leaving would send neither asks nor is dropped, also when the person leaves without saving protocol
   edits; only a strategy that could not be saved is dropped by that answer. Sources only reads the strategy: it never asks
   about it nor drops it.
+- The browser's Back from Search to Sources cannot be stopped, and goes without a question. Decided: what it loses is accepted.
+  Lost: every unsaved edit of the whole protocol page, with the databases typed in the panel, the choices made between two
+  versions and the save note; every half-typed box (term, MeSH search, known article, reused source, the limit dialog, a date or
+  language held in the panel); a query text the server refuses (empty or too long), of which the last good one is kept; an open
+  question of Save to protocol (a message says so when the save ends after leaving). Not lost: a waiting strategy edit is sent,
+  one that failed is sent again; a conflict stays in memory, with a message; a Save to protocol or a run under way goes on, and a
+  message tells when it fails. A later slice can stop it as the panels do (`usePanelGuard`), or keep the edits in a store.
+- A strategy that could not be saved, or is in conflict, stays in memory off Search: signing out and closing the tab ask about it,
+  moves inside the app do not.
 - "Go to field" decides from the key, the address and the strategy read, never from what is in the page. A strategy not read
   yet is not "no strategy": the decision waits for that read, and a read that fails opens the document. A missing `search_strategy` opens the
   Search view (the document when there is no strategy), databases, dates, languages and More open it with the panel; a
