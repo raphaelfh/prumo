@@ -19,15 +19,18 @@ import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur} from '@/lib/dialogOpener';
 import type {ConceptSign} from '@/lib/search/conceptSigns';
+import {wordFinder} from '@/lib/search/conceptWords';
 import {checkFailureMessage, isStrategyChanged, runErrorMessage, splitAdvice} from '@/lib/search/searchErrors';
 import {runLabel} from '@/lib/search/sources';
-import {hasQuery} from '@/lib/search/strategyDocument';
+import {conceptsWithTerm, hasQuery} from '@/lib/search/strategyDocument';
 
 interface StrategyCheckPaneProps {
   projectId: string;
   draft: StrategyDraft;
   /** Of the draft, as the names of its concepts are. */
   signs: ConceptSign[];
+  /** Of the saved strategy, as its records and its query are. */
+  savedSigns: ConceptSign[];
   check: StrategyCheck;
   /** The saved query being asked about; `null`: nothing to ask. */
   queryText: string | null;
@@ -64,8 +67,8 @@ function FocusHandedOn({paneRef, children}: {paneRef: RefObject<HTMLElement | nu
 }
 
 export function StrategyCheckPane(props: StrategyCheckPaneProps) {
-  const {projectId, draft, signs, check, queryText, counts, canReview, visible, run, onUnfinished, protocolSlot, primaryInSlot, paneRef} =
-    props;
+  const {projectId, draft, signs, savedSigns, check, queryText, counts, canReview, visible, run} = props;
+  const {onUnfinished, protocolSlot, primaryInSlot, paneRef} = props;
   const titleId = useId();
   const reasonId = useId();
   const limitId = useId();
@@ -75,6 +78,9 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
   const {result, failed, checking} = check;
   const blocks = document?.mode === 'blocks';
   const split = splitAdvice(document);
+  const savedDocument = saved?.document ?? null;
+  const find = wordFinder(savedDocument?.mode === 'blocks' ? savedDocument.concepts : []);
+  const withTerm = conceptsWithTerm(savedDocument);
   const guardedNavigate = useGuardedNavigate();
 
   // What was said of a run is over once the person starts to edit again. Never while it is
@@ -237,6 +243,9 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
             outdated={outdated}
             outdatedId={outdatedId}
             visible={visible}
+            find={find}
+            signs={savedSigns}
+            keySigns={savedSigns.filter(({id}) => withTerm.includes(id))}
           />
           <p className="text-muted-foreground">{t('strategy', 'sentToPubmed')}</p>
           <PubmedCredit />

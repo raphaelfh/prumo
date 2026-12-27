@@ -116,6 +116,7 @@ export const strategy = {
     sentToPubmed:
         'Checking, showing records or running sends this text to PubMed, at the U.S. National Library of Medicine. Your name and e-mail are not sent.',
     records: 'Records',
+    conceptsKey: 'Concepts',
     recordsOrder: 'Which records',
     bestMatch: 'Best match',
     recordsNone: 'No records.',

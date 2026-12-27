@@ -441,3 +441,16 @@
         @apply bg-muted-foreground/20 rounded-full transition-colors hover:bg-muted-foreground/40;
     }
 }
+
+/* The number of a concept beside its words. Drawn only: not copied, not read.
+   Outside every layer: inside one, a Tailwind `after:` utility would replace its content. */
+.concept-number::after {
+    content: attr(data-n);
+    content: attr(data-n) / "";
+    font-size: 10px;
+    font-weight: 600;
+    vertical-align: super;
+    line-height: 0;
+    margin-inline-start: 1px;
+    color: hsl(var(--foreground));
+}

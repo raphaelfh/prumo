@@ -10,6 +10,7 @@ vi.mock('@/hooks/search/usePubmedRecords', async (original) => ({
 
 import {PubmedRecords} from '@/components/search/strategy/PubmedRecords';
 import {usePubmedRecords} from '@/hooks/search/usePubmedRecords';
+import {wordFinder} from '@/lib/search/conceptWords';
 import {checkRead, recordsRead} from '@/test/helpers/searchHarness';
 
 const LAST_PAGE = 'Only the first 1,000 records can be shown here.';
@@ -38,7 +39,17 @@ function renderAtTheEnd(count: number) {
     checkAgain: vi.fn(),
   };
   render(
-    <PubmedRecords projectId="p1" check={check} queryText="asthma" outdated={false} outdatedId="outdated" visible />,
+    <PubmedRecords
+      projectId="p1"
+      check={check}
+      queryText="asthma"
+      outdated={false}
+      outdatedId="outdated"
+      visible
+      find={wordFinder([])}
+      signs={[]}
+      keySigns={[]}
+    />,
   );
 }
 

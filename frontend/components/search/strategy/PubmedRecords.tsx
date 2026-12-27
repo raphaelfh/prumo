@@ -5,6 +5,8 @@ import {ArticleViewButton} from '@/components/articles/ArticleViewButton';
 import {QUIET_LINK} from '@/components/protocol/draftCopy';
 import {RecordTerms} from '@/components/screening/RecordMeta';
 import {StructuredAbstract} from '@/components/screening/StructuredAbstract';
+import {ConceptKey} from '@/components/search/strategy/ConceptKey';
+import {MarkedText} from '@/components/search/strategy/MarkedText';
 import {Button} from '@/components/ui/button';
 import {COARSE_HIT} from '@/components/ui/touch';
 import {SECTION_HEADING} from '@/components/ui/typography';
@@ -15,6 +17,8 @@ import {focusableUntilBlur} from '@/lib/dialogOpener';
 import {doiUrl} from '@/lib/doi';
 import {fill} from '@/lib/reporting/fill';
 import {pubmedUrl} from '@/lib/screening/recordMeta';
+import type {ConceptSign} from '@/lib/search/conceptSigns';
+import type {Piece} from '@/lib/search/conceptWords';
 import {isPubmedUnanswered, isRandomTooLarge, isRouteMissing, searchErrorMessage} from '@/lib/search/searchErrors';
 import {cn} from '@/lib/utils';
 import type {PubmedRecordsRead, RecordsOrder} from '@/services/searchService';
@@ -29,6 +33,12 @@ interface PubmedRecordsProps {
   /** Id of the sentence that says so beside the total. */
   outdatedId: string;
   visible: boolean;
+  /** Finds the words of the saved strategy's concepts. */
+  find: (text: string) => Piece[];
+  /** Of the concepts of the saved strategy. */
+  signs: ConceptSign[];
+  /** Those of them that have a term: the key. */
+  keySigns: ConceptSign[];
 }
 
 function failureMessage(error: Error): string {
@@ -74,7 +84,11 @@ function OutLink({href, children}: {href: string | null; children: string}) {
   );
 }
 
-function RecordRow({record}: {record: PubmedRecordsRead['records'][number]}) {
+interface RecordRowProps extends Pick<PubmedRecordsProps, 'find' | 'signs'> {
+  record: PubmedRecordsRead['records'][number];
+}
+
+function RecordRow({record, find, signs}: RecordRowProps) {
   const [open, setOpen] = useState(false);
   const detailsId = useId();
   const source = [record.journal, record.year].filter(Boolean).join(' · ');
@@ -87,14 +101,20 @@ function RecordRow({record}: {record: PubmedRecordsRead['records'][number]}) {
         onClick={() => setOpen(!open)}
         className="block w-full rounded-sm py-1.5 text-left break-words hover:bg-muted/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
       >
-        <span className="block text-sm font-medium text-foreground">{record.title}</span>{' '}
+        <span className="block text-sm font-medium text-foreground">
+          <MarkedText text={record.title} find={find} signs={signs} />
+        </span>{' '}
         {source && <span className="block text-muted-foreground">{source}</span>}
       </button>
       <div id={detailsId} hidden={!open} className="space-y-2 pb-3 pt-1 break-words">
         {open && (
           <>
             {record.abstract ? (
-              <StructuredAbstract abstract={record.abstract} labelLevel="h4" />
+              <StructuredAbstract
+                abstract={record.abstract}
+                labelLevel="h4"
+                renderText={(text, earlier) => <MarkedText text={text} earlier={earlier} find={find} signs={signs} />}
+              />
             ) : (
               <p className="text-muted-foreground">{t('screening', 'noAbstract')}</p>
             )}
@@ -111,7 +131,8 @@ function RecordRow({record}: {record: PubmedRecordsRead['records'][number]}) {
   );
 }
 
-export function PubmedRecords({projectId, check, queryText, outdated, outdatedId, visible}: PubmedRecordsProps) {
+export function PubmedRecords(props: PubmedRecordsProps) {
+  const {projectId, check, queryText, outdated, outdatedId, visible, find, signs, keySigns} = props;
   const id = useId();
   const titleId = `${id}-title`;
   const earlierId = `${id}-earlier`;
@@ -255,6 +276,7 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
       {list !== null && list.order === 'random' && list.read.records.length > 0 && (
         <p className="text-muted-foreground">{t('strategy', 'randomExpected')}</p>
       )}
+      {list !== null && list.read.records.length > 0 && <ConceptKey signs={keySigns} />}
       {list !== null && list.read.records.length > 0 && (
         <ul
           // Another ten start closed.
@@ -263,7 +285,7 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
           className={cn('divide-y divide-border/40', (earlier || waiting) && 'opacity-60')}
         >
           {list.read.records.map((record) => (
-            <RecordRow key={record.pmid} record={record} />
+            <RecordRow key={record.pmid} record={record} find={find} signs={signs} />
           ))}
         </ul>
       )}

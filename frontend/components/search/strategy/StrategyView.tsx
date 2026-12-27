@@ -216,6 +216,7 @@ export function StrategyView(props: StrategyViewProps) {
                   projectId={projectId}
                   draft={draft}
                   signs={signs}
+                  savedSigns={conceptSigns(saved?.document ?? null, nextHues)}
                   check={check}
                   run={run}
                   queryText={queryText}

@@ -12,7 +12,9 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
 import {usePubmedRecords} from '@/hooks/search/usePubmedRecords';
+import type {BlocksStrategy, Concept, StrategyDocument} from '@/lib/search/strategyDocument';
 import {
+  blocksStrategy,
   checkRead,
   recordsRead,
   refusal,
@@ -22,7 +24,10 @@ import {
   serveStrategy,
   STRATEGY_PATH,
   strategyRead,
+  termAction,
+  word,
 } from '@/test/helpers/searchHarness';
+import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
 
 type Pubmed = ReturnType<typeof servePubmed>;
 
@@ -45,9 +50,17 @@ const body = (query_text: string, order = 'best', page = 0) => ({query_text, ord
 const random = () => screen.getByRole('button', {name: 'Random 10'});
 const another = () => screen.getByRole('button', {name: 'Another 10'});
 
-function start(setUp?: (pubmed: Pubmed) => void, canReview = true, options?: Parameters<typeof renderSearch>[1]) {
+/** The strategy routes of the test. */
+let strategyServer: ReturnType<typeof serveStrategy>;
+
+function start(
+  setUp?: (pubmed: Pubmed) => void,
+  canReview = true,
+  options?: Parameters<typeof renderSearch>[1],
+  strategy?: StrategyDocument,
+) {
   serveSearches(() => [], canReview);
-  serveStrategy(strategyRead(), {canReview});
+  strategyServer = serveStrategy(strategyRead(strategy), {canReview});
   const pubmed = servePubmed();
   pubmed.answer = () => checkRead({count: 1234});
   setUp?.(pubmed);
@@ -136,15 +149,6 @@ describe('the records of a strategy', () => {
     expect(list().getAllByRole('heading', {level: 4}).map((one) => one.textContent)).toEqual(['BACKGROUND', 'METHODS']);
   });
 
-  it('a title with markup is shown as text', async () => {
-    const pubmed = start();
-    const read = recordsRead({n: 1});
-    pubmed.recordsAnswer = () => ({...read, records: [{...read.records[0], title: 'A <img src=x> title'}]});
-    await pressBest();
-    expect(await list().findByText('A <img src=x> title')).toBeInTheDocument();
-    expect(screen.getByRole('region', {name: 'Records'}).querySelector('img')).toBeNull();
-  });
-
   it('says how many cannot be shown', async () => {
     await shown((p) => (p.recordsAnswer = () => recordsRead({n: 8, not_shown: 2})));
     expect(said()).toHaveTextContent('2 of these records cannot be shown here: a book, or a record without details.');
@@ -157,6 +161,143 @@ describe('the records of a strategy', () => {
     expect(screen.queryByRole('button', {name: 'Best match'})).toBeNull();
     await wait();
     expect(pubmed.records).toEqual([]);
+  });
+});
+
+describe('the words of the concepts', () => {
+  const concept = (id: string, name: string, element: Concept['element'], ...terms: string[]): Concept => ({
+    id,
+    name,
+    element,
+    terms: terms.map(word),
+  });
+  const strategyOf = (...concepts: Concept[]): BlocksStrategy => ({...(blocksStrategy() as BlocksStrategy), concepts});
+  const HEART = concept('p', 'Adults', 'population', 'heart failure', 'cardiac');
+  const TROPONIN = concept('i', 'Marker', 'index_models', 'troponin');
+  const TWO = strategyOf(HEART, TROPONIN);
+
+  /** One record of that title and abstract, for that strategy. */
+  async function open(title: string, abstract: string | null = null, strategy: StrategyDocument = TWO) {
+    const read = recordsRead({n: 1});
+    const recordsAnswer = () => ({...read, records: [{...read.records[0], title, abstract, mesh: ['Troponin']}]});
+    const pubmed = start((p) => (p.recordsAnswer = recordsAnswer), true, undefined, strategy);
+    await pressBest();
+    await waitFor(() => expect(titleButton()).toBeInTheDocument());
+    return pubmed;
+  }
+  const region = () => screen.getByRole('region', {name: 'Records'});
+  const titleButton = () => region().querySelector<HTMLElement>('li > button[aria-expanded]')!;
+  const abstractOf = () => document.getElementById(titleButton().getAttribute('aria-controls')!)!;
+  const marksIn = (node: HTMLElement) => [...node.querySelectorAll<HTMLElement>('mark')];
+  /** Each mark as `text`, or `text^n` with the number drawn after it. */
+  const drawnIn = (node: HTMLElement) =>
+    marksIn(node).map((mark) => {
+      expect(mark.classList.contains('concept-number')).toBe(mark.hasAttribute('data-n'));
+      return mark.textContent + (mark.dataset.n ? `^${mark.dataset.n}` : '');
+    });
+  const key = () => list().queryByRole('list', {name: 'Concepts'});
+
+  // Else the page saves what is left as it goes, and the next test's server gets it.
+  afterEach(() => act(() => clearAllStrategyDrafts()));
+
+  it('the words of a concept are marked in the title and the abstract', async () => {
+    await open('Troponin in heart failure', 'TROPONIN: Of cardiac cells.\n\nMETHODS: By troponin.');
+    const [first, second] = marksIn(titleButton());
+    expect(first).toHaveTextContent('Troponin');
+    expect(first).toHaveClass('bg-pico-index-soft', 'border-b-2', 'border-pico-index');
+    expect(second).toHaveTextContent('heart failure');
+    expect(second).toHaveClass('bg-pico-population-soft', 'border-b-2', 'border-pico-population');
+    await userEvent.click(titleButton());
+    expect(drawnIn(abstractOf())).toEqual(['cardiac^1', 'troponin^2']);
+    expect(marksIn(abstractOf())[0]).toHaveClass('bg-pico-population-soft', 'border-b-2', 'border-pico-population');
+    expect(list().getByRole('heading', {name: 'TROPONIN'}).querySelector('mark')).toBeNull();
+  });
+
+  it('the number stands at the first mark only', async () => {
+    const others = ['index_models', 'comparator_models', 'outcomes'] as const;
+    const strategy = strategyOf(
+      HEART,
+      ...others.map((element) => concept(element, element, element, element === 'index_models' ? 'troponin' : 'none')),
+      concept('x', 'Extra', null, 'trial'),
+    );
+    await open(
+      'Cardiac troponin and heart failure: a trial of a trial',
+      'BACKGROUND: Heart failure, a trial.\n\nMETHODS: Cardiac troponin in a trial.',
+      strategy,
+    );
+    expect(drawnIn(titleButton())).toEqual(['Cardiac^1', 'troponin^2', 'heart failure', 'trial^5', 'trial']);
+    for (const mark of marksIn(titleButton())) expect(mark).toHaveClass('border-b-2');
+    const [cardiac, , failure, trial, again] = marksIn(titleButton());
+    expect([cardiac, failure].map((mark) => mark.classList.contains('bg-pico-population-soft'))).toEqual([true, true]);
+    for (const mark of [trial, again]) expect(mark).toHaveClass('bg-muted', 'border-muted-foreground');
+    // The abstract starts again, all its sections together.
+    await userEvent.click(titleButton());
+    expect(drawnIn(abstractOf())).toEqual(['Heart failure^1', 'trial^5', 'Cardiac', 'troponin^2', 'trial']);
+  });
+
+  it('the title button is named by the title', async () => {
+    await open('Troponin in heart failure');
+    expect(titleButton()).toHaveAccessibleName('Troponin in heart failure Heart · 2024');
+    expect(titleButton()).toHaveTextContent(/^Troponin in heart failure Heart · 2024$/);
+    expect(marksIn(titleButton())).toHaveLength(2);
+    expect(screen.queryByRole('mark')).toBeNull();
+  });
+
+  it('a title with no word of the search is plain and says nothing', async () => {
+    await open('Asthma in children', 'Of asthma.');
+    await userEvent.click(titleButton());
+    expect(marksIn(region())).toEqual([]);
+    expect(titleButton()).toHaveAccessibleName('Asthma in children Heart · 2024');
+    expect(titleButton()).not.toHaveAccessibleDescription();
+  });
+
+  it('a pasted query marks nothing and has no key', async () => {
+    await open('Asthma in children', 'Of asthma.', strategyRead().document);
+    await userEvent.click(titleButton());
+    expect(marksIn(region())).toEqual([]);
+    expect(key()).toBeNull();
+  });
+
+  it('the key names the concepts that have terms', async () => {
+    const strategy = strategyOf(HEART, concept('c', 'Empty', 'comparator_models'), TROPONIN);
+    const pubmed = await open('Troponin', null, strategy);
+    const items = within(key()!).getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual(['1Adults', '3Marker']);
+    expect(items[1].querySelector('[aria-hidden="true"]')).toHaveClass('bg-pico-index-soft', 'text-pico-index');
+    // Not in the list that dims.
+    const answer = pubmed.hold('records');
+    await press('Another 10');
+    expect(titleButton().closest('.opacity-60')).not.toBeNull();
+    expect(key()!.closest('.opacity-60')).toBeNull();
+    answer();
+  });
+
+  it('no records, no key', async () => {
+    start((p) => (p.recordsAnswer = () => recordsRead({count: 0, n: 0})), true, undefined, TWO);
+    await screen.findByRole('button', {name: 'Best match'});
+    expect(key()).toBeNull();
+    await pressBest();
+    expect(await list().findByText('No records.')).toBeInTheDocument();
+    expect(key()).toBeNull();
+  });
+
+  it('an edit that is not saved leaves the marks and the key of the saved strategy', async () => {
+    await open('Troponin in heart failure');
+    const save = strategyServer.hold();
+    await userEvent.click(screen.getByRole('button', {name: /^Concept 2 Marker/}));
+    await termAction('troponin', 'Remove');
+    expect(drawnIn(titleButton())).toEqual(['Troponin^2', 'heart failure^1']);
+    expect(key()).toHaveTextContent('1Adults2Marker');
+    save();
+    await waitFor(() => expect(key()).toHaveTextContent(/^1Adults$/), SLOW);
+    expect(drawnIn(titleButton())).toEqual(['heart failure^1']);
+  });
+
+  it('a title with markup is shown as text', async () => {
+    await open('A <img src=x> troponin title');
+    expect(titleButton()).toHaveTextContent('A <img src=x> troponin title');
+    expect(drawnIn(titleButton())).toEqual(['troponin^2']);
+    expect(region().querySelector('img')).toBeNull();
   });
 });
 
