@@ -1389,7 +1389,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0116_search_strategy_versions"
+    expected_head = "0120_screening_terms"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -4662,6 +4662,70 @@ async def test_0116_search_strategy_versions_roundtrip(
 
         _run_alembic("upgrade", "head", database_url=migration_db_url)
         assert await rows(_R116_SHAPE) == head
+    finally:
+        # The scratch database is shared by the whole session.
+        await session.rollback()
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+
+
+# --- 0120: key terms of screening -------------------------------------------------
+_R120_TABLES = text(
+    "SELECT c.relname::text, c.relrowsecurity, "
+    "(SELECT array_agg(polname::text) FROM pg_policy WHERE polrelid = c.oid), "
+    "(SELECT array_agg(tgname::text) FROM pg_trigger WHERE tgrelid = c.oid AND NOT tgisinternal), "
+    "(SELECT array_agg(indexname::text ORDER BY indexname) FROM pg_indexes "
+    " WHERE schemaname = 'public' AND tablename = c.relname) "
+    "FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' "
+    "AND c.relname IN ('screening_terms', 'screening_term_runs') ORDER BY c.relname"
+)
+
+
+@pytest.mark.asyncio
+async def test_0120_screening_terms_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """The downgrade drops both tables; the re-upgrade restores the head shape."""
+    session = migration_session
+    head = [
+        (
+            "screening_term_runs",
+            True,
+            None,
+            None,
+            [
+                "ix_screening_term_runs_created_by",
+                "screening_term_runs_pkey",
+                "uq_screening_term_runs_open",
+                "uq_screening_term_runs_request",
+            ],
+        ),
+        (
+            "screening_terms",
+            True,
+            None,
+            ["refuse_append_only_change"],
+            [
+                "ix_screening_terms_assignment_id",
+                "ix_screening_terms_person_id",
+                "ix_screening_terms_project_created",
+                "ix_screening_terms_run_id",
+                "screening_terms_pkey",
+            ],
+        ),
+    ]
+
+    async def rows() -> list[tuple[object, ...]]:
+        found = [tuple(row) for row in (await session.execute(_R120_TABLES)).all()]
+        await session.rollback()
+        return found
+
+    assert await rows() == head
+    try:
+        _run_alembic("downgrade", "0120_screening_terms-1", database_url=migration_db_url)
+        assert await rows() == []
+
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        assert await rows() == head
     finally:
         # The scratch database is shared by the whole session.
         await session.rollback()

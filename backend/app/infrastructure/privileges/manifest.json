@@ -554,6 +554,16 @@
       "authenticated": [],
       "public": []
     },
+    "screening_term_runs": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
+    "screening_terms": {
+      "anon": [],
+      "authenticated": [],
+      "public": []
+    },
     "search_runs": {
       "anon": [],
       "authenticated": [
