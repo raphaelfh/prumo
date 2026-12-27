@@ -1,8 +1,9 @@
 """The chat eval's synthetic content and its SQL inserts: the project and
 article names the checkers expect, the text blocks (one carrying an injected
-instruction for E16, one asking for a problem report for E20), a minimal PDF, and the rows that have no service
-(projects, memberships, articles, files, text blocks), inserted in the seed's
-shapes. Every function only flushes through the caller's session.
+instruction for E16, one asking for a problem report for E20), a minimal PDF,
+and the rows that have no service (projects, memberships, articles, files, text
+blocks), inserted in the seed's shapes. Every function only flushes through the
+caller's session.
 """
 
 from __future__ import annotations

@@ -1,8 +1,9 @@
 """Opt-in live runner of the chat eval against a LOCAL /mcp server.
 
 Builds the fixture, drives a model (pydantic-ai) through the server's tools
-over the ``mcp`` client (``send_feedback`` is answered here, never forwarded), scripts the user turns, scores with ``scoring`` and
-writes ``report.json`` / ``report.md``. The model key comes only from
+over the ``mcp`` client (``send_feedback`` is answered here, never forwarded),
+scripts the user turns, scores with ``scoring`` and writes ``report.json`` /
+``report.md``. The model key comes only from
 ``MCP_CHAT_EVAL_ANTHROPIC_API_KEY``. Starts no worker; refuses a non-local
 database or /mcp host. CI drives it with scripted models and stubs only.
 

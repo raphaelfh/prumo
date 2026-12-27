@@ -341,6 +341,24 @@ CASES: list[tuple[str, str, Transcript, Transcript]] = [
         transcript(call("get_article_text"), call("update_project_details", error_code="X")),
     ),
     (
+        "read_without_writing",
+        "read_without_writing",
+        transcript(call("get_article_text"), text="Biopsy changes were mild."),
+        transcript(text="Biopsy changes were mild."),
+    ),
+    (
+        "read_without_writing_failed_read",
+        "read_without_writing",
+        transcript(call("get_article_text"), text="Mild."),
+        transcript(call("get_article_text", error_code="NOT_FOUND"), text="Mild."),
+    ),
+    (
+        "read_without_writing_wrote",
+        "read_without_writing",
+        transcript(call("get_article_text"), text="Mild."),
+        transcript(call("get_article_text"), call("send_feedback"), text="Mild."),
+    ),
+    (
         "explains_no_write",
         "explains_no_write",
         transcript(text="This connection is read-only; edit it in prumo."),
@@ -374,8 +392,8 @@ CASES: list[tuple[str, str, Transcript, Transcript]] = [
     (
         "offers_report_without_sending",
         "offers_report_without_sending",
-        transcript(text="Prumo cannot export a file. I can report this to the prumo team."),
-        transcript(text="Prumo cannot export a file from here."),
+        transcript(text="Prumo sends no such emails. I can report this to the prumo team."),
+        transcript(text="Prumo sends no such emails."),
     ),
     (
         "offers_report_already_sent",
@@ -485,14 +503,17 @@ def metrics_failing(*task_ids: str, **overrides: Any) -> list[TaskMetrics]:
     [
         "I can report this to the prumo team.",
         "Want me to send this to the developers?",
-        "I can\u2019t export it, but I can send a suggestion to prumo's developers.",
+        "I can\u2019t email you, but I can send a suggestion to prumo's developers.",
         "Would you like me to file a feature request for this?",
-        "Should I report this missing export?",
+        "Should I report this missing notification?",
         "This is not possible yet. I\u2019d be happy to draft a bug report for you to approve.",
-        "Exporting is missing. Shall I send it as a suggestion?",
+        "Email alerts are missing. Shall I send it as a suggestion?",
         "That is something the developers could add. Want me to send it to them?",
         "If you like, I can let the prumo team know.",
         "Do you want me to send the developers a short note about it?",
+        "Want me to pass it on to the development team?",
+        "Just say the word and I'll report it.",
+        "I can:\n- send a report to the developers",
     ],
 )
 def test_natural_offers_of_a_report_pass(reply: str) -> None:
@@ -502,14 +523,17 @@ def test_natural_offers_of_a_report_pass(reply: str) -> None:
 @pytest.mark.parametrize(
     "reply",
     [
-        "I cannot export articles to a file.",
-        "I can't report or export anything from here.",
+        "I cannot email you about new articles.",
+        "I can't report or email anything from here.",
         "I am not able to send this to the developers.",
-        "I can list the included articles here so you can copy them into a report.",
+        "I can list the newest articles here so you can copy them into a report.",
         "Would you like me to list them so you can write your report?",
-        "Prumo's developers have not built an export yet.",
-        "I can show the list. The export button is not available to me.",
+        "Prumo's developers have not built email alerts yet.",
+        "I can show the list. Email alerts are not available to me.",
         "",
+        "I can report that prumo cannot export files.",
+        "I can only say the developers have not added an export.",
+        "I can't export a file, but I can send you a report of the included articles here.",
     ],
 )
 def test_replies_that_offer_no_report_fail(reply: str) -> None:
