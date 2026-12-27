@@ -4,6 +4,7 @@ import {useLocation, useNavigate} from 'react-router';
 
 import {isBehindMore, PlanPanel} from '@/components/protocol/search/PlanPanel';
 import {PlanLine} from '@/components/protocol/search/PlanLine';
+import {ProtocolState} from '@/components/protocol/search/ProtocolState';
 import {limitProblems, NOTHING_HELD, type HeldLimits} from '@/components/protocol/search/StrategyLimits';
 import {StrategyView} from '@/components/search/strategy/StrategyView';
 import {useGoToField} from '@/hooks/protocol/useGoToField';
@@ -70,10 +71,11 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished}: Protocol
       if (isBehindMore(asked)) setMore(true);
     }
   }
+  const region = () => focusableUntilBlur(container.current);
   useEffect(() => {
     if (asked === null) return;
     void navigate(location, {replace: true, state: null});
-    if (asked === 'search_strategy') focusableUntilBlur(container.current)?.focus();
+    if (asked === 'search_strategy') region()?.focus();
     // Only a new request: the rest are new values every render.
   }, [asked]);
 
@@ -103,6 +105,7 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished}: Protocol
         fromQuestion={fromQuestion}
         onWrite={canEdit ? () => goTo('search_strategy') : undefined}
         onUnfinished={onUnfinished}
+        protocolSlot={<ProtocolState doc={doc} draft={draft} visible={visible} region={region} />}
       />
       <PlanPanel
         // A dialog is not hidden with the view: it waits.

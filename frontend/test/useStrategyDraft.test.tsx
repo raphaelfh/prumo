@@ -724,6 +724,22 @@ describe('useStrategyDraft', () => {
     expect(toast.error).not.toHaveBeenCalled();
   });
 
+  it('replace saves like an edit and restarts the editors', async () => {
+    const api = serveStrategy(strategyRead());
+    const {draft} = await start();
+    const {revision} = draft();
+    act(() => void expect(draft().replace(textStrategy('from the protocol'))).toBe(true));
+    expect(draft().revision).toBe(revision + 1);
+    expect(draft().state).toBe('waiting');
+    api.stored = strategyRead(textStrategy('theirs'), 2);
+    await tick(800);
+    await settle();
+    expect(api.puts).toMatchObject([{row_version: 1, document: {query_text: 'from the protocol'}}]);
+    expect(draft().state).toBe('conflict');
+    act(() => void expect(draft().replace(textStrategy('again'))).toBe(false));
+    expect(draft().revision).toBe(revision + 1);
+  });
+
   it('never opened, it neither sends nor drops on unmount', async () => {
     const api = serveStrategy(strategyRead());
     patchStrategyDraft('p1', {local: {document: textStrategy('mine'), base: strategyRead()}});

@@ -2,6 +2,7 @@ import {AiMark, describedBy, FieldError} from '@/components/protocol/FieldNotes'
 import {CriteriaField} from '@/components/protocol/CriteriaField';
 import {ElementLabel} from '@/components/protocol/ElementLabel';
 import {ReviewTypeField} from '@/components/protocol/ReviewTypeField';
+import {StrategyFieldLine} from '@/components/protocol/search/StrategyFieldLine';
 import {StageField} from '@/components/protocol/StageField';
 import {StartingTextMenu} from '@/components/protocol/StartingTextMenu';
 import {TryAnother} from '@/components/protocol/TryAnother';
@@ -213,6 +214,7 @@ function ValueField({doc, fieldKey, idPrefix}: ProtocolFieldProps) {
           <FieldError id={id} message={error} />
           {/* `aiDraft` is false while the question has an unsaved edit. */}
           {fieldKey === 'protocol_metadata.review_question' && <TryAnother doc={doc} offered={aiDraft} />}
+          {fieldKey === 'search_strategy' && !idPrefix && <StrategyFieldLine doc={doc} />}
         </div>
       );
     default: {

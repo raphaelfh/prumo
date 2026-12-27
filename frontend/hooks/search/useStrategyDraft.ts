@@ -43,6 +43,8 @@ export interface StrategyDraft extends StrategyReading {
    * save then meets a conflict instead of replacing what was never seen.
    */
   edit(next: StrategyDocument, from?: StrategyRead | null): boolean;
+  /** The document replaced from outside its editors, which start again. Saved like any edit. */
+  replace(next: StrategyDocument): boolean;
   /** Drops the document; `saved` stays, and nothing is sent until the next edit. */
   startOver(): void;
   /**
@@ -251,22 +253,30 @@ export function useStrategyDraft(projectId: string, enabled: boolean, visible: b
   const server = page?.strategy ?? null;
   const {document, saved, unsaved, state} = strategyView(session, server);
 
+  const edit: StrategyDraft['edit'] = (next, from) => {
+    if (!page || current().conflict) return false;
+    abandoned.current = false;
+    const {local, status} = current();
+    const base = from !== undefined ? from : followsServer(current(), server) ? server : (local?.base ?? null);
+    clearDelay();
+    patch({
+      local: {document: next, base},
+      status: status === 'failed' ? 'idle' : status,
+      timer: window.setTimeout(flush, SAVE_DELAY_MS),
+    });
+    return true;
+  };
+
   return {
     page,
     loadError,
     reload,
     document,
-    edit(next, from) {
-      if (!page || current().conflict) return false;
-      abandoned.current = false;
-      const {local, status} = current();
-      const base = from !== undefined ? from : followsServer(current(), server) ? server : (local?.base ?? null);
-      clearDelay();
-      patch({
-        local: {document: next, base},
-        status: status === 'failed' ? 'idle' : status,
-        timer: window.setTimeout(flush, SAVE_DELAY_MS),
-      });
+    edit,
+    replace(next) {
+      if (!edit(next)) return false;
+      // A refused text goes with its box.
+      patch({refused: false, revision: current().revision + 1});
       return true;
     },
     startOver() {

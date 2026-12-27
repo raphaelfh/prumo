@@ -1,6 +1,6 @@
 /** What PubMed says of the saved query, all concepts together, and the run of it as a search of the project. */
 import {ChevronRight} from 'lucide-react';
-import {useEffect, useEffectEvent, useId, useRef} from 'react';
+import {useEffect, useEffectEvent, useId, useRef, type ReactNode} from 'react';
 
 import {PubmedCheckResult} from '@/components/search/PubmedCheckResult';
 import {PubmedCredit} from '@/components/search/PubmedCredit';
@@ -31,10 +31,12 @@ interface StrategyCheckPaneProps {
   /** Held by the view: a run must not go with the pane. */
   run: ReturnType<typeof useRunPubmedQuery>;
   onUnfinished: OnUnfinished;
+  /** Drawn under the total, above the run. */
+  protocolSlot?: ReactNode;
 }
 
 export function StrategyCheckPane(props: StrategyCheckPaneProps) {
-  const {projectId, draft, check, queryText, counts, canReview, run, onUnfinished} = props;
+  const {projectId, draft, check, queryText, counts, canReview, run, onUnfinished, protocolSlot} = props;
   const titleId = useId();
   const reasonId = useId();
   const limitId = useId();
@@ -120,6 +122,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
           </Button>
         </div>
       )}
+      {protocolSlot}
       {canReview && counts.canCountAgain && (
         <Button variant="ghost" size="xs" onClick={() => askAgain(counts.countAgain)}>
           {t('strategy', 'countAgain')}

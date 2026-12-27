@@ -19,6 +19,7 @@ import {
   type ProtocolNeed,
   type ProtocolRead,
 } from '@/lib/protocol/fields';
+import type {ProtocolQueryRead} from '@/services/strategyService';
 
 type Flat = Record<string, FieldValue>;
 
@@ -165,6 +166,22 @@ export function protocolRead(over: Partial<ProtocolRead> = {}): ProtocolRead {
     ...over,
   };
 }
+
+/** What the protocol's search text holds, as `GET /search-strategy/protocol` says it: nothing, unless `over` does. */
+export const protocolQueryRead = (over: Partial<ProtocolQueryRead> = {}): ProtocolQueryRead => ({
+  origin: 'none',
+  protocol_text: '',
+  query_text: null,
+  document: null,
+  strategy_version: null,
+  written: null,
+  saved_at: null,
+  saved_by_name: null,
+  protocol_version: 3,
+  question_changed: false,
+  databases: [],
+  ...over,
+});
 
 /** The same read with these flat values laid over the empty document; needs follow. */
 export function protocolReadWith(values: Flat, over: Partial<ProtocolRead> = {}): ProtocolRead {
@@ -377,6 +394,8 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1', optio
   };
 
   const route = `*/api/v1/projects/${projectId}/protocol`;
+  /** The read of the protocol's query: change `read` to change what it says; `fail` answers instead of it. */
+  const query = {read: protocolQueryRead(), gets: 0, fail: null as null | (() => Response), hold: null as null | Promise<void>};
   /** `mark_protocol`, by its rule and in its order; the answer is a refusal code, or null when it is done. */
   const mark = (body: {kind: StoredMark['kind']; base_version: number; last_mark: number | null; reason?: string | null}, author = 'u1') => {
     const reason = body.reason?.trim() ? body.reason : null;
@@ -423,6 +442,12 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1', optio
   const handlers = [
     // No draft, nothing to say: the page reads it on every visit. A test of the draft overrides it.
     http.get(`${route}/draft`, () => HttpResponse.json({ok: true, data: {engine_problem: null, engine: null, limit_until: null, draft: null, kept: null}})),
+    http.get(`*/api/v1/projects/${projectId}/search-strategy/protocol`, async () => {
+      query.gets += 1;
+      const answer = query.fail?.() ?? HttpResponse.json({ok: true, data: query.read});
+      await query.hold;
+      return answer;
+    }),
     http.get(route, async () => {
       requests.push({method: 'GET', path: 'protocol', body: null});
       const answer = read();
@@ -501,6 +526,7 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1', optio
   return {
     handlers,
     requests,
+    query,
     /** The PATCH bodies, in order. */
     saves: () => requests.filter((entry) => entry.method === 'PATCH').map((entry) => entry.body as Record<string, unknown>),
     read,

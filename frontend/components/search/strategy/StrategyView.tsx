@@ -1,5 +1,5 @@
 /** The search strategy: the ways in, the document, how its saving goes, a conflict, and PubMed beside it. */
-import {useRef, useState} from 'react';
+import {useRef, useState, type ReactNode} from 'react';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {ConceptList} from '@/components/search/strategy/ConceptList';
@@ -34,13 +34,15 @@ interface StrategyViewProps {
   fromQuestion: boolean;
   /** A box here holds a text that cannot be saved yet, or no longer does. */
   onUnfinished: OnUnfinished;
+  /** What the protocol has of it: under the total, or under the start screen while there is no strategy. */
+  protocolSlot?: ReactNode;
 }
 
 /** Outside the component: there the React Compiler reads a call named `use...` as a hook. */
 const takeTheirs = (draft: StrategyDraft) => draft.useTheirs();
 
 export function StrategyView(props: StrategyViewProps) {
-  const {projectId, draft, visible, onWrite, fromQuestion, onUnfinished} = props;
+  const {projectId, draft, visible, onWrite, fromQuestion, onUnfinished, protocolSlot} = props;
   const {page, document: strategyDocument, saved, state, conflict, revision} = draft;
   // *Paste a PubMed query*: an editor with no document until a good query is in it.
   const [pasting, setPasting] = useState<number | null>(null);
@@ -176,6 +178,7 @@ export function StrategyView(props: StrategyViewProps) {
                   counts={counts}
                   canReview={canReview}
                   onUnfinished={onUnfinished}
+                  protocolSlot={protocolSlot}
                 />
               )
             }
@@ -249,6 +252,7 @@ export function StrategyView(props: StrategyViewProps) {
           </StrategyColumns>
         </>
       )}
+      {!strategyDocument && protocolSlot}
       <StartOverDialog
         // A dialog is not hidden with the view: it waits.
         open={visible && startingOver}
