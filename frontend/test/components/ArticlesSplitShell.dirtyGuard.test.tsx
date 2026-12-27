@@ -76,6 +76,7 @@ function renderShell(overrides: Partial<Parameters<typeof ArticlesSplitShell>[0]
         onSelectArticle,
         onDismiss: vi.fn(),
         onComplete: vi.fn(),
+        onRestore: vi.fn(),
         list: ({onArticleClick}) => (
             <>
                 <button onClick={() => onArticleClick('a1')}>row a1</button>
@@ -246,29 +247,39 @@ describe('ArticlesSplitShell dirty guard', () => {
         expect(getToggle()).toHaveAttribute('aria-pressed', 'true');
     });
 
-    it('resets dirty when the selection clears, so toggling afterward does not nag over an empty panel', async () => {
-        const {rerenderShell} = renderShell();
-
+    it('the URL letting go of a dirty article puts it back and asks, once', async () => {
+        const onRestore = vi.fn();
+        const onDismiss = vi.fn();
+        const {rerenderShell} = renderShell({onRestore, onDismiss});
         await userEvent.click(screen.getByRole('button', {name: 'make dirty'}));
-        // Precondition: the shell was actually told the form is dirty, or a
-        // shell that never wires onDirtyChange (or that already resets it too
-        // early) would pass the rest of this test vacuously. Prove it via the
-        // existing swap guard, then decline the swap so the article stays put.
-        await userEvent.click(screen.getByRole('button', {name: 'row a2'}));
-        expect(await screen.findByText('panelDiscardTitle')).toBeInTheDocument();
-        await userEvent.click(screen.getByRole('button', {name: 'panelDiscardCancel'}));
-        expect(screen.queryByText('panelDiscardTitle')).not.toBeInTheDocument();
 
-        // Simulate Cancel clearing the URL: ProjectView drops mode/articleId,
-        // unmounting ArticleSidePanel and swapping in the placeholder -- while
-        // the shell's `dirty` must reset even though nothing explicitly told it
-        // to (ArticleSidePanel is gone, so it cannot call onDirtyChange(false)).
+        rerenderShell({mode: null, articleId: null});
+        expect(await screen.findByText('panelDiscardTitle')).toBeInTheDocument();
+        expect(screen.getByTestId('article-side-panel')).toHaveTextContent('a1');
+        expect(onRestore).toHaveBeenCalledExactlyOnceWith({mode: 'edit', articleId: 'a1', view: 'details'});
+
+        // Back in the URL. Discard then goes where the person asked, without another question.
+        rerenderShell({});
+        await userEvent.click(screen.getByRole('button', {name: 'panelDiscardConfirm'}));
+        expect(onDismiss).toHaveBeenCalledOnce();
         rerenderShell({mode: null, articleId: null});
         expect(screen.queryByTestId('article-side-panel')).not.toBeInTheDocument();
-
-        await userEvent.click(getToggle());
-
         expect(screen.queryByText('panelDiscardTitle')).not.toBeInTheDocument();
+        await userEvent.click(getToggle());
+        expect(screen.queryByText('panelDiscardTitle')).not.toBeInTheDocument();
+    });
+
+    it('another dirty article asked for by the URL: Discard opens that one', async () => {
+        const onRestore = vi.fn();
+        const {rerenderShell} = renderShell({onRestore});
+        await userEvent.click(screen.getByRole('button', {name: 'make dirty'}));
+        rerenderShell({mode: 'add', articleId: null});
+        expect(screen.getByTestId('article-side-panel')).toHaveTextContent('a1');
+        rerenderShell({});
+        await userEvent.click(await screen.findByRole('button', {name: 'panelDiscardConfirm'}));
+        expect(onRestore).toHaveBeenLastCalledWith({mode: 'add', articleId: null, view: 'details'});
+        rerenderShell({mode: 'add', articleId: null});
+        expect(screen.getByTestId('article-side-panel')).toHaveTextContent('none');
     });
 
     it('on a phone Back to list asks before it drops the edits', async () => {

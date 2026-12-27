@@ -667,7 +667,7 @@ describe.each([
     await waitFor(() => expect(noBox()).toBeNull());
     expect(panelParam()).not.toBe('paste');
     // The text is gone with the panel.
-    if (new URLSearchParams(window.location.search).get('tab') === 'search') {
+    if (new URLSearchParams(window.location.search).get('tab') === 'articles') {
       await userEvent.click(await openButton());
       expect(box()).toHaveValue('');
     }

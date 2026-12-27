@@ -17,6 +17,7 @@ import type {OnUnfinished} from '@/hooks/search/useUnfinished';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur} from '@/lib/dialogOpener';
+import {sourcesLink} from '@/lib/protocol/view';
 import {checkFailureMessage, isStrategyChanged, runErrorMessage, splitAdvice} from '@/lib/search/searchErrors';
 import {runLabel} from '@/lib/search/sources';
 import {hasQuery} from '@/lib/search/strategyDocument';
@@ -209,12 +210,12 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
           )}
         </div>
       )}
-      {canReview && run.data && (
+      {canReview && run.data && !(run.told && run.data.import_status === 'failed') && (
         <div className="flex flex-wrap items-center gap-x-2">
           <p role="status" className="text-foreground">
             {run.data.import_status === 'failed' ? t('search', 'savedNotStarted') : t('protocolSearch', 'searchSaved')}
           </p>
-          <Button variant="link" size="xs" className={LINE_LINK} onClick={() => guardedNavigate(`/projects/${projectId}?tab=search`)}>
+          <Button variant="link" size="xs" className={LINE_LINK} onClick={() => guardedNavigate(sourcesLink(projectId))}>
             {t('protocolSearch', 'goToSources')}
           </Button>
         </div>

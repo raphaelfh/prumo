@@ -1,6 +1,7 @@
 /**
  * The Search view of the protocol page and Sources as the shell mounts them: a real history, the
  * header slot and the leave guard. They are two pages: going from one to the other unmounts the first.
+ * Articles, the other view of the page of Sources, is a text box here: Sources is kept, hidden, under it.
  * A test file that opens the Search view mocks `useAuth` itself.
  */
 import {act, render, screen, within} from '@testing-library/react';
@@ -9,6 +10,7 @@ import {QueryClient, QueryClientProvider, type DefaultOptions} from '@tanstack/r
 import {BrowserRouter, Route, Routes, useLocation, useNavigate} from 'react-router';
 import {http, HttpResponse} from 'msw';
 
+import {ArticlesPage} from '@/components/articles/ArticlesPage';
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
 import {OldLinks} from '@/components/navigation/OldLinks';
 import {ProtocolPage} from '@/components/protocol/ProtocolPage';
@@ -19,6 +21,7 @@ import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
 import {createProtocolServer} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
+import {articlesViewOf} from '@/lib/protocol/view';
 import type {ProtocolRead} from '@/lib/protocol/fields';
 import type {PubmedCheckRead, SearchRow, SearchStarted} from '@/services/searchService';
 import type {StrategyDocument, Term} from '@/lib/search/strategyDocument';
@@ -36,7 +39,7 @@ type SuggestionStart = components['schemas']['SuggestionStart'];
 type SuggestionDecisions = components['schemas']['SuggestionDecisions'];
 
 export const SEARCHES_URL = '*/api/v1/projects/:projectId/searches';
-export const LIST_PATH = '/projects/p1?tab=search';
+export const LIST_PATH = '/projects/p1?tab=articles&articlesTab=sources';
 
 export const searchRow = (over: Partial<SearchRow> = {}): SearchRow => ({
   id: 's1',
@@ -351,23 +354,29 @@ export async function termAction(term: string, item: string): Promise<void> {
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 }
 
+/** Reads the slot apart from the page, as `Topbar` does: a page under its reader would fill it again and again. */
+const Header = () => <header>{useHeaderActions()}</header>;
+
 function Shell() {
-  const actions = useHeaderActions();
   const go = useGuardedNavigate();
   const guarded = useGuardedAction();
   const navigate = useNavigate();
   const {pathname, search} = useLocation();
   const projectId = pathname.split('/')[2];
-  const tab = new URLSearchParams(search).get('tab');
+  const params = new URLSearchParams(search);
+  const tab = params.get('tab');
   return (
     <>
-      <header>{actions}</header>
+      <Header />
       <nav>
         <button type="button" onClick={() => go(STRATEGY_PATH)}>
           Strategy view
         </button>
         <button type="button" onClick={() => go(LIST_PATH)}>
           Sources view
+        </button>
+        <button type="button" onClick={() => go('/projects/p1?tab=articles')}>
+          Articles view
         </button>
         <button type="button" onClick={() => go(DOCUMENT_PATH)}>
           Document view
@@ -393,7 +402,14 @@ function Shell() {
       </nav>
       {/* Keyed as `ProjectView` does it. */}
       {tab === 'protocol' && <ProtocolPage key={projectId} projectId={projectId} projectName="Heart study" />}
-      {tab === 'search' && <SearchSection key={projectId} projectId={projectId} />}
+      {tab === 'articles' && (
+        <ArticlesPage
+          key={projectId}
+          view={articlesViewOf(params)}
+          articles={<input aria-label="Find an article" />}
+          sources={<SearchSection projectId={projectId} />}
+        />
+      )}
       <LeaveGuardDialog />
     </>
   );

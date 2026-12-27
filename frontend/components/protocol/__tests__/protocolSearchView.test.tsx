@@ -206,7 +206,7 @@ describe('the Search view beside the document: what is kept, asked and sent', ()
     await press('Strategy view');
     await press('Go to Sources');
     await press('Leave without saving');
-    await waitFor(() => expect(address()).toBe('/projects/p1?tab=search'));
+    await waitFor(() => expect(address()).toBe('/projects/p1?tab=articles&articlesTab=sources'));
   });
 });
 

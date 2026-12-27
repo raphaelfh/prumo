@@ -1,4 +1,4 @@
-/** A run that ends after the person left its page is told by a toast, and only then. */
+/** A run that ends while the person is not on its view is told by a toast, once, and only then. */
 import {act, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
@@ -162,6 +162,59 @@ describe.each(KINDS)('a %s run that ends after the person left', (kind) => {
     await settle();
     expect(said).not.toHaveBeenCalled();
     expect(usePubmedImportRuns.getState().refusedQueries).toEqual({});
+  });
+});
+
+describe.each(['paste', 'register'] as const)('a %s run that ends while Articles is shown', (kind) => {
+  const ENDS: [string, () => Response, string][] = [
+    ['refused', refused, 'did not answer. Nothing was saved.'],
+    ['lost', lostAnswer, 'The search may have been saved'],
+    ['saved but not started', notStarted, 'The search is saved, but its import did not'],
+  ];
+  const toArticles = async () => {
+    await press('Articles view');
+    await screen.findByRole('textbox', {name: 'Find an article'});
+  };
+
+  it.each(ENDS)('%s: one toast, and nothing on return', async (_, answer, message) => {
+    const release = await runOf(kind, answer);
+    await toArticles();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    release();
+    await waitFor(() => expect(said).toHaveBeenCalled());
+    await settle();
+    await press('Sources view');
+    await screen.findByRole('heading', {name: 'Databases'});
+    await settle();
+    expect(said).toHaveBeenCalledTimes(1);
+    expect(said.mock.calls[0][0]).toContain(`Your ${NAME[kind]} search:`);
+    expect(said.mock.calls[0][0]).toContain(message);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText(new RegExp(message.slice(0, 20)))).toBeNull();
+  });
+
+  it.each(ENDS)('%s, back before the answer: said in the view, no toast', async (_, answer, message) => {
+    const release = await runOf(kind, answer);
+    await toArticles();
+    await press('Sources view');
+    release();
+    expect(await screen.findByText(new RegExp(message.slice(0, 20)))).toBeInTheDocument();
+    await settle();
+    expect(said).not.toHaveBeenCalled();
+  });
+
+  it('told, then on to Screening: no second toast', async () => {
+    const release = await runOf(kind, refused);
+    await toArticles();
+    release();
+    await waitFor(() => expect(said).toHaveBeenCalled());
+    await settle();
+    await press('Go to PRISMA');
+    // The refused text is unsaved again; a register run has nothing typed.
+    if (kind === 'paste') await press('Leave without saving');
+    await waitFor(() => expect(screen.queryByRole('textbox', {name: 'Find an article'})).toBeNull());
+    await settle();
+    expect(said).toHaveBeenCalledTimes(1);
   });
 });
 

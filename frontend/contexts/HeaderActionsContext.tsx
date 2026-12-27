@@ -17,6 +17,8 @@
  */
 import {createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode} from 'react';
 
+import {useViewActive} from '@/contexts/ViewActiveContext';
+
 type SlotSetter<T = ReactNode> = (value: T) => void;
 
 /** The way back from a page inside a section: the name of the place it goes to. */
@@ -67,12 +69,14 @@ export function HeaderActionsProvider({children}: {children: ReactNode}) {
   );
 }
 
+/** A view kept but hidden leaves the slot to the one on screen: every cleanup of a commit runs before its effects. */
 function useFillSlot<T>(setSlot: SlotSetter<T | null> | null, value: T | null): void {
+  const active = useViewActive();
   useEffect(() => {
-    if (!setSlot) return;
+    if (!setSlot || !active) return;
     setSlot(value);
     return () => setSlot(null);
-  }, [setSlot, value]);
+  }, [setSlot, value, active]);
 }
 
 /** Topbar-side: the action node a page has provided, or null. */
@@ -127,9 +131,10 @@ export function useSidePanelDocked(): boolean {
 /** Page-side: say so while mounted. */
 export function useSetSidePanelDocked(docked: boolean): void {
   const setDocked = useContext(SidePanelDockedSetter);
+  const active = useViewActive();
   useLayoutEffect(() => {
-    if (!setDocked) return;
+    if (!setDocked || !active) return;
     setDocked(docked);
     return () => setDocked(false);
-  }, [setDocked, docked]);
+  }, [setDocked, docked, active]);
 }

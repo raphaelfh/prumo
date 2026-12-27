@@ -56,6 +56,7 @@ const baseProps = {
     onSelectArticle: vi.fn(),
     onDismiss: vi.fn(),
     onComplete: vi.fn(),
+    onRestore: vi.fn(),
 };
 
 /** Renders whatever the current page filled into the panel-toggle slot —

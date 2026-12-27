@@ -3,9 +3,10 @@
  * search still lacks. Run and retry stay pending until the list is read again,
  * so a second press cannot make a second search.
  */
-import {useMutation, useQueryClient} from '@tanstack/react-query';
-import {useEffect, useRef} from 'react';
+import {useMutation, useQueryClient, type MutateOptions} from '@tanstack/react-query';
+import {useEffect, useRef, useState} from 'react';
 
+import {useViewActive} from '@/contexts/ViewActiveContext';
 import {toastRunEnded} from '@/hooks/search/useHeldRun';
 import {useSingleFlightMutation} from '@/hooks/shared/useSingleFlightMutation';
 import type {ErrorResult} from '@/lib/error-utils';
@@ -39,13 +40,14 @@ interface SearchWriteEnds<TInput> {
   onRefused?: (error: Error, input: TInput) => void;
   /** Says how it ended once the component that sent it is gone, or not on screen. `why` names no word of the search. */
   whenGone?: {source: RunSource; why: (error: Error) => string};
-  /** False while the component is kept, hidden: nobody reads there how the write ends. */
+  /** False while the component is kept, hidden by its page: nobody reads there how the write ends. A hidden `ViewActive` counts the same. */
   visible?: boolean;
 }
 
 /** What lands after the person changed is dropped: it was the earlier one's. */
 const isStillTheirs = (signIn: unknown) => signIn === usePubmedImportRuns.getState().signIn;
 
+/** `told`: a toast already said how the last write ended, so the screen does not say it again: `error` is null. */
 export function useSearchWrite<TInput>(
   projectId: string,
   write: (input: TInput) => Promise<ErrorResult<SearchStarted>>,
@@ -60,12 +62,15 @@ export function useSearchWrite<TInput>(
       gone.current = true;
     };
   }, []);
-  const onScreen = useRef(visible);
+  const active = useViewActive();
+  const seen = visible && active;
+  const onScreen = useRef(seen);
   useEffect(() => {
-    onScreen.current = visible;
-  }, [visible]);
+    onScreen.current = seen;
+  }, [seen]);
   const away = () => gone.current || !onScreen.current;
-  return useSingleFlightMutation<SearchStarted, TInput>({
+  const [told, setTold] = useState(false);
+  const mutation = useSingleFlightMutation<SearchStarted, TInput>({
     onMutate: () => usePubmedImportRuns.getState().signIn,
     mutationFn: (input) => unwrap(write(input)),
     // At hook level, so it lands even if the panel or the row is gone by then.
@@ -80,6 +85,8 @@ export function useSearchWrite<TInput>(
         if (!whenGone || !isStillTheirs(signIn)) return;
         if (error) toastRunEnded(whenGone.source, whenGone.why(error));
         else if (started?.import_status === 'failed') toastRunEnded(whenGone.source, t('search', 'savedNotStarted'));
+        else return;
+        setTold(true);
       };
       const wasAway = away();
       if (wasAway) tell();
@@ -88,6 +95,12 @@ export function useSearchWrite<TInput>(
       if (!wasAway && away()) tell();
     },
   });
+  const mutate = (input: TInput, callbacks?: MutateOptions<SearchStarted, Error, TInput>) => {
+    const taken = mutation.mutate(input, callbacks);
+    if (taken) setTold(false);
+    return taken;
+  };
+  return {...mutation, mutate, told, error: told ? null : mutation.error};
 }
 
 /** `why`: the reason a run was refused, in the words the screen uses. */

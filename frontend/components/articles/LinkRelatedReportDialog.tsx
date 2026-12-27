@@ -61,6 +61,7 @@ interface Props {
 export function LinkRelatedReportDialog({projectId, current, study, linkedLabels, open, onOpenChange}: Props) {
   const create = useCreateStudy(projectId);
   const add = useLinkReport(projectId);
+  const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Article | null>(null);
   const [role, setRole] = useState<Role>('secondary');
   const [justification, setJustification] = useState('');
@@ -110,6 +111,8 @@ export function LinkRelatedReportDialog({projectId, current, study, linkedLabels
           projectId={projectId}
           currentId={current.id}
           linkedLabels={linkedLabels}
+          query={query}
+          onQueryChange={setQuery}
           selectedId={selected?.id ?? null}
           onSelect={(next) => {
             setSelected(next);

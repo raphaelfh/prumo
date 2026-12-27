@@ -1,4 +1,5 @@
 import {useEffect} from 'react';
+import {useViewActive} from '@/contexts/ViewActiveContext';
 import {prefixBefore} from '@/hooks/useKeyboardShortcuts';
 import {singleKeysOn} from '@/lib/singleKeys';
 
@@ -11,7 +12,7 @@ export interface UseListKeyboardShortcutsOptions {
     hasActiveFilters?: boolean;
     selectAll?: () => void;
     selectFiltered?: () => void;
-    /** False registers no listener (a host shell owns the keys). Default true. */
+    /** False registers no listener (a host shell owns the keys), and neither does a hidden view. Default true. */
     enabled?: boolean;
 }
 
@@ -32,8 +33,10 @@ export function useListKeyboardShortcuts({
                                              selectFiltered,
                                              enabled = true,
                                          }: UseListKeyboardShortcutsOptions) {
+    const active = useViewActive();
+    const listening = enabled && active;
     useEffect(() => {
-        if (!enabled) return;
+        if (!listening) return;
         const handleKeyDown = (e: KeyboardEvent) => {
             const prefix = prefixBefore(e);
             const target = e.target as HTMLElement;
@@ -95,7 +98,7 @@ export function useListKeyboardShortcuts({
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [
-        enabled,
+        listening,
         searchInputRef,
         setFilterPopoverOpen,
         filterPopoverOpen,

@@ -61,7 +61,7 @@ describe('SearchSection', () => {
     expect(screen.queryByRole('region', {name: 'Databases'})).toBeNull();
   });
 
-  it('an empty project offers Build a search, and ?tab=search opens Sources', async () => {
+  it('an empty project offers Build a search, and Sources opens on its list', async () => {
     serve(() => []);
     renderSearch();
     await screen.findByText('No search yet');

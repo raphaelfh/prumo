@@ -25,6 +25,7 @@ import {
     ListCount,
     ListDisplaySortPopover,
     ListFilterPanel,
+    type OptionSearch,
     SortIconHeader,
     ListToolbarSearch,
     ResponsiveList,
@@ -310,6 +311,8 @@ export function ArticlesList({
         field.id === 'has_main_file' ? {...field, disabled: mainFileIds === null} : field,
     );
     const [filterPopoverOpen, setFilterPopoverOpen] = useState(false);
+    // Held here: the filter popover goes while Sources is shown.
+    const [optionSearch, setOptionSearch] = useState<OptionSearch>(null);
 
     // Visible columns
     const [visibleColumns, setVisibleColumns] = useState<Record<string, boolean>>(() => {
@@ -628,6 +631,8 @@ export function ArticlesList({
                                 values={filterValues}
                                 onChange={setFilterValues}
                                 facetedValues={facetedValues}
+                                optionSearch={optionSearch}
+                                onOptionSearchChange={setOptionSearch}
                             />
                         </FilterButtonWithPopover>
                         <ListDisplaySortPopover

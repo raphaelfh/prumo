@@ -513,6 +513,6 @@ describe('after a save', () => {
     await press('Go to Sources');
     expect(await screen.findByRole('alertdialog', {name: 'Leave without saving?'})).toBeVisible();
     await press('Leave without saving');
-    await waitFor(() => expect(window.location.search).toBe('?tab=search'));
+    await waitFor(() => expect(window.location.search).toBe('?tab=articles&articlesTab=sources'));
   });
 });

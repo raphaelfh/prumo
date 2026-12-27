@@ -13,6 +13,7 @@ import type {ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {editsIn} from '@/lib/protocol/ledger';
 import {blockingEdit, type SaveOff} from '@/lib/protocol/searchSave';
+import {sourcesLink} from '@/lib/protocol/view';
 
 /** `unread` is said by the state line, above. */
 const REASONS = {
@@ -109,7 +110,7 @@ function ManagerSave({doc, draft, off, saving, stateId, buttonRef, goTo, onAmend
             <p role="status" className="text-foreground">
               {t('protocolSearch', 'saved')}
             </p>
-            <Button variant="link" size="xs" className={LINE_LINK} onClick={() => guardedNavigate(`/projects/${projectId}?tab=search`)}>
+            <Button variant="link" size="xs" className={LINE_LINK} onClick={() => guardedNavigate(sourcesLink(projectId))}>
               {t('protocolSearch', 'goToSources')}
             </Button>
           </div>

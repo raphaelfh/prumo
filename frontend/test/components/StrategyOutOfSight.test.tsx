@@ -81,7 +81,7 @@ describe('a run from Search that ends while another view of the protocol is on s
       'The search is saved, but its import did not',
       'Document view',
     ],
-  ])('%s: it is told once, and the view still says it on return', async (_, answer, message, view) => {
+  ])('%s: it is told once, and nothing on return', async (_, answer, message, view) => {
     const release = await running(answer);
     await press(view);
     await release();
@@ -90,8 +90,9 @@ describe('a run from Search that ends while another view of the protocol is on s
     expect(said).toHaveBeenCalledTimes(1);
     expect(said.mock.calls[0][0]).toContain(message);
     await press('Strategy view');
-    expect(await screen.findByText((text) => text.includes(message))).toBeVisible();
+    expect(await screen.findByRole('button', {name: /^Run and import/})).toBeVisible();
     await settle();
+    expect(screen.queryByText((text) => text.includes(message))).toBeNull();
     expect(said).toHaveBeenCalledTimes(1);
   });
 
@@ -113,7 +114,7 @@ describe('a strategy not saved, off Search', () => {
     server.use(http.put('*/api/v1/projects/:projectId/search-strategy', lostAnswer));
     await userEvent.type(await screen.findByRole('textbox', {name: 'Add a term'}), 'sepsis{Enter}');
     await screen.findByText('Not saved', {}, LATER);
-    await act(async () => window.history.pushState(null, '', '/projects/p1?tab=search'));
+    await act(async () => window.history.pushState(null, '', '/projects/p1?tab=articles&articlesTab=sources'));
     await act(async () => void window.dispatchEvent(new PopStateEvent('popstate')));
     await waitFor(() => expect(said).toHaveBeenCalled());
     return api;

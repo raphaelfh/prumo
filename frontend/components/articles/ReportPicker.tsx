@@ -3,8 +3,6 @@
  * before the user types. The current report and the reports removed as duplicates are never
  * offered; a report already in a study is listed as unavailable with its study named.
  */
-import {useState} from 'react';
-
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
@@ -23,15 +21,26 @@ interface ReportPickerProps {
   linkedLabels: ReadonlyMap<string, string>;
   /** More reports never offered (for example the ones already flagged with the current one). */
   excludeIds?: ReadonlySet<string>;
+  /** The search text: held by the dialog, whose content goes while Sources is shown. */
+  query: string;
+  onQueryChange: (query: string) => void;
   selectedId: string | null;
   onSelect: (article: Article) => void;
 }
 
-export function ReportPicker({projectId, currentId, linkedLabels, excludeIds, selectedId, onSelect}: ReportPickerProps) {
+export function ReportPicker({
+  projectId,
+  currentId,
+  linkedLabels,
+  excludeIds,
+  query,
+  onQueryChange,
+  selectedId,
+  onSelect,
+}: ReportPickerProps) {
   const library = useLibraryArticlesQuery(projectId);
   // The library list carries no duplicate flag.
   const removed = useRemovedDuplicateIds(projectId);
-  const [query, setQuery] = useState('');
 
   if (library.isPending || removed.isPending) {
     return (
@@ -65,7 +74,7 @@ export function ReportPicker({projectId, currentId, linkedLabels, excludeIds, se
         type="search"
         aria-label={t('studies', 'searchLabel')}
         value={query}
-        onChange={(event) => setQuery(event.target.value)}
+        onChange={(event) => onQueryChange(event.target.value)}
       />
       {!typed && <p className="text-[13px] text-muted-foreground">{t('studies', 'searchHint')}</p>}
       {typed && matches.length === 0 && <p className="text-[13px] text-muted-foreground">{t('studies', 'noMatch')}</p>}

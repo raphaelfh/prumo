@@ -1,4 +1,4 @@
-/** The Sources section: every search of the project, with what it brought in, and the panels that add one. */
+/** The Sources view: every search of the project, with what it brought in, and the panels that add one. */
 import {zodResolver} from '@hookform/resolvers/zod';
 import {ClipboardPaste, NotebookPen} from 'lucide-react';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
@@ -18,6 +18,7 @@ import {SearchListSkeleton} from '@/components/search/SearchListSkeleton';
 import {WithdrawSearchDialog} from '@/components/search/WithdrawSearchDialog';
 import {Button} from '@/components/ui/button';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
+import {useViewActive} from '@/contexts/ViewActiveContext';
 import {forgetRun} from '@/hooks/search/useHeldRun';
 import {usePanelGuard} from '@/hooks/search/usePanelGuard';
 import {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
@@ -70,6 +71,8 @@ interface Change {
 export function SearchSection({projectId}: {projectId: string}) {
   const {data, isError, dataUpdatedAt, refetch} = useSearches(projectId);
   const [searchParams] = useSearchParams();
+  // False while Articles is shown: this view is kept under it.
+  const active = useViewActive();
   const panel = searchParams.get('searchPanel');
   const nothingYet = data?.searches.length === 0;
   // The strategy, whose concepts the register panel searches. With no search yet the way in names it.
@@ -78,9 +81,9 @@ export function SearchSection({projectId}: {projectId: string}) {
   // Until the read answers, the line and the first button keep their place unseen: they would change under the pointer.
   const settled = planned || reading.page !== undefined || reading.loadError !== null;
   // The last search run here: said when its import did not start.
-  const [saved, setSaved] = useState<SearchStarted | null>(null);
-  // The search whose row takes the focus, once it is in the list.
-  const [toFocus, setToFocus] = useState<string | null>(null);
+  const [saved, setSaved] = useState<(SearchStarted & {from: 'paste' | 'register'}) | null>(null);
+  // The search whose row takes the focus, once it is in the list. `away`: it was saved while Articles was shown.
+  const [toFocus, setToFocus] = useState<{id: string; away: boolean} | null>(null);
   const guardedNavigate = useGuardedNavigate();
   // Opens the Search view of the protocol; it starts nothing.
   const onBuild = () => guardedNavigate(searchViewLink(projectId));
@@ -122,7 +125,7 @@ export function SearchSection({projectId}: {projectId: string}) {
     },
   });
   // Unsaved text keeps its panel while the URL is away from it.
-  const shown = logUnsaved ? 'log' : pasteUnsaved ? 'paste' : panel;
+  const shown = logUnsaved ? 'log' : pasteUnsaved ? 'paste' : guard.panel;
 
   // As the paste panel opens, whatever opened it, or as the refusal arrives while it is open,
   // its empty box gets back the text of a run under way or refused.
@@ -141,10 +144,10 @@ export function SearchSection({projectId}: {projectId: string}) {
   // A run's answer outlives the render that sent it, and may outlive its panel: it goes to the
   // latest handler, which does not close a panel opened since.
   const runSaved = (from: 'paste' | 'register', run: SearchStarted) => {
-    setSaved(run);
+    setSaved({...run, from});
     // A later query was saved: an earlier refused one is not offered again.
     if (from === 'paste') dropRefusedQuery(projectId);
-    setToFocus(shown === from ? run.search_id : null);
+    setToFocus(shown === from ? {id: run.search_id, away: !active} : null);
     if (shown === from) guard.done();
   };
   const latestRunSaved = useRef(runSaved);
@@ -184,6 +187,13 @@ export function SearchSection({projectId}: {projectId: string}) {
   const savedRow = data?.searches.find((row) => row.id === saved?.search_id);
   const [startedId, setStartedId] = useState<string | null>(null);
   if (savedRow && savedRow.id !== startedId && importUnderWay(savedRow)) setStartedId(savedRow.id);
+
+  // A toast already said that its import did not start: over for good too.
+  const [toldId, setToldId] = useState<string | null>(null);
+  const savedRun = saved?.from === 'paste' ? pasteRun : registerRun;
+  if (saved && savedRun.told && savedRun.data?.search_id === saved.search_id && saved.search_id !== toldId) {
+    setToldId(saved.search_id);
+  }
 
   const canReview = data?.can_review ?? false;
   const openPaste = () => {
@@ -274,12 +284,13 @@ export function SearchSection({projectId}: {projectId: string}) {
   );
 
   useEffect(() => {
-    if (!toFocus) return;
-    const row = root.current?.querySelector<HTMLElement>(`[data-search-id="${toFocus}"]`);
+    if (!toFocus || !active) return;
+    const row = root.current?.querySelector<HTMLElement>(`[data-search-id="${toFocus.id}"]`);
     if (!row) return;
-    row.focus();
+    // On return to this view, the control that brought the person here keeps the focus.
+    if (!toFocus.away || document.activeElement === document.body) row.focus();
     setToFocus(null);
-  }, [toFocus, data]);
+  }, [toFocus, data, active]);
 
   return (
     <div ref={root} className="space-y-3 p-2 text-[13px]">
@@ -316,7 +327,7 @@ export function SearchSection({projectId}: {projectId: string}) {
           lost={log.lostAt === null ? null : dataUpdatedAt < log.lostAt ? 'reading' : 'read'}
           onLogged={(id) => {
             forgetEndedRuns();
-            setToFocus(id);
+            setToFocus({id, away: false});
             guard.done();
           }}
           onAddFile={(forSearch, opener) => openFiles(forSearch, log.saved?.id ?? null, true, opener)}
@@ -324,7 +335,7 @@ export function SearchSection({projectId}: {projectId: string}) {
           onSearchRegister={openRegister}
           onClose={() => {
             if (!log.saved) return guard.close();
-            setToFocus(log.saved.id);
+            setToFocus({id: log.saved.id, away: false});
             guard.done();
           }}
         />
@@ -402,7 +413,7 @@ export function SearchSection({projectId}: {projectId: string}) {
             />
           ),
       )}
-      {saved?.import_status === 'failed' && saved.search_id !== startedId && (
+      {saved?.import_status === 'failed' && saved.search_id !== startedId && saved.search_id !== toldId && (
         <p role="status" className="max-w-[36em] text-foreground">
           {t('search', 'savedNotStarted')}
         </p>

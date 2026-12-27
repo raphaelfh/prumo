@@ -5,7 +5,7 @@
  * tests stay small.
  */
 import {describe, expect, it} from 'vitest';
-import {deriveSidebarNav, sidebarItems, tabIdToLabel, workspaceSectionTitle, type SidebarNavGroup} from './sidebarConfig';
+import {deriveSidebarNav, sidebarItems, workspaceSectionTitle, type SidebarNavGroup} from './sidebarConfig';
 
 /** Every leaf entry of the groups, the nested children in place of their group. */
 const flatEntries = (groups: SidebarNavGroup[]) =>
@@ -49,14 +49,11 @@ describe('deriveSidebarNav', () => {
     expect(groups.some((g) => g.title === workspaceSectionTitle)).toBe(false);
   });
 
-  it('opens the Review group with Sources, without a shortcut', () => {
-    const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'search', pathname: '/projects/p1', search: ''});
+  it('opens the Review group with Articles, which holds Sources', () => {
+    const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'articles', pathname: '/projects/p1', search: '?tab=articles&articlesTab=sources'});
 
-    expect(groups[1].items.map((i) => i.id)).toEqual(['search', 'articles', 'screening', 'extraction', 'quality', 'prisma']);
-    expect(groups[1].items[0]).toMatchObject({label: 'Sources', path: '/projects/p1?tab=search', active: true});
-    expect(flatEntries(groups).find((i) => i.id === 'search')?.shortcut).toBeUndefined();
-    // What the breadcrumb reads.
-    expect(tabIdToLabel.search).toBe('Sources');
+    expect(groups[1].items.map((i) => i.id)).toEqual(['articles', 'screening', 'extraction', 'quality', 'prisma']);
+    expect(groups[1].items[0]).toMatchObject({label: 'Articles', path: '/projects/p1?tab=articles', active: true});
   });
 
   it('keeps the project items on the G prefix, but for these', () => {
@@ -67,7 +64,6 @@ describe('deriveSidebarNav', () => {
       'protocol-eligibility',
       'protocol-methods',
       'protocol-registration',
-      'search',
     ]);
   });
 
@@ -144,7 +140,6 @@ describe('deriveSidebarNav', () => {
       'overview',
       'protocol',
       'settings',
-      'search',
       'articles',
       'screening',
       'extraction',

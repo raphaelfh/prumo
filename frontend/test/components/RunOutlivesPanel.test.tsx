@@ -1,4 +1,4 @@
-/** A run goes on when its panel closes or Search is on screen: how it ended is told, and nobody is moved. */
+/** A run goes on when its panel closes or another view is on screen: how it ended is told, and nobody is moved. */
 import {act, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
@@ -326,5 +326,71 @@ describe('a run that ends while Search is on screen', () => {
     await press('Check on PubMed');
     await userEvent.click(await screen.findByRole('button', {name: /Run and import/}));
     await endsInSearch(saved, release);
+  });
+});
+
+describe('a run that is saved while Articles is shown', () => {
+  const RUNS: [string, () => Promise<{saved: () => void; release: () => void}>][] = [
+    [
+      'on ClinicalTrials.gov',
+      async () => {
+        const {register, saved} = setUp();
+        return {saved, release: await runHeld(register)};
+      },
+    ],
+    [
+      'a pasted PubMed query',
+      async () => {
+        const {saved} = setUp();
+        return {saved, release: (await pasteHeld()).release};
+      },
+    ],
+  ];
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+
+  async function endsInArticles(start: () => Promise<{saved: () => void; release: () => void}>) {
+    const {saved, release} = await start();
+    await press('Articles view');
+    await screen.findByRole('textbox', {name: 'Find an article'});
+    saved();
+    release();
+    await waitFor(() => expect(newRow()).not.toBeNull());
+    await settle();
+  }
+
+  it.each(RUNS)('a run saved while Articles is shown moves nobody: %s', async (_, start) => {
+    const said = vi.spyOn(toast, 'error');
+    await endsInArticles(start);
+    expect(param('tab')).toBe('articles');
+    expect(param('articlesTab')).toBeNull();
+    expect(param('searchPanel')).toBeNull();
+    expect(button('Articles view')).toHaveFocus();
+    expect(said).not.toHaveBeenCalled();
+  });
+
+  it.each(RUNS)('its row takes the focus on return by Back: %s', async (_, start) => {
+    await endsInArticles(start);
+    await act(async () => {
+      (document.activeElement as HTMLElement).blur();
+      window.history.back();
+    });
+    await waitFor(() => expect(newRow()).toHaveFocus());
+    // The entry it comes back to named the panel, whose search is saved.
+    await waitFor(() => expect(param('searchPanel')).toBeNull());
+    expect(screen.queryByRole('textbox', {name: 'PubMed query'})).toBeNull();
+    expect(screen.queryByRole('heading', {name: TITLE})).toBeNull();
+  });
+
+  it.each(RUNS)('it does not take it from the view tab: %s', async (_, start) => {
+    await endsInArticles(start);
+    await press('Sources view');
+    await settle();
+    expect(newRow()).toBeVisible();
+    expect(button('Sources view')).toHaveFocus();
+    expect(param('searchPanel')).toBeNull();
+    // Forgotten: it is not taken later either.
+    act(() => (document.activeElement as HTMLElement).blur());
+    await settle();
+    expect(newRow()).not.toHaveFocus();
   });
 });
