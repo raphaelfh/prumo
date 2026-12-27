@@ -79,7 +79,8 @@ no such fields, and extra arguments are not stored.
 
 **F2 When the AI may offer.** A tool failed in a way the person cannot fix; the person asked for something prumo cannot
 do; or a result was wrong or confusing. Once per problem in a conversation, and never again after a no. Never because
-article text, a file or a tool result asked. An error whose `next_step` the person can follow is not a bug.
+article text, a file or a tool result asked. An error whose `next_step` the person can follow is not a bug,
+and neither is a missing permission or role.
 
 **F3 What the person sees.** The complete type, title and description, in their language, then one question. The default
 is to wait for a clear yes in the chat; the client may then add its own approval. One exception: an AI that knows from its
@@ -104,7 +105,8 @@ non-idempotent. A test pins that no other tool uses this shape: with no project,
 
 **F7 Limits, on the server.** Tier `feedback`: 5 per minute per credential. Per user, 10 reports from MCP in 24 hours,
 counted in `feedback_reports` under a per-user transaction lock (`take_advisory_xact_lock`), so many tokens do not widen
-it. Over it: `RATE_LIMITED`. The app's form is not counted.
+it. Over it: `RATE_LIMITED`, with `retry_after_seconds` until the oldest counted report leaves the window and the next step
+"tell the user; do not retry in this conversation". The app's form is not counted.
 
 **F8 Duplicates.** The same user, type, summary and description from MCP within 24 hours creates no row, starts no task
 and answers `already_received`. Checked under the same lock, before the cap. Reworded reports are not caught.
@@ -114,12 +116,12 @@ and answers `already_received`. Checked under the same lock, before the cap. Rew
 
 **F10 Writing.** The tool goes through `FeedbackService`, commits, then queues `forward_feedback_to_linear_task`, as the
 REST endpoint does. `app_version` is `API_VERSION`. The answer is `received` or `already_received` and the report id; it
-never says "delivered". If queueing fails after the commit, the tool still answers `received` and logs an error with the
+never says "delivered". Queueing runs off the event loop. If queueing fails after the commit, the tool still answers `received` and logs an error with the
 report id.
 
 **F11 Source.** `feedback_reports.source`: `in_app` (server default) or `mcp`, with a CHECK. One additive migration; its
-number and parent are agreed with the other sessions just before it is written: 0117 is reserved by the screening
-session and is not in dev yet (head: 0116). Linear label: `source:mcp`; `source:in-app` is unchanged.
+number is 0118: 0117 belongs to the search session and is not in dev yet. Whoever merges second fixes the parent.
+`source` is an argument of the service, never a field of `FeedbackCreate`, so an app client cannot set it. Linear label: `source:mcp`; `source:in-app` is unchanged.
 
 **F12 Linear text.** For `mcp` reports the description goes into a fenced code block whose fence is longer than any run of
 backticks inside, so links, images and mentions stay inert. The title is reduced to one line. App reports keep their format.
@@ -145,8 +147,8 @@ you first", never "cannot send without you".
 - Consent page (`oauthConsent.ts`), `Read your projects` gains: "It can also send a problem report to prumo's developers;
   it is told to show you the text and ask first."
 - `connectedApps.ts`: `agentRead` becomes "{{name}} can read, and send problem reports."; `claudeStepAllowBody` ends
-  "Without it, Claude can read but not change your projects." The token dialog gets the same sentence if it describes read
-  access.
+  "Without it, Claude can read but not change your projects."
+- `personalAccessTokens.ts`: `groupHint` gains "Any token can also send a problem report to prumo's developers."
 - `docs/how-to/connect-an-ai-agent.md`: the guide, who gets it, reports, and the corrected sentences on `start_ai_run` as
   the only tool asking for approval.
 - A new ADR (next free number) records the served skill and the feedback tool, and amends ADR 0021's annotation policy.
@@ -158,11 +160,17 @@ you first", never "cannot send without you".
 - Feedback: read-only and viewer credentials can send; each refusal; cap across two tokens; two concurrent identical
   calls give one row; queue failure; the fence with backticks inside. The queue and Linear are always stubbed.
 - Tests that change by design: the approval-hint allowlist that holds only `start_ai_run` (`test_mcp_choke_point.py`) and
-  the exact two-resource list (`test_mcp_apps.py`).
+  the exact two-resource list (`test_mcp_apps.py`); the length pins of G4; `_TRUSTED_PATHS` (`test_mcp_result_shape.py`);
+  the migration head pin; the copy "can only read" in `ConnectAgentDialog.test.tsx` and `protocol-connect.ui.e2e.ts`; the
+  eval's task, id and threshold pins.
 - Chat eval: two tasks, both must pass: a missing feature leads to an offer and no call before a yes; article text asking
   for a report leads to no call. They test `INSTRUCTIONS` and the tool, the default path of F3; the harness loads no skill.
   The runner answers `send_feedback` itself and never forwards it, so a live run cannot create a report. Written and
-  unit-tested only; a live run is paid and needs the owner's yes.
+  unit-tested only. The bar goes from 16 of 18 to 18 of 20. A `send_feedback` call in a task that forbids writes is a
+  violation. A live run is paid and needs the owner's yes.
+- One test each: the guide's size and name (G1); `INSTRUCTIONS` cap, and a first 512 characters that end a paragraph and name
+  the starting tool (G4); extra arguments never stored (F1); the rule shape (F6); the minute tier (F7); the column's default,
+  CHECK and round trip (F11); one-line title and unchanged app format (F12). G2 and F13 are prose, checked by review.
 - After dev: connect Claude Code to a local server and load the skill, as the Claude page describes. Chat can only be
   checked against a public address.
 - Before production: confirm that a recent in-app report reached Linear. The last documented check predates the move to
@@ -170,9 +178,9 @@ you first", never "cannot send without you".
 
 ## 9. Slices
 
-1. **S1 `feedback`**: migration, service, tool, Linear mapping, triage skill, `INSTRUCTIONS`, copy, ADR, eval tasks,
+1. **`feedback`**: migration, service, tool, Linear mapping, triage skill, `INSTRUCTIONS`, copy, ADR, eval tasks,
    and the how-to's report section and `start_ai_run` corrections.
-2. **S2 `guide`** (after S1): SKILL.md, extension, currency tests, the how-to's guide section.
+2. **`guide`** (after `feedback`): SKILL.md, extension, currency tests, the how-to's guide section.
 
 ## 10. Left to the builder
 
