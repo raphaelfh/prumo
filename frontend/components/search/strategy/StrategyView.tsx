@@ -181,6 +181,7 @@ export function StrategyView(props: StrategyViewProps) {
                   queryText={queryText}
                   counts={counts}
                   canReview={canReview}
+                  visible={visible}
                   onUnfinished={onUnfinished}
                   protocolSlot={protocolSlot}
                   primaryInSlot={primaryInSlot}

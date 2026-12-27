@@ -5,6 +5,7 @@ import {useEffect, useEffectEvent, useId, useRef, type ReactNode} from 'react';
 import {PubmedCheckResult} from '@/components/search/PubmedCheckResult';
 import {PubmedCredit} from '@/components/search/PubmedCredit';
 import {KnownArticles} from '@/components/search/strategy/KnownArticles';
+import {PubmedRecords} from '@/components/search/strategy/PubmedRecords';
 import {LINE_LINK} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
@@ -29,6 +30,8 @@ interface StrategyCheckPaneProps {
   queryText: string | null;
   counts: TermCounts;
   canReview: boolean;
+  /** The Search view is on screen: hidden, no records are asked for. */
+  visible: boolean;
   /** Held by the view: a run must not go with the pane. */
   run: ReturnType<typeof useRunPubmedQuery>;
   onUnfinished: OnUnfinished;
@@ -39,10 +42,12 @@ interface StrategyCheckPaneProps {
 }
 
 export function StrategyCheckPane(props: StrategyCheckPaneProps) {
-  const {projectId, draft, check, queryText, counts, canReview, run, onUnfinished, protocolSlot, primaryInSlot} = props;
+  const {projectId, draft, check, queryText, counts, canReview, visible, run, onUnfinished, protocolSlot, primaryInSlot} =
+    props;
   const titleId = useId();
   const reasonId = useId();
   const limitId = useId();
+  const outdatedId = useId();
   const pane = useRef<HTMLElement>(null);
   const {document, saved} = draft;
   const {result, failed, checking} = check;
@@ -111,6 +116,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
           result={result}
           askedAt={check.askedAt}
           outdated={outdated ? t('strategy', 'resultOutdated') : null}
+          outdatedId={outdatedId}
           limitId={limitId}
           split={split}
         />
@@ -186,7 +192,15 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
       <KnownArticles projectId={projectId} draft={draft} canReview={canReview} onUnfinished={onUnfinished} />
       {canReview && (
         <>
-          <p className="text-muted-foreground">{t('search', 'sentToPubmed')}</p>
+          <PubmedRecords
+            projectId={projectId}
+            check={check}
+            queryText={queryText}
+            outdated={outdated}
+            outdatedId={outdatedId}
+            visible={visible}
+          />
+          <p className="text-muted-foreground">{t('strategy', 'sentToPubmed')}</p>
           <PubmedCredit />
         </>
       )}

@@ -1,0 +1,313 @@
+/** Ten records of the saved query, beside the strategy: when they are asked, what is shown, and of which query. */
+import {act, screen, waitFor, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {HttpResponse} from 'msw';
+import {describe, expect, it, vi} from 'vitest';
+
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
+}));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
+
+import {
+  checkRead,
+  recordsRead,
+  refusal,
+  renderSearch,
+  servePubmed,
+  serveSearches,
+  serveStrategy,
+  STRATEGY_PATH,
+  strategyRead,
+} from '@/test/helpers/searchHarness';
+
+type Pubmed = ReturnType<typeof servePubmed>;
+
+const EARLIER = 'This result is about an earlier query.';
+const NO_ANSWER = 'PubMed did not answer.';
+const SLOW = {timeout: 3000};
+
+const box = () => screen.getByRole('textbox', {name: 'PubMed query'});
+const best = () => screen.getByRole('button', {name: 'Best match'});
+const press = (name: string) => userEvent.click(screen.getByRole('button', {name}));
+/** The section of the heading "Records". */
+const list = () => within(screen.getByRole('region', {name: 'Records'}));
+const said = () => list().getByRole('status');
+const row = (title: string | RegExp) => list().getByRole('button', {name: title});
+const wait = (ms = 100) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+const down = () => refusal(502, 'EXTERNAL_SERVICE_ERROR');
+const body = (query_text: string) => ({query_text, order: 'best', page: 0});
+
+function start(setUp?: (pubmed: Pubmed) => void, canReview = true) {
+  serveSearches(() => [], canReview);
+  serveStrategy(strategyRead(), {canReview});
+  const pubmed = servePubmed();
+  pubmed.answer = () => checkRead({count: 1234});
+  setUp?.(pubmed);
+  renderSearch(STRATEGY_PATH);
+  return pubmed;
+}
+
+const pressBest = async () => userEvent.click(await screen.findByRole('button', {name: 'Best match'}));
+
+/** Best match pressed, and the first ten on screen. */
+async function shown(setUp?: (pubmed: Pubmed) => void) {
+  const pubmed = start(setUp);
+  await pressBest();
+  await list().findByText('Record 1');
+  return pubmed;
+}
+
+describe('the records of a strategy', () => {
+  it('nothing is asked for before Best match is pressed', async () => {
+    const pubmed = start();
+    await screen.findByText(/^1,234 records on/);
+    await wait();
+    expect(pubmed.records).toEqual([]);
+    expect(best()).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('group', {name: 'Which records'})).toContainElement(best());
+    await press('Best match');
+    expect(best()).toHaveAttribute('aria-pressed', 'true');
+    expect(await list().findByText('Records 1 to 10 of 1,234')).toBeInTheDocument();
+    expect(list().getAllByRole('listitem')).toHaveLength(10);
+    expect(pubmed.records).toEqual([body('asthma')]);
+  });
+
+  it('an abstract opens on press, two at once, with its MeSH headings', async () => {
+    await shown();
+    const [first, second] = [row(/^Record 1\b/), row(/^Record 2\b/)];
+    expect(first).toHaveAttribute('aria-expanded', 'false');
+    expect(list().queryByText('Abstract 1')).toBeNull();
+    await userEvent.click(first);
+    expect(first).toHaveAttribute('aria-expanded', 'true');
+    expect(list().getByText('Abstract 1')).toBeVisible();
+    expect(list().getByText('Heading 1')).toHaveTextContent('MeSH Heading 1');
+    expect(document.getElementById(first.getAttribute('aria-controls')!)).toContainElement(list().getByText('Abstract 1'));
+    await userEvent.click(second);
+    expect(list().getByText('Abstract 2')).toBeVisible();
+    expect(first).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(first);
+    expect(first).toHaveAttribute('aria-expanded', 'false');
+    expect(list().queryByText('Abstract 1')).toBeNull();
+  });
+
+  it('what a record does not have is left out', async () => {
+    const bare = {journal: null, abstract: null, mesh: [], doi: null};
+    await shown((p) => {
+      const read = recordsRead({n: 2});
+      p.recordsAnswer = () => ({...read, records: [{...read.records[0], ...bare}, {...read.records[1], year: null}]});
+    });
+    expect(row(/^Record 1\b/)).toHaveTextContent(/^Record 1 2024$/);
+    expect(row(/^Record 2\b/)).toHaveTextContent(/^Record 2 Heart$/);
+    await userEvent.click(row(/^Record 1\b/));
+    expect(list().getByText('No abstract available')).toBeInTheDocument();
+    expect(list().queryByText('MeSH')).toBeNull();
+    expect(list().getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('links open PubMed and the DOI in a new tab', async () => {
+    await shown();
+    await userEvent.click(row(/^Record 1\b/));
+    const links = [
+      ['Open in PubMed', 'https://pubmed.ncbi.nlm.nih.gov/30000001/'],
+      ['DOI 10.1000/r1', 'https://doi.org/10.1000/r1'],
+    ];
+    for (const [name, href] of links) {
+      const link = list().getByRole('link', {name});
+      expect(link).toHaveAttribute('href', href);
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    }
+  });
+
+  it('a title with markup is shown as text', async () => {
+    const pubmed = start();
+    const read = recordsRead({n: 1});
+    pubmed.recordsAnswer = () => ({...read, records: [{...read.records[0], title: 'A <img src=x> title'}]});
+    await pressBest();
+    expect(await list().findByText('A <img src=x> title')).toBeInTheDocument();
+    expect(screen.getByRole('region', {name: 'Records'}).querySelector('img')).toBeNull();
+  });
+
+  it('says how many cannot be shown', async () => {
+    await shown((p) => (p.recordsAnswer = () => recordsRead({n: 8, not_shown: 2})));
+    expect(said()).toHaveTextContent('2 of these records cannot be shown here: a book, or a record without details.');
+  });
+
+  it('a query with no records says so and asks nothing', async () => {
+    const pubmed = start((p) => (p.answer = () => checkRead({count: 0})));
+    expect(await screen.findByText('No records.')).toBeInTheDocument();
+    expect(said()).toHaveTextContent('No records.');
+    expect(screen.queryByRole('button', {name: 'Best match'})).toBeNull();
+    await wait();
+    expect(pubmed.records).toEqual([]);
+  });
+});
+
+describe('of which query', () => {
+  /** The records of any query but the first are titled by it: "asthma more 1" and so on. */
+  const byQuery = (p: Pubmed) =>
+    (p.recordsAnswer = ({query_text, page}) => {
+      const read = recordsRead({page});
+      if (query_text === 'asthma') return read;
+      return {...read, records: read.records.map((one, n) => ({...one, title: `${query_text} ${n + 1}`}))};
+    });
+  const edit = () => userEvent.type(box(), ' more');
+  const isDimmed = (title: string) => expect(list().getByText(title).closest('.opacity-60')).not.toBeNull();
+
+  /** The old ten, dimmed under the sentence, and Best match off with it as the reason. */
+  async function isEarlier(pubmed: Pubmed) {
+    isDimmed('Record 1');
+    expect(said()).toHaveTextContent(EARLIER);
+    expect(best()).toHaveAttribute('aria-disabled', 'true');
+    expect(best()).toHaveAccessibleDescription(EARLIER);
+    const asked = pubmed.records.length;
+    await press('Best match');
+    await wait();
+    expect(pubmed.records).toHaveLength(asked);
+  }
+
+  async function isPresent(title: string) {
+    expect((await list().findByText(title, {}, SLOW)).closest('.opacity-60')).toBeNull();
+    expect(list().queryByText('Record 1')).toBeNull();
+    expect(screen.queryByText(EARLIER)).toBeNull();
+    expect(best()).not.toHaveAttribute('aria-disabled', 'true');
+  }
+
+  it('after an edit the list is dimmed and said to be of an earlier query', async () => {
+    const pubmed = await shown(byQuery);
+    const check = pubmed.hold('check');
+    await edit();
+    await isEarlier(pubmed);
+    check();
+    await isPresent('asthma more 1');
+    expect(pubmed.records).toEqual([body('asthma'), body('asthma more')]);
+  });
+
+  it('the check of a new query fails', async () => {
+    const pubmed = await shown(byQuery);
+    pubmed.answer = down;
+    await edit();
+    await screen.findByText('Not checked: PubMed did not answer', {}, SLOW);
+    await isEarlier(pubmed);
+    expect(screen.getAllByRole('button', {name: 'Check again'})).toHaveLength(1);
+    expect(pubmed.records).toHaveLength(1);
+    pubmed.answer = () => checkRead({count: 1234});
+    await press('Check again');
+    await isPresent('asthma more 1');
+  });
+
+  it('a new query with no records shows no old list', async () => {
+    const pubmed = await shown(byQuery);
+    pubmed.answer = () => checkRead({count: 0});
+    await edit();
+    expect(await screen.findByText('No records.', {}, SLOW)).toBeInTheDocument();
+    expect(screen.queryByText('Record 1')).toBeNull();
+    expect(screen.queryByText(EARLIER)).toBeNull();
+    await wait();
+    expect(pubmed.records).toHaveLength(1);
+  });
+
+  it('the records of a new query are on their way', async () => {
+    const pubmed = await shown(byQuery);
+    const records = pubmed.hold('records');
+    await edit();
+    await waitFor(() => expect(pubmed.records).toHaveLength(2), SLOW);
+    expect(said()).toHaveTextContent('Checking PubMed');
+    await isEarlier(pubmed);
+    records();
+    await isPresent('asthma more 1');
+  });
+
+  it('the records of a new query fail', async () => {
+    const pubmed = await shown(byQuery);
+    pubmed.recordsAnswer = down;
+    await edit();
+    await list().findByText(NO_ANSWER, {}, SLOW);
+    await isEarlier(pubmed);
+    byQuery(pubmed);
+    await press('Check again');
+    await isPresent('asthma more 1');
+    expect(pubmed.records.slice(1)).toEqual([body('asthma more'), body('asthma more')]);
+  });
+
+  it('a late page of an earlier query never shows', async () => {
+    const pubmed = start(byQuery);
+    const late = pubmed.hold('records');
+    await pressBest();
+    await waitFor(() => expect(pubmed.records).toHaveLength(1));
+    // Only the first answer stays held.
+    pubmed.hold('records')();
+    await edit();
+    await isPresent('asthma more 1');
+    late();
+    await wait();
+    await isPresent('asthma more 1');
+  });
+});
+
+describe('records that do not come', () => {
+  it('PubMed that does not answer says so, with Check again', async () => {
+    const pubmed = start((p) => (p.recordsAnswer = down));
+    await screen.findByRole('button', {name: 'Best match'});
+    const status = said();
+    expect(status).toBeEmptyDOMElement();
+    await press('Best match');
+    expect(await within(status).findByText(NO_ANSWER)).toBeInTheDocument();
+    expect(said()).toBe(status);
+    pubmed.recordsAnswer = () => recordsRead();
+    await press('Check again');
+    expect(screen.getByRole('complementary')).toContainElement(document.activeElement as HTMLElement);
+    expect(await list().findByText('Record 1')).toBeInTheDocument();
+    expect(pubmed.records).toEqual([body('asthma'), body('asthma')]);
+  });
+
+  it('hidden, the view asks for no records, and asks once on return', async () => {
+    const pubmed = await shown();
+    await userEvent.type(box(), ' more');
+    await press('Document view');
+    await screen.findByLabelText('Title');
+    await waitFor(() => expect(pubmed.checks).toEqual(['asthma', 'asthma more']), SLOW);
+    // The check has been answered once the sentence stands over the list alone, and no longer beside the total.
+    await waitFor(() => expect(screen.getAllByText(EARLIER)).toHaveLength(1));
+    await wait(200);
+    expect(pubmed.records).toHaveLength(1);
+    await press('Strategy view');
+    await waitFor(() => expect(pubmed.records).toHaveLength(2));
+    await wait(200);
+    expect(pubmed.records.slice(1)).toEqual([body('asthma more')]);
+  });
+
+  it.each([
+    ['404 without the envelope', () => HttpResponse.json({detail: 'Not Found'}, {status: 404})],
+    ['405', () => HttpResponse.json({detail: 'Method Not Allowed'}, {status: 405})],
+    ['503 without a contact address', () => refusal(503, 'NCBI_EMAIL_NOT_CONFIGURED')],
+  ])('an older server says it is not available: %s', async (_, answer) => {
+    start((p) => (p.recordsAnswer = answer));
+    await pressBest();
+    expect(await list().findByText('Searching is not available now. Nothing was saved.')).toBeInTheDocument();
+    expect(screen.getByText(/^1,234 records on/)).toBeInTheDocument();
+  });
+
+  it('too many lists in a minute', async () => {
+    start((p) => (p.recordsAnswer = () => refusal(429, 'RATE_LIMIT_EXCEEDED')));
+    await pressBest();
+    expect(await list().findByText('Too many requests. Try again in a minute.')).toBeInTheDocument();
+  });
+
+  it('a viewer has no records and asks for none', async () => {
+    const pubmed = start(undefined, false);
+    await screen.findByText(/You can read the strategy/);
+    await wait();
+    expect(screen.queryByRole('button', {name: 'Best match'})).toBeNull();
+    expect(screen.queryByRole('heading', {name: 'Records'})).toBeNull();
+    expect(pubmed.records).toEqual([]);
+  });
+
+  it('the list has no checkbox and no import', async () => {
+    await shown();
+    await userEvent.click(row(/^Record 1\b/));
+    expect(list().queryByRole('checkbox')).toBeNull();
+    expect(list().queryByRole('button', {name: /import/i})).toBeNull();
+  });
+});
