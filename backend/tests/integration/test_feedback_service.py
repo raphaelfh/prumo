@@ -215,6 +215,29 @@ async def test_eleventh_mcp_report_in_a_day_is_refused(db_session) -> None:
     assert await _count(db_session) == MCP_DAILY_LIMIT
 
 
+async def test_a_report_leaving_the_window_frees_the_limit(db_session) -> None:
+    sent = await _fill_the_limit(db_session)
+    await _backdate(db_session, sent[0].report_id, timedelta(hours=25))
+
+    assert (await _send(db_session, summary="One more")).created is True
+
+
+async def test_an_identical_app_report_is_not_a_duplicate(db_session) -> None:
+    service = FeedbackService(db=db_session, user_id=SEED.primary_profile)
+    app_report = await service.create_report(
+        _payload(
+            summary="Export fails",
+            description="The export stops at the last step.",
+            attachments=[],
+        )
+    )
+
+    sent = await _send(db_session)
+
+    assert sent.created is True
+    assert sent.report_id != app_report.id
+
+
 async def test_app_reports_do_not_count_toward_the_mcp_limit(db_session) -> None:
     service = FeedbackService(db=db_session, user_id=SEED.primary_profile)
     for _ in range(MCP_DAILY_LIMIT):

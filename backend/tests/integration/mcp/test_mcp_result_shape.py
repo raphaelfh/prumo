@@ -67,6 +67,7 @@ async def test_get_article_pdf_text_copy_is_compact_and_keeps_resource_link(
 # pins the value (`const`, `enum`, `format: uuid|date-time`) cannot carry free
 # text and are skipped by the walker itself.
 _TRUSTED_PATHS: dict[str, frozenset[str]] = {
+    "send_feedback": frozenset(),
     "list_projects": frozenset({"note"}),
     "get_project": frozenset({"templates[].kind"}),
     "list_articles": frozenset({"articles[].text_status", "next_cursor"}),

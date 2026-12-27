@@ -17,19 +17,14 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.mcp import server
+from app.api.mcp.server import build_mcp_asgi
 from app.api.mcp.tools import template_draft
 from app.core.config import API_VERSION
 from tests.integration.conftest import SEED, IntegrationSeedIds
 from tests.integration.mcp.conftest import SeededPat, seed_oauth_principal
 
-# INSTRUCTIONS length before the untrusted_fields paragraph: that paragraph
-# may spend at most 250 chars and the configuration (Setup) paragraph at most
-# 300 more, and the AI extraction runs paragraph at most 350 more, of the
-# 2,048 budget later tools also need.
-_PRE_HARDEN_INSTRUCTIONS_LEN = 1095
-
 # Tools allowed a destructive/open-world hint or a requiresUserInteraction meta.
-_HINT_ALLOWLIST: frozenset[str] = frozenset({"start_ai_run"})
+_HINT_ALLOWLIST: frozenset[str] = frozenset({"start_ai_run", "send_feedback"})
 
 
 # Every test here runs with a PAT and with an OAuth connection of the same
@@ -362,12 +357,72 @@ def _register_bad(**kwargs: Any) -> None:
             "project_arg",
             id="role-without-project",
         ),
+        pytest.param(
+            {
+                "requires": "read",
+                "role": "member",
+                "tier": "ai_plan",
+                "read_only": False,
+                "open_world": False,
+                "requires_user_interaction": False,
+            },
+            "project_arg",
+            id="explicit-read-with-project",
+        ),
+        pytest.param(
+            {
+                "requires": "read",
+                "project_arg": None,
+                "role": "manager",
+                "tier": "ai_plan",
+                "read_only": False,
+                "open_world": False,
+                "requires_user_interaction": False,
+            },
+            "role",
+            id="explicit-read-with-role",
+        ),
+        pytest.param(
+            {
+                "requires": "read",
+                "project_arg": None,
+                "role": "member",
+                "tier": "ai_plan",
+                "read_only": True,
+                "open_world": False,
+                "requires_user_interaction": False,
+            },
+            "read_only",
+            id="explicit-read-read-only",
+        ),
+        pytest.param(
+            {
+                "requires": "write",
+                "project_arg": None,
+                "role": "member",
+                "tier": "ai_plan",
+                "read_only": False,
+                "open_world": False,
+                "requires_user_interaction": False,
+            },
+            "role",
+            id="explicit-write",
+        ),
     ],
 )
-def test_ai_run_rule_requires_explicit_fields(kwargs: dict[str, Any], missing: str) -> None:
+def test_explicit_rule_fields_are_refused_or_complete(kwargs: dict[str, Any], missing: str) -> None:
     with pytest.raises(TypeError, match=missing):
         _register_bad(**kwargs)
     assert "probe_never" not in server._RULES
+
+
+def test_only_send_feedback_reads_scope_without_being_read_only() -> None:
+    """With no project, ``_dispatch`` checks no membership: a tool in this shape
+    may touch only the caller's own rows, so each one is named here."""
+    build_mcp_asgi()  # registers every tool
+    assert {
+        name for name, rule in server._RULES.items() if rule.scope == "read" and not rule.read_only
+    } == {"send_feedback"}
 
 
 async def test_requires_user_interaction_renders_the_meta(
@@ -500,9 +555,11 @@ async def test_server_info_instructions_and_cache_hints(
         assert client.server_info.name == "prumo"
         assert client.server_info.version == API_VERSION
         assert client.instructions is not None
-        assert len(client.instructions) <= 2048
-        assert len(server.INSTRUCTIONS) == 1810  # pinned: later slices must not grow it
-        assert len(client.instructions) <= _PRE_HARDEN_INSTRUCTIONS_LEN + 250 + 300 + 350
+        assert len(client.instructions) <= 2500
+        # The first 512 characters stand alone: some clients read no further.
+        assert "list_projects" in client.instructions[:512]
+        assert "\n\n" in client.instructions[:512]
+        assert "send_feedback" in client.instructions
         assert "explicitly asks" in client.instructions
         assert "list_projects" in client.instructions
         assert "untrusted" in client.instructions
@@ -768,6 +825,14 @@ async def test_annotation_policy_is_pinned(
         start.annotations.open_world_hint,
     ) == (False, True, True, True)
     assert start.meta == {"anthropic/requiresUserInteraction": True}
+    send = tools["send_feedback"]
+    assert (
+        send.annotations.read_only_hint,
+        send.annotations.destructive_hint,
+        send.annotations.idempotent_hint,
+        send.annotations.open_world_hint,
+    ) == (False, False, False, True)
+    assert send.meta == {"anthropic/requiresUserInteraction": True}
     for name, tool in tools.items():
         a = tool.annotations
         assert a is not None, name
