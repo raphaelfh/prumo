@@ -4,8 +4,9 @@ import {useId, useRef, useState} from 'react';
 
 import {IconButton} from '@/components/patterns/IconButton';
 import {LIMIT_COPY, LimitDialog, type LimitKind, type LimitValues} from '@/components/search/strategy/LimitDialog';
+import {ViewMenu} from '@/components/search/strategy/ViewMenu';
 import {Button} from '@/components/ui/button';
-import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
+import {DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import {SECTION_HEADING} from '@/components/ui/typography';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
@@ -24,7 +25,7 @@ interface LimitsSectionProps {
   document: BlocksStrategy;
   canReview: boolean;
   locked: boolean;
-  /** The view is on screen: its dialog waits while it is not. */
+  /** The view is on screen: its dialog waits while it is not, its menu closes. */
   visible: boolean;
   onEdit: StrategyDraft['edit'];
   onUnfinished: OnUnfinished;
@@ -97,7 +98,7 @@ export function LimitsSection({document, canReview, locked, visible, onEdit, onU
       )}
       {canReview && unset.length > 0 && (
         <div>
-          <DropdownMenu>
+          <ViewMenu visible={visible}>
             <DropdownMenuTrigger asChild>
               <Button ref={addButton} variant="outline" size="sm" disabled={locked}>
                 {t('strategy', 'addLimit')}
@@ -119,13 +120,14 @@ export function LimitsSection({document, canReview, locked, visible, onEdit, onU
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
-          </DropdownMenu>
+          </ViewMenu>
         </div>
       )}
       {canReview && (
         <LimitDialog
           kind={dialog.kind}
-          open={visible && dialog.open}
+          // A conflict is answered first: what is written waits.
+          open={visible && dialog.open && !locked}
           values={values}
           onChange={(change) => setValues((now) => ({...now, ...change}))}
           locked={locked}

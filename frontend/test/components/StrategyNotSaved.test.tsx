@@ -205,6 +205,15 @@ describe('work that is unfinished', () => {
     expect(window.location.search).toContain('tab=prisma');
   });
 
+  it('a term just added is sent on the way out, and nothing asks', async () => {
+    const {api} = start();
+    await addWord('sepsis');
+    await press('Go to PRISMA');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(window.location.search).toContain('tab=prisma');
+    await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 500});
+  });
+
   it('a concept name that is too long asks before leaving', async () => {
     start();
     await userEvent.click(await findField('Concept name'));

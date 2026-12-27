@@ -5,8 +5,9 @@ import {useRef, useState} from 'react';
 import {IconButton} from '@/components/patterns/IconButton';
 import {CompareDialog} from '@/components/protocol/search/CompareDialog';
 import {UseProtocolStrategyDialog} from '@/components/protocol/search/UseProtocolStrategyDialog';
+import {ViewMenu} from '@/components/search/strategy/ViewMenu';
 import {Button} from '@/components/ui/button';
-import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
+import {DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import type {useProtocolQuery} from '@/hooks/protocol/useProtocolQuery';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {t} from '@/lib/copy';
@@ -76,7 +77,7 @@ export function ProtocolState({draft, query: held, id, visible, region}: Protoco
         </Button>
       )}
       {read && words === 'different' && (
-        <DropdownMenu>
+        <ViewMenu visible={visible}>
           <DropdownMenuTrigger asChild>
             <IconButton
               label={t('protocolSearch', 'menuLabel')}
@@ -108,7 +109,7 @@ export function ProtocolState({draft, query: held, id, visible, region}: Protoco
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
-        </DropdownMenu>
+        </ViewMenu>
       )}
       <CompareDialog
         // A dialog is not hidden with the view: it waits.

@@ -4,7 +4,7 @@
  * languages typed by hand it would overwrite, so the page asks about those first. One that ends while
  * the view is hidden, or its page gone, as anything but saved is told by a message that leads back.
  */
-import {useQueryClient} from '@tanstack/react-query';
+import {hashKey, useQueryClient} from '@tanstack/react-query';
 import {useEffect, useRef, useState} from 'react';
 import {toast} from 'sonner';
 
@@ -14,28 +14,41 @@ import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {strategyQueryOptions} from '@/hooks/search/useStrategyRead';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {t} from '@/lib/copy';
-import type {ProtocolClash} from '@/lib/protocol/fields';
-import {handTypedLimits, sameSearch, SEARCH_KEYS, type HandTyped} from '@/lib/protocol/searchSave';
+import {readValue, sameValue, type Edits, type FieldValue, type ProtocolClash} from '@/lib/protocol/fields';
+import {editsIn} from '@/lib/protocol/ledger';
+import {
+  handTypedLimits,
+  sameSearch,
+  SEARCH_KEYS,
+  searchEdits,
+  type HandTyped,
+  type Placement,
+  type SaveOff,
+} from '@/lib/protocol/searchSave';
 import {searchViewLink} from '@/lib/protocol/view';
 import type {ProtocolQueryRead, StrategyRead} from '@/services/strategyService';
 import {accountNow, forThisAccount, useStartTextStore} from '@/stores/protocolStartText';
+import {strategySessionOf} from '@/stores/strategyDrafts';
 
 export type SaveQuestion =
   /** Hand-typed dates and languages, asked before anything is sent. */
   | {kind: 'limits'; base: number; limits: HandTyped[]}
   /** `limits`: the same rows, beside the text. `canAppend`: false once adding the query was refused. */
   | {kind: 'typed'; base: number; clashes: ProtocolClash[]; limits: HandTyped[]; canAppend: boolean}
-  | {kind: 'clash'; base: number; clashes: ProtocolClash[]};
+  /** `placement`: what was chosen before for a text typed by hand. */
+  | {kind: 'clash'; base: number; clashes: ProtocolClash[]; placement: Placement};
 
 /** One request, and what a repeat of it carries along. */
 interface Attempt {
   strategy: StrategyRead;
-  placement: 'replace' | 'append' | null;
+  placement: Placement;
   base: number;
   /** Every stored value shown so far, the newest of each field. */
   keep: ProtocolClash[];
   /** The hand-typed limits the person agreed to replace. */
   limits: HandTyped[];
+  /** The page's edits of the search part when it was sent, or asked about. */
+  edits: Edits;
 }
 
 export interface SaveSearch {
@@ -45,8 +58,8 @@ export interface SaveSearch {
   askedFor: StrategyRead | null;
   answer(placement: 'replace' | 'append'): void;
   dismiss(): void;
-  /** Who changed the strategy, while that is said. */
-  changedBy: string | null;
+  /** Who changed the strategy, while that is said. `by` null: the person themselves. */
+  changed: {by: string | null} | null;
   /** This save is on its way. */
   running: boolean;
   outcome: 'saved' | 'failed' | null;
@@ -55,6 +68,13 @@ export interface SaveSearch {
 const withNewest = (shown: ProtocolClash[], clashes: ProtocolClash[]): ProtocolClash[] => [
   ...new Map([...shown, ...clashes].map((clash) => [clash.key, clash])).values(),
 ];
+
+/** The limits agreed to, with what the protocol was last seen to hold there. */
+const withSeen = (limits: HandTyped[], keep: ProtocolClash[]): HandTyped[] =>
+  limits.map((limit) => {
+    const seen = keep.find(({key}) => key === limit.key);
+    return seen ? {...limit, stored: String(seen.current ?? '')} : limit;
+  });
 
 const toastId = (projectId: string) => `search-save-${projectId}`;
 
@@ -85,11 +105,11 @@ function tellLeft(projectId: string, kind: SearchSaveOutcome['kind'], openSearch
   });
 }
 
-/** `query`: what the protocol holds, compared with this strategy. Until it is read nothing is saved. */
+/** `written`: what the save the protocol holds wrote in dates and languages. `off`: why nothing can be saved now. */
 export function useSaveSearch(
   doc: ProtocolDocumentApi,
   draft: StrategyDraft,
-  query: ProtocolQueryRead | undefined,
+  {written, off}: {written: ProtocolQueryRead['written'] | undefined; off: SaveOff | ''},
   visible: boolean,
 ): SaveSearch {
   const {projectId} = doc;
@@ -98,9 +118,9 @@ export function useSaveSearch(
   // An error elsewhere on the page is not of this save.
   const goToFirstError = useGoToFirstError(doc, SEARCH_KEYS);
   const [running, setRunning] = useState(false);
-  const [ended, setEnded] = useState<{outcome: 'saved' | 'failed'; version: number} | null>(null);
+  const [ended, setEnded] = useState<{outcome: 'saved'; version: number; base: number} | {outcome: 'failed'; version: number} | null>(null);
   const [asked, setAsked] = useState<{question: SaveQuestion; attempt: Attempt} | null>(null);
-  const [changedBy, setChangedBy] = useState<string | null>(null);
+  const [changed, setChanged] = useState<SaveSearch['changed']>(null);
   const inFlight = useRef(false);
   // What a save that ends finds: the view as it is then, not as it was at the press.
   const now = useRef({visible, goToFirstError});
@@ -120,23 +140,32 @@ export function useSaveSearch(
   }, [visible, projectId]);
 
   const version = draft.saved?.row_version;
-  // The strategy was edited: what was saved is no longer what is on screen.
-  if (ended?.outcome === 'saved' && (draft.unsaved || version !== ended.version)) setEnded(null);
+  const base = doc.ledger.read.base_version;
+  // Said of a strategy that is no longer the one on screen, or of a protocol that has changed since.
+  const strategyMoved = ended !== null && (draft.unsaved || version !== ended.version);
+  if (strategyMoved || (ended?.outcome === 'saved' && base > ended.base)) setEnded(null);
 
-  const end = (outcome: SearchSaveOutcome, attempt: Attempt, changer: string) => {
+  const pageEdits = (strategy: StrategyRead) =>
+    searchEdits(editsIn(doc.form.getValues(), doc.ledger), strategy.document.mode);
+
+  const end = (outcome: SearchSaveOutcome, attempt: Attempt, changer: string | null) => {
     const {kind} = outcome;
-    const {strategy, limits, placement} = attempt;
+    const {strategy, placement} = attempt;
     const sent = strategy.row_version;
-    if (kind === 'saved') return setEnded({outcome: 'saved', version: sent});
+    if (kind === 'saved') return setEnded({outcome: 'saved', version: sent, base: outcome.base});
     const seen = now.current.visible && !gone.current;
     if (!seen) tellLeft(projectId, kind, () => guardedNavigate(searchViewLink(projectId)));
     if (kind === 'typed' || kind === 'clash') {
       const {base, clashes} = outcome;
+      const keep = withNewest(attempt.keep, clashes);
+      const limits = withSeen(attempt.limits, keep);
       const question: SaveQuestion =
-        kind === 'typed' ? {kind, base, clashes, limits, canAppend: placement !== 'append'} : {kind, base, clashes};
-      return setAsked({question, attempt: {...attempt, base, keep: withNewest(attempt.keep, clashes)}});
+        kind === 'typed'
+          ? {kind, base, clashes, limits, canAppend: placement !== 'append'}
+          : {kind, base, clashes, placement};
+      return setAsked({question, attempt: {...attempt, base, keep, limits}});
     }
-    if (kind === 'strategyChanged') return setChangedBy(changer);
+    if (kind === 'strategyChanged') return setChanged({by: changer});
     // The field says what is wrong with it.
     const atField = seen && kind === 'invalid' && now.current.goToFirstError();
     if (!atField) setEnded({outcome: 'failed', version: sent});
@@ -152,7 +181,7 @@ export function useSaveSearch(
       ),
     );
   const request = ({strategy, placement, base, keep}: Attempt) =>
-    forThisAccount(doc.saveSearch({strategyVersion: strategy.row_version, placement, base, keep}));
+    forThisAccount(doc.saveSearch({strategy, placement, base, keep}));
 
   /** Sends, and once more by itself when the strategy changed in nothing that is written. */
   const transmit = async (first: Attempt): Promise<void> => {
@@ -169,32 +198,56 @@ export function useSaveSearch(
       if (outcome.kind === 'strategyChanged' && !newest) outcome = {kind: 'failed'};
     }
     release();
-    end(outcome, attempt, newest?.updated_by_name ?? t('strategy', 'conflictSomeone'));
+    const own = newest !== null && newest.row_version === strategySessionOf(projectId).own;
+    end(outcome, attempt, own ? null : (newest?.updated_by_name ?? t('strategy', 'conflictSomeone')));
   };
   const release = () => {
     inFlight.current = false;
     setRunning(false);
   };
+  /** What was said of the save before this one. */
+  const forgetLast = () => {
+    setEnded(null);
+    setChanged(null);
+  };
   const send = (attempt: Attempt) => {
     if (inFlight.current) return;
     inFlight.current = true;
     setRunning(true);
-    setEnded(null);
-    setChangedBy(null);
+    forgetLast();
     setAsked(null);
     toast.dismiss(toastId(projectId));
     // It rejects when the account changed: nobody is there to be told.
     void transmit(attempt).catch(release);
   };
 
+  /** From the read the page stands on. `agreed`: limits typed by hand the person already chose to replace. */
+  const begin = (strategy: StrategyRead, placement: Placement, agreed: HandTyped[]) => {
+    const limits = handTypedLimits(doc.ledger.read, strategy, written);
+    const attempt: Attempt = {strategy, placement, base, keep: [], limits, edits: pageEdits(strategy)};
+    const isAgreed = ({key, stored}: HandTyped) => agreed.some((one) => one.key === key && one.stored === stored);
+    if (limits.every(isAgreed)) return send(attempt);
+    forgetLast();
+    setAsked({question: {kind: 'limits', base, limits}, attempt});
+  };
   const save = () => {
-    const strategy = draft.saved;
-    if (inFlight.current || !query || !strategy) return;
-    const base = doc.ledger.read.base_version;
-    const limits = handTypedLimits(doc.ledger.read, strategy, query.written);
-    const attempt: Attempt = {strategy, placement: null, base, keep: [], limits};
-    if (limits.length > 0) setAsked({question: {kind: 'limits', base, limits}, attempt});
-    else send(attempt);
+    if (!inFlight.current && off === '' && draft.saved) begin(draft.saved, null, []);
+  };
+
+  const answer = (choice: 'replace' | 'append') => {
+    if (!asked) return;
+    // The read that a refusal itself starts holds nothing up: the request names the protocol it speaks for.
+    if (off !== '' && off !== 'same' && off !== 'reading') return setAsked(null);
+    const {question, attempt} = asked;
+    // After a clash the placement chosen before goes along.
+    const placement = question.kind === 'typed' ? choice : attempt.placement;
+    if (hashKey([pageEdits(attempt.strategy)]) === hashKey([attempt.edits])) return send({...attempt, placement});
+    // The page was edited meanwhile. What was shown is not all that would be written over: the save starts
+    // again, so that the server names every field that moved. The choice about the text holds for that text only.
+    const shown = attempt.keep.find(({key}) => key === 'search_strategy');
+    const text = readValue(doc.ledger.read.document, 'search_strategy');
+    const sameText = shown !== undefined && sameValue(shown.current as FieldValue, text, 'search_strategy');
+    begin(attempt.strategy, sameText ? placement : null, attempt.limits);
   };
 
   return {
@@ -202,12 +255,9 @@ export function useSaveSearch(
     running,
     question: asked?.question ?? null,
     askedFor: asked?.attempt.strategy ?? null,
-    answer(placement) {
-      // After a clash the placement chosen before goes along.
-      if (asked) send(asked.question.kind === 'typed' ? {...asked.attempt, placement} : asked.attempt);
-    },
+    answer,
     dismiss: () => setAsked(null),
-    changedBy,
+    changed,
     outcome: ended?.outcome ?? null,
   };
 }

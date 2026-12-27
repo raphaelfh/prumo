@@ -2,6 +2,7 @@
  * The dates and languages of a strategy with concepts, each with its reason. A whole limit enters the
  * strategy as it is written; what is not whole yet is held by the view, and never sent.
  */
+import {hashKey} from '@tanstack/react-query';
 import {useId, useRef, type ReactNode} from 'react';
 
 import {MAX_REASON_LENGTH} from '@/components/search/strategy/LimitDialog';
@@ -13,6 +14,7 @@ import {t} from '@/lib/copy';
 import {fieldId, PLAN_PREFIX} from '@/lib/protocol/fields';
 import {fill} from '@/lib/reporting/fill';
 import {oneLine, type BlocksStrategy} from '@/lib/search/strategyDocument';
+import type {StrategyRead} from '@/services/strategyService';
 
 type Limits = NonNullable<BlocksStrategy['limits']>;
 type Language = NonNullable<Limits['languages']>['languages'][number];
@@ -35,8 +37,16 @@ const LANGUAGES: Language[] = [
 const FIRST_DAY = '1800-01-01';
 const LAST_DAY = '3000-12-31';
 
+/** The limit a person began to write over, and the version of the strategy that had it. */
+interface Over {
+  limit: string;
+  saved: StrategyRead | null;
+}
+const overOf = (limit: Limits[keyof Limits], saved: StrategyRead | null): Over => ({limit: hashKey([limit ?? null]), saved});
+
 type DateBox = 'from' | 'to';
 interface Written {
+  over: Over;
   reason: string;
   /** Its limit was just taken off by emptying it: the reason stays in sight for another value, and asks for none. */
   takenOff?: boolean;
@@ -57,6 +67,14 @@ export interface HeldLimits {
   languages: WrittenLanguages | null;
 }
 export const NOTHING_HELD: HeldLimits = {dates: null, languages: null};
+
+/** The person has taken this version of the strategy: what they hold is written over it now. */
+export function heldOver({dates, languages}: HeldLimits, {limits}: BlocksStrategy, saved: StrategyRead | null): HeldLimits {
+  return {
+    dates: dates && {...dates, over: overOf(limits?.dates, saved)},
+    languages: languages && {...languages, over: overOf(limits?.languages, saved)},
+  };
+}
 
 const PROBLEM_COPY = {reason: 'needReason', choice: 'needChoice', date: 'needDate', part: 'partDate'} as const;
 type Problem = keyof typeof PROBLEM_COPY;
@@ -87,6 +105,8 @@ export function limitProblems({dates, languages}: HeldLimits): LimitProblems {
 
 interface StrategyLimitsProps {
   document: BlocksStrategy;
+  /** The version of the strategy the document stands on. */
+  saved: StrategyRead | null;
   held: HeldLimits;
   onHold: (held: Partial<HeldLimits>) => void;
   /** What *Done* said of them. */
@@ -96,22 +116,29 @@ interface StrategyLimitsProps {
   onEdit: StrategyDraft['edit'];
 }
 
-export function StrategyLimits({document, held, onHold, problems, locked, onEdit}: StrategyLimitsProps) {
+export function StrategyLimits({document, saved, held, onHold, problems, locked, onEdit}: StrategyLimitsProps) {
   const id = useId();
   const fromRef = useRef<HTMLInputElement>(null);
   const toRef = useRef<HTMLInputElement>(null);
   const limits = document.limits ?? {};
-  const edit = (change: Partial<Limits>) => onEdit({...document, limits: {...limits, ...change}});
+  /** A limit somebody else changed since it was begun is not written over unseen: the save then meets a conflict. */
+  const edit = (change: Partial<Limits>, kind: keyof HeldLimits, over: Over) =>
+    onEdit(
+      {...document, limits: {...limits, ...change}},
+      over.limit === overOf(limits[kind], saved).limit ? undefined : over.saved,
+    );
 
   const dates: WrittenDates = held.dates ?? {
     from: limits.dates?.from_date ?? '',
     to: limits.dates?.to_date ?? '',
     reason: limits.dates?.reason ?? '',
     part: [],
+    over: overOf(limits.dates, saved),
   };
   const languages: WrittenLanguages = held.languages ?? {
     chosen: limits.languages?.languages ?? [],
     reason: limits.languages?.reason ?? '',
+    over: overOf(limits.languages, saved),
   };
 
   /** A reason with nothing to limit: held, unless it is blank too. */
@@ -124,11 +151,11 @@ export function StrategyLimits({document, held, onHold, problems, locked, onEdit
   const writeDates = (change: Partial<WrittenDates>) => {
     const next: WrittenDates = {...dates, ...change, part: partial(), takenOff: false};
     if (noDate(next)) {
-      const taken = Boolean(limits.dates) && edit({dates: null});
-      return onHold({dates: reasonAlone(next, dates, taken, change)});
+      const taken = Boolean(limits.dates) && edit({dates: null}, 'dates', dates.over);
+      return onHold({dates: reasonAlone(taken ? {...next, over: overOf(null, saved)} : next, dates, taken, change)});
     }
     const whole = {from_date: next.from || null, to_date: next.to || null, reason: next.reason};
-    onHold({dates: datesProblem(next) === null && edit({dates: whole}) ? null : next});
+    onHold({dates: datesProblem(next) === null && edit({dates: whole}, 'dates', dates.over) ? null : next});
   };
   // The browser tells nobody of a date begun or given up in part: it is asked when its box is left.
   const leaveDate = () => {
@@ -138,11 +165,11 @@ export function StrategyLimits({document, held, onHold, problems, locked, onEdit
   const writeLanguages = (change: Partial<WrittenLanguages>) => {
     const next: WrittenLanguages = {...languages, ...change, takenOff: false};
     if (next.chosen.length === 0) {
-      const taken = Boolean(limits.languages) && edit({languages: null});
-      return onHold({languages: reasonAlone(next, languages, taken, change)});
+      const taken = Boolean(limits.languages) && edit({languages: null}, 'languages', languages.over);
+      return onHold({languages: reasonAlone(taken ? {...next, over: overOf(null, saved)} : next, languages, taken, change)});
     }
     const whole = {languages: next.chosen, reason: next.reason};
-    onHold({languages: languagesProblem(next) === null && edit({languages: whole}) ? null : next});
+    onHold({languages: languagesProblem(next) === null && edit({languages: whole}, 'languages', languages.over) ? null : next});
   };
 
   const datesProblemId = `${id}-dates-problem`;

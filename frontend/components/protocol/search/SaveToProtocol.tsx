@@ -2,10 +2,8 @@
 import {useId, type Ref} from 'react';
 
 import {Button} from '@/components/ui/button';
-import {useProtocolDraft} from '@/hooks/protocol/useProtocolDraft';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {openClashKeys, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
-import type {useProtocolQuery} from '@/hooks/protocol/useProtocolQuery';
 import type {SaveSearch} from '@/hooks/protocol/useSaveSearch';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
@@ -13,7 +11,7 @@ import {t} from '@/lib/copy';
 import type {ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 import {editsIn} from '@/lib/protocol/ledger';
-import {blockingEdit, whySaveIsOff, type SaveOff} from '@/lib/protocol/searchSave';
+import {blockingEdit, type SaveOff} from '@/lib/protocol/searchSave';
 
 /** `unread` is said by the state line, above. */
 const REASONS = {
@@ -31,7 +29,8 @@ const REASONS = {
 interface SaveToProtocolProps {
   doc: ProtocolDocumentApi;
   draft: StrategyDraft;
-  query: ReturnType<typeof useProtocolQuery>;
+  /** Why it cannot be saved now (`useSaveOff`). */
+  off: SaveOff | '';
   /** Held by the view: a save must not go with the pane. */
   saving: SaveSearch;
   /** The line that says whether the protocol holds this strategy. */
@@ -46,32 +45,16 @@ export function SaveToProtocol(props: SaveToProtocolProps) {
   return <p className="text-muted-foreground">{t('protocolSearch', 'notManager')}</p>;
 }
 
-function ManagerSave({doc, draft, query, saving, stateId, buttonRef, goTo, onAmend}: SaveToProtocolProps) {
+function ManagerSave({doc, draft, off, saving, stateId, buttonRef, goTo, onAmend}: SaveToProtocolProps) {
   const reasonId = useId();
   const guardedNavigate = useGuardedNavigate();
   const {projectId, ledger} = doc;
-  const {saved, conflict} = draft;
-  const drafting = useProtocolDraft(projectId, true).data?.draft?.status === 'running';
-  const off = useProtocolFact<SaveOff | ''>(
-    doc,
-    (edits, {read}) =>
-      whySaveIsOff({
-        unread: query.isError,
-        query: query.data,
-        unsaved: draft.unsaved && conflict === null,
-        conflict: conflict !== null,
-        strategy: saved,
-        saving: doc.saving,
-        clash: openClashKeys(edits, ledger) !== '',
-        drafting,
-        read,
-        edits,
-      }) ?? '',
-  );
-  const {running, outcome, changedBy} = saving;
+  // As for the header, whose dialog it opens: not over a save or a waiting choice.
+  const amendOff = useProtocolFact(doc, openClashKeys) !== '' || doc.saving;
+  const {running, outcome, changed} = saving;
   const reason = running ? '' : off;
   const goToEdit = () => {
-    const key = blockingEdit(editsIn(doc.form.getValues(), ledger), saved?.document.mode);
+    const key = blockingEdit(editsIn(doc.form.getValues(), ledger), draft.saved?.document.mode);
     if (key) goTo(key);
   };
   const changedSinceFinal = (ledger.read.marks?.final?.changed.length ?? 0) > 0;
@@ -108,9 +91,11 @@ function ManagerSave({doc, draft, query, saving, stateId, buttonRef, goTo, onAme
           {t('protocolSearch', 'saveFailed')}
         </p>
       )}
-      {changedBy !== null && off !== 'same' && (
+      {changed !== null && off !== 'same' && (
         <p role="alert" className="text-destructive">
-          {fillCopy(t('protocolSearch', 'strategyChanged'), {name: changedBy})}
+          {changed.by === null
+            ? t('protocolSearch', 'youChanged')
+            : fillCopy(t('protocolSearch', 'strategyChanged'), {name: changed.by})}
         </p>
       )}
       {outcome === 'saved' && (
@@ -126,7 +111,15 @@ function ManagerSave({doc, draft, query, saving, stateId, buttonRef, goTo, onAme
           {changedSinceFinal && (
             <div className="flex flex-wrap items-center gap-x-2">
               <p className="text-foreground">{t('protocolSearch', 'notAmendment')}</p>
-              <Button variant="link" size="xs" className="-ml-2" onClick={onAmend}>
+              <Button
+                variant="link"
+                size="xs"
+                className="-ml-2"
+                aria-disabled={amendOff}
+                onClick={() => {
+                  if (!amendOff) onAmend();
+                }}
+              >
                 {t('protocolSearch', 'recordAmendment')}
               </Button>
             </div>

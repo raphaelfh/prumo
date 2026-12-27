@@ -28,15 +28,12 @@ import {COARSE_HIT} from '@/components/ui/touch';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {t} from '@/lib/copy';
-import {fieldId, PLAN_PREFIX, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {fieldId, PLAN_PREFIX, PROTOCOL_FIELDS, PROTOCOL_KEYS, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import type {BlocksStrategy} from '@/lib/search/strategyDocument';
 
 const DATES = ['protocol_metadata.search_date_from', 'protocol_metadata.search_date_to'] as const;
-const MORE: readonly ProtocolFieldKey[] = [
-  'protocol_metadata.other_id_methods',
-  'protocol_metadata.unpublished_studies',
-  'protocol_metadata.published_search_url',
-];
+/** As the document has them behind "More details". */
+const MORE = PROTOCOL_KEYS.filter((key) => PROTOCOL_FIELDS[key].section === 'searches' && PROTOCOL_FIELDS[key].rare);
 export const isBehindMore = (key: ProtocolFieldKey): boolean => MORE.includes(key);
 
 const NO_PROBLEM: LimitProblems = {dates: null, languages: null};
@@ -107,6 +104,7 @@ function Panel({doc, draft, concepts, loading, held, onHold, more, onMore, asked
         ) : concepts ? (
           <StrategyLimits
             document={concepts}
+            saved={draft.saved}
             held={held}
             onHold={(change) => {
               onHold(change);

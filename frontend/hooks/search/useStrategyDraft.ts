@@ -10,11 +10,11 @@ import {toast} from 'sonner';
 
 import {
   followsServer,
-  isDirty,
   newer,
   strategyView,
   useStrategyRead,
   type StrategyReading,
+  type StrategyState,
 } from '@/hooks/search/useStrategyRead';
 import {useSingleFlightMutation} from '@/hooks/shared/useSingleFlightMutation';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
@@ -27,6 +27,7 @@ import {documentToSave, sameDocument, type StrategyDocument} from '@/lib/search/
 import {saveStrategy, type StrategyPageRead, type StrategyRead} from '@/services/strategyService';
 import {forThisAccount} from '@/stores/protocolStartText';
 import {
+  isDirty,
   notSavedToastId,
   patchStrategyDraft,
   strategySessionOf,
@@ -56,7 +57,7 @@ export interface StrategyDraft extends StrategyReading {
   flush(): void;
   /** The person chose to leave without saving: unmounting drops the draft, unless they edit again. */
   abandon(): void;
-  state: 'saved' | 'waiting' | 'saving' | 'failed' | 'conflict';
+  state: StrategyState;
   /** Why the last save failed, while `state` is `failed`. */
   failure: unknown;
   conflict: StrategySession['conflict'];
@@ -66,6 +67,8 @@ export interface StrategyDraft extends StrategyReading {
   sentOnLeave: boolean;
   /** Grows when the document is replaced from outside its editor, which then starts again. */
   revision: number;
+  /** Grows with it only when the person puts another strategy in place: not for the other version of a conflict. */
+  restarts: number;
 }
 
 /** Something is not saved and the strategy is not on screen: say why, and lead back to it. No error is a conflict. */
@@ -153,7 +156,7 @@ export function useStrategyDraft(projectId: string, enabled: boolean, visible: b
       const over = (base: StrategyRead | null) => mine && {document: mine.document, base};
       if (result.ok) {
         put(result.data);
-        patch({local: over(result.data), status: 'idle', lost: []});
+        patch({local: over(result.data), status: 'idle', lost: [], own: result.data.row_version});
         // It said the opposite, and the strategy need not be opened for it to go.
         toast.dismiss(notSavedToastId(projectId));
         if (result.data.query_text !== previousQuery) readSearchesAgain();
@@ -276,12 +279,12 @@ export function useStrategyDraft(projectId: string, enabled: boolean, visible: b
     replace(next) {
       if (!edit(next)) return false;
       // A refused text goes with its box.
-      patch({refused: false, revision: current().revision + 1});
+      patch({refused: false, revision: current().revision + 1, restarts: current().restarts + 1});
       return true;
     },
     startOver() {
       discard();
-      patch({local: {document: null, base: saved}});
+      patch({local: {document: null, base: saved}, restarts: current().restarts + 1});
     },
     holdText(refused, writtenOn) {
       if (refused === current().refused) return;
@@ -309,5 +312,6 @@ export function useStrategyDraft(projectId: string, enabled: boolean, visible: b
     unsaved,
     sentOnLeave: (state === 'waiting' || state === 'saving') && !session.refused,
     revision: session.revision,
+    restarts: session.restarts,
   };
 }

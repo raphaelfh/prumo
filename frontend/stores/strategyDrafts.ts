@@ -7,7 +7,7 @@
 import {toast} from 'sonner';
 import {create} from 'zustand';
 
-import type {StrategyDocument} from '@/lib/search/strategyDocument';
+import {sameDocument, type StrategyDocument} from '@/lib/search/strategyDocument';
 import type {StrategyRead} from '@/services/strategyService';
 
 export interface StrategySession {
@@ -24,9 +24,13 @@ export interface StrategySession {
   conflict: {current: StrategyRead; yourQueryText: string} | null;
   /** Documents sent whose answer never came: the server may hold one of them. */
   lost: StrategyDocument[];
+  /** The version the last save of this session stored. */
+  own: number | null;
   /** The delay before the next save. */
   timer: number | undefined;
   revision: number;
+  /** Grows only when the person puts another strategy in place themselves: started over, or the protocol's. */
+  restarts: number;
 }
 
 const EMPTY: StrategySession = {
@@ -37,8 +41,10 @@ const EMPTY: StrategySession = {
   visible: false,
   conflict: null,
   lost: [],
+  own: null,
   timer: undefined,
   revision: 0,
+  restarts: 0,
 };
 
 /** By project id. */
@@ -53,6 +59,19 @@ export const strategySessionOf = (projectId: string): StrategySession =>
 
 export const patchStrategyDraft = (projectId: string, change: Partial<StrategySession>): void =>
   useStrategyDrafts.setState({[projectId]: {...strategySessionOf(projectId), ...change}});
+
+/** The draft differs from what the server is known to hold. */
+export function isDirty({local, lost}: StrategySession): boolean {
+  if (!local?.document) return false;
+  return lost.length > 0 || local.base === null || !sameDocument(local.document, local.base.document);
+}
+
+const anyUnsaved = (sessions: Record<string, StrategySession>): boolean =>
+  Object.values(sessions).some((session) => session.conflict !== null || isDirty(session));
+
+/** Whether any project's strategy has an edit not saved, or a conflict: the end of the session loses it. */
+export const anyUnsavedStrategy = (): boolean => anyUnsaved(useStrategyDrafts.getState());
+export const useAnyUnsavedStrategy = (): boolean => useStrategyDrafts(anyUnsaved);
 
 /** The message that a project's strategy was not saved. */
 export const notSavedToastId = (projectId: string): string => `strategy-not-saved-${projectId}`;

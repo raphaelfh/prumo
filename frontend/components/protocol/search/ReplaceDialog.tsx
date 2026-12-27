@@ -9,7 +9,7 @@ import {useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import type {SaveQuestion} from '@/hooks/protocol/useSaveSearch';
 import {t} from '@/lib/copy';
 import {fieldLabel, listItems, readValue, type FieldValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
-import {writtenByStrategy} from '@/lib/protocol/searchSave';
+import {writtenByStrategy, type Placement} from '@/lib/protocol/searchSave';
 import type {StrategyRead} from '@/services/strategyService';
 
 interface ReplaceDialogProps {
@@ -38,7 +38,15 @@ export function ReplaceDialog({doc, question, strategy, visible, onAnswer, onClo
         </DialogHeader>
         <DialogBody className="space-y-4 text-[13px]">
           {shown && rowsOf(shown.question).map(({key, stored}) => (
-            <Row key={key} doc={doc} fieldKey={key} stored={stored} strategy={shown.strategy} />
+            <Row
+              key={key}
+              doc={doc}
+              fieldKey={key}
+              stored={stored}
+              strategy={shown.strategy}
+              // Not chosen yet, the primary answer is what New shows.
+              placement={shown.question.kind === 'typed' ? 'replace' : shown.question.kind === 'clash' ? shown.question.placement : null}
+            />
           ))}
         </DialogBody>
         <DialogFooter>
@@ -76,9 +84,10 @@ interface RowProps {
   fieldKey: ProtocolFieldKey;
   stored: FieldValue;
   strategy: StrategyRead;
+  placement: Placement;
 }
 
-function Row({doc, fieldKey, stored, strategy}: RowProps) {
+function Row({doc, fieldKey, stored, strategy, placement}: RowProps) {
   const id = useId();
   // As the page has it now: an edit can change while the question waits.
   const typed = useProtocolFact(doc, (edits, {read}) => textOf(edits[fieldKey] ?? readValue(read.document, fieldKey)));
@@ -89,8 +98,11 @@ function Row({doc, fieldKey, stored, strategy}: RowProps) {
       </p>
       <div className="grid gap-2 sm:grid-cols-2">
         <Side name={t('protocolSearch', 'now')} text={textOf(stored)} />
-        <Side name={t('protocolSearch', 'new')} text={writtenByStrategy(strategy, fieldKey) ?? typed} />
+        <Side name={t('protocolSearch', 'new')} text={writtenByStrategy(strategy, fieldKey, textOf(stored), placement) ?? typed} />
       </div>
+      {fieldKey === 'search_strategy' && placement === null && (
+        <p className="text-muted-foreground">{t('protocolSearch', 'aroundStays')}</p>
+      )}
     </div>
   );
 }

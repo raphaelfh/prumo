@@ -27,7 +27,7 @@ type LimitName = keyof typeof LIMITS;
 const LIMIT_NAMES = Object.keys(LIMITS) as LimitName[];
 
 /** The fields the server works out from a strategy with concepts. */
-export const LIMIT_KEYS: ProtocolFieldKey[] = Object.values(LIMITS);
+const LIMIT_KEYS: ProtocolFieldKey[] = Object.values(LIMITS);
 
 type LimitFields = NonNullable<StrategyRead['protocol_fields']>;
 
@@ -56,7 +56,7 @@ export interface HandTyped {
 export function handTypedLimits(
   read: ProtocolRead,
   {document, protocol_fields: fields}: StrategyRead,
-  written: ProtocolQueryRead['written'],
+  written: ProtocolQueryRead['written'] | undefined,
 ): HandTyped[] {
   if (document.mode !== 'blocks' || !fields) return [];
   return LIMIT_NAMES.flatMap((name) => {
@@ -68,9 +68,23 @@ export function handTypedLimits(
   });
 }
 
-/** What the strategy itself writes in this field; null where a save takes the page's edit. */
-export function writtenByStrategy(strategy: StrategyRead, key: ProtocolFieldKey): string | null {
-  if (key === 'search_strategy') return strategy.query_text;
+/** Where the query goes in a text typed by hand; null: only where a query saved before stands. */
+export type Placement = 'replace' | 'append' | null;
+
+/** The server's `protocol_text_after` over a stored text that holds no query saved before. */
+function textAfter(stored: string, query: string, placement: Placement): string {
+  if (placement !== 'append' || !stored.trim()) return query;
+  return `${stored}\n\nPubMed strategy:\n${query.replace(/^[\r\n]+|[\r\n]+$/g, '')}`;
+}
+
+/** What the strategy itself writes in this field over `stored`; null where a save takes the page's edit. */
+export function writtenByStrategy(
+  strategy: StrategyRead,
+  key: ProtocolFieldKey,
+  stored: string,
+  placement: Placement,
+): string | null {
+  if (key === 'search_strategy') return textAfter(stored, strategy.query_text, placement);
   const name = LIMIT_NAMES.find((one) => LIMITS[one] === key);
   return name && strategy.document.mode === 'blocks' ? (strategy.protocol_fields?.[name] ?? '') : null;
 }
@@ -90,19 +104,24 @@ export function sameSearch(a: StrategyRead, b: StrategyRead): boolean {
   );
 }
 
-/** The edits a save from Search takes along. Not the text: the server writes it. */
-export function searchEdits(edits: Edits): Edits {
+/** The fields a strategy of this mode fills by itself. */
+export const filledBy = (mode: StrategyDocument['mode'] | undefined): ProtocolFieldKey[] =>
+  mode === 'blocks' ? ['search_strategy', ...LIMIT_KEYS] : ['search_strategy'];
+
+/** The edits a save from Search takes along. Not those of a field the server writes: it refuses them. */
+export function searchEdits(edits: Edits, mode: StrategyDocument['mode'] | undefined): Edits {
+  const filled = filledBy(mode);
   return Object.fromEntries(
-    Object.entries(edits).filter(
-      ([key]) => key !== 'search_strategy' && PROTOCOL_FIELDS[key as ProtocolFieldKey].section === 'searches',
-    ),
+    Object.entries(edits).filter(([name]) => {
+      const key = name as ProtocolFieldKey;
+      return !filled.includes(key) && PROTOCOL_FIELDS[key].section === 'searches';
+    }),
   );
 }
 
 /** The first unsaved edit of a field the strategy itself fills: it would be written over. */
 export function blockingEdit(edits: Edits, mode: StrategyDocument['mode'] | undefined): ProtocolFieldKey | null {
-  const filled: ProtocolFieldKey[] = mode === 'blocks' ? ['search_strategy', ...LIMIT_KEYS] : ['search_strategy'];
-  return filled.find((key) => key in edits) ?? null;
+  return filledBy(mode).find((key) => key in edits) ?? null;
 }
 
 /** In the order in which they are said. */
@@ -143,7 +162,7 @@ function nothingToSave({query, strategy, read, edits}: SaveFacts): boolean {
   return (
     query.origin === 'saved' &&
     sameQuery(query.query_text ?? '', strategy.query_text) &&
-    Object.keys(searchEdits(edits)).length === 0 &&
+    Object.keys(searchEdits(edits, strategy.document.mode)).length === 0 &&
     (strategy.document.mode !== 'blocks' || limitsHeld(read, strategy).length === LIMIT_NAMES.length) &&
     query.strategy_version === strategy.row_version &&
     query.saved_at !== null

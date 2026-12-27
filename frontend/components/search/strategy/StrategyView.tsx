@@ -57,6 +57,7 @@ export function StrategyView(props: StrategyViewProps) {
   const opener = useRef<HTMLElement | null>(null);
   const run = useRunPubmedQuery(projectId, {
     why: (error) => runErrorMessage(error, splitAdvice(strategyDocument)),
+    visible,
   });
 
   // Only the stored version is checked, counted and run: never a half-saved draft. A viewer asks nothing.
@@ -81,7 +82,7 @@ export function StrategyView(props: StrategyViewProps) {
 
   if (!page) {
     return (
-      <div hidden={!visible} className="p-2 text-[13px]">
+      <div className="p-2 text-[13px]">
         {draft.loadError ? (
           <ErrorState
             title={t('strategy', 'loadErrorTitle')}
@@ -110,7 +111,7 @@ export function StrategyView(props: StrategyViewProps) {
 
   return (
     // Long text without spaces wraps anywhere, so that no column grows past the view.
-    <div ref={root} hidden={!visible} className="@container/strategy space-y-3 p-2 text-[13px] wrap-anywhere">
+    <div ref={root} className="@container/strategy space-y-3 p-2 text-[13px] wrap-anywhere">
       {!canReview && <p className="max-w-[36em] text-muted-foreground">{t('strategy', 'readOnly')}</p>}
       {conflict && (
         <div role="status" className="flex max-w-[36em] flex-wrap items-center gap-x-2 text-destructive">
@@ -199,6 +200,7 @@ export function StrategyView(props: StrategyViewProps) {
                   state === 'conflict' || state === 'failed' ? state : state !== 'saved' || draft.unsaved ? 'saving' : null
                 }
                 locked={conflict !== null}
+                visible={visible}
                 onEdit={draft.edit}
                 onUnfinished={onUnfinished}
               />
@@ -233,7 +235,8 @@ export function StrategyView(props: StrategyViewProps) {
             )}
             {strategyDocument?.mode === 'blocks' && (
               <LimitsSection
-                key={`limits-${revision}`}
+                // Not with `revision`: a limit half written waits for the answer to a conflict.
+                key={`limits-${draft.restarts}`}
                 document={strategyDocument}
                 canReview={canReview}
                 locked={conflict !== null}

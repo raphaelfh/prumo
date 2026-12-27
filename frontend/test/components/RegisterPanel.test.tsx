@@ -159,7 +159,7 @@ describe('RegisterPanel', () => {
     await checkBoth();
     expect(screen.getByText('Not sent: ClinicalTrials.gov reads whole words only and ignores *.')).toBeInTheDocument();
     expect(screen.getByText('readmi*')).toBeInTheDocument();
-    await press('Write the full words in Strategy');
+    await press('Write the full words in Search');
     expect(window.location.search).toBe('?tab=protocol&protocolTab=search');
   });
 
@@ -590,7 +590,7 @@ describe('RegisterPanel', () => {
     await userEvent.click(await box('Heart failure'));
     await press('Check');
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      '"bad“word" has a character that cannot be sent. Change it in Strategy.',
+      '"bad“word" has a character that cannot be sent. Change it in Search.',
     );
   });
 

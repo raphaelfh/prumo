@@ -5,7 +5,7 @@
  */
 import {act, render} from '@testing-library/react';
 import {QueryClient, QueryClientProvider, type DefaultOptions} from '@tanstack/react-query';
-import {BrowserRouter, Route, Routes, useLocation} from 'react-router';
+import {BrowserRouter, Route, Routes, useLocation, useNavigate} from 'react-router';
 import {http, HttpResponse} from 'msw';
 
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
@@ -13,7 +13,7 @@ import {OldLinks} from '@/components/navigation/OldLinks';
 import {ProtocolPage} from '@/components/protocol/ProtocolPage';
 import {SearchSection} from '@/components/search/SearchSection';
 import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
-import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
+import {useGuardedAction, useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
 import {createProtocolServer} from '@/test/helpers/protocolFixtures';
@@ -298,6 +298,8 @@ export const clickTwice = (element: HTMLElement) =>
 function Shell() {
   const actions = useHeaderActions();
   const go = useGuardedNavigate();
+  const guarded = useGuardedAction();
+  const navigate = useNavigate();
   const {pathname, search} = useLocation();
   const projectId = pathname.split('/')[2];
   const tab = new URLSearchParams(search).get('tab');
@@ -328,6 +330,9 @@ function Shell() {
         </button>
         <button type="button" onClick={() => go(`${LIST_PATH}&searchPanel=log`)}>
           Go to another panel
+        </button>
+        <button type="button" onClick={() => guarded(() => void navigate('/auth'))}>
+          Sign out
         </button>
       </nav>
       {/* Keyed as `ProjectView` does it. */}

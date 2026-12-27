@@ -176,7 +176,7 @@ it('a message still on screen goes with the person', async () => {
 });
 
 it.each([
-  ['double_quote', 'One of your words has a character that cannot be sent. Change it in Strategy.'],
+  ['double_quote', 'One of your words has a character that cannot be sent. Change it in Search.'],
   ['empty_concept', 'Nothing can be sent for one of the concepts you picked. Add a full word, or do not pick it.'],
 ])('a refused expression (%s) names no word of the strategy', async (reason, message) => {
   const details = {reason, concept_id: 'c1', term_index: 0};

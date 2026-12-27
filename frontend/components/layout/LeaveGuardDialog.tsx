@@ -22,15 +22,17 @@ import {anyUnsavedAnswer, watchRefusals, watchUnsavedAnswers} from '@/lib/screen
 import {noticeText} from '@/lib/screening/notices';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
 import {forgetArrival, leaveCreation, useAnyStartText} from '@/stores/protocolStartText';
+import {useAnyUnsavedStrategy} from '@/stores/strategyDrafts';
 import {t} from '@/lib/copy';
 
 /** What was refused meanwhile and what the waiting exit would lose, in words; null when there is neither. */
-function lossText(edits: boolean, text: boolean, answers: boolean, refused: string[]): string | null {
+function lossText(edits: boolean, text: boolean, answers: boolean, strategy: boolean, refused: string[]): string | null {
   const losses = [...refused];
   if (edits && text) losses.push(t('layout', 'leaveLosesBoth'));
   else if (edits) losses.push(t('layout', 'leaveLosesEdits'));
   else if (text) losses.push(t('layout', 'leaveLosesText'));
   if (answers) losses.push(t('layout', 'leaveLosesAnswers'));
+  if (strategy) losses.push(t('layout', 'leaveLosesStrategy'));
   return losses.length > 0 ? losses.join(' ') : null;
 }
 
@@ -41,16 +43,23 @@ export const LeaveGuardDialog: React.FC = () => {
   const holdsEdits = useLeaveGuardStore((state) => state.page !== null);
   const holdsText = useAnyStartText();
   const holdsAnswers = useSyncExternalStore(watchUnsavedAnswers, anyUnsavedAnswer);
+  const holdsStrategy = useAnyUnsavedStrategy();
   const waiting = useLeaveGuardStore((state) => state.waiting);
 
   const loss =
     waiting &&
-    lossText(waiting.page !== null, waiting.endsSession && holdsText, waiting.endsSession && holdsAnswers, waiting.refused);
+    lossText(
+      waiting.page !== null,
+      waiting.endsSession && holdsText,
+      waiting.endsSession && holdsAnswers,
+      waiting.endsSession && holdsStrategy,
+      waiting.refused,
+    );
   // The last words stay while the dialog closes.
   const [words, setWords] = useState(loss);
   if (loss !== null && loss !== words) setWords(loss);
 
-  // The page the question was asked on is gone (start-box text and screening answers have no page of their own to say so).
+  // The page the question was asked on is gone (start-box text, screening answers and strategies left unsaved have no page of their own to say so).
   useEffect(() => forgetExit, [pathname, activeSection]);
   // A project still being created stops being where the person is headed. Another writing of the
   // same section is not leaving it.
@@ -80,7 +89,7 @@ export const LeaveGuardDialog: React.FC = () => {
     if (moot) confirmLeave();
   }, [moot]);
 
-  const armed = holdsEdits || holdsText || holdsAnswers;
+  const armed = holdsEdits || holdsText || holdsAnswers || holdsStrategy;
   useEffect(() => {
     if (!armed) return undefined;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();

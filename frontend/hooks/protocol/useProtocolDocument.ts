@@ -37,9 +37,8 @@ import {
   type Ledger,
 } from '@/lib/protocol/ledger';
 import {protocolResolver, QUESTION_LIMIT} from '@/lib/protocol/rules';
-import {LIMIT_KEYS, limitsHeld, SEARCH_KEYS, searchEdits} from '@/lib/protocol/searchSave';
+import {filledBy, limitsHeld, SEARCH_KEYS, searchEdits, type Placement} from '@/lib/protocol/searchSave';
 import {protocolKeys} from '@/lib/query-keys/protocol';
-import {screeningKeys} from '@/lib/query-keys/screening';
 import {
   clashesOf,
   confirmReviewType,
@@ -54,7 +53,7 @@ import {
   searchRefusalOf,
   type ProtocolMarkRequest,
 } from '@/services/protocolService';
-import type {StrategyPageRead} from '@/services/strategyService';
+import type {StrategyRead} from '@/services/strategyService';
 import {
   AccountChanged,
   clearStartText,
@@ -95,13 +94,14 @@ export type SaveOutcome = 'saved' | 'clash' | 'invalid' | 'failed' | 'busy';
 
 /** `base` is what a repeat must speak for: of `typed`, the base this request carried; of `clash`, the refusal's. */
 export type SearchSaveOutcome =
-  | {kind: 'saved'}
+  /** `base`: the protocol as it was stored. */
+  | {kind: 'saved'; base: number}
   | {kind: 'typed' | 'clash'; base: number; clashes: ProtocolClash[]}
   | {kind: 'strategyChanged' | 'invalid' | 'failed' | 'busy'};
 
 interface SearchSaveAsk {
-  strategyVersion: number;
-  placement: 'replace' | 'append' | null;
+  strategy: StrategyRead;
+  placement: Placement;
   /** The protocol read this save speaks for. */
   base: number;
   /** Stored values the person saw and replaces. */
@@ -380,9 +380,9 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
 
   const transmitSearch = async (ask: SearchSaveAsk): Promise<SearchSaveOutcome> => {
     if (!(await form.trigger(SEARCH_KEYS))) return {kind: 'invalid'};
-    const stored = queryClient.getQueryData<StrategyPageRead>(screeningKeys.strategy(projectId))?.strategy;
-    const strategy = stored?.row_version === ask.strategyVersion ? stored : null;
-    let sent = searchEdits(edits());
+    const {strategy} = ask;
+    const {mode} = strategy.document;
+    let sent = searchEdits(edits(), mode);
     let base = ask.base;
     const chosen = new Map(ask.keep.map((clash) => [clash.key, clash]));
     const kept = latest.current.kept.filter(({key}) => (SEARCH_KEYS as string[]).includes(key) && !chosen.has(key));
@@ -393,15 +393,14 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     const read = base === before.base_version ? await newerBase(sent) : 'notNeeded';
     if (read === 'unread') return {kind: 'failed'};
     if (read !== 'notNeeded') {
-      const rebased = rebase(latest.current, searchEdits(edits()), read);
+      const rebased = rebase(latest.current, searchEdits(edits(), mode), read);
       // The server will take the newer read for seen, and what it fills in by itself was not.
-      const filled: ProtocolFieldKey[] = ['search_strategy', ...(strategy?.document.mode === 'blocks' ? LIMIT_KEYS : [])];
-      const moved = filled
+      const moved = filledBy(mode)
         .filter((key) => !sameValue(readValue(before.document, key), readValue(read.document, key), key))
         .map((key) => ({key, current: readValue(read.document, key)}));
       const clashes = [...rebased.ledger.clashes.filter(({key}) => !moved.some((one) => one.key === key)), ...moved];
       if (clashes.length > 0) return {kind: 'clash', base: read.base_version, clashes};
-      sent = searchEdits(editsIn(rebased.values, rebased.ledger));
+      sent = searchEdits(editsIn(rebased.values, rebased.ledger), mode);
       base = read.base_version;
       keep = [];
     }
@@ -412,17 +411,17 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
         fields: fieldsOf(sent),
         note: null,
         keep,
-        strategy_version: ask.strategyVersion,
+        strategy_version: strategy.row_version,
         placement: ask.placement,
       }),
     );
     if (result.ok) {
-      const filled: ProtocolFieldKey[] = ['search_strategy', ...(strategy ? limitsHeld(result.data, strategy) : [])];
+      const filled: ProtocolFieldKey[] = ['search_strategy', ...limitsHeld(result.data, strategy)];
       const computed: Edits = Object.fromEntries(filled.map((key) => [key, readValue(result.data.document, key)]));
       await land(result.data, sent, computed);
       // A save that only froze the strategy changed neither number the comparison is kept by.
       void queryClient.invalidateQueries({queryKey: protocolKeys.searchQueries(projectId)});
-      return {kind: 'saved'};
+      return {kind: 'saved', base: result.data.base_version};
     }
     const refusal = searchRefusalOf(result.error);
     if (refusal?.code === 'STRATEGY_CHANGED') return {kind: 'strategyChanged'};
@@ -442,10 +441,16 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
   };
 
   const saveSearch = (ask: SearchSaveAsk) =>
-    exclusive<SearchSaveOutcome>({kind: 'busy'}, {kind: 'failed'}, t('protocolSearch', 'saveFailed'), () =>
+    exclusive<SearchSaveOutcome>({kind: 'busy'}, {kind: 'failed'}, t('protocolSearch', 'saveFailed'), async () => {
       // Who asked says how it ended: a rejection here would be a toast.
-      transmitSearch(ask).catch(unlessAccountChanged<SearchSaveOutcome>({kind: 'failed'})),
-    );
+      const outcome = await transmitSearch(ask).catch(unlessAccountChanged<SearchSaveOutcome>({kind: 'failed'}));
+      if (outcome.kind === 'failed') {
+        // It can have been stored, or refused for a role that is gone: the page reads what is so now.
+        void queryClient.invalidateQueries({queryKey: documentKey});
+        void queryClient.invalidateQueries({queryKey: protocolKeys.searchQueries(projectId)});
+      }
+      return outcome;
+    });
 
   const keepMine = () =>
     exclusive<SaveOutcome | 'kept'>('busy', 'failed', t('protocolFields', 'saveFailed'), async () => {

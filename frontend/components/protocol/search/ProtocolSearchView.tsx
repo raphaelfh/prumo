@@ -7,12 +7,13 @@ import {PlanLine} from '@/components/protocol/search/PlanLine';
 import {ProtocolState} from '@/components/protocol/search/ProtocolState';
 import {ReplaceDialog} from '@/components/protocol/search/ReplaceDialog';
 import {SaveToProtocol} from '@/components/protocol/search/SaveToProtocol';
-import {limitProblems, NOTHING_HELD, type HeldLimits} from '@/components/protocol/search/StrategyLimits';
+import {heldOver, limitProblems, NOTHING_HELD, type HeldLimits} from '@/components/protocol/search/StrategyLimits';
 import {StrategyView} from '@/components/search/strategy/StrategyView';
 import {useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {useProtocolQuery} from '@/hooks/protocol/useProtocolQuery';
+import {useSaveOff} from '@/hooks/protocol/useSaveOff';
 import {useSaveSearch} from '@/hooks/protocol/useSaveSearch';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
@@ -21,10 +22,16 @@ import {isFieldKey, PROTOCOL_FIELDS, readValue, type ProtocolFieldKey} from '@/l
 
 const QUESTION: ProtocolFieldKey = 'protocol_metadata.review_question';
 
-/** The field of the search part that a history entry asks for (`useGoToField`). */
-function askedIn(state: unknown): ProtocolFieldKey | null {
+/** The field that a history entry asks for (`useGoToField`). */
+function fieldAskedIn(state: unknown): ProtocolFieldKey | null {
   const key = (state as {goToField?: unknown} | null)?.goToField;
-  return typeof key === 'string' && isFieldKey(key) && PROTOCOL_FIELDS[key].section === 'searches' ? key : null;
+  return typeof key === 'string' && isFieldKey(key) ? key : null;
+}
+
+/** The same, of the search part. */
+function askedIn(state: unknown): ProtocolFieldKey | null {
+  const key = fieldAskedIn(state);
+  return key && PROTOCOL_FIELDS[key].section === 'searches' ? key : null;
 }
 
 interface ProtocolSearchViewProps {
@@ -59,11 +66,12 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
   const hold = (change: Partial<HeldLimits>) => setHeld((now) => ({...now, ...change}));
   const problems = limitProblems(held);
   useUnfinished(concepts !== null && (problems.dates !== null || problems.languages !== null), onUnfinished);
-  // Another strategy took the place of the one the limits were written for.
-  const [heldFor, setHeldFor] = useState(draft.revision);
-  if (heldFor !== draft.revision) {
-    setHeldFor(draft.revision);
-    setHeld(NOTHING_HELD);
+  // Another strategy took the place of the one the limits were written for. The other version of a conflict
+  // drops nothing that was never sent.
+  const [heldFor, setHeldFor] = useState({revision: draft.revision, restarts: draft.restarts});
+  if (heldFor.revision !== draft.revision || heldFor.restarts !== draft.restarts) {
+    setHeldFor({revision: draft.revision, restarts: draft.restarts});
+    setHeld(heldFor.restarts === draft.restarts && concepts ? heldOver(held, concepts, draft.saved) : NOTHING_HELD);
   }
 
   // A field asked for in another view. Taken once: the entry is replaced, so that a reload does not open it again.
@@ -76,6 +84,16 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
       setToFocus(asked);
       setPanelOpen(true);
       if (isBehindMore(asked)) setMore(true);
+    }
+  }
+  // A field asked for from inside the panel took the person away: it is done. Left by Back, the panel waits.
+  const [wasVisible, setWasVisible] = useState(visible);
+  if (wasVisible !== visible) {
+    setWasVisible(visible);
+    if (!visible && fieldAskedIn(location.state)) {
+      setPanelOpen(false);
+      setMore(false);
+      setToFocus(null);
     }
   }
   const region = () => focusableUntilBlur(container.current);
@@ -95,7 +113,8 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
   };
   const query = useProtocolQuery(doc, draft.saved?.row_version ?? null, draft.page !== undefined);
   // Here, not in the pane: the pane goes with *Start over*.
-  const saving = useSaveSearch(doc, draft, query.data, visible);
+  const off = useSaveOff(doc, draft, query);
+  const saving = useSaveSearch(doc, draft, {written: query.data?.written, off}, visible);
   const stateId = useId();
   const mayEdit = canEdit || (concepts !== null && draft.page?.can_review === true);
 
@@ -123,7 +142,7 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
               <SaveToProtocol
                 doc={doc}
                 draft={draft}
-                query={query}
+                off={off}
                 saving={saving}
                 stateId={stateId}
                 buttonRef={saveButton}

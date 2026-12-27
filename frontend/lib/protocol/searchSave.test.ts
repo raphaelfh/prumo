@@ -115,10 +115,14 @@ describe('whySaveIsOff', () => {
 });
 
 describe('searchEdits', () => {
+  const edits = {review_title: 'Mine', search_strategy: 'mine', [DATABASES]: ['Embase'], [FROM]: '2001-01-01'};
+
   it('keeps the fields of the searches, without the text', () => {
-    expect(searchEdits({review_title: 'Mine', search_strategy: 'mine', [DATABASES]: ['Embase']})).toEqual({
-      [DATABASES]: ['Embase'],
-    });
+    expect(searchEdits(edits, 'text')).toEqual({[DATABASES]: ['Embase'], [FROM]: '2001-01-01'});
+  });
+
+  it('leaves out the limits a strategy with concepts writes by itself', () => {
+    expect(searchEdits(edits, 'blocks')).toEqual({[DATABASES]: ['Embase']});
   });
 });
 

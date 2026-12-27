@@ -4,11 +4,10 @@
  */
 import {useQuery, useQueryClient, type QueryClient} from '@tanstack/react-query';
 
-import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {screeningKeys} from '@/lib/query-keys/screening';
-import {sameDocument, type StrategyDocument} from '@/lib/search/strategyDocument';
+import type {StrategyDocument} from '@/lib/search/strategyDocument';
 import {fetchStrategy, type StrategyPageRead, type StrategyRead} from '@/services/strategyService';
-import {useStrategySession, type StrategySession} from '@/stores/strategyDrafts';
+import {isDirty, useStrategySession, type StrategySession} from '@/stores/strategyDrafts';
 
 export interface StrategyReading {
   page: StrategyPageRead | undefined;
@@ -23,6 +22,9 @@ export interface StrategyReading {
   /** An edit not saved, a refused text, or a conflict not answered. */
   unsaved: boolean;
 }
+
+/** How the saving of the strategy stands. */
+export type StrategyState = 'saved' | 'waiting' | 'saving' | 'failed' | 'conflict';
 
 /** The newer of the cached strategy and one just answered: an older read never wins. */
 export function newer(cached: StrategyRead | null | undefined, next: StrategyRead | null): StrategyRead | null {
@@ -42,11 +44,6 @@ export function strategyQueryOptions(queryClient: QueryClient, projectId: string
   };
 }
 
-export function isDirty({local, lost}: StrategySession): boolean {
-  if (!local?.document) return false;
-  return lost.length > 0 || local.base === null || !sameDocument(local.document, local.base.document);
-}
-
 /** Whether what is on screen is the server's: nothing typed here would be replaced. */
 export function followsServer(session: StrategySession, server: StrategyRead | null): boolean {
   const {local} = session;
@@ -61,7 +58,7 @@ export function followsServer(session: StrategySession, server: StrategyRead | n
 export function strategyView(
   session: StrategySession,
   server: StrategyRead | null,
-): Pick<StrategyDraft, 'document' | 'saved' | 'unsaved' | 'state'> {
+): Pick<StrategyReading, 'document' | 'saved' | 'unsaved'> & {state: StrategyState} {
   const following = followsServer(session, server);
   const dirty = !following && isDirty(session);
   return {
