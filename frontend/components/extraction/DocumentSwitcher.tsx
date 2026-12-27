@@ -105,7 +105,7 @@ function DocumentSwitcherComponent({
         aria-label={t('pdf', 'docSwitcherAria')}
         className={cn(
           COARSE_HIT,
-          'relative w-auto min-w-0 max-w-72 justify-center gap-1.5 font-medium data-[state=open]:border-muted-foreground [&>svg]:size-3.5',
+          'relative w-auto min-w-0 max-w-72 justify-center gap-1.5 font-medium data-[state=open]:border-muted-foreground [&>svg]:size-3.5 [&>svg]:shrink-0',
           className,
         )}
       >
