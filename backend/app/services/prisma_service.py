@@ -211,7 +211,8 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
         for aid, snap in snapshots.items()
         if aid not in answered and snap.article_id not in selected
     )
-    if not_yet_screened and await screening_began_at(db, project_id) is None:
+    began = await screening_began_at(db, project_id) is not None
+    if not began:
         not_yet_screened = 0  # it does not screen, so nothing waits for it
     ta_states = [snapshot.state for snapshot in snapshots.values()]
     box = screening_box(ta_states)
@@ -233,6 +234,7 @@ async def prisma_counts(db: AsyncSession, project_id: UUID) -> PrismaCountsRead:
             PrismaExternalGroup(source=source, selected_on=on, count=count)
             for source, on, count in groups
         ],
+        screening_began=began,
         screened=len(answered),
         not_yet_screened=not_yet_screened,
         screened_decided=box.decided,

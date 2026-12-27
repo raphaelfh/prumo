@@ -105,7 +105,8 @@ function specs(c: PrismaCountsRead): Spec[] {
       id: 'removed', title: t('reporting', 'boxRemoved'), col: 'right', row: 0,
       lines: [
         fill(t('reporting', 'lineDuplicates'), {n: c.duplicates_removed}),
-        fill(t('reporting', 'lineOther'), {n: c.other_removed}),
+        // Before screening began nobody removed them. An older server sends no flag.
+        fill(t('reporting', c.screening_began === false ? 'lineNotScreened' : 'lineOther'), {n: c.other_removed}),
         fill(t('reporting', 'lineNotFound'), {n: c.records_not_found}),
       ],
     },

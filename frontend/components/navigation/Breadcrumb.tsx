@@ -10,6 +10,9 @@
  * (ledger 2026-09-07T14:50Z). Reads the URL, never ProjectContext: the bar now
  * renders above ProjectProvider.
  *
+ * A page inside a section may ask for a way back (`useSetHeaderBack`): it takes
+ * the crumbs' place.
+ *
  * The root has FOUR states, not two. `project?.name` being `undefined` covers
  * a read still in flight, a read that FAILED, and an id the caller's list does
  * not contain — and collapsing them into one `aria-hidden` shimmer leaves this
@@ -19,15 +22,17 @@
  * what happened.
  */
 import React, {useLayoutEffect, useRef} from 'react';
-import {ChevronRight, Info} from 'lucide-react';
+import {ChevronLeft, ChevronRight, Info} from 'lucide-react';
 import {cn} from '@/lib/utils';
 import {useLocation} from 'react-router';
+import {Button} from '@/components/ui/button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
 import {TruncatedText} from '@/components/runs/header/TruncatedText';
 import {useShellLocation} from '@/hooks/useShellLocation';
 import {useProjectsQuery} from '@/hooks/useProjectsQuery';
 import {tabIdToLabel} from '@/components/layout/sidebarConfig';
 import {getSectionViews, hasWideViews, sectionDescriptionKey} from '@/components/layout/sectionViews';
+import {type HeaderBack, useHeaderBack} from '@/contexts/HeaderActionsContext';
 import {useSidebar} from '@/contexts/SidebarContext';
 import {t} from '@/lib/copy';
 import {isShown} from '@/lib/isShown';
@@ -37,7 +42,7 @@ type BreadcrumbRoot = {kind: 'loading'} | {kind: 'text'; text: string};
 /**
  * How the root crumb folds: `text` for the name, which stays for screen
  * readers, `box` for the chevron and the shimmer. `wide` is Screening, whose
- * tabs leave no room for the name under a 1024px window. The widths are the
+ * tabs leave no room for the name under 1024px. The widths are the
  * bar's own (container `headerbar`); each string has one class that unfolds,
  * so no two compete.
  */
@@ -54,8 +59,8 @@ const ROOT_FOLD = {
   },
   wide: {
     onlyHere: {
-      text: 'sr-only lg:@[50rem]/headerbar:not-sr-only',
-      box: 'hidden lg:@[50rem]/headerbar:block',
+      text: 'sr-only @[64rem]/headerbar:not-sr-only',
+      box: 'hidden @[64rem]/headerbar:block',
     },
     inSidebar: {text: 'sr-only', box: 'hidden'},
   },
@@ -97,7 +102,18 @@ function Crumb({text, className, textClassName}: {text: string; className: strin
   );
 }
 
+/** The way back, its word only where the slot has room for it (container `crumbs`). */
+function BackButton({label, onBack}: HeaderBack) {
+  return (
+    <Button variant="ghost" size="sm" onClick={onBack} className="shrink-0 gap-1.5">
+      <ChevronLeft strokeWidth={1.5} aria-hidden="true" />
+      <span className="sr-only @[9rem]/crumbs:not-sr-only">{label}</span>
+    </Button>
+  );
+}
+
 export const AppBreadcrumb: React.FC = () => {
+  const back = useHeaderBack();
   const {projectId, activeSection} = useShellLocation();
   const location = useLocation();
   const {sidebarCollapsed} = useSidebar();
@@ -133,13 +149,23 @@ export const AppBreadcrumb: React.FC = () => {
   // not be found is said only here, so it keeps the closed-sidebar rule.
   const besideSection = projectId !== null && activeSection !== null;
   const inSidebar = !sidebarCollapsed && (project !== undefined || root.kind === 'loading');
-  const fold = ROOT_FOLD[besideSection && hasWideViews(activeSection) ? 'wide' : 'usual'][inSidebar ? 'inSidebar' : 'onlyHere'];
+  const beside = besideSection && hasWideViews(activeSection) ? 'wide' : 'usual';
+  const fold = ROOT_FOLD[beside][inSidebar ? 'inSidebar' : 'onlyHere'];
   const besideViews = besideSection && getSectionViews(activeSection).length > 0;
+
+  if (back !== null) {
+    return (
+      <nav aria-label={t('navigation', 'breadcrumbAria')} className="@container/crumbs flex min-w-0 flex-1">
+        <BackButton {...back} />
+      </nav>
+    );
+  }
 
   return (
     <nav
       aria-label={t('navigation', 'breadcrumbAria')}
-      className="flex min-w-0 items-center gap-1.5 px-2"
+      // On a phone Screening's views, their count and Setup leave no room: the menu says where one is.
+      className={cn('flex min-w-0 items-center gap-1.5 px-2', beside === 'wide' && '@max-[31rem]/headerbar:sr-only')}
     >
       {root.kind === 'loading' ? (
         // The name has not resolved yet: a shimmer that folds as the name will, so nothing

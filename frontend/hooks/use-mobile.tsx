@@ -52,6 +52,11 @@ export function useIsBelowDesktop() {
   return !useMediaQuery(`(min-width: ${DESKTOP_BREAKPOINT}px)`);
 }
 
+/** True when the person asked for less motion: what only feeds a transition is skipped. */
+export function usePrefersReducedMotion() {
+  return useMediaQuery("(prefers-reduced-motion: reduce)");
+}
+
 /** True on a coarse primary pointer (touch). Radix tooltips do not open on
  *  tap, so FieldHint swaps its tooltip for a popover there. */
 export function useIsCoarsePointer() {

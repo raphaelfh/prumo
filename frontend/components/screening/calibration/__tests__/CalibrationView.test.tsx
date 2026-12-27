@@ -62,7 +62,10 @@ function serve(s: ScreeningAiStateRead) {
 }
 
 async function openStart(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole('button', {name: 'Run AI pre-screen'}));
+  const start = await screen.findByRole('button', {name: 'Run AI pre-screen'});
+  // It is off until the read says that no run is active.
+  await waitFor(() => expect(start).toBeEnabled());
+  await user.click(start);
   return screen.findByRole('alertdialog');
 }
 

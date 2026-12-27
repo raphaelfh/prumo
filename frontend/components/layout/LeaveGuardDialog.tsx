@@ -3,7 +3,7 @@
  * closing or reloading tab. Mounted once, above every route, so a question is visible wherever it is
  * asked (the full-screen run pages have no AppShell).
  */
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useState, useSyncExternalStore} from 'react';
 import {useLocation} from 'react-router';
 import {
   AlertDialog,
@@ -16,17 +16,22 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
-import {confirmLeave, forgetExit} from '@/hooks/useLeaveGuard';
+import {confirmLeave, forgetExit, noteRefusal} from '@/hooks/useLeaveGuard';
 import {useShellLocation} from '@/hooks/useShellLocation';
+import {anyUnsavedAnswer, watchRefusals, watchUnsavedAnswers} from '@/lib/screening/answerQueues';
+import {noticeText} from '@/lib/screening/notices';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
 import {forgetArrival, leaveCreation, useAnyStartText} from '@/stores/protocolStartText';
 import {t} from '@/lib/copy';
 
-/** What the waiting exit would lose, in words; null when it would lose nothing. */
-function lossText(edits: boolean, text: boolean): string | null {
-  if (edits && text) return t('layout', 'leaveLosesBoth');
-  if (edits) return t('layout', 'leaveLosesEdits');
-  return text ? t('layout', 'leaveLosesText') : null;
+/** What was refused meanwhile and what the waiting exit would lose, in words; null when there is neither. */
+function lossText(edits: boolean, text: boolean, answers: boolean, refused: string[]): string | null {
+  const losses = [...refused];
+  if (edits && text) losses.push(t('layout', 'leaveLosesBoth'));
+  else if (edits) losses.push(t('layout', 'leaveLosesEdits'));
+  else if (text) losses.push(t('layout', 'leaveLosesText'));
+  if (answers) losses.push(t('layout', 'leaveLosesAnswers'));
+  return losses.length > 0 ? losses.join(' ') : null;
 }
 
 export const LeaveGuardDialog: React.FC = () => {
@@ -35,14 +40,17 @@ export const LeaveGuardDialog: React.FC = () => {
   const {projectId, activeSection} = useShellLocation();
   const holdsEdits = useLeaveGuardStore((state) => state.page !== null);
   const holdsText = useAnyStartText();
+  const holdsAnswers = useSyncExternalStore(watchUnsavedAnswers, anyUnsavedAnswer);
   const waiting = useLeaveGuardStore((state) => state.waiting);
 
-  const loss = waiting && lossText(waiting.page !== null, waiting.endsSession && holdsText);
+  const loss =
+    waiting &&
+    lossText(waiting.page !== null, waiting.endsSession && holdsText, waiting.endsSession && holdsAnswers, waiting.refused);
   // The last words stay while the dialog closes.
   const [words, setWords] = useState(loss);
   if (loss !== null && loss !== words) setWords(loss);
 
-  // The page the question was asked on is gone (start-box text has no page of its own to say so).
+  // The page the question was asked on is gone (start-box text and screening answers have no page of their own to say so).
   useEffect(() => forgetExit, [pathname, activeSection]);
   // A project still being created stops being where the person is headed. Another writing of the
   // same section is not leaving it.
@@ -63,13 +71,16 @@ export const LeaveGuardDialog: React.FC = () => {
     return () => window.removeEventListener('popstate', forget);
   }, []);
 
-  // The text went with its account while the question was open: there is nothing left to ask.
+  useEffect(() => watchRefusals((refusal) => noteRefusal(noticeText(refusal))), []);
+
+  // The answers it asked about were stored while the question was open: nothing is lost, so it runs.
+  // What goes with its account takes the question along (`AuthContext`), and never comes here.
   const moot = waiting !== null && loss === null;
   useEffect(() => {
-    if (moot) forgetExit();
+    if (moot) confirmLeave();
   }, [moot]);
 
-  const armed = holdsEdits || holdsText;
+  const armed = holdsEdits || holdsText || holdsAnswers;
   useEffect(() => {
     if (!armed) return undefined;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();

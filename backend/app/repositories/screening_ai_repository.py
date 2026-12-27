@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Integer, func, select, update
+from sqlalchemy import Integer, func, select, true, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +21,7 @@ from app.models.article import Article
 from app.models.project import Project
 from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment
 from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
+from app.repositories.row_lookup import rows_of
 from app.repositories.screening_repository import (
     LIVE_ARTICLE,
     QUEUE_ORDER,
@@ -231,12 +232,14 @@ class ScreeningAiRepository:
         """Live title/abstract assignments with no ``ok`` suggestion under ``key``, in queue
         order: a failed or ``no_abstract`` row is retried, and the queue's early records are
         suggested first. A record selected outside prumo is in nobody's queue, so none is read."""
+        suggested = rows_of(ScreeningAiSuggestion, "run_id", ScreeningAiRun.id)
         done = (
-            select(ScreeningAiSuggestion.assignment_id)
-            .join(ScreeningAiRun, ScreeningAiRun.id == ScreeningAiSuggestion.run_id)
+            select(suggested.assignment_id)
+            .select_from(ScreeningAiRun)
+            .join(suggested, true())
             .where(
                 ScreeningAiRun.project_id == project_id,
-                ScreeningAiSuggestion.outcome == "ok",
+                suggested.outcome == "ok",
                 ScreeningAiRun.engine["provider"].astext == key.provider,
                 ScreeningAiRun.engine["model"].astext == key.model,
                 ScreeningAiRun.prompt["version"].astext == key.prompt_version,

@@ -71,6 +71,7 @@ from tests.integration.helpers.shared_fixtures import throwaway_project
 Factory = async_sessionmaker[AsyncSession]
 MANAGER = SEED.primary_profile
 INCLUDE = ScreeningDecisionCreate(decision="include")
+MAYBE = ScreeningDecisionCreate(decision="maybe")
 
 
 @contextlib.asynccontextmanager
@@ -106,9 +107,14 @@ async def _screening(
             await s.commit()
 
 
-async def _decide(factory: Factory, assignment: UUID, reviewer: UUID) -> None:
+async def _decide(
+    factory: Factory,
+    assignment: UUID,
+    reviewer: UUID,
+    answer: ScreeningDecisionCreate = INCLUDE,
+) -> None:
     async with factory() as s:
-        await ScreeningReviewService(s).decide(assignment, reviewer, INCLUDE)
+        await ScreeningReviewService(s).decide(assignment, reviewer, answer)
         await s.commit()
 
 
@@ -150,18 +156,12 @@ async def test_cap_holds_when_three_reviewers_decide_at_once(session_factory: Fa
 async def test_one_reviewer_posting_twice_at_once_writes_one_decision(
     session_factory: Factory,
 ) -> None:
-    """The finality check runs under the assignment lock: the second post sees the first."""
+    """The same-answer check runs under the assignment lock: the second post sees the first."""
     async with _screening(session_factory, reviewers=2) as (_, (a, _), assignment):
-        results = await asyncio.gather(
-            _decide(session_factory, assignment, a),
-            _decide(session_factory, assignment, a),
-            return_exceptions=True,
+        await asyncio.gather(
+            _decide(session_factory, assignment, a), _decide(session_factory, assignment, a)
         )
 
-        errors = [r for r in results if isinstance(r, BaseException)]
-        assert len(errors) == 1
-        assert isinstance(errors[0], ScreeningStateError)
-        assert errors[0].code == "SCREENING_DECISION_FINAL"
         assert await _decision_rows(session_factory, assignment) == 1
 
 
@@ -424,6 +424,34 @@ async def test_two_first_answers_at_once_store_one_choice(
             assert await _state(session_factory, project_id, assignment) == "decided"
 
 
+async def test_the_first_answer_posted_twice_at_once_is_one_row(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both read that there is no choice before either locks the project."""
+    both_read = asyncio.Barrier(2)
+    lock = ProjectRepository.lock_for_update
+
+    async def lock_once_both_read(self: ProjectRepository, project_id: UUID) -> Project | None:
+        await both_read.wait()
+        return await lock(self, project_id)
+
+    async with _screening(session_factory, reviewers=1, reviewer_count=None) as (
+        project_id,
+        (reviewer,),
+        assignment,
+    ):
+        monkeypatch.setattr(ProjectRepository, "lock_for_update", lock_once_both_read)
+
+        async with asyncio.timeout(20):
+            await asyncio.gather(
+                _decide(session_factory, assignment, reviewer),
+                _decide(session_factory, assignment, reviewer),
+            )
+
+        assert await _choices(session_factory, project_id) == (["one_person"], ["one_person"])
+        assert await _decision_rows(session_factory, assignment) == 1
+
+
 @pytest.mark.parametrize("answer_first", [True, False])
 async def test_a_first_answer_and_a_first_save_take_turns(
     session_factory: Factory, answer_first: bool
@@ -461,7 +489,9 @@ async def test_an_answer_that_waits_for_a_choice_is_judged_by_it(
         await _decide(session_factory, assignment, a)
 
         error = await _in_turn(
-            session_factory, _choose(project_id, "two_people"), _answer(assignment, a)
+            session_factory,
+            _choose(project_id, "two_people"),
+            _answer(assignment, a, decision="maybe"),
         )
 
         assert isinstance(error, ScreeningStateError)
@@ -1247,7 +1277,7 @@ async def test_the_same_undo_twice_at_once_withdraws_one_answer(session_factory:
         assignment,
     ):
         await _decide(session_factory, assignment, a)
-        await _decide(session_factory, assignment, a)
+        await _decide(session_factory, assignment, a, MAYBE)
         newest = (await _counted(session_factory, project_id))[0][1]
 
         error = await _in_turn(
@@ -1339,6 +1369,39 @@ async def test_both_of_a_pair_resolving_at_once_keep_both_final_answers(
             )
             assert set((await s.execute(stmt)).scalars()) == set(pair)
         assert await _state(session_factory, project_id, assignment) == "decided"
+
+
+async def test_two_rulings_at_once_that_saw_none_keep_the_first(
+    session_factory: Factory,
+) -> None:
+    async with _screening(session_factory, reviewers=2) as (_, pair, assignment):
+        async with session_factory() as s:
+            ids = [
+                await add_decision(s, assignment, who, decision)
+                for who, decision in zip(pair, ("include", "exclude"), strict=True)
+            ]
+            await s.commit()
+
+        def rule(who: UUID, selected: UUID) -> Step:
+            body = ScreeningArbitrationCreate(
+                ruled_on_decision_ids=ids, selected_decision_id=selected, seen_ruling_id=None
+            )
+
+            async def step(s: AsyncSession) -> None:
+                await ScreeningReviewService(s).arbitrate(assignment, who, body)
+
+            return step
+
+        steps = [rule(who, mine) for who, mine in zip(pair, ids, strict=True)]
+        refused = await _in_turn(session_factory, *steps)
+
+        assert isinstance(refused, ScreeningStateError)
+        assert refused.code == "SCREENING_STALE_DECISIONS"
+        async with session_factory() as s:
+            stmt = select(ScreeningArbitration.decided_by).where(
+                ScreeningArbitration.assignment_id == assignment
+            )
+            assert list((await s.execute(stmt)).scalars()) == [pair[0]]
 
 
 # --- a group settled while someone else writes ----------------------------------------

@@ -9899,6 +9899,12 @@ export interface components {
              * @description Title/abstract assignments that have an outcome: `excluded + sought_for_retrieval`.
              */
             screened_decided: number;
+            /**
+             * Screening Began
+             * @description False until somebody chose who decides or answered a record; the records are then counted in other_removed.
+             * @default true
+             */
+            screening_began: boolean;
             /** Sought For Retrieval */
             sought_for_retrieval: number;
             /**
@@ -13114,6 +13120,11 @@ export interface components {
             rationale?: string | null;
             /** Ruled On Decision Ids */
             ruled_on_decision_ids: string[];
+            /**
+             * Seen Ruling Id
+             * @description The `ruling_id` the client showed, null when it showed none. Another ruling made since is not overridden: 409 (SCREENING_STALE_DECISIONS). Left out, nothing is checked.
+             */
+            seen_ruling_id?: string | null;
             /** Selected Decision Id */
             selected_decision_id?: string | null;
         };
@@ -13189,6 +13200,11 @@ export interface components {
              */
             project_id: string;
             /**
+             * Ruling Id
+             * @description The ruling that stands, for a caller with `can_resolve`: send it back as `seen_ruling_id`. Null when there is none.
+             */
+            ruling_id?: string | null;
+            /**
              * Status
              * @enum {string}
              */
@@ -13222,6 +13238,8 @@ export interface components {
             enrolled: number;
             /** Exclusion Reasons */
             exclusion_reasons: string[];
+            /** Full Text Decides */
+            full_text_decides?: ("one_person" | "two_people" | "none") | null;
             /** Full Text Enrolled */
             full_text_enrolled: number;
             /** Full Text Reviewer Count */
@@ -13230,6 +13248,8 @@ export interface components {
             reviewer_capable: number;
             /** Reviewer Count */
             reviewer_count: number | null;
+            /** Title Abstract Decides */
+            title_abstract_decides?: ("one_person" | "two_people" | "none") | null;
         };
         /**
          * ScreeningDecisionCreate
@@ -13289,6 +13309,12 @@ export interface components {
             kind: "solo" | "consensus" | "arbitrated";
             /** Reasons Differ */
             reasons_differ: boolean;
+            /**
+             * Settled By Me
+             * @description The caller recorded what was agreed; false when somebody else did, or nobody.
+             * @default false
+             */
+            settled_by_me: boolean;
         };
         /** ScreeningPhaseChoice */
         ScreeningPhaseChoice: {
@@ -13393,6 +13419,8 @@ export interface components {
          *     it waits outside the queue until a manager settles it; it can still be answered.
          *     ``selected_elsewhere`` is a title/abstract record without an outcome that is selected
          *     outside prumo, so nobody is asked about it; it can still be answered.
+         *     ``my_answered_at`` is the time of the caller's own counted answer. ``second_look`` is
+         *     set only while the caller's ``status`` is ``conflict``.
          */
         ScreeningRecordRow: {
             /**
@@ -13420,6 +13448,8 @@ export interface components {
             ingestion_source: string | null;
             /** Journal Title */
             journal_title: string | null;
+            /** My Answered At */
+            my_answered_at?: string | null;
             /** My Decision */
             my_decision: ("include" | "exclude" | "maybe" | "not_retrieved") | null;
             /** My Exclusion Reason */
@@ -13441,6 +13471,7 @@ export interface components {
             publication_year: number | null;
             /** Queue Rank */
             queue_rank: number;
+            second_look?: components["schemas"]["ScreeningSecondLook"] | null;
             /**
              * Selected Elsewhere
              * @default false
@@ -13466,8 +13497,8 @@ export interface components {
          *
          *     Without ``phase`` (``phase is None``): one row per article in title/abstract
          *     order, the full-text row replacing the title/abstract one once the article is
-         *     in full text; ``reviewer_count`` is the title/abstract count, and the removed
-         *     duplicates are listed by id only in ``removed_duplicate_ids`` (empty on a
+         *     in full text; ``reviewer_count`` is the title/abstract count (null while nobody has
+         *     chosen who decides), and the removed duplicates are listed by id only in ``removed_duplicate_ids`` (empty on a
          *     phased read). ``undoable`` belongs to a phase: null without one.
          */
         ScreeningRecordsRead: {
@@ -13483,10 +13514,38 @@ export interface components {
              */
             removed_duplicate_ids: string[];
             /** Reviewer Count */
-            reviewer_count: number;
+            reviewer_count: number | null;
             /** Rows */
             rows: components["schemas"]["ScreeningRecordRow"][];
             undoable?: components["schemas"]["ScreeningUndoable"] | null;
+        };
+        /**
+         * ScreeningSecondLook
+         * @description Why a record needs a second look, and the answers it has.
+         *
+         *     ``copies_differ``: a removed copy was answered differently; what that answer was is
+         *     never said, and ``answers`` holds only this record's own.
+         */
+        ScreeningSecondLook: {
+            /** Answers */
+            answers: components["schemas"]["ScreeningSecondLookAnswer"][];
+            /**
+             * Why
+             * @enum {string}
+             */
+            why: "people_differ" | "maybe" | "copies_differ";
+        };
+        /** ScreeningSecondLookAnswer */
+        ScreeningSecondLookAnswer: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "include" | "exclude" | "maybe" | "not_retrieved";
+            /** Mine */
+            mine: boolean;
+            /** Reviewer Name */
+            reviewer_name: string | null;
         };
         /**
          * ScreeningUndo
@@ -20014,7 +20073,14 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_ScreeningRecordsRead_"];
                 };
             };
-            /** @description Screening is not set up for this project */
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Full text was asked for, and the project screens without that step */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23147,7 +23213,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Screening not set up, the record is not in conflict, the decisions changed since it was opened, the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED) */
+            /** @description Screening not set up, the record is not in conflict, the decisions changed since it was opened or another ruling was made since (`seen_ruling_id`), the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -23203,7 +23269,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Screening not set up at full text, a first answer in a project that already has extraction or quality data (SCREENING_CONFIRM_NEEDED, with the count in details; a manager starts it), the caller already decided (final in dual review; a solo reviewer may decide again until the record is arbitrated), the record has all its reviewers, the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED) */
+            /** @description Screening not set up at full text, a first answer in a project that already has extraction or quality data (SCREENING_CONFIRM_NEEDED, with the count in details; a manager starts it), the caller already gave another answer (final in dual review; a solo reviewer may decide again until the record is arbitrated; the same answer again stores nothing and returns the record), the record has all its reviewers, the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED) */
             409: {
                 headers: {
                     [name: string]: unknown;

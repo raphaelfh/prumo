@@ -11,13 +11,13 @@
  * with the bell alone on the right.
  */
 import {beforeEach, describe, expect, it, vi} from 'vitest';
-import {cleanup, render, screen} from '@testing-library/react';
+import {cleanup, fireEvent, render, screen, within} from '@testing-library/react';
 import {MemoryRouter} from 'react-router';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {getSectionViews} from '@/components/layout/sectionViews';
 import {Topbar} from '@/components/navigation/Topbar';
 import {SidebarProvider} from '@/contexts/SidebarContext';
-import {HeaderActionsProvider, useSetHeaderActions} from '@/contexts/HeaderActionsContext';
+import {HeaderActionsProvider, useSetHeaderActions, useSetHeaderBack} from '@/contexts/HeaderActionsContext';
 
 vi.mock('@/components/navigation/NotificationCenter', () => ({
     NotificationCenter: () => <div data-testid="notification-center" />,
@@ -76,6 +76,31 @@ describe('Topbar header-actions slot', () => {
     });
 });
 
+describe('Topbar back slot', () => {
+    const onBack = vi.fn();
+    function PageWithBack() {
+        useSetHeaderBack({label: 'All records', onBack});
+        return null;
+    }
+
+    it('stands in place of the crumbs while the page asks for it', () => {
+        projects = [{id: 'p1', name: 'Alpha'}];
+        const page = (back: boolean) => <Harness path="/projects/p1?tab=screening">{back && <PageWithBack />}</Harness>;
+        const {rerender} = render(page(true));
+        const trail = screen.getByRole('navigation', {name: 'Breadcrumb'});
+        const back = within(trail).getByRole('button', {name: 'All records'});
+        expect(within(trail).queryByText('Screening')).toBeNull();
+        // Folded for the eye only, by the room the slot leaves it.
+        expect(within(back).getByText('All records').className).toMatch(/^sr-only @\[[\d.]+rem\]\/crumbs:not-sr-only$/);
+        fireEvent.click(back);
+        expect(onBack).toHaveBeenCalledTimes(1);
+
+        rerender(page(false));
+        expect(within(trail).queryByRole('button', {name: 'All records'})).toBeNull();
+        expect(within(trail).getByText('Screening')).toBeInTheDocument();
+    });
+});
+
 describe('Topbar left slot: the views start at a fixed place', () => {
     const leftSlot = () => screen.getByRole('button', {name: 'Open menu'}).parentElement!;
     const slotAt = (path: string, name = 'Alpha') => {
@@ -100,7 +125,9 @@ describe('Topbar left slot: the views start at a fixed place', () => {
                 setCollapsed(collapsed);
                 const slot = slotAt(`/projects/p1?tab=${section}`);
                 // Search has two header actions: on a phone its slot is only as wide as its name.
-                expect(slot.split(' ')).toContain(section === 'search' ? 'w-28' : 'w-[36%]');
+                // Screening's holds the menu button alone, its crumb is only read out.
+                const narrow = {search: 'w-28', screening: 'w-auto'}[section] ?? 'w-[36%]';
+                expect(slot.split(' ')).toContain(narrow);
                 expect(slotAt(`/projects/p1?tab=${section}`, 'N'.repeat(62))).toBe(slot);
                 for (const {urlParam, value} of getSectionViews(section)) {
                     expect(slotAt(`/projects/p1?tab=${section}&${urlParam}=${value}`)).toBe(slot);
@@ -109,7 +136,7 @@ describe('Topbar left slot: the views start at a fixed place', () => {
         },
     );
 
-    it('with four views or fewer it may shrink from 600, to 96px', () => {
+    it('outside Screening it may shrink from 600, to 96px', () => {
         const classes = slotAt('/projects/p1?tab=extraction').split(' ');
         expect(classes).toEqual(expect.arrayContaining([
             'shrink-0',
@@ -128,11 +155,14 @@ describe('Topbar left slot: the views start at a fixed place', () => {
     it('in Screening it never shrinks', () => {
         const open = slotAt('/projects/p1?tab=screening').split(' ');
         expect(open).toEqual(expect.arrayContaining([
-            'shrink-0', '@[46.25rem]/headerbar:w-[7.5rem]', 'xl:@[46.25rem]/headerbar:w-48',
+            'shrink-0', '@[31rem]/headerbar:w-[8.5rem]', '@[50rem]/headerbar:w-36', '@[62.5rem]/headerbar:w-48',
         ]));
         expect(open).not.toContain('@[37.5rem]/headerbar:shrink');
         setCollapsed(true);
-        expect(slotAt('/projects/p1?tab=screening').split(' ')).toContain('lg:@[46.25rem]/headerbar:w-72');
+        const closed = slotAt('/projects/p1?tab=screening');
+        expect(closed.split(' ')).toContain('@[64rem]/headerbar:w-64');
+        // A docked panel narrows the bar in any window, so no width of this slot asks the window.
+        for (const slot of [open.join(' '), closed]) expect(slot).not.toMatch(/(^| )(max-)?(lg|xl):\S*:w-/);
     });
 
     it('without views the breadcrumb gets the free width and nothing stands in the centre', () => {

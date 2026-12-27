@@ -15699,6 +15699,12 @@
             "title": "Screened Decided",
             "type": "integer"
           },
+          "screening_began": {
+            "default": true,
+            "description": "False until somebody chose who decides or answered a record; the records are then counted in other_removed.",
+            "title": "Screening Began",
+            "type": "boolean"
+          },
           "sought_for_retrieval": {
             "title": "Sought For Retrieval",
             "type": "integer"
@@ -22655,6 +22661,19 @@
             "title": "Ruled On Decision Ids",
             "type": "array"
           },
+          "seen_ruling_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `ruling_id` the client showed, null when it showed none. Another ruling made since is not overridden: 409 (SCREENING_STALE_DECISIONS). Left out, nothing is checked.",
+            "title": "Seen Ruling Id"
+          },
           "selected_decision_id": {
             "anyOf": [
               {
@@ -22898,6 +22917,19 @@
             "title": "Project Id",
             "type": "string"
           },
+          "ruling_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The ruling that stands, for a caller with `can_resolve`: send it back as `seen_ruling_id`. Null when there is none.",
+            "title": "Ruling Id"
+          },
           "status": {
             "enum": [
               "awaiting_me",
@@ -22981,6 +23013,22 @@
             "title": "Exclusion Reasons",
             "type": "array"
           },
+          "full_text_decides": {
+            "anyOf": [
+              {
+                "enum": [
+                  "one_person",
+                  "two_people",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Text Decides"
+          },
           "full_text_enrolled": {
             "title": "Full Text Enrolled",
             "type": "integer"
@@ -23010,6 +23058,22 @@
               }
             ],
             "title": "Reviewer Count"
+          },
+          "title_abstract_decides": {
+            "anyOf": [
+              {
+                "enum": [
+                  "one_person",
+                  "two_people",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title Abstract Decides"
           }
         },
         "required": [
@@ -23173,6 +23237,12 @@
           },
           "reasons_differ": {
             "title": "Reasons Differ",
+            "type": "boolean"
+          },
+          "settled_by_me": {
+            "default": false,
+            "description": "The caller recorded what was agreed; false when somebody else did, or nobody.",
+            "title": "Settled By Me",
             "type": "boolean"
           }
         },
@@ -23407,7 +23477,7 @@
         "type": "object"
       },
       "ScreeningRecordRow": {
-        "description": "One record of a screening phase as the caller may see it.\n\nNo abstract: the panel reads the assignment. The ``outcome*`` fields are set only once\nthe record has an outcome; the ``ta_*`` fields are the title/abstract outcome\nof a full-text row. ``phase`` is the phase the row's status and decisions\ncome from. ``queue_rank`` is the 0-based position in the returned list: the\nphase's queue order, or the merged list's order on a read without ``phase``.\n``held_as_duplicate`` is a ``to_screen`` record that may be a copy of another one, so\nit waits outside the queue until a manager settles it; it can still be answered.\n``selected_elsewhere`` is a title/abstract record without an outcome that is selected\noutside prumo, so nobody is asked about it; it can still be answered.",
+        "description": "One record of a screening phase as the caller may see it.\n\nNo abstract: the panel reads the assignment. The ``outcome*`` fields are set only once\nthe record has an outcome; the ``ta_*`` fields are the title/abstract outcome\nof a full-text row. ``phase`` is the phase the row's status and decisions\ncome from. ``queue_rank`` is the 0-based position in the returned list: the\nphase's queue order, or the merged list's order on a read without ``phase``.\n``held_as_duplicate`` is a ``to_screen`` record that may be a copy of another one, so\nit waits outside the queue until a manager settles it; it can still be answered.\n``selected_elsewhere`` is a title/abstract record without an outcome that is selected\noutside prumo, so nobody is asked about it; it can still be answered.\n``my_answered_at`` is the time of the caller's own counted answer. ``second_look`` is\nset only while the caller's ``status`` is ``conflict``.",
         "properties": {
           "article_id": {
             "format": "uuid",
@@ -23471,6 +23541,18 @@
               }
             ],
             "title": "Journal Title"
+          },
+          "my_answered_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Answered At"
           },
           "my_decision": {
             "anyOf": [
@@ -23578,6 +23660,16 @@
             "title": "Queue Rank",
             "type": "integer"
           },
+          "second_look": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningSecondLook"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "selected_elsewhere": {
             "default": false,
             "title": "Selected Elsewhere",
@@ -23673,7 +23765,7 @@
         "type": "object"
       },
       "ScreeningRecordsRead": {
-        "description": "Every article of the project in one phase, in queue order, with the protocol criteria.\n\nWithout ``phase`` (``phase is None``): one row per article in title/abstract\norder, the full-text row replacing the title/abstract one once the article is\nin full text; ``reviewer_count`` is the title/abstract count, and the removed\nduplicates are listed by id only in ``removed_duplicate_ids`` (empty on a\nphased read). ``undoable`` belongs to a phase: null without one.",
+        "description": "Every article of the project in one phase, in queue order, with the protocol criteria.\n\nWithout ``phase`` (``phase is None``): one row per article in title/abstract\norder, the full-text row replacing the title/abstract one once the article is\nin full text; ``reviewer_count`` is the title/abstract count (null while nobody has\nchosen who decides), and the removed duplicates are listed by id only in ``removed_duplicate_ids`` (empty on a\nphased read). ``undoable`` belongs to a phase: null without one.",
         "properties": {
           "exclusion_reasons": {
             "items": {
@@ -23714,8 +23806,15 @@
             "type": "array"
           },
           "reviewer_count": {
-            "title": "Reviewer Count",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Count"
           },
           "rows": {
             "items": {
@@ -23743,6 +23842,69 @@
           "rows"
         ],
         "title": "ScreeningRecordsRead",
+        "type": "object"
+      },
+      "ScreeningSecondLook": {
+        "description": "Why a record needs a second look, and the answers it has.\n\n``copies_differ``: a removed copy was answered differently; what that answer was is\nnever said, and ``answers`` holds only this record's own.",
+        "properties": {
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/ScreeningSecondLookAnswer"
+            },
+            "title": "Answers",
+            "type": "array"
+          },
+          "why": {
+            "enum": [
+              "people_differ",
+              "maybe",
+              "copies_differ"
+            ],
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "why",
+          "answers"
+        ],
+        "title": "ScreeningSecondLook",
+        "type": "object"
+      },
+      "ScreeningSecondLookAnswer": {
+        "properties": {
+          "decision": {
+            "enum": [
+              "include",
+              "exclude",
+              "maybe",
+              "not_retrieved"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "mine": {
+            "title": "Mine",
+            "type": "boolean"
+          },
+          "reviewer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Name"
+          }
+        },
+        "required": [
+          "reviewer_name",
+          "mine",
+          "decision"
+        ],
+        "title": "ScreeningSecondLookAnswer",
         "type": "object"
       },
       "ScreeningUndo": {
@@ -35127,8 +35289,11 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "Project not found"
+          },
           "409": {
-            "description": "Screening is not set up for this project"
+            "description": "Full text was asked for, and the project screens without that step"
           },
           "422": {
             "content": {
@@ -39583,7 +39748,7 @@
             "description": "Assignment not found, its article left the project, or a decision is not in this assignment"
           },
           "409": {
-            "description": "Screening not set up, the record is not in conflict, the decisions changed since it was opened, the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED)"
+            "description": "Screening not set up, the record is not in conflict, the decisions changed since it was opened or another ruling was made since (`seen_ruling_id`), the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED)"
           },
           "422": {
             "content": {
@@ -39650,7 +39815,7 @@
             "description": "Assignment not found, or its article left the project"
           },
           "409": {
-            "description": "Screening not set up at full text, a first answer in a project that already has extraction or quality data (SCREENING_CONFIRM_NEEDED, with the count in details; a manager starts it), the caller already decided (final in dual review; a solo reviewer may decide again until the record is arbitrated), the record has all its reviewers, the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED)"
+            "description": "Screening not set up at full text, a first answer in a project that already has extraction or quality data (SCREENING_CONFIRM_NEEDED, with the count in details; a manager starts it), the caller already gave another answer (final in dual review; a solo reviewer may decide again until the record is arbitrated; the same answer again stores nothing and returns the record), the record has all its reviewers, the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED)"
           },
           "422": {
             "content": {

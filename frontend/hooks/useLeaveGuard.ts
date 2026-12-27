@@ -5,7 +5,9 @@
  * `LeaveGuardDialog`, mounted once above all routes.
  *
  * A waiting exit runs in two cases only: the user says so, or the page it
- * asked about saved its edits and nothing else would be lost.
+ * asked about saved its edits (or the answers it asked about were stored) and
+ * nothing else would be lost. An answer refused while a sign-out waits is said
+ * in the question, which then waits for the user.
  *
  * Not covered: the browser's Back button, links in the notification centre, a
  * session that expires by itself. A reload or a closed tab gets the browser's
@@ -13,6 +15,7 @@
  */
 import {useCallback, useEffect, useRef} from 'react';
 import {useNavigate, type NavigateOptions} from 'react-router';
+import {anyUnsavedAnswer} from '@/lib/screening/answerQueues';
 import {useLeaveGuardStore, type GuardedPage} from '@/stores/leaveGuard';
 import {anyStartText} from '@/stores/protocolStartText';
 
@@ -48,12 +51,15 @@ export function useLeaveGuard(
   }, [active]);
 }
 
-/** The page holds no edits any more: the exit that asked about them runs, unless it would still lose start-box text. */
+/** What only the end of the session loses: start-box text, and screening answers not stored yet. */
+const sessionHoldsWork = (): boolean => anyStartText() || anyUnsavedAnswer();
+
+/** The page holds no edits any more: the exit that asked about them runs, unless it would still lose something else. */
 function release(page: GuardedPage): void {
   const {waiting} = useLeaveGuardStore.getState();
   if (waiting?.page !== page) {
     useLeaveGuardStore.setState({page: null});
-  } else if (waiting.endsSession && anyStartText()) {
+  } else if (waiting.endsSession && (sessionHoldsWork() || waiting.refused.length > 0)) {
     useLeaveGuardStore.setState({page: null, waiting: {...waiting, page: null}});
   } else {
     useLeaveGuardStore.setState({page: null, waiting: null});
@@ -68,11 +74,11 @@ function guard(to: string | null, run: () => void): void {
   if (waiting !== null) return;
   const losing = page !== null && (to === null || !page.stays(to)) ? page : null;
   const endsSession = to === null;
-  if (losing === null && !(endsSession && anyStartText())) {
+  if (losing === null && !(endsSession && sessionHoldsWork())) {
     run();
     return;
   }
-  useLeaveGuardStore.setState({waiting: {run, to, page: losing, endsSession}, asker: focusOrigin()});
+  useLeaveGuardStore.setState({waiting: {run, to, page: losing, endsSession, refused: []}, asker: focusOrigin()});
 }
 
 /** What has focus, or the button of the menu it is in: a menu's items are gone once one is chosen. */
@@ -115,6 +121,12 @@ export function confirmLeave(): void {
   forgetExit();
   waiting?.page?.confirmed?.(waiting.to);
   waiting?.run();
+}
+
+/** An answer was refused: a waiting sign-out may not run before the person has read it. */
+export function noteRefusal(text: string): void {
+  const {waiting} = useLeaveGuardStore.getState();
+  if (waiting?.endsSession) useLeaveGuardStore.setState({waiting: {...waiting, refused: [...waiting.refused, text]}});
 }
 
 /** The answer "Keep editing", and what happens to a question whose page is gone. */

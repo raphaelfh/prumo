@@ -84,7 +84,6 @@ export const duplicates = {
 
   // The side panel
   keysView: 'Keys',
-  keysWait: 'Answer keys wait while Keys is open. Esc closes it.',
   keyDifferent: 'Different, or none is the same',
   keyTick: 'Tick or untick a copy',
   keyTo: 'to',

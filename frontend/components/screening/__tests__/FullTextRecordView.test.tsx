@@ -159,7 +159,6 @@ function renderPanel({row: r = row(), config: c = config(), maximized = false}: 
   const ui = (next: ScreeningRecordRow) => (
     <QueryClientProvider client={client}>
       <ScreeningRecordPanel
-        phase="full_text"
         criteria={{inclusion: [], exclusion: []}}
         maximized={maximized}
         row={next}
@@ -267,7 +266,7 @@ describe('FullTextRecordView (docked)', () => {
 
   it('renders the decision strip for a viewer with an outcome to read', async () => {
     serve(
-      assignment({status: 'decided', outcome: {decision: 'include', exclusion_reason: null, kind: 'consensus', reasons_differ: false}}),
+      assignment({status: 'decided', outcome: {decision: 'include', exclusion_reason: null, kind: 'consensus', reasons_differ: false, settled_by_me: false}}),
       {current: []},
     );
     renderPanel({config: config({can_review: false, can_manage: false, can_arbitrate: false})});
@@ -338,7 +337,7 @@ describe('FullTextRecordView provenance', () => {
   it.each([
     [{ta_outcome: 'include', ta_outcome_kind: 'consensus', ta_reviewer_count: 2}, 'Included at title/abstract · 2 reviewers, consensus'],
     [{ta_outcome: 'include', ta_outcome_kind: 'solo', ta_reviewer_count: 1}, 'Included at title/abstract · 1 reviewer'],
-    [{ta_outcome: 'maybe', ta_outcome_kind: 'arbitrated', ta_reviewer_count: 2}, 'Maybe at title/abstract · 2 reviewers, arbitrated'],
+    [{ta_outcome: 'maybe', ta_outcome_kind: 'arbitrated', ta_reviewer_count: 2}, 'Maybe at title/abstract · 2 reviewers, agreed after a second look'],
     [{ta_outcome: 'maybe', ta_outcome_kind: 'solo', ta_reviewer_count: 1}, 'Maybe at title/abstract · 1 reviewer'],
   ] as const)('shows the TA provenance line (%o)', async (ta, line) => {
     serve(assignment(), {current: []});

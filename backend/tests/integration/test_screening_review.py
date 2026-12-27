@@ -135,6 +135,7 @@ async def test_solo_outcome(db_session: AsyncSession) -> None:
         "decision": "exclude",
         "exclusion_reason": "Not ML",
         "reasons_differ": False,
+        "settled_by_me": False,
     }
     assert data["my_decision"]["decision"] == "exclude"
     assert data["exclusion_reasons"] == REASONS
@@ -270,12 +271,61 @@ async def test_solo_re_decide_appends_and_changes_the_outcome(db_session: AsyncS
         "decision": "exclude",
         "exclusion_reason": "Not ML",
         "reasons_differ": False,
+        "settled_by_me": False,
     }
     rows = await _rows_of(db_session, assignment, r)
     assert [(row[1], row[2]) for row in rows] == [("include", None), ("exclude", "Not ML")]
     records = await _get(db_session, r, _records_path(project_id))
     (row,) = [x for x in records.json()["data"]["rows"] if x["article_id"] == str(article)]
     assert row["status"] == "excluded"
+
+
+@pytest.mark.parametrize("rc", [1, 2], ids=["one_person", "two_people"])
+async def test_the_same_answer_twice_is_one_row(db_session: AsyncSession, rc: int) -> None:
+    db = db_session
+    project_id, (r, *_), _, (assignment,) = await _project(db, rc=rc, reviewers=2)
+    answer = {"decision": "exclude", "exclusion_reason": "Not ML", "rationale": "Rule based"}
+
+    async def post(**change: Any) -> Response:
+        return await _request(db, r, "POST", _decision_path(assignment), {**answer, **change})
+
+    first, second = await post(), await post()
+
+    assert (first.status_code, second.status_code) == (200, 200), second.text
+    assert second.json()["data"] == first.json()["data"]
+    rows = await _rows_of(db, assignment, r)
+    assert len(rows) == 1
+
+    undo = {"phase": "title_abstract", "decision_id": str(rows[0][0])}
+    undone = await _request(db, r, "POST", f"/api/v1/projects/{project_id}/screening/undo", undo)
+    assert undone.status_code == 200, undone.text
+    assert undone.json()["data"]["assignment"]["my_decision"] is None
+    assert undone.json()["data"]["undoable"] is None
+
+    # An answer taken back is not my answer any more: the same one again is stored.
+    assert (await post()).status_code == 200
+    for change in ({"rationale": None}, {"exclusion_reason": "Wrong population"}):
+        before = len(await _rows_of(db, assignment, r))
+        other = await post(**change)
+        added = len(await _rows_of(db, assignment, r)) - before
+        if rc == 1:
+            assert (other.status_code, added) == (200, 1), other.text
+        else:
+            assert (other.status_code, added) == (409, 0), other.text
+            assert _error_code(other) == "SCREENING_DECISION_FINAL"
+
+
+async def test_the_same_answer_after_a_ruling_stores_nothing(db_session: AsyncSession) -> None:
+    _, (r,), _, (assignment,) = await _project(db_session, rc=1, reviewers=1)
+    await add_decision(db_session, assignment, r, "include", created_at=JAN_1)
+    await add_ruling(db_session, assignment, MANAGER, "exclude", created_at=JAN_2)
+    before = await _rows_of(db_session, assignment, r)
+
+    again = await _decide(db_session, r, assignment, "include")
+
+    assert again.status_code == 200, again.text
+    assert again.json()["data"]["outcome"]["kind"] == "arbitrated"
+    assert await _rows_of(db_session, assignment, r) == before
 
 
 async def test_solo_re_decide_skips_the_reviewer_cap(db_session: AsyncSession) -> None:
@@ -736,3 +786,19 @@ async def test_without_criteria_title_abstract_offers_no_reason(db_session: Asyn
     assert refused.status_code == 409
     assert _error_code(refused) == "SCREENING_UNKNOWN_EXCLUSION_REASON"
     assert await _rows_of(db_session, ta, a) == []
+
+
+async def test_the_same_answer_at_full_text_is_one_row(db_session: AsyncSession) -> None:
+    """Sent again after the colleague answered too; another reason is no repeat."""
+    db = db_session
+    _, (a, b, _), _, ft = await _ft_project(db)
+    first = await _decide(db, a, ft, "exclude", "Wrong outcome")
+    assert (await _decide(db, b, ft, "include")).status_code == 200
+
+    again = await _decide(db, a, ft, "exclude", "Wrong outcome")
+    other = await _decide(db, a, ft, "exclude", "Wrong population")
+
+    assert again.status_code == 200, again.text
+    assert again.json()["data"] == first.json()["data"]
+    assert (other.status_code, _error_code(other)) == (409, "SCREENING_DECISION_FINAL")
+    assert len(await _rows_of(db, ft, a)) == 1

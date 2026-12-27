@@ -34,10 +34,10 @@ const buttonVariants = cva(
       // site's className: scripts/fitness/check_button_scale.py fails the build.
       //
       // Painted size and touch target are separate (touch.ts): on a coarse pointer
-      // sm paints 36px, xs 32px and the icon sizes a 36px square, each reaching the
+      // default stays 40px, sm paints 36px, xs 32px and the icon sizes a 36px square, each reaching the
       // 44px target through a transparent after: box. Nothing is ever painted 44px.
       size: {
-        default: "h-10 px-4 py-2 text-sm",
+        default: `h-10 px-4 py-2 text-sm ${COARSE_HIT}`,
         sm: `h-7 px-2.5 text-[13px] ${COARSE_HIT} [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:px-3.5 [@media(pointer:coarse)]:text-sm`,
         xs: `h-6 px-2 text-xs [&_svg]:size-3.5 ${COARSE_HIT} [@media(pointer:coarse)]:h-8 [@media(pointer:coarse)]:px-3 [@media(pointer:coarse)]:text-[13px]`,
         icon: `h-7 w-7 text-[13px] ${COARSE_HIT} [@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:w-9`,

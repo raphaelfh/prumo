@@ -63,6 +63,14 @@ describe('button size scale', () => {
     },
   );
 
+  it('size=default keeps its 40px on touch, inside a 44px target', () => {
+    render(<Button size="default">Go</Button>);
+    const cls = classesOf('Go');
+    expect(cls).toContain('h-10');
+    expect(cls).toContain('[@media(pointer:coarse)]:after:h-11');
+    expect(cls).toContain('[@media(pointer:coarse)]:after:min-w-11');
+  });
+
   it.each(['icon', 'icon-xs'] as const)(
     'size=%s paints a 36px square on touch (so hover and pressed fills are not 44px blocks) inside a 44px target',
     (size) => {

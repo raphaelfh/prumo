@@ -17,7 +17,7 @@ import React from 'react';
 import {Menu} from 'lucide-react';
 import {IconButton} from '@/components/patterns/IconButton';
 import {useSidebar} from '@/contexts/SidebarContext';
-import {useHeaderActions, usePanelToggle, useSidePanelDocked} from '@/contexts/HeaderActionsContext';
+import {useHeaderActions, useHeaderBack, usePanelToggle, useSidePanelDocked} from '@/contexts/HeaderActionsContext';
 import {HeaderShell} from '@/components/layout/HeaderShell';
 import {PIN_ROOM} from '@/components/layout/pinRoom';
 import {useScrolled} from '@/components/layout/useScrolled';
@@ -30,15 +30,18 @@ import {getSectionViews, hasWideViews} from '@/components/layout/sectionViews';
 import {useShellLocation} from '@/hooks/useShellLocation';
 import {cn} from '@/lib/utils';
 
+/** The hamburger and the whole word "Screening", which the bar holds from 496 also on touch. */
+const WIDE_START = 'shrink-0 -mr-1 @[31rem]/headerbar:mr-0 @[31rem]/headerbar:w-[8.5rem] @[50rem]/headerbar:w-36';
+
 /**
  * The left slot's width beside views, so that they start at a fixed place: it
- * depends on the window, the bar and the sidebar, never on a text, the active
- * view or the panel. `usual` may shrink when Save appears on a full row.
- * `wide` (Screening) never does: only some of its views have a panel toggle,
- * so shrinking would slide the tabs. From 740 to 799, beside the hamburger, it
- * cuts the word "Screening", with a mouse as on touch; from 800 the word is
- * whole. Window variants are stacked on the container ones, so they win.
- * Below 600 the slot is `VIEWS_START_NARROW`.
+ * depends on the window, the bar and the sidebar, never on a text or the active
+ * view. `usual` may shrink when Save appears on a full row; its window variants
+ * are stacked on the container ones, so they win.
+ * `wide` (Screening) never shrinks: only some of its views have a panel toggle,
+ * so shrinking would slide the tabs. It follows the bar alone, which a docked
+ * panel narrows in any window.
+ * Below 600 (496 for `wide`) the slot is `narrowStart`.
  */
 const VIEWS_START = {
   usual: {
@@ -46,16 +49,21 @@ const VIEWS_START = {
     closed: 'shrink-0 @[37.5rem]/headerbar:w-48 @[37.5rem]/headerbar:min-w-24 @[37.5rem]/headerbar:shrink min-[50rem]:@[37.5rem]/headerbar:w-72 xl:@[37.5rem]/headerbar:w-80',
   },
   wide: {
-    open: 'shrink-0 @[46.25rem]/headerbar:w-[7.5rem] max-xl:@[50rem]/headerbar:w-36 xl:@[46.25rem]/headerbar:w-48',
-    closed: 'shrink-0 @[46.25rem]/headerbar:w-[7.5rem] max-lg:@[50rem]/headerbar:w-36 lg:@[46.25rem]/headerbar:w-72',
+    open: `${WIDE_START} @[62.5rem]/headerbar:w-48`,
+    closed: `${WIDE_START} @[64rem]/headerbar:w-64`,
   },
 };
 
 /**
  * The same slot on a phone. Search has two header actions, so its slot is only as
- * wide as the menu button and its own name, or the view's name is cut at 390.
+ * wide as the menu button and its own name, or the view's name is cut at 390. Screening's
+ * views have a count and Setup beside them: its crumb is only read out, and the slot holds
+ * the menu button, and the way back's icon when there is one, with no pixel to spare at 390 on touch.
  */
-const VIEWS_START_NARROW = (section: string) => (section === 'search' ? 'w-28' : 'w-[36%]');
+function narrowStart(section: string, hasBack: boolean): string {
+  if (hasWideViews(section)) return hasBack ? 'w-[4.875rem] gap-0 @[31rem]/headerbar:gap-2' : 'w-auto';
+  return section === 'search' ? 'w-28' : 'w-[36%]';
+}
 
 export const Topbar: React.FC<TopbarProps> = ({className}) => {
   const scrolled = useScrolled();
@@ -66,6 +74,7 @@ export const Topbar: React.FC<TopbarProps> = ({className}) => {
   const panelToggle = usePanelToggle();
   const panelDocked = useSidePanelDocked();
   const section = useShellLocation().activeSection ?? '';
+  const hasBack = useHeaderBack() !== null;
   const hasViews = getSectionViews(section).length > 0;
 
   return (
@@ -76,7 +85,7 @@ export const Topbar: React.FC<TopbarProps> = ({className}) => {
         className={cn(
           'flex items-center gap-2 transition-[padding] duration-200 ease-out motion-reduce:transition-none',
           hasViews
-            ? [VIEWS_START_NARROW(section), VIEWS_START[hasWideViews(section) ? 'wide' : 'usual'][sidebarCollapsed ? 'closed' : 'open']]
+            ? [narrowStart(section, hasBack), VIEWS_START[hasWideViews(section) ? 'wide' : 'usual'][sidebarCollapsed ? 'closed' : 'open']]
             : 'min-w-0 flex-1',
           sidebarCollapsed && PIN_ROOM.headerLeft,
         )}

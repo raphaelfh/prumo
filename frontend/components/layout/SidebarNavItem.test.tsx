@@ -1,6 +1,7 @@
 import {describe, it, expect, vi} from 'vitest';
-import {fireEvent, render, screen} from '@testing-library/react';
+import {act, fireEvent, render, screen} from '@testing-library/react';
 import {FileText, Settings} from 'lucide-react';
+import {setSingleKeys} from '@/lib/singleKeys';
 import {SidebarNavItem} from './SidebarNavItem';
 
 describe('SidebarNavItem', () => {
@@ -42,5 +43,14 @@ describe('SidebarNavItem', () => {
   it('still marks a shortcut-less item as current', () => {
     render(<SidebarNavItem icon={Settings} label="Settings" active onClick={vi.fn()} />);
     expect(screen.getByRole('button')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('names no sequence while single keys are off', () => {
+    setSingleKeys(false);
+    render(<SidebarNavItem icon={FileText} label="Articles" shortcut="A" active={false} onClick={vi.fn()} />);
+    expect(screen.getByRole('button')).not.toHaveAttribute('aria-keyshortcuts');
+    expect(screen.queryByText('G')).toBeNull();
+    act(() => setSingleKeys(true));
+    expect(screen.getByRole('button')).toHaveAttribute('aria-keyshortcuts', 'G A');
   });
 });

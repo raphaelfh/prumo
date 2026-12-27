@@ -4,6 +4,7 @@
  * for a refusal or why the keys wait, so nothing moves: between the buttons where the bar is
  * wide, else above them. The buttons stand on the same bottom edge in both, and side by side:
  * under 36rem the Same button says only how many go, and the line above how many are asked next.
+ * There only the first line keeps its room, and a refusal adds the second.
  */
 import {Button} from '@/components/ui/button';
 import {KbdBadge} from '@/components/ui/kbd-badge';
@@ -42,23 +43,21 @@ export function DuplicateAnswerBar({answers, busy, narrow, result, onUndo, note}
           </Button>
         )}
         <div className="order-first w-full min-w-0 text-[13px] @[56rem]/answers:order-none @[56rem]/answers:w-auto @[56rem]/answers:flex-1 @[56rem]/answers:text-center">
-          <p className="flex min-h-7 items-center gap-2 text-foreground @[56rem]/answers:justify-center">
-            {result}
+          <div className="flex min-h-7 items-center gap-2 text-foreground [@media(pointer:coarse)]:min-h-9 @[56rem]/answers:justify-center">
+            {result && <p>{result}</p>}
             {onUndo && (
               <Button variant="ghost" disabled={busy} onClick={onUndo}>
                 {t('duplicates', 'undo')}
                 <KbdBadge keys={['U']} />
               </Button>
             )}
-          </p>
-          <p className="min-h-5 text-muted-foreground">
-            {note ??
-              (answers?.sameParts.more && (
-                <span aria-hidden="true" className="@[36rem]/answers:hidden">
-                  {answers.sameParts.more}
-                </span>
-              ))}
-          </p>
+            {answers?.sameParts.more && (
+              <span aria-hidden="true" className="ml-auto truncate text-muted-foreground @[36rem]/answers:hidden">
+                {answers.sameParts.more}
+              </span>
+            )}
+          </div>
+          <p className="text-muted-foreground @[36rem]/answers:min-h-5">{note}</p>
         </div>
         {answers && (
           <Button

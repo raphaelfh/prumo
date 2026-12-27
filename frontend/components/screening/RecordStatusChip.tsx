@@ -1,7 +1,8 @@
 /**
  * A record's screening status as a small tinted chip; an arbitrated outcome
- * carries a muted "Arbitrated" suffix. A record kept out of the queue reads why
- * ("Possible duplicate", "Selected elsewhere") in place of To screen.
+ * carries a muted "Agreed" suffix. A record kept out of the queue reads why
+ * ("Possible duplicate", "Selected elsewhere") in place of To screen; so does
+ * one selected elsewhere that a viewer would read as In review.
  */
 import {t} from '@/lib/copy';
 import type {screening} from '@/lib/copy/screening';
@@ -34,11 +35,13 @@ export const RECORD_STATUS_TONE: Record<RecordStatus, string> = {
 
 export const QUEUE_FLAG_TONE = 'bg-muted text-foreground';
 
-/** Why a To screen record is out of the queue. A possible duplicate wins: somebody must settle it. */
+/**
+ * Why a record is out of the queue. A possible duplicate wins: somebody must settle it.
+ * A viewer, who has nothing to screen, is sent In review for a record selected elsewhere.
+ */
 export function queueFlagLabel(status: RecordStatus, held: boolean, selectedElsewhere: boolean): ScreeningCopyKey | null {
-  if (status !== 'to_screen') return null;
-  if (held) return 'statusPossibleDuplicate';
-  return selectedElsewhere ? 'statusSelectedElsewhere' : null;
+  if (held && status === 'to_screen') return 'statusPossibleDuplicate';
+  return selectedElsewhere && (status === 'to_screen' || status === 'in_review') ? 'statusSelectedElsewhere' : null;
 }
 
 export function RecordStatusChip({

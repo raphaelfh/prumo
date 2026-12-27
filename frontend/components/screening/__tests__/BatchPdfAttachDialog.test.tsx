@@ -159,7 +159,7 @@ describe('BatchPdfAttachDialog', () => {
     ]);
     expect(await screen.findByText('1 file skipped (not a PDF or too large)')).toBeInTheDocument();
     expect(screen.queryByText('Pick at most 100 PDFs')).toBeNull();
-    expect(screen.getByRole('combobox', {name: 'Report for ok.pdf'})).toBeInTheDocument();
+    expect(await screen.findByRole('combobox', {name: 'Report for ok.pdf'})).toBeInTheDocument();
     expect(screen.queryByRole('combobox', {name: 'Report for notes.txt'})).toBeNull();
 
     await user.upload(screen.getByLabelText('Select PDFs'), [

@@ -145,6 +145,7 @@ export async function ensureFixtures(): Promise<void> {
   const ownerId = await ensureUser(F.OWNER_EMAIL, F.FIXTURE_PASSWORD);
   const reviewerBId = await ensureUser(F.REVIEWER_B_EMAIL, F.FIXTURE_PASSWORD);
   const reviewerCId = await ensureUser(F.REVIEWER_C_EMAIL, F.FIXTURE_PASSWORD);
+  const viewerId = await ensureUser(F.VIEWER_EMAIL, F.FIXTURE_PASSWORD);
 
   // Deterministic display names: the compare table's reviewer labels, the
   // AI-trace button ("AI used by {name}"), and the "Run by {name}" headers
@@ -152,6 +153,7 @@ export async function ensureFixtures(): Promise<void> {
   await adminUpdate("profiles", `id=eq.${ownerId}`, { full_name: F.OWNER_NAME });
   await adminUpdate("profiles", `id=eq.${reviewerBId}`, { full_name: F.REVIEWER_B_NAME });
   await adminUpdate("profiles", `id=eq.${reviewerCId}`, { full_name: F.REVIEWER_C_NAME });
+  await adminUpdate("profiles", `id=eq.${viewerId}`, { full_name: F.VIEWER_NAME });
 
   // Main project: owner manages; reviewers B & C can record decisions.
   await ensureProject(F.PROJECT_ID, "E2E Test Project", ownerId);
@@ -195,12 +197,13 @@ export async function ensureFixtures(): Promise<void> {
   await ensureArticleText(F.IDENTITY_PROJECT_ID, F.IDENTITY_ARTICLE_ID);
   await ensureCharmsImported(F.IDENTITY_PROJECT_ID, ownerToken);
 
-  // Screening flow: owner manages and arbitrates; reviewers B & C screen.
+  // Screening flow: owner manages and arbitrates; reviewers B & C screen; the viewer reads.
   // Its own project, because who decides and decisions are project-wide.
   await ensureProject(F.SCREENING_PROJECT_ID, "E2E Screening Project", ownerId);
   await ensureMembership(F.SCREENING_PROJECT_ID, ownerId, "manager");
   await ensureMembership(F.SCREENING_PROJECT_ID, reviewerBId, "reviewer");
   await ensureMembership(F.SCREENING_PROJECT_ID, reviewerCId, "reviewer");
+  await ensureMembership(F.SCREENING_PROJECT_ID, viewerId, "viewer");
   for (const article of F.SCREENING_ARTICLES) {
     await ensureArticle(article.id, F.SCREENING_PROJECT_ID, article.title, {
       pmid: "pmid" in article ? article.pmid : undefined,

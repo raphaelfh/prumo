@@ -1,0 +1,52 @@
+import {render, screen} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {describe, expect, it} from 'vitest';
+
+import {singleKeysOn} from '@/lib/singleKeys';
+import {KeysView} from '../KeysView';
+
+const rows = () =>
+  // The badge is silent: a screen reader hears the text beside it.
+  screen
+    .getAllByRole('term')
+    .map((term) => `${term.textContent}: ${term.nextElementSibling?.querySelector('.sr-only')?.textContent}`);
+
+describe('KeysView', () => {
+  it('lists every key of the reading screen, and none that it does not have', () => {
+    render(<KeysView />);
+    expect(rows()).toEqual([
+      'Exclude: E',
+      'Maybe: M',
+      'Include: I',
+      'Undo: U',
+      'Look again at the last record: B',
+      'Next record, no answer: J',
+      'Previous record, no answer: K',
+      'Check or uncheck a row of All records: Space',
+      'The main button: Enter',
+      'Leave this view, then go back: Esc',
+      'Show the keys: ?',
+    ]);
+  });
+
+  it('turns single keys off and on, at once and in this browser', async () => {
+    render(<KeysView />);
+    const single = screen.getByRole('switch', {name: 'Single-key shortcuts'});
+    expect(single).toBeChecked();
+    expect(single).toHaveAccessibleDescription('Off, only Enter, Space, Esc, the arrows and keys with ⌘ or Ctrl work. Saved in this browser.');
+
+    await userEvent.click(single);
+    expect(single).not.toBeChecked();
+    expect(singleKeysOn()).toBe(false);
+    expect(localStorage.getItem('prumo:single-keys')).toBe('off');
+    expect(rows()).toEqual([
+      'Check or uncheck a row of All records: Space',
+      'The main button: Enter',
+      'Leave this view, then go back: Esc',
+    ]);
+
+    await userEvent.click(single);
+    expect(singleKeysOn()).toBe(true);
+    expect(rows()).toHaveLength(11);
+  });
+});

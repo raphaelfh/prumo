@@ -105,14 +105,14 @@ describe('OverviewTab next action', () => {
 
     const link = await screen.findByRole('link', {name: 'Screen titles and abstracts'});
 
-    expect(link).toHaveAttribute('href', expect.stringContaining('tab=screening&screeningTab=title_abstract&status=to_screen'));
+    expect(link).toHaveAttribute('href', expect.stringContaining('tab=screening&screeningTab=title_abstract'));
     expect(screen.getAllByRole('link')).toHaveLength(1);
   });
 
   const LABELS: Record<NonNullable<ProjectOverviewRead['next_action']>['label_key'], string> = {
     import_references: 'Import references',
     plan_eligibility: 'Plan eligibility criteria',
-    set_up_screening: 'Set up screening',
+    set_up_screening: 'Start screening',
     screen_title_abstract: 'Screen titles and abstracts',
     screen_full_text: 'Screen full texts',
     resolve_conflicts: 'Open Second look',

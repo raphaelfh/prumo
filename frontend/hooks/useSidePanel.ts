@@ -17,23 +17,35 @@ interface Stored {
   view: string | null;
 }
 
+export interface SidePanelOptions {
+  /** The main view: the page always starts at it, and the others are visits that end there. */
+  start?: string;
+  /** On a first visit it is open, unless the panel would cover the page. */
+  openFirst?: boolean;
+}
+
 export interface SidePanelState extends Stored {
+  /** The main view, or null where the page has none. */
+  start: string | null;
   /** The panel's element id, unique per person and page type. */
   id: string;
   /** Grows each time a view is chosen, so the panel can focus its heading. */
   chosen: number;
   /** Open the panel on a view: what an action that asks for its content calls. */
   show: (view: string) => void;
+  /** Leave the view: from a visit back to the main view, open or closed as it was. */
   close: () => void;
+  /** Open or close the panel, which is remembered. Open, it closes from a visit too. */
   toggle: () => void;
 }
 
-function read(key: string): Stored {
+/** Null on a first visit, or when what is stored cannot be read. */
+function read(key: string): Stored | null {
   try {
     const value = JSON.parse(localStorage.getItem(key) ?? '') as Partial<Stored>;
     return {open: value.open === true, view: typeof value.view === 'string' ? value.view : null};
   } catch {
-    return {open: false, view: null};
+    return null;
   }
 }
 
@@ -45,33 +57,40 @@ function write(key: string, {open, view}: Stored): void {
   }
 }
 
-export function useSidePanel(pageType: string): SidePanelState {
+export function useSidePanel(pageType: string, {start, openFirst = false}: SidePanelOptions = {}): SidePanelState {
   const {userId} = useCurrentUser();
   const id = `side-panel:${userId ?? 'anonymous'}:${pageType}`;
   const key = `prumo:${id}`;
   const cover = useIsPanelCover();
-  const load = () => {
+  // `open` is the person's choice; a visit shows the panel without changing it.
+  const load = (chosen: number) => {
     const stored = read(key);
-    return {key, chosen: 0, view: stored.view, open: stored.open && !cover};
+    return {key, chosen, view: start ?? stored?.view ?? null, open: (stored?.open ?? openFirst) && !cover};
   };
-  const [state, setState] = useState(load);
-  if (state.key !== key) setState(load());
+  const [state, setState] = useState(() => load(0));
+  // `chosen` goes on: going to another page is not choosing a view.
+  if (state.key !== key) setState(load(state.chosen));
 
+  const visiting = ({view}: {view: string | null}) => start !== undefined && view !== start;
   const update = (next: (previous: typeof state) => Partial<typeof state>) =>
     setState((previous) => {
       const merged = {...previous, ...next(previous)};
-      write(merged.key, merged);
+      // A visit is not remembered: neither its view nor, on a first visit, what the page opened by itself.
+      if (start === undefined || merged.open !== previous.open) write(merged.key, merged);
       return merged;
     });
 
   return {
     id,
-    open: state.open,
+    start: start ?? null,
+    open: state.open || visiting(state),
     view: state.view,
     chosen: state.chosen,
-    show: (view) => update((previous) => ({open: true, view, chosen: previous.chosen + 1})),
-    close: () => update(() => ({open: false})),
-    toggle: () => update((previous) => ({open: !previous.open})),
+    show: (view) =>
+      update((previous) => ({view, chosen: previous.chosen + 1, ...(visiting({view}) ? {} : {open: true})})),
+    close: () => update((previous) => (visiting(previous) ? {view: start} : {open: false})),
+    toggle: () =>
+      update((previous) => ({open: !(previous.open || visiting(previous)), view: start ?? previous.view})),
   };
 }
 
