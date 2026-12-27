@@ -14,9 +14,38 @@ type Started = Schemas["SearchStarted"];
 type Counts = Schemas["TermCountsRead"];
 type Known = Schemas["KnownArticlesRead"];
 type Headings = Schemas["MeshHeadingsRead"];
+type Records = Schemas["PubmedRecordsRead"];
+type RecordsBody = Schemas["PubmedRecordsQuery"];
 
 /** What the count is when a test does not say. */
 export const TOTAL = 1234;
+
+/**
+ * Ten records of the page asked. A title says its number and order, so that a new list is told from
+ * the one before. The first has an abstract in sections, the second none, the third a title of 300
+ * characters and a word of 180.
+ */
+function tenRecords({ order, page = 0 }: RecordsBody, count: number): Records {
+  const long = `${"a very long title ".repeat(20).slice(0, 120 - 1)} ${"x".repeat(180)}`;
+  return {
+    count,
+    not_shown: 0,
+    records: Array.from({ length: 10 }, (_, index) => {
+      const n = page * 10 + index + 1;
+      const name = `Record ${n}, ${order} order`;
+      return {
+        pmid: String(40_000_000 + n),
+        title: index === 2 ? `${name}: ${long}`.slice(0, 300) : name,
+        journal: "Journal of Test Animals",
+        year: 2024,
+        doi: `10.1000/test.${n}`,
+        mesh: ["Animals", "Telemetry"],
+        abstract:
+          index === 1 ? null : index === 0 ? "BACKGROUND: Fish were watched.\nMETHODS: They were counted twice." : "One plain paragraph.",
+      };
+    }),
+  };
+}
 
 /** Routes that reach outside and that no test of the Search view asks for. A read of the suggestions reaches no model. */
 const OUTSIDE = [
@@ -39,10 +68,13 @@ async function answer(route: Route, data: unknown, status = 200): Promise<void> 
   await route.fulfill({ status, headers, json: { ok: true, data, trace_id: "e2e" } });
 }
 
-/** `runs` and `checks` hold what the page sent, in order. A run is stored nowhere: its import has nothing to track. */
-export async function pubmedRoute(page: Page, { count = TOTAL }: { count?: number } = {}) {
+/** `runs`, `checks` and `records` hold what the page sent, in order. A run is stored nowhere: its import has nothing to track. */
+export async function pubmedRoute(
+  page: Page,
+  { count = TOTAL, records }: { count?: number; records?: (body: RecordsBody) => Records } = {},
+) {
   await onlyThisMachine(page);
-  const asked = { runs: [] as Schemas["PubmedRunQuery"][], checks: [] as string[] };
+  const asked = { runs: [] as Schemas["PubmedRunQuery"][], checks: [] as string[], records: [] as RecordsBody[] };
   // The route added last is asked first: these are what is left over.
   for (const outside of OUTSIDE) {
     await page.route(outside, async (route) => {
@@ -55,6 +87,11 @@ export async function pubmedRoute(page: Page, { count = TOTAL }: { count?: numbe
   await page.route("**/api/v1/projects/*/searches/pubmed/check", async (route) => {
     asked.checks.push(route.request().postDataJSON().query_text);
     await answer(route, { count, limit: 10_000, reading: "", skipped: [], warnings: [] } satisfies Check);
+  });
+  await page.route("**/api/v1/projects/*/searches/pubmed/records", async (route) => {
+    const body = route.request().postDataJSON() as RecordsBody;
+    asked.records.push(body);
+    await answer(route, records?.(body) ?? tenRecords(body, count));
   });
   await page.route("**/api/v1/projects/*/searches/pubmed", async (route) => {
     asked.runs.push(route.request().postDataJSON());
