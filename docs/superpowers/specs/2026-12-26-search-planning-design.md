@@ -1,0 +1,257 @@
+---
+status: approved
+last_reviewed: 2026-12-26
+owner: '@raphaelfh'
+---
+
+# Search belongs to planning: one strategy, one place to run it
+
+> **Status:** Approved 2026-12-26 (owner), ceiling prod. Follows `2026-12-24-search-module-design.md`, whose §4 (one
+> sidebar item Search in Review with views Strategy and Sources) this document replaces.
+
+## 1. Intent
+
+The owner met two searches: the protocol's "Searches" section and the Review section "Search", each with its own
+strategy text. Building and refining a strategy is planning, and the protocol needs its result. So:
+
+- the strategy is built in **Planning > Search**, a view of the protocol page, and a manager saves it to the protocol;
+- running, importing and logging live in **Review > Articles > Sources**;
+- the researcher sees what the strategy returns (total, known articles, real titles) while editing it;
+- one soft colour per concept links the concept, its words in the titles and its part of the query.
+
+Anti-goals: a second strategy text to keep equal by hand; a protocol that changes because somebody edited a term;
+a run whose query cannot be named; colour as the only sign of anything; a word that judges a result as good or bad.
+
+Non-goals: strategies for Embase, LILACS and others (slice `translate` of the earlier spec); the search report (`report`);
+colour in Screening (next, with the same tokens); a PRESS workflow with roles; changes to PRISMA counting.
+
+## 2. Approaches
+
+- **A. Everything in Review > Search**, protocol section read only. Rejected by the owner: refining is planning.
+- **B. Strategy in planning, runs in Articles (chosen).** One additive table keeps the strategy that each protocol save froze.
+- **C. Move the strategy into the protocol document's JSON.** No table, but every keystroke would be a protocol edit,
+  and reviewers, who may not write the protocol, could not refine.
+
+## 3. Rules
+
+**R1 Working strategy.** `search_strategies` stays as it is: autosaved, edited by reviewers and managers.
+
+**R2 Save to protocol.** Managers only, enforced on the server (`require_project_manager`: outsiders 403, as `PATCH
+/protocol`). `POST /projects/{id}/protocol/search`, body = `ProtocolSave` (`base_version`, `fields`, `keep`) +
+`strategy_version` + `placement: "replace" | "append" | null`. `fields` holds only keys of the section `searches`, never
+`search_strategy`; dates and languages only when the strategy is text (R4). Otherwise 422. In ONE `versioned_write`,
+locks in the order project, strategy:
+1. the strategy row's version is not `strategy_version` → 409 `STRATEGY_CHANGED`; empty query → 422;
+2. compute the protocol text (R3) and the limit fields (R4) from the locked rows;
+3. clashes → 409 `FIELD_CLASH`. For keys sent in `fields` the rule is `save_protocol`'s. A computed key whose value equals
+   the stored one is done; any other clashes when the stored value differs from the one at `base_version`, **also when the
+   computed value equals the base**, unless `keep` names the stored value;
+4. insert the frozen row (R5), write the columns through `write_project_columns`.
+Returns the same `ProtocolRead` as `PATCH /protocol`. It never records an amendment, never writes outside the section, and
+no term or query text reaches a log, a span or an error message (the 409 details carry the text to the manager only).
+
+**R3 Protocol text.** Let P be the protocol's `search_strategy` now and Q the rendered query. The **query block** of P is a
+query text found in P exactly once as whole lines (it starts at the start of P or of a line and ends at the end of P or of a line).
+- P blank → Q.
+- P has the query block of a frozen row (newest first) or of the working query → only that block becomes Q; everything before
+  and after it stays, so notes and the strategies of other databases written there survive.
+- otherwise P was typed: `replace` → Q; `append` → P, a blank line, `PubMed strategy:`, a line break, Q; `null` → 409
+  `STRATEGY_TEXT_TYPED` with the current text, nothing written.
+
+**R4 Limits are edited once.** With a concept strategy, dates and languages are the strategy's limits and fill the protocol
+on save: ISO dates; language names in English joined by commas. An existing limit is written. A limit that does not exist, which
+includes all three for a text strategy, clears the field only when the field still holds the value rendered from the document of the row R6
+finds for P before this save; other text stays. With a text strategy, or none, the three are plain protocol fields.
+`StrategyRead` carries `protocol_fields` (the three rendered values, null = no limit), so the page can show each
+hand-typed value that will change before the person confirms.
+
+**R5 Frozen rows.** Table `search_strategy_versions`: `id`, `project_id` (CASCADE), `strategy_version` BigInteger ≥ 1,
+`document` JSONB object, `query_text` (not blank), `created_by` (RESTRICT), `created_at`. Insert only, for every role
+except the project-delete cascade (own trigger, as `protocol_marks`); RLS on, `deny_all`, no client grant; index on
+(`project_id`, `created_at`) and `created_by`. The newest match wins. A save that changes nothing in the protocol adds a row only
+when the newest row has another `strategy_version`; it then cuts no protocol version.
+
+**R6 The protocol's query.** ONE resolver, `services/search/protocol_query.py`:
+| `origin` | when | query and document |
+|---|---|---|
+| `saved` | P has the query block of a frozen row, newest first; else of the working query | that row's, or the working one |
+| `typed` | else P is not blank (it may be prose) | none |
+| `none` | P is blank | none |
+A restore of an old protocol version therefore finds its frozen row again. `GET /projects/{id}/search-strategy/protocol`
+(members; stranger 404) returns `origin`, `query_text`, `strategy_version`, `document`, `saved_at`, `saved_by_name`, `written` (R4's three
+values of that document), `databases`, `protocol_text`, `protocol_version`, `question_changed`. `protocol_version` = the
+newest version whose changed fields include `search_strategy`, else the baseline when it holds text; null before any version
+and while the stored text differs from the latest version (`stale`). `question_changed` = a later version changed the
+question or a PICOTS element. The page asks again after every protocol write, restore, end of an AI draft and adoption of a
+newer protocol: the protocol's `base_version` is part of its query key.
+
+**R7 Runs.** `strategy_at` stays strict for known articles, suggestions and counts. Runs (`pubmed_run`, `register_run`)
+accept the stored version, whose text must equal the rendered document, or else a frozen row of that project with that
+`strategy_version`, whose text must equal **that row's `query_text`** and is not rendered again. `strategy_snapshot` also
+records `protocol_version` when the run is the protocol's, else null: for PubMed the text equals the resolver's; for a register
+the document used gives the resolver's query. Both are read before the source is asked. No column is added to `search_runs`.
+
+**R8 "Same" and "different" compare query text**, never version numbers: the saved strategy's `query_text` against the
+resolver's. The search list compares each run with the resolver's query when `origin` is `saved`, else with the working one; the statement
+count stays fixed; the row says "Query differs from the protocol's" or "Query differs from the strategy in Search", never
+"earlier". Word asks the resolver too: the working query is printed, as "Working strategy, not in the protocol", only when it differs from
+the resolver's query or `origin` is not `saved`.
+
+**R9 Start box.** New pure rule `protocol_is_unstarted`: every field outside the section `searches` is empty. It decides
+the start box and the AI draft's question step (both places in `protocol_draft_runner`), and the "start with your
+question" offer. `protocol_is_empty` keeps deciding Word, Export and Mark as final. `ProtocolRead` gains `is_unstarted`,
+optional, falling back to `is_empty`. On the page the box also needs that nobody chose "Fill it in myself" and that no field
+outside `searches` has an unsaved edit; the same rule serves `isStarting`, the way back to the box, the "own question" flag of
+a new draft and both arrival checks of `useProtocolDocument`. Pending AI questions end only on a version that changed something
+outside `searches`, on the server and on the page.
+
+**R10 Concept counts.** `POST /projects/{id}/search-strategy/concept-counts` `{strategy_version, concept_id}` →
+`{count, without}`. `count` = the concept alone, without limits. `without` = the whole query, limits kept, less that concept,
+only when three or more concepts have a term, else null. Unknown concept, concept without terms or text strategy → 422 before
+any quota or call. Reviewer role, limiter, strict version; each uncached ESearch spends one term-count unit and is
+cached on its own; a value PubMed did not give is null.
+
+**R11 Peer review.** Optional `peer_review`: `name` (1..200, one line), `reviewed_on` (date, not in the future), `note`
+(≤ 1000), `query_text` (the query reviewed). A document without a review stays version 1 and is stored, returned and frozen
+WITHOUT the key; a document with one is version 2; the code reads both. "Reviewed on an earlier query" when the
+texts differ. It never blocks and changes no query.
+
+**R12 Records.** `POST /projects/{id}/searches/pubmed/records` `{query_text, order: "best" | "random", page: 0..99}` →
+`{count, records[≤10], not_shown}`, record = `pmid, title, journal, year, abstract, mesh[], doi`. `best`: ESearch with
+`sort=relevance` (exactly this string: PubMed ignores an unknown one and answers newest first), `retstart=page*10`,
+`retmax=10`; a test pins the posted form. `random`: 10 drawn from the full id list with a seed made of the query and `page`;
+above 9,999 records 422 `RANDOM_TOO_LARGE`. The count and id list of `random` are kept compressed for 1 hour in the day
+cache's store; `best` stores nothing. `not_shown` counts ids without an article record (books). Reviewer role, own quota (20 a
+minute), limiter, one deadline of 40 s for the request, 502 when PubMed does not answer. After the last record or page
+99, Another 10 is off and says which.
+
+## 4. What the user sees
+
+### 4.1 Planning > Search (`?tab=protocol&protocolTab=search`)
+- Sidebar, Planning & Protocol: Research question, Eligibility, **Search**, Methods, Registration. Search opens the view,
+  carries the section's "left" count and the shortcut G F. No other entry is called Search. It is highlighted on the view
+  and while the document's section Searches is on screen.
+- A full-width third view of the protocol page. Drawn before the start box, so an empty protocol can hold a strategy.
+- Top line: **Databases** … **Dates** … **Languages** … Edit → panel **Where and when to search**: databases, published
+  from / to, languages, a reason per limit, and under More: other methods, unpublished studies, link to the strategy.
+  With a concept strategy, dates, languages and their reasons are its limits; with a text strategy or none they are the
+  protocol's own form fields, like databases and More. Form fields go with Save to protocol or with the page's Save. The
+  panel's inputs have their own ids. Reviewers read what is the protocol's.
+- Left: concepts, one open at a time (closed ones stay mounted; a closed header says "Term not added", "Suggesting" or
+  "N suggestions" when true); header = position number, name, number of terms, records alone. One **Add a term** box whose
+  menu offers: add as phrase (Enter), nearby words, look up in MeSH, the protocol's keywords. Term menu: exact / nearby,
+  narrower headings, synonyms from MeSH, remove. Suggest terms as today. Three or more concepts: "Without this concept: N".
+  Then Add a concept, more limits (publication type, humans), Reused strategy, Peer review (with **Copy for review**).
+- Right: total and date; **Save to protocol** and "Same as the protocol" / "Different from the protocol"; known articles
+  with its outdated state; **Best match** / **Random 10** / Another 10; Show the query. It imports nothing (from slice `sources`).
+- The view is its own scroll pane under the page's notices; the results pane sticks inside it and is measured from it, not
+  from the window. Below 56 rem the results go under the concepts, and a bar below the pane keeps the total with **See them**.
+- Records always show with the PubMed credit, and the privacy line says that showing records sends the query too.
+- "Different from the protocol" has a menu: **Compare**, and **Use the protocol's strategy** (`saved` only): after a
+  confirmation the frozen document becomes the working strategy by the normal autosave, known articles and peer review kept.
+- `question_changed`: one line, "The research question changed after this strategy was saved."
+- Not a manager: "A manager saves this to the protocol." Viewer: reads all, checks nothing.
+- Save is off, with the reason said, while: the strategy is unsaved or in conflict, the query is empty, a protocol save
+  runs, a clash is open, an idea draft is running, or the page holds an unsaved edit of the strategy text, dates or languages
+  typed in the document ("Save or discard your edits first.", Go to field).
+- On the page the save is its own operation under the one-at-a-time guard of `useProtocolDocument`: it validates and sends only
+  edits of `searches`, leaves every other edit unsaved, and leaves the page's save note alone. Its clash never enters the page's
+  ledger nor its Keep mine: the view reloads and shows stored beside new, and **Replace** repeats this same request with
+  `keep`. Old values are drawn from the protocol read that `base_version` speaks for.
+- `STRATEGY_CHANGED`: the new strategy loads. If its query and limits are the ones that were on screen, the page sends once
+  more by itself; otherwise "[Name] changed the strategy. Read it and save again."
+- First save over typed text, or over hand-typed dates or languages: a dialog shows old and new, with **Replace** or
+  **Keep the text and add the query** for the text. Otherwise it saves at once.
+- After a save: "Saved to the protocol.", **Go to Sources**, and when the protocol is final: "This change is not yet an
+  amendment." with **Record amendment**, the existing dialog.
+- Start screen (no strategy): **Build from your question** (or **Build a search** when the question is empty), **Paste a PubMed query**,
+  and as a link **Write the strategy in the protocol** (the document's field, for people who search elsewhere).
+- The header, the draft notices and the "left" count behave on this view as on a started protocol; the sidebar's Search never
+  leaves the start box for good.
+
+### 4.2 The protocol document
+Section **Searches** keeps its fields. `search_strategy` shows its text, "Same as / Different from the working strategy" and
+**Open Search**; typing stays possible. "Try another question" never touches the section (`DRAFT_RULES`).
+
+### 4.3 Articles > Sources (`?tab=articles&articlesTab=sources`)
+- Views **Articles** (default) and **Sources** in the top bar.
+- Groups Databases and Registers. Planned databases without a live search show as rows; order in a group: needs action,
+  planned, done. Names are matched ignoring case, punctuation and spaces: PubMed, MEDLINE, MEDLINE/PubMed, MEDLINE (via
+  PubMed) = PubMed; Embase, Embase.com = Embase; Cochrane, Cochrane Library, CENTRAL and its full name = CENTRAL; Web of Science
+  with or without Core Collection; every name in `startingTexts` is tested. A name with Ovid, EBSCO or ProQuest is never
+  PubMed. Names of one source share a row. Any other name logs as Other with that label, and its row closes when a live
+  search has the label, case ignored.
+- PubMed planned: **Run and import N** with the protocol's query (`saved`); `typed`: "The protocol's text was typed by hand"
+  with **Check it as a PubMed query** (opens the paste box filled) and, when there is a working strategy, **Run the working
+  strategy** with "Not in the protocol yet. A manager saves it in Search."; `none`: **Run the working strategy** when there is
+  one, else **Build a search**. Above 9,999 the run is off, says why, and offers **Split and run in parts**: the paste box with
+  the protocol's query and the existing advice. No text tells the person to change the strategy's own dates to split it.
+- Other databases: "Planned · needs its own query", **Log a search** with the source chosen. ClinicalTrials.gov and WHO
+  ICTRP always have a row; the ClinicalTrials.gov panel offers the concepts of the protocol's document when `origin` is
+  `saved`, else of the working strategy, and says which.
+- `saved` and the working strategy differs: one line, "The strategy in Search is different. Runs use the protocol's
+  query.", **Open Search**.
+- A source with several runs shows the newest; the others fold under "N other runs, also counted in PRISMA"; withdrawn
+  ones listed apart as not counted; an earlier run that failed or is incomplete is said on the parent row.
+- Row menu: **Update search** (the protocol's query; says when it differs from the last run and when an end date leaves out
+  recent records), **Repeat the exact query**, add file, correct, withdraw.
+- **Add files or log a search**: import files, paste a PubMed query, log a search, search ClinicalTrials.gov.
+- Empty Articles list: adds **Run planned searches** when databases are planned.
+
+### 4.4 Old links and leaving
+- Before the section is resolved, with replace: `tab=search&searchTab=strategy` → the Search view; any other `tab=search` →
+  Sources, keeping `searchPanel`.
+- One leave guard per page. `ProtocolPage` asks when the protocol has edits, the strategy could not be saved, or a box
+  holds half-typed text (term, MeSH, known article, limit, reused source, peer review). Changing view inside the
+  protocol loses nothing: strategy draft and view stay mounted once seen. In Articles both views stay mounted once seen; the
+  paste and log guard moves there. A hidden view keeps text and state only: its shortcuts, panel toggle and header actions are off.
+- A strategy edit that leaving would send neither asks nor is dropped, also when the person leaves without saving protocol
+  edits; only a strategy that could not be saved is dropped by that answer. Sources only reads the strategy: it never asks
+  about it nor drops it.
+- "Go to field" decides from the key and the address, never from what is in the page: a missing `search_strategy` opens the
+  Search view (the document when there is no strategy), databases, dates, languages and More open it with the panel; a
+  field with an error or an unsaved edit typed in the document, and every other field, opens the document.
+
+### 4.5 Colour
+Tokens `--pico-population-soft`, `-index-soft`, `-comparator-soft`, `-outcomes-soft`, light and dark. A PICO concept has its
+own hue; timing, setting and custom concepts take the free hues in document order and keep them while the page is open;
+from the fifth on, neutral. Always with the position number: concept header, words in titles and abstracts (soft fill and
+underline), Show the query, "missed by". Sources states: icon, words, 10% tint. Text on a soft fill ≥ 4.5:1 in both themes,
+tested. `frontend-ux` rule 11 is rewritten to allow it.
+
+### 4.6 States
+| Where | loading | empty | error | no right |
+|---|---|---|---|---|
+| Search view | skeleton | start screen | "could not load", Try again | viewer reads |
+| Total and records | last result dimmed, "Checking PubMed" | "Add a term to see records." / "No records." | "PubMed did not answer.", Check again, last result stays | "Only reviewers and managers can check PubMed." |
+| State line | none until read | "Not in the protocol yet" | "Could not compare with the protocol", Try again | same text |
+| Sources | skeleton | registers + Add | Try again | rows without actions |
+
+## 5. Slices and tests
+
+Waves: `server | place | workspace,titles | sources | colour`. Each is safe in production alone.
+
+| Slice | Content | Must be proved |
+|---|---|---|
+| `server` | R2 to R11, migration, generated types, Word wording ("Working strategy, not in the protocol") | every R3 case, a note and another database's strategy around the query; R4 kept, cleared, overwritten, concepts to text; base Q, stored T, save Q → clash; a frozen row no longer rendered the same still runs; version 1 documents stay readable by the old schema; Word prints one query after `append`; reviewer and stranger 403 on the save, stranger 404 on the reads; one version per save; two saves at once; concurrent autosave; restore finds its row; run of a frozen version after the strategy moved on; unknown version refused before any call; append-only for every role; project delete; privacy; roundtrip |
+| `place` | third view, plan panel, sidebar (G F moves here), redirect of the strategy link, one guard, start rule, state line and its menu, Save to protocol with dialog and amendment; Review's entry is renamed **Sources** (no shortcut); Run stays in the workspace, does not move the person, and says "Search saved" with **Go to Sources** through the guarded navigation | guard with both dirty; view change keeps half-typed text; "Leave without saving" still sends a waiting strategy; a run with unsaved protocol edits loses none; go to field from each view; box still offered after a save; header bar sweeps |
+| `workspace` | concept accordion, one box, concept counts, peer review, narrow layout | closed concept keeps typed text; suggestion arriving in a closed concept; keyboard |
+| `titles` | R12 and the records list, no colour | order, seed, books, above 9,999, time out; query never in a log |
+| `sources` | Articles views, planned rows, folded runs, Update search, remaining redirects; Review's entry and the workspace's Run go | alias map; each `origin`; PRISMA numbers unchanged; article form survives a view change; hidden Articles ignores its shortcuts; `shell-frame` counts 12 entries |
+| `colour` | §4.5 | contrast test; fifth concept; removal keeps hues |
+
+One E2E flow, with PubMed stubbed at the API, grows with the slices: build, save to protocol, run from Sources.
+Docs in the same PR as the change: `docs/reference/current-strategy.md`, `backend/AGENTS.md` (the resolver and the writer
+are the only ones), ROADMAP lines that still say searches stay outside prumo.
+
+## 6. Decided by the builder, cost if wrong
+
+- The protocol's query is found by its text, not by a link. Wrong: a hand edit inside the query makes the text "typed" and the next save asks; an edit around it does not.
+- A save keeps what a person wrote around the query. Wrong: an old note stays in the protocol until edited.
+- Typed text is never run directly. Wrong: one more click for people who typed a valid query.
+- The Import menu stays in Articles beside Sources. Wrong: two ways to the same dialog.
+- Random is refused above 9,999: PubMed lists no more, so the draw would not be random.
+
+## 7. Not checked
+
+No test with users. PubMed's relevance order is its own and changes over time. The share of relevant titles in a random ten is not promised.
