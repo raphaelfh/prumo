@@ -8,7 +8,7 @@ only through ``protocol_facts``, and nothing here writes it.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import status
@@ -86,16 +86,17 @@ async def _row(db: AsyncSession, project_id: UUID) -> SearchStrategy | None:
     return (await db.execute(query)).scalar_one_or_none()
 
 
-def _document(row: SearchStrategy) -> StrategyDocument:
+def parse_document(raw: dict[str, Any]) -> StrategyDocument:
+    """A stored document, or ``StrategyUnreadableError`` when this code cannot read it."""
     try:
-        return _DOCUMENT.validate_python(row.document)
+        return _DOCUMENT.validate_python(raw)
     except SchemaError:
         # Not chained: the schema error repeats the stored text.
         raise StrategyUnreadableError() from None
 
 
 async def _read(db: AsyncSession, row: SearchStrategy) -> StrategyRead:
-    document = _document(row)
+    document = parse_document(row.document)
     names = await profile_names(db, {row.updated_by})
     return StrategyRead(
         row_version=row.row_version,
@@ -190,7 +191,7 @@ async def current_strategy(db: AsyncSession, project_id: UUID) -> CurrentStrateg
     row = await _row(db, project_id)
     if row is None:
         return None
-    document = _document(row)
+    document = parse_document(row.document)
     query_text = render_query(document)
     if not query_text:
         return None
@@ -205,7 +206,7 @@ async def saved_document(db: AsyncSession, project_id: UUID) -> tuple[StrategyDo
     Reads only. No membership is checked: the caller has done it.
     """
     row = await _row(db, project_id)
-    return None if row is None else (_document(row), row.row_version)
+    return None if row is None else (parse_document(row.document), row.row_version)
 
 
 async def strategy_at(db: AsyncSession, project_id: UUID, version: int) -> StrategyDocument:
@@ -217,4 +218,4 @@ async def strategy_at(db: AsyncSession, project_id: UUID, version: int) -> Strat
     # Before the document is read: a newer one may have a shape this code does not know.
     if row is None or row.row_version != version:
         raise StrategyChangedError()
-    return _document(row)
+    return parse_document(row.document)

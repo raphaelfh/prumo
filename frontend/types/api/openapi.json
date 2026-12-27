@@ -4112,6 +4112,54 @@
         "title": "ApiResponse[ProtocolFacts]",
         "type": "object"
       },
+      "ApiResponse_ProtocolQueryRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolQueryRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ProtocolQueryRead]",
+        "type": "object"
+      },
       "ApiResponse_ProtocolRead_": {
         "properties": {
           "data": {
@@ -18690,6 +18738,149 @@
           "missing"
         ],
         "title": "ProtocolNeed",
+        "type": "object"
+      },
+      "ProtocolQueryRead": {
+        "description": "Which query the protocol's search text holds, and where it came from.",
+        "properties": {
+          "databases": {
+            "description": "The databases the protocol names.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Databases",
+            "type": "array"
+          },
+          "document": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "blocks": "#/components/schemas/BlocksStrategy",
+                    "text": "#/components/schemas/TextStrategy"
+                  },
+                  "propertyName": "mode"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/BlocksStrategy"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TextStrategy"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document"
+          },
+          "origin": {
+            "description": "``saved``: the text holds a strategy of this project; ``typed``: it holds none; ``none``: the text is blank.",
+            "enum": [
+              "saved",
+              "typed",
+              "none"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "protocol_text": {
+            "description": "The protocol's search text; \"\" when blank.",
+            "title": "Protocol Text",
+            "type": "string"
+          },
+          "protocol_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The protocol version that wrote the text; null before any version, and when the text was changed outside the versions.",
+            "title": "Protocol Version"
+          },
+          "query_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null unless ``saved``, like the next two.",
+            "title": "Query Text"
+          },
+          "question_changed": {
+            "description": "A later version changed the review question or a PICOTS element. False unless ``saved``.",
+            "title": "Question Changed",
+            "type": "boolean"
+          },
+          "saved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When it was saved to the protocol; null for the working strategy, which nobody saved there.",
+            "title": "Saved At"
+          },
+          "saved_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved By Name"
+          },
+          "strategy_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strategy Version"
+          },
+          "written": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolLimitFields"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The limits of ``document`` as the protocol's text fields; null unless ``saved``."
+          }
+        },
+        "required": [
+          "origin",
+          "query_text",
+          "strategy_version",
+          "document",
+          "saved_at",
+          "saved_by_name",
+          "written",
+          "databases",
+          "protocol_text",
+          "protocol_version",
+          "question_changed"
+        ],
+        "title": "ProtocolQueryRead",
         "type": "object"
       },
       "ProtocolRead": {
@@ -35013,6 +35204,61 @@
           }
         ],
         "summary": "Search Mesh Headings",
+        "tags": [
+          "searches"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/search-strategy/protocol": {
+      "get": {
+        "description": "The query the protocol holds, and the version of the protocol that wrote it.",
+        "operationId": "read_search_strategy_protocol_api_v1_projects__project_id__search_strategy_protocol_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProtocolQueryRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "The working strategy, or the one the protocol holds, was saved by a newer version of prumo"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Read Search Strategy Protocol",
         "tags": [
           "searches"
         ]

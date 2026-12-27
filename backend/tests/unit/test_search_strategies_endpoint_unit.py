@@ -15,6 +15,7 @@ import pytest
 
 from app.api.v1.endpoints import search_strategies as ep
 from app.core.error_handler import NotFoundError
+from app.schemas.protocol_query import ProtocolQueryRead
 from app.schemas.search_strategy import (
     KnownArticlesCheck,
     KnownArticlesRead,
@@ -198,3 +199,40 @@ async def test_the_known_articles_are_returned(monkeypatch: pytest.MonkeyPatch) 
         open_client="opener",
         cache="cache",
     )
+
+
+async def test_read_protocol_query_handler(monkeypatch: pytest.MonkeyPatch) -> None:
+    project_id, user_sub = uuid4(), uuid4()
+    read = ProtocolQueryRead(
+        origin="typed",
+        query_text=None,
+        strategy_version=None,
+        document=None,
+        saved_at=None,
+        saved_by_name=None,
+        written=None,
+        databases=[],
+        protocol_text="prose",
+        protocol_version=2,
+        question_changed=False,
+    )
+    member = AsyncMock(return_value=False)
+    service = AsyncMock(return_value=read)
+    monkeypatch.setattr(ep, "is_project_member", member)
+    monkeypatch.setattr(ep, "read_protocol_query", service)
+
+    async def call():  # type: ignore[no-untyped-def]
+        return await ep.read_search_strategy_protocol.__wrapped__(
+            project_id=project_id, request=_request(), db="db", user_sub=user_sub
+        )
+
+    with pytest.raises(NotFoundError, match="Project not found"):
+        await call()
+    service.assert_not_awaited()
+
+    member.return_value = True
+    response = await call()
+
+    assert (response.data, response.trace_id) == (read, "t-1")
+    member.assert_awaited_with("db", project_id, user_sub)
+    service.assert_awaited_once_with("db", project_id)

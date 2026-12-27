@@ -73,3 +73,8 @@ def test_the_lookup_limits_are_above_the_quota() -> None:
 def test_the_suggestion_limit_is_above_the_quota() -> None:
     (limit,) = limiter._route_limits[_name(search_suggestions.start_search_suggestion)]
     assert limit.limit.amount == 30 > SUGGESTIONS.amount
+
+
+def test_the_protocols_query_is_read_120_times_a_minute() -> None:
+    (limit,) = limiter._route_limits[_name(search_strategies.read_search_strategy_protocol)]
+    assert limit.limit.amount == 120
