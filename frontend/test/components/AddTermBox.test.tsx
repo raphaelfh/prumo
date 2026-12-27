@@ -1,8 +1,8 @@
 /** The one box of a concept: a phrase, nearby words, a MeSH heading or a keyword. */
-import {act, screen, waitFor, within} from '@testing-library/react';
+import {act, fireEvent, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
-import {describe, expect, it, vi} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
@@ -15,8 +15,10 @@ import {
   serveStrategy,
   STRATEGY_PATH,
   strategyRead,
+  termAction,
 } from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
+import {clearAllStrategyDrafts, patchStrategyDraft} from '@/stores/strategyDrafts';
 import type {BlocksStrategy, StrategyDocument} from '@/lib/search/strategyDocument';
 
 const MESH_SEARCH = '*/api/v1/projects/:projectId/search-strategy/mesh/search';
@@ -72,6 +74,11 @@ function holdMesh() {
   return {asked, answer: () => answer()};
 }
 
+afterEach(() => {
+  // Else the page saves what is left as it goes, and the next test's server gets it.
+  act(() => clearAllStrategyDrafts());
+});
+
 describe('AddTermBox', () => {
   it('Enter adds the text as a phrase and empties the box', async () => {
     const {api, people} = await start();
@@ -88,6 +95,8 @@ describe('AddTermBox', () => {
   it('a phrase is added as nearby words', async () => {
     const {api, people} = await start();
     await userEvent.type(box(people), 'heart   failure');
+    // On screen, for who has no pointer to rest on the button.
+    expect(people.getByText('Finds the words next to each other, in any order.')).not.toHaveClass('sr-only');
     expect(button(people, 'Add as nearby words')).toHaveAccessibleDescription(
       'Finds the words next to each other, in any order.',
     );
@@ -102,6 +111,7 @@ describe('AddTermBox', () => {
     await userEvent.type(box(people), text);
     expect(button(people, 'Add as a phrase')).toBeEnabled();
     expect(offered(people, 'Add as nearby words')).toBeNull();
+    expect(people.queryByText('Finds the words next to each other, in any order.')).toBeNull();
   });
 
   it('Look up in MeSH asks with the text of the box, and typing asks nothing', async () => {
@@ -150,9 +160,69 @@ describe('AddTermBox', () => {
   it('with a text only the keywords that hold it show', async () => {
     const {people} = await start({keywords: ['Septic shock', 'fever']});
     await userEvent.type(box(people), 'SHOCK');
-    expect(button(people, 'Add Septic shock')).toBeInTheDocument();
+    const list = within(people.getByRole('list', {name: 'Keywords of the protocol'}));
+    expect(list.getByRole('button', {name: 'Add Septic shock'})).toBeInTheDocument();
+    expect(people.getByText('Keywords of the protocol')).toBeInTheDocument();
     expect(offered(people, 'Add fever')).toBeNull();
     expect(offered(people, 'Keywords of the protocol')).toBeNull();
+  });
+
+  it('a heading and a keyword of the same words never show together', async () => {
+    holdMesh();
+    const {people} = await start({keywords: ['heart failure']});
+    await userEvent.type(box(people), 'heart failure');
+    expect(button(people, 'Add heart failure')).toBeInTheDocument();
+    await press(people, 'Look up in MeSH');
+    const headings = within(await people.findByRole('list', {name: 'MeSH headings'}));
+    expect(headings.getByRole('button', {name: 'Heart Failure'})).toBeInTheDocument();
+    expect(offered(people, 'Add heart failure')).toBeNull();
+    expect(people.queryByText('Keywords of the protocol')).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    expect(offered(people, 'Heart Failure')).toBeNull();
+    expect(button(people, 'Add heart failure')).toBeInTheDocument();
+  });
+
+  it('keywords that differ only in case or spaces show once, as first written', async () => {
+    const {people} = await start({keywords: ['Septic Shock', 'septic  shock', 'fever']});
+    await press(people, 'Keywords of the protocol');
+    const list = within(people.getByRole('list', {name: 'Keywords of the protocol'}));
+    expect(list.getAllByRole('button').map((one) => one.textContent)).toEqual(['Septic Shock', 'fever']);
+    await userEvent.click(list.getByRole('button', {name: 'Add Septic Shock'}));
+    expect(button(people, 'Add fever')).toHaveFocus();
+  });
+
+  it('a term the concept has empties the box and adds nothing', async () => {
+    const {api, people} = await start(undefined, [word('sepsis')]);
+    await userEvent.type(box(people), 'Sepsis{Enter}');
+    expect(box(people)).toHaveValue('');
+    expect(box(people)).toHaveFocus();
+    await afterDelay();
+    expect(api.puts).toHaveLength(0);
+  });
+
+  it('a term that is not taken stays in the box', async () => {
+    const {api, people} = await start();
+    await userEvent.type(box(people), 'sepsis');
+    // The conflict is there before the page has drawn it.
+    act(() => {
+      patchStrategyDraft('p1', {conflict: {current: strategyRead(blocks([word('theirs')]), 2), yourQueryText: ''}});
+      fireEvent.submit(box(people).closest('form')!);
+    });
+    expect(screen.getByRole('textbox', {name: 'Add a term', hidden: true})).toHaveValue('sepsis');
+    expect(api.puts).toHaveLength(0);
+  });
+
+  it('in a concept that became full with a text in the box every way to add is off', async () => {
+    const {people} = await start(
+      {keywords: ['heart failure']},
+      Array.from({length: 99}, (_, i) => word(`w${i}`)),
+    );
+    await userEvent.type(box(people), 'heart fail');
+    await press(people, 'Add heart failure');
+    expect(box(people)).toHaveValue('heart fail');
+    expect(box(people)).toHaveAttribute('readonly');
+    for (const name of ['Add as a phrase', 'Add as nearby words', 'Look up in MeSH'])
+      expect(button(people, name)).toBeDisabled();
   });
 
   it('a keyword the concept has is not offered', async () => {
@@ -212,13 +282,26 @@ describe('AddTermBox', () => {
     await press(people, 'Look up in MeSH');
     await userEvent.click(await people.findByRole('button', {name: 'Heart Failure'}));
     expect(box(people)).toHaveAttribute('readonly');
-    for (const name of ['Add as a phrase', 'Add as nearby words', 'Look up in MeSH', 'Add heart failure'])
+    for (const name of ['Add as a phrase', 'Add as nearby words', 'Look up in MeSH', 'Heart Failure'])
       expect(button(people, name)).toBeDisabled();
     await userEvent.type(box(people), '{Enter}');
     await afterDelay();
     expect(api.puts).toHaveLength(0);
     answer();
     await saved(api, [{kind: 'mesh', heading: 'Heart Failure', descriptor: 'D006333', narrower: true}]);
+  });
+
+  it('a heading removed while MeSH is asked for it again goes in', async () => {
+    const HEART: Term = {kind: 'mesh', heading: 'Heart Failure', descriptor: 'D006333', narrower: true};
+    const {answer} = holdMesh();
+    const {api, people} = await start(undefined, [HEART, word('shock')]);
+    await userEvent.type(box(people), 'heart failure');
+    await press(people, 'Look up in MeSH');
+    await userEvent.click(await people.findByRole('button', {name: 'Heart Failure'}));
+    await termAction('Heart Failure', 'Remove');
+    answer();
+    await saved(api, [word('shock'), HEART]);
+    expect(box(people)).toHaveValue('');
   });
 
   it('a pasted list stays in the box as one line', async () => {

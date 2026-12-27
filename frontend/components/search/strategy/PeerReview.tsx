@@ -49,7 +49,8 @@ interface Form {
   start: Written;
   written: Written;
   problems: {name: boolean; date: boolean};
-  news: 'reviewChanged' | 'reviewGone' | 'reviewQueryChanged' | null;
+  /** What Save found changed: nothing was written. */
+  news: ('reviewChanged' | 'reviewGone' | 'reviewQueryChanged')[];
 }
 
 const NO_PROBLEMS = {name: false, date: false};
@@ -94,14 +95,14 @@ export function PeerReview(props: PeerReviewProps) {
         : null;
   // An edit keeps the query of its review; anything else is about the present one.
   const keptQuery = shown?.kind === 'edit' ? review?.query_text : undefined;
-  const formWait = keptQuery === undefined ? wait : null;
+  const formWaits = keptQuery === undefined && wait !== null;
 
   const openForm = (kind: Form['kind']) => {
     const start =
       kind === 'edit' && review
         ? {name: review.name, date: review.reviewed_on, note: review.note ?? ''}
         : {name: '', date: localToday(), note: ''};
-    setForm({kind, on: {saved, review}, start, written: start, problems: NO_PROBLEMS, news: null});
+    setForm({kind, on: {saved, review}, start, written: start, problems: NO_PROBLEMS, news: []});
   };
   const write = (change: Partial<Written>) =>
     setForm(
@@ -122,23 +123,20 @@ export function PeerReview(props: PeerReviewProps) {
   };
 
   const save = () => {
-    if (!shown || locked || formWait !== null) return;
+    if (!shown || locked || formWaits) return;
     const {kind, on, written} = shown;
     const problems = {name: nameProblem(written.name) !== null, date: !isPastDate(written.date)};
     if (problems.name || problems.date) {
-      setForm({...shown, problems, news: null});
+      setForm({...shown, problems, news: []});
       return;
     }
     const present = saved?.query_text ?? '';
-    const news = !sameReview(on.review, review)
-      ? review
-        ? 'reviewChanged'
-        : 'reviewGone'
-      : keptQuery === undefined && !sameQuery(on.saved?.query_text ?? '', present)
-        ? 'reviewQueryChanged'
-        : null;
-    if (news) {
-      setForm({...shown, on: {saved, review}, problems, news});
+    const news: Form['news'] = [];
+    if (!sameReview(on.review, review)) news.push(review ? 'reviewChanged' : 'reviewGone');
+    if (keptQuery === undefined && !sameQuery(on.saved?.query_text ?? '', present)) news.push('reviewQueryChanged');
+    if (news.length > 0) {
+      // Under an edit the query was not looked at: should its review go, the change is still to be said.
+      setForm({...shown, on: {saved: keptQuery === undefined ? saved : on.saved, review}, problems, news});
       return;
     }
     // Stripped as it is sent.
@@ -266,10 +264,12 @@ export function PeerReview(props: PeerReviewProps) {
               onChange={(event) => write({note: event.target.value.replaceAll('\u0000', '')})}
             />
           </div>
-          {shown.news && (
-            <p role="alert" className="text-destructive">
-              {t('strategy', shown.news)}
-            </p>
+          {shown.news.length > 0 && (
+            <div role="alert" className="text-destructive">
+              {shown.news.map((key) => (
+                <p key={key}>{t('strategy', key)}</p>
+              ))}
+            </div>
           )}
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -277,19 +277,15 @@ export function PeerReview(props: PeerReviewProps) {
               variant="outline"
               size="sm"
               disabled={locked}
-              aria-disabled={formWait !== null}
-              aria-describedby={formWait !== null ? `${id}-form-wait` : undefined}
+              aria-disabled={formWaits}
+              // Said once, beside *Copy for review*, which waits for the same.
+              aria-describedby={formWaits ? waitId : undefined}
             >
               {t('strategy', 'saveReview')}
             </Button>
             <Button variant="ghost" size="sm" type="button" onClick={() => close(shown.kind)}>
               {t('common', 'cancel')}
             </Button>
-            {formWait !== null && (
-              <p id={`${id}-form-wait`} className="text-muted-foreground">
-                {formWait}
-              </p>
-            )}
           </div>
         </form>
       )}

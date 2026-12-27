@@ -3,7 +3,7 @@ import type {ReactNode} from 'react';
 import {act, cleanup, renderHook, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {HttpResponse} from 'msw';
+import {http, HttpResponse} from 'msw';
 import {toast} from 'sonner';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
@@ -23,6 +23,7 @@ import {
   serveSearches,
   serveStrategy,
   STRATEGY_PATH,
+  STRATEGY_URL,
   strategyRead,
   termCount,
   word,
@@ -31,6 +32,7 @@ import {useConceptCounts} from '@/hooks/search/useConceptCounts';
 import {queryDefaultOptions} from '@/lib/query-client';
 import type {BlocksStrategy} from '@/lib/search/strategyDocument';
 import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
+import {server} from '@/test/mocks/server';
 
 type Concept = BlocksStrategy['concepts'][number];
 type Pubmed = ReturnType<typeof servePubmed>;
@@ -324,11 +326,42 @@ describe('whose figures', () => {
     const answer = pubmed.hold('concepts');
     await addTo('People', 'wheeze');
     expect(await header('People').findByText('500 records · earlier', {}, LATER)).toHaveClass('opacity-60');
-    expect(group('People').getByText('Without this concept: 300 records · earlier')).toHaveClass('opacity-60');
+    // The query without it is another once the save has landed.
+    expect(await group('People').findByText('Without this concept: 300 records · earlier', {}, LATER)).toHaveClass(
+      'opacity-60',
+    );
     answer();
     expect(await header('People').findByText('7 records')).not.toHaveClass('opacity-60');
     expect(group('People').getByText('Without this concept: 6 records')).not.toHaveClass('opacity-60');
     await waitFor(() => expect(screen.queryByText(/earlier$/)).toBeNull());
+  });
+
+  it('an edit that is not saved leaves no figure beside terms it is not about', async () => {
+    const {strategy} = await start({concepts: THREE});
+    await header('Outcome').findByText('500 records');
+    strategy.next = {response: lostAnswer};
+    await addTo('People', 'wheeze');
+    // At once, before the save is even sent.
+    expect(header('People').getByText('500 records · earlier')).toHaveClass('opacity-60');
+    await screen.findByText('Not saved', {}, LATER);
+    expect(header('People').getByText('2 terms')).toBeVisible();
+    expect(header('People').getByText('500 records · earlier')).toBeVisible();
+    // The other two are as they were, and so is the query without People.
+    expect(group('People').getByText('Without this concept: 300 records')).toBeVisible();
+    expect(header('Drug').getByText('500 records')).toBeVisible();
+    await openConcept('Drug');
+    expect(group('Drug').getByText('Without this concept: 300 records · earlier')).toBeVisible();
+  });
+
+  it('a rename that is not saved dims nothing', async () => {
+    const {strategy} = await start({concepts: THREE});
+    await header('Outcome').findByText('500 records');
+    strategy.next = {response: lostAnswer};
+    await userEvent.type(group('People').getByRole('textbox', {name: 'Concept name'}), ' all');
+    await screen.findByText('Not saved', {}, LATER);
+    // The total says it of itself, in the bar.
+    expect(screen.queryByText(/^(500 records|Without this concept).*earlier$/)).toBeNull();
+    expect(header('People all').getByText('500 records')).toBeVisible();
   });
 
   it('a rename or a review asks nothing again', async () => {
@@ -338,6 +371,15 @@ describe('whose figures', () => {
     await waitFor(() => expect(strategy.stored?.row_version).toBe(2), LATER);
     await screen.findByText('Saved');
     await settle();
+    expect(pubmed.concepts).toHaveLength(2);
+    expect(header('People all').getByText('500 records')).not.toHaveClass('opacity-60');
+    await press('Record a review');
+    await userEvent.type(screen.getByRole('textbox', {name: 'Reviewer'}), 'Ana');
+    await press('Save');
+    await waitFor(() => expect(strategy.stored?.row_version).toBe(3), LATER);
+    await screen.findByText('Saved');
+    await settle();
+    expect(strategy.stored?.document.peer_review).toMatchObject({name: 'Ana'});
     expect(pubmed.concepts).toHaveLength(2);
     expect(header('People all').getByText('500 records')).not.toHaveClass('opacity-60');
   });
@@ -382,6 +424,62 @@ describe('whose figures', () => {
     expect(strategy.gets).toBe(reads + 1);
     expect(versions(pubmed)).toEqual([1, 2, 2]);
     expect(group('People').getByText('theirs')).toBeVisible();
+  });
+});
+
+describe('Count again after a refusal for another version', () => {
+  const READING = 'The strategy was changed elsewhere and is being read again.';
+  const again = () => screen.findByRole('button', {name: 'Count again'});
+
+  it('it is off with its reason while that version is read', async () => {
+    let answer = () => {};
+    const {strategy, pubmed} = await start({
+      setUp: (p) => {
+        p.conceptCount = () => refusal(409, 'STRATEGY_CHANGED');
+        answer = p.hold('concepts');
+      },
+    });
+    await waitFor(() => expect(pubmed.concepts).toHaveLength(1));
+    strategy.stored = strategyRead(strategyOf(concept('c1', 'People', 'theirs'), DRUG), 2);
+    const read = strategy.hold();
+    answer();
+    expect(await again()).toHaveAttribute('aria-disabled', 'true');
+    expect(await again()).toHaveAccessibleDescription(READING);
+    await press('Count again');
+    await settle();
+    expect(pubmed.concepts).toHaveLength(1);
+    pubmed.conceptCount = () => ({count: 500, without: 300});
+    read();
+    await header('Drug').findByText('500 records');
+    expect(versions(pubmed)).toEqual([1, 2, 2]);
+    expect(screen.queryByText(READING)).toBeNull();
+  });
+
+  it('it is on again when that version cannot be read', async () => {
+    let fail = () => {};
+    const gate = new Promise<void>((resolve) => (fail = resolve));
+    let answer = () => {};
+    const {pubmed} = await start({
+      setUp: (p) => {
+        p.conceptCount = () => refusal(409, 'STRATEGY_CHANGED');
+        answer = p.hold('concepts');
+      },
+    });
+    await waitFor(() => expect(pubmed.concepts).toHaveLength(1));
+    server.use(
+      http.get(STRATEGY_URL, async () => {
+        await gate;
+        return lostAnswer();
+      }),
+    );
+    answer();
+    expect(await again()).toHaveAttribute('aria-disabled', 'true');
+    fail();
+    await waitFor(async () => expect(await again()).not.toHaveAttribute('aria-disabled', 'true'));
+    expect(screen.queryByText(READING)).toBeNull();
+    pubmed.conceptCount = () => ({count: 500, without: 300});
+    await press('Count again');
+    await header('Drug').findByText('500 records');
   });
 });
 
@@ -434,10 +532,11 @@ describe('useConceptCounts under the defaults of the app', () => {
         () =>
           useConceptCounts('p1', {
             saved,
+            unsaved: null,
             conceptIds: ['c1', 'c2', 'c3'],
             asking: 'now',
             visible: true,
-            onChanged: () => {},
+            onChanged: async () => {},
           }),
         {wrapper},
       );
@@ -451,11 +550,12 @@ describe('useConceptCounts under the defaults of the app', () => {
     const {pubmed, mount} = counting((p) => (p.conceptCount = () => first));
     const {result} = mount();
     await waitFor(() => expect(result.current.canCountAgain).toBe(true));
-    expect(result.current.figureOf('c1')).toEqual({...first, earlier: false});
+    expect(result.current.figureOf('c1')).toEqual({...first, countEarlier: false, withoutEarlier: false});
     pubmed.conceptCount = () => ({count: 700, without: 90});
     act(() => result.current.countAgain());
-    await waitFor(() => expect(result.current.figureOf('c3')).toEqual({count: 700, without: 90, earlier: false}));
-    expect(result.current.figureOf('c1')).toEqual({count: 700, without: 90, earlier: false});
+    const whole = {count: 700, without: 90, countEarlier: false, withoutEarlier: false};
+    await waitFor(() => expect(result.current.figureOf('c3')).toEqual(whole));
+    expect(result.current.figureOf('c1')).toEqual(whole);
     expect(ids(pubmed)).toEqual(['c1', 'c1', 'c2', 'c3']);
     expect(result.current.canCountAgain).toBe(false);
   });

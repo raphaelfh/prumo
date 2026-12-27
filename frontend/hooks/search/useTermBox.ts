@@ -159,6 +159,7 @@ export function useTermBox(
   const pick = (heading: string) => {
     if (disabled || pending) return;
     setProblem(null);
+    setSynonyms(null);
     holdFocus();
     lookup.mutate(heading, {
       onSuccess: (answer) => {
@@ -178,6 +179,8 @@ export function useTermBox(
   const synonymsOf = (heading: string) => {
     if (pending) return;
     clear();
+    // Those on screen are of another heading.
+    setSynonyms(null);
     lookup.mutate(heading, {
       onSuccess: (answer) => {
         setSynonyms(answer.synonyms);

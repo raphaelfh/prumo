@@ -254,6 +254,42 @@ describe('what changed while the form was open', () => {
     expect(api.puts[0].document.peer_review?.query_text).toBe('("asthma"[tiab] OR "wheeze"[tiab])');
   });
 
+  it.each([
+    ['another review', reviewed({...RUI, query_text: QUERY}, blocksStrategy(word('theirs'))), CHANGED],
+    ['the review removed', blocksStrategy(word('theirs')), GONE],
+  ])('a review and a query that changed together are both said: %s', async (_, theirs, ofReview) => {
+    const api = start(reviewed({...ANA, query_text: 'older'}));
+    await press(ofReview === GONE ? 'Edit' : 'Record a new review');
+    await userEvent.type(reviewer(), 'Mine');
+    await colleague(api, theirs);
+    await save();
+    const said = within(screen.getByRole('form')).getByRole('alert');
+    expect(said).toHaveTextContent(ofReview);
+    expect(said).toHaveTextContent(QUERY_CHANGED);
+    await settle(1000);
+    expect(api.puts).toHaveLength(0);
+    await save();
+    await putCount(api, 1);
+    expect(api.puts[0].document.peer_review?.query_text).toBe('("theirs"[tiab])');
+  });
+
+  it('a query that changed under an edit is said once the edit would take it', async () => {
+    const api = start(reviewed(ANA));
+    await press('Edit');
+    await userEvent.type(reviewer(), ' Neto');
+    await colleague(api, reviewed(RUI, blocksStrategy(word('theirs'))));
+    await save();
+    const said = () => within(screen.getByRole('form')).getByRole('alert');
+    expect(said()).toHaveTextContent(CHANGED);
+    // The edit keeps the query of its review: the present one is no matter of it.
+    expect(said()).not.toHaveTextContent(QUERY_CHANGED);
+    await colleague(api, blocksStrategy(word('theirs')));
+    await save();
+    expect(said()).toHaveTextContent(GONE);
+    expect(said()).toHaveTextContent(QUERY_CHANGED);
+    expect(api.puts).toHaveLength(0);
+  });
+
   it('another change meanwhile does not stop the save', async () => {
     const api = start(textStrategy('asthma'));
     await press('Record a review');
@@ -262,6 +298,17 @@ describe('what changed while the form was open', () => {
     await save();
     await putCount(api, 1);
     expect(api.puts[0]).toMatchObject({row_version: 2, document: {limits_note: 'Adults only', peer_review: {name: 'Ana'}}});
+  });
+
+  it('in a conflict a stored review cannot be changed', async () => {
+    const api = start(reviewed({...ANA, query_text: 'older'}));
+    await section();
+    const names = ['Edit', 'Record a new review', 'Remove the review'];
+    for (const name of names) expect(button(name)).toBeEnabled();
+    api.stored = strategyRead(blocksStrategy(word('theirs')), 2);
+    await addWord('sepsis');
+    await screen.findByRole('dialog', {}, LATER);
+    for (const name of names) expect(screen.getByRole('button', {name, hidden: true})).toBeDisabled();
   });
 
   it('the form stays when the other version is taken', async () => {
@@ -317,6 +364,7 @@ describe('the form', () => {
     expect(inForm()).toHaveAccessibleDescription(SAVE_FIRST);
     expect(button('Copy for review')).toHaveAttribute('aria-disabled', 'true');
     expect(button('Copy for review')).toHaveAccessibleDescription(SAVE_FIRST);
+    expect(within(await section()).getAllByText(SAVE_FIRST)).toHaveLength(1);
     await userEvent.type(reviewer(), 'Ana{Enter}');
     expect(reviewer()).toHaveValue('Ana');
     await putCount(api, 1);

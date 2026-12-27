@@ -47,11 +47,9 @@ export function AddTermBox({box, concept, keywords, disabled, reasonId, boxRef, 
   const describedBy = ids.join(' ').trim();
   const off = disabled || box.pending;
   const left = keywords.filter((keyword) => !hasTerm(concept, {kind: 'word', text: keyword}));
-  const shown = typed
-    ? left.filter((keyword) => collapse(keyword).toLowerCase().includes(typed.toLowerCase()))
-    : open
-      ? left
-      : [];
+  const holdsTyped = (keyword: string) => collapse(keyword).toLowerCase().includes(typed.toLowerCase());
+  // Never beside the headings: of the same words, nothing would tell one from the other.
+  const shown = headings || (!typed && !open) ? [] : left.filter(holdsTyped);
   const {synonyms} = box;
 
   /** Escape closes the headings, then the keywords; the text stays. */
@@ -127,7 +125,6 @@ export function AddTermBox({box, concept, keywords, disabled, reasonId, boxRef, 
                 variant="outline"
                 size="sm"
                 disabled={off}
-                title={t('strategy', 'nearbyHelp')}
                 aria-describedby={nearbyId}
                 onClick={() => box.add('nearby')}
                 onKeyDown={walkWays}
@@ -138,10 +135,12 @@ export function AddTermBox({box, concept, keywords, disabled, reasonId, boxRef, 
             <Button type="button" variant="outline" size="sm" disabled={off} onClick={box.lookUp} onKeyDown={walkWays}>
               {t('strategy', 'lookUp')}
             </Button>
-            <span id={nearbyId} className="sr-only">
-              {t('strategy', 'nearbyHelp')}
-            </span>
           </div>
+        )}
+        {canBeNearby(typed) && (
+          <p id={nearbyId} className="text-xs text-muted-foreground">
+            {t('strategy', 'nearbyHelp')}
+          </p>
         )}
       </form>
       {typed && (
@@ -159,7 +158,7 @@ export function AddTermBox({box, concept, keywords, disabled, reasonId, boxRef, 
         {box.status}
       </p>
       {headings && (
-        <ul className="flex flex-wrap gap-1">
+        <ul aria-label={t('strategy', 'meshHeadings')} className="flex flex-wrap gap-1">
           {headings.map((heading) => (
             <li key={heading} className="min-w-0 max-w-full has-[>div]:w-full">
               <Choice
@@ -198,8 +197,9 @@ export function AddTermBox({box, concept, keywords, disabled, reasonId, boxRef, 
           </Button>
         </div>
       )}
+      {typed && shown.length > 0 && <p className="text-muted-foreground">{t('strategy', 'keywords')}</p>}
       {shown.length > 0 && (
-        <ul data-keywords className="flex flex-wrap gap-1">
+        <ul data-keywords aria-label={t('strategy', 'keywords')} className="flex flex-wrap gap-1">
           {shown.map((keyword) => {
             const name = fill(t('strategy', 'addSynonym'), {term: keyword});
             return (

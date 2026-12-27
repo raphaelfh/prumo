@@ -25,6 +25,7 @@ import {
   STRATEGY_PATH,
   strategyRead,
   suggestionRun,
+  termAction,
   word,
 } from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
@@ -45,6 +46,8 @@ const concept = (id: string, name: string, ...terms: string[]): Concept => ({
 });
 const PEOPLE = concept('c1', 'People', 'asthma');
 const OUTCOME = concept('c2', 'Outcome', 'death', 'survival', 'relapse');
+const HEART: Term = {kind: 'mesh', heading: 'Heart Failure', descriptor: 'D006333', narrower: true};
+const WITH_HEADING: Concept = {...PEOPLE, terms: [HEART]};
 const strategyOf = (...concepts: Concept[]): BlocksStrategy => ({...(blocksStrategy() as BlocksStrategy), concepts});
 
 interface Start {
@@ -80,7 +83,7 @@ type Strategy = ReturnType<typeof serveStrategy>;
 const sent = (strategy: Strategy) => (strategy.puts.at(-1)?.document as BlocksStrategy | undefined)?.concepts;
 
 /** MeSH through our two routes; `hold` keeps the answers back until it is called. */
-function serveMesh() {
+function serveMesh(synonyms: string[] = []) {
   let gate: Promise<void> | null = null;
   const answered = async (data: object) => {
     await gate;
@@ -90,7 +93,7 @@ function serveMesh() {
   const url = '*/api/v1/projects/:projectId/search-strategy/mesh';
   server.use(
     http.post(`${url}/search`, () => answered({headings: [hit]})),
-    http.post(`${url}/heading`, () => answered({...hit, synonyms: []})),
+    http.post(`${url}/heading`, () => answered({...hit, synonyms})),
   );
   return {
     hold(): () => void {
@@ -197,7 +200,7 @@ describe('a closed concept says what waits in it', () => {
   const [first] = suggestionRun().candidates;
   type Api = ReturnType<typeof serveSuggestions>;
 
-  it.each<[string, string, {suggestions?: Suggestions; act?: (api: Api) => Promise<void>}]>([
+  it.each<[string, string, {concepts?: Concept[]; suggestions?: Suggestions; act?: (api: Api) => Promise<void>}]>([
     [
       'Name not saved',
       'a name over 200 characters',
@@ -228,6 +231,30 @@ describe('a closed concept says what waits in it', () => {
           serveMesh();
           await lookUp();
           await screen.findByRole('button', {name: 'Heart Failure'});
+        },
+      },
+    ],
+    [
+      'Names from MeSH',
+      'other names of a heading wait',
+      {
+        concepts: [WITH_HEADING, OUTCOME],
+        act: async () => {
+          serveMesh(['Cardiac Failure']);
+          await termAction('Heart Failure', 'Synonyms from MeSH');
+          await screen.findByRole('button', {name: 'Add Cardiac Failure'});
+        },
+      },
+    ],
+    [
+      'Add a term needs a look',
+      'MeSH gave no other names, for it is down',
+      {
+        concepts: [WITH_HEADING, OUTCOME],
+        act: async () => {
+          server.use(http.post('*/search-strategy/mesh/heading', () => lostAnswer()));
+          await termAction('Heart Failure', 'Synonyms from MeSH');
+          await group('People').findByRole('alert');
         },
       },
     ],
@@ -263,8 +290,8 @@ describe('a closed concept says what waits in it', () => {
         },
       },
     ],
-  ])('closed, it says: %s (%s)', async (said, _, {suggestions, act: prepare}) => {
-    const {api} = await start({suggestions});
+  ])('closed, it says: %s (%s)', async (said, _, {concepts, suggestions, act: prepare}) => {
+    const {api} = await start({concepts, suggestions});
     await prepare?.(api);
     const alert = group('People').queryByRole('alert')?.textContent;
     expect(conceptStatus('People')).toBeEmptyDOMElement();
@@ -310,7 +337,6 @@ describe('a closed concept says what waits in it', () => {
     // The heading is chosen: MeSH is asked for it.
     expect(conceptStatus('People')).toHaveTextContent(/^Term not added · Looking up in MeSH$/);
     answer();
-    const HEART: Term = {kind: 'mesh', heading: 'Heart Failure', descriptor: 'D006333', narrower: true};
     await waitFor(() => expect(sent(strategy)?.[0].terms).toEqual([word('asthma'), HEART]), LATER);
     expect(conceptHeader('People')).toHaveAccessibleName(/^Concept 1 People 2 terms /);
     expect(conceptStatus('People')).toBeEmptyDOMElement();

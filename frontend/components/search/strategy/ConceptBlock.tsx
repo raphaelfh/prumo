@@ -79,7 +79,7 @@ interface ConceptBlockProps {
 /** What the query finds without the concept; nothing while that is on its way. */
 function WithoutConcept({figure}: {figure: ConceptBlockProps['figure']}) {
   if (!figure || figure === 'counting') return null;
-  const {without, earlier} = figure;
+  const {without, withoutEarlier: earlier} = figure;
   // The earlier query may have had too few concepts for it: nothing was missed.
   if (without === null && earlier) return null;
   return (
@@ -175,7 +175,16 @@ export function ConceptBlock(props: ConceptBlockProps) {
     boxRef,
     rootRef: boxRoot,
     // A term the concept has is taken too: there is nothing left to add.
-    onAdd: (term) => concept.terms.some((other) => sameTerm(other, term)) || add(term),
+    onAdd: (term) => {
+      let there = false;
+      // Seen in the document as it is by then: a row may have gone while MeSH was asked.
+      const added = onChange((document) => {
+        const now = document.concepts.find(({id}) => id === concept.id);
+        there = now?.terms.some((other) => sameTerm(other, term)) ?? false;
+        return addTerm(document, concept.id, term);
+      });
+      return there || added;
+    },
     onUnfinished: props.onUnfinished,
     taken: (term) => concept.terms.some((other) => sameTerm(other, term)),
   });
@@ -190,6 +199,9 @@ export function ConceptBlock(props: ConceptBlockProps) {
           box.pending && t('strategy', 'closedLooking'),
           // Of those on screen while MeSH is asked, one is chosen already.
           box.headings && !box.pending && t('strategy', 'closedHeadings'),
+          // With a text in the box, that is what is said of it.
+          !box.text.trim() && box.problem && t('strategy', 'closedBox'),
+          box.synonyms?.length && t('strategy', 'closedNames'),
           suggestionNote(suggestionState(props.suggestions, concept)),
         ].filter((note): note is string => Boolean(note));
 

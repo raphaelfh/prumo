@@ -90,6 +90,27 @@ export const conceptsWithTerm = (document: StrategyDocument | null): string[] =>
 /** From three concepts on, the query without one says more than the others alone; the server counts it from there. */
 export const canCompare = (document: StrategyDocument | null): boolean => conceptsWithTerm(document).length >= 3;
 
+/** What PubMed is asked about a concept: its own terms, or all the query but them. Names and reasons are no part of it. */
+function askedOf(document: StrategyDocument, id: string) {
+  const stored = documentToSave(document);
+  if (stored.mode !== 'blocks') return null;
+  const others = stored.concepts.filter((concept) => concept.id !== id && concept.terms.length > 0);
+  const limits = Object.entries(stored.limits ?? {}).map(([kind, limit]) => [kind, limit && {...limit, reason: ''}]);
+  return {
+    alone: stored.concepts.find((concept) => concept.id === id)?.terms ?? [],
+    without: [others.map((concept) => concept.terms), limits],
+  };
+}
+
+/** Which figures of a concept are about the one document as about the other. */
+export function sameFigures(a: StrategyDocument, b: StrategyDocument, id: string): {count: boolean; without: boolean} {
+  const [one, other] = [askedOf(a, id), askedOf(b, id)];
+  return {
+    count: hashKey([one?.alone]) === hashKey([other?.alone]),
+    without: hashKey([one?.without]) === hashKey([other?.without]),
+  };
+}
+
 /** Whether there is anything to search PubMed for. */
 export const hasQuery = (document: StrategyDocument | null): boolean =>
   document?.mode === 'blocks'

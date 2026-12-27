@@ -10,7 +10,7 @@ import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {SECTION_HEADING} from '@/components/ui/typography';
 import type {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
-import type {StrategyCheck} from '@/hooks/search/useStrategyCheck';
+import {isOutdated, type StrategyCheck} from '@/hooks/search/useStrategyCheck';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
 import type {OnUnfinished} from '@/hooks/search/useUnfinished';
@@ -27,7 +27,8 @@ interface StrategyCheckPaneProps {
   check: StrategyCheck;
   /** The saved query being asked about; `null`: nothing to ask. */
   queryText: string | null;
-  counts: TermCounts;
+  /** `closed`: why *Count again* cannot be pressed now, or `null`. */
+  counts: TermCounts & {closed: string | null};
   canReview: boolean;
   /** Held by the view: a run must not go with the pane. */
   run: ReturnType<typeof useRunPubmedQuery>;
@@ -45,6 +46,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
   const titleId = useId();
   const reasonId = useId();
   const limitId = useId();
+  const countsId = useId();
   const {document, saved} = draft;
   const {result, failed, checking} = check;
   const blocks = document?.mode === 'blocks';
@@ -61,7 +63,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
     if (editing) dropAnswer();
   }, [editing]);
 
-  const outdated = result !== undefined && (draft.unsaved || check.askedText !== queryText);
+  const outdated = isOutdated(check, queryText, draft.unsaved);
   const reason = draft.unsaved
     ? 'runClosedUnsaved'
     : outdated || checking
@@ -128,9 +130,25 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
       )}
       {protocolSlot}
       {canReview && counts.canCountAgain && (
-        <Button variant="ghost" size="xs" onClick={() => askAgain(counts.countAgain)}>
-          {t('strategy', 'countAgain')}
-        </Button>
+        <div className="flex flex-wrap items-center gap-x-2">
+          <Button
+            variant="ghost"
+            size="xs"
+            // Not disabled: it can hold the focus.
+            aria-disabled={counts.closed !== null}
+            aria-describedby={counts.closed !== null ? countsId : undefined}
+            onClick={() => {
+              if (counts.closed === null) askAgain(counts.countAgain);
+            }}
+          >
+            {t('strategy', 'countAgain')}
+          </Button>
+          {counts.closed !== null && (
+            <p id={countsId} className="text-muted-foreground">
+              {counts.closed}
+            </p>
+          )}
+        </div>
       )}
       {saved?.query_text && (
         <Collapsible>

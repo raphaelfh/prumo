@@ -29,7 +29,7 @@ function Figure({figure}: {figure: NonNullable<ConceptHeaderProps['figure']>}) {
   if (figure.count === null) return <span>{t('strategy', 'notCounted')}</span>;
   return (
     <>
-      <span className={cn(figure.earlier && 'opacity-60')}>{recordsText(figure.count, figure.earlier)}</span>{' '}
+      <span className={cn(figure.countEarlier && 'opacity-60')}>{recordsText(figure.count, figure.countEarlier)}</span>{' '}
       <span className="sr-only">{t('strategy', 'alone')}</span>
     </>
   );

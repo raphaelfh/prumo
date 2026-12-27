@@ -23,6 +23,7 @@ import {
   MAX_CONCEPTS,
   removeConcept,
   restoreConcept,
+  sameTerm,
   type BlocksStrategy,
 } from '@/lib/search/strategyDocument';
 import type {StrategyPageRead} from '@/services/strategyService';
@@ -57,7 +58,10 @@ export function ConceptList(props: ConceptListProps) {
   const canReview = page.can_review;
   const [added, setAdded] = useState<string | null>(null);
   const fullId = useId();
-  const keywords = [...new Set(page.keywords)];
+  // Two that would be one term show once, as first written.
+  const keywords = page.keywords.filter(
+    (text, index, all) => all.findIndex((other) => sameTerm({kind: 'word', text: other}, {kind: 'word', text})) === index,
+  );
   const root = useRef<HTMLDivElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   /** The concept that opens by an act of the person: its header is kept in sight. */

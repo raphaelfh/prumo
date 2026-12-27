@@ -14,20 +14,14 @@ import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur, focusedOpener, returnFocus} from '@/lib/dialogOpener';
 import {searchState} from '@/lib/protocol/searchState';
-import type {StrategyDocument} from '@/lib/search/strategyDocument';
+import {withPeerReview, type StrategyDocument} from '@/lib/search/strategyDocument';
 
 const WORDS = {none: 'notYet', same: 'same', typed: 'different', different: 'different'} as const;
 
 /** The protocol's document in the place of the current one, whose known articles and peer review stay. */
 function inPlaceOf(current: StrategyDocument | null, frozen: StrategyDocument): StrategyDocument {
   if (!current) return frozen;
-  const next = {
-    ...frozen,
-    known_articles: current.known_articles,
-    ...(current.peer_review ? {peer_review: current.peer_review} : {}),
-  };
-  // The server refuses any other pair.
-  return {...next, version: next.peer_review ? 2 : 1};
+  return withPeerReview({...frozen, known_articles: current.known_articles}, current.peer_review ?? null);
 }
 
 interface ProtocolStateProps {

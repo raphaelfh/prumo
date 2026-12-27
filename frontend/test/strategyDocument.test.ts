@@ -13,6 +13,7 @@ import {
   replaceTerm,
   restoreConcept,
   sameDocument,
+  sameFigures,
   termProblem,
   withPeerReview,
   type BlocksStrategy,
@@ -97,6 +98,28 @@ describe('sameDocument', () => {
     const a = {kind: 'word', text: 'a'};
     const b = {kind: 'word', text: 'b'};
     expect(sameDocument(blocks({concepts: [concept([a, b])]}), blocks({concepts: [concept([b, a])]}))).toBe(false);
+  });
+});
+
+describe('sameFigures', () => {
+  const word = (term: string) => ({kind: 'word', text: term});
+  const dates = (from_date: string, reason = 'r') => ({dates: {from_date, reason}});
+  const other = (terms: object[]) => ({...concept(terms), id: 'c2'});
+  const two = (over: object = {}) => blocks({concepts: [concept([word('a')]), other([word('b')])], ...over});
+
+  it.each<[string, StrategyDocument, boolean, boolean]>([
+    ['its own terms', two({concepts: [concept([word('a'), word('x')]), other([word('b')])]}), false, true],
+    ['the terms of another', two({concepts: [concept([word('a')]), other([word('x')])]}), true, false],
+    ['a limit', two({limits: dates('2020-01-01')}), true, false],
+    ['a name', two({concepts: [concept([word('a')], 'New'), other([word('b')])]}), true, true],
+    ['an empty concept', two({concepts: [concept([word('a')]), other([word('b')]), {...other([]), id: 'c3'}]}), true, true],
+  ])('a change of %s', (_, changed, count, without) => {
+    expect(sameFigures(two(), changed, 'c1')).toEqual({count, without});
+  });
+
+  it('the reason of a limit is no part of the query', () => {
+    const [a, b] = ['why', 'because'].map((reason) => two({limits: dates('2020-01-01', reason)}));
+    expect(sameFigures(a, b, 'c1')).toEqual({count: true, without: true});
   });
 });
 

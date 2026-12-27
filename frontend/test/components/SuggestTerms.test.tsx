@@ -45,8 +45,7 @@ import {
   serveSuggestions,
   STRATEGY_PATH,
   strategyRead,
-  suggestionRun,
-  termCount,
+  suggestionRun, termCount,
   textStrategy,
   word,
   termAction,
@@ -306,6 +305,7 @@ describe('SuggestTerms: asking', () => {
     expect(await group('Outcome').findByText(UNREAD, {}, {timeout: 4000})).toBeVisible();
     await openConcept('Population');
     expect(group().getByText(UNREAD)).toBeVisible();
+    expect(screen.getAllByText(UNREAD)).toHaveLength(2);
   });
 
   it('a failed read with the open run of a concept no longer there is told under the concepts', async () => {

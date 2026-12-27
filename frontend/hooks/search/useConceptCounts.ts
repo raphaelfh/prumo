@@ -1,7 +1,8 @@
 /**
  * What PubMed has for each concept of the saved strategy alone, and for the query without it. One
  * concept a call, one call after the other, in the order of the document. An answer belongs to the
- * query text it was asked about: it is current while that is the saved one, and `earlier` after.
+ * query text it was asked about: it is current while that is the saved one, and `earlier` after. Beside
+ * an edit not saved, a figure the edit changes is `earlier` too.
  */
 import {useEffect, useRef, useState} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
@@ -9,15 +10,16 @@ import {useQueryClient} from '@tanstack/react-query';
 import {sameQuery} from '@/lib/protocol/searchState';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {isRateLimited, isRouteMissing, isStrategyChanged} from '@/lib/search/searchErrors';
-import {canCompare} from '@/lib/search/strategyDocument';
+import {canCompare, sameFigures, type StrategyDocument} from '@/lib/search/strategyDocument';
 import {countConcept, type ConceptCounts, type StrategyRead} from '@/services/strategyService';
 
 export interface ConceptFigure {
   /** `null`: asked for and not counted. */
   count: number | null;
   without: number | null;
-  /** About a query that is no longer the saved one. */
-  earlier: boolean;
+  /** Each about terms or limits that are no longer those on screen. */
+  countEarlier: boolean;
+  withoutEarlier: boolean;
 }
 
 export interface ConceptFigures {
@@ -26,6 +28,8 @@ export interface ConceptFigures {
   /** A figure was asked for and not given, and can be asked for now. */
   canCountAgain: boolean;
   countAgain(): void;
+  /** The server refused for another version, which is being read. */
+  reading: boolean;
   /** The last request was refused for the person's quota. */
   quotaSpent: boolean;
 }
@@ -45,17 +49,19 @@ const isCurrent = (query: string | undefined, saved: StrategyRead | null) =>
 
 interface Asked {
   saved: StrategyRead | null;
+  /** The document on screen while it is not the saved one. */
+  unsaved: StrategyDocument | null;
   /** Those with a term, in document order. */
   conceptIds: string[];
   /** As in `useTermCounts`. */
   asking: 'now' | 'soon' | 'never';
   visible: boolean;
-  /** The server has another version than `saved`. */
-  onChanged: () => void;
+  /** The server has another version than `saved`: reads it, and ends whether that worked or not. */
+  onChanged: () => Promise<void>;
 }
 
 export function useConceptCounts(projectId: string, asked: Asked): ConceptFigures {
-  const {saved, conceptIds, asking, visible} = asked;
+  const {saved, unsaved, conceptIds, asking, visible} = asked;
   const queryClient = useQueryClient();
   const ready = asking === 'now' && visible;
   const [answers, setAnswers] = useState<ReadonlyMap<string, Answer>>(new Map());
@@ -63,6 +69,8 @@ export function useConceptCounts(projectId: string, asked: Asked): ConceptFigure
   const [missed, setMissed] = useState<{query: string; ids: string[]} | null>(null);
   /** The query whose last request found the quota spent. */
   const [refusedQuery, setRefusedQuery] = useState<string>();
+  /** The version refused as an old one, while the newer is read. */
+  const [refusedVersion, setRefusedVersion] = useState<number | null>(null);
   const [available, setAvailable] = useState(true);
   const [attempt, setAttempt] = useState(0);
   /** What the loop reads: the strategy on screen, and every answer as soon as it arrives. */
@@ -131,7 +139,10 @@ export function useConceptCounts(projectId: string, asked: Asked): ConceptFigure
           if (whole) continue;
         } else {
           if (isRateLimited(result.error)) setRefusedQuery(query);
-          if (isStrategyChanged(result.error) && now.saved?.row_version === version) now.onChanged();
+          if (isStrategyChanged(result.error) && now.saved?.row_version === version) {
+            setRefusedVersion(version);
+            void now.onChanged().then(() => setRefusedVersion(null));
+          }
         }
         // The next call would fare no better.
         setMissed({query, ids: now.conceptIds.filter((one) => !answerOf(one, strategy))});
@@ -155,9 +166,12 @@ export function useConceptCounts(projectId: string, asked: Asked): ConceptFigure
     figureOf(id) {
       if (!available || !conceptIds.includes(id)) return undefined;
       const answer = answers.get(id);
-      if (answer && isCurrent(answer.query, saved)) return {...answer.counts, earlier: false};
-      if (isMissed(id)) return {count: null, without: null, earlier: false};
-      if (answer && answer.counts.count !== null) return {...answer.counts, earlier: true};
+      if (answer && isCurrent(answer.query, saved)) {
+        const same = saved && unsaved ? sameFigures(saved.document, unsaved, id) : {count: true, without: true};
+        return {...answer.counts, countEarlier: !same.count, withoutEarlier: !same.without};
+      }
+      if (isMissed(id)) return {count: null, without: null, countEarlier: false, withoutEarlier: false};
+      if (answer && answer.counts.count !== null) return {...answer.counts, countEarlier: true, withoutEarlier: true};
       return asking === 'never' ? undefined : 'counting';
     },
     canCountAgain: ready && available && conceptIds.some(lacks),
@@ -168,6 +182,7 @@ export function useConceptCounts(projectId: string, asked: Asked): ConceptFigure
       setMissed(null);
       setAttempt((current) => current + 1);
     },
+    reading: refusedVersion !== null && refusedVersion === saved?.row_version,
     quotaSpent: isCurrent(refusedQuery, saved),
   };
 }

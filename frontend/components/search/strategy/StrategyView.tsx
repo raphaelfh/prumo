@@ -18,7 +18,7 @@ import {TotalBar} from '@/components/search/strategy/TotalBar';
 import {Button} from '@/components/ui/button';
 import {useConceptCounts} from '@/hooks/search/useConceptCounts';
 import {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
-import {useStrategyCheck} from '@/hooks/search/useStrategyCheck';
+import {isOutdated, useStrategyCheck} from '@/hooks/search/useStrategyCheck';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useSuggestions} from '@/hooks/search/useSuggestions';
 import {useTermCounts} from '@/hooks/search/useTermCounts';
@@ -85,6 +85,7 @@ export function StrategyView(props: StrategyViewProps) {
   );
   const figures = useConceptCounts(projectId, {
     saved,
+    unsaved: draft.unsaved ? strategyDocument : null,
     conceptIds: conceptsWithTerm(strategyDocument),
     asking,
     visible,
@@ -94,6 +95,7 @@ export function StrategyView(props: StrategyViewProps) {
   const counts = {
     countOf: termCounts.countOf,
     canCountAgain: termCounts.canCountAgain || figures.canCountAgain,
+    closed: figures.reading ? t('strategy', 'countClosedReading') : null,
     countAgain() {
       termCounts.countAgain();
       figures.countAgain();
@@ -316,8 +318,7 @@ export function StrategyView(props: StrategyViewProps) {
         createPortal(
           <TotalBar
             check={check}
-            // As the pane says it.
-            outdated={check.result !== undefined && (draft.unsaved || check.askedText !== queryText)}
+            outdated={isOutdated(check, queryText, draft.unsaved)}
             onSee={() => {
               if (!pane.current) return;
               scrollIntoPane(pane.current, 'start');

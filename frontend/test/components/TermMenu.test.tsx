@@ -2,7 +2,7 @@
 import {act, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
-import {describe, expect, it, vi} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
@@ -22,7 +22,7 @@ import {
 } from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 import type {BlocksStrategy, Term} from '@/lib/search/strategyDocument';
-import {patchStrategyDraft} from '@/stores/strategyDrafts';
+import {clearAllStrategyDrafts, patchStrategyDraft} from '@/stores/strategyDrafts';
 
 const MESH_HEADING = '*/api/v1/projects/:projectId/search-strategy/mesh/heading';
 const HEART: Term = {kind: 'mesh', heading: 'Heart Failure', descriptor: 'D006333', narrower: true};
@@ -58,6 +58,11 @@ type Api = ReturnType<typeof serveStrategy>;
 const terms = (api: Api) => (api.puts.at(-1)?.document as BlocksStrategy | undefined)?.concepts[0].terms;
 const saved = (api: Api, expected: object[]) => waitFor(() => expect(terms(api)).toEqual(expected), {timeout: 3000});
 const afterDelay = () => act(() => new Promise((resolve) => setTimeout(resolve, 1000)));
+
+afterEach(() => {
+  // Else the page saves what is left as it goes, and the next test's server gets it.
+  act(() => clearAllStrategyDrafts());
+});
 
 describe('TermMenu', () => {
   it('a phrase is switched to nearby words and back', async () => {
@@ -119,6 +124,27 @@ describe('TermMenu', () => {
     await termAction('Heart Failure', 'Synonyms from MeSH');
     expect(await group().findByText('MeSH gives no other name to add.')).toBeInTheDocument();
     expect(group().queryByRole('button', {name: 'Dismiss'})).toBeNull();
+  });
+
+  it('after the last name is added, MeSH has no other to give', async () => {
+    serveHeading(['Cardiac Failure']);
+    await start(HEART);
+    await termAction('Heart Failure', 'Synonyms from MeSH');
+    await userEvent.click(await group().findByRole('button', {name: 'Add Cardiac Failure'}));
+    expect(group().getByText('MeSH gives no other name to add.')).toHaveAttribute('role', 'status');
+    expect(group().queryByRole('button', {name: 'Dismiss'})).toBeNull();
+    expect(box()).toHaveFocus();
+  });
+
+  it('the names of one heading go as another is asked', async () => {
+    serveHeading(['Cardiac Failure']);
+    await start(HEART, {kind: 'mesh', heading: 'Shock', descriptor: 'D012769', narrower: true});
+    await termAction('Heart Failure', 'Synonyms from MeSH');
+    await group().findByRole('button', {name: 'Add Cardiac Failure'});
+    server.use(http.post(MESH_HEADING, () => HttpResponse.error()));
+    await termAction('Shock', 'Synonyms from MeSH');
+    expect(await group().findByRole('alert')).toHaveTextContent(/MeSH did not answer/);
+    expect(group().queryByRole('button', {name: 'Add Cardiac Failure'})).toBeNull();
   });
 
   it('MeSH down is said and changes nothing', async () => {
