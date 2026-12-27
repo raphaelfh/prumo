@@ -71,7 +71,14 @@ export function strategyView(
 
 export function useStrategyRead(projectId: string, enabled: boolean): StrategyReading {
   const queryClient = useQueryClient();
-  const query = useQuery({...strategyQueryOptions(queryClient, projectId), enabled, refetchOnMount: 'always'});
+  const query = useQuery({
+    ...strategyQueryOptions(queryClient, projectId),
+    enabled,
+    refetchOnMount: 'always',
+    // `always` counts for a mount only. Opening the Search view turns `enabled` on, and the document
+    // may have read the strategy long before a colleague saved one.
+    staleTime: 0,
+  });
   const session = useStrategySession(projectId);
   const {document, saved, unsaved} = strategyView(session, query.data?.strategy ?? null);
   return {

@@ -11,6 +11,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 
 import {useStrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useStrategyRead} from '@/hooks/search/useStrategyRead';
+import {queryDefaultOptions} from '@/lib/query-client';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {clearAllStrategyDrafts, patchStrategyDraft, strategySessionOf} from '@/stores/strategyDrafts';
 import {serveStrategy, strategyRead, textStrategy} from '@/test/helpers/searchHarness';
@@ -103,5 +104,24 @@ describe('useStrategyRead', () => {
     expect(api.gets).toBe(1);
     expect(result.current.saved?.row_version).toBe(3);
     expect(result.current.document).toEqual(textStrategy('new'));
+  });
+
+  it('opening the Search view reads again what the document already read', async () => {
+    const api = serveStrategy(null);
+    // The app's own defaults: an answer counts as fresh for minutes.
+    const client = new QueryClient({defaultOptions: queryDefaultOptions});
+    const {result, rerender} = renderHook(
+      ({opened}) => ({line: useStrategyRead('p1', true), view: useStrategyDraft('p1', opened, opened)}),
+      {wrapper: wrapperOf(client), initialProps: {opened: false}},
+    );
+    await settle();
+    expect(result.current.line.page).toBeDefined();
+    expect(result.current.line.document).toBeNull();
+    // A colleague saves the first strategy meanwhile.
+    api.stored = strategyRead(textStrategy('theirs'), 1);
+    rerender({opened: true});
+    await settle();
+    expect(result.current.view.document).toEqual(textStrategy('theirs'));
+    expect(result.current.line.document).toEqual(textStrategy('theirs'));
   });
 });
