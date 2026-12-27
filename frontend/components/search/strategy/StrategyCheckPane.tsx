@@ -5,6 +5,7 @@ import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, type ReactNod
 import {PubmedCheckResult} from '@/components/search/PubmedCheckResult';
 import {PubmedCredit} from '@/components/search/PubmedCredit';
 import {KnownArticles} from '@/components/search/strategy/KnownArticles';
+import {PubmedRecords} from '@/components/search/strategy/PubmedRecords';
 import {LINE_LINK} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
@@ -30,6 +31,8 @@ interface StrategyCheckPaneProps {
   /** `closed`: why *Count again* cannot be pressed now, or `null`. */
   counts: TermCounts & {closed: string | null};
   canReview: boolean;
+  /** The Search view is on screen: hidden, no records are asked for. */
+  visible: boolean;
   /** Held by the view: a run must not go with the pane. */
   run: ReturnType<typeof useRunPubmedQuery>;
   onUnfinished: OnUnfinished;
@@ -58,12 +61,13 @@ function FocusHandedOn({paneRef, children}: {paneRef: RefObject<HTMLElement | nu
 }
 
 export function StrategyCheckPane(props: StrategyCheckPaneProps) {
-  const {projectId, draft, check, queryText, counts, canReview, run, onUnfinished, protocolSlot, primaryInSlot, paneRef} =
+  const {projectId, draft, check, queryText, counts, canReview, visible, run, onUnfinished, protocolSlot, primaryInSlot, paneRef} =
     props;
   const titleId = useId();
   const reasonId = useId();
   const limitId = useId();
   const countsId = useId();
+  const outdatedId = useId();
   const {document, saved} = draft;
   const {result, failed, checking} = check;
   const blocks = document?.mode === 'blocks';
@@ -123,7 +127,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
       )}
       {checking && (
         <p role="status" className="text-muted-foreground">
-          {t('search', 'checking')}
+          {t('strategy', 'checkingPubmed')}
         </p>
       )}
       {result && (
@@ -131,6 +135,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
           result={result}
           askedAt={check.askedAt}
           outdated={outdated ? t('strategy', 'resultOutdated') : null}
+          outdatedId={outdatedId}
           limitId={limitId}
           split={split}
         />
@@ -189,7 +194,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
           {runErrorMessage(run.error, split)}
         </p>
       )}
-      {canReview && queryText !== null && result && (
+      {canReview && queryText !== null && result && !failed && (
         <div className="space-y-1">
           <Button
             size="sm"
@@ -222,7 +227,15 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
       <KnownArticles projectId={projectId} draft={draft} canReview={canReview} onUnfinished={onUnfinished} />
       {canReview && (
         <>
-          <p className="text-muted-foreground">{t('search', 'sentToPubmed')}</p>
+          <PubmedRecords
+            projectId={projectId}
+            check={check}
+            queryText={queryText}
+            outdated={outdated}
+            outdatedId={outdatedId}
+            visible={visible}
+          />
+          <p className="text-muted-foreground">{t('strategy', 'sentToPubmed')}</p>
           <PubmedCredit />
         </>
       )}

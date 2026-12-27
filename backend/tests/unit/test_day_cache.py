@@ -9,6 +9,7 @@ import pytest
 
 from app.core.config import settings
 from app.services.search import day_cache
+from tests.integration.helpers.search_terms import MemoryRedis
 
 
 async def test_the_opened_cache_never_waits_long_and_is_closed(
@@ -34,3 +35,13 @@ async def test_the_opened_cache_never_waits_long_and_is_closed(
         "socket_timeout": 1,
         "socket_connect_timeout": 1,
     }
+
+
+async def test_put_takes_a_lifetime() -> None:
+    brief, usual = MemoryRedis(), MemoryRedis()
+
+    await day_cache.DayCache(brief).put("k", "t", "v", lifetime_s=3600)  # type: ignore[arg-type]
+    await day_cache.DayCache(usual).put("k", "t", "v")  # type: ignore[arg-type]
+
+    assert brief.lifetimes == {3600}
+    assert usual.lifetimes == {86400}

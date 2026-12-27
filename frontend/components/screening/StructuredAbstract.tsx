@@ -4,7 +4,14 @@
  */
 import {parseStructuredAbstract} from '@/lib/screening/abstract';
 
-export function StructuredAbstract({abstract}: {abstract: string}) {
+export function StructuredAbstract({
+  abstract,
+  labelLevel: Label = 'h3',
+}: {
+  abstract: string;
+  /** One level under the heading that holds the abstract. */
+  labelLevel?: 'h3' | 'h4';
+}) {
   const sections = parseStructuredAbstract(abstract);
   if (sections === null) {
     return <p className="whitespace-pre-line leading-relaxed text-foreground">{abstract}</p>;
@@ -18,9 +25,9 @@ export function StructuredAbstract({abstract}: {abstract: string}) {
           </p>
         ) : (
           <section key={index} className="flex flex-col gap-0.5">
-            <h3 className="text-[13px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <Label className="text-[13px] font-semibold uppercase tracking-wide text-muted-foreground">
               {section.label}
-            </h3>
+            </Label>
             <p className="leading-relaxed text-foreground">{section.text}</p>
           </section>
         ),

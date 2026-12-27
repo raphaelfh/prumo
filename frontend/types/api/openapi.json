@@ -4400,6 +4400,54 @@
         "title": "ApiResponse[PubmedCheckRead]",
         "type": "object"
       },
+      "ApiResponse_PubmedRecordsRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PubmedRecordsRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[PubmedRecordsRead]",
+        "type": "object"
+      },
       "ApiResponse_QualitySummaryRead_": {
         "properties": {
           "data": {
@@ -19959,6 +20007,146 @@
           "query_text"
         ],
         "title": "PubmedQuery",
+        "type": "object"
+      },
+      "PubmedRecord": {
+        "description": "One record as PubMed holds it.",
+        "properties": {
+          "abstract": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Abstract"
+          },
+          "doi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doi"
+          },
+          "journal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Journal"
+          },
+          "mesh": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Mesh",
+            "type": "array"
+          },
+          "pmid": {
+            "title": "Pmid",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Year"
+          }
+        },
+        "required": [
+          "pmid",
+          "title",
+          "journal",
+          "year",
+          "abstract",
+          "mesh",
+          "doi"
+        ],
+        "title": "PubmedRecord",
+        "type": "object"
+      },
+      "PubmedRecordsQuery": {
+        "additionalProperties": false,
+        "description": "A PubMed query and the ten of its records to read.",
+        "properties": {
+          "order": {
+            "description": "PubMed's relevance, or one random order that is fixed for each query.",
+            "enum": [
+              "best",
+              "random"
+            ],
+            "title": "Order",
+            "type": "string"
+          },
+          "page": {
+            "description": "Which ten of that order; 0 is the first.",
+            "maximum": 99.0,
+            "minimum": 0.0,
+            "title": "Page",
+            "type": "integer"
+          },
+          "query_text": {
+            "maxLength": 50000,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*[^\\x00\\s][^\\x00]*$",
+            "title": "Query Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query_text",
+          "order",
+          "page"
+        ],
+        "title": "PubmedRecordsQuery",
+        "type": "object"
+      },
+      "PubmedRecordsRead": {
+        "description": "At most ten records of a query, in the order asked; nothing is saved to the project.",
+        "properties": {
+          "count": {
+            "description": "Every record PubMed has for the query.",
+            "title": "Count",
+            "type": "integer"
+          },
+          "not_shown": {
+            "description": "Records of this page left out: a book, or one without details.",
+            "title": "Not Shown",
+            "type": "integer"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/PubmedRecord"
+            },
+            "title": "Records",
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "records",
+          "not_shown"
+        ],
+        "title": "PubmedRecordsRead",
         "type": "object"
       },
       "PubmedRunQuery": {
@@ -36538,6 +36726,73 @@
           }
         ],
         "summary": "Check Pubmed Query",
+        "tags": [
+          "searches"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/searches/pubmed/records": {
+      "post": {
+        "description": "Ten records of the query, by relevance or at random. Nothing is saved to the project.",
+        "operationId": "read_pubmed_records_api_v1_projects__project_id__searches_pubmed_records_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PubmedRecordsQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_PubmedRecordsRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "A member without a reviewer role"
+          },
+          "404": {
+            "description": "Not a member of the project, or no such project"
+          },
+          "422": {
+            "description": "A blank query, one over 50,000 characters or with NUL, a page outside 0 to 99, an unknown order or field, or a random order of more than 9,999 records (RANDOM_TOO_LARGE)"
+          },
+          "429": {
+            "description": "Over 20 record lists a minute"
+          },
+          "502": {
+            "description": "PubMed did not answer within 40 s, or answered with an error"
+          },
+          "503": {
+            "description": "NCBI_EMAIL unset (NCBI_EMAIL_NOT_CONFIGURED); PubMed was not asked"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Read Pubmed Records",
         "tags": [
           "searches"
         ]
