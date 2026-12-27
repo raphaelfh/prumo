@@ -37,8 +37,10 @@ export function useCheckPubmedQuery(projectId: string) {
 interface SearchWriteEnds<TInput> {
   /** Told at once; the error itself shows once the list is read again. */
   onRefused?: (error: Error, input: TInput) => void;
-  /** Says how it ended once the component that sent it is gone. `why` names no word of the search. */
+  /** Says how it ended once the component that sent it is gone, or not on screen. `why` names no word of the search. */
   whenGone?: {source: RunSource; why: (error: Error) => string};
+  /** False while the component is kept, hidden: nobody reads there how the write ends. */
+  visible?: boolean;
 }
 
 /** What lands after the person changed is dropped: it was the earlier one's. */
@@ -47,7 +49,7 @@ const isStillTheirs = (signIn: unknown) => signIn === usePubmedImportRuns.getSta
 export function useSearchWrite<TInput>(
   projectId: string,
   write: (input: TInput) => Promise<ErrorResult<SearchStarted>>,
-  {onRefused, whenGone}: SearchWriteEnds<TInput> = {},
+  {onRefused, whenGone, visible = true}: SearchWriteEnds<TInput> = {},
 ) {
   const queryClient = useQueryClient();
   const trackSearch = usePubmedImportRuns((state) => state.trackSearch);
@@ -58,6 +60,11 @@ export function useSearchWrite<TInput>(
       gone.current = true;
     };
   }, []);
+  const onScreen = useRef(visible);
+  useEffect(() => {
+    onScreen.current = visible;
+  }, [visible]);
+  const away = () => gone.current || !onScreen.current;
   return useSingleFlightMutation<SearchStarted, TInput>({
     onMutate: () => usePubmedImportRuns.getState().signIn,
     mutationFn: (input) => unwrap(write(input)),
@@ -74,11 +81,11 @@ export function useSearchWrite<TInput>(
         if (error) toastRunEnded(whenGone.source, whenGone.why(error));
         else if (started?.import_status === 'failed') toastRunEnded(whenGone.source, t('search', 'savedNotStarted'));
       };
-      const wasGone = gone.current;
-      if (wasGone) tell();
+      const wasAway = away();
+      if (wasAway) tell();
       await invalidateScreening(queryClient, projectId);
       // The screen says it only now: a person who left meanwhile did not read it.
-      if (!wasGone && gone.current) tell();
+      if (!wasAway && away()) tell();
     },
   });
 }
@@ -86,11 +93,16 @@ export function useSearchWrite<TInput>(
 /** `why`: the reason a run was refused, in the words the screen uses. */
 export function useRunPubmedQuery(
   projectId: string,
-  {why = searchErrorMessage, onRefused}: {why?: (error: Error) => string} & Pick<SearchWriteEnds<PubmedRun>, 'onRefused'> = {},
+  {
+    why = searchErrorMessage,
+    onRefused,
+    visible,
+  }: {why?: (error: Error) => string} & Pick<SearchWriteEnds<PubmedRun>, 'onRefused' | 'visible'> = {},
 ) {
   return useSearchWrite(projectId, (run: PubmedRun) => runPubmedQuery(projectId, run), {
     onRefused,
     whenGone: {source: 'pubmed', why},
+    visible,
   });
 }
 

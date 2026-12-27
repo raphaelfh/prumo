@@ -19,6 +19,8 @@ import {
   type ProtocolNeed,
   type ProtocolRead,
 } from '@/lib/protocol/fields';
+import {sameQuery} from '@/lib/protocol/searchState';
+import type {ProtocolQueryRead, StrategyRead} from '@/services/strategyService';
 
 type Flat = Record<string, FieldValue>;
 
@@ -166,6 +168,22 @@ export function protocolRead(over: Partial<ProtocolRead> = {}): ProtocolRead {
   };
 }
 
+/** What the protocol's search text holds, as `GET /search-strategy/protocol` says it: nothing, unless `over` does. */
+export const protocolQueryRead = (over: Partial<ProtocolQueryRead> = {}): ProtocolQueryRead => ({
+  origin: 'none',
+  protocol_text: '',
+  query_text: null,
+  document: null,
+  strategy_version: null,
+  written: null,
+  saved_at: null,
+  saved_by_name: null,
+  protocol_version: 3,
+  question_changed: false,
+  databases: [],
+  ...over,
+});
+
 /** The same read with these flat values laid over the empty document; needs follow. */
 export function protocolReadWith(values: Flat, over: Partial<ProtocolRead> = {}): ProtocolRead {
   const flat = {...emptyFlat(), ...values};
@@ -223,18 +241,51 @@ function flatten(node: unknown, at = '', into: Flat = {}): Flat {
   return into;
 }
 
-/** `_merge`, line for line. */
-function merge(mine: Flat, base: Flat | null, current: Flat, kept: Flat) {
+/** `_merge`, line for line. A `computed` value that equals the base is still an edit. */
+function merge(mine: Flat, base: Flat | null, current: Flat, kept: Flat, computed: Flat = {}) {
   const edits: Flat = {};
   const clashes: ProtocolClash[] = [];
   for (const [key, value] of Object.entries(mine)) {
-    if (base && same(value, base[key])) continue;
+    if (!(key in computed) && base && same(value, base[key])) continue;
     if (same(value, current[key])) continue;
     const untouchedSince = base !== null && same(current[key], base[key]);
     if (untouchedSince || (key in kept && same(kept[key], current[key]))) edits[key] = value;
     else clashes.push({key, current: current[key]});
   }
   return {edits, clashes};
+}
+
+/** `MAX_SCANNED_CHARS`: a longer text is never searched, so it is typed whatever it holds. */
+const MAX_SCANNED = 200_000;
+const core = (query: string) => query.replace(/^[\r\n]+|[\r\n]+$/g, '');
+
+/** `block_of`: where the query stands in the text as whole lines, when it does so exactly once. */
+function blockOf(text: string, query: string): [number, number] | null {
+  if (!core(query).trim() || text.length > MAX_SCANNED) return null;
+  const size = core(query).split('\n').length;
+  const lines = text.split('\n');
+  const places = lines.flatMap((_, at): [number, number][] => {
+    const found = lines.slice(at, at + size).join('\n');
+    // A blank line beside the query is no part of its place.
+    if (found !== core(found) || !sameQuery(found, query)) return [];
+    const start = lines.slice(0, at).join('\n').length + (at > 0 ? 1 : 0);
+    return [[start, start + found.length]];
+  });
+  return places.length === 1 ? places[0] : null;
+}
+
+/** `LIMIT_KEYS`, by their name in `ProtocolLimitFields`. */
+const LIMITS = ['search_date_from', 'search_date_to', 'language_restrictions'] as const;
+type LimitFields = NonNullable<ProtocolQueryRead['written']>;
+
+/** What `POST /protocol/search` takes. */
+interface SearchSaveBody {
+  base_version: number;
+  fields: unknown;
+  note: string | null;
+  keep: ProtocolClash[];
+  strategy_version: number;
+  placement: 'replace' | 'append' | null;
 }
 
 type SchemaNode = {
@@ -377,6 +428,78 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1', optio
   };
 
   const route = `*/api/v1/projects/${projectId}/protocol`;
+  /** The read of the protocol's query: change `read` to change what it says; `fail` answers instead of it. */
+  const query = {read: protocolQueryRead(), gets: 0, fail: null as null | (() => Response), hold: null as null | Promise<void>};
+  /**
+   * The save from Search. `strategy` answers the stored strategy; `fail` answers instead of the server;
+   * `hold` keeps the answer back, once made. The strategies saved so far start with the one `query.read` names.
+   */
+  const search = {
+    strategy: (): StrategyRead | null => null,
+    posts: [] as SearchSaveBody[],
+    fail: null as null | (() => Response),
+    hold: null as null | Promise<void>,
+  };
+  let frozen: Pick<ProtocolQueryRead, 'query_text' | 'document' | 'strategy_version' | 'written' | 'saved_at'>[] | null = null;
+
+  /** `save_to_protocol`, by its rule and in its order. */
+  const saveSearch = (body: SearchSaveBody): Response => {
+    const invalid = (message: string, field: string) =>
+      HttpResponse.json({ok: false, error: {code: 'VALIDATION_ERROR', message, details: {field}}}, {status: 422});
+    const problems = refused(body.fields, apiSchemas.ProtocolFieldsWrite, ['body', 'fields']);
+    if (problems.length > 0) {
+      return HttpResponse.json(
+        {ok: false, error: {code: 'VALIDATION_ERROR', message: problems[0].msg, details: {errors: problems}}},
+        {status: 422},
+      );
+    }
+    const sent = flatten(body.fields);
+    const searches = (key: string) => PROTOCOL_FIELDS[key as ProtocolFieldKey].section === 'searches';
+    if (Object.keys(sent).some((key) => key === 'search_strategy' || !searches(key))) return invalid('Not saved with the search', 'fields');
+    if (body.keep.some(({key}) => !searches(key))) return invalid('keep names fields this save cannot write', 'keep');
+    const strategy = search.strategy();
+    if (strategy?.row_version !== body.strategy_version) {
+      return HttpResponse.json({ok: false, error: {code: 'STRATEGY_CHANGED', message: 'STRATEGY_CHANGED'}}, {status: 409});
+    }
+    const query_ = core(strategy.query_text);
+    if (!query_.trim()) return invalid('This strategy has nothing to search yet.', 'strategy_version');
+    const blocks = strategy.document.mode === 'blocks';
+    if (blocks && LIMITS.some((name) => `protocol_metadata.${name}` in sent)) return invalid("Dates and languages come from the strategy's limits.", 'fields');
+    recordOutside();
+    frozen ??= query.read.origin === 'saved' && query.read.saved_at !== null ? [query.read] : [];
+    const text = String(live.search_strategy);
+    const working = {query_text: strategy.query_text, written: strategy.protocol_fields ?? {}};
+    const held = [...frozen, working].find((one) => blockOf(text, one.query_text ?? ''));
+    const block = held && blockOf(text, held.query_text ?? '');
+    const appended = `${text}\n\nPubMed strategy:\n${query_}`;
+    let after: string | null = null;
+    if (!text.trim()) after = query_;
+    else if (block) after = text.slice(0, block[0]) + query_ + text.slice(block[1]);
+    else if (body.placement === 'replace') after = query_;
+    else if (body.placement === 'append' && blockOf(appended, query_)) after = appended;
+    if (after === null) return refusal('STRATEGY_TEXT_TYPED', [{key: 'search_strategy', current: text}]);
+    const next: LimitFields = strategy.protocol_fields ?? {};
+    const computed: Flat = {search_strategy: after};
+    for (const name of LIMITS) {
+      const key = `protocol_metadata.${name}`;
+      if (key in sent) continue;
+      if (next[name] != null) computed[key] = next[name];
+      // A blank goes only over what the last save wrote.
+      else if (held?.written?.[name] != null && live[key] === held.written[name]) computed[key] = '';
+    }
+    const kept = Object.fromEntries(body.keep.map((clash) => [clash.key, canonical(clash.key, clash.current)]));
+    const base = body.base_version <= latest ? (snapshots.get(body.base_version) ?? null) : null;
+    const {edits, clashes} = merge({...sent, ...computed}, base, live, kept, computed);
+    if (clashes.length > 0) return refusal('FIELD_CLASH', clashes);
+    if (Object.keys(edits).length > 0 || frozen[0]?.strategy_version !== strategy.row_version) {
+      const {query_text, document, row_version} = strategy;
+      frozen = [{query_text, document, strategy_version: row_version, written: next, saved_at: MARKED_AT}, ...frozen];
+    }
+    if (Object.keys(edits).length > 0) cut(edits);
+    query.read = {...query.read, origin: 'saved', protocol_text: String(live.search_strategy), ...frozen[0], protocol_version: latest};
+    return HttpResponse.json({ok: true, data: read()});
+  };
+
   /** `mark_protocol`, by its rule and in its order; the answer is a refusal code, or null when it is done. */
   const mark = (body: {kind: StoredMark['kind']; base_version: number; last_mark: number | null; reason?: string | null}, author = 'u1') => {
     const reason = body.reason?.trim() ? body.reason : null;
@@ -423,6 +546,12 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1', optio
   const handlers = [
     // No draft, nothing to say: the page reads it on every visit. A test of the draft overrides it.
     http.get(`${route}/draft`, () => HttpResponse.json({ok: true, data: {engine_problem: null, engine: null, limit_until: null, draft: null, kept: null}})),
+    http.get(`*/api/v1/projects/${projectId}/search-strategy/protocol`, async () => {
+      query.gets += 1;
+      const answer = query.fail?.() ?? HttpResponse.json({ok: true, data: query.read});
+      await query.hold;
+      return answer;
+    }),
     http.get(route, async () => {
       requests.push({method: 'GET', path: 'protocol', body: null});
       const answer = read();
@@ -455,6 +584,13 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1', optio
       if (clashes.length > 0) return refusal('FIELD_CLASH', clashes);
       if (Object.keys(edits).length > 0) cut(edits);
       return HttpResponse.json({ok: true, data: read()});
+    }),
+    http.post(`${route}/search`, async ({request}) => {
+      const body = (await request.json()) as SearchSaveBody;
+      search.posts.push(body);
+      const answer = search.fail?.() ?? saveSearch(body);
+      await search.hold;
+      return answer;
     }),
     // R9: record the type the person saw as chosen; nothing when it changed or was chosen meanwhile.
     http.post(`${route}/review-type/confirm`, async ({request}) => {
@@ -501,6 +637,8 @@ export function createProtocolServer(initial: Flat = {}, projectId = 'p1', optio
   return {
     handlers,
     requests,
+    query,
+    search,
     /** The PATCH bodies, in order. */
     saves: () => requests.filter((entry) => entry.method === 'PATCH').map((entry) => entry.body as Record<string, unknown>),
     read,

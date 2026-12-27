@@ -3,50 +3,80 @@ import {X} from 'lucide-react';
 import {useId, useRef, useState} from 'react';
 
 import {IconButton} from '@/components/patterns/IconButton';
-import {LIMIT_COPY, LimitDialog, type LimitKind} from '@/components/search/strategy/LimitDialog';
+import {LIMIT_COPY, LimitDialog, type LimitKind, type LimitValues} from '@/components/search/strategy/LimitDialog';
+import {ViewMenu} from '@/components/search/strategy/ViewMenu';
 import {Button} from '@/components/ui/button';
-import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
+import {DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import {SECTION_HEADING} from '@/components/ui/typography';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
+import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
 import {fill} from '@/lib/reporting/fill';
+import {overOf, writtenFrom, type Limits} from '@/lib/search/limitOver';
 import type {BlocksStrategy} from '@/lib/search/strategyDocument';
+import type {StrategyRead} from '@/services/strategyService';
 
-const KINDS: LimitKind[] = ['dates', 'languages', 'types', 'humans'];
+const KINDS: (keyof Limits)[] = ['dates', 'languages', 'types', 'humans'];
+/** What is written here. Dates and languages are in the panel "Where and when to search": who can open it finds them only there. */
+const OFFERED: LimitKind[] = ['types', 'humans'];
+const NOTHING_WRITTEN: LimitValues = {chosen: [], reason: ''};
 
 interface LimitsSectionProps {
   document: BlocksStrategy;
+  /** The version of the strategy the document stands on. */
+  saved: StrategyRead | null;
+  /** Grows when the document is replaced from outside its editors. */
+  revision: number;
   canReview: boolean;
   locked: boolean;
+  /** The view is on screen: its dialog waits while it is not, its menu closes. */
+  visible: boolean;
   onEdit: StrategyDraft['edit'];
+  onUnfinished: OnUnfinished;
 }
 
 /** What an applied limit keeps, in words; humans has nothing to add to its name. */
-function detailOf(kind: LimitKind, limits: NonNullable<BlocksStrategy['limits']>): string {
+function detailOf(kind: keyof Limits, limits: Limits): string {
   if (kind === 'languages') return (limits.languages?.languages ?? []).map((name) => t('strategy', name)).join(', ');
   if (kind === 'types') return (limits.types?.types ?? []).join(', ');
   const {from_date: from, to_date: to} = (kind === 'dates' && limits.dates) || {};
   return [from && `${t('strategy', 'from')} ${from}`, to && `${t('strategy', 'to')} ${to}`].filter(Boolean).join(' ');
 }
 
-export function LimitsSection({document, canReview, locked, onEdit}: LimitsSectionProps) {
+export function LimitsSection(props: LimitsSectionProps) {
+  const {document, saved, revision, canReview, locked, visible, onEdit, onUnfinished} = props;
   const titleId = useId();
   const section = useRef<HTMLElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   /** The kind picked in the menu: its dialog opens once the menu has closed. */
   const picked = useRef<LimitKind | null>(null);
-  const [dialog, setDialog] = useState<{kind: LimitKind; open: boolean}>({kind: 'dates', open: false});
+  const [dialog, setDialog] = useState<{kind: LimitKind; open: boolean}>({kind: 'types', open: false});
+  /** What the dialog was opened over. */
+  const [over, setOver] = useState(() => overOf(null, saved));
+  // Held here, not by the dialog: hidden with the view, it comes back as it was written.
+  const [values, setValues] = useState(NOTHING_WRITTEN);
+  const {chosen, reason} = values;
+  useUnfinished(dialog.open && [...chosen, reason].some((value) => value.trim() !== ''), onUnfinished);
   const limits = document.limits ?? {};
-  const applied = KINDS.filter((kind) => limits[kind]);
-  const unset = KINDS.filter((kind) => !limits[kind]);
-  const close = () => setDialog((shown) => ({...shown, open: false}));
+  // The person has taken another version: what is written goes over that one now.
+  const [takenAt, setTakenAt] = useState(revision);
+  if (takenAt !== revision) {
+    setTakenAt(revision);
+    setOver(overOf(limits[dialog.kind], saved));
+  }
+  const applied = (canReview ? OFFERED : KINDS).filter((kind) => limits[kind]);
+  const unset = OFFERED.filter((kind) => !limits[kind]);
+  const close = () => {
+    setDialog((shown) => ({...shown, open: false}));
+    setValues(NOTHING_WRITTEN);
+  };
   const fallback = () => addButton.current ?? focusableUntilBlur(section.current);
 
   return (
     <section ref={section} aria-labelledby={titleId} className="grid max-w-[36em] gap-2">
       <h2 id={titleId} className={SECTION_HEADING}>
-        {t('strategy', 'limits')}
+        {t('strategy', canReview ? 'moreLimits' : 'limits')}
       </h2>
       {applied.length === 0 ? (
         <p className="text-muted-foreground">{t('strategy', 'noLimits')}</p>
@@ -82,7 +112,7 @@ export function LimitsSection({document, canReview, locked, onEdit}: LimitsSecti
       )}
       {canReview && unset.length > 0 && (
         <div>
-          <DropdownMenu>
+          <ViewMenu visible={visible}>
             <DropdownMenuTrigger asChild>
               <Button ref={addButton} variant="outline" size="sm" disabled={locked}>
                 {t('strategy', 'addLimit')}
@@ -95,6 +125,7 @@ export function LimitsSection({document, canReview, locked, onEdit}: LimitsSecti
                 if (!kind) return;
                 picked.current = null;
                 event.preventDefault();
+                setOver(overOf(limits[kind], saved));
                 setDialog({kind, open: true});
               }}
             >
@@ -104,18 +135,20 @@ export function LimitsSection({document, canReview, locked, onEdit}: LimitsSecti
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
-          </DropdownMenu>
+          </ViewMenu>
         </div>
       )}
       {canReview && (
         <LimitDialog
           kind={dialog.kind}
-          open={dialog.open}
+          // A conflict is answered first: what is written waits.
+          open={visible && dialog.open && !locked}
+          values={values}
+          onChange={(change) => setValues((now) => ({...now, ...change}))}
           locked={locked}
           onClose={close}
           onAdd={(limit) => {
-            onEdit({...document, limits: {...limits, ...limit}});
-            close();
+            if (onEdit({...document, limits: {...limits, ...limit}}, writtenFrom(over, limits[dialog.kind]))) close();
           }}
           onCloseAutoFocus={(event) => returnFocus(event, addButton.current, fallback)}
         />

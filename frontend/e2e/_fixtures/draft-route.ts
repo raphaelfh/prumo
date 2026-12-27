@@ -267,7 +267,8 @@ export async function openProtocol(page: Page): Promise<void> {
 /** Press Tab (or Shift+Tab) until the target has focus: the way a keyboard user gets there. */
 export async function tabTo(page: Page, target: Locator, key: "Tab" | "Shift+Tab" = "Tab"): Promise<void> {
   await expect(target).toBeEnabled();
-  for (let presses = 0; presses < 80; presses++) {
+  // Only a guard against no end: the document of a protocol alone has about 80 stops.
+  for (let presses = 0; presses < 150; presses++) {
     if (await target.evaluate((element) => element === document.activeElement)) return;
     await page.keyboard.press(key);
   }

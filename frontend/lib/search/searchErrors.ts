@@ -1,4 +1,5 @@
 /** What a refused or unanswered search request says to the person. */
+import type {StrategyReading} from '@/hooks/search/useStrategyRead';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
@@ -116,7 +117,7 @@ export function registerTooManyMessage(count: number, limit: number): string {
 }
 
 /** Whose words may be named: `unnamed` says the reason alone. */
-type NamedFrom = {document: StrategyDocument | null} | 'unnamed';
+type NamedFrom = Pick<StrategyReading, 'document'> | 'unnamed';
 
 /** A term the server refused, named from the draft: the answer points to it by place, never by text. */
 function refusedExpression({details}: ApiError, from: NamedFrom): string {
@@ -140,7 +141,7 @@ function refusedExpression({details}: ApiError, from: NamedFrom): string {
 /** `asked`: a check and a word count save nothing, so only a lost run may have saved the search. */
 export function registerErrorMessage(
   error: unknown,
-  draft: NamedFrom,
+  reading: NamedFrom,
   asked: 'check' | 'words' | 'run',
 ): string {
   if (isAnswerLost(error)) return asked === 'run' ? t('search', 'errLost') : t('register', 'notChecked');
@@ -155,7 +156,7 @@ export function registerErrorMessage(
     case 'STRATEGY_CHANGED':
       return t('register', 'changed');
     case 'REGISTER_EXPRESSION_REFUSED':
-      return refusedExpression(error, draft);
+      return refusedExpression(error, reading);
     case 'SEARCH_TOO_LARGE': {
       const {count, limit} = error.details ?? {};
       return `${registerTooManyMessage(Number(count), Number(limit))} ${t('register', 'tooManySplit')}`;

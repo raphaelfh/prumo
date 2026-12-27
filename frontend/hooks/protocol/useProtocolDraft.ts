@@ -208,6 +208,16 @@ export function useDocumentReadFailed(projectId: string): boolean {
   });
 }
 
+/** The version the project's last draft wrote, once it is done; it only looks at the cache, as `useDocumentReadFailed`. */
+export function useFinishedDraft(projectId: string): number | null {
+  const queryClient = useQueryClient();
+  const subscribe = useCallback((notify: () => void) => queryClient.getQueryCache().subscribe(notify), [queryClient]);
+  return useSyncExternalStore(subscribe, () => {
+    const draft = queryClient.getQueryData<ProtocolDraftState>(protocolKeys.draft(projectId))?.draft;
+    return draft?.status === 'done' ? (draft.version ?? null) : null;
+  });
+}
+
 /** Where focus lands when a wait that held it is over. */
 export const OUTCOME = {'data-draft-outcome': true, tabIndex: -1};
 

@@ -2,12 +2,51 @@ import {describe, expect, it} from 'vitest';
 
 import {protocolReadWith} from '@/test/helpers/protocolFixtures';
 import {applyEdits, readValue, type Edits} from './fields';
-import {adopt, editsIn, keep, newLedger, rebase, refuse, saveBody, settle} from './ledger';
+import {adopt, editsIn, editsOutsideSearches, holdsDraftBack, isUnstarted, keep, newLedger, rebase, refuse, saveBody, settle} from './ledger';
 
 const FUNDING = 'protocol_metadata.funding';
 
 const at = (base: number, values: Record<string, string> = {}) =>
   protocolReadWith(values, {base_version: base, version: base});
+
+describe('isUnstarted', () => {
+  it.each([
+    [true, false, true],
+    [false, true, false],
+    [undefined, true, true],
+    [undefined, false, false],
+    [null, true, true],
+    [null, false, false],
+  ])('is_unstarted %s with is_empty %s is %s', (is_unstarted, is_empty, expected) => {
+    expect(isUnstarted(protocolReadWith({}, {is_unstarted, is_empty}))).toBe(expected);
+  });
+});
+
+describe('editsOutsideSearches', () => {
+  it.each<[string, Edits, boolean]>([
+    ['no edit', {}, false],
+    ['the strategy', {search_strategy: 'x'}, false],
+    ['the databases', {'protocol_metadata.databases': ['PubMed']}, false],
+    ['the title and the strategy', {review_title: 'x', search_strategy: 'x'}, true],
+  ])('%s', (_name, edits, expected) => {
+    expect(editsOutsideSearches(edits)).toBe(expected);
+  });
+});
+
+describe('holdsDraftBack', () => {
+  const free = newLedger(at(1));
+  const clashing = refuse(free, [{key: 'search_strategy', current: 'theirs'}], '');
+  it.each<[string, Edits, typeof free, boolean]>([
+    ['no edit', {}, free, false],
+    ['the strategy', {search_strategy: 'x'}, free, false],
+    ['the title', {review_title: 'x'}, free, true],
+    ['the strategy, in an open clash', {search_strategy: 'x'}, {...clashing, refused: null}, true],
+    ['the strategy, kept over a refusal that was not sent again', {search_strategy: 'x'}, keep(clashing), true],
+    ['a refusal with no edit left', {}, {...free, refused: {note: ''}}, false],
+  ])('%s', (_name, edits, ledger, expected) => {
+    expect(holdsDraftBack(edits, ledger)).toBe(expected);
+  });
+});
 
 describe('ledger', () => {
   it('after a save, a field someone else changed meanwhile becomes a clash', () => {

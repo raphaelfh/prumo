@@ -124,7 +124,7 @@ describe('registerErrorMessage', () => {
     );
     for (const reason of ['double_quote', 'backslash', 'unsendable']) {
       expect(outside(refused(reason, 'c1', 0))).toBe(
-        'One of your words has a character that cannot be sent. Change it in Strategy.',
+        'One of your words has a character that cannot be sent. Change it in Search.',
       );
     }
     expect(outside(refused('too_long', null))).toBe(said(refused('too_long', null)));
@@ -141,7 +141,7 @@ describe('registerErrorMessage', () => {
       'Nothing can be sent for "Heart failure". Add a full word, or do not pick it.',
     );
     expect(said(refused('double_quote', 'c1', 0))).toBe(
-      '"a "b"" has a character that cannot be sent. Change it in Strategy.',
+      '"a "b"" has a character that cannot be sent. Change it in Search.',
     );
     expect(said(refused('backslash', 'c1', 1))).toContain('"Back\\slash"');
     expect(said(refused('unsendable', 'c1', 0))).toContain('has a character that cannot be sent');

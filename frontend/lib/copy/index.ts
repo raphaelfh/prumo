@@ -55,6 +55,7 @@ import {protocolAgain} from './protocolAgain';
 import {protocolFinal} from './protocolFinal';
 import {suggest} from './suggest';
 import {protocolExport} from './protocolExport';
+import {protocolSearch} from './protocolSearch';
 
 export {
     common,
@@ -120,6 +121,7 @@ const copy = {
     protocolFinal,
     suggest,
     protocolExport,
+    protocolSearch,
 } as const;
 
 export type CopyNamespace = keyof typeof copy;

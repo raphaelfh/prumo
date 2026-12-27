@@ -49,24 +49,25 @@ describe('deriveSidebarNav', () => {
     expect(groups.some((g) => g.title === workspaceSectionTitle)).toBe(false);
   });
 
-  it('opens the Review group with Search, on `G F`', () => {
+  it('opens the Review group with Sources, without a shortcut', () => {
     const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'search', pathname: '/projects/p1', search: ''});
 
     expect(groups[1].items.map((i) => i.id)).toEqual(['search', 'articles', 'screening', 'extraction', 'quality', 'prisma']);
-    expect(groups[1].items[0]).toMatchObject({shortcut: 'F', path: '/projects/p1?tab=search', active: true});
+    expect(groups[1].items[0]).toMatchObject({label: 'Sources', path: '/projects/p1?tab=search', active: true});
+    expect(flatEntries(groups).find((i) => i.id === 'search')?.shortcut).toBeUndefined();
     // What the breadcrumb reads.
-    expect(tabIdToLabel.search).toBe('Search');
+    expect(tabIdToLabel.search).toBe('Sources');
   });
 
-  it('keeps every project item on the G prefix', () => {
+  it('keeps the project items on the G prefix, but for these', () => {
     const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'articles', pathname: '/projects/p1', search: ''});
 
-    // `G P` opens Protocol, which is its first part; the others have no letter.
+    // `G P` opens Protocol, which is its first part, and `G F` its Search.
     expect(flatEntries(groups).filter((i) => i.shortcut === undefined).map((i) => i.id)).toEqual([
       'protocol-eligibility',
-      'protocol-searches',
       'protocol-methods',
       'protocol-registration',
+      'search',
     ]);
   });
 
@@ -81,7 +82,7 @@ describe('deriveSidebarNav', () => {
     expect(planning.children.map((c) => [c.label, c.path, c.shortcut])).toEqual([
       ['Research question', '/projects/p1?tab=protocol&section=overview', 'P'],
       ['Eligibility', '/projects/p1?tab=protocol&section=eligibility', undefined],
-      ['Searches', '/projects/p1?tab=protocol&section=searches', undefined],
+      ['Search', '/projects/p1?tab=protocol&protocolTab=search', 'F'],
       ['Methods', '/projects/p1?tab=protocol&section=methods', undefined],
       ['Registration', '/projects/p1?tab=protocol&section=registration', undefined],
     ]);
@@ -103,6 +104,7 @@ describe('deriveSidebarNav', () => {
     ['?tab=protocol&section=methods', 'protocol-methods'],
     ['?tab=protocol&section=nonsense', 'protocol-question'],
     ['?tab=protocol&section=methods&protocolTab=board', 'protocol-question'],
+    ['?tab=protocol&protocolTab=search', 'protocol-searches'],
   ])('with %s the one active entry is %s', (search, id) => {
     const groups = deriveSidebarNav({projectId: 'p1', activeTab: 'protocol', pathname: '/projects/p1', search});
 

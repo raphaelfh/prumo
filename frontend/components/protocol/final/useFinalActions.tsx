@@ -9,9 +9,10 @@ import {DRAWN, FOLD, LabelledButton, type Fold, type Foldable, type HeaderAction
 import {CLASH_FIRST_BUTTON_ID, focusMarkControl, focusMoreControl, MARK_BUTTON_ID} from '@/hooks/protocol/headerFocus';
 import type {useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
-import {isStarting, openClashKeys, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
+import {openClashKeys, useProtocolFact, useStarting} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
 import {formatLocalDate} from '@/lib/format-date';
+import {isShown} from '@/lib/isShown';
 import type {ProtocolFieldKey, ProtocolRead} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 
@@ -33,9 +34,11 @@ interface Options {
   goTo: ReturnType<typeof useGoToField>;
   /** The page holds unsaved edits. */
   unsaved: boolean;
+  /** A new object each time another part of the page asks for *Record amendment*, with what gets the focus back. */
+  amendAsked: {opener: HTMLElement} | null;
 }
 
-export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Options): {
+export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved, amendAsked}: Options): {
   foldable: Foldable[];
   menu: HeaderAction[];
   dialogs: ReactNode;
@@ -46,7 +49,7 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
 } {
   const {marks, can_edit: canEdit, is_empty: empty} = doc.ledger.read;
   const clashing = useProtocolFact(doc, openClashKeys) !== '';
-  const starting = useProtocolFact(doc, isStarting) && canEdit;
+  const starting = useStarting(doc);
   const [open, setOpen] = useState<'mark' | 'amend' | 'withdraw' | null>(null);
   // The field asked for in the dialog: the focus moves there once the dialog has closed.
   const goingTo = useRef<ProtocolFieldKey | null>(null);
@@ -57,6 +60,16 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
   const markable = Boolean(marks && !marks.final && canEdit && !empty);
   const amendable = Boolean(canEdit && marks?.final && marks.final.changed.length > 0);
   const withdrawable = Boolean(canEdit && marks?.can_withdraw);
+  const [answered, setAnswered] = useState(amendAsked);
+  /** What opened the amend dialog outside the bar. */
+  const [amendOpener, setAmendOpener] = useState<HTMLElement | null>(null);
+  if (answered !== amendAsked) {
+    setAnswered(amendAsked);
+    if (amendable && !off) {
+      setOpen('amend');
+      setAmendOpener(amendAsked?.opener ?? null);
+    }
+  }
   // A newer read can take away what an open dialog asks about: it closes, and cannot come back by itself.
   const gone = (open === 'mark' && !markable) || (open === 'amend' && !amendable) || (open === 'withdraw' && !withdrawable);
   // A field waiting for a choice is answered on the page: nothing is amended until then.
@@ -97,7 +110,10 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
           id: 'amend',
           label: t('protocolFinal', 'amendButton'),
           icon: FilePenLine,
-          onSelect: () => setOpen('amend'),
+          onSelect: () => {
+            setAmendOpener(null);
+            setOpen('amend');
+          },
           disabled: off,
         };
         // It stands where Mark as final stood, under the same id: the focus returns to either alike.
@@ -143,11 +159,12 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
     if (!doc.saving) setDraft(null);
     close();
   };
-  /** After the mark or the amend dialog: their button may be gone, or off. */
-  const focusAfterDialog = () => {
+  /** After the mark or the amend dialog: what opened it, or the button of the bar, may be gone, or off. */
+  const focusAfterDialog = (opener: HTMLElement | null = null) => {
     // A refusal can leave a clash, which turns the button off: the choice it asks for takes the focus, as after Save.
     const clash = document.getElementById(CLASH_FIRST_BUTTON_ID);
     if (clash) clash.focus();
+    else if (opener?.isConnected && isShown(opener)) opener.focus();
     else focusMarkControl();
   };
   const dialogs = (
@@ -178,7 +195,7 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
         onReasonChange={(reason) => setDraft({reason, last: marks?.last ?? null})}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          focusAfterDialog();
+          focusAfterDialog(amendOpener);
         }}
       />
       <WithdrawDialog

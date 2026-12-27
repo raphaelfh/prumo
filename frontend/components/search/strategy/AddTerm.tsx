@@ -4,6 +4,7 @@ import {useId, useState} from 'react';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {ToggleGroup, ToggleGroupItem} from '@/components/ui/toggle-group';
+import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {collapse, oneLine, termProblem, termProblemMessage, type Term} from '@/lib/search/strategyDocument';
 
@@ -42,13 +43,15 @@ interface AddTermProps {
   reasonId?: string;
   inputRef: React.RefObject<HTMLInputElement | null>;
   onAdd: (term: Term) => void;
+  onUnfinished: OnUnfinished;
 }
 
-export function AddTerm({disabled, reasonId, inputRef: boxRef, onAdd}: AddTermProps) {
+export function AddTerm({disabled, reasonId, inputRef: boxRef, onAdd, onUnfinished}: AddTermProps) {
   const errorId = useId();
   const [text, setText] = useState('');
   const [kind, setKind] = useState<TextKind>('word');
   const [problem, setProblem] = useState<ReturnType<typeof termProblem>>(null);
+  useUnfinished(text.trim() !== '', onUnfinished);
 
   const add = () => {
     if (disabled) return;

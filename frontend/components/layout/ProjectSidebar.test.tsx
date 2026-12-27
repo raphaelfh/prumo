@@ -103,9 +103,9 @@ describe('ProjectSidebar', () => {
     expect(screen.getByRole('button', {name: 'projects'})).not.toHaveAttribute('aria-current');
   });
 
-  it('opens Search from the rail', async () => {
+  it('opens Sources from the rail', async () => {
     renderSidebar('p1', '/projects/p1?tab=articles');
-    await userEvent.click(screen.getByRole('button', {name: 'navSearch'}));
+    await userEvent.click(screen.getByRole('button', {name: 'navSources'}));
     expect(screen.getByTestId('url')).toHaveTextContent('/projects/p1?tab=search');
   });
 

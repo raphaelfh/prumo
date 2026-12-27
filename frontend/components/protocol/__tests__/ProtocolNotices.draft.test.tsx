@@ -1,6 +1,7 @@
 /** What the document says about the AI draft, and about a text still waiting. */
 import {act, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {http, HttpResponse} from 'msw';
 import {toast} from 'sonner';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -22,8 +23,9 @@ import {
   useStartTextStore,
 } from '@/stores/protocolStartText';
 import {aDraft, anAgain, draftState, previousDraftState} from '@/test/helpers/protocolDraft';
+import {server} from '@/test/mocks/server';
 
-import {mountDraft} from './draftPage';
+import {box, mountDraft} from './draftPage';
 
 beforeEach(() => {
   clearAllStartText();
@@ -197,6 +199,33 @@ describe('the text still waiting', () => {
     await userEvent.click(await screen.findByRole('button', {name: 'Fill it in myself'}));
     await userEvent.click(await screen.findByRole('button', {name: AGAIN}));
     await waitFor(() => expect(fake.posts).toEqual([{text, request_id: expect.any(String), kind: 'ask'}]));
+  });
+
+  it('a first draft over a protocol that holds only a search is not the person\'s own question', async () => {
+    const text = 'x'.repeat(4001);
+    keepStartText('p1', text);
+    const {fake, page, queryClient} = mountDraft({values: {search_strategy: 'statins[tiab]'}});
+    await userEvent.click(await screen.findByRole('button', {name: 'Fill it in myself'}));
+    server.use(
+      http.get('*/api/v1/projects/p1/protocol', () =>
+        HttpResponse.json({ok: true, data: {...page.read(), is_empty: false, is_unstarted: true}}),
+      ),
+    );
+    await act(() => queryClient.refetchQueries({queryKey: protocolKeys.document('p1')}));
+    await userEvent.click(await screen.findByRole('button', {name: AGAIN}));
+    await waitFor(() => expect(fake.posts).toEqual([{text, request_id: expect.any(String), kind: 'ask'}]));
+  });
+
+  it('with an unsaved databases edit the questions still offer to change the idea', async () => {
+    const draft = aDraft({status: 'asked', input_text: 'exercise and back pain'});
+    const candidate = {question: 'Does exercise help?', review_type: 'interventional' as const, condition: '', keywords: [], choose_if: 'a', assumes: 'b'};
+    mountDraft({state: {draft: {...draft, ask: {draft_id: draft.id, version: 0, candidates: [candidate]}}}});
+    await screen.findByRole('heading', {name: 'Which of these do you mean?'});
+    await userEvent.click(screen.getByRole('button', {name: 'Fill it in myself'}));
+    await userEvent.type(await screen.findByLabelText('Databases'), 'PubMed{Enter}');
+    await userEvent.click(await screen.findByRole('button', {name: 'See the questions'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Change my idea'}));
+    expect(await box()).toHaveValue('exercise and back pain');
   });
 
   it.each([true, false])('refused because a draft runs (mine: %s): the running line takes the focus', async (mine) => {

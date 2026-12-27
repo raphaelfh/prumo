@@ -27,7 +27,7 @@ export const layout = {
     navOverview: 'Overview',
     navPlanning: 'Planning & Protocol',
     navProtocol: 'Protocol',
-    navSearch: 'Search',
+    navSources: 'Sources',
     navArticles: 'Articles',
     navScreening: 'Screening',
     navDataExtraction: 'Data extraction',
@@ -41,6 +41,7 @@ export const layout = {
     leaveLosesText: 'The text you typed for a new project or protocol is not saved and will be lost.',
     leaveLosesBoth: 'Your unsaved edits on this page, and the text you typed for a new project or protocol, will be lost.',
     leaveLosesAnswers: 'An answer you gave in Screening is not saved yet and will be lost.',
+    leaveLosesStrategy: 'The search strategy you changed is not saved and will be lost.',
     leaveStay: 'Keep editing',
     leaveConfirm: 'Leave without saving',
 

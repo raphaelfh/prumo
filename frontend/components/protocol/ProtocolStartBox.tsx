@@ -27,8 +27,10 @@ import {
   useProtocolDraft,
   useStartDraft,
 } from '@/hooks/protocol/useProtocolDraft';
+import {useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
 import {fillCopy} from '@/lib/protocol/fillCopy';
+import {holdsDraftBack} from '@/lib/protocol/ledger';
 import {QUESTION_LIMIT} from '@/lib/protocol/rules';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {useProtocolOutline} from '@/stores/protocolOutline';
@@ -209,6 +211,8 @@ interface WaitProps {
   checkFailed: boolean;
   /** The draft is in and the page's read of the protocol failed. */
   unread: boolean;
+  /** The draft is in and waits for a choice or a save. */
+  heldBack: boolean;
   /** The person asked just now: the form they were in is gone, so focus comes here. */
   takeFocus: boolean;
 }
@@ -217,7 +221,7 @@ interface WaitProps {
  * A draft is running (mine or a colleague's), or done and not yet on the page. The page can be left,
  * or the document filled by hand.
  */
-function Waiting({doc, waiting, checkFailed, unread, takeFocus}: WaitProps) {
+function Waiting({doc, waiting, checkFailed, unread, heldBack, takeFocus}: WaitProps) {
   const queryClient = useQueryClient();
   const holdsText = useStartText(doc.projectId) !== '';
   const line = useRef<HTMLParagraphElement>(null);
@@ -238,18 +242,20 @@ function Waiting({doc, waiting, checkFailed, unread, takeFocus}: WaitProps) {
       : t('protocolStart', 'draftRunningByColleague');
   // Still deciding whether to ask which question is meant; said of one's own draft only.
   const says = waiting.reading ? t('protocolAsk', 'reading') : `${lead} ${t('protocolStart', 'draftRunningRest')}`;
+  const settled = unread || heldBack;
+  const outcome = heldBack ? t('protocolStart', 'noticePending') : t('protocolStart', 'draftUnread');
   return (
     <div className="space-y-4 rounded-lg bg-muted/50 p-4">
       <div className="flex items-start gap-2">
-        {!unread && (
+        {!settled && (
           <Loader2 className="mt-0.5 size-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none" aria-hidden="true" strokeWidth={1.5} />
         )}
         <p ref={line} tabIndex={-1} role="status" className={`${OUTCOME_CLASS} text-[13px] text-foreground`}>
-          {unread ? t('protocolStart', 'draftUnread') : says}
+          {settled ? outcome : says}
         </p>
       </div>
       {holdsText && <p className={NOTE}>{t('protocolStart', 'draftTextKept')}</p>}
-      {checkFailed && !unread && (
+      {checkFailed && !settled && (
         <p role="status" className={NOTE}>
           {t('protocolStart', 'noticeRetrying')}
         </p>
@@ -295,6 +301,7 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
   const latest = draft.data?.draft;
   // Done, but the page has not read what it wrote: the wait goes on, the box does not come back.
   const arriving = latest?.status === 'done' && (doc.ledger.read.version ?? 0) < (latest.version ?? 0);
+  const heldBack = useProtocolFact(doc, holdsDraftBack) && arriving;
   const waiting = latest && (latest.status === 'running' || arriving) ? latest : null;
   const readFailed = useDocumentReadFailed(projectId);
   const ended = useEndedDraft(projectId, draft.data);
@@ -342,7 +349,8 @@ export function ProtocolStartBox({doc}: {doc: ProtocolDocumentApi}) {
             doc={doc}
             waiting={waiting}
             checkFailed={draft.isError}
-            unread={arriving && readFailed}
+            unread={arriving && readFailed && !heldBack}
+            heldBack={heldBack}
             takeFocus={start.isSuccess || start.isError}
           />
         ) : questions && draft.data ? (

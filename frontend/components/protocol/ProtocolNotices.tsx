@@ -23,10 +23,11 @@ import {
   useRefusalFocus,
   useStartDraft,
 } from '@/hooks/protocol/useProtocolDraft';
-import {isDirty, isStarting, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
+import {useProtocolFact, useStarting} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
 import {fieldLabel, PROTOCOL_KEYS, readValue, type FieldValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
+import {editsOutsideSearches, holdsDraftBack, isUnstarted} from '@/lib/protocol/ledger';
 import {QUESTION_LIMIT} from '@/lib/protocol/rules';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import type {ProtocolDraftState} from '@/services/protocolDraftService';
@@ -70,7 +71,7 @@ interface KeptTextProps {
  * unsaved edit, when that field is empty and can hold it; otherwise it can be copied. Dismissing drops it.
  */
 function KeptText({doc, text, lead, failed, onDraft, busy, limit, refused}: KeptTextProps) {
-  const goTo = useGoToField();
+  const goTo = useGoToField(doc);
   const questionEmpty = useProtocolFact(doc, (edits, ledger) => {
     const value = QUESTION in edits ? edits[QUESTION] : readValue(ledger.read.document, QUESTION);
     return typeof value !== 'string' || value.trim() === '';
@@ -137,7 +138,7 @@ interface QuestionsProps {
 /** Questions still waiting once the document is open: one line, which opens them where it stands. */
 function QuestionsLine({doc, asked, state, start, busy, open, onToggle}: QuestionsProps) {
   const panel = useId();
-  const dirty = useProtocolFact(doc, isDirty);
+  const edited = useProtocolFact(doc, editsOutsideSearches);
   const change = () => {
     changeIdea(doc.projectId, {draftId: asked.ask.draft_id, text: asked.idea});
     doc.backToStart();
@@ -157,7 +158,7 @@ function QuestionsLine({doc, asked, state, start, busy, open, onToggle}: Questio
         // Three questions are taller than a phone: they scroll here, and the document stays in reach. In a
         // short window the lines above take most of the rest, so the panel takes less.
         <div id={panel} className="max-h-[60vh] shrink-0 overflow-y-auto border-b border-border/40 px-4 py-3 [@media(max-height:500px)]:max-h-[35vh]">
-          <AskedQuestions projectId={doc.projectId} asked={asked} state={state} start={start} busy={busy} onChangeIdea={dirty ? undefined : change} />
+          <AskedQuestions projectId={doc.projectId} asked={asked} state={state} start={start} busy={busy} onChangeIdea={edited ? undefined : change} />
         </div>
       )}
     </>
@@ -176,10 +177,10 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
   const busy = start.isPending || chosen.isPending;
   const data = state.data;
   const draft = data?.draft;
-  const dirty = useProtocolFact(doc, isDirty);
+  const heldBack = useProtocolFact(doc, holdsDraftBack);
   const unread = useDocumentReadFailed(doc.projectId);
   // Done, but the page is still reading what it wrote: the same line waits, so focus has where to stay.
-  const arriving = draft?.status === 'done' && (doc.ledger.read.version ?? 0) < (draft.version ?? 0) && !dirty && !unread;
+  const arriving = draft?.status === 'done' && (doc.ledger.read.version ?? 0) < (draft.version ?? 0) && !heldBack && !unread;
   const running = draft?.status === 'running' || arriving;
   // The panel under the review question says my own suggestion, while it is there and open.
   const offeredUnderQuestion = useProtocolFact(doc, (edits, ledger) => !(QUESTION in edits) && ledger.read.ai_fields.includes(QUESTION));
@@ -212,7 +213,7 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
     chosen.reset();
     const pressed = document.activeElement;
     // Over written fields no question could be acted on: the draft is not told to ask.
-    start.mutate(doc.ledger.read.is_empty ? undefined : {own: true}, {
+    start.mutate(isUnstarted(doc.ledger.read) ? undefined : {own: true}, {
       onSuccess: (answer) => {
         if (answer?.draft?.status === 'running') return;
         // Already over: no wait line comes, so nothing later may take the focus.
@@ -306,9 +307,9 @@ function ClashRow({doc, fieldKey, theirs}: {doc: ProtocolDocumentApi; fieldKey: 
 export function ProtocolNotices({doc}: {doc: ProtocolDocumentApi}) {
   const {labels, can_edit: canEdit} = doc.ledger.read;
   const clashing = useProtocolFact(doc, (_edits, ledger) => ledger.clashes.length);
-  const starting = useProtocolFact(doc, isStarting) && canEdit;
+  const starting = useStarting(doc);
   const keptText = useStartText(doc.projectId);
-  const goTo = useGoToField();
+  const goTo = useGoToField(doc);
   const leadId = useId();
   const {errors} = useFormState({control: doc.form.control});
   const refused = PROTOCOL_KEYS.filter((key) => (get(errors, key) as {type?: string} | undefined)?.type === 'server');

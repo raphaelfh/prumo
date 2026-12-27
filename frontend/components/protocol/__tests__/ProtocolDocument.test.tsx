@@ -533,7 +533,7 @@ describe('ProtocolDocument', () => {
 
   it('goes to a field and focuses it', () => {
     function Go({doc}: {doc: ProtocolDocumentApi}) {
-      const go = useGoToField();
+      const go = useGoToField(doc);
       return (
         <>
           <ProtocolDocument doc={doc} />

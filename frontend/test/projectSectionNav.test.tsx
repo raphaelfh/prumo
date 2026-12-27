@@ -138,13 +138,15 @@ describe('project section navigation', () => {
   it('G then F reaches Search, and G then S still opens the switcher', async () => {
     renderProjectRoute('/projects/p1?tab=articles');
     await userEvent.keyboard('gf');
-    expect(await screen.findByTestId('section')).toHaveTextContent('search');
-    expect(search().get('tab')).toBe('search');
+    expect(await screen.findByTestId('section')).toHaveTextContent('protocol');
+    expect(search().get('tab')).toBe('protocol');
+    expect(search().get('protocolTab')).toBe('search');
     expect(openSwitcher).not.toHaveBeenCalled();
 
     await userEvent.keyboard('gs');
     expect(openSwitcher).toHaveBeenCalledTimes(1);
-    expect(search().get('tab')).toBe('search');
+    expect(search().get('tab')).toBe('protocol');
+    expect(search().get('protocolTab')).toBe('search');
   });
 
   it('a cold deep link keeps tab and section', () => {

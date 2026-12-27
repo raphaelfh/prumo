@@ -8,8 +8,9 @@ import {toast} from 'sonner';
 import {Choice} from '@/components/search/strategy/Choice';
 import {ConceptBlock, type ChangeBlocks} from '@/components/search/strategy/ConceptBlock';
 import type {Closed} from '@/components/search/strategy/SuggestTerms';
+import {ViewMenu} from '@/components/search/strategy/ViewMenu';
 import {Button} from '@/components/ui/button';
-import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
+import {DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import type {Suggestions} from '@/hooks/search/useSuggestions';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
@@ -43,12 +44,14 @@ interface ConceptListProps {
   closed: Closed;
   /** A conflict waits for its answer: the controls stay, and do nothing. */
   locked: boolean;
+  /** The view is on screen. */
+  visible: boolean;
   onEdit: StrategyDraft['edit'];
   onUnfinished: OnUnfinished;
 }
 
 export function ConceptList(props: ConceptListProps) {
-  const {projectId, document, page, saved, countOf, locked, onEdit, onUnfinished} = props;
+  const {projectId, document, page, saved, countOf, locked, visible, onEdit, onUnfinished} = props;
   const canReview = page.can_review;
   const [added, setAdded] = useState<string | null>(null);
   const [refused, setRefused] = useState<ReturnType<typeof termProblem>>(null);
@@ -205,7 +208,7 @@ export function ConceptList(props: ConceptListProps) {
                 {[...new Set(page.keywords)].map((keyword) => {
                   const name = fill(t('strategy', 'addKeywordTo'), {keyword});
                   return (
-                    <DropdownMenu key={keyword}>
+                    <ViewMenu key={keyword} visible={visible}>
                       <Choice text={keyword} compact={keyword} short={t('strategy', 'add')} name={name}>
                         {(face) => (
                           <DropdownMenuTrigger asChild>
@@ -236,7 +239,7 @@ export function ConceptList(props: ConceptListProps) {
                           </DropdownMenuItem>
                         ))}
                       </DropdownMenuContent>
-                    </DropdownMenu>
+                    </ViewMenu>
                   );
                 })}
               </div>

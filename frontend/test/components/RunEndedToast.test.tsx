@@ -1,4 +1,4 @@
-/** A run that ends after the person left the Search section is told by a toast, and only then. */
+/** A run that ends after the person left its page is told by a toast, and only then. */
 import {act, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
@@ -8,6 +8,7 @@ import {afterEach, beforeEach, describe, expect, it, vi, type MockInstance} from
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 import {
@@ -47,14 +48,19 @@ const refused = () => refusal(502, 'EXTERNAL_SERVICE_ERROR');
 const notStarted = () => saved({sync_run_id: null, import_status: 'failed'});
 
 let said: MockInstance<typeof toast.error>;
-let list: ReturnType<typeof serveSearches>;
+/** What the page of the run reads again before it says how the run ended. */
+let page: {reads: () => number; hold: () => () => void};
 
 /** The run is under way; its answer waits for the function returned. */
 async function runOf(kind: Kind, answer: () => Response) {
   servePubmed();
   serveRegister();
-  serveStrategy(strategyRead(blocksStrategy(word('asthma'))));
-  list = serveSearches(() => [searchRow()]);
+  const strategy = serveStrategy(strategyRead(blocksStrategy(word('asthma'))));
+  const list = serveSearches(() => [searchRow()]);
+  page =
+    kind === 'strategy'
+      ? {reads: () => strategy.gets, hold: () => strategy.hold()}
+      : {reads: () => list.count, hold: () => list.hold()};
   const sent = {count: 0};
   let release = () => {};
   const gate = new Promise<void>((resolve) => (release = resolve));
@@ -135,12 +141,12 @@ describe.each(KINDS)('a %s run that ends after the person left', (kind) => {
 
   it('is told when the person leaves before the screen could say it', async () => {
     const release = await runOf(kind, refused);
-    const reads = list.count;
-    const listRead = list.hold();
+    const reads = page.reads();
+    const answerRead = page.hold();
     release();
-    await waitFor(() => expect(list.count).toBeGreaterThan(reads));
+    await waitFor(() => expect(page.reads()).toBeGreaterThan(reads));
     await leave();
-    listRead();
+    answerRead();
     await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
   });
 
@@ -170,7 +176,7 @@ it('a message still on screen goes with the person', async () => {
 });
 
 it.each([
-  ['double_quote', 'One of your words has a character that cannot be sent. Change it in Strategy.'],
+  ['double_quote', 'One of your words has a character that cannot be sent. Change it in Search.'],
   ['empty_concept', 'Nothing can be sent for one of the concepts you picked. Add a full word, or do not pick it.'],
 ])('a refused expression (%s) names no word of the strategy', async (reason, message) => {
   const details = {reason, concept_id: 'c1', term_index: 0};
