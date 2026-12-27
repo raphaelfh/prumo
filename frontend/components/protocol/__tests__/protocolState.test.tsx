@@ -83,7 +83,9 @@ const menu = async () => {
   await userEvent.click(await screen.findByRole('button', MENU));
   return within(await screen.findByRole('menu'));
 };
-const choose = async (item: {name: string}) => userEvent.click((await menu()).getByRole('menuitem', item));
+const compareLink = () => screen.findByRole('button', COMPARE);
+const choose = async (item: {name: string}) =>
+  userEvent.click(item === COMPARE ? await compareLink() : (await menu()).getByRole('menuitem', item));
 const confirm = async () =>
   userEvent.click(within(await screen.findByRole('alertdialog', USING)).getByRole('button', {name: 'Use it'}));
 const back = () => act(async () => window.history.back());
@@ -128,7 +130,7 @@ describe('the state line', () => {
   ])('same, different and typed each say theirs: %s', async (_, read, words) => {
     open({read});
     expect(await line(words)).toHaveTextContent(new RegExp(`^${words}$`));
-    expect(screen.queryAllByRole('button', MENU)).toHaveLength(words === DIFFERENT ? 1 : 0);
+    expect(screen.queryAllByRole('button', COMPARE)).toHaveLength(words === DIFFERENT ? 1 : 0);
   });
 
   it('the status container is there before the words and stays the same element', async () => {
@@ -159,7 +161,7 @@ describe('the state line', () => {
     open({document: null, read: typedText});
     expect(await screen.findByRole('heading', {name: 'Start a search strategy'})).toBeVisible();
     expect(await line(DIFFERENT)).toBeVisible();
-    expect((await menu()).getByRole('menuitem', COMPARE)).toBeVisible();
+    expect(await compareLink()).toBeVisible();
   });
 
   it('so does a viewer read it under No strategy yet', async () => {
@@ -246,22 +248,20 @@ describe('Compare', () => {
     expect(dialog.getByLabelText('In Search')).toHaveValue('asthma');
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await waitFor(() => expect(screen.getByRole('button', MENU)).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole('button', COMPARE)).toHaveFocus());
   });
 
   it('a typed text offers Compare only', async () => {
     open({read: typedText});
-    const items = (await menu()).getAllByRole('menuitem');
-    expect(items.map((item) => item.textContent)).toEqual(['Compare']);
-    await userEvent.click(items[0]);
+    await choose(COMPARE);
+    expect(screen.queryByRole('button', {...MENU, hidden: true})).toBeNull();
     expect(within(await screen.findByRole('dialog', COMPARING)).getByLabelText('In the protocol')).toHaveValue('asthma, by hand');
   });
 
   it('a viewer compares and cannot use it', async () => {
     open({read: savedQuery(WHEEZE), canReview: false});
-    const items = await menu();
-    expect(items.queryByRole('menuitem', USE)).toBeNull();
-    await userEvent.click(items.getByRole('menuitem', COMPARE));
+    await choose(COMPARE);
+    expect(screen.queryByRole('button', {...MENU, hidden: true})).toBeNull();
     expect(await screen.findByRole('dialog', COMPARING)).toBeVisible();
   });
 });

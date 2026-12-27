@@ -107,6 +107,14 @@ describe('AppBreadcrumb', () => {
         expect(section).not.toHaveClass('sr-only');
     });
 
+    it('names the Search view of the protocol, and the document by the protocol', () => {
+        const search = renderAt('/projects/p1?tab=protocol&protocolTab=search', RESOLVED);
+        expect(within(search).getByText('Search')).toBeInTheDocument();
+        expect(within(search).queryByText('Protocol')).toBeNull();
+        cleanup();
+        expect(within(renderAt('/projects/p1?tab=search&protocolTab=search', RESOLVED)).getByText('Sources')).toBeInTheDocument();
+    });
+
     it('names the hub and settings, where there is no project to resolve', () => {
         expect(renderAt('/', RESOLVED)).toHaveTextContent('Projects');
         cleanup();

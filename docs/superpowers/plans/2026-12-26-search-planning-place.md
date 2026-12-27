@@ -539,7 +539,7 @@ export function useSaveSearch(doc: ProtocolDocumentApi, draft: StrategyDraft, qu
 
   | Where | Look at |
   |---|---|
-  | desktop 1440 and 1024 | two columns, the results pane sticks inside the view and its end can be reached; one filled button, with a databases edit unsaved too; sidebar row Search marked |
+  | desktop 1440 and 1024 | 1440, and 1024 with the sidebar folded: two columns, the results pane sticks inside the view and its end can be reached. 1024 with the sidebar open: one column, results above. Both: one filled button, with a databases edit unsaved too; sidebar row Search marked |
   | 390 | one column, no sideways scroll, targets 44 px, panel and dialogs fit with their footer |
   | dark | text and muted text, line of the state, dialogs |
   | keyboard | `G F`, Tab order plan line → workspace → results, Edit → Done, menu, dialogs, focus back each time |

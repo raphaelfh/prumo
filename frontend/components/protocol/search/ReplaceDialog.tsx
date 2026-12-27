@@ -1,5 +1,5 @@
 /** What the protocol holds beside what a save from Search would write over it. Nothing is written before the choice. */
-import {useId, useState} from 'react';
+import {useEffect, useId, useRef, useState} from 'react';
 
 import {Clamped} from '@/components/protocol/ChangeList';
 import {Button} from '@/components/ui/button';
@@ -28,6 +28,12 @@ export function ReplaceDialog({doc, question, strategy, visible, onAnswer, onClo
   const [shown, setShown] = useState<{question: SaveQuestion; strategy: StrategyRead} | null>(null);
   if (question && strategy && question !== shown?.question) setShown({question, strategy});
   const last = shown?.question;
+  // Another question can take the place of one that still fades out, with the focus on the button that
+  // answered it: Enter must not answer a question nobody has read. A dialog that opens starts on Cancel by itself.
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (question) cancel.current?.focus();
+  }, [question]);
 
   return (
     // A dialog is not hidden with the view: it waits.
@@ -49,7 +55,7 @@ export function ReplaceDialog({doc, question, strategy, visible, onAnswer, onClo
           ))}
         </DialogBody>
         <DialogFooter>
-          <Button variant="outline" size="sm" onClick={onClose}>
+          <Button ref={cancel} variant="outline" size="sm" onClick={onClose}>
             {t('common', 'cancel')}
           </Button>
           {last?.kind === 'typed' && last.canAppend && (

@@ -3,6 +3,7 @@ import {MoreHorizontal} from 'lucide-react';
 import {useRef, useState} from 'react';
 
 import {IconButton} from '@/components/patterns/IconButton';
+import {QUIET_LINK} from '@/components/protocol/draftCopy';
 import {CompareDialog} from '@/components/protocol/search/CompareDialog';
 import {UseProtocolStrategyDialog} from '@/components/protocol/search/UseProtocolStrategyDialog';
 import {ViewMenu} from '@/components/search/strategy/ViewMenu';
@@ -16,7 +17,6 @@ import {searchState} from '@/lib/protocol/searchState';
 import type {StrategyDocument} from '@/lib/search/strategyDocument';
 
 const WORDS = {none: 'notYet', same: 'same', typed: 'different', different: 'different'} as const;
-const ITEM = 'text-[13px] [@media(pointer:coarse)]:min-h-11';
 
 /** The protocol's document in the place of the current one, whose known articles and peer review stay. */
 function inPlaceOf(current: StrategyDocument | null, frozen: StrategyDocument): StrategyDocument {
@@ -60,7 +60,10 @@ export function ProtocolState({draft, query: held, id, visible, region}: Protoco
     <div className="flex max-w-[36em] flex-wrap items-start gap-x-1">
       {/* Always there, so that each change of its words is spoken. It holds nothing else. */}
       <div ref={status} id={id} role="status" className="min-w-0 py-0.5 text-muted-foreground">
-        {words && <p>{t('protocolSearch', words)}</p>}
+        {words && (
+          // On touch as high as the buttons beside it.
+          <p className={words === 'different' ? '[@media(pointer:coarse)]:leading-8' : undefined}>{t('protocolSearch', words)}</p>
+        )}
         {words && read?.question_changed && !isError && <p>{t('protocolSearch', 'questionChanged')}</p>}
       </div>
       {isError && (
@@ -77,39 +80,43 @@ export function ProtocolState({draft, query: held, id, visible, region}: Protoco
         </Button>
       )}
       {read && words === 'different' && (
-        <ViewMenu visible={visible}>
-          <DropdownMenuTrigger asChild>
-            <IconButton
-              label={t('protocolSearch', 'menuLabel')}
-              size="icon-xs"
-              icon={<MoreHorizontal strokeWidth={1.5} aria-hidden="true" />}
-            />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              className={ITEM}
-              onSelect={() => {
-                opener.current = focusedOpener();
-                setComparing({inProtocol: read.query_text ?? read.protocol_text, inSearch: query});
-              }}
-            >
-              {t('protocolSearch', 'compare')}
-            </DropdownMenuItem>
-            {usable && (
-              <DropdownMenuItem
-                className={ITEM}
-                disabled={draft.conflict !== null}
-                onSelect={() => {
-                  opener.current = focusedOpener();
-                  replaced.current = false;
-                  setOffered(usable);
-                }}
-              >
-                {t('protocolSearch', 'useTheirs')}
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </ViewMenu>
+        <div className="flex items-center gap-x-1">
+          <Button
+            variant="link"
+            size="xs"
+            className={QUIET_LINK}
+            onClick={(event) => {
+              opener.current = event.currentTarget;
+              setComparing({inProtocol: read.query_text ?? read.protocol_text, inSearch: query});
+            }}
+          >
+            {t('protocolSearch', 'compare')}
+          </Button>
+          {usable && (
+            <ViewMenu visible={visible}>
+              <DropdownMenuTrigger asChild>
+                <IconButton
+                  label={t('protocolSearch', 'menuLabel')}
+                  size="icon-xs"
+                  icon={<MoreHorizontal strokeWidth={1.5} aria-hidden="true" />}
+                />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem
+                  className="text-[13px] [@media(pointer:coarse)]:min-h-11"
+                  disabled={draft.conflict !== null}
+                  onSelect={() => {
+                    opener.current = focusedOpener();
+                    replaced.current = false;
+                    setOffered(usable);
+                  }}
+                >
+                  {t('protocolSearch', 'useTheirs')}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </ViewMenu>
+          )}
+        </div>
       )}
       <CompareDialog
         // A dialog is not hidden with the view: it waits.

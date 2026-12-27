@@ -159,6 +159,8 @@ test("a text and a date typed in the protocol are asked about", async ({ page })
   await values.getByRole("button", { name: "Replace" }).click();
 
   const text = page.getByRole("dialog", { name: "The protocol already has a search strategy" });
+  // The first question still fades out: Enter must not answer the second with its Replace.
+  await expect(text.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
   await expectRow(text, "Search strategy", TYPED, TERM);
   await expectRow(text, "Search from", "2010-01-01", "2015-01-01");
   expect(sent).toHaveLength(1);

@@ -31,6 +31,8 @@ const PANEL = {name: 'Where and when to search'};
 const NEED_REASON = 'Write the reason in one line. It goes with the limit into the report.';
 const NEED_DATE = 'Write one date at least, the first before the second.';
 const DATES = 'Published from';
+const DATES_NOT_KEPT = 'What you wrote for the dates was not kept. They need whole dates and a reason.';
+const LANGUAGES_NOT_KEPT = 'What you wrote for the languages was not kept. They need at least one language and a reason.';
 
 const blocks = (limits: Partial<NonNullable<BlocksStrategy['limits']>> = {}) => {
   const document = blocksStrategy(word('asthma')) as BlocksStrategy;
@@ -237,8 +239,76 @@ describe('the limits of a strategy with concepts', () => {
     await close();
     await closed();
     await says('DatesanyLanguagesEnglish');
+    expect(screen.getByText(DATES_NOT_KEPT).closest('[role="status"]')).toBeVisible();
+    expect(screen.queryByText(LANGUAGES_NOT_KEPT)).toBeNull();
     await waitFor(() => expect(limitsOf(api.stored!.document)?.languages?.reason).toBe('Read by us'), {timeout: 3000});
-    expect(await box(await openPanel(), DATES)).toHaveValue('');
+    const again = await openPanel();
+    expect(await box(again, DATES)).toHaveValue('');
+    expect(screen.queryByText(DATES_NOT_KEPT)).toBeNull();
+    await done(again);
+    await closed();
+    expect(screen.queryByText(DATES_NOT_KEPT)).toBeNull();
+  });
+
+  it('Escape from a box with a date typed in part says that it was not kept', async () => {
+    open();
+    const dialog = await openPanel();
+    const from = await box(dialog, DATES);
+    Object.defineProperty(from, 'validity', {value: {badInput: true}});
+    await userEvent.click(from);
+    await userEvent.keyboard('{Escape}');
+    await closed();
+    expect(await screen.findByText(DATES_NOT_KEPT)).toBeVisible();
+    await waitFor(() => expect(screen.getByRole('button', EDIT)).toHaveFocus());
+  });
+
+  it('says that languages without a reason were not kept', async () => {
+    open();
+    const dialog = await openPanel();
+    await userEvent.click(await dialog.findByRole('checkbox', {name: 'English'}));
+    await press('Close');
+    await closed();
+    expect(await screen.findByText(LANGUAGES_NOT_KEPT)).toBeVisible();
+    expect(screen.queryByText(DATES_NOT_KEPT)).toBeNull();
+  });
+
+  it.each<[string, (dialog: Panel) => Promise<unknown>, (dialog: Panel) => HTMLElement]>([
+    [
+      'the reason of the dates',
+      async (dialog) => userEvent.type(await box(dialog, DATES), '2010-01-01'),
+      (dialog) => dialog.getByLabelText('Reason for the dates'),
+    ],
+    [
+      'the first date',
+      async (dialog) => userEvent.type(await box(dialog, 'Reason for the dates'), 'Because'),
+      (dialog) => dialog.getByLabelText(DATES),
+    ],
+    [
+      'the first language',
+      async (dialog) => userEvent.type(await box(dialog, 'Reason for the languages'), 'Because'),
+      (dialog) => dialog.getByRole('checkbox', {name: 'English'}),
+    ],
+  ])('Done moves the focus to what is missing: %s', async (_, write, missing) => {
+    open();
+    const dialog = await openPanel();
+    await write(dialog);
+    await done(dialog);
+    expect(missing(dialog)).toHaveFocus();
+    // Writing in one limit does not pull the focus to the other.
+    await userEvent.type(dialog.getByLabelText('Databases'), 'P');
+    expect(dialog.getByLabelText('Databases')).toHaveFocus();
+    await done(dialog);
+    expect(missing(dialog)).toHaveFocus();
+  });
+
+  it('each reason says why it is asked', async () => {
+    open();
+    const dialog = await openPanel();
+    expect(await box(dialog, 'Reason for the dates')).toHaveAttribute('placeholder', 'Why only these years? Needed to use the dates.');
+    expect(dialog.getByLabelText('Reason for the languages')).toHaveAttribute(
+      'placeholder',
+      'Why only these languages? Needed to use them.',
+    );
   });
 
   it('is locked while a conflict waits', async () => {
@@ -293,7 +363,8 @@ describe('the fields of the protocol', () => {
     expect(window.location.search).toBe('?tab=protocol');
   });
 
-  it('More is closed, and holds the rare fields', async () => {
+  it('More is closed, and holds the rare fields, the first brought into sight', async () => {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
     open();
     const dialog = await openPanel();
     expect(dialog.queryByLabelText('Other sources')).toBeNull();
@@ -301,6 +372,11 @@ describe('the fields of the protocol', () => {
     for (const name of ['Other sources', 'Unpublished studies', 'Link to the search strategy']) {
       expect(dialog.getByLabelText(name)).toBeInTheDocument();
     }
+    const [first] = scrolled.mock.contexts as Element[];
+    expect(first).toContainElement(dialog.getByLabelText('Other sources'));
+    expect(first).not.toContainElement(dialog.getByLabelText('Unpublished studies'));
+    expect(scrolled).toHaveBeenCalledWith({block: 'nearest'});
+    scrolled.mockRestore();
   });
 
   it('no id is twice in the page', async () => {

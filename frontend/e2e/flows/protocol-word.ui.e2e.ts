@@ -326,12 +326,12 @@ test.describe("The Export menu and the Word file", () => {
   const DOWN = [...WIDTHS].reverse();
 
   /** The bar at each width; the page's name is whole from 400 px up. */
-  async function sweep(page: Page, state: string, widths: number[] = DOWN): Promise<void> {
+  async function sweep(page: Page, state: string, section = "Protocol", widths: number[] = DOWN): Promise<void> {
     for (const width of widths) {
       const where = `${state}, a bar of ${width}px`;
       await setBarWidth(page, width);
       await expect(exportButton(page), where).toBeVisible();
-      expect(await barFaults(page, width < 400 ? {} : { section: "Protocol" }), where).toEqual([]);
+      expect(await barFaults(page, width < 400 ? {} : { section }), where).toEqual([]);
     }
   }
 
@@ -388,7 +388,7 @@ test.describe("The Export menu and the Word file", () => {
       await sweep(target, "the previous API, a long version label");
       await open();
       await goToSearchView(target);
-      await sweep(target, "the previous API, in Search");
+      await sweep(target, "the previous API, in Search", "Search");
       if (!touch) return;
       change = (data) => {
         nothingMissing(data);

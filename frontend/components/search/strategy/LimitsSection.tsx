@@ -18,7 +18,7 @@ import type {BlocksStrategy} from '@/lib/search/strategyDocument';
 import type {StrategyRead} from '@/services/strategyService';
 
 const KINDS: (keyof Limits)[] = ['dates', 'languages', 'types', 'humans'];
-/** What is added here. Dates and languages are written in the panel "Where and when to search"; here they are read, and removed. */
+/** What is written here. Dates and languages are in the panel "Where and when to search": who can open it finds them only there. */
 const OFFERED: LimitKind[] = ['types', 'humans'];
 const NOTHING_WRITTEN: LimitValues = {chosen: [], reason: ''};
 
@@ -65,7 +65,7 @@ export function LimitsSection(props: LimitsSectionProps) {
     setTakenAt(revision);
     setOver(overOf(limits[dialog.kind], saved));
   }
-  const applied = KINDS.filter((kind) => limits[kind]);
+  const applied = (canReview ? OFFERED : KINDS).filter((kind) => limits[kind]);
   const unset = OFFERED.filter((kind) => !limits[kind]);
   const close = () => {
     setDialog((shown) => ({...shown, open: false}));
@@ -76,7 +76,7 @@ export function LimitsSection(props: LimitsSectionProps) {
   return (
     <section ref={section} aria-labelledby={titleId} className="grid max-w-[36em] gap-2">
       <h2 id={titleId} className={SECTION_HEADING}>
-        {t('strategy', 'limits')}
+        {t('strategy', canReview ? 'moreLimits' : 'limits')}
       </h2>
       {applied.length === 0 ? (
         <p className="text-muted-foreground">{t('strategy', 'noLimits')}</p>

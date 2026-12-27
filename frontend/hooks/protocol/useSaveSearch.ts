@@ -8,6 +8,7 @@ import {hashKey, useQueryClient} from '@tanstack/react-query';
 import {useEffect, useRef, useState} from 'react';
 import {toast} from 'sonner';
 
+import {useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {useGoToFirstError} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi, SearchSaveOutcome} from '@/hooks/protocol/useProtocolDocument';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
@@ -128,6 +129,8 @@ export function useSaveSearch(
   >(null);
   const [asked, setAsked] = useState<{question: SaveQuestion; attempt: Attempt} | null>(null);
   const [changed, setChanged] = useState<SaveSearch['changed']>(null);
+  /** The page had edits of the search since *youEdited* was said. */
+  const [editsSeen, setEditsSeen] = useState(false);
   const inFlight = useRef(false);
   /** The page's own edits of the search part. */
   const pageEdits = (strategy: StrategyRead) =>
@@ -160,6 +163,15 @@ export function useSaveSearch(
   const savedMoved = ended?.outcome === 'saved' && (draft.unsaved || version !== ended.version || base > ended.base);
   const same = (one: StrategyDocument | null) => one === document || (one !== null && document !== null && sameDocument(one, document));
   if (savedMoved || (ended?.outcome === 'failed' && !same(ended.document))) setEnded(null);
+
+  // It asks to check the edits: gone or stored, there is nothing to check. Not before there were any: taking one back is an edit too.
+  const mode = draft.saved?.document.mode;
+  const hasEdits = useProtocolFact(
+    doc,
+    (edits) => Object.keys(searchEdits(edits, mode)).length > 0 || blockingEdit(edits, mode) !== null,
+  );
+  if (editsSeen !== (changed === 'edits' && (editsSeen || hasEdits))) setEditsSeen(!editsSeen);
+  else if (editsSeen && !hasEdits) setChanged(null);
 
   const end = (outcome: SearchSaveOutcome, attempt: Attempt, change: SaveSearch['changed']) => {
     const {kind} = outcome;

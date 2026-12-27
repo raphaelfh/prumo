@@ -1,6 +1,7 @@
 /** Under the document's search strategy: whether the protocol holds the working strategy, and the way to it. */
 import {useNavigate} from 'react-router';
 
+import {LINE_LINK} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolQuery} from '@/hooks/protocol/useProtocolQuery';
@@ -23,7 +24,7 @@ export function StrategyFieldLine({doc}: {doc: ProtocolDocumentApi}) {
       <Button
         variant="link"
         size="xs"
-        className="-ml-2"
+        className={LINE_LINK}
         // Another view of this page, which keeps every edit. This button goes with the document: the view takes the focus.
         onClick={() => void navigate(searchViewLink(doc.projectId), {state: {goToField: 'search_strategy'}})}
       >

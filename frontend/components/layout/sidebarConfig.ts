@@ -10,8 +10,8 @@ import {
     FileText,
     Folder,
     LayoutDashboard,
+    Library,
     ListChecks,
-    Search,
     Settings,
     ShieldCheck,
 } from 'lucide-react';
@@ -71,7 +71,7 @@ export const sidebarSections: SidebarSection[] = [
     {
         title: t('layout', 'sectionReview'),
         items: [
-            {id: 'search', label: t('layout', 'navSources'), icon: Search},
+            {id: 'search', label: t('layout', 'navSources'), icon: Library},
             {id: 'articles', label: t('layout', 'navArticles'), icon: FileText, shortcut: 'A'},
             {id: 'screening', label: t('layout', 'navScreening'), icon: ListChecks, shortcut: 'T'},
             {id: 'extraction', label: t('layout', 'navDataExtraction'), icon: ClipboardCheck, shortcut: 'E'},

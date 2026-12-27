@@ -5,6 +5,7 @@ import {useEffect, useEffectEvent, useId, useRef, type ReactNode} from 'react';
 import {PubmedCheckResult} from '@/components/search/PubmedCheckResult';
 import {PubmedCredit} from '@/components/search/PubmedCredit';
 import {KnownArticles} from '@/components/search/strategy/KnownArticles';
+import {LINE_LINK} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {SECTION_HEADING} from '@/components/ui/typography';
@@ -177,7 +178,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
           <p role="status" className="text-foreground">
             {run.data.import_status === 'failed' ? t('search', 'savedNotStarted') : t('protocolSearch', 'searchSaved')}
           </p>
-          <Button variant="link" size="xs" className="-ml-2" onClick={() => guardedNavigate(`/projects/${projectId}?tab=search`)}>
+          <Button variant="link" size="xs" className={LINE_LINK} onClick={() => guardedNavigate(`/projects/${projectId}?tab=search`)}>
             {t('protocolSearch', 'goToSources')}
           </Button>
         </div>

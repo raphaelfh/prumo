@@ -99,6 +99,7 @@ export const strategy = {
     changedBeforeRun: 'The strategy changed before this run. Nothing was run.',
     changedBeforeCheck: 'The strategy changed before this check. Nothing was checked.',
     limits: 'Limits',
+    moreLimits: 'More limits',
     noLimits: 'None. A limit can lose studies, so each one needs a reason.',
     addLimit: 'Add a limit',
     limitDates: 'Publication dates',

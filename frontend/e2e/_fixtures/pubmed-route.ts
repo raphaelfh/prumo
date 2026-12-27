@@ -27,6 +27,8 @@ const OUTSIDE = [
   "**/api/v1/projects/*/search-strategy/concept-counts",
   "**/api/v1/projects/*/search-strategy/suggestions",
   "**/api/v1/projects/*/search-strategy/mesh/**",
+  // The AI draft of the protocol.
+  "**/api/v1/projects/*/protocol/draft",
 ];
 
 async function answer(route: Route, data: unknown, status = 200): Promise<void> {

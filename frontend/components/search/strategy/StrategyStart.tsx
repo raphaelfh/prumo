@@ -1,6 +1,8 @@
 /** The ways into a strategy when there is none: the only controls that start a document. */
+import {QUIET_LINK} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {t} from '@/lib/copy';
+import {cn} from '@/lib/utils';
 
 interface StrategyStartProps {
   /** A conflict waits for its answer: nothing can be started before it. */
@@ -28,7 +30,13 @@ export function StrategyStart({disabled, onBuild, onPaste, onWrite, fromQuestion
           {t('search', 'pasteOpen')}
         </Button>
         {onWrite && (
-          <Button variant="link" size="sm" onClick={onWrite}>
+          <Button
+            variant="link"
+            size="sm"
+            // It wraps under the buttons: its words start where they start.
+            className={cn(QUIET_LINK, '-ml-2.5 [@media(pointer:coarse)]:-ml-3.5')}
+            onClick={onWrite}
+          >
             {t('protocolSearch', 'write')}
           </Button>
         )}

@@ -170,7 +170,7 @@ off and says which.
 - **Best match** and **Random 10** are buttons that show which one is pressed, not radios: a press asks PubMed, and a second press goes
   back to the first ten. Once one is pressed, its first ten follow each new checked query. While the view is hidden no records are asked.
 - The line that compares also stands under the start screen when the protocol holds text and there is no strategy yet.
-- "Different from the protocol" has a menu: **Compare**, and **Use the protocol's strategy** (`saved` only): after a
+- "Different from the protocol" has **Compare** beside it, and a menu with **Use the protocol's strategy** (`saved` only): after a
   confirmation the frozen document becomes the working strategy by the normal autosave, known articles and peer review kept.
 - `question_changed`: one line, "The research question changed after this strategy was saved."
 - Not a manager: "A manager saves this to the protocol." Viewer: reads all, checks nothing.
@@ -191,7 +191,8 @@ off and says which.
   which leads back to Search. After a change of account nothing is told.
 - An AI draft that ends while only fields of `searches` have unsaved edits lands, and those edits stay.
 - `STRATEGY_CHANGED`: the new strategy loads. If its query and limits are the ones that were on screen, the page sends once
-  more by itself; otherwise "[Name] changed the strategy. Read it and save again."
+  more by itself; otherwise "[Name] changed the strategy. Read it and save again." If the page's edits of `searches` changed
+  meanwhile, it sends nothing again and says "You edited the protocol while it was being saved. Check your edits and save again."
 - First save over typed text, or over hand-typed dates or languages: a dialog shows old and new, with **Replace** or
   **Keep the text and add the query** for the text. Otherwise it saves at once. The server refuses typed text only, so the page finds
   the hand-typed dates and languages itself, before it sends anything: a stored value that is not blank, that the strategy's limit would

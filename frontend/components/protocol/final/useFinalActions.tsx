@@ -12,6 +12,7 @@ import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {openClashKeys, useProtocolFact, useStarting} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
 import {formatLocalDate} from '@/lib/format-date';
+import {isShown} from '@/lib/isShown';
 import type {ProtocolFieldKey, ProtocolRead} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
 
@@ -33,8 +34,8 @@ interface Options {
   goTo: ReturnType<typeof useGoToField>;
   /** The page holds unsaved edits. */
   unsaved: boolean;
-  /** Grows when another part of the page asks for *Record amendment*. */
-  amendAsked: number;
+  /** A new object each time another part of the page asks for *Record amendment*, with what gets the focus back. */
+  amendAsked: {opener: HTMLElement} | null;
 }
 
 export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved, amendAsked}: Options): {
@@ -60,9 +61,14 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved, amendA
   const amendable = Boolean(canEdit && marks?.final && marks.final.changed.length > 0);
   const withdrawable = Boolean(canEdit && marks?.can_withdraw);
   const [answered, setAnswered] = useState(amendAsked);
+  /** What opened the amend dialog outside the bar. */
+  const [amendOpener, setAmendOpener] = useState<HTMLElement | null>(null);
   if (answered !== amendAsked) {
     setAnswered(amendAsked);
-    if (amendable && !off) setOpen('amend');
+    if (amendable && !off) {
+      setOpen('amend');
+      setAmendOpener(amendAsked?.opener ?? null);
+    }
   }
   // A newer read can take away what an open dialog asks about: it closes, and cannot come back by itself.
   const gone = (open === 'mark' && !markable) || (open === 'amend' && !amendable) || (open === 'withdraw' && !withdrawable);
@@ -104,7 +110,10 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved, amendA
           id: 'amend',
           label: t('protocolFinal', 'amendButton'),
           icon: FilePenLine,
-          onSelect: () => setOpen('amend'),
+          onSelect: () => {
+            setAmendOpener(null);
+            setOpen('amend');
+          },
           disabled: off,
         };
         // It stands where Mark as final stood, under the same id: the focus returns to either alike.
@@ -150,11 +159,12 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved, amendA
     if (!doc.saving) setDraft(null);
     close();
   };
-  /** After the mark or the amend dialog: their button may be gone, or off. */
-  const focusAfterDialog = () => {
+  /** After the mark or the amend dialog: what opened it, or the button of the bar, may be gone, or off. */
+  const focusAfterDialog = (opener: HTMLElement | null = null) => {
     // A refusal can leave a clash, which turns the button off: the choice it asks for takes the focus, as after Save.
     const clash = document.getElementById(CLASH_FIRST_BUTTON_ID);
     if (clash) clash.focus();
+    else if (opener?.isConnected && isShown(opener)) opener.focus();
     else focusMarkControl();
   };
   const dialogs = (
@@ -185,7 +195,7 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved, amendA
         onReasonChange={(reason) => setDraft({reason, last: marks?.last ?? null})}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          focusAfterDialog();
+          focusAfterDialog(amendOpener);
         }}
       />
       <WithdrawDialog

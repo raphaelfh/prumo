@@ -105,6 +105,26 @@ describe('LimitsSection', () => {
     expect(api.puts[0].document).toMatchObject({limits: {humans: null}});
   });
 
+  it.each([
+    ['who can open the panel reads dates and languages there only', true],
+    ['who can only read has them here, with their reasons', false],
+  ])('%s', async (_, canReview) => {
+    const document = {
+      ...blocksStrategy(word('asthma')),
+      limits: {
+        dates: {from_date: '2010-01-01', to_date: null, reason: 'New drug'},
+        languages: {languages: ['english'], reason: 'Read by us'},
+        types: null,
+        humans: null,
+      },
+    } as StrategyDocument;
+    start(document, canReview);
+    const section = within(await screen.findByRole('region', {name: canReview ? 'More limits' : 'Limits'}));
+    for (const text of ['Publication dates', 'New drug', 'Language', 'Read by us']) {
+      expect(section.queryAllByText(text)).toHaveLength(canReview ? 0 : 1);
+    }
+  });
+
   it('half a date in the open panel and half a source in its form are not sent, and a known article added meanwhile is', async () => {
     const api = start();
     await press('Add a source');

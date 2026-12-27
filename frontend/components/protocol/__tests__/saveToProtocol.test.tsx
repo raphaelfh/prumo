@@ -487,7 +487,14 @@ describe('after a save', () => {
     // Closed, it does not come back by itself.
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await waitFor(() => expect(within(screen.getByRole('banner')).getByRole('button', {name: 'Record amendment'})).toHaveFocus());
+    // Back to what opened it: the link of the pane, or the button of the header.
+    const link = pane.getByRole('button', {name: 'Record amendment'});
+    const button = () => within(screen.getByRole('banner')).getByRole('button', {name: 'Record amendment'});
+    await waitFor(() => expect(link).toHaveFocus());
+    await userEvent.click(button());
+    await screen.findByRole('dialog', {name: 'Record an amendment'});
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(button()).toHaveFocus());
   });
 
   it('without a final mark nothing is said of an amendment', async () => {

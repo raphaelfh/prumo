@@ -1,6 +1,7 @@
 /** Save to protocol, why it is off, and what is said after it. */
 import {useId, type Ref} from 'react';
 
+import {LINE_LINK} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {openClashKeys, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
@@ -37,7 +38,8 @@ interface SaveToProtocolProps {
   stateId: string;
   buttonRef: Ref<HTMLButtonElement>;
   goTo: (key: ProtocolFieldKey) => void;
-  onAmend: () => void;
+  /** `opener` gets the focus back. */
+  onAmend: (opener: HTMLElement) => void;
 }
 
 export function SaveToProtocol(props: SaveToProtocolProps) {
@@ -79,7 +81,7 @@ function ManagerSave({doc, draft, off, saving, stateId, buttonRef, goTo, onAmend
             {t('protocolSearch', REASONS[reason])}
           </p>
           {reason === 'edits' && (
-            <Button variant="link" size="xs" className="-ml-2" onClick={goToEdit}>
+            <Button variant="link" size="xs" className={LINE_LINK} onClick={goToEdit}>
               {t('protocolSearch', 'goToField')}
             </Button>
           )}
@@ -91,7 +93,8 @@ function ManagerSave({doc, draft, off, saving, stateId, buttonRef, goTo, onAmend
           {t('protocolSearch', 'saveFailed')}
         </p>
       )}
-      {changed !== null && off !== 'same' && (
+      {/* Edits that wait for their own save are the reason above: it names the next step. */}
+      {changed !== null && off !== 'same' && !(changed === 'edits' && off === 'edits') && (
         <p role="alert" className="text-destructive">
           {changed === 'edits'
             ? t('protocolSearch', 'youEdited')
@@ -106,7 +109,7 @@ function ManagerSave({doc, draft, off, saving, stateId, buttonRef, goTo, onAmend
             <p role="status" className="text-foreground">
               {t('protocolSearch', 'saved')}
             </p>
-            <Button variant="link" size="xs" className="-ml-2" onClick={() => guardedNavigate(`/projects/${projectId}?tab=search`)}>
+            <Button variant="link" size="xs" className={LINE_LINK} onClick={() => guardedNavigate(`/projects/${projectId}?tab=search`)}>
               {t('protocolSearch', 'goToSources')}
             </Button>
           </div>
@@ -116,10 +119,10 @@ function ManagerSave({doc, draft, off, saving, stateId, buttonRef, goTo, onAmend
               <Button
                 variant="link"
                 size="xs"
-                className="-ml-2"
+                className={LINE_LINK}
                 aria-disabled={amendOff}
-                onClick={() => {
-                  if (!amendOff) onAmend();
+                onClick={(event) => {
+                  if (!amendOff) onAmend(event.currentTarget);
                 }}
               >
                 {t('protocolSearch', 'recordAmendment')}

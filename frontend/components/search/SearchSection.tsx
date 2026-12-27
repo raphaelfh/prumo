@@ -26,6 +26,7 @@ import {useSearches} from '@/hooks/search/useSearches';
 import {useStrategyRead} from '@/hooks/search/useStrategyRead';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {t} from '@/lib/copy';
+import {cn} from '@/lib/utils';
 import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
 import {searchViewLink} from '@/lib/protocol/view';
 import {importUnderWay} from '@/lib/search/rowStatus';
@@ -70,8 +71,12 @@ export function SearchSection({projectId}: {projectId: string}) {
   const {data, isError, dataUpdatedAt, refetch} = useSearches(projectId);
   const [searchParams] = useSearchParams();
   const panel = searchParams.get('searchPanel');
-  // The strategy, whose concepts the register panel searches.
-  const reading = useStrategyRead(projectId, panel === 'register');
+  const nothingYet = data?.searches.length === 0;
+  // The strategy, whose concepts the register panel searches. With no search yet the way in names it.
+  const reading = useStrategyRead(projectId, panel === 'register' || nothingYet);
+  const planned = reading.document !== null;
+  // Until the read answers, the line and the first button keep their place unseen: they would change under the pointer.
+  const settled = planned || reading.page !== undefined || reading.loadError !== null;
   // The last search run here: said when its import did not start.
   const [saved, setSaved] = useState<SearchStarted | null>(null);
   // The search whose row takes the focus, once it is in the list.
@@ -253,7 +258,8 @@ export function SearchSection({projectId}: {projectId: string}) {
   };
 
   useSetHeaderActions(
-    canReview ? (
+    // With no search yet the page itself offers both, in words.
+    canReview && !nothingYet ? (
       <>
         <Button variant="outline" size="sm" className="shrink-0" title={t('search', 'pasteOpen')} onClick={openPaste}>
           <ClipboardPaste className="h-3.5 w-3.5 @[46.25rem]/headerbar:mr-1.5" strokeWidth={1.5} aria-hidden="true" />
@@ -413,14 +419,14 @@ export function SearchSection({projectId}: {projectId: string}) {
             </div>
           )}
           {!data.can_review && <p className="max-w-[36em] text-muted-foreground">{t('search', 'readOnly')}</p>}
-          {data.searches.length === 0 && (
+          {nothingYet && (
             <div className="max-w-[36em] py-6">
               <h2 className="font-medium text-foreground">{t('search', 'emptyTitle')}</h2>
-              <p className="text-muted-foreground">{t('search', 'emptyBody')}</p>
+              <p className={cn('text-muted-foreground', !settled && 'invisible')}>{planned ? t('search', 'emptyPlanned') : t('search', 'emptyBody')}</p>
               {data.can_review && (
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button variant="outline" size="sm" onClick={onBuild}>
-                    {t('strategy', 'build')}
+                  <Button variant="outline" size="sm" className={settled ? undefined : 'invisible'} onClick={onBuild}>
+                    {planned ? t('protocolSearch', 'openSearch') : t('strategy', 'build')}
                   </Button>
                   <Button variant="outline" size="sm" onClick={openPaste}>
                     {t('search', 'pasteOpen')}

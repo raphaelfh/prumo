@@ -589,7 +589,7 @@ test.describe("The final mark", () => {
       await expect(label(page), where).toBeVisible({ visible: labelled && width >= 988 });
       await expect(page.getByRole("button", { name: "Save", exact: true }), where).toBeVisible();
       // The page's name is whole; a project's long name beside it, from 800, may be cut.
-      expect(await barFaults(page, width < 400 ? {} : { section: "Protocol" }), where).toEqual([]);
+      expect(await barFaults(page, width < 400 ? {} : { section: view === "search" ? "Search" : "Protocol" }), where).toEqual([]);
     }
   }
 

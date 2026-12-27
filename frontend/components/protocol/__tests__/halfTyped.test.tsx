@@ -60,7 +60,7 @@ function mount(values: Parameters<typeof createProtocolServer>[0] = {}) {
     useLeaveGuard(useProtocolFact(doc, isDirty), () => false);
     return (
       <>
-        <ProtocolHeaderActions doc={doc} projectName="Heart" saveIsSecond={false} amendAsked={0} />
+        <ProtocolHeaderActions doc={doc} projectName="Heart" saveIsSecond={false} amendAsked={null} />
         <ProtocolNotices doc={doc} />
         <ProtocolSection doc={doc} section="question" registerSection={noop} />
         <ProtocolSection doc={doc} section="eligibility" registerSection={noop} />

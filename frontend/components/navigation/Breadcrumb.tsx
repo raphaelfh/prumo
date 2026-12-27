@@ -3,7 +3,8 @@
  *
  *   /               → Projects
  *   /settings       → Settings
- *   /projects/:id   → <project name> › <section>   (section keeps its info tooltip)
+ *   /projects/:id   → <project name> › <section>   (section keeps its info tooltip;
+ *                     the protocol's Search view is named Search)
  *
  * This replaces three ad-hoc title treatments — the Topbar brand block, the
  * Topbar section title and the `/settings` page title — with one
@@ -36,6 +37,7 @@ import {type HeaderBack, useHeaderBack} from '@/contexts/HeaderActionsContext';
 import {useSidebar} from '@/contexts/SidebarContext';
 import {t} from '@/lib/copy';
 import {isShown} from '@/lib/isShown';
+import {viewOf} from '@/lib/protocol/view';
 
 type BreadcrumbRoot = {kind: 'loading'} | {kind: 'text'; text: string};
 
@@ -151,6 +153,9 @@ export const AppBreadcrumb: React.FC = () => {
   const inSidebar = !sidebarCollapsed && (project !== undefined || root.kind === 'loading');
   const beside = besideSection && hasWideViews(activeSection) ? 'wide' : 'usual';
   const fold = ROOT_FOLD[beside][inSidebar ? 'inSidebar' : 'onlyHere'];
+  // Search is a view of the protocol, and an entry of the sidebar by that name.
+  const onSearch = activeSection === 'protocol' && viewOf(new URLSearchParams(location.search)) === 'search';
+  const section = onSearch ? t('protocol', 'sectionSearch') : (tabIdToLabel[activeSection ?? ''] ?? '');
   const besideViews = besideSection && getSectionViews(activeSection).length > 0;
 
   if (back !== null) {
@@ -193,7 +198,7 @@ export const AppBreadcrumb: React.FC = () => {
           <Crumb
             className={cn('min-w-0', !besideViews && '@[50rem]/headerbar:shrink-0')}
             textClassName="text-header-title text-muted-foreground"
-            text={tabIdToLabel[activeSection] ?? ''}
+            text={section}
           />
           {descriptionKey !== undefined && (
               <Tooltip>

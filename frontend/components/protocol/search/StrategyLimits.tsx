@@ -71,6 +71,7 @@ export function heldOver({dates, languages}: HeldLimits, {limits}: BlocksStrateg
 const PROBLEM_COPY = {reason: 'needReason', choice: 'needChoice', date: 'needDate', part: 'partDate'} as const;
 type Problem = keyof typeof PROBLEM_COPY;
 export type LimitProblems = {[kind in keyof HeldLimits]: Problem | null};
+export const NO_PROBLEM: LimitProblems = {dates: null, languages: null};
 
 const noDate = ({from, to, part}: WrittenDates) => !from && !to && part.length === 0;
 
@@ -201,6 +202,7 @@ export function StrategyLimits({document, saved, held, onHold, problems, locked,
         </div>
         <Reason
           label={t('protocolSearch', 'datesReason')}
+          placeholder={t('protocolSearch', 'datesReasonHint')}
           value={dates.reason}
           onChange={(reason) => writeDates({reason})}
           locked={locked}
@@ -244,6 +246,7 @@ export function StrategyLimits({document, saved, held, onHold, problems, locked,
         </div>
         <Reason
           label={t('protocolSearch', 'languagesReason')}
+          placeholder={t('protocolSearch', 'languagesReasonHint')}
           value={languages.reason}
           onChange={(reason) => writeLanguages({reason})}
           locked={locked}
@@ -267,6 +270,7 @@ function ProblemLine({id, children}: {id: string; children: ReactNode}) {
 
 interface ReasonProps {
   label: string;
+  placeholder: string;
   value: string;
   onChange: (reason: string) => void;
   locked: boolean;
@@ -274,7 +278,7 @@ interface ReasonProps {
   problemId: string | undefined;
 }
 
-function Reason({label, value, onChange, locked, problemId}: ReasonProps) {
+function Reason({label, placeholder, value, onChange, locked, problemId}: ReasonProps) {
   const id = useId();
   return (
     <div className="space-y-1.5">
@@ -282,6 +286,7 @@ function Reason({label, value, onChange, locked, problemId}: ReasonProps) {
       <Input
         id={id}
         size="sm"
+        placeholder={placeholder}
         maxLength={MAX_REASON_LENGTH}
         disabled={locked}
         aria-invalid={problemId !== undefined}

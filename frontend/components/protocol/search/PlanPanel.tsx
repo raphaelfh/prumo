@@ -3,14 +3,14 @@
  * Dates and languages are limits of a strategy with concepts, and fields of the protocol without one.
  */
 import {ChevronRight} from 'lucide-react';
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 import {ProtocolField} from '@/components/protocol/ProtocolField';
 import {
   limitProblems,
+  NO_PROBLEM,
   StrategyLimits,
   type HeldLimits,
-  type LimitProblems,
 } from '@/components/protocol/search/StrategyLimits';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
@@ -36,8 +36,6 @@ const DATES = ['protocol_metadata.search_date_from', 'protocol_metadata.search_d
 const MORE = PROTOCOL_KEYS.filter((key) => PROTOCOL_FIELDS[key].section === 'searches' && PROTOCOL_FIELDS[key].rare);
 export const isBehindMore = (key: ProtocolFieldKey): boolean => MORE.includes(key);
 
-const NO_PROBLEM: LimitProblems = {dates: null, languages: null};
-
 interface PanelProps {
   doc: ProtocolDocumentApi;
   draft: StrategyDraft;
@@ -58,9 +56,22 @@ interface PlanPanelProps extends PanelProps {
   onCloseAutoFocus: (event: Event) => void;
 }
 
+/** The browser tells of a date typed in part only as its box is left, and Escape closes without leaving it. */
+function leaveDateBox() {
+  const active = document.activeElement;
+  if (active instanceof HTMLInputElement && active.type === 'date') active.blur();
+}
+
 export function PlanPanel({open, onCloseAutoFocus, ...panel}: PlanPanelProps) {
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && panel.onClose()}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) return;
+        leaveDateBox();
+        panel.onClose();
+      }}
+    >
       <DialogContent
         size="md"
         onCloseAutoFocus={onCloseAutoFocus}
@@ -76,6 +87,22 @@ export function PlanPanel({open, onCloseAutoFocus, ...panel}: PlanPanelProps) {
 /** Mounted with the dialog's content: what *Done* said of a limit goes with it. */
 function Panel({doc, draft, concepts, loading, held, onHold, more, onMore, asked, onArrived, onClose}: PanelProps) {
   const [said, setSaid] = useState(NO_PROBLEM);
+  // Counts the times *Done* refused: each moves the focus, and nothing written after does.
+  const [refused, setRefused] = useState(0);
+  const limits = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (refused === 0) return;
+    const wrong = limits.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    // Of languages none of which is chosen, the first.
+    (wrong ?? document.getElementById(fieldId('protocol_metadata.language_restrictions', PLAN_PREFIX)))?.focus();
+  }, [refused]);
+  const firstOfMore = useRef<HTMLDivElement>(null);
+  const morePressed = useRef(false);
+  useEffect(() => {
+    // Below the fold of a short window, a press would seem to do nothing.
+    if (more && morePressed.current) firstOfMore.current?.scrollIntoView?.({block: 'nearest'});
+    morePressed.current = false;
+  }, [more]);
   useEffect(() => {
     // The dates and languages are drawn once the strategy is read.
     const field = asked && document.getElementById(fieldId(asked, PLAN_PREFIX));
@@ -86,8 +113,9 @@ function Panel({doc, draft, concepts, loading, held, onHold, more, onMore, asked
 
   const done = () => {
     const problems = concepts ? limitProblems(held) : NO_PROBLEM;
-    if (problems.dates || problems.languages) setSaid(problems);
-    else onClose();
+    if (!problems.dates && !problems.languages) return onClose();
+    setSaid(problems);
+    setRefused((count) => count + 1);
   };
   const field = (key: ProtocolFieldKey) => <ProtocolField key={key} doc={doc} fieldKey={key} idPrefix={PLAN_PREFIX} />;
 
@@ -102,29 +130,38 @@ function Panel({doc, draft, concepts, loading, held, onHold, more, onMore, asked
         {loading ? (
           <Skeleton role="status" aria-label={t('common', 'loading')} className="h-24" />
         ) : concepts ? (
-          <StrategyLimits
-            document={concepts}
-            saved={draft.saved}
-            held={held}
-            onHold={(change) => {
-              onHold(change);
-              // What was said of a limit goes as it is written again.
-              setSaid((now) => ({
-                dates: 'dates' in change ? null : now.dates,
-                languages: 'languages' in change ? null : now.languages,
-              }));
-            }}
-            problems={said}
-            locked={draft.conflict !== null || !draft.page?.can_review}
-            onEdit={draft.edit}
-          />
+          <div ref={limits} className="space-y-6">
+            <StrategyLimits
+              document={concepts}
+              saved={draft.saved}
+              held={held}
+              onHold={(change) => {
+                onHold(change);
+                // What was said of a limit goes as it is written again.
+                setSaid((now) => ({
+                  dates: 'dates' in change ? null : now.dates,
+                  languages: 'languages' in change ? null : now.languages,
+                }));
+              }}
+              problems={said}
+              locked={draft.conflict !== null || !draft.page?.can_review}
+              onEdit={draft.edit}
+            />
+          </div>
         ) : (
           <>
             <div className="grid gap-3 sm:grid-cols-2">{DATES.map(field)}</div>
             {field('protocol_metadata.language_restrictions')}
           </>
         )}
-        <Collapsible open={more} onOpenChange={onMore} className="space-y-6">
+        <Collapsible
+          open={more}
+          onOpenChange={(next) => {
+            morePressed.current = next;
+            onMore(next);
+          }}
+          className="space-y-6"
+        >
           <CollapsibleTrigger
             className={`group relative flex items-center gap-1 rounded-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring ${COARSE_HIT}`}
           >
@@ -135,7 +172,13 @@ function Panel({doc, draft, concepts, loading, held, onHold, more, onMore, asked
             />
             {t('protocolSearch', 'more')}
           </CollapsibleTrigger>
-          <CollapsibleContent className="space-y-6">{MORE.map(field)}</CollapsibleContent>
+          <CollapsibleContent className="space-y-6">
+            {MORE.map((key, index) => (
+              <div key={key} ref={index === 0 ? firstOfMore : undefined}>
+                {field(key)}
+              </div>
+            ))}
+          </CollapsibleContent>
         </Collapsible>
       </DialogBody>
       <DialogFooter>

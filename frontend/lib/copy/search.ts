@@ -29,6 +29,7 @@ export const search = {
     groupDatabases: 'Databases',
     groupRegisters: 'Registers',
     emptyTitle: 'No search yet',
+    emptyPlanned: 'The strategy is in Search. It has not been run yet.',
     emptyBody: 'Every search is kept here with its date, its text and how many records came in.',
     loadErrorTitle: 'Could not load the searches',
     loadErrorMessage: 'Check your connection and try again.',

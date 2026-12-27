@@ -3,7 +3,7 @@ import {act, fireEvent, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http} from 'msw';
 import {toast} from 'sonner';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, onTestFinished, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
@@ -195,6 +195,34 @@ describe('a text typed by hand', () => {
     await screen.findByText(SAVED);
     expect(posts[1]).toMatchObject({base_version: 3, placement: 'append', keep: [{key: 'search_strategy', current: TYPED}]});
     expect(protocol.stored('search_strategy')).toBe(`${TYPED}\n\nPubMed strategy:\n${QUERY}`);
+  });
+
+  it('the second question starts on Cancel: Enter replaces nothing', async () => {
+    // As in a browser: a dialog that closes fades out first, and the next question finds it still there.
+    const real = window.getComputedStyle.bind(window);
+    const styles = vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) => {
+      const style = real(element, pseudo);
+      if (!element.hasAttribute('data-state')) return style;
+      return new Proxy(style, {
+        get(of, name) {
+          if (name === 'animationName') return element.getAttribute('data-state');
+          const value: unknown = Reflect.get(of, name, of);
+          return typeof value === 'function' ? value.bind(of) : value;
+        },
+      });
+    });
+    onTestFinished(() => styles.mockRestore());
+    const {protocol, posts} = open({strategy: strategyRead(since('2010-01-01')), values: {[FROM]: '1999-01-01'}});
+    await saveNow();
+    const first = await dialog(CLASH_TITLE);
+    first.getByRole('button', {name: 'Replace'}).focus();
+    await userEvent.keyboard('{Enter}');
+    const second = await dialog(TYPED_TITLE);
+    await waitFor(() => expect(second.getByRole('button', {name: 'Cancel'})).toHaveFocus());
+    await userEvent.keyboard('{Enter}');
+    await wait(50);
+    expect(posts.map(({placement}) => placement)).toEqual([null]);
+    expect(protocol.stored('search_strategy')).toBe(TYPED);
   });
 
   it('append refused again offers Replace only', async () => {
@@ -423,11 +451,21 @@ describe('a strategy that changed', () => {
       await press('Strategy view');
     }
     await release();
-    expect(await screen.findByText('You edited the protocol while it was being saved. Check your edits and save again.')).toHaveAttribute('role', 'alert');
+    const EDITED = 'You edited the protocol while it was being saved. Check your edits and save again.';
+    if (field === 'Databases') expect(await screen.findByText(EDITED)).toHaveAttribute('role', 'alert');
+    // The reason that Save is off says what to do next: one step, not two.
+    else expect(await screen.findByText('Save or discard your edits first.')).toBeVisible();
     await wait(50);
+    if (field !== 'Databases') expect(screen.queryByText(EDITED)).toBeNull();
     expect(posts).toHaveLength(1);
     expect(protocol.stored('search_strategy')).toBe('');
     expect(protocol.stored(DATABASES)).toEqual(['A']);
+    // Stored with the page's own Save, there are no edits left to check.
+    await userEvent.click(await within(screen.getByRole('banner')).findByRole('button', {name: 'Save'}));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Save'}));
+    await noDialog();
+    await waitFor(() => expect(screen.queryByText('Save or discard your edits first.')).toBeNull());
+    expect(screen.queryByText(EDITED)).toBeNull();
   });
 
   it("a strategy that changed is sent again when only a colleague's edit reached the page meanwhile", async () => {

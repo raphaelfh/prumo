@@ -7,7 +7,7 @@ import {PlanLine} from '@/components/protocol/search/PlanLine';
 import {ProtocolState} from '@/components/protocol/search/ProtocolState';
 import {ReplaceDialog} from '@/components/protocol/search/ReplaceDialog';
 import {SaveToProtocol} from '@/components/protocol/search/SaveToProtocol';
-import {heldOver, limitProblems, NOTHING_HELD, type HeldLimits} from '@/components/protocol/search/StrategyLimits';
+import {heldOver, limitProblems, NO_PROBLEM, NOTHING_HELD, type HeldLimits} from '@/components/protocol/search/StrategyLimits';
 import {StrategyView} from '@/components/search/strategy/StrategyView';
 import {useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
@@ -17,6 +17,7 @@ import {useSaveOff} from '@/hooks/protocol/useSaveOff';
 import {useSaveSearch} from '@/hooks/protocol/useSaveSearch';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
+import {t} from '@/lib/copy';
 import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
 import {isFieldKey, PROTOCOL_FIELDS, type ProtocolFieldKey} from '@/lib/protocol/fields';
 
@@ -40,7 +41,7 @@ interface ProtocolSearchViewProps {
   visible: boolean;
   onUnfinished: OnUnfinished;
   /** Opens the dialog of the header that records an amendment. */
-  onAmend: () => void;
+  onAmend: (opener: HTMLElement) => void;
 }
 
 export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}: ProtocolSearchViewProps) {
@@ -61,6 +62,9 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
   const [held, setHeld] = useState(NOTHING_HELD);
   const hold = (change: Partial<HeldLimits>) => setHeld((now) => ({...now, ...change}));
   const problems = limitProblems(held);
+  const [closing, setClosing] = useState(false);
+  // What the panel dropped as it was closed: the line above the strategy says so.
+  const [notKept, setNotKept] = useState(NO_PROBLEM);
   useUnfinished(concepts !== null && (problems.dates !== null || problems.languages !== null), onUnfinished);
   // Another strategy took the place of the one the limits were written for. The other version of a conflict
   // drops nothing that was never sent.
@@ -68,7 +72,14 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
   if (heldFor.revision !== draft.revision || heldFor.restarts !== draft.restarts) {
     setHeldFor({revision: draft.revision, restarts: draft.restarts});
     setHeld(heldFor.restarts === draft.restarts && concepts ? heldOver(held, concepts, draft.saved) : NOTHING_HELD);
+    setNotKept(NO_PROBLEM);
   }
+  // Of a limit only what is not whole is held. Here, not in the event: a date typed in part is told as its box is left.
+  if (closing) {
+    setClosing(false);
+    setHeld(NOTHING_HELD);
+    if (concepts) setNotKept(problems);
+  } else if (panelOpen && notKept !== NO_PROBLEM) setNotKept(NO_PROBLEM);
 
   // A field asked for in another view. Taken once: the entry is replaced, so that a reload does not open it again.
   const asked = visible ? askedIn(location.state) : null;
@@ -104,8 +115,7 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
     setPanelOpen(false);
     setMore(false);
     setToFocus(null);
-    // Of a limit only what is not whole is held.
-    setHeld(NOTHING_HELD);
+    setClosing(true);
   };
   const query = useProtocolQuery(doc, draft.saved?.row_version ?? null, draft.page !== undefined);
   // Here, not in the pane: the pane goes with *Start over*.
@@ -124,6 +134,10 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
         onEdit={mayEdit ? () => setPanelOpen(true) : undefined}
         editRef={editButton}
       />
+      <div role="status" className="px-2 text-[13px] text-muted-foreground">
+        {notKept.dates && <p className="pt-1">{t('protocolSearch', 'datesNotKept')}</p>}
+        {notKept.languages && <p className="pt-1">{t('protocolSearch', 'languagesNotKept')}</p>}
+      </div>
       <StrategyView
         projectId={doc.projectId}
         draft={draft}

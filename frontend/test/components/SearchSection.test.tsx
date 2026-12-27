@@ -69,6 +69,16 @@ describe('SearchSection', () => {
     expect(screen.queryByRole('textbox', {name: 'PubMed query'})).toBeNull();
   });
 
+  it('with a strategy and no search it opens Search, and says that nothing was run', async () => {
+    serve(() => []);
+    serveStrategy(strategyRead(textStrategy('asthma')));
+    renderSearch();
+    expect(await screen.findByText('The strategy is in Search. It has not been run yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Build a search'})).toBeNull();
+    await userEvent.click(screen.getByRole('button', {name: 'Open Search'}));
+    await waitFor(() => expect(window.location.search).toBe('?tab=protocol&protocolTab=search'));
+  });
+
   it('a failed read offers to try again', async () => {
     server.use(
       http.get(URL, () => HttpResponse.json({ok: false, error: {code: 'INTERNAL_ERROR', message: 'x'}}, {status: 500})),

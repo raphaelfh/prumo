@@ -49,8 +49,8 @@ function LoadedProtocol({projectId, projectName, initial}: ProtocolPageProps & {
   const [unfinished, setUnfinished] = useState(0);
   const onUnfinished = useCallback((change: 1 | -1) => setUnfinished((count) => count + change), []);
 
-  // Counts the presses of *Record amendment* in Search: the header has the dialog.
-  const [amendAsked, setAmendAsked] = useState(0);
+  // The latest press of *Record amendment* in Search: the header has the dialog.
+  const [amendAsked, setAmendAsked] = useState<{opener: HTMLElement} | null>(null);
 
   const wasOnSearch = useRef(onSearch);
   useEffect(() => {
@@ -99,7 +99,7 @@ function LoadedProtocol({projectId, projectName, initial}: ProtocolPageProps & {
             draft={draft}
             visible={onSearch}
             onUnfinished={onUnfinished}
-            onAmend={() => setAmendAsked((count) => count + 1)}
+            onAmend={(opener) => setAmendAsked({opener})}
           />
         )}
       </div>

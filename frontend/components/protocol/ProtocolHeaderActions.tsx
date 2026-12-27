@@ -57,8 +57,8 @@ interface ProtocolHeaderActionsProps {
   projectName: string;
   /** The view has a filled button of its own. */
   saveIsSecond: boolean;
-  /** Grows when the page asks to record an amendment. */
-  amendAsked: number;
+  /** A new object each time the page asks to record an amendment, with what gets the focus back. */
+  amendAsked: {opener: HTMLElement} | null;
 }
 
 /**

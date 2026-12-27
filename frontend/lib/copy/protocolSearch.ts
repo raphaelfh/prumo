@@ -23,6 +23,10 @@ export const protocolSearch = {
     publishedTo: 'Published to',
     datesReason: 'Reason for the dates',
     languagesReason: 'Reason for the languages',
+    datesReasonHint: 'Why only these years? Needed to use the dates.',
+    languagesReasonHint: 'Why only these languages? Needed to use them.',
+    datesNotKept: 'What you wrote for the dates was not kept. They need whole dates and a reason.',
+    languagesNotKept: 'What you wrote for the languages was not kept. They need at least one language and a reason.',
     panelStrategyHint:
       'Dates and languages are limits of the strategy. Databases and More are fields of the protocol.',
     same: 'Same as the protocol',
