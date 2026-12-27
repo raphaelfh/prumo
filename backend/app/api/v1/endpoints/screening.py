@@ -45,7 +45,10 @@ router = APIRouter()
 _ASSIGNMENT_NOT_FOUND = "Screening assignment not found"
 
 
-@router.get("/projects/{project_id}/screening/config")
+@router.get(
+    "/projects/{project_id}/screening/config",
+    responses={404: {"description": "Project not found"}},
+)
 @limiter.limit("60/minute")
 async def get_screening_config(
     request: Request,
@@ -53,7 +56,12 @@ async def get_screening_config(
     db: DbSession,
     user_sub: UUID = Depends(require_project_scope),
 ) -> ApiResponse[ScreeningConfigRead]:
-    config = await ScreeningConfigService(db).read(project_id, user_sub)
+    try:
+        config = await ScreeningConfigService(db).read(project_id, user_sub)
+    except ProjectNotFoundError as exc:  # deleted after the gate
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Project not found"
+        ) from exc
     return ApiResponse.success(config, trace_id=getattr(request.state, "trace_id", None))
 
 

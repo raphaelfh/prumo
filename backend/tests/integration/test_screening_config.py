@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import get_current_user
 from app.main import app
+from app.services.project_ai_context import ProjectNotFoundError
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.screening_fixtures import (
@@ -171,3 +172,17 @@ async def test_config_counts_the_kept_records_in_full_text(db_session: AsyncSess
     data = (await _get_as(db_session, MANAGER, _config_path(project_id))).json()["data"]
 
     assert (data["enrolled"], data["full_text_enrolled"]) == (5, 2)
+
+
+async def test_a_project_deleted_while_its_config_is_read_answers_404(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project_id, _ = await _project_with_articles(db_session, 0)
+
+    async def deleted(*_args: object) -> list[str]:
+        raise ProjectNotFoundError
+
+    monkeypatch.setattr("app.services.screening_config_service.load_exclusion_reasons", deleted)
+    response = await _get_as(db_session, MANAGER, _config_path(project_id))
+    assert response.status_code == 404
+    assert response.json()["error"]["message"] == "Project not found"
