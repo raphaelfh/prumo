@@ -108,6 +108,8 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
   const saving = state.unsaved && !failed;
   const here = failed !== null && failed.record.id === id;
   const unsaved = here ? (failed.decision as Answer) : tried?.decision;
+  /** Said and offered again only once the other answer, on its way now, is saved. */
+  const waited = saving ? null : tried;
   /** The note of the answer that stands. Of a ruling, the server shows none. */
   const kept = (mode?.is === 'change' && read?.my_decision?.rationale) || '';
   const note = (id && state.notes[id]) ?? kept;
@@ -178,7 +180,7 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
     // It is given again on its own page.
     const place: Record<string, string> = failed.kind === 'answer' ? {read: '1'} : {article: failed.record.articleId};
     retry = () => go('title_abstract', place);
-  } else if (!failed && tried) retry = () => send(tried.decision, tried);
+  } else if (!failed && waited) retry = () => send(waited.decision, waited);
 
   const undo = () =>
     void queue.undo().then((undone) => {
@@ -265,17 +267,17 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
       turn={turn}
       note={takesAnswer && id ? {id, text: note, closed: saving} : undefined}
       bar={{
-        answers: takesAnswer ? {onAnswer: give, offered, keep, unsaved} : undefined,
+        answers: takesAnswer ? {onAnswer: give, offered, keep, unsaved: saving ? undefined : unsaved} : undefined,
         refusal,
         waits: takesAnswer ? waits : null,
         saving,
       }}
       notSaved={
-        failed || tried
+        failed || waited
           ? {
               record: failed && !here ? failed.record.name : undefined,
-              error: failed ? failed.error : tried?.error,
-              reason: !failed && tried?.error === null ? t('screeningRead', 'otherNotSaved') : undefined,
+              error: failed ? failed.error : waited?.error,
+              reason: !failed && waited?.error === null ? t('screeningRead', 'otherNotSaved') : undefined,
               onRetry: retry,
             }
           : undefined

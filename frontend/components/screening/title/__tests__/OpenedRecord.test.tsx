@@ -566,6 +566,34 @@ describe('OpenedRecord: what was not stored stays', () => {
     await waitFor(() => expect(state.rulings).toMatchObject([{id: 'a2', decision: 'include'}]));
   });
 
+  it('…and while that one is on its way it is not said to be saved', async () => {
+    const WAITED = 'Another answer had to be saved first. Send this one again.';
+    const {state} = backend({1: {}, 2: DIFFER, 3: {}});
+    state.refusals = [offline];
+    mount(TWO, 'title_abstract&read=1');
+    await reading('Barros');
+    key('e');
+    await screen.findByRole('button', {name: 'Retry'});
+    cleanup();
+    mount(TWO, 'second_look&article=art2');
+    await reading('Costa');
+    await userEvent.click(button('Include'));
+    let release = () => {};
+    state.hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    await userEvent.click(button('Retry'));
+    expect(await screen.findByText('Saving…')).toBeInTheDocument();
+    expect(screen.queryByText(WAITED)).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Retry'})).toBeNull();
+    expect(closingAsks()).toBe(true);
+    release();
+    expect(await screen.findByText(WAITED)).toBeInTheDocument();
+    expect(state.decisions).toMatchObject([{id: 'a1', decision: 'exclude'}]);
+    await waitFor(() => expect(button('Retry')).toHaveFocus());
+    expect(button('Include')).toHaveAccessibleDescription('Not saved.');
+  });
+
   it('Retry of a ruling a colleague made the same way meanwhile: it is theirs, and my note was not stored', async () => {
     const {state, patch} = backend({1: DIFFER, 2: DIFFER});
     state.refusals = [offline];
