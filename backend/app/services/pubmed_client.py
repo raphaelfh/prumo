@@ -18,7 +18,7 @@ import time
 import xml.etree.ElementTree as ET
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol
 
 import httpx
 from redis.asyncio import Redis
@@ -146,14 +146,28 @@ class PubMedClient:
         self._max_attempts = max_attempts
         self._deadline_s = deadline_s
 
-    async def esearch(self, query: str, *, limit: int) -> PubMedSearch:
-        """Run ``query`` on PubMed; ``ids`` holds at most ``limit`` of the ``count`` records."""
+    async def esearch(
+        self,
+        query: str,
+        *,
+        limit: int,
+        start: int = 0,
+        sort: Literal["relevance"] | None = None,
+    ) -> PubMedSearch:
+        """Run ``query`` on PubMed; ``ids`` holds at most ``limit`` of the ``count`` records.
+
+        ``start`` skips that many records of the chosen order.
+        """
         # Looked for, not caught: an encoding error holds the whole query.
         if any("\ud800" <= char <= "\udfff" for char in query):
             raise PubMedFetchError("esearch cannot send a query with a lone surrogate")
-        response = await self._post(
-            ESEARCH_URL, {"db": "pubmed", "retmode": "json", "term": query, "retmax": str(limit)}
-        )
+        form = {"db": "pubmed", "retmode": "json", "term": query, "retmax": str(limit)}
+        if start:
+            form["retstart"] = str(start)
+        if sort:
+            # PubMed ignores a value it does not know and answers newest first.
+            form["sort"] = sort
+        response = await self._post(ESEARCH_URL, form)
         return _parse_search(response)
 
     async def efetch(self, pmids: Sequence[str]) -> dict[str, ET.Element]:
@@ -272,6 +286,9 @@ def _parse(content: bytes) -> dict[str, ET.Element]:
         root = ET.fromstring(content)
     except ET.ParseError as exc:
         raise PubMedFetchError("efetch returned unparseable XML") from exc
+    # An error comes as XML too, with status 200. Fixed words: the root's name is the answer's.
+    if root.tag not in ("PubmedArticleSet", "PubmedBookArticleSet"):
+        raise PubMedFetchError("efetch did not return a set of articles")
     records: dict[str, ET.Element] = {}
     for article in root.findall("PubmedArticle"):
         pmid = (article.findtext("MedlineCitation/PMID") or "").strip()

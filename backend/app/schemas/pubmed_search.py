@@ -1,4 +1,4 @@
-"""A query checked on PubMed, what each source answers to a preview, and a search started."""
+"""A query checked on PubMed, ten of its records, a preview of each source, and a search started."""
 
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal
@@ -44,6 +44,15 @@ class PubmedRunQuery(PubmedQuery):
     )
 
 
+class PubmedRecordsQuery(PubmedQuery):
+    """A PubMed query and the ten of its records to read."""
+
+    order: Literal["best", "random"] = Field(
+        description="PubMed's relevance, or one random order that is fixed for each query."
+    )
+    page: int = Field(ge=0, le=99, description="Which ten of that order; 0 is the first.")
+
+
 class QueryWarning(BaseModel):
     """What prumo sees wrong in a query without asking PubMed."""
 
@@ -73,6 +82,28 @@ class PubmedCheckRead(BaseModel):
     skipped: list[str]
     warnings: list[QueryWarning]
     limit: int = Field(description="The most records one search run can import.")
+
+
+class PubmedRecord(BaseModel):
+    """One record as PubMed holds it."""
+
+    pmid: str
+    title: str
+    journal: str | None
+    year: int | None
+    abstract: str | None
+    mesh: list[str]
+    doi: str | None
+
+
+class PubmedRecordsRead(BaseModel):
+    """At most ten records of a query, in the order asked; nothing is saved to the project."""
+
+    count: int = Field(description="Every record PubMed has for the query.")
+    records: list[PubmedRecord]
+    not_shown: int = Field(
+        description="Records of this page left out: a book, or one without details."
+    )
 
 
 class SearchStarted(BaseModel):

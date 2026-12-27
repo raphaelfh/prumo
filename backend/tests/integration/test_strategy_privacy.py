@@ -1,4 +1,4 @@
-"""What counting terms and testing known articles leave behind: nothing that was typed.
+"""What counting terms, testing known articles and reading records leave behind: nothing that was typed.
 
 The app's own logging set-up, at INFO and at DEBUG, with the tracing set-up and an
 in-memory exporter; the routes, the real PubMed client and the real ``DayCache``.
@@ -215,5 +215,91 @@ async def test_concept_counts_leak_no_text(
     assert redis.keys
     assert "search_day_cache_unavailable" in caplog.text + repr(logs)
     for marker in (_TERM, _HEADING, _NAME, asked_id):
+        assert marker not in repr(redis.keys) + repr(errors)
+        assert_sent_nowhere(marker, exporter, logs, caplog)
+
+
+_QUERY, _TITLE, _ABSTRACT, _REFUSAL = (
+    f"zzmarker{of}" for of in ("query", "title", "abstract", "refusal")
+)
+#: One record that can be read, and one that cannot: it has no ``Article``.
+_TWO_RECORDS = f"""<PubmedArticleSet>
+<PubmedArticle><MedlineCitation><PMID>1</PMID><Article><Journal><Title>J</Title></Journal>
+<ArticleTitle>{_TITLE}</ArticleTitle><Abstract><AbstractText>{_ABSTRACT}</AbstractText></Abstract>
+</Article></MedlineCitation></PubmedArticle>
+<PubmedArticle><MedlineCitation><PMID>2</PMID><Note>{_TITLE} {_ABSTRACT}</Note></MedlineCitation>
+</PubmedArticle></PubmedArticleSet>"""
+
+
+def _pubmed_records(case: str) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if case == "timeout":
+            raise httpx.ReadTimeout(f"timed out: {request.content!r}", request=request)
+        if request.url.path.endswith("efetch.fcgi"):
+            refusal = f"<eFetchResult><ERROR>{_REFUSAL}</ERROR></eFetchResult>"
+            return httpx.Response(200, text=refusal if case == "refusal" else _TWO_RECORDS)
+        answer = json.loads((_FIXTURES / "esearch_ok.json").read_bytes())
+        count = "10000" if case == "too large" else "2"
+        answer["esearchresult"] |= {"idlist": ["1", "2"], "count": count}
+        return httpx.Response(200, json=answer)
+
+    @asynccontextmanager
+    async def opener() -> AsyncIterator[PubMedClient]:
+        yield PubMedClient(
+            email="dev@prumo.test",
+            transport=httpx.MockTransport(handler),
+            sleep=_no_sleep,
+            max_attempts=2,
+        )
+
+    app.dependency_overrides[pubmed_opener] = lambda: opener
+
+
+@pytest.mark.usefixtures("logging_set_up")
+async def test_records_leak_no_query_title_or_abstract(
+    session_factory: Factory, caplog: pytest.LogCaptureFixture
+) -> None:
+    exporter = span_exporter()
+    redis = _FailingRedis()
+    app.dependency_overrides[day_cache] = lambda: DayCache(redis)  # type: ignore[arg-type]
+    answers: list[tuple[int, str]] = []
+    errors: list[str] = []
+
+    try:
+        async with member_client(session_factory) as (client, pid, _user):
+            url = f"/api/v1/projects/{pid}/searches/pubmed/records"
+            with capture_logs() as logs:
+                for case in ("best", "random", "timeout", "refusal", "too large"):
+                    _pubmed_records(case)
+                    body = {
+                        "query_text": _QUERY,
+                        "order": "random" if case in ("random", "too large") else "best",
+                        "page": 0,
+                    }
+                    with logfire.span("probe"):
+                        response = await client.post(url, json=body)
+                    if response.is_success:
+                        data = response.json()["data"]
+                        (record,) = data["records"]
+                        assert (record["title"], record["abstract"]) == (_TITLE, _ABSTRACT)
+                        assert data["not_shown"] == 1
+                        answers.append((response.status_code, ""))
+                    else:
+                        answers.append((response.status_code, response.json()["error"]["code"]))
+                        errors.append(response.text)
+    finally:
+        app.dependency_overrides.clear()
+
+    assert answers == [
+        (200, ""),
+        (200, ""),
+        (502, "EXTERNAL_SERVICE_ERROR"),
+        (502, "EXTERNAL_SERVICE_ERROR"),
+        (422, "RANDOM_TOO_LARGE"),
+    ]
+    logged = caplog.text + repr(logs)
+    assert "pubmed_record_unreadable" in logged
+    assert "search_day_cache_unavailable" in logged
+    for marker in (_QUERY, _TITLE, _ABSTRACT, _REFUSAL):
         assert marker not in repr(redis.keys) + repr(errors)
         assert_sent_nowhere(marker, exporter, logs, caplog)

@@ -82,13 +82,13 @@ describe('StrategyCheckPane', () => {
 
   it('nothing to check', async () => {
     const {pubmed} = start(blocksStrategy());
-    expect(await screen.findByText('Add a term to see how many records PubMed has.')).toBeInTheDocument();
+    expect(await screen.findByText('Add a term to see records.')).toBeInTheDocument();
     expect(pubmed.checks).toHaveLength(0);
   });
 
   it('a first term whose save failed is not "nothing to check", and reads as neither counting nor to count', async () => {
     const {api} = start(blocksStrategy());
-    await screen.findByText('Add a term to see how many records PubMed has.');
+    await screen.findByText('Add a term to see records.');
     api.next = {response: lostAnswer};
     const answer = api.hold();
     await userEvent.type(screen.getByRole('textbox', {name: 'Add a term'}), 'asthma{Enter}');
@@ -96,7 +96,7 @@ describe('StrategyCheckPane', () => {
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
     answer();
     await screen.findByText('Not saved');
-    expect(screen.queryByText('Add a term to see how many records PubMed has.')).toBeNull();
+    expect(screen.queryByText('Add a term to see records.')).toBeNull();
     expect(screen.queryByText('Counting...')).toBeNull();
     expect(screen.queryByRole('button', {name: 'Count again'})).toBeNull();
     await press('Try again');
@@ -155,6 +155,37 @@ describe('StrategyCheckPane', () => {
     answer();
     expect(await screen.findByText(/^5 records on/)).toBeInTheDocument();
     expect(screen.queryByText('This result is about an earlier query.')).toBeNull();
+  });
+
+  it('a check that fails keeps the last total', async () => {
+    const {pubmed} = start();
+    const pane = within(await screen.findByRole('complementary'));
+    await pane.findByText(/^812 records on/);
+    pubmed.answer = () => refusal(502, 'EXTERNAL_SERVICE_ERROR');
+    await userEvent.type(box(), ' more');
+    await waitFor(() => expect(pubmed.checks).toHaveLength(2), {timeout: 3000});
+    expect(await pane.findByText('Not checked: PubMed did not answer')).toBeInTheDocument();
+    expect(pane.getByText(/^812 records on/).closest('.opacity-60')).not.toBeNull();
+    expect(pane.getByText('This result is about an earlier query.')).toBeInTheDocument();
+    expect(pane.queryByRole('button', {name: /^(Run and import|Log it as zero)/})).toBeNull();
+    pubmed.answer = () => checkRead({count: 5});
+    await press('Check again');
+    expect(await pane.findByText(/^5 records on/)).toBeInTheDocument();
+    expect(pane.queryByText('This result is about an earlier query.')).toBeNull();
+  });
+
+  it('while the total is asked it says Checking PubMed', async () => {
+    const {pubmed} = start();
+    const pane = within(await screen.findByRole('complementary'));
+    await pane.findByText(/^812 records on/);
+    const answer = pubmed.hold('check');
+    await userEvent.type(box(), ' more');
+    await waitFor(() => expect(pubmed.checks).toHaveLength(2), {timeout: 3000});
+    expect(pane.getByText('Checking PubMed')).toHaveRole('status');
+    expect(pane.getByText(/^812 records on/).closest('.opacity-60')).not.toBeNull();
+    answer();
+    await waitFor(() => expect(pane.queryByText('Checking PubMed')).toBeNull());
+    expect(pane.getByText(/^812 records on/).closest('.opacity-60')).toBeNull();
   });
 
   it('PubMed is down: it says so, and editing goes on', async () => {
@@ -383,11 +414,11 @@ describe('StrategyCheckPane', () => {
     expect(window.location.search).toBe(IN_VIEW);
   });
 
-  it('the PubMed notice and credit are shown', async () => {
+  it('the PubMed notice names showing records', async () => {
     start();
     expect(screen.queryByRole('link', {name: 'NCBI disclaimer and copyright notice'})).toBeNull();
     expect(await screen.findByRole('link', {name: 'NCBI disclaimer and copyright notice'})).toBeInTheDocument();
-    expect(screen.getByText(/Checking or running sends this text to PubMed/)).toBeInTheDocument();
+    expect(screen.getByText(/Checking, showing records or running sends this text to PubMed/)).toBeInTheDocument();
     expect(screen.getByText(/Data from PubMed/)).toBeInTheDocument();
   });
 
