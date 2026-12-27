@@ -30,7 +30,7 @@ Run from the repo root unless noted. Read the whole output before you claim.
 A subagent's "done" is a claim, not evidence: read `git status` and `git diff`, and rerun the tests yourself. CI green is necessary, not sufficient.
 
 - Audit and refuter agents read the **working tree**, not the commit. Hold your edits until they finish, or brief each to read `git show HEAD:<path>` (or a detached worktree) and name the revision each finding is about. Reconcile a peer session's claims against git (`git show HEAD:<path>`, `git diff origin/<branch> -- <paths>`, `gh pr view <n> --json state,headRefOid`), not against its description.
-- `Frontend E2E (ephemeral stack)` is not a required check: auto-merge fires with it red or still running. Watch it yourself when the diff touches a UI flow. A fast (<2 min) failure binding port 54322 is a concurrent-PR collision: `gh run rerun --job <id>`.
+- `Frontend E2E (ephemeral stack)` is a required check on `dev`, green only when every `Frontend E2E (part n)` is. A fast (<2 min) failure of a part binding port 54322 is a concurrent-PR collision: `gh run rerun --job <id>`.
 
 ## The prumo review checklist
 
