@@ -74,6 +74,7 @@ afterEach(() => {
   // Else the page saves what is left as it goes, and the next test's server gets it.
   act(() => clearAllStrategyDrafts());
   toast.dismiss();
+  vi.restoreAllMocks();
 });
 
 describe('the colour of a concept', () => {
@@ -175,6 +176,8 @@ describe('the colour of a concept', () => {
   });
 
   it('hues survive a hidden view and are stored nowhere', async () => {
+    // The test localStorage lists none of its entries, so what is written to it is read here.
+    const written = vi.spyOn(localStorage, 'setItem');
     // Removed first, so that what is kept is not what a first sight would give.
     const {strategy} = await start(strategyOf(concept('a', 'First'), concept('b', 'Second')));
     await removeConcept('First');
@@ -185,8 +188,8 @@ describe('the colour of a concept', () => {
     await press('Strategy view');
     await screen.findByRole('group', {name: 'Second'});
     expect(fillOf('Second')).toBe('bg-pico-comparator-soft');
-    const kept = [window.location.href, JSON.stringify(strategy.puts), JSON.stringify(localStorage), JSON.stringify(sessionStorage)];
-    expect(kept.join()).not.toMatch(/-soft|hue/i);
+    const kept = [window.location.href, strategy.puts, written.mock.calls, sessionStorage];
+    expect(JSON.stringify(kept)).not.toMatch(/-soft|hue/i);
   });
 
   it('a text strategy has no colour', async () => {
