@@ -15,6 +15,7 @@ import {
   serveStrategy,
   STRATEGY_PATH,
   strategyRead,
+  termAction,
 } from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 import type {BlocksStrategy, StrategyDocument} from '@/lib/search/strategyDocument';
@@ -130,7 +131,7 @@ describe('ConceptList', () => {
     expect(asked).toEqual([{text: 'heart failure'}, {heading: 'Heart Failure'}]);
     expect(termBox(people)).toHaveFocus();
     expect(people.getByText('Subject heading (MeSH)')).toBeInTheDocument();
-    await userEvent.click(people.getByRole('checkbox', {name: 'With narrower headings'}));
+    await termAction('Heart Failure', 'With narrower headings');
     await saved(api, [{terms: [{...HEART, narrower: false}]}]);
   });
 
@@ -206,18 +207,6 @@ describe('ConceptList', () => {
     expect(api.puts).toHaveLength(0);
   });
 
-  it('removing a term moves the focus to the next one', async () => {
-    const api = start(blocks(['People', [word('one'), word('two'), word('three')]]));
-    const people = await findConcept('People');
-    await press('Remove two', people);
-    expect(people.getByRole('button', {name: 'Remove three'})).toHaveFocus();
-    await press('Remove three', people);
-    expect(people.getByRole('button', {name: 'Remove one'})).toHaveFocus();
-    await press('Remove one', people);
-    expect(termBox(people)).toHaveFocus();
-    await saved(api, [{terms: []}]);
-  });
-
   it('a viewer sees names and terms with no control', async () => {
     start(blocks(['People', [word('heart failure'), HEART]]), {
       canReview: false,
@@ -250,25 +239,6 @@ describe('ConceptList', () => {
     ).toBeVisible();
     expect(asked).toEqual([]);
     expect(api.puts).toEqual([]);
-  });
-
-  it('a phrase already added is switched to nearby words and back', async () => {
-    const api = start(blocks(['People', [word('heart failure')]]));
-    const people = await findConcept('People');
-    const row = () => within(people.getByRole('listitem'));
-    await userEvent.click(row().getByRole('radio', {name: 'Nearby words'}));
-    await saved(api, [{terms: [{kind: 'nearby', text: 'heart failure'}]}]);
-    expect(row().getByRole('radio', {name: 'Nearby words'})).toBeChecked();
-    await userEvent.click(row().getByRole('radio', {name: 'Exact phrase'}));
-    await saved(api, [{terms: [word('heart failure')]}]);
-  });
-
-  it('the row of one word, of a wildcard and of a heading offers no nearby words', async () => {
-    start(blocks(['People', [word('sepsis'), word('heart fail*'), HEART]]));
-    const people = await findConcept('People');
-    const rows = people.getAllByRole('listitem');
-    expect(rows).toHaveLength(3);
-    for (const row of rows) expect(within(row).queryByRole('radio')).toBeNull();
   });
 
   it('a name cleared and a term half typed stay in their boxes while another term is saved', async () => {

@@ -48,6 +48,7 @@ import {
   termCount,
   textStrategy,
   word,
+  termAction,
 } from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 import {clearAllStrategyDrafts, patchStrategyDraft} from '@/stores/strategyDrafts';
@@ -88,7 +89,7 @@ const findBox = () => screen.findByRole('list', {name: 'Suggested by AI'});
 const noBox = () => expect(screen.queryByRole('list', {name: 'Suggested by AI'})).toBeNull();
 const row = (text: string) => within(within(box()).getByText(text).closest('li')!);
 const press = (name: string) => userEvent.click(screen.getByRole('button', {name}));
-const inConcept = (text: string) => screen.queryByRole('button', {name: `Remove ${text}`});
+const inConcept = (text: string) => screen.queryByRole('button', {name: `Options for ${text}`});
 const sent = (strategy: ReturnType<typeof serveStrategy>) =>
   (strategy.puts.at(-1)?.document as BlocksStrategy | undefined)?.concepts[0].terms;
 /** Past the save delay, with whatever it sends answered. */
@@ -339,7 +340,7 @@ describe('SuggestTerms: asking', () => {
     strategy.stored = strategyRead(blocksStrategy(word('asthma'), word('wheezing')), 2);
     api.fail.start = () => refusal(409, 'STRATEGY_CHANGED');
     await userEvent.click(button());
-    expect(await screen.findByRole('button', {name: 'Remove wheezing'})).toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: 'Options for wheezing'})).toBeInTheDocument();
     expect(group().getByRole('alert')).toHaveTextContent('The strategy changed. Look at it and try again.');
     delete api.fail.start;
     await waitFor(() => expect(button()).toHaveAttribute('aria-disabled', 'false'));
@@ -569,7 +570,7 @@ describe('SuggestTerms: deciding', () => {
   it('a conflict answered with Use theirs keeps the decision', async () => {
     const {api, dialog} = await conflicted();
     await userEvent.click(within(dialog).getByRole('button', {name: 'Use the other version'}));
-    expect(await screen.findByRole('button', {name: 'Remove theirs'})).toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: 'Options for theirs'})).toBeInTheDocument();
     expect(inConcept('wheeze')).toBeNull();
     expect(within(box()).getByText('bronchial spasm')).toBeInTheDocument();
     expect(screen.queryByText('wheeze')).toBeNull();
@@ -675,7 +676,7 @@ describe('SuggestTerms: deciding', () => {
     const {api, strategy} = start(withRun());
     await findBox();
     await press('Add wheeze');
-    await press('Remove wheeze');
+    await termAction('wheeze', 'Remove');
     await waitFor(() => expect(api.decisions).toHaveLength(1));
     await afterDelay();
     expect(within(box()).queryByText('wheeze')).toBeNull();

@@ -17,6 +17,7 @@ import {
   serveStrategy,
   STRATEGY_PATH,
   strategyRead,
+  termAction,
   textStrategy,
   word,
 } from '@/test/helpers/searchHarness';
@@ -26,7 +27,7 @@ const box = () => screen.getByRole('textbox', {name: 'PubMed query'});
 const type = (value: string) => fireEvent.change(box(), {target: {value}});
 const wait = (ms = 1000) => act(() => vi.advanceTimersByTimeAsync(ms));
 const terms = (n: number) => Array.from({length: n}, (_, i) => word(`term ${i + 1}`));
-const removeTerm = (name: string) => userEvent.click(screen.getByRole('button', {name: `Remove ${name}`}));
+const removeTerm = (name: string) => termAction(name, 'Remove');
 
 function start(document: StrategyDocument = textStrategy(), canReview = true) {
   serveSearches(() => [], canReview);

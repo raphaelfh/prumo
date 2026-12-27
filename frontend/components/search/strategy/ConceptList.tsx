@@ -131,6 +131,7 @@ export function ConceptList(props: ConceptListProps) {
               closed={props.closed}
               canReview={canReview}
               locked={locked}
+              visible={props.visible}
               autoFocus={added === concept.id}
               onChange={change}
               onRemove={() => remove(index)}

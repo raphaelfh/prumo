@@ -93,7 +93,7 @@ test("build, save to protocol, and the start box is still offered", async ({ pag
   const concept = page.getByRole("group", { name: CONCEPT, exact: true });
   await concept.getByRole("textbox", { name: "Add a term" }).fill(TERM);
   await page.keyboard.press("Enter");
-  await expect(concept.getByRole("button", { name: `Remove ${TERM}` })).toBeVisible();
+  await expect(concept.getByRole("button", { name: `Options for ${TERM}` })).toBeVisible();
   await expect(line(page, "Saved")).toBeVisible();
   await expect(total(page)).toBeVisible();
   expect(checks.at(-1)).toContain(TERM);

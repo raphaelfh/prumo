@@ -3,7 +3,8 @@
  * header slot and the leave guard. They are two pages: going from one to the other unmounts the first.
  * A test file that opens the Search view mocks `useAuth` itself.
  */
-import {act, render} from '@testing-library/react';
+import {act, render, screen} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {QueryClient, QueryClientProvider, type DefaultOptions} from '@tanstack/react-query';
 import {BrowserRouter, Route, Routes, useLocation, useNavigate} from 'react-router';
 import {http, HttpResponse} from 'msw';
@@ -294,6 +295,14 @@ export const clickTwice = (element: HTMLElement) =>
     element.click();
     element.click();
   });
+
+/** Opens the menu of a term and presses one of its items. */
+export async function termAction(term: string, item: string): Promise<void> {
+  await userEvent.click(screen.getByRole('button', {name: `Options for ${term}`}));
+  await userEvent.click(await screen.findByText(item, {selector: '[role^="menuitem"]'}));
+  // The menu gives the focus back, and the change is made, after it has closed.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+}
 
 function Shell() {
   const actions = useHeaderActions();

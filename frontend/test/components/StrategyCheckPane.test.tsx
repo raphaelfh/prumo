@@ -184,7 +184,7 @@ describe('StrategyCheckPane', () => {
     expect(phrase.getByText('PubMed leaves this phrase out of the query without a word.')).toBeInTheDocument();
     expect(within(row('sepsis')).getByText('40')).toBeInTheDocument();
     await userEvent.click(phrase.getByRole('button', {name: 'Match nearby words'}));
-    expect(phrase.getByRole('button', {name: 'Remove old heart'})).toHaveFocus();
+    expect(phrase.getByRole('button', {name: 'Options for old heart'})).toHaveFocus();
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
     expect(api.puts[0].document).toMatchObject({concepts: [{terms: [{kind: 'nearby', text: 'old heart'}, {}]}]});
   });

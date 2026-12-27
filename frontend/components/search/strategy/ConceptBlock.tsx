@@ -53,6 +53,8 @@ interface ConceptBlockProps {
   closed: Closed;
   canReview: boolean;
   locked: boolean;
+  /** The view is on screen. */
+  visible: boolean;
   /** Just added: the name box takes the focus. */
   autoFocus: boolean;
   onChange: ChangeBlocks;
@@ -106,9 +108,9 @@ export function ConceptBlock(props: ConceptBlockProps) {
     setSeen({name: next, saved: stale ? seen.saved : saved});
   };
 
-  /** Onto the removal of the row at `index`, or the box when there is none. Before the edit: rows keep their nodes. */
+  /** Onto the menu of the row at `index`, or the box when there is none. Before the edit: rows keep their nodes. */
   const focusRow = (index: number) => {
-    const buttons = list.current?.querySelectorAll<HTMLElement>('[data-remove-term]');
+    const buttons = list.current?.querySelectorAll<HTMLElement>('[data-term-menu]');
     (buttons?.[index] ?? boxRef.current)?.focus();
   };
   const remove = (index: number) => {
@@ -118,7 +120,12 @@ export function ConceptBlock(props: ConceptBlockProps) {
   const replace = (index: number, next: Term) => {
     // Merged into a row already there: this one goes, so the focus moves to that one.
     const same = concept.terms.findIndex((term, i) => i !== index && sameTerm(term, next));
-    if (same >= 0) focusRow(same);
+    if (same >= 0) {
+      // The node that stays is that of the key the row will have, not always that of the row.
+      const kept = concept.terms.filter((_, i) => i !== index);
+      const key = rowKeys(kept)[same > index ? same - 1 : same];
+      focusRow(rowKeys(concept.terms).indexOf(key));
+    }
     onChange((document) => replaceTerm(document, concept.id, index, next));
   };
   const add = (term: Term) => onChange((document) => addTerm(document, concept.id, term));
@@ -131,6 +138,7 @@ export function ConceptBlock(props: ConceptBlockProps) {
     // A term the concept has is taken too: there is nothing left to add.
     onAdd: (term) => concept.terms.some((other) => sameTerm(other, term)) || add(term),
     onUnfinished: props.onUnfinished,
+    taken: (term) => concept.terms.some((other) => sameTerm(other, term)),
   });
   const keys = rowKeys(concept.terms);
   const reasonId = full ? fullId : undefined;
@@ -179,8 +187,11 @@ export function ConceptBlock(props: ConceptBlockProps) {
               term={term}
               canReview={canReview}
               locked={locked}
+              visible={props.visible}
+              meshPending={box.pending}
               count={countOf(term)}
               onChange={(next) => replace(index, next)}
+              onSynonyms={box.synonymsOf}
               onRemove={() => remove(index)}
             />
           ))}

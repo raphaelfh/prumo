@@ -16,7 +16,6 @@ import {
   canBeNearby,
   collapse,
   hasTerm,
-  sameTerm,
   termProblem,
   type BlocksStrategy,
 } from '@/lib/search/strategyDocument';
@@ -53,9 +52,7 @@ export function AddTermBox({box, concept, keywords, disabled, reasonId, boxRef, 
     : open
       ? left
       : [];
-  const synonyms = box.synonyms?.filter(
-    (synonym) => !termProblem(synonym) && !concept.terms.some((term) => sameTerm(term, {kind: 'word', text: synonym})),
-  );
+  const {synonyms} = box;
 
   /** Escape closes the headings, then the keywords; the text stays. */
   const closeOnEscape = (event: React.KeyboardEvent) => {

@@ -1,7 +1,7 @@
 /**
  * All the box of a concept holds: its text, what MeSH answered about it and
  * why it was refused. The concept calls it, so it outlives any drawing of the
- * box. Typing sends nothing: only `lookUp` and `pick` ask MeSH.
+ * box. Typing sends nothing: only `lookUp`, `pick` and `synonymsOf` ask MeSH.
  */
 import {useState} from 'react';
 
@@ -38,11 +38,14 @@ export interface TermBox {
   pending: boolean;
   status: string | null;
   headings: string[] | null;
+  /** The other names the last heading has and the concept can still take. */
   synonyms: string[] | null;
   add(kind: 'word' | 'nearby'): void;
   addKeyword(keyword: string): void;
   lookUp(): void;
   pick(heading: string): void;
+  /** Asks MeSH again for the other names of a heading the concept has; the box keeps its text. */
+  synonymsOf(heading: string): void;
   closeHeadings(): void;
   dismissSynonyms(): void;
 }
@@ -56,25 +59,36 @@ export function useTermBox(
     /** Whether the concept now holds the term. */
     onAdd: (term: Term) => boolean;
     onUnfinished: OnUnfinished;
+    /** Whether the concept already has this term. */
+    taken: (term: Term) => boolean;
   },
 ): TermBox {
-  const {disabled, boxRef, rootRef, onAdd, onUnfinished} = options;
+  const {disabled, boxRef, rootRef, onAdd, onUnfinished, taken} = options;
   const [text, setText] = useState('');
   const [headings, setHeadings] = useState<string[] | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [synonyms, setSynonyms] = useState<string[] | null>(null);
+  /** The heading whose other names were asked for by themselves. */
+  const [askedOf, setAskedOf] = useState<string | null>(null);
   const find = useFindHeadings(projectId);
   const lookup = useMeshHeading(projectId);
   useUnfinished(text.trim() !== '', onUnfinished);
 
   // An abandoned lookup still holds the next press back.
   const pending = find.isBusy || lookup.isBusy;
+  const others =
+    synonyms?.filter((synonym) => !termProblem(synonym) && !taken({kind: 'word', text: synonym})) ?? null;
+  const asked =
+    askedOf &&
+    (others?.length ? fill(t('strategy', 'synonymsFound'), {heading: askedOf}) : t('strategy', 'synonymsNone'));
   const found = headings
     ? headings.length === 1
       ? t('strategy', 'meshFoundOne')
       : fill(t('strategy', 'meshFoundMany'), {n: headings.length})
-    : picked && fill(t('strategy', 'meshFound'), {heading: picked});
+    : picked
+      ? fill(t('strategy', 'meshFound'), {heading: picked})
+      : asked;
   const status = pending ? t('strategy', 'meshLooking') : found;
 
   // `reset` drops the callbacks of a lookup under way: its answer is for another text.
@@ -84,6 +98,7 @@ export function useTermBox(
     setHeadings(null);
     setProblem(null);
     setPicked(null);
+    setAskedOf(null);
   };
   const fail = (error: Error) => setProblem(meshProblem(error));
   // A button that starts a lookup is disabled while it runs and drops the focus: the box, which
@@ -160,6 +175,19 @@ export function useTermBox(
     });
   };
 
+  const synonymsOf = (heading: string) => {
+    if (pending) return;
+    clear();
+    lookup.mutate(heading, {
+      onSuccess: (answer) => {
+        setSynonyms(answer.synonyms);
+        setAskedOf(answer.heading);
+      },
+      // Nothing typed is at fault.
+      onError: (error) => setProblem({...meshProblem(error), invalid: false}),
+    });
+  };
+
   return {
     text,
     write,
@@ -167,17 +195,19 @@ export function useTermBox(
     pending,
     status,
     headings,
-    synonyms,
+    synonyms: others,
     add,
     addKeyword,
     lookUp,
     pick,
+    synonymsOf,
     closeHeadings: () => {
       clear();
       holdFocus();
     },
     dismissSynonyms: () => {
       setSynonyms(null);
+      setAskedOf(null);
       holdFocus();
     },
   };
