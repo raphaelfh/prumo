@@ -156,14 +156,21 @@ class McpToolError(Exception):
     """A tool-facing error: code + message + per-code extras (spec §7)."""
 
     def __init__(
-        self, code: McpErrorCode, message: str, *, next_step: str | None = None, **extras: Any
+        self,
+        code: McpErrorCode,
+        message: str,
+        *,
+        next_step: str | None = None,
+        retryable: bool | None = None,
+        **extras: Any,
     ) -> None:
-        """``next_step`` replaces the code's default when one code covers
-        cases that call for different follow-ups."""
+        """``next_step`` and ``retryable`` replace the code's defaults when one
+        code covers cases that call for different follow-ups."""
         super().__init__(message)
         self.code = code
         self.message = message
         self.next_step = next_step
+        self.retryable = retryable
         if isinstance(extras.get("field"), str):
             extras["field"] = _safe_field(extras["field"])
         self.extras = extras
@@ -250,7 +257,7 @@ def error_result(err: McpToolError) -> CallToolResult:
     payload = McpToolErrorPayload(
         code=err.code.value,
         message=err.message,
-        retryable=spec.retryable,
+        retryable=spec.retryable if err.retryable is None else err.retryable,
         next_step=err.next_step or spec.next_step,
         **err.extras,
     ).model_dump(mode="json")

@@ -1,32 +1,29 @@
 /**
- * The concepts of a strategy, joined by AND, with what the protocol offers: the
- * concepts not used and its keywords, each of which goes in by a press.
+ * The concepts of a strategy, joined by AND, one open at a time, and those of
+ * the protocol not used, each of which goes in by a press.
  */
-import {useEffect, useId, useRef, useState} from 'react';
+import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import {toast} from 'sonner';
 
 import {Choice} from '@/components/search/strategy/Choice';
 import {ConceptBlock, type ChangeBlocks} from '@/components/search/strategy/ConceptBlock';
 import type {Closed} from '@/components/search/strategy/SuggestTerms';
-import {ViewMenu} from '@/components/search/strategy/ViewMenu';
 import {Button} from '@/components/ui/button';
-import {DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
+import type {ConceptFigures} from '@/hooks/search/useConceptCounts';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import type {Suggestions} from '@/hooks/search/useSuggestions';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
 import type {OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
+import {scrollIntoPane} from '@/lib/runs/paneScroll';
 import {
   addConcept,
-  addTerm,
-  collapse,
+  canCompare,
   MAX_CONCEPTS,
-  MAX_TERMS,
   removeConcept,
   restoreConcept,
-  termProblem,
-  termProblemMessage,
+  sameTerm,
   type BlocksStrategy,
 } from '@/lib/search/strategyDocument';
 import type {StrategyPageRead} from '@/services/strategyService';
@@ -40,24 +37,47 @@ interface ConceptListProps {
   page: StrategyPageRead;
   saved: StrategyDraft['saved'];
   countOf: TermCounts['countOf'];
+  figureOf: ConceptFigures['figureOf'];
+  /** The concepts are not all counted, for the person's quota, and can be now. */
+  quotaSpent: boolean;
   suggestions: Suggestions;
   closed: Closed;
   /** A conflict waits for its answer: the controls stay, and do nothing. */
   locked: boolean;
   /** The view is on screen. */
   visible: boolean;
+  /** The concept that is open, if one is. */
+  openId: string | null;
+  onOpen: (id: string | null) => void;
   onEdit: StrategyDraft['edit'];
   onUnfinished: OnUnfinished;
 }
 
 export function ConceptList(props: ConceptListProps) {
-  const {projectId, document, page, saved, countOf, locked, visible, onEdit, onUnfinished} = props;
+  const {projectId, document, page, saved, countOf, locked, openId, onOpen, onEdit, onUnfinished} = props;
   const canReview = page.can_review;
   const [added, setAdded] = useState<string | null>(null);
-  const [refused, setRefused] = useState<ReturnType<typeof termProblem>>(null);
   const fullId = useId();
+  // Two that would be one term show once, as first written.
+  const keywords = page.keywords.filter(
+    (text, index, all) => all.findIndex((other) => sameTerm({kind: 'word', text: other}, {kind: 'word', text})) === index,
+  );
   const root = useRef<HTMLDivElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
+  /** The concept that opens by an act of the person: its header is kept in sight. */
+  const toShow = useRef<string | null>(null);
+  // Before the screen is drawn, with the panel that closed gone already: nothing jumps.
+  useLayoutEffect(() => {
+    const id = toShow.current;
+    toShow.current = null;
+    if (id === null || id !== openId) return;
+    const header = root.current?.querySelector<HTMLElement>('[data-concept-header][aria-expanded="true"]');
+    if (header) scrollIntoPane(header, 'nearest');
+  }, [openId]);
+  const open = (id: string) => {
+    toShow.current = id;
+    onOpen(id);
+  };
   /** What an answer arriving late is applied to: a lookup outlives the render that sent it. */
   const latest = useRef({document, onEdit});
   useEffect(() => {
@@ -81,9 +101,10 @@ export function ConceptList(props: ConceptListProps) {
   };
   const add = (proposal: StrategyPageRead['concepts'][number] | null) => {
     const next = addConcept(document, proposal);
-    if (next === document) return;
-    setAdded(next.concepts[next.concepts.length - 1].id);
-    onEdit(next);
+    if (next === document || !onEdit(next)) return;
+    const {id} = next.concepts[next.concepts.length - 1];
+    setAdded(id);
+    open(id);
   };
   const offerUndo = (index: number) => {
     const concept = document.concepts[index];
@@ -98,28 +119,33 @@ export function ConceptList(props: ConceptListProps) {
         label: t('strategy', 'undo'),
         onClick: (event) => {
           // It stays while it cannot be done: the line by the add controls says why.
-          if (!change(restore)) event.preventDefault();
+          if (change(restore)) open(concept.id);
+          else event.preventDefault();
         },
       },
     });
   };
   const remove = (index: number) => {
-    const names = root.current?.querySelectorAll<HTMLElement>('[data-concept-name]');
-    const neighbour = index + 1 < document.concepts.length ? index + 1 : index - 1;
-    (names?.[neighbour] ?? addButton.current)?.focus();
+    if (!change((current) => removeConcept(current, document.concepts[index].id))) return;
+    // One that comes back takes no focus.
+    setAdded(null);
     if (document.concepts[index].terms.length > 0) offerUndo(index);
-    change((current) => removeConcept(current, document.concepts[index].id));
+    const neighbour = index + 1 < document.concepts.length ? index + 1 : index - 1;
+    const header = root.current?.querySelectorAll<HTMLElement>('[data-concept-header]')[neighbour];
+    if (!header) {
+      addButton.current?.focus();
+      return;
+    }
+    // The pane alone moves, and only as `open` says.
+    header.focus({preventScroll: true});
+    open(document.concepts[neighbour].id);
   };
-  const addKeyword = (keyword: string, conceptId: string) => {
-    const problem = termProblem(keyword, 'word');
-    setRefused(problem);
-    if (!problem) change((current) => addTerm(current, conceptId, {kind: 'word', text: collapse(keyword)}));
-  };
-
   const unused = page.concepts.filter(
     (proposal) => !document.concepts.some((concept) => concept.element === proposal.element),
   );
   const full = document.concepts.length >= MAX_CONCEPTS;
+  // In the saved one too: what is counted is that.
+  const comparable = canCompare(document) && canCompare(saved?.document ?? null);
 
   return (
     <div ref={root} className="grid max-w-[36em] gap-3">
@@ -136,13 +162,20 @@ export function ConceptList(props: ConceptListProps) {
             <ConceptBlock
               projectId={projectId}
               concept={concept}
+              number={index + 1}
+              open={concept.id === openId}
+              onToggle={() => (concept.id === openId ? onOpen(null) : open(concept.id))}
               protocolText={page.concepts.find((p) => p.element === concept.element)?.description ?? ''}
+              keywords={keywords}
               saved={saved}
               countOf={countOf}
+              figure={props.figureOf(concept.id)}
+              comparable={comparable && concept.terms.length > 0}
               suggestions={props.suggestions}
               closed={props.closed}
               canReview={canReview}
               locked={locked}
+              visible={props.visible}
               autoFocus={added === concept.id}
               onChange={change}
               onRemove={() => remove(index)}
@@ -153,6 +186,10 @@ export function ConceptList(props: ConceptListProps) {
       </ul>
       {canReview && (
         <>
+          {/* Always there, so that what comes into it is read out. */}
+          <p role="status" className="text-xs text-foreground empty:sr-only">
+            {props.quotaSpent && t('strategy', 'countsQuota')}
+          </p>
           {full && (
             <p id={fullId} className="text-xs text-muted-foreground">
               {fill(t('strategy', 'conceptsFull'), {n: MAX_CONCEPTS})}
@@ -173,7 +210,7 @@ export function ConceptList(props: ConceptListProps) {
           {unused.length > 0 && (
             <div className="grid gap-1">
               <p className="text-muted-foreground">{t('strategy', 'notUsed')}</p>
-              <div className="flex flex-wrap gap-1">
+              <div className="flex flex-wrap gap-2">
                 {unused.map((proposal) => {
                   const name = fill(t('strategy', 'use'), {name: proposal.name});
                   return (
@@ -201,59 +238,10 @@ export function ConceptList(props: ConceptListProps) {
               </div>
             </div>
           )}
-          {page.keywords.length > 0 && (
-            <div className="grid gap-1">
-              <p className="text-muted-foreground">{t('strategy', 'keywords')}</p>
-              <div className="flex flex-wrap gap-1">
-                {[...new Set(page.keywords)].map((keyword) => {
-                  const name = fill(t('strategy', 'addKeywordTo'), {keyword});
-                  return (
-                    <ViewMenu key={keyword} visible={visible}>
-                      <Choice text={keyword} compact={keyword} short={t('strategy', 'add')} name={name}>
-                        {(face) => (
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              variant="outline"
-                              size="xs"
-                              className="max-w-full"
-                              disabled={locked || document.concepts.length === 0}
-                              {...face}
-                              aria-label={name}
-                            />
-                          </DropdownMenuTrigger>
-                        )}
-                      </Choice>
-                      {/* Drawn outside the view: it does not inherit its wrapping. */}
-                      <DropdownMenuContent align="start" className="wrap-anywhere">
-                        {document.concepts.map((concept) => (
-                          <DropdownMenuItem
-                            key={concept.id}
-                            className="flex-col items-start"
-                            disabled={concept.terms.length >= MAX_TERMS}
-                            onSelect={() => addKeyword(keyword, concept.id)}
-                          >
-                            {concept.name}
-                            {concept.terms.length >= MAX_TERMS && (
-                              <span className="text-xs">{fill(t('strategy', 'termsFull'), {n: MAX_TERMS})}</span>
-                            )}
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </ViewMenu>
-                  );
-                })}
-              </div>
-              {refused && (
-                <p role="alert" className="text-destructive">
-                  {termProblemMessage(refused)}
-                </p>
-              )}
-            </div>
-          )}
-          <p className="text-xs text-muted-foreground">{t('strategy', 'sentTo')}</p>
         </>
       )}
-      <p className="text-xs text-muted-foreground">{t('strategy', 'meshCredit')}</p>
+      {/* For who can review, the notice of the results pane says it, with what is sent. */}
+      {!canReview && <p className="text-xs text-muted-foreground">{t('strategy', 'meshCredit')}</p>}
     </div>
   );
 }

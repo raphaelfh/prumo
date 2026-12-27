@@ -24,7 +24,7 @@ export function PageSkeleton({label}: {label?: string}) {
 /** The shell frame before its route chunk arrives: sidebar (from `lg`), then header over body. */
 export function ShellSkeleton() {
   return (
-    <div role="status" aria-busy="true" aria-label={t('common', 'loading')} className="flex h-screen overflow-hidden bg-background">
+    <div role="status" aria-busy="true" aria-label={t('common', 'loading')} className="flex h-dvh overflow-clip bg-background">
       <div className="hidden w-[280px] shrink-0 flex-col border-r border-border/40 lg:flex">
         {/* The block stands where the pinned sidebar toggle will. */}
         <div className="flex h-12 shrink-0 items-center border-b border-border/40 px-3">

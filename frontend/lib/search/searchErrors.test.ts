@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 
 import {ApiError} from '@/integrations/api/client';
 import type {StrategyDocument} from '@/lib/search/strategyDocument';
-import {isAnswerLost, registerErrorMessage, searchErrorMessage} from '@/lib/search/searchErrors';
+import {isAnswerLost, isRandomTooLarge, registerErrorMessage, searchErrorMessage} from '@/lib/search/searchErrors';
 
 const error = (code: string, status: number, details?: Record<string, unknown>) =>
   new ApiError(code, 'The server sentence', status, undefined, details);
@@ -31,6 +31,14 @@ describe('isAnswerLost', () => {
 
   it('is false for an error that is not the server answering', () => {
     expect(isAnswerLost(new Error('x'))).toBe(false);
+  });
+});
+
+describe('isRandomTooLarge', () => {
+  it('is the refusal of a random order, and no other', () => {
+    expect(isRandomTooLarge(error('RANDOM_TOO_LARGE', 422))).toBe(true);
+    expect(isRandomTooLarge(error('SEARCH_TOO_LARGE', 422))).toBe(false);
+    expect(isRandomTooLarge(new Error('RANDOM_TOO_LARGE'))).toBe(false);
   });
 });
 

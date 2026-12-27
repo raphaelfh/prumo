@@ -72,8 +72,8 @@ export const search = {
     runOne: 'Run and import 1 record',
     runZero: 'Log it as zero results',
     running: 'Running...',
-    resultCount: '{{n}} records on {{date}}',
-    resultCountOne: '1 record on {{date}}',
+    resultCount: 'records on {{date}}',
+    resultCountOne: 'record on {{date}}',
     resultOutdated: 'You changed the query after this check. Check it again.',
     resultSkipped: 'PubMed skipped {{n}} parts of the query. They find nothing until you change them.',
     resultSkippedOne: 'PubMed skipped 1 part of the query. It finds nothing until you change it.',
@@ -97,6 +97,7 @@ export const search = {
     sentToPubmed:
         'Checking or running sends this text to PubMed, at the U.S. National Library of Medicine. Your name and e-mail are not sent.',
     credit: 'Data from PubMed, U.S. National Library of Medicine.',
+    creditBoth: 'Data from PubMed and subject headings from MeSH, U.S. National Library of Medicine.',
     creditLink: 'NCBI disclaimer and copyright notice',
     retry: 'Try again',
     runAgain: 'Run again',

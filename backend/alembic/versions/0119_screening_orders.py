@@ -15,7 +15,7 @@ The downgrade is for local use; production goes forward. It loses every order an
 of every answer, and keeps the answers.
 
 Revision ID: 0119_screening_orders
-Revises: 0116_search_strategy_versions
+Revises: 0117_feedback_report_source
 Create Date: 2026-12-27
 """
 
@@ -26,7 +26,7 @@ from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from alembic import op
 
 revision = "0119_screening_orders"
-down_revision = "0116_search_strategy_versions"
+down_revision = "0117_feedback_report_source"
 branch_labels = None
 depends_on = None
 

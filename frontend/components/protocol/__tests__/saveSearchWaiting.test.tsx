@@ -110,7 +110,7 @@ const FAILED = 'Could not save to the protocol. Try again.';
 const go = (view: string) => fireEvent.click(screen.getByRole('button', {name: view, hidden: true}));
 const readAgain = () => act(async () => void window.dispatchEvent(new Event('visibilitychange')));
 const addTerm = async (text: string) =>
-  userEvent.type(await screen.findByRole('textbox', {name: 'Add a word or a phrase'}), `${text}{Enter}`);
+  userEvent.type(await screen.findByRole('textbox', {name: 'Add a term'}), `${text}{Enter}`);
 const typedDate = {strategy: strategyRead(since('2010-01-01')), text: '', values: {[FROM]: '1999-01-01'}};
 const savedAs = (document: StrategyDocument, protocol_text: string, strategy_version = 1) => {
   const {query_text} = strategyRead(document);

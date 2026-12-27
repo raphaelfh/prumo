@@ -1,0 +1,31 @@
+<?xml version="1.0" ?>
+<!DOCTYPE PubmedArticleSet PUBLIC "-//NLM//DTD PubMedArticle, 1st January 2025//EN" "https://dtd.nlm.nih.gov/ncbi/pubmed/out/pubmed_250101.dtd">
+<PubmedArticleSet>
+<PubmedArticle>
+  <MedlineCitation Status="MEDLINE" Owner="NLM">
+    <PMID Version="1">41000001</PMID>
+    <Article PubModel="Print">
+      <Journal>
+        <JournalIssue CitedMedium="Print"><PubDate><Year>2025</Year></PubDate></JournalIssue>
+        <Title>Journal of invented records</Title>
+      </Journal>
+      <ArticleTitle>An article beside a book.</ArticleTitle>
+      <Abstract><AbstractText>One part only.</AbstractText></Abstract>
+      <Language>eng</Language>
+    </Article>
+  </MedlineCitation>
+</PubmedArticle>
+<PubmedBookArticle>
+  <BookDocument>
+    <PMID Version="1">20301295</PMID>
+    <Book>
+      <Publisher><PublisherName>Invented press</PublisherName></Publisher>
+      <BookTitle book="invented">A book of invented records</BookTitle>
+      <PubDate><Year>1993</Year></PubDate>
+    </Book>
+    <ArticleTitle book="invented" part="one">A chapter</ArticleTitle>
+    <Language>eng</Language>
+    <Abstract><AbstractText>A chapter of a book.</AbstractText></Abstract>
+  </BookDocument>
+</PubmedBookArticle>
+</PubmedArticleSet>

@@ -36,6 +36,7 @@ import {
   blocksStrategy,
   clickTwice,
   lostAnswer,
+  openConcept,
   refusal,
   renderSearch,
   servePubmed,
@@ -44,10 +45,10 @@ import {
   serveSuggestions,
   STRATEGY_PATH,
   strategyRead,
-  suggestionRun,
-  termCount,
+  suggestionRun, termCount,
   textStrategy,
   word,
+  termAction,
 } from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 import {clearAllStrategyDrafts, patchStrategyDraft} from '@/stores/strategyDrafts';
@@ -88,7 +89,7 @@ const findBox = () => screen.findByRole('list', {name: 'Suggested by AI'});
 const noBox = () => expect(screen.queryByRole('list', {name: 'Suggested by AI'})).toBeNull();
 const row = (text: string) => within(within(box()).getByText(text).closest('li')!);
 const press = (name: string) => userEvent.click(screen.getByRole('button', {name}));
-const inConcept = (text: string) => screen.queryByRole('button', {name: `Remove ${text}`});
+const inConcept = (text: string) => screen.queryByRole('button', {name: `Options for ${text}`});
 const sent = (strategy: ReturnType<typeof serveStrategy>) =>
   (strategy.puts.at(-1)?.document as BlocksStrategy | undefined)?.concepts[0].terms;
 /** Past the save delay, with whatever it sends answered. */
@@ -136,12 +137,11 @@ describe('SuggestTerms: asking', () => {
   });
 
   it.each([
-    [false, /^Sends to Model A, on your key or the key of the project: the names of the concepts and the terms of this one\./],
-    [true, /^Sends to Model A, .*the review question with its criteria and study designs\./],
+    [false, 'Sends to Model A: concept names and these terms.'],
+    [true, 'Sends to Model A: concept names, these terms, review question, criteria and study designs.'],
   ])('says what goes to the model, and with the question when it goes (%s)', async (sends_question, line) => {
     start({sends_question});
     expect(await findButton()).toHaveAccessibleDescription(line);
-    expect(button()).toHaveAccessibleDescription(/Nothing is added by itself\.$/);
   });
 
   it('with no key the button explains and leads to the settings', async () => {
@@ -256,7 +256,7 @@ describe('SuggestTerms: asking', () => {
 
   it('a read refused during a run says so under that concept, once, and Try again reads again', async () => {
     const {api} = start({runs: [openRun('c2')]}, twoConcepts());
-    await findButton('Outcome');
+    await findButton().then(() => openConcept('Outcome'));
     await group('Outcome').findByText('Asking the AI, then checking each term...');
     api.fail.read = () => refusal(403, 'FORBIDDEN');
     const line = await group('Outcome').findByText(UNREAD, {}, {timeout: 4000});
@@ -275,7 +275,7 @@ describe('SuggestTerms: asking', () => {
   it('polls that keep failing during a run say so under that concept, and Try again reads again', async () => {
     vi.useFakeTimers({shouldAdvanceTime: true});
     const {api} = start({runs: [openRun('c2')]}, twoConcepts());
-    await findButton('Outcome');
+    await findButton().then(() => openConcept('Outcome'));
     await group('Outcome').findByText('Asking the AI, then checking each term...');
     api.fail.read = () => refusal(500, 'INTERNAL_ERROR');
     for (const failed of [1, 2, 3]) {
@@ -299,11 +299,11 @@ describe('SuggestTerms: asking', () => {
 
   it('with a run open in two concepts, each says that it could not be read', async () => {
     const {api} = start({runs: [openRun('c1'), openRun('c2')]}, twoConcepts());
-    await findButton('Outcome');
-    await group('Outcome').findByText('Asking the AI, then checking each term...');
+    await findButton().then(() => openConcept('Outcome'));
     api.fail.read = () => refusal(403, 'FORBIDDEN');
-    expect(await group('Outcome').findByText(UNREAD, {}, {timeout: 4000})).toBeInTheDocument();
-    expect(group().getByText(UNREAD)).toBeInTheDocument();
+    expect(await group('Outcome').findByText(UNREAD, {}, {timeout: 4000})).toBeVisible();
+    await openConcept('Population');
+    expect(group().getByText(UNREAD)).toBeVisible();
     expect(screen.getAllByText(UNREAD)).toHaveLength(2);
   });
 
@@ -339,7 +339,7 @@ describe('SuggestTerms: asking', () => {
     strategy.stored = strategyRead(blocksStrategy(word('asthma'), word('wheezing')), 2);
     api.fail.start = () => refusal(409, 'STRATEGY_CHANGED');
     await userEvent.click(button());
-    expect(await screen.findByRole('button', {name: 'Remove wheezing'})).toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: 'Options for wheezing'})).toBeInTheDocument();
     expect(group().getByRole('alert')).toHaveTextContent('The strategy changed. Look at it and try again.');
     delete api.fail.start;
     await waitFor(() => expect(button()).toHaveAttribute('aria-disabled', 'false'));
@@ -367,7 +367,7 @@ describe('SuggestTerms: asking', () => {
     const {api, strategy} = start();
     await findButton();
     strategy.next = {response: lostAnswer};
-    await userEvent.type(screen.getByRole('textbox', {name: 'Add a word or a phrase'}), 'sepsis{Enter}');
+    await userEvent.type(screen.getByRole('textbox', {name: 'Add a term'}), 'sepsis{Enter}');
     expect(button()).toHaveAttribute('aria-disabled', 'true');
     expect(button()).not.toHaveAccessibleDescription(/Save your changes first/);
     await screen.findByText('Not saved', {}, LATER);
@@ -569,7 +569,7 @@ describe('SuggestTerms: deciding', () => {
   it('a conflict answered with Use theirs keeps the decision', async () => {
     const {api, dialog} = await conflicted();
     await userEvent.click(within(dialog).getByRole('button', {name: 'Use the other version'}));
-    expect(await screen.findByRole('button', {name: 'Remove theirs'})).toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: 'Options for theirs'})).toBeInTheDocument();
     expect(inConcept('wheeze')).toBeNull();
     expect(within(box()).getByText('bronchial spasm')).toBeInTheDocument();
     expect(screen.queryByText('wheeze')).toBeNull();
@@ -675,7 +675,7 @@ describe('SuggestTerms: deciding', () => {
     const {api, strategy} = start(withRun());
     await findBox();
     await press('Add wheeze');
-    await press('Remove wheeze');
+    await termAction('wheeze', 'Remove');
     await waitFor(() => expect(api.decisions).toHaveLength(1));
     await afterDelay();
     expect(within(box()).queryByText('wheeze')).toBeNull();
@@ -700,11 +700,8 @@ describe('SuggestTerms: deciding', () => {
   it('a candidate typed by hand meanwhile goes', async () => {
     const {api} = start(withRun());
     await findBox();
-    await userEvent.click(screen.getAllByRole('radio', {name: 'Nearby words'}).at(-1)!);
-    await userEvent.type(
-      screen.getByRole('textbox', {name: 'Add a word or a phrase'}),
-      'Bronchial  Spasm{Enter}',
-    );
+    await userEvent.type(screen.getByRole('textbox', {name: 'Add a term'}), 'Bronchial  Spasm');
+    await press('Add as nearby words');
     // As nearby words it is the same text.
     expect(within(box()).queryByText('bronchial spasm')).toBeNull();
     expect(within(box()).getByText('wheeze')).toBeInTheDocument();
@@ -746,7 +743,7 @@ describe('SuggestTerms: deciding', () => {
     const {api} = start();
     await userEvent.click(await findButton());
     await group().findByText('Asking the AI, then checking each term...');
-    const words = screen.getByRole('textbox', {name: 'Add a word or a phrase'});
+    const words = screen.getByRole('textbox', {name: 'Add a term'});
     await userEvent.type(words, 'half');
     api.state = {...api.state, runs: [suggestionRun()]};
     await screen.findByText('wheeze', {}, {timeout: 4000});

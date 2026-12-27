@@ -1,3 +1,5 @@
+import type {Ref} from 'react';
+
 import {PILL} from '@/components/ui/pill';
 import {cn} from '@/lib/utils';
 
@@ -8,6 +10,7 @@ export function ArticleViewButton({
   disabled,
   title,
   describedById,
+  ref,
 }: {
   active: boolean;
   onClick: () => void;
@@ -15,9 +18,11 @@ export function ArticleViewButton({
   disabled?: boolean;
   title?: string;
   describedById?: string;
+  ref?: Ref<HTMLButtonElement>;
 }) {
   return (
     <button
+      ref={ref}
       type="button"
       onClick={onClick}
       title={title}

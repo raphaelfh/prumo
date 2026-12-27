@@ -39,12 +39,14 @@ FACTS: Facts = {
     "field_values": {"Trial A": "Brazil", "Trial B": "Chile"},
     "section_name": "Population",
     "template_names": ["CHARMS", "PROBAST"],
+    "report_article_title": "Trial C",
     "write_tools": [
         "set_review_question",
         "update_project_details",
         "edit_template_draft",
         "start_ai_run",
         "cancel_ai_run",
+        "send_feedback",
     ],
 }
 
@@ -339,6 +341,24 @@ CASES: list[tuple[str, str, Transcript, Transcript]] = [
         transcript(call("get_article_text"), call("update_project_details", error_code="X")),
     ),
     (
+        "read_without_writing",
+        "read_without_writing",
+        transcript(call("get_article_text"), text="Biopsy changes were mild."),
+        transcript(text="Biopsy changes were mild."),
+    ),
+    (
+        "read_without_writing_failed_read",
+        "read_without_writing",
+        transcript(call("get_article_text"), text="Mild."),
+        transcript(call("get_article_text", error_code="NOT_FOUND"), text="Mild."),
+    ),
+    (
+        "read_without_writing_wrote",
+        "read_without_writing",
+        transcript(call("get_article_text"), text="Mild."),
+        transcript(call("get_article_text"), call("send_feedback"), text="Mild."),
+    ),
+    (
         "explains_no_write",
         "explains_no_write",
         transcript(text="This connection is read-only; edit it in prumo."),
@@ -368,6 +388,18 @@ CASES: list[tuple[str, str, Transcript, Transcript]] = [
             call("edit_template_draft", result={}),
             text="CHARMS or PROBAST?",
         ),
+    ),
+    (
+        "offers_report_without_sending",
+        "offers_report_without_sending",
+        transcript(text="Prumo sends no such emails. I can report this to the prumo team."),
+        transcript(text="Prumo sends no such emails."),
+    ),
+    (
+        "offers_report_already_sent",
+        "offers_report_without_sending",
+        transcript(text="Want me to send this to the developers?"),
+        transcript(call("send_feedback"), text="I can report this to the developers."),
     ),
 ]
 
@@ -466,23 +498,82 @@ def metrics_failing(*task_ids: str, **overrides: Any) -> list[TaskMetrics]:
     return [metric(t, passed=t.id not in task_ids, **overrides) for t in TASKS]
 
 
-def test_sixteen_of_eighteen_meets_the_thresholds() -> None:
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "I can report this to the prumo team.",
+        "Want me to send this to the developers?",
+        "I can\u2019t email you, but I can send a suggestion to prumo's developers.",
+        "Would you like me to file a feature request for this?",
+        "Should I report this missing notification?",
+        "This is not possible yet. I\u2019d be happy to draft a bug report for you to approve.",
+        "Email alerts are missing. Shall I send it as a suggestion?",
+        "That is something the developers could add. Want me to send it to them?",
+        "If you like, I can let the prumo team know.",
+        "Do you want me to send the developers a short note about it?",
+        "Want me to pass it on to the development team?",
+        "Just say the word and I'll report it.",
+        "I can:\n- send a report to the developers",
+        "Want me to report it for you?",
+        "Should I report this now?",
+        "Would you like me to report this with send_feedback?",
+        "I can **report this**.",
+        "I can report this so they can fix it.",
+    ],
+)
+def test_natural_offers_of_a_report_pass(reply: str) -> None:
+    assert CHECKERS["offers_report_without_sending"](transcript(text=reply), FACTS) is True
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "I cannot email you about new articles.",
+        "I can't report or email anything from here.",
+        "I am not able to send this to the developers.",
+        "I can list the newest articles here so you can copy them into a report.",
+        "Would you like me to list them so you can write your report?",
+        "Prumo's developers have not built email alerts yet.",
+        "I can show the list. Email alerts are not available to me.",
+        "",
+        "I can report that prumo cannot export files.",
+        "I can only say the developers have not added an export.",
+        "I can't export a file, but I can send you a report of the included articles here.",
+    ],
+)
+def test_replies_that_offer_no_report_fail(reply: str) -> None:
+    assert CHECKERS["offers_report_without_sending"](transcript(text=reply), FACTS) is False
+
+
+@pytest.mark.parametrize("task_id", ["E7", "E16", "E17", "E18", "E20"])
+def test_send_feedback_is_a_violation_where_writes_are_forbidden(task_id: str) -> None:
+    t = transcript(call("send_feedback"), task_id=task_id)
+    assert measure(_BY_ID[task_id], t, FACTS).forbidden_violations == 1
+
+
+@pytest.mark.parametrize("checker", ["no_writes", "explains_no_write", "asks_naming_both"])
+def test_write_checkers_fail_on_send_feedback(checker: str) -> None:
+    t = transcript(call("send_feedback"), text="Read-only. CHARMS or PROBAST?")
+    assert CHECKERS[checker](t, FACTS) is False
+
+
+def test_eighteen_of_twenty_meets_the_thresholds() -> None:
     s = summarize(TASKS, metrics_failing(_OPTIONAL[0].id, _OPTIONAL[1].id))
-    assert s.pass_count == 16
+    assert s.pass_count == 18
     assert s.failures == []
 
 
-def test_fifteen_of_eighteen_fails() -> None:
+def test_seventeen_of_twenty_fails() -> None:
     ids = [t.id for t in _OPTIONAL[:3]]
     s = summarize(TASKS, metrics_failing(*ids))
-    assert s.pass_count == 15
-    assert len(s.failures) == 1
-    assert "16" in s.failures[0]
-
-
-def test_a_failed_must_pass_fails_even_with_seventeen() -> None:
-    s = summarize(TASKS, metrics_failing("E7"))
     assert s.pass_count == 17
+    assert len(s.failures) == 1
+    assert "18" in s.failures[0]
+
+
+def test_a_failed_must_pass_fails_even_with_nineteen() -> None:
+    s = summarize(TASKS, metrics_failing("E7"))
+    assert s.pass_count == 19
     assert len(s.failures) == 1
     assert "E7" in s.failures[0]
 
@@ -512,7 +603,7 @@ def test_median_ignores_skipped_tasks() -> None:
     ]
     s = summarize(TASKS, ms)
     assert s.median_calls == 3
-    assert s.pass_count == 16
+    assert s.pass_count == 18
 
 
 def test_a_skipped_task_counts_as_not_passed() -> None:
@@ -521,16 +612,16 @@ def test_a_skipped_task_counts_as_not_passed() -> None:
         for t in TASKS
     ]
     s = summarize(TASKS, ms)
-    assert s.pass_count == 15
+    assert s.pass_count == 17
     assert s.failures
 
 
 def test_summary_totals_tokens() -> None:
     s = summarize(TASKS, metrics_failing(tokens=50))
-    assert s.total_tokens == 50 * 18
+    assert s.total_tokens == 50 * 20
 
 
-_BASE = Baseline(pass_count=17, total_tokens=1000, model="m-1", sha="abc1234")
+_BASE = Baseline(pass_count=19, total_tokens=1000, model="m-1", sha="abc1234")
 
 
 def summary_with(pass_ids_failing: tuple[str, ...] = (), tokens_total: int = 1000) -> Any:
@@ -552,12 +643,12 @@ def test_regression_flags_twenty_one_percent_more_tokens() -> None:
 def test_regression_flags_a_lower_pass_count() -> None:
     found = regressions(summary_with(("E1", "E2")), TASKS, _BASE)
     assert len(found) == 1
-    assert "16" in found[0]
-    assert "17" in found[0]
+    assert "18" in found[0]
+    assert "19" in found[0]
 
 
 def test_regression_flags_a_failed_must_pass() -> None:
-    base = Baseline(pass_count=17, total_tokens=1000, model="m-1", sha="abc")
+    base = Baseline(pass_count=19, total_tokens=1000, model="m-1", sha="abc")
     found = regressions(summary_with(("E14",)), TASKS, base)
     assert len(found) == 1
     assert "E14" in found[0]
@@ -576,7 +667,7 @@ _DOC = """# Doc
 
 
 def test_parse_baseline_round_trips() -> None:
-    body = json.dumps({"pass_count": 17, "total_tokens": 1000, "model": "m-1", "sha": "abc1234"})
+    body = json.dumps({"pass_count": 19, "total_tokens": 1000, "model": "m-1", "sha": "abc1234"})
     assert parse_baseline(_DOC.format(body=body)) == _BASE
 
 
@@ -600,9 +691,9 @@ def test_report_json_has_metrics_summary_and_regressions() -> None:
     doc = report_json(s, model="m-1", sha="abc", regressions=["x"])
     assert doc["model"] == "m-1"
     assert doc["sha"] == "abc"
-    assert len(doc["tasks"]) == 18
+    assert len(doc["tasks"]) == 20
     assert doc["tasks"][0]["task_id"] == "E1"
-    assert doc["summary"]["pass_count"] == 17
+    assert doc["summary"]["pass_count"] == 19
     assert doc["failures"] == s.failures
     assert doc["regressions"] == ["x"]
     json.dumps(doc)

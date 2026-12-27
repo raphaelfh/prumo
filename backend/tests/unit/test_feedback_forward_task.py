@@ -23,6 +23,7 @@ def _report(**kw):
         "user_agent": "UA",
         "viewport_size": {"width": 1, "height": 2},
         "app_version": "v1",
+        "source": "in_app",
         "linear_issue_id": None,
         "linear_identifier": None,
         "linear_url": None,

@@ -12,11 +12,13 @@ import {
   blocksStrategy,
   checkRead,
   renderSearch,
+  sentence,
   servePubmed,
   serveSearches,
   serveStrategy,
   STRATEGY_PATH,
   strategyRead,
+  termAction,
   textStrategy,
   word,
 } from '@/test/helpers/searchHarness';
@@ -26,7 +28,7 @@ const box = () => screen.getByRole('textbox', {name: 'PubMed query'});
 const type = (value: string) => fireEvent.change(box(), {target: {value}});
 const wait = (ms = 1000) => act(() => vi.advanceTimersByTimeAsync(ms));
 const terms = (n: number) => Array.from({length: n}, (_, i) => word(`term ${i + 1}`));
-const removeTerm = (name: string) => userEvent.click(screen.getByRole('button', {name: `Remove ${name}`}));
+const removeTerm = (name: string) => termAction(name, 'Remove');
 
 function start(document: StrategyDocument = textStrategy(), canReview = true) {
   serveSearches(() => [], canReview);
@@ -77,11 +79,11 @@ describe('the check of a strategy', () => {
     pubmed.hold('check')();
     type('copd');
     await wait();
-    expect(await screen.findByText(/^222 records on/)).toBeInTheDocument();
+    expect(await screen.findByText(sentence(/^222 records on/))).toBeInTheDocument();
     releaseOlder();
     await wait();
-    expect(screen.getByText(/^222 records on/)).toBeInTheDocument();
-    expect(screen.queryByText(/^111 records on/)).toBeNull();
+    expect(screen.getByText(sentence(/^222 records on/))).toBeInTheDocument();
+    expect(screen.queryByText(sentence(/^111 records on/))).toBeNull();
   });
 });
 
@@ -120,7 +122,7 @@ describe('the counts of the terms', () => {
     const {pubmed} = start(blocksStrategy(...terms(3)));
     await waitFor(() => expect(pubmed.counted).toHaveLength(1));
     await removeTerm('term 1');
-    await userEvent.type(screen.getByRole('textbox', {name: 'Add a word or a phrase'}), 'sepsis{Enter}');
+    await userEvent.type(screen.getByRole('textbox', {name: 'Add a term'}), 'sepsis{Enter}');
     await waitFor(() => expect(pubmed.counted).toHaveLength(2), {timeout: 3000});
     expect(pubmed.counted[1]).toEqual(['sepsis']);
   });

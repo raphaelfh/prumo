@@ -3,7 +3,8 @@
  * header slot and the leave guard. They are two pages: going from one to the other unmounts the first.
  * A test file that opens the Search view mocks `useAuth` itself.
  */
-import {act, render} from '@testing-library/react';
+import {act, render, screen, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {QueryClient, QueryClientProvider, type DefaultOptions} from '@tanstack/react-query';
 import {BrowserRouter, Route, Routes, useLocation, useNavigate} from 'react-router';
 import {http, HttpResponse} from 'msw';
@@ -19,12 +20,13 @@ import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
 import {createProtocolServer} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 import type {ProtocolRead} from '@/lib/protocol/fields';
-import type {PubmedCheckRead, SearchRow, SearchStarted} from '@/services/searchService';
+import type {PubmedCheckRead, PubmedRecordsRead, SearchRow, SearchStarted} from '@/services/searchService';
 import type {StrategyDocument, Term} from '@/lib/search/strategyDocument';
-import type {StrategyPageRead, StrategyRead} from '@/services/strategyService';
+import type {ConceptCounts, StrategyPageRead, StrategyRead} from '@/services/strategyService';
 import type {components} from '@/types/api/schema';
 
 type TermCount = components['schemas']['TermCount'];
+type PubmedRecordsQuery = components['schemas']['PubmedRecordsQuery'];
 type RegisterCheck = components['schemas']['RegisterCheck'];
 type RegisterPick = components['schemas']['RegisterPick'];
 type RegisterRunQuery = components['schemas']['RegisterRunQuery'];
@@ -134,7 +136,9 @@ export const blocksStrategy = (...terms: Term[]) =>
 export const word = (text: string): Term => ({kind: 'word', text});
 
 export const CHECK_URL = '*/api/v1/projects/:projectId/searches/pubmed/check';
+const RECORDS_URL = '*/api/v1/projects/:projectId/searches/pubmed/records';
 export const COUNTS_URL = '*/api/v1/projects/:projectId/search-strategy/term-counts';
+export const CONCEPT_COUNTS_URL = '*/api/v1/projects/:projectId/search-strategy/concept-counts';
 export const RUN_URL = '*/api/v1/projects/:projectId/searches/pubmed';
 
 export const checkRead = (over: Partial<PubmedCheckRead> = {}): PubmedCheckRead => ({
@@ -153,19 +157,44 @@ export const termCount = (over: Partial<TermCount> = {}): TermCount => ({
   ...over,
 });
 
+/** One page of a query's records: `n` of them, titled by their place in the order ("Record 1" and so on). */
+export const recordsRead = ({count = 1234, page = 0, n = 10, not_shown = 0} = {}): PubmedRecordsRead => ({
+  count,
+  not_shown,
+  records: Array.from({length: n}, (_, index) => {
+    const place = page * 10 + index + 1;
+    return {
+      pmid: String(30_000_000 + place),
+      title: `Record ${place}`,
+      journal: 'Heart',
+      year: 2024,
+      abstract: `Abstract ${place}`,
+      mesh: [`Heading ${place}`],
+      doi: `10.1000/r${place}`,
+    };
+  }),
+});
+
 /**
- * The check and the term counts. `answer` and `countOf` decide what is said;
- * a `Response` is sent as it is. `hold` keeps the next answers of one route back.
+ * The check, the term counts, the concept counts and the records. `answer`, `countOf`, `conceptCount` and
+ * `recordsAnswer` decide what is said; a `Response` is sent as it is. `hold` keeps the next answers of one
+ * route back; those of the concepts were made before the wait.
  */
 export function servePubmed() {
-  const gates: {check: Promise<void> | null; counts: Promise<void> | null} = {check: null, counts: null};
+  type Route = 'check' | 'counts' | 'concepts' | 'records';
+  const gates: Record<Route, Promise<void> | null> = {check: null, counts: null, concepts: null, records: null};
   const pubmed = {
     checks: [] as string[],
     counted: [] as string[][],
+    concepts: [] as {strategy_version: number; concept_id: string}[],
     answer: (_query: string): PubmedCheckRead | Response => checkRead(),
     countOf: (_term: string): TermCount => termCount(),
     countsFail: null as null | (() => Response),
-    hold(route: 'check' | 'counts'): () => void {
+    conceptCount: (_id: string): ConceptCounts | Response => ({count: 500, without: 300}),
+    /** The bodies of the requests for records. */
+    records: [] as PubmedRecordsQuery[],
+    recordsAnswer: ({page}: PubmedRecordsQuery): PubmedRecordsRead | Response => recordsRead({page}),
+    hold(route: Route): () => void {
       let open = () => {};
       gates[route] = new Promise<void>((resolve) => (open = resolve));
       return () => {
@@ -189,6 +218,20 @@ export function servePubmed() {
       await gates.counts;
       if (pubmed.countsFail) return pubmed.countsFail();
       return HttpResponse.json({ok: true, data: {counts: texts.map((text) => pubmed.countOf(text))}});
+    }),
+    http.post(CONCEPT_COUNTS_URL, async ({request}) => {
+      const body = (await request.json()) as {strategy_version: number; concept_id: string};
+      pubmed.concepts.push(body);
+      const answer = pubmed.conceptCount(body.concept_id);
+      await gates.concepts;
+      return answer instanceof Response ? answer : HttpResponse.json({ok: true, data: answer});
+    }),
+    http.post(RECORDS_URL, async ({request}) => {
+      const body = (await request.json()) as PubmedRecordsQuery;
+      pubmed.records.push(body);
+      await gates.records;
+      const answer = pubmed.recordsAnswer(body);
+      return answer instanceof Response ? answer : HttpResponse.json({ok: true, data: answer});
     }),
   );
   return pubmed;
@@ -216,6 +259,19 @@ export const strategyRead = (document: StrategyDocument = textStrategy(), row_ve
   protocol_fields: limitFields(document),
 });
 
+/** The server's strip: U+0085 is a space to it. */
+const stripped = (text: string) => text.replace(/^[\s\u0085]+|[\s\u0085]+$/g, '');
+
+/** The name and the note of a review are stored without the spaces around them. */
+function asStored(document: StrategyDocument): StrategyDocument {
+  const {peer_review: review} = document;
+  if (!review) return document;
+  return {
+    ...document,
+    peer_review: {...review, name: stripped(review.name), note: review.note ? stripped(review.note) : null},
+  };
+}
+
 const failure = (status: number, code: string, details: unknown = null) =>
   HttpResponse.json({ok: false, error: {code, message: code, details}}, {status});
 
@@ -234,13 +290,20 @@ export const lostAnswer = () => failure(500, 'INTERNAL_ERROR');
  * The strategy routes, answering as the server does: a save over another
  * version is a 409 with the stored one, unless the two documents are equal.
  * `projectId` serves that project alone, over one served for all. No term was ever
- * suggested: for another state, call `serveSuggestions` after this.
+ * suggested: for another state, call `serveSuggestions` after this. `beforeReview` is a server
+ * that knows no peer review: what it reads has no key `protocol_fields`.
  */
 export function serveStrategy(
   initial: StrategyRead | null = null,
-  {canReview = true, concepts = [] as StrategyPageRead['concepts'], keywords = [] as string[], projectId = ':projectId'} = {},
+  {canReview = true, concepts = [] as StrategyPageRead['concepts'], keywords = [] as string[], projectId = ':projectId', beforeReview = false} = {},
 ) {
   const url = STRATEGY_URL.replace(':projectId', projectId);
+  const sentBack = (strategy: StrategyRead | null) => {
+    if (!strategy || !beforeReview) return strategy;
+    const older = {...strategy};
+    delete older.protocol_fields;
+    return older;
+  };
   let gate: Promise<void> | null = null;
   const server_ = {
     stored: initial,
@@ -262,7 +325,7 @@ export function serveStrategy(
     http.get(`${url}/suggestions`, () => HttpResponse.json({ok: true, data: NO_SUGGESTIONS})),
     http.get(url, async () => {
       server_.gets += 1;
-      const data = {strategy: server_.stored, concepts, keywords, can_review: canReview};
+      const data = {strategy: sentBack(server_.stored), concepts, keywords, can_review: canReview};
       await gate;
       return HttpResponse.json({ok: true, data});
     }),
@@ -278,11 +341,11 @@ export function serveStrategy(
       const equal = JSON.stringify(stored?.document) === JSON.stringify(body.document);
       if (!matches && !stored) return failure(409, 'STRATEGY_CHANGED');
       if (!matches && !equal) {
-        return failure(409, 'STRATEGY_CHANGED', {current: stored, your_query_text: queryOf(body.document)});
+        return failure(409, 'STRATEGY_CHANGED', {current: sentBack(stored), your_query_text: queryOf(body.document)});
       }
-      if (matches) server_.stored = strategyRead(body.document, (body.row_version ?? 0) + 1);
+      if (matches) server_.stored = strategyRead(asStored(body.document), (body.row_version ?? 0) + 1);
       if (next) return next.response();
-      return HttpResponse.json({ok: true, data: server_.stored});
+      return HttpResponse.json({ok: true, data: sentBack(server_.stored)});
     }),
   );
   return server_;
@@ -294,6 +357,29 @@ export const clickTwice = (element: HTMLElement) =>
     element.click();
     element.click();
   });
+
+/** The button that opens and closes the concept of that name: it is there when the concept is closed too. */
+export function conceptHeader(name: string): HTMLElement {
+  const heading = within(screen.getByRole('group', {name})).getByRole('heading', {level: 3});
+  return within(heading).getByRole('button', {expanded: heading.querySelector('[aria-expanded="true"]') !== null});
+}
+
+/** Only the open concept is reachable by role: a test that acts in another one opens it first. */
+export async function openConcept(name: string): Promise<void> {
+  if (conceptHeader(name).getAttribute('aria-expanded') !== 'true') await userEvent.click(conceptHeader(name));
+}
+
+/** The line under the header that says what waits in a closed concept. */
+export const conceptStatus = (name: string): HTMLElement =>
+  document.getElementById(conceptHeader(name).getAttribute('aria-describedby') ?? '')!;
+
+/** Opens the menu of a term and presses one of its items. */
+export async function termAction(term: string, item: string): Promise<void> {
+  await userEvent.click(screen.getByRole('button', {name: `Options for ${term}`}));
+  await userEvent.click(await screen.findByText(item, {selector: '[role^="menuitem"]'}));
+  // The menu gives the focus back, and the change is made, after it has closed.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+}
 
 function Shell() {
   const actions = useHeaderActions();
@@ -552,3 +638,10 @@ export function serveSuggestions(initial: Partial<SuggestionsRead> = {}) {
   );
   return api;
 }
+
+/** A sentence whose number is an element of its own: the total of PubMed. */
+export const sentence = (says: RegExp) => (_: string, element: Element | null) =>
+  element?.tagName === 'P' && says.test(element.textContent ?? '');
+
+/** Around what is about an earlier query: all of it in the muted colour, which still reads. */
+export const EARLIER_LOOK = '[class~="**:text-muted-foreground"]';
