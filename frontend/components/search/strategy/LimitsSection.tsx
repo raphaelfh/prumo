@@ -3,7 +3,7 @@ import {X} from 'lucide-react';
 import {useId, useRef, useState} from 'react';
 
 import {IconButton} from '@/components/patterns/IconButton';
-import {LIMIT_COPY, LimitDialog, type LimitKind, type LimitValues} from '@/components/search/strategy/LimitDialog';
+import {LimitDialog, type LimitKind, type LimitValues} from '@/components/search/strategy/LimitDialog';
 import {ViewMenu} from '@/components/search/strategy/ViewMenu';
 import {Button} from '@/components/ui/button';
 import {DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
@@ -14,7 +14,9 @@ import {t} from '@/lib/copy';
 import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
 import {fill} from '@/lib/reporting/fill';
 import {overOf, writtenFrom, type Limits} from '@/lib/search/limitOver';
+import {LIMIT_COPY, limitDetail} from '@/lib/search/limitText';
 import type {BlocksStrategy} from '@/lib/search/strategyDocument';
+import {cn} from '@/lib/utils';
 import type {StrategyRead} from '@/services/strategyService';
 
 const KINDS: (keyof Limits)[] = ['dates', 'languages', 'types', 'humans'];
@@ -34,14 +36,6 @@ interface LimitsSectionProps {
   visible: boolean;
   onEdit: StrategyDraft['edit'];
   onUnfinished: OnUnfinished;
-}
-
-/** What an applied limit keeps, in words; humans has nothing to add to its name. */
-function detailOf(kind: keyof Limits, limits: Limits): string {
-  if (kind === 'languages') return (limits.languages?.languages ?? []).map((name) => t('strategy', name)).join(', ');
-  if (kind === 'types') return (limits.types?.types ?? []).join(', ');
-  const {from_date: from, to_date: to} = (kind === 'dates' && limits.dates) || {};
-  return [from && `${t('strategy', 'from')} ${from}`, to && `${t('strategy', 'to')} ${to}`].filter(Boolean).join(' ');
 }
 
 export function LimitsSection(props: LimitsSectionProps) {
@@ -74,16 +68,22 @@ export function LimitsSection(props: LimitsSectionProps) {
   const fallback = () => addButton.current ?? focusableUntilBlur(section.current);
 
   return (
-    <section ref={section} aria-labelledby={titleId} className="grid max-w-[36em] gap-2">
-      <h2 id={titleId} className={SECTION_HEADING}>
+    <section
+      ref={section}
+      aria-labelledby={titleId}
+      // With no limit it is one line: the title, None and the button.
+      className={cn('max-w-[36em] gap-2', applied.length > 0 ? 'grid' : 'flex flex-wrap items-center')}
+    >
+      <h2 id={titleId} className={cn(SECTION_HEADING, 'min-w-0 flex-1')}>
         {t('strategy', canReview ? 'moreLimits' : 'limits')}
       </h2>
+      {applied.length > 0 && canReview && <p className="text-muted-foreground">{t('strategy', 'limitsHelp')}</p>}
       {applied.length === 0 ? (
-        <p className="text-muted-foreground">{t('strategy', 'noLimits')}</p>
+        <p className="text-muted-foreground">{t('strategy', 'none')}</p>
       ) : (
         <ul className="grid gap-1">
           {applied.map((kind) => {
-            const detail = detailOf(kind, limits);
+            const detail = limitDetail(kind, limits);
             const name = t('strategy', LIMIT_COPY[kind]);
             return (
               <li key={kind} className="flex items-start gap-2">
@@ -130,7 +130,11 @@ export function LimitsSection(props: LimitsSectionProps) {
               }}
             >
               {unset.map((kind) => (
-                <DropdownMenuItem key={kind} onSelect={() => (picked.current = kind)}>
+                <DropdownMenuItem
+                  key={kind}
+                  className="[@media(pointer:coarse)]:min-h-11"
+                  onSelect={() => (picked.current = kind)}
+                >
                   {t('strategy', LIMIT_COPY[kind])}
                 </DropdownMenuItem>
               ))}

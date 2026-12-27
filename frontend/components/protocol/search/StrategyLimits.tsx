@@ -223,11 +223,13 @@ export function StrategyLimits({document, saved, held, onHold, problems, locked,
             role="group"
             aria-labelledby={languagesId}
             aria-describedby={problems.languages === 'choice' ? languagesProblemId : undefined}
-            className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+            className="grid grid-cols-2 gap-2 sm:grid-cols-3 [@media(pointer:coarse)]:gap-y-0"
           >
             {LANGUAGES.map((language, index) => (
-              <label key={language} className="flex items-center gap-1.5">
+              // On touch the whole row is the target, so the box needs none of its own over the next.
+              <label key={language} className="flex items-center gap-1.5 [@media(pointer:coarse)]:min-h-11">
                 <Checkbox
+                  className="[@media(pointer:coarse)]:after:hidden"
                   // "Go to field" for the languages comes to the first of them.
                   id={index === 0 ? fieldId('protocol_metadata.language_restrictions', PLAN_PREFIX) : undefined}
                   disabled={locked}

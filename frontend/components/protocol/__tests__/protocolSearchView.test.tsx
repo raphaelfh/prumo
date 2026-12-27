@@ -36,7 +36,7 @@ const empty = (stored: ProtocolRead): ProtocolRead => ({...stored, is_empty: tru
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole('button', {name}));
 const title = () => screen.findByLabelText('Title');
 const editTitle = async (text = 'A new title') => fireEvent.change(await title(), {target: {value: text}});
-const findTerm = () => screen.findByRole('textbox', {name: 'Add a word or a phrase'});
+const findTerm = () => screen.findByRole('textbox', {name: 'Add a term'});
 const back = () => act(async () => window.history.back());
 const forward = () => act(async () => window.history.forward());
 const address = () => window.location.pathname + window.location.search;
@@ -316,7 +316,7 @@ describe('the Search view: its start screen and its pane', () => {
   it('the results pane is measured from the view', async () => {
     open();
     const pane = await screen.findByRole('complementary');
-    expect(pane).toHaveClass('@[56.25rem]/strategy:max-h-[calc(100cqh-1rem)]');
+    expect(pane).toHaveClass('@[56rem]/strategy:max-h-[calc(100cqh-1rem)]');
     expect(pane.className).not.toContain('100dvh');
     expect(pane.closest('.\\[container-type\\:size\\]')).toHaveClass('overflow-y-auto');
   });

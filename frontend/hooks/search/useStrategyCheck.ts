@@ -28,6 +28,11 @@ export interface StrategyCheck {
   checkAgain(): void;
 }
 
+/** Whether the total is an earlier one: the strategy on screen is `unsaved`, or saved and its check is on its way or failed. */
+export const isOutdated = (check: StrategyCheck, queryText: string | null, unsaved: boolean): boolean =>
+  check.result !== undefined &&
+  (unsaved || check.checking || check.failed !== null || check.askedText !== queryText);
+
 /** `queryText`: the saved query, or `null` when there is nothing to ask. */
 export function useStrategyCheck(projectId: string, queryText: string | null): StrategyCheck {
   const check = useQuery({

@@ -19,7 +19,7 @@ const selectTriggerVariants = cva(
     variants: {
       size: {
         default: "h-10 px-3 py-2 text-sm",
-        sm: "h-8 px-2.5 py-1 text-[13px] md:text-[13px]",
+        sm: "h-8 px-2.5 py-1 text-[13px] md:text-[13px] [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:text-base",
       },
     },
     defaultVariants: {size: "default"},

@@ -2,6 +2,7 @@
 import {t} from '@/lib/copy';
 import {formatLocalDate} from '@/lib/format-date';
 import {fill} from '@/lib/reporting/fill';
+import {EARLIER} from '@/lib/search/earlier';
 import {tooLargeMessage} from '@/lib/search/searchErrors';
 import {cn} from '@/lib/utils';
 import type {PubmedCheckRead, QueryWarning} from '@/services/searchService';
@@ -37,10 +38,10 @@ export function PubmedCheckResult(props: PubmedCheckResultProps) {
           {outdated}
         </p>
       )}
-      <div className={cn('space-y-2', outdated && 'opacity-60')}>
-        <p className="font-medium tabular-nums text-foreground">
+      <div className={cn('space-y-2', outdated && EARLIER)}>
+        <p className="tabular-nums text-muted-foreground">
+          <strong className="text-2xl font-semibold text-foreground">{count.toLocaleString('en-US')}</strong>{' '}
           {fill(t('search', count === 1 ? 'resultCountOne' : 'resultCount'), {
-            n: count.toLocaleString('en-US'),
             date: formatLocalDate(new Date(askedAt).toISOString()),
           })}
         </p>

@@ -111,7 +111,7 @@ describe('a strategy not saved, off Search', () => {
   async function failedAndLeft() {
     const api = start();
     server.use(http.put('*/api/v1/projects/:projectId/search-strategy', lostAnswer));
-    await userEvent.type(await screen.findByRole('textbox', {name: 'Add a word or a phrase'}), 'sepsis{Enter}');
+    await userEvent.type(await screen.findByRole('textbox', {name: 'Add a term'}), 'sepsis{Enter}');
     await screen.findByText('Not saved', {}, LATER);
     await act(async () => window.history.pushState(null, '', '/projects/p1?tab=search'));
     await act(async () => void window.dispatchEvent(new PopStateEvent('popstate')));

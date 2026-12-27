@@ -35,7 +35,7 @@ const NEWER_PRUMO = 'This strategy was saved by a newer version of prumo. Reload
 const press = async (name: string) => userEvent.click(await screen.findByRole('button', {name}));
 const field = (name: string) => screen.getByRole('textbox', {name});
 const findField = (name: string) => screen.findByRole('textbox', {name});
-const addWord = async (text: string) => userEvent.type(await findField('Add a word or a phrase'), `${text}{Enter}`);
+const addWord = async (text: string) => userEvent.type(await findField('Add a term'), `${text}{Enter}`);
 const refuse = (status: number, code: string, message: string) => () =>
   HttpResponse.json({ok: false, error: {code, message}}, {status});
 
@@ -155,8 +155,7 @@ describe('work that is unfinished', () => {
   const empty = (name: string) => () => userEvent.clear(field(name));
 
   it.each([
-    ['a term', typeInto('Add a word or a phrase', 'seps'), empty('Add a word or a phrase')],
-    ['a MeSH search', typeInto('Find a MeSH heading', 'seps'), empty('Find a MeSH heading')],
+    ['a term', typeInto('Add a term', 'seps'), empty('Add a term')],
     ['a known article', typeInto('Add a PMID or DOI', '3145'), empty('Add a PMID or DOI')],
     [
       'a limit',
@@ -183,13 +182,13 @@ describe('work that is unfinished', () => {
 
   it('a half-typed term stops neither the save nor the run', async () => {
     const {api} = start();
-    await userEvent.type(await findField('Add a word or a phrase'), 'seps');
+    await userEvent.type(await findField('Add a term'), 'seps');
     await userEvent.type(field('Concept name'), ' adults');
     await waitFor(() => expect(api.puts).toHaveLength(1), LATER);
     expect(await screen.findByText('Saved')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', {name: /^Run and import/})).toBeEnabled());
     await keepEditing();
-    expect(field('Add a word or a phrase')).toHaveValue('seps');
+    expect(field('Add a term')).toHaveValue('seps');
   });
 
   it('once added, or emptied, nothing asks', async () => {
@@ -254,7 +253,11 @@ describe('a conflict', () => {
     api.stored = strategyRead(renamed, 2);
     await userEvent.type(await findField('Add a PMID or DOI'), '31452104{Enter}');
     const dialog = await screen.findByRole('dialog', {}, LATER);
-    expect(within(dialog).getByText(/The two queries are the same/)).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        'The two queries are the same. The difference is in names, notes or reasons of limits, known articles, reused sources or the peer review. "Use the other version" replaces yours.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('shows a term added while the refused save was on its way', async () => {

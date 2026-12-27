@@ -16,7 +16,7 @@ export function SynonymList({synonyms, disabled, onAdd, onDismiss}: SynonymListP
   return (
     <div className="grid gap-1">
       <p className="text-muted-foreground">{t('strategy', 'synonyms')}</p>
-      <div data-synonyms className="flex flex-wrap items-center gap-1">
+      <div data-synonyms className="flex flex-wrap items-center gap-1.5 [@media(pointer:coarse)]:gap-3">
         {synonyms.map((synonym) => {
           const name = fill(t('strategy', 'addSynonym'), {term: synonym});
           return (
