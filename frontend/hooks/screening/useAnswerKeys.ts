@@ -1,16 +1,21 @@
 /**
- * The keys of a title/abstract record, and the one way to give an answer, by key or button:
- * `give` refuses what `useAnswerGuard` refuses, so nobody answers a record they have not read.
+ * The keys of a record, and the one way to give an answer, by key or button: `give` refuses what
+ * `useAnswerGuard` refuses, so nobody answers a record they have not read.
+ *
+ * At full text (`reasons` given) Exclude asks for its main reason first: only `pick`, by digit or
+ * button, answers it. While it is asked, every other key but Esc and `?` does nothing. A new
+ * record, a refusal or another panel view closes the question.
  *
  * All keys but `?` wait while a panel view other than Criteria, a menu or a dialog is open. The
  * buttons still work then, and `waits` is the sentence that says why the keys do not.
  */
-import {useSyncExternalStore} from 'react';
+import {useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject} from 'react';
 
 import type {Answer} from '@/components/screening/title/AnswerMark';
 import {useAnswerGuard} from '@/hooks/useAnswerGuard';
 import {isDialogOpen, useKeyboardShortcuts, type Binding} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
+import {TITLE_ANSWERS} from '@/lib/screening/recordMode';
 import {useSingleKeys} from '@/lib/singleKeys';
 
 export interface AnswerKeysOptions {
@@ -18,11 +23,20 @@ export interface AnswerKeysOptions {
   subject: unknown;
   /** The name of the open panel view that makes the keys wait; null for none, and for Criteria. */
   openView: string | null;
-  /** The answers this record takes; left out, all three. */
+  /** The answers this record takes; left out, the three of title/abstract. */
   offered?: readonly Answer[];
   /** Look again: the answer that stands. Enter gives it once more. */
   keep?: Answer;
-  onAnswer: (answer: Answer) => void;
+  /** The reason of a kept Exclude, which goes with it again. */
+  keepReason?: string;
+  /** Full text: every reason of the question in the order of its numbers (`listedReasons`). */
+  reasons?: readonly string[];
+  /** What the bar says of a refused answer. */
+  refusal?: string | null;
+  /** With an Exclude of full text, always its reason. */
+  onAnswer: (answer: Answer, reason?: string) => void;
+  /** The question opens: another panel view that is open makes room for it. */
+  onAsk?: () => void;
   /** An answer is not saved: Enter tries again. */
   onRetry?: () => void;
   onUndo?: () => void;
@@ -37,7 +51,24 @@ const ANSWER_KEYS = [
   ['e', 'exclude'],
   ['m', 'maybe'],
   ['i', 'include'],
+  ['n', 'not_retrieved'],
 ] as const;
+const DIGITS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
+interface AnswerKeys {
+  give: (answer: Answer) => void;
+  /** Why the keys wait. */
+  waits: string | null;
+  /** The question for the reason is open. */
+  asked: boolean;
+  /** Change reason, and `E`. */
+  ask: () => void;
+  pick: (reason: string) => void;
+  /** The Cancel button. */
+  cancel: () => void;
+  /** For the button that asks: it gets the focus back after Cancel and Esc. */
+  askRef: RefObject<HTMLButtonElement | null>;
+}
 
 /** Menus and dialogs are portals: each comes and goes as a child of the body. */
 function watchOverlays(onChange: () => void): () => void {
@@ -46,32 +77,71 @@ function watchOverlays(onChange: () => void): () => void {
   return () => observer.disconnect();
 }
 
-export function useAnswerKeys(options: AnswerKeysOptions): {give: (answer: Answer) => void; waits: string | null} {
-  const {subject, openView, offered, keep, onAnswer, onRetry} = options;
+export function useAnswerKeys(options: AnswerKeysOptions): AnswerKeys {
+  const {subject, openView, offered = TITLE_ANSWERS, keep, keepReason, reasons, refusal = null, onAnswer, onRetry} = options;
   const allow = useAnswerGuard(subject, {sameKeyMs: 0, burstMs: 250});
   const overlay = useSyncExternalStore(watchOverlays, () => isDialogOpen());
   const singleKeys = useSingleKeys();
 
+  const [question, setQuestion] = useState<'closed' | 'open' | 'cancelled'>('closed');
+  const [seen, setSeen] = useState({subject, openView, refusal});
+  if (seen.subject !== subject || seen.openView !== openView || seen.refusal !== refusal) {
+    setSeen({subject, openView, refusal});
+    // The view that was open when Exclude was clicked closes: that is no change of view.
+    const isLeft = seen.openView !== openView && openView !== null;
+    const isRefused = seen.refusal !== refusal && refusal !== null;
+    if (seen.subject !== subject || isLeft || isRefused) setQuestion('closed');
+  }
+  const asked = question === 'open';
+
+  const askRef = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (question === 'cancelled') askRef.current?.focus();
+  }, [question]);
+
+  const ask = () => {
+    if (asked || !offered.includes('exclude') || !allow('exclude')) return;
+    options.onAsk?.();
+    setQuestion('open');
+  };
   const give = (answer: Answer) => {
-    if ((offered && !offered.includes(answer)) || !allow(answer)) return;
-    onAnswer(answer);
+    const kept = answer === 'exclude' && keep === 'exclude' ? keepReason : undefined;
+    if (reasons && answer === 'exclude' && !kept) {
+      ask();
+      return;
+    }
+    if (asked || !offered.includes(answer) || !allow(answer)) return;
+    if (kept) onAnswer(answer, kept);
+    else onAnswer(answer);
+  };
+  // One name for all of them: two digits at once are one answer.
+  const pick = (reason: string) => {
+    if (!asked || !allow('reason')) return;
+    setQuestion('closed');
+    onAnswer('exclude', reason);
+  };
+  // Cancel takes the place of Exclude: the second click of a double one is not for it.
+  const cancel = () => {
+    if (allow('exclude')) setQuestion('cancelled');
   };
 
   const bare = (key: string, handler: (() => void) | undefined): Binding[] =>
     handler ? [{type: 'chord', key, ignoreRepeat: true, handler}] : [];
   const enter = onRetry ?? (keep && (() => give(keep)));
-  useKeyboardShortcuts({
-    enabled: openView === null,
-    bindings: [
-      ...ANSWER_KEYS.flatMap(([key, answer]) => bare(key, () => give(answer))),
-      ...bare('u', options.onUndo),
-      ...bare('j', options.onNext),
-      ...bare('k', options.onPrevious),
-      ...bare('b', options.onLookAgain),
-      ...bare('Escape', options.onBack),
-      ...bare('Enter', enter).map((binding) => ({...binding, yieldToControls: true})),
-    ],
-  });
+  const answering = [
+    ...ANSWER_KEYS.flatMap(([key, answer]) => bare(key, () => (reasons && answer === 'exclude' ? ask() : give(answer)))),
+    ...bare('u', options.onUndo),
+    ...bare('j', options.onNext),
+    ...bare('k', options.onPrevious),
+    ...bare('b', options.onLookAgain),
+    ...bare('Escape', options.onBack),
+    ...bare('Enter', enter).map((binding) => ({...binding, yieldToControls: true})),
+  ];
+  const asking = [
+    ...DIGITS.slice(0, reasons?.length).flatMap((digit, at) => bare(digit, reasons && (() => pick(reasons[at])))),
+    ...bare('Escape', () => setQuestion('cancelled')),
+  ];
+  useKeyboardShortcuts({enabled: openView === null, bindings: asked ? asking : answering});
   useKeyboardShortcuts({
     enabled: true,
     bindings: [{type: 'chord', key: '?', shift: true, ignoreRepeat: true, handler: options.onKeys}],
@@ -80,5 +150,5 @@ export function useAnswerKeys(options: AnswerKeysOptions): {give: (answer: Answe
   let waits: string | null = null;
   if (singleKeys && openView !== null) waits = t('screeningRead', 'keysWait').replace('{{view}}', () => openView);
   else if (singleKeys && overlay) waits = t('screeningRead', 'keysWaitOverlay');
-  return {give, waits};
+  return {give, waits, asked, ask, pick, cancel, askRef};
 }

@@ -29,7 +29,7 @@ import type {
 } from '@/services/screeningService';
 
 import {ConflictRulingForm} from './ConflictRulingForm';
-import type {ScreeningCriteria} from './CriteriaPanel';
+import type {ScreeningCriteria} from './title/CriteriaView';
 import {useDecisionNoteForm} from './DecisionNote';
 import {FullTextDecisionPane} from './FullTextDecisionPane';
 import {FullTextRecordView} from './FullTextRecordView';

@@ -7,7 +7,7 @@ import {t} from '@/lib/copy';
 import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
 
 import {AssignmentView} from './AssignmentView';
-import type {ScreeningCriteria} from './CriteriaPanel';
+import type {ScreeningCriteria} from './title/CriteriaView';
 import {Notice} from './ScreeningParts';
 
 export interface ScreeningRecordPanelProps {

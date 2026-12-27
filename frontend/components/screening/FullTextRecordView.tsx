@@ -28,7 +28,8 @@ import {t} from '@/lib/copy';
 import {createViewerStore} from '@/pdf-viewer/core';
 import type {ScreeningAssignmentRead, ScreeningRecordRow} from '@/services/screeningService';
 
-import {CriteriaPanel, type ScreeningCriteria} from './CriteriaPanel';
+import {CriteriaPanel} from './CriteriaPanel';
+import type {ScreeningCriteria} from './title/CriteriaView';
 import {FullTextFileNotice} from './FullTextFileNotice';
 import {RecordStatusChip} from './RecordStatusChip';
 import {RecordBody, RecordHeading} from './ScreeningParts';

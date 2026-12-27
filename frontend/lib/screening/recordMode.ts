@@ -13,15 +13,16 @@ import type {RuledOn} from '@/lib/screening/answerQueue';
 import {hasFullTextStep, whoDecides} from '@/lib/screening/home';
 import type {ScreeningAssignmentRead, ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
 
-type FullTextAnswer = Answer | 'not_retrieved';
+/** What a title/abstract record offers, in the order of the bar. */
+export const TITLE_ANSWERS: readonly Answer[] = ['exclude', 'maybe', 'include'];
 
 /** `offered` is left out at title/abstract, where the bar has its own; `reason` only with an Exclude kept. */
-export type RecordMode<A extends FullTextAnswer = Answer> =
-  | {is: 'answer'; offered?: readonly A[]}
+export type RecordMode =
+  | {is: 'answer'; offered?: readonly Answer[]}
   /** `keep`: the answer that stands. */
-  | {is: 'change'; keep: A; offered?: readonly A[]; reason?: string}
+  | {is: 'change'; keep: Answer; offered?: readonly Answer[]; reason?: string}
   /** A ruling `on` the decisions shown, and on what was agreed before, which is `keep`. */
-  | {is: 'settle'; keep: A | undefined; offered: readonly A[]; on: RuledOn; reason?: string}
+  | {is: 'settle'; keep: Answer | undefined; offered: readonly Answer[]; on: RuledOn; reason?: string}
   /** `sentence`: why my answer cannot change; null at title/abstract where I gave none. */
   | {is: 'read_only'; sentence: string | null};
 
@@ -31,7 +32,7 @@ export function hasMainPdf(files: readonly {fileRole: string}[] | undefined, row
 }
 
 /** What a full-text record of mine offers: a PDF opens Exclude and Include; without one, Not retrieved. */
-function atFullText(hasPdf: boolean, keep?: FullTextAnswer): FullTextAnswer[] {
+function atFullText(hasPdf: boolean, keep?: Answer): Answer[] {
   const order = ['exclude', 'not_retrieved', 'include'] as const;
   return order.filter((answer) => answer === keep || (answer === 'not_retrieved') !== hasPdf);
 }
@@ -40,7 +41,7 @@ function atFullText(hasPdf: boolean, keep?: FullTextAnswer): FullTextAnswer[] {
 const asAnswer = (decision: ScreeningRecordRow['outcome'] | undefined): Answer | undefined =>
   decision && decision !== 'not_retrieved' ? decision : undefined;
 
-const withReason = (keep: FullTextAnswer | undefined, reason: string | null | undefined) =>
+const withReason = (keep: Answer | undefined, reason: string | null | undefined) =>
   keep === 'exclude' && reason ? {reason} : {};
 
 function whyClosedAtFullText(read: ScreeningAssignmentRead, config: ScreeningConfigRead): string {
@@ -62,17 +63,11 @@ function whyClosed(read: ScreeningAssignmentRead, config: ScreeningConfigRead): 
   return t('screeningRead', 'closedAnswer');
 }
 
-export function recordMode(read: ScreeningAssignmentRead, config: ScreeningConfigRead): RecordMode;
-export function recordMode(
-  read: ScreeningAssignmentRead,
-  config: ScreeningConfigRead,
-  fullText: {hasPdf: boolean},
-): RecordMode<FullTextAnswer>;
 export function recordMode(
   read: ScreeningAssignmentRead,
   config: ScreeningConfigRead,
   fullText?: {hasPdf: boolean},
-): RecordMode<FullTextAnswer> {
+): RecordMode {
   const answerOf = (decision: ScreeningRecordRow['outcome'] | undefined) =>
     fullText ? (decision ?? undefined) : asAnswer(decision);
   const mine = answerOf(read.my_decision?.decision);
@@ -87,11 +82,11 @@ export function recordMode(
       ruledOn: [read.my_decision, ...read.peer_decisions].flatMap((decision) => (decision ? [decision.id] : [])),
       seen: read.ruling_id,
     };
-    let offered: readonly FullTextAnswer[] = ['exclude', 'include'];
+    let offered: readonly Answer[] = ['exclude', 'include'];
     // A colleague may have had the file, or not: all three, with a PDF or without.
     if (fullText) offered = ['exclude', 'not_retrieved', 'include'];
     // Without a full-text step a Maybe settles nothing, and the server refuses it.
-    else if (hasFullTextStep(config)) offered = ['exclude', 'maybe', 'include'];
+    else if (hasFullTextStep(config)) offered = TITLE_ANSWERS;
     return {is: 'settle', keep, offered, on, ...(fullText && withReason(keep, read.outcome?.exclusion_reason))};
   }
   if (read.status === 'awaiting_me' && config.can_review) {

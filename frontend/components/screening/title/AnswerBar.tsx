@@ -1,7 +1,11 @@
 /**
- * The bar that closes a title/abstract record: Exclude, Maybe, Include, always in this order and
- * place; Note; and the line, for the last record or one message. It only draws: `useAnswerKeys`
- * decides what a press does, and the caller what the line has to say.
+ * The bar that closes a record: Exclude, Maybe, Include, always in this order and place; Note; and
+ * the line, for the last record or one message. It only draws: `useAnswerKeys` decides what a press
+ * does, and the caller what the line has to say.
+ *
+ * Full text has no Maybe: the middle is empty, or Not retrieved. Without a PDF there are Add PDF and
+ * Not retrieved alone. While the reason of an Exclude is asked, the line says where, and there is
+ * only Cancel, in the place of Exclude.
  *
  * By its own width: one row from 50rem; from 35rem the line stands above the answers; under that
  * there are three rows, the middle one with Criteria. Each layout has one height, whatever the
@@ -14,6 +18,7 @@ import {Button} from '@/components/ui/button';
 import {KbdBadge} from '@/components/ui/kbd-badge';
 import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
+import {TITLE_ANSWERS} from '@/lib/screening/recordMode';
 import {cn} from '@/lib/utils';
 
 import {decisionLabel} from '../ScreeningParts';
@@ -25,13 +30,22 @@ export interface AnswerBarProps {
   /** Left out where the record takes no answer. */
   answers?: {
     onAnswer: (answer: Answer) => void;
-    /** Left out, all three. One that is not offered leaves its place empty. */
+    /** Left out, the three of title/abstract. One that is not offered leaves its place empty. */
     offered?: readonly Answer[];
     /** Look again: the answer that stands reads "Keep Exclude". */
     keep?: Answer;
     /** The answer of this record that is not saved. */
     unsaved?: Answer;
+    /** A full text without a PDF: Add PDF stands first, and shares the width with Not retrieved. */
+    onAddPdf?: () => void;
   };
+  /** The reason is asked: in the panel, or in the list above the bar. */
+  asking?: {above: boolean; onCancel: () => void};
+  /** Look again at an Exclude of full text: its reason alone. */
+  onChangeReason?: () => void;
+  /** The button that asks for the reason: Change reason where there is one, else Exclude. */
+  askRef?: Ref<HTMLButtonElement>;
+  onSkip?: () => void;
   note?: {open: boolean; disabled?: boolean; onToggle: () => void};
   /** Left out where Criteria is in the panel. */
   onCriteria?: () => void;
@@ -55,9 +69,11 @@ export interface AnswerBarProps {
 const ANSWERS = [
   {answer: 'exclude', letter: 'E', place: 'col-start-1'},
   {answer: 'maybe', letter: 'M', place: 'col-start-2'},
+  {answer: 'not_retrieved', letter: 'N', place: 'col-start-2'},
   {answer: 'include', letter: 'I', place: 'col-start-3'},
 ] as const;
 
+const NEUTRAL = 'border-input bg-background hover:bg-muted/50 active:bg-muted';
 const HUES = {
   exclude: {
     rest: 'border-answer-exclude bg-answer-exclude/8 hover:bg-answer-exclude/14 active:bg-answer-exclude/20',
@@ -71,22 +87,51 @@ const HUES = {
     rest: 'border-answer-include bg-answer-include/8 hover:bg-answer-include/14 active:bg-answer-include/20',
     recorded: 'border-2 border-answer-include bg-answer-include/16 active:bg-answer-include/20',
   },
+  not_retrieved: {rest: NEUTRAL, recorded: 'border-2 border-muted-foreground bg-muted active:bg-muted'},
 } as const;
 
+const ANSWER_BUTTON =
+  'inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-1 text-[13px] font-medium text-foreground transition-colors duration-75 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background @[35rem]/answerbar:h-10 [@media(pointer:coarse)]:h-11';
+const PLACES =
+  'grid w-full gap-2 @[35rem]/answerbar:order-1 @[35rem]/answerbar:w-auto @[35rem]/answerbar:shrink-0';
+// Wider than its place is only Not retrieved with its key, or kept.
+const THREE =
+  'grid-cols-[repeat(3,minmax(max-content,1fr))] @[35rem]/answerbar:grid-cols-[repeat(3,minmax(7.5rem,max-content))] @[35rem]/answerbar:[@media(pointer:coarse)]:grid-cols-[repeat(3,minmax(7rem,max-content))]';
+
+function Cancel({onCancel}: {onCancel: () => void}) {
+  return (
+    <div className={cn(PLACES, THREE)}>
+      <button type="button" onKeyDown={refuseHeldEnter} onClick={onCancel} className={cn(ANSWER_BUTTON, 'col-start-1', NEUTRAL)}>
+        {t('common', 'cancel')}
+        <span className="hidden @[35rem]/answerbar:contents">
+          <KbdBadge keys={['Esc']} className="text-foreground" />
+        </span>
+      </button>
+    </div>
+  );
+}
+
 function Answers({
-  answers: {onAnswer, offered, keep, unsaved},
+  answers: {onAnswer, offered = TITLE_ANSWERS, keep, unsaved, onAddPdf},
+  excludeRef,
   notSavedId,
 }: {
   answers: NonNullable<AnswerBarProps['answers']>;
+  excludeRef?: Ref<HTMLButtonElement>;
   notSavedId: string;
 }) {
   return (
     <div
       role="group"
       aria-label={t('screeningRead', 'yourAnswer')}
-      className="grid w-full grid-cols-[repeat(3,minmax(max-content,1fr))] gap-2 @[35rem]/answerbar:order-1 @[35rem]/answerbar:w-auto @[35rem]/answerbar:shrink-0 @[35rem]/answerbar:grid-cols-[repeat(3,7.5rem)] @[35rem]/answerbar:[@media(pointer:coarse)]:grid-cols-[repeat(3,7rem)]"
+      className={cn(PLACES, onAddPdf ? 'grid-cols-2' : THREE)}
     >
-      {ANSWERS.filter(({answer}) => !offered || offered.includes(answer)).map(({answer, letter, place}) => {
+      {onAddPdf && (
+        <button type="button" onKeyDown={refuseHeldEnter} onClick={onAddPdf} className={cn(ANSWER_BUTTON, 'px-3', NEUTRAL)}>
+          {t('screeningRead', 'addPdf')}
+        </button>
+      )}
+      {ANSWERS.filter(({answer}) => offered.includes(answer)).map(({answer, letter, place}) => {
         const kept = answer === keep;
         const failed = answer === unsaved;
         // Enter works also while single keys are off.
@@ -95,16 +140,17 @@ function Answers({
         return (
           <button
             key={answer}
+            ref={answer === 'exclude' ? excludeRef : undefined}
             type="button"
             aria-describedby={failed ? notSavedId : undefined}
             onKeyDown={refuseHeldEnter}
             onClick={() => onAnswer(answer)}
             className={cn(
-              'inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-1 text-[13px] font-medium text-foreground transition-colors duration-75 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-              '@[35rem]/answerbar:h-10 [@media(pointer:coarse)]:h-11',
+              ANSWER_BUTTON,
               place,
-              // The longest label, in the same width as the others.
-              kept && 'gap-1 px-0',
+              // The longest label, in the same width as the others; Not retrieved has a wider place.
+              kept && 'gap-1',
+              kept && answer !== 'not_retrieved' && 'px-0',
               kept || failed ? HUES[answer].recorded : HUES[answer].rest,
               failed && 'border-dashed',
             )}
@@ -151,16 +197,32 @@ function NotSaved({
   );
 }
 
-export function AnswerBar({turn, answers, note, onCriteria, notSaved, refusal, waits, saving, children}: AnswerBarProps) {
+export function AnswerBar({
+  turn,
+  answers,
+  asking,
+  onChangeReason,
+  askRef,
+  onSkip,
+  note,
+  onCriteria,
+  notSaved,
+  refusal,
+  waits,
+  saving,
+  children,
+}: AnswerBarProps) {
   const notSavedId = useId();
-  const message = refusal ?? waits ?? (saving ? t('screeningRead', 'saving') : null);
+  let message = refusal ?? waits ?? (saving ? t('screeningRead', 'saving') : null);
+  if (asking) message = t('screeningRead', asking.above ? 'askAbove' : 'askInPanel');
   let line = children;
-  if (notSaved) line = <NotSaved {...notSaved} id={notSavedId} />;
+  if (notSaved && !asking) line = <NotSaved {...notSaved} id={notSavedId} />;
   else if (message) line = <p className="line-clamp-2 leading-5">{message}</p>;
+  const changesReason = onChangeReason !== undefined && !asking;
 
   return (
     <>
-      {notSaved?.reason && (
+      {notSaved?.reason && !asking && (
         <div className="flex shrink-0 flex-col gap-1 border-t border-border/40 bg-background px-3 py-2 text-[13px] text-foreground">
           {notSaved.reason}
         </div>
@@ -168,27 +230,71 @@ export function AnswerBar({turn, answers, note, onCriteria, notSaved, refusal, w
       <div className="@container/answerbar shrink-0 border-t border-border/40 bg-background">
         {/* The padding is inside: a container is measured without its own. */}
         <div className="flex flex-wrap items-center gap-2 p-3 @[50rem]/answerbar:flex-nowrap">
-          <div className="flex h-10 w-full min-w-0 items-center text-[13px] text-foreground @[50rem]/answerbar:order-3 @[50rem]/answerbar:w-auto @[50rem]/answerbar:flex-1 @[50rem]/answerbar:justify-end">
+          <div
+            className={cn(
+              'flex h-10 w-full min-w-0 items-center text-[13px] text-foreground @[50rem]/answerbar:order-3 @[50rem]/answerbar:w-auto @[50rem]/answerbar:flex-1 @[50rem]/answerbar:justify-end',
+              // From 35rem Change reason ends the line's own row; the rest does not fit beside them.
+              changesReason && '@[35rem]/answerbar:w-auto @[35rem]/answerbar:grow @[35rem]/answerbar:basis-3/5',
+            )}
+          >
             {line}
           </div>
-          {onCriteria && (
-            <Button type="button" variant="outline" className="@[35rem]/answerbar:hidden" onClick={onCriteria}>
-              {t('screeningRead', 'criteria')}
-            </Button>
+          {asking ? (
+            // The row of Criteria and Note, which keeps its height.
+            <div className="h-10 w-full @[35rem]/answerbar:hidden [@media(pointer:coarse)]:h-9" />
+          ) : (
+            <>
+              {onCriteria && (
+                <Button type="button" variant="outline" className="@[35rem]/answerbar:hidden" onClick={onCriteria}>
+                  {t('screeningRead', 'criteria')}
+                </Button>
+              )}
+              {changesReason && (
+                <Button
+                  ref={askRef}
+                  type="button"
+                  variant="outline"
+                  className="shrink-0 @[50rem]/answerbar:order-4"
+                  onKeyDown={refuseHeldEnter}
+                  onClick={onChangeReason}
+                >
+                  {t('screeningRead', 'changeReason')}
+                </Button>
+              )}
+              {note && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="shrink-0 @[35rem]/answerbar:order-2"
+                  aria-expanded={note.open}
+                  disabled={note.disabled}
+                  onClick={note.onToggle}
+                >
+                  {t('screeningRead', 'note')}
+                </Button>
+              )}
+              {onSkip && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="shrink-0 @[35rem]/answerbar:order-2"
+                  onKeyDown={refuseHeldEnter}
+                  onClick={onSkip}
+                >
+                  {t('screeningRead', 'skip')}
+                </Button>
+              )}
+            </>
           )}
-          {note && (
-            <Button
-              type="button"
-              variant="ghost"
-              className="shrink-0 @[35rem]/answerbar:order-2"
-              aria-expanded={note.open}
-              disabled={note.disabled}
-              onClick={note.onToggle}
-            >
-              {t('screeningRead', 'note')}
-            </Button>
+          {asking && <Cancel onCancel={asking.onCancel} />}
+          {answers && !asking && (
+            <Answers
+              key={turn}
+              answers={answers}
+              excludeRef={changesReason ? undefined : askRef}
+              notSavedId={notSavedId}
+            />
           )}
-          {answers && <Answers key={turn} answers={answers} notSavedId={notSavedId} />}
         </div>
       </div>
     </>

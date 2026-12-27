@@ -21,7 +21,7 @@ vi.mock('@/components/runs/RunPdfContent', () => ({RunPdfContent: () => <div dat
 
 import {toast} from 'sonner';
 
-import type {ScreeningCriteria} from '@/components/screening/CriteriaPanel';
+import type {ScreeningCriteria} from '@/components/screening/title/CriteriaView';
 import {ScreeningRecordPanel} from '@/components/screening/ScreeningRecordPanel';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import type {

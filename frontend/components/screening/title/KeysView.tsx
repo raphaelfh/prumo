@@ -1,39 +1,70 @@
-/** The keys of the title/abstract screens, for their side panel, and the switch for the single ones. */
+/** The keys of the screens of a phase, for their side panel, and the switch for the single ones. */
 import {KbdBadge} from '@/components/ui/kbd-badge';
 import {t} from '@/lib/copy';
+import {modifierLabel} from '@/lib/platform';
 import {useSingleKeys} from '@/lib/singleKeys';
+import type {ScreeningPhase} from '@/services/screeningService';
 
 import {SingleKeysSwitch} from '../SingleKeysSwitch';
 
-const KEYS = [
-  ['E', 'keyExclude'],
-  ['M', 'keyMaybe'],
-  ['I', 'keyInclude'],
-  ['U', 'undo'],
-  ['B', 'keyLookAgain'],
-  ['J', 'keyNext'],
-  ['K', 'keyPrevious'],
-  ['Space', 'keyCheck'],
-  ['Enter', 'keyEnter'],
-  ['Esc', 'keyEsc'],
-  ['?', 'keyShowKeys'],
+const TITLE_KEYS = [
+  [['E'], 'keyExclude'],
+  [['M'], 'keyMaybe'],
+  [['I'], 'keyInclude'],
+  [['U'], 'undo'],
+  [['B'], 'keyLookAgain'],
+  [['J'], 'keyNext'],
+  [['K'], 'keyPrevious'],
+  [['Space'], 'keyCheck'],
+  [['Enter'], 'keyEnter'],
+  [['Esc'], 'keyEsc'],
+  [['?'], 'keyShowKeys'],
 ] as const;
 
-export function KeysView() {
+const FULL_TEXT_KEYS = [
+  [['E'], 'keyAskReason'],
+  [['1', '9'], 'keyReason'],
+  [['N'], 'keyNotRetrieved'],
+  [['I'], 'keyInclude'],
+  [['U'], 'undo'],
+  [['B'], 'keyLookAgain'],
+  [['J'], 'keySkip'],
+  [['K'], 'keyPrevious'],
+  [['Space', 'Shift+Space', 'Page Up', 'Page Down', 'Up', 'Down', 'Home', 'End'], 'keyScroll'],
+  [['R'], 'keyTurnPage'],
+  [['mod+F'], 'keySearchPdf'],
+  [['Space'], 'keyCheck'],
+  [['Enter'], 'keyEnter'],
+  [['Esc'], 'keyEscQuestion'],
+  [['?'], 'keyShowKeys'],
+] as const;
+
+export function KeysView({phase = 'title_abstract'}: {phase?: ScreeningPhase}) {
   const singleKeys = useSingleKeys();
+  const rows = phase === 'full_text' ? FULL_TEXT_KEYS : TITLE_KEYS;
   return (
     <div className="flex flex-col gap-4 p-3 text-[13px]">
       <dl className="flex flex-col gap-2">
-        {KEYS.filter(([key]) => singleKeys || key.length > 1).map(([key, label]) => (
-          <div key={key} className="flex items-center justify-between gap-2">
-            <dt className="text-foreground">{t('screeningRead', label)}</dt>
-            <dd>
-              <span className="sr-only">{key}</span>
-              {/* A key hint hides on touch, but here the keys are what the view says. */}
-              <KbdBadge keys={[key]} className="[@media(pointer:coarse)]:inline-flex" />
-            </dd>
-          </div>
-        ))}
+        {rows.map(([bound, label]) => {
+          if (!singleKeys && bound[0].length === 1) return null;
+          const isDigits = label === 'keyReason';
+          const keys = bound.map((key) => key.replace('mod', modifierLabel()));
+          return (
+            <div key={label} className="flex items-center justify-between gap-2">
+              <dt className="text-foreground">{t('screeningRead', label)}</dt>
+              <dd className="flex flex-wrap items-center justify-end gap-1 text-muted-foreground">
+                <span className="sr-only">{keys.join(isDigits ? ` ${t('duplicates', 'keyTo')} ` : ', ')}</span>
+                {keys.map((key, at) => (
+                  <span key={key} className="contents">
+                    {isDigits && at > 0 && <span aria-hidden="true">{t('duplicates', 'keyTo')}</span>}
+                    {/* A key hint hides on touch, but here the keys are what the view says. */}
+                    <KbdBadge keys={[key]} className="[@media(pointer:coarse)]:inline-flex" />
+                  </span>
+                ))}
+              </dd>
+            </div>
+          );
+        })}
       </dl>
       <SingleKeysSwitch />
     </div>

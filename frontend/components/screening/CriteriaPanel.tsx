@@ -8,10 +8,7 @@ import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {t} from '@/lib/copy';
 
-export interface ScreeningCriteria {
-  inclusion: string[];
-  exclusion: string[];
-}
+import type {ScreeningCriteria} from './title/CriteriaView';
 
 function CriteriaGroup({title, items}: {title: string; items: string[]}) {
   if (items.length === 0) return null;

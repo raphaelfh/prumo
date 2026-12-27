@@ -25,6 +25,16 @@ describe('LastRecord', () => {
     expect(onUndo).toHaveBeenCalledOnce();
   });
 
+  it('says the reason of a full-text answer; a long one is cut, the answer never', () => {
+    const reason = 'Follow-up shorter than twelve months. '.repeat(13).trim();
+    const {container} = render(<LastRecord record="Barros 2022" answer="exclude" reason={reason} onUndo={() => {}} />);
+
+    expect(container).toHaveTextContent(`Last record: Barros 2022. You: Exclude, ${reason}.`);
+    expect(screen.getByText(`${reason}.`)).toHaveClass('truncate');
+    expect(screen.getByText('You: Exclude,')).toHaveClass('shrink-0');
+    expect(screen.getByRole('button', {name: 'Undo'})).toHaveClass('shrink-0');
+  });
+
   // jsdom has no layout: these pin the class contract.
   it('stays on one line in the bar; with wrap both buttons go under the name together', () => {
     const props = {record: 'Barros 2022', answer: 'include', onLookAgain: () => {}, onUndo: () => {}} as const;
