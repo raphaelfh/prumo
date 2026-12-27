@@ -15,7 +15,7 @@ await current_strategy(db, project_id) -> CurrentStrategy | None
 ```
 
 `backend/app/services/search/strategy.py`. `CurrentStrategy` is frozen:
-`(query_text: str, version: int, mode: Literal["blocks", "text"], document: StrategyDocument | None = None)`.
+`(query_text: str, version: int, mode: Literal["blocks", "text"], document: StrategyDocument)`.
 
 It **checks no membership**: the caller has already passed the project's gate. It reads only
 and **never commits** the caller's session.
@@ -27,8 +27,7 @@ and **never commits** the caller's session.
 - `version`: grows with every save, including one that leaves the query unchanged.
 - `mode`: how the strategy is being written.
 - `document`: the saved strategy itself, for a source that prints its own query; it takes no
-  part in equality. `current_strategy` always fills it; it is `None` only on a
-  `CurrentStrategy` that other code built without one.
+  part in equality.
 
 `None` in two cases: the project has no saved strategy, or the saved one has nothing to
 search (no concept holds a term).
@@ -57,9 +56,13 @@ text goes into a message or a log.
 | `run_snapshot(db, project_id, version, ran, by_document=False)` | what a search keeps of the strategy it ran |
 
 **The block rule.** A query is in the text when it stands there as whole lines exactly once
-(`block_of`); a line ends with `\n`, `\r\n` or the end of the text. The candidates are the
-project's frozen rows (`search_strategy_versions`, one per strategy saved to the protocol)
-and the working query. One whose block lies strictly inside another's is dropped. Of the
+(`block_of`); a line ends with `\n`, `\r\n` or the end of the text. The line breaks at the
+two ends of a query are no part of it: they are not looked for, not written in the protocol,
+and two queries that differ only there are the same (`same_query`). A frozen row still keeps
+its query as it was printed, and a run sends that. A text over 200,000 characters is not
+searched and counts as typed. The candidates are the project's frozen rows
+(`search_strategy_versions`: one per save that changes the protocol, or that saves another
+strategy version than the newest row's) and the working query. One whose block lies strictly inside another's is dropped. Of the
 rest, the newest frozen row wins, else the working query.
 
 **Three origins.** `saved`: a candidate won. `typed`: the text holds none of them. `none`:

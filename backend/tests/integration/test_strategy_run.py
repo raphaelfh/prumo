@@ -28,6 +28,7 @@ from app.services.search.pubmed_run import run_pubmed_search
 from app.services.search.quotas import RUNS
 from app.services.search.render.pubmed import render_query
 from app.services.search.strategy import save_strategy
+from app.utils.opaque_cursor import INT4_MAX
 from app.worker import queue_health
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.protocol_search import (
@@ -302,6 +303,35 @@ async def test_a_frozen_query_no_longer_printed_the_same_still_runs(
     assert project.pubmed.queries == [_OLD_PRINTING]
     assert await project.searched() == _OLD_PRINTING
     assert await project.snapshot() == _kept(ran)
+
+
+async def test_a_run_sends_the_query_as_pasted_and_is_the_protocols(project: _Project) -> None:
+    await project.save(text_mode("asthma\n"))
+    ran = project.version
+    held = await commit_to_protocol(project.factory, project.pid, project.user, ran)
+    await project.save(text_mode("asthma"))
+
+    pasted = await project.run({"query_text": "asthma\n", "strategy_version": ran})
+    trimmed = await project.run({"query_text": "asthma", "strategy_version": project.version})
+
+    assert (pasted.status_code, trimmed.status_code) == (202, 202), pasted.text + trimmed.text
+    assert project.pubmed.queries == ["asthma\n", "asthma"]
+    async with project.factory() as session:
+        snapshots = await session.scalars(
+            text(
+                "SELECT strategy_snapshot->>'protocol_version' FROM public.search_runs "
+                "WHERE project_id = :pid"
+            ),
+            {"pid": str(project.pid)},
+        )
+    assert list(snapshots) == [str(held)] * 2
+
+
+async def test_a_version_out_of_range_is_422(project: _Project) -> None:
+    response = await project.run({"query_text": _TEXT, "strategy_version": INT4_MAX + 1})
+
+    assert response.status_code == 422, response.text
+    await project.nothing_happened()
 
 
 @pytest.mark.parametrize("elsewhere", [False, True], ids=["never", "another-project"])

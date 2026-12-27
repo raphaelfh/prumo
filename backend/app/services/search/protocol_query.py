@@ -15,11 +15,13 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
 from app.models.search_strategy_version import SearchStrategyVersion
 from app.schemas.protocol_query import ProtocolQueryOrigin, ProtocolQueryRead
+from app.schemas.search_run import MAX_QUERY_CHARS
 from app.schemas.search_strategy import StrategyDocument
 from app.services.profile_names import profile_names
 from app.services.protocol_fields import field_values
@@ -39,6 +41,13 @@ from app.services.search.strategy import (
 Placement = Literal["replace", "append"]
 Block = tuple[int, int]
 
+#: The longest protocol text a query is looked for in: the scan runs on the event loop. A
+#: longer text counts as typed.
+MAX_SCANNED_CHARS = 4 * MAX_QUERY_CHARS
+#: How much of a query the database looks for, before the text is scanned here.
+_PREFIX_CHARS = 200
+_BREAKS = "\r\n"
+
 _TEXT = "search_strategy"
 _QUESTION = "protocol_metadata.review_question"
 
@@ -46,45 +55,74 @@ _QUESTION = "protocol_metadata.review_question"
 # =================== where a query stands ===================
 
 
-def _places(text: str, query: str) -> list[Block]:
-    """Every place where ``query`` stands in ``text`` as whole lines."""
-    if not query.strip():
-        return []
-    found: list[Block] = []
-    at = text.find(query)
-    while at != -1:
-        end = at + len(query)
-        starts_a_line = at == 0 or text[at - 1] == "\n"
-        if starts_a_line and (end == len(text) or text.startswith(("\n", "\r\n"), end)):
-            found.append((at, end))
-        at = text.find(query, at + 1)
-    return found
+def _core(query: str) -> str:
+    """``query`` without the line breaks around it, which a paste often brings: they are
+    no part of what is looked for, compared or written in the protocol."""
+    return query.strip(_BREAKS)
+
+
+def same_query(one: str, other: str) -> bool:
+    """Whether two texts are the same query, whatever line breaks stand around them."""
+    return _core(one) == _core(other)
+
+
+def _next_place(text: str, query: str, at: int = 0) -> Block | None:
+    """The first place, from ``at`` on, where ``query`` stands in ``text`` as whole lines.
+
+    The line breaks on both sides are part of what is searched, so a long periodic text
+    costs one pass and not one per repetition.
+    """
+    core = _core(query)
+    if not core.strip() or len(text) > MAX_SCANNED_CHARS:
+        return None
+    # An index in ``framed`` is that of the line break before a place: the place's in ``text``.
+    framed = f"\n{text}\n"
+    start = framed.find(f"\n{core}\n", at)
+    before = len(framed) - 1 if start == -1 else start + len(core)
+    crlf = framed.find(f"\n{core}\r\n", at, before)
+    start = start if crlf == -1 else crlf
+    return None if start == -1 else (start, start + len(core))
 
 
 def block_of(text: str, query: str) -> Block | None:
     """Where ``query`` stands in ``text`` as whole lines, when it does so exactly once."""
-    places = _places(text, query)
-    return places[0] if len(places) == 1 else None
+    place = _next_place(text, query)
+    if place is None or _next_place(text, query, place[0] + 1) is not None:
+        return None
+    return place
 
 
-def _inside(place: Block, blocks: Collection[Block]) -> bool:
-    return any(o != place and o[0] <= place[0] and place[1] <= o[1] for o in blocks)
+def blocks_of(text: str, queries: Sequence[str]) -> list[Block | None]:
+    """``block_of`` each of ``queries``; the same query is looked for once."""
+    found = {core: block_of(text, core) for core in {_core(query) for query in queries}}
+    return [found[_core(query)] for query in queries]
 
 
-def pick_query(text: str, queries: Sequence[str]) -> int | None:
-    """The first of ``queries`` whose block is not strictly inside the block of another."""
-    blocks = [block_of(text, query) for query in queries]
-    known = {block for block in blocks if block}
+def _around(place: Block, blocks: Collection[Block | None]) -> list[Block]:
+    """The ``blocks`` that ``place`` lies strictly inside."""
+    return [o for o in blocks if o and o != place and o[0] <= place[0] and place[1] <= o[1]]
+
+
+def pick_query(blocks: Sequence[Block | None]) -> int | None:
+    """The first query whose block (``blocks_of``) is not strictly inside another's."""
+    known = set(blocks)
     for index, block in enumerate(blocks):
-        if block and not _inside(block, known):
+        if block and not _around(block, known):
             return index
     return None
 
 
-def stands_alone(text: str, query: str, others: Sequence[str]) -> bool:
-    """Whether ``query`` stands in ``text`` as whole lines, not only inside one of ``others``."""
-    known = {block for other in others if (block := block_of(text, other))}
-    return any(not _inside(place, known) for place in _places(text, query))
+def stands_alone(text: str, query: str, blocks: Collection[Block | None]) -> bool:
+    """Whether ``query`` stands in ``text`` as whole lines, not only inside one of ``blocks``."""
+    known = set(blocks)
+    at = 0
+    while place := _next_place(text, query, at):
+        around = _around(place, known)
+        if not around:
+            return True
+        # Past every place inside the same block: at most one step for each block.
+        at = max(end for _, end in around) - (place[1] - place[0]) + 1
+    return False
 
 
 def protocol_text_after(
@@ -97,11 +135,13 @@ def protocol_text_after(
     """The protocol's text once ``query`` is saved to it, or ``None``: typed, ask the person.
 
     ``held`` is the query the text holds now. ``longer``: the frozen queries that contain
-    ``query``; only they can win over it once it is saved.
+    ``query``; only they can win over it once it is saved. The line breaks around ``query``
+    are not written.
     """
+    query = _core(query)
 
     def answers(after: str) -> bool:
-        return pick_query(after, [query, *longer]) == 0
+        return pick_query(blocks_of(after, [query, *longer])) == 0
 
     if not text.strip():
         return query
@@ -140,6 +180,11 @@ class ProtocolQuery:
     holds_working: bool = False
 
 
+def _prefix(query: ColumnElement[str] | InstrumentedAttribute[str]) -> ColumnElement[str]:
+    """The start of a stored query. A search for the whole of a long one can take seconds."""
+    return func.left(func.btrim(query, _BREAKS), _PREFIX_CHARS)
+
+
 async def find_query(
     db: AsyncSession, project_id: UUID, text: str, working: CurrentStrategy | None
 ) -> ProtocolQuery:
@@ -149,6 +194,8 @@ async def find_query(
     """
     if not text.strip():
         return ProtocolQuery("none", None)
+    if len(text) > MAX_SCANNED_CHARS:
+        return ProtocolQuery("typed", None)
     versions = SearchStrategyVersion
     rows = (
         await db.execute(
@@ -161,14 +208,15 @@ async def find_query(
             )
             .where(
                 versions.project_id == project_id,
-                func.strpos(text, versions.query_text) > 0,
+                func.strpos(text, _prefix(versions.query_text)) > 0,
             )
             .order_by(versions.created_at.desc(), versions.id.desc())
         )
     ).all()
-    frozen = [row.query_text for row in rows]
-    holds_working = working is not None and stands_alone(text, working.query_text, frozen)
-    picked = pick_query(text, [*frozen, working.query_text] if working else frozen)
+    queries = [row.query_text for row in rows] + ([working.query_text] if working else [])
+    blocks = blocks_of(text, queries)
+    holds_working = working is not None and stands_alone(text, working.query_text, blocks)
+    picked = pick_query(blocks)
     if picked is None:
         return ProtocolQuery("typed", None, holds_working)
     if picked < len(rows):
@@ -192,8 +240,7 @@ async def find_query(
         source = QuerySource(
             query_text=working.query_text,
             strategy_version=working.version,
-            # Without a document, ``document_of_source`` refuses it as unreadable.
-            stored=working.document or {},
+            stored=working.document,
             saved_at=None,
             saved_by=None,
         )
@@ -203,15 +250,16 @@ async def find_query(
 async def longer_queries(db: AsyncSession, project_id: UUID, query: str) -> list[str]:
     """The project's frozen queries that contain ``query`` and are not it."""
     versions = SearchStrategyVersion
-    return list(
-        await db.scalars(
-            select(versions.query_text).where(
-                versions.project_id == project_id,
-                func.strpos(versions.query_text, query) > 0,
-                versions.query_text != query,
-            )
+    core = _core(query)
+    stored = await db.scalars(
+        select(versions.query_text)
+        .where(
+            versions.project_id == project_id,
+            func.strpos(versions.query_text, core[:_PREFIX_CHARS]) > 0,
         )
+        .distinct()
     )
+    return [text for text in stored if core in text and not same_query(text, core)]
 
 
 def document_of_source(source: QuerySource) -> StrategyDocument:
@@ -280,12 +328,12 @@ async def run_snapshot(
         working = None
     source = (await find_query(db, project_id, protocol_text(state), working)).source
     held = source is not None and (
-        ran.query_text == source.query_text
+        same_query(ran.query_text, source.query_text)
         or (
             by_document
             and (
                 _same_document(source, ran.document)
-                or render_query(ran.document) == source.query_text
+                or same_query(render_query(ran.document), source.query_text)
             )
         )
     )

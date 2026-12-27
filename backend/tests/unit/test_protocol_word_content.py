@@ -14,6 +14,7 @@ import pytest
 from app.models.protocol_mark import ProtocolMark
 from app.repositories.protocol_draft_repository import WrittenBy
 from app.repositories.protocol_version_repository import VersionFacts
+from app.schemas.search_strategy import TextStrategy
 from app.services.exports.protocol.docx_file import Block, Bullets, Heading, Table, Text
 from app.services.protocol_amendments import AmendmentRow, Amendments
 from app.services.protocol_fields import PROTOCOL_FIELDS, field_values
@@ -496,7 +497,8 @@ _LONG = "(stroke[tiab]) OR " * 3000
 
 
 def _query(text: str) -> CurrentStrategy:
-    return CurrentStrategy(query_text=text, version=4, mode="text")
+    written = TextStrategy(version=1, mode="text", query_text="any", known_articles=[], reused=[])
+    return CurrentStrategy(query_text=text, version=4, mode="text", document=written)
 
 
 def _strategy_part(blocks: list[Block]) -> list[Block]:

@@ -349,6 +349,10 @@ async def test_a_query_above_50000_characters_is_refused(
 # =================== for other modules ===================
 
 
+#: The document takes no part in the equality of a ``CurrentStrategy``.
+_ANY = document(blocks())
+
+
 async def _current(factory: Factory, pid: UUID) -> CurrentStrategy | None:
     async with factory() as session:
         return await current_strategy(session, pid)
@@ -357,8 +361,8 @@ async def _current(factory: Factory, pid: UUID) -> CurrentStrategy | None:
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [
-        (blocks("sepsis"), CurrentStrategy('("sepsis"[tiab])', 1, "blocks")),
-        (text_mode("sepsis[tiab]"), CurrentStrategy("sepsis[tiab]", 1, "text")),
+        (blocks("sepsis"), CurrentStrategy('("sepsis"[tiab])', 1, "blocks", _ANY)),
+        (text_mode("sepsis[tiab]"), CurrentStrategy("sepsis[tiab]", 1, "text", _ANY)),
         (None, None),
         (blocks(), None),
     ],

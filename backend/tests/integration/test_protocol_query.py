@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
 from datetime import datetime
@@ -223,6 +224,29 @@ async def test_another_projects_row_is_never_matched(api: _Api, own_row: bool) -
         assert foreign not in response.text
 
 
+async def test_line_breaks_around_a_query_are_no_part_of_it(api: _Api) -> None:
+    await freeze(api.db, api.pid, text_mode("asthma\nAND child\n"), 1)
+
+    for protocol in ("asthma\nAND child\nBy a librarian.", "asthma\nAND child"):
+        await set_text(api.db, api.pid, protocol)
+        read = await api.read()
+        assert (read["origin"], read["strategy_version"]) == ("saved", 1)
+        assert read["query_text"] == "asthma\nAND child\n"  # as frozen: what a run sends
+
+    assert await longer_queries(api.db, api.pid, "asthma\nAND child") == []
+    assert await longer_queries(api.db, api.pid, "\nasthma\n") == ["asthma\nAND child\n"]
+
+
+async def test_a_long_query_is_told_from_one_that_begins_the_same(api: _Api) -> None:
+    long = "asthma OR " * 40
+    await freeze(api.db, api.pid, text_mode(f"{long}child"), 1)
+    await freeze(api.db, api.pid, text_mode(f"{long}adult"), 2)
+    await set_text(api.db, api.pid, f"{long}child")
+
+    assert (await api.read())["strategy_version"] == 1
+    assert await longer_queries(api.db, api.pid, f"{long}chil") == [f"{long}child"]
+
+
 async def test_longer_queries_are_the_projects_own(api: _Api) -> None:
     other = await make_project(api.db)
     for query in ("asthma", "asthma\nAND child", "sepsis"):
@@ -311,9 +335,21 @@ async def test_reading_makes_a_fixed_number_of_statements(api: _Api) -> None:
     assert counts[0] == counts[1] > 0
 
 
-async def test_a_frozen_document_of_a_newer_prumo_is_a_503(api: _Api) -> None:
-    await freeze(api.db, api.pid, {"version": 99, "zznew": "zzmarker"}, 1, "zzmarker")
+@pytest.mark.parametrize("which", ["frozen", "working"])
+async def test_a_document_of_a_newer_prumo_is_a_503(api: _Api, which: str) -> None:
+    newer = {"version": 99, "zznew": "zzmarker"}
     await set_text(api.db, api.pid, "zzmarker")
+    if which == "frozen":
+        await freeze(api.db, api.pid, newer, 1, "zzmarker")
+    else:
+        await api.work_on(text_mode("zzmarker"))
+        await api.db.execute(
+            text(
+                "UPDATE public.search_strategies SET document = CAST(:document AS jsonb) "
+                "WHERE project_id = :pid"
+            ),
+            {"document": json.dumps(newer), "pid": str(api.pid)},
+        )
 
     response = await api.get()
 

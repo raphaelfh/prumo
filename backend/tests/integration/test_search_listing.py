@@ -462,6 +462,20 @@ async def test_a_run_is_compared_with_the_protocols_query(session_factory: Facto
         assert await _told(session_factory, pid) == ("working", {one: "earlier", two: "current"})
 
 
+async def test_a_line_break_after_the_query_makes_no_other_one(session_factory: Factory) -> None:
+    async with throwaway_project(session_factory) as pid:
+        pasted = text_mode("asthma\n")
+        version = await saved_strategy(session_factory, pid, SEED.primary_profile, pasted)
+        await commit_to_protocol(session_factory, pid, SEED.primary_profile, version)
+        with_break = await _ran(session_factory, pid, pasted, version)
+        without = await _ran(session_factory, pid, text_mode("asthma"), version)
+
+        assert await _told(session_factory, pid) == (
+            "protocol",
+            {with_break: "current", without: "current"},
+        )
+
+
 async def test_an_unreadable_strategy_does_not_hide_the_protocols(
     session_factory: Factory,
 ) -> None:

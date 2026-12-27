@@ -4,8 +4,8 @@ A fixed number of statements whatever the number of searches, and the columns th
 large and are not shown (``found_ids``, ``corrections``, ``strategy_snapshot``) are not
 loaded. Nothing is written: a run that stalled reads as failed and is failed by its retry.
 A search run with a strategy is told apart by its query alone, against the protocol's query
-when its text holds one, else the working strategy's; the document it kept is never loaded. The caller has checked that the person is a member, and says what
-their role allows.
+when its text holds one, else the working strategy's; the document it kept is never
+loaded. The caller has checked that the person is a member, and says what their role allows.
 """
 
 from __future__ import annotations
@@ -50,7 +50,12 @@ from app.services.profile_names import profile_names
 from app.services.protocol_page_service import live_state
 from app.services.queued_import_service import LIVE_RUN_STATUSES, is_stale, run_error_code
 from app.services.search.identified import PROOF_STATUSES
-from app.services.search.protocol_query import document_of_source, find_query, protocol_text
+from app.services.search.protocol_query import (
+    document_of_source,
+    find_query,
+    protocol_text,
+    same_query,
+)
 from app.services.search.render.clinicaltrials import RegisterExpressionError, render_expression
 from app.services.search.strategy import StrategyUnreadableError, current_strategy
 
@@ -330,7 +335,9 @@ async def _strategy_states(
             if document_unreadable:
                 continue
             query = None if document is None else _expression(document, search)
-        states[search.id] = "current" if search.query_text == query else "earlier"
+        # A search that ran a strategy has a query: only what it is compared with may be missing.
+        same = query is not None and same_query(search.query_text or "", query)
+        states[search.id] = "current" if same else "earlier"
     return states, compared_with
 
 

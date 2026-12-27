@@ -235,6 +235,28 @@ async def test_a_save_keeps_the_notes_and_the_other_strategy(api: _Api) -> None:
 
 
 @pytest.mark.parametrize(
+    ("first", "typed", "second", "after"),
+    [
+        ("asthma\n", "asthma\nEmbase: x", "sepsis", "sepsis\nEmbase: x"),
+        ("asthma\n", "asthma\n\n\nEmbase: x", "asthma", "asthma\n\n\nEmbase: x"),
+        ("asthma", "asthma\nEmbase: x", "sepsis\n", "sepsis\nEmbase: x"),
+    ],
+    ids=["note-under-it", "break-removed", "break-added"],
+)
+async def test_a_line_break_after_the_query_keeps_the_notes(
+    api: _Api, first: str, typed: str, second: str, after: str
+) -> None:
+    await api.saved(text_mode(first))
+    assert await api.text() == "asthma"
+    assert (await _rows(api.db, api.pid))[-1]["query_text"] == first
+    await set_text(api.db, api.pid, typed)
+
+    await api.saved(text_mode(second))
+
+    assert await api.text() == after
+
+
+@pytest.mark.parametrize(
     ("typed", "after", "sent", "expected"),
     [
         (None, None, {}, _WRITTEN),

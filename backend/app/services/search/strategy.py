@@ -74,7 +74,7 @@ class CurrentStrategy:
     version: int
     mode: Literal["blocks", "text"]
     #: What the query is printed from, for a source that prints its own. Not part of equality.
-    document: StrategyDocument | None = field(default=None, compare=False, repr=False)
+    document: StrategyDocument = field(compare=False, repr=False)
 
 
 async def saved_row(
