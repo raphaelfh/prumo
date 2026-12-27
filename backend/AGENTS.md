@@ -280,7 +280,10 @@ guard that drifted or was never made.
   non-raising `is_project_manager` (false → `MANAGER_REQUIRED`). It maps
   the booleans, never `ensure_*` (their 403s differ only in detail text).
   Register tools through `@agent_tool`, never the SDK's `@mcp.tool()`; no
-  tool re-checks membership or role.
+  tool re-checks membership or role. A `requires="read"` tool that writes
+  (`send_feedback`) states all five rule fields, with `project_arg=None` and
+  `role="member"`: no membership is checked, so it may touch only the
+  caller's own rows.
 - **Scope goes in the WHERE clause**, never a compare after `db.get` /
   `get_by_id`. A scoped SELECT never locks a foreign row, and makes
   "missing" and "foreign" indistinguishable — no existence oracle.
