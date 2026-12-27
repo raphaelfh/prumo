@@ -380,13 +380,13 @@ describe('why it is off', () => {
 });
 
 describe('a save that fails', () => {
-  it('a refused database opens its field', async () => {
+  const refuseDatabases = () => {
     const errors = [{type: 'value_error', loc: ['body', 'fields', 'protocol_metadata', 'databases', 0], msg: 'Not a database'}];
-    const {protocol} = open({
-      before: ({search}) =>
-        void (search.fail = () =>
-          HttpResponse.json({ok: false, error: {code: 'VALIDATION_ERROR', message: 'no', details: {errors}}}, {status: 422})),
-    });
+    return HttpResponse.json({ok: false, error: {code: 'VALIDATION_ERROR', message: 'no', details: {errors}}}, {status: 422});
+  };
+
+  it('a refused database opens its field', async () => {
+    const {protocol} = open({before: ({search}) => void (search.fail = refuseDatabases)});
     await addDatabase('Embase');
     await saveNow();
     await waitFor(() => expect(document.getElementById(fieldId(DATABASES))).toHaveFocus());
@@ -394,6 +394,24 @@ describe('a save that fails', () => {
     expect(screen.getAllByText('Not a database').some((one) => !one.closest('[hidden]'))).toBe(true);
     expect(protocol.stored(DATABASES)).toEqual([]);
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['by the rule of the page', 'x'.repeat(121), 'Each item holds at most 120 characters', null, 0],
+    ['by the server', 'Embase', 'Not a database', refuseDatabases, 1],
+  ])('a refused database is gone to past an error elsewhere on the page: %s', async (_, name, message, fail, sent) => {
+    const {posts} = open({before: ({search}) => void (search.fail = fail)});
+    await press('Document view');
+    const question = await screen.findByLabelText('Review question');
+    fireEvent.change(question, {target: {value: 'x'.repeat(4001)}});
+    fireEvent.blur(question);
+    await waitFor(() => expect(question).toHaveAccessibleDescription('At most 4000 characters'));
+    await press('Strategy view');
+    await addDatabase(name);
+    await saveNow();
+    await waitFor(() => expect(document.getElementById(fieldId(DATABASES))).toHaveFocus());
+    expect(screen.getAllByText(message).some((one) => !one.closest('[hidden]'))).toBe(true);
+    expect(posts).toHaveLength(sent);
   });
 
   it('a 422 that names no field is said as a failure', async () => {

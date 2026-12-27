@@ -1,6 +1,7 @@
 /** What a save of the strategy to the protocol carries, and why it can be off. */
 import {
   PROTOCOL_FIELDS,
+  PROTOCOL_KEYS,
   readValue,
   type Edits,
   type ProtocolFieldKey,
@@ -9,6 +10,9 @@ import {
 import {sameQuery} from '@/lib/protocol/searchState';
 import type {StrategyDocument} from '@/lib/search/strategyDocument';
 import type {ProtocolQueryRead, StrategyRead} from '@/services/strategyService';
+
+/** The fields a save from Search checks, and can be refused for. */
+export const SEARCH_KEYS = PROTOCOL_KEYS.filter((key) => PROTOCOL_FIELDS[key].section === 'searches');
 
 /** By their name in the strategy's `protocol_fields`, each with its field of the protocol. */
 const LIMITS = {

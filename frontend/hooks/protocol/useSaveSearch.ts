@@ -10,6 +10,7 @@ import type {ProtocolDocumentApi, SearchSaveOutcome} from '@/hooks/protocol/useP
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {t} from '@/lib/copy';
+import {SEARCH_KEYS} from '@/lib/protocol/searchSave';
 import {searchViewLink} from '@/lib/protocol/view';
 import type {ProtocolQueryRead} from '@/services/strategyService';
 import {accountNow, forThisAccount, useStartTextStore} from '@/stores/protocolStartText';
@@ -59,7 +60,8 @@ export function useSaveSearch(
 ): SaveSearch {
   const {projectId} = doc;
   const guardedNavigate = useGuardedNavigate();
-  const goToFirstError = useGoToFirstError(doc);
+  // An error elsewhere on the page is not of this save.
+  const goToFirstError = useGoToFirstError(doc, SEARCH_KEYS);
   const [running, setRunning] = useState(false);
   const [ended, setEnded] = useState<{outcome: 'saved' | 'failed'; version: number} | null>(null);
   const inFlight = useRef(false);

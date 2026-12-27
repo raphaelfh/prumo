@@ -119,16 +119,16 @@ export function useGoToField(doc: ProtocolDocumentApi): (key: ProtocolFieldKey, 
   };
 }
 
-/** The first field the form has an error on, as the form has it now (`formState.errors` is the last render's copy). */
-export function firstErrorKey(doc: ProtocolDocumentApi): ProtocolFieldKey | undefined {
-  return PROTOCOL_KEYS.find((key) => doc.form.getFieldState(key).error);
+/** The first of `keys` the form has an error on, as the form has it now (`formState.errors` is the last render's copy). */
+export function firstErrorKey(doc: ProtocolDocumentApi, keys = PROTOCOL_KEYS): ProtocolFieldKey | undefined {
+  return keys.find((key) => doc.form.getFieldState(key).error);
 }
 
-/** Goes to the first field with an error; false when the form has none to go to. */
-export function useGoToFirstError(doc: ProtocolDocumentApi): () => boolean {
+/** Goes to the first of `keys` with an error; false when none of them has one. */
+export function useGoToFirstError(doc: ProtocolDocumentApi, keys = PROTOCOL_KEYS): () => boolean {
   const goTo = useGoToField(doc);
   return () => {
-    const first = firstErrorKey(doc);
+    const first = firstErrorKey(doc, keys);
     if (first) goTo(first);
     return first !== undefined;
   };

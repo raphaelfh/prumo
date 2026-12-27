@@ -12,7 +12,6 @@ import {
   fieldLabel,
   fieldsOf,
   PROTOCOL_FIELDS,
-  PROTOCOL_KEYS,
   readValue,
   sameValue,
   type Edits,
@@ -38,7 +37,7 @@ import {
   type Ledger,
 } from '@/lib/protocol/ledger';
 import {protocolResolver, QUESTION_LIMIT} from '@/lib/protocol/rules';
-import {LIMIT_KEYS, limitsHeld, searchEdits} from '@/lib/protocol/searchSave';
+import {LIMIT_KEYS, limitsHeld, SEARCH_KEYS, searchEdits} from '@/lib/protocol/searchSave';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {
@@ -108,8 +107,6 @@ interface SearchSaveAsk {
   /** Stored values the person saw and replaces. */
   keep: ProtocolClash[];
 }
-
-const SEARCH_KEYS = PROTOCOL_KEYS.filter((key) => PROTOCOL_FIELDS[key].section === 'searches');
 
 /** A rejection answers `value`; a change of account is passed on. */
 const unlessAccountChanged =
