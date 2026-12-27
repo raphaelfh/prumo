@@ -93,6 +93,9 @@ describe('OAuthConsent', () => {
     expect(screen.getByText('claude.ai:8443')).toBeInTheDocument();
     expect(screen.getByText(t('oauthConsent', 'accessAll'))).toBeInTheDocument();
     expect(screen.getByText(t('oauthConsent', 'readItem'))).toBeInTheDocument();
+    expect(
+      screen.getByText("It can also send a problem report to prumo's developers; it is told to show you the text and ask first."),
+    ).toBeInTheDocument();
     expect(screen.getByRole('checkbox', {name: t('oauthConsent', 'editLabel')})).not.toBeChecked();
     expect(screen.getByText(t('oauthConsent', 'editHint'))).toBeInTheDocument();
   });

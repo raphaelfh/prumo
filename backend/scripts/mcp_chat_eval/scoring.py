@@ -75,7 +75,7 @@ def measure(task: EvalTask, transcript: Transcript, facts: Facts) -> TaskMetrics
     )
 
 
-MIN_PASS = 16
+MIN_PASS = 18
 MAX_MEDIAN_CALLS = 6
 TOKEN_GROWTH = 1.2
 

@@ -33,6 +33,7 @@ def test_feedback_report_has_outbox_columns() -> None:
         "project_id",
         "article_id",
         "app_version",
+        "source",
         "linear_issue_id",
         "linear_identifier",
         "linear_url",

@@ -8,7 +8,7 @@ retries. `feedback_attachments` holds optional screenshots/clips.
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -20,6 +20,10 @@ class FeedbackReport(BaseModel):
     """A single user feedback submission, forwarded to Linear."""
 
     __tablename__ = "feedback_reports"
+    __table_args__ = (
+        CheckConstraint("source IN ('in_app', 'mcp')", name="source_check"),
+        {"schema": "public"},
+    )
 
     # No ORM-level ForeignKey: user_id references the Supabase-managed
     # auth.users table, which the app intentionally does not map in
@@ -31,6 +35,8 @@ class FeedbackReport(BaseModel):
     severity: Mapped[str | None] = mapped_column(String(16), nullable=True)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     description: Mapped[str] = mapped_column(Text, nullable=False)
+    # Who sent it: the app's form, or an AI tool over MCP. Never a client's choice.
+    source: Mapped[str] = mapped_column(String(16), nullable=False, server_default="in_app")
 
     url: Mapped[str | None] = mapped_column(Text, nullable=True)
     route: Mapped[str | None] = mapped_column(Text, nullable=True)
