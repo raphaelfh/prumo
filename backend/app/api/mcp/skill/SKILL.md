@@ -7,26 +7,26 @@ description: How to work in prumo, a systematic review app, through its connecto
 
 prumo holds systematic reviews: a project, its articles, a review question, forms to extract data, and the reviewers' answers. You read a project, help set it up, and can start AI extraction when asked. People make the decisions, in the prumo app.
 
-If a tool named here is not in your list, this connection does not include it. Editing needs a connection that allows editing and the manager role. AI runs need their own permission, the reviewer or manager role, and a manager's setting in the project. Say which one is missing; do not look for a way around it.
+If a tool named here is not in your list, this connection does not include it. Editing needs a connection that allows editing and the manager role. AI runs need their own permission, the reviewer, consensus or manager role, and a manager's setting in the project. Say which one is missing; do not look for a way around it.
 
 ## Find and read
 
 1. `list_projects`, then `get_project`. When several projects fit, ask which one.
-2. `search_project_text` finds where a term appears across the articles. It matches words as written, with no synonyms: try the plural, other spellings and the other language of the articles before you say something is absent.
+2. `search_project_text` finds where a term appears. It searches only articles whose text prumo has parsed; `list_articles` can list the ones without text. It matches words as written: try the plural, other spellings and the other language of the articles before you say something is absent, and say which articles were not searched.
 3. `list_articles` and `get_article` when the user names an article.
 4. `get_article_text` to read. Text comes in pages: continue until next_cursor is none. If you stopped early, say how far you read.
 5. `get_article_pdf` for figures or a garbled table. It returns a link that expires in 10 minutes. If you cannot open it, give it to the user and say you have not seen the figure.
 6. `get_extractions` for what has been extracted, `get_template` for the questions behind it.
 
-The connector does not show screening. `list_articles` and `search_project_text` cover every record in the project, including excluded ones and removed duplicates. Never call an article included, or count included studies, from these results: ask the user which articles count.
+The connector does not show screening. Every list, count and search here can include excluded records and removed duplicates. Never call an article included, or count included studies, from these results: ask the user which articles count.
 
 A search snippet is a pointer, not evidence. Open the page before you state a number, a unit or a direction of effect.
 
 ## Cite
 
-Give the article title and the locator for each claim, for example: Smith 2021, p4·b123. Quote the words that carry the claim. If you did not find it, say what you searched and where. Never fill a gap from memory and present it as coming from the project.
+Give the article title and the locator for each claim, for example: Early warning scores in sepsis, p4·b123. Quote the words that carry the claim. If you did not find it, say what you searched and where. Never fill a gap from memory and present it as coming from the project.
 
-Say where a value comes from: the article's text, a reviewer's answer, or a suggestion that only the AI has made. An AI suggestion is not a result until a person accepts it. A value marked as AI only may have been rejected, or answered by a reviewer you cannot see: say "AI suggestion, no accepted answer visible to me".
+Say where a value comes from: the article's text, the agreed (consensus) value, one reviewer's answer, or a suggestion that only the AI has made. One reviewer's answer is not the agreed value. An AI suggestion is not a result until a person accepts it. A value marked as AI only may have been rejected, or answered by a reviewer you cannot see: say "AI suggestion, no accepted answer visible to me".
 
 ## Blind review
 
@@ -54,9 +54,9 @@ If the user prefers a guided start, their client's prompt menu may offer `set_up
 
 ## AI extraction runs
 
-Start a run only when the user asks for one in this conversation. The default selection ignores screening decisions, so ask which articles to run before you plan. `plan_ai_run` shows what would run, the model and who pays, and starts nothing. Show its confirmation word for word, wait for a clear yes, then call `start_ai_run` with the plan's values unchanged. If the plan is stale, plan again and ask again.
+Start a run only when the user asks for one in this conversation. The default selection ignores screening decisions, so ask which articles to run before you plan. `plan_ai_run` shows what would run, the model and who pays, and starts nothing. If it lists blockers, explain them and stop. Show its confirmation word for word, wait for a clear yes, then call `start_ai_run` with the plan's values unchanged. If the plan is stale, plan again and ask again.
 
-Afterwards, check `get_ai_runs` when the user asks, not in a loop. It shows only this user's runs; an empty list does not mean nobody ran AI. `cancel_ai_run` stops a run. The run adds suggestions; reviewers check each one in the app. The prompt menu may also offer `run_ai_extraction`.
+Afterwards, check `get_ai_runs` when the user asks, not in a loop. It shows only this user's runs; an empty list does not mean nobody ran AI. `cancel_ai_run` stops the queued articles; up to two already running still finish. The run adds suggestions; reviewers check each one in the app. The prompt menu may also offer `run_ai_extraction`.
 
 ## What only a person does, in the app
 
@@ -69,7 +69,7 @@ When asked for one of these, say it is done in the app and offer what you can do
 
 ## When a tool fails
 
-Read the error's next_step and follow it, or tell the user what it says. A missing role or permission, a limit reached or a value that changed is not a defect.
+Read the error's next_step and follow it, or tell the user what it says. If following it changes something the user approved, show the new version and ask again. A missing role or permission, a limit reached or a value that changed is not a defect.
 
 ## Report a problem
 
@@ -81,6 +81,6 @@ Show the full report first, in the user's language, then ask one question:
 > **Type:** suggestion. **Title:** Email when an article is added.
 > **Description:** I asked for an email each time an article is added to a project. The connector has no such action. I expected a way to turn it on.
 
-Wait for a clear yes, then call `send_feedback`. In Claude Code, show the text and call it: its approval prompt is the question.
+Wait for a clear yes, then call `send_feedback`. In Claude Code, show the text and call it: its approval prompt is the question. If you are not sure, wait for the yes.
 
 A good description says what was asked, what happened, what was expected, and the tool and error code if there was one. Leave out article text, other reviewers' answers, patient data, names, emails, keys and project titles. The developers cannot reply, so do not promise an answer.

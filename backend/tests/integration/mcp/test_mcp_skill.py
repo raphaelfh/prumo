@@ -81,6 +81,8 @@ async def test_list_get_and_read_agree(
     assert got["skill"] == skill
     _assert_cache_fields(listed)
     _assert_cache_fields(got)
+    # The SDK adds these on resources/read; Claude's contract requires them.
+    assert {"resultType", "ttlMs", "cacheScope"} <= read.keys()
 
     assert len(read["contents"]) == 1
     content = read["contents"][0]
