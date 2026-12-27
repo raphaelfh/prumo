@@ -1,5 +1,5 @@
 /** The keys of a full text, with the question and the bar: `E` asks, and only a reason answers. */
-import {fireEvent, render, screen, within} from '@testing-library/react';
+import {act, fireEvent, render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -120,6 +120,17 @@ describe('useAnswerKeys: the reason', () => {
     expect(answers()).toHaveLength(1);
   });
 
+  it('two reasons picked before the page is drawn again are one answer', () => {
+    show();
+    press('e');
+    act(() => {
+      press('1');
+      press('2');
+      fireEvent.click(button('3 Other'));
+    });
+    expect(answers()).toEqual([['exclude', 'Not met: Adults']]);
+  });
+
   it('a double click on Exclude leaves the question open, though Cancel takes its place', () => {
     show();
     fireEvent.click(button('Exclude'));
@@ -149,6 +160,22 @@ describe('useAnswerKeys: the reason', () => {
     press('e');
     change(next);
     expect(question()).toBeNull();
+    change({});
+    expect(question()).toBeNull();
+  });
+
+  // The files read says there is no PDF after all, or the record is only to read now.
+  it.each([
+    ['no PDF', ['not_retrieved']],
+    ['nothing to answer', []],
+  ] as const)('Exclude is offered no more, %s: the question closes and no digit answers', (_, offered) => {
+    const {change} = show();
+    press('e');
+    change({offered});
+    expect(question()).toBeNull();
+    press('1');
+    expect(answers()).toEqual([]);
+    // Nor does it open by itself when Exclude is back.
     change({});
     expect(question()).toBeNull();
   });

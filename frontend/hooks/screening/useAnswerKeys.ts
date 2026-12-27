@@ -4,7 +4,7 @@
  *
  * At full text (`reasons` given) Exclude asks for its main reason first: only `pick`, by digit or
  * button, answers it. While it is asked, every other key but Esc and `?` does nothing. A new
- * record, a refusal or another panel view closes the question.
+ * record, a refusal, another panel view or an Exclude that is offered no more closes the question.
  *
  * All keys but `?` wait while a panel view other than Criteria, a menu or a dialog is open. The
  * buttons still work then, and `waits` is the sentence that says why the keys do not.
@@ -92,7 +92,9 @@ export function useAnswerKeys(options: AnswerKeysOptions): AnswerKeys {
     const isRefused = seen.refusal !== refusal && refusal !== null;
     if (seen.subject !== subject || isLeft || isRefused) setQuestion('closed');
   }
-  const asked = question === 'open';
+  const asks = reasons !== undefined && offered.includes('exclude');
+  if (question === 'open' && !asks) setQuestion('closed');
+  const asked = question === 'open' && asks;
 
   const askRef = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
@@ -100,7 +102,7 @@ export function useAnswerKeys(options: AnswerKeysOptions): AnswerKeys {
   }, [question]);
 
   const ask = () => {
-    if (asked || !offered.includes('exclude') || !allow('exclude')) return;
+    if (asked || !asks || !allow('exclude')) return;
     options.onAsk?.();
     setQuestion('open');
   };
