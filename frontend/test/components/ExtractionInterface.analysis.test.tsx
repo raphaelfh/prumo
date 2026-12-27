@@ -1,10 +1,11 @@
 /**
+ * The view is what the address says, and opening writes no address.
  * The Analysis view is an Extraction sub-view: ?extractionTab=analysis opens
  * it for the active template inside the scope bar, for a manager and a member.
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen} from '@testing-library/react';
-import {MemoryRouter} from 'react-router';
+import {MemoryRouter, useLocation} from 'react-router';
 import {describe, expect, it, vi} from 'vitest';
 
 // Envless CI has no VITE_SUPABASE_* — the real client module throws at import.
@@ -74,12 +75,17 @@ vi.mock('@/hooks/user/useLlmConnections', () => ({
 
 import {ExtractionInterface} from '@/components/extraction/ExtractionInterface';
 
-function mount() {
+function Address() {
+  return <output data-testid="address">{useLocation().search}</output>;
+}
+
+function mount(address = '?extractionTab=analysis') {
   const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/?extractionTab=analysis']}>
+      <MemoryRouter initialEntries={[`/${address}`]}>
         <ExtractionInterface projectId="p1" />
+        <Address />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -100,5 +106,21 @@ describe('ExtractionInterface analysis tab', () => {
     roleState.isManager = false;
     mount();
     expect(await screen.findByTestId('analysis-stub')).toHaveAttribute('data-manager', 'false');
+  });
+});
+
+describe('ExtractionInterface address', () => {
+  it('opens the Worklist without writing the address: a late write would undo a Back', async () => {
+    roleState.isManager = true;
+    mount('?tab=extraction');
+    expect(await screen.findByTestId('table-stub')).toBeInTheDocument();
+    expect(screen.getByTestId('address')).toHaveTextContent('?tab=extraction');
+    expect(screen.getByTestId('address')).not.toHaveTextContent('extractionTab');
+  });
+
+  it('opens the Worklist for a member who follows a link to Configuration', async () => {
+    roleState.isManager = false;
+    mount('?tab=extraction&extractionTab=configuration');
+    expect(await screen.findByTestId('table-stub')).toBeInTheDocument();
   });
 });
