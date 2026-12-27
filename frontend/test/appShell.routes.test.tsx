@@ -88,7 +88,7 @@ describe('AppShell', () => {
         renderAt('/settings');
 
         const shell = await screen.findByTestId('app-shell');
-        expect(shell).toHaveClass('relative', 'overflow-hidden');
+        expect(shell).toHaveClass('relative', 'overflow-clip');
     });
 
     it('renders the workspace shell on /settings — and the route match yielded no project id', async () => {
