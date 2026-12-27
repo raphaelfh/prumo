@@ -114,6 +114,10 @@
   --color-pico-index: hsl(var(--pico-index));
   --color-pico-comparator: hsl(var(--pico-comparator));
   --color-pico-outcomes: hsl(var(--pico-outcomes));
+  --color-pico-population-soft: hsl(var(--pico-population-soft));
+  --color-pico-index-soft: hsl(var(--pico-index-soft));
+  --color-pico-comparator-soft: hsl(var(--pico-comparator-soft));
+  --color-pico-outcomes-soft: hsl(var(--pico-outcomes-soft));
 
   --color-sidebar: hsl(var(--sidebar-background));
   --color-sidebar-foreground: hsl(var(--sidebar-foreground));
@@ -234,13 +238,19 @@
     --reviewer-4: 90 55% 38%;    /* olive   */
     --reviewer-5: 350 89% 60%;   /* rose    */
 
-    /* PICO elements — only the letter chip of ElementLabel, always beside the
-       element's name; the letter sits on its own 10% fill. Hues stay off
-       success, destructive, warning, info and AI. */
+    /* PICO hues. The ink is the letter of ElementLabel (on its own 10% fill,
+       beside the element's name) and, in Search, the number of a concept in its
+       chip and the underline of its words. `-soft` is the fill under page text:
+       never muted grey or error text on it. Hues stay off success, destructive,
+       warning, info and AI. */
     --pico-population: 231 59% 48%; /* indigo */
     --pico-index: 175 82% 24%;      /* teal */
     --pico-comparator: 317 62% 39%; /* magenta */
     --pico-outcomes: 58 82% 22%;    /* olive */
+    --pico-population-soft: 222 85% 93%;
+    --pico-index-soft: 175 48% 89%;
+    --pico-comparator-soft: 322 75% 95%;
+    --pico-outcomes-soft: 54 70% 85%;
 
     /* Shadows — soft elevation tokens. `card` for static surfaces,
        `popover` for floating menus / dropdowns. Defined as full
@@ -333,6 +343,10 @@
     --pico-index: 174 58% 60%;      /* teal */
     --pico-comparator: 318 77% 78%; /* magenta */
     --pico-outcomes: 58 56% 61%;    /* olive */
+    --pico-population-soft: 225 38% 24%;
+    --pico-index-soft: 175 48% 15%;
+    --pico-comparator-soft: 317 30% 21%;
+    --pico-outcomes-soft: 54 45% 15%;
 
     /* Shadows — higher alpha because dark backgrounds swallow low-alpha
        shadows. */

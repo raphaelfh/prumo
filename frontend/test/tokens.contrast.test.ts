@@ -170,6 +170,41 @@ describe.each(Object.entries(themes))('%s theme contrast', (name, t) => {
 });
 
 /**
+ * The soft fill of a concept in Search: page text and the number sit on it, the chip letter's hue is its ink.
+ * A dimmed list paints text and fill at 60% over the page.
+ */
+describe.each(Object.entries(themes))('%s theme concept fills', (_name, t) => {
+  describe.each(PICO)('%s', (element) => {
+    const fill = () => t[`pico-${element}-soft`];
+    const ink = () => t[`pico-${element}`];
+
+    it(`page text on the ${element} fill is >= 4.5:1`, () => {
+      expect(ratio(t.foreground, fill())).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(tint(t.foreground, fill(), 0.6), fill()), 'earlier').toBeGreaterThanOrEqual(4.5);
+      expect(ratio(t.foreground, tint(t.primary, fill(), 0.1)), 'selected').toBeGreaterThanOrEqual(4.5);
+    });
+
+    it(`the ${element} ink on its fill is >= 4.5:1`, () => {
+      expect(ratio(ink(), fill())).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it(`the ring on the ${element} fill is >= 3:1`, () => {
+      expect(ratio(t.ring, fill())).toBeGreaterThanOrEqual(3);
+    });
+
+    it(`the number on the ${element} fill is >= 4.5:1 in a dimmed list`, () => {
+      const dimmed = (colour: Rgb) => tint(colour, t.background, 0.6);
+      expect(ratio(dimmed(t.foreground), dimmed(fill()))).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(dimmed(t.foreground), dimmed(t.muted)), 'neutral').toBeGreaterThanOrEqual(4.5);
+    });
+
+    it(`the ${element} fill is a utility`, () => {
+      expect(css).toContain(`--color-pico-${element}-soft: hsl(var(--pico-${element}-soft));`);
+    });
+  });
+});
+
+/**
  * Screening answers: the word stays in `foreground`, the hue is on the icon and the border,
  * over a tint of that hue (8% at rest, 14% hover, 20% pressed, 16% recorded).
  */

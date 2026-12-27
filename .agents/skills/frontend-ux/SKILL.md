@@ -392,17 +392,22 @@ without saying so. Each rule is checkable; the gates are named.
     Word (only when the protocol read says `word`), Copy for PROSPERO and Export .md. It is in
     the bar at every width, and not on the start box.
 11. **Status color.** Icons are neutral (`text-muted-foreground`, `text-foreground` when active)
-    unless they show a status, AI or a PICO letter: navigation and template icons take
-    no hue. Fills (`bg-|border-|ring-destructive|warning|info|success`)
+    unless they show a status, AI, a PICO letter or a concept's number: navigation and
+    template icons take no hue. Fills (`bg-|border-|ring-destructive|warning|info|success`)
     keep their hue; `text-<status>` resolves, with no call-site change, to a
     darker `--<status>-text` token (`--text-color-*` in `@theme`) that is >= 4.5:1
     on background, card and muted. The destructive fill carries white at >= 4.5:1.
     Chips on tinted fills (`bg-success/10`, `bg-destructive/10`) use
     `text-foreground`. A placeholder is `text-placeholder` (quieter than
     `text-muted-foreground`, still >= 4.5:1), so it never reads like a value or a
-    label; an empty native date shows its hint in the same color. The four PICO
-    colours (`pico-*`) belong to the letter chip of `ElementLabel` and to nothing
-    else, always beside the element's name.
+    label; an empty native date shows its hint in the same color. A PICO hue
+    (`pico-*`) names a concept, wherever that concept appears, and nothing else. It always
+    stands with the letter (`ElementLabel`), the position number or the concept's name; in a
+    title or an abstract the number stands at the first mark of each concept, and later marks
+    have the fill and the underline only. `pico-*-soft` is its fill: page text on it, never
+    muted grey. Outside Search only the letter chip uses the hues. A state in Sources is an
+    icon, words in `text-foreground` and the status at 10%; a number of results is never
+    coloured.
 12. **Hit targets.** Checkbox and radio keep a 16px glyph and a 24x24 target (a
     `after:-inset-1` pseudo-element, no layout shift). Remove buttons are
     `icon-xs` (24px).
