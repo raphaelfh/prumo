@@ -3,7 +3,7 @@ import {X} from 'lucide-react';
 import {useId, useRef, useState} from 'react';
 
 import {IconButton} from '@/components/patterns/IconButton';
-import {LIMIT_COPY, LimitDialog, type LimitKind, type LimitValues} from '@/components/search/strategy/LimitDialog';
+import {LimitDialog, type LimitKind, type LimitValues} from '@/components/search/strategy/LimitDialog';
 import {ViewMenu} from '@/components/search/strategy/ViewMenu';
 import {Button} from '@/components/ui/button';
 import {DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
@@ -14,6 +14,7 @@ import {t} from '@/lib/copy';
 import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
 import {fill} from '@/lib/reporting/fill';
 import {overOf, writtenFrom, type Limits} from '@/lib/search/limitOver';
+import {LIMIT_COPY, limitDetail} from '@/lib/search/limitText';
 import type {BlocksStrategy} from '@/lib/search/strategyDocument';
 import type {StrategyRead} from '@/services/strategyService';
 
@@ -34,14 +35,6 @@ interface LimitsSectionProps {
   visible: boolean;
   onEdit: StrategyDraft['edit'];
   onUnfinished: OnUnfinished;
-}
-
-/** What an applied limit keeps, in words; humans has nothing to add to its name. */
-function detailOf(kind: keyof Limits, limits: Limits): string {
-  if (kind === 'languages') return (limits.languages?.languages ?? []).map((name) => t('strategy', name)).join(', ');
-  if (kind === 'types') return (limits.types?.types ?? []).join(', ');
-  const {from_date: from, to_date: to} = (kind === 'dates' && limits.dates) || {};
-  return [from && `${t('strategy', 'from')} ${from}`, to && `${t('strategy', 'to')} ${to}`].filter(Boolean).join(' ');
 }
 
 export function LimitsSection(props: LimitsSectionProps) {
@@ -83,7 +76,7 @@ export function LimitsSection(props: LimitsSectionProps) {
       ) : (
         <ul className="grid gap-1">
           {applied.map((kind) => {
-            const detail = detailOf(kind, limits);
+            const detail = limitDetail(kind, limits);
             const name = t('strategy', LIMIT_COPY[kind]);
             return (
               <li key={kind} className="flex items-start gap-2">

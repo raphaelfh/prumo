@@ -1,0 +1,319 @@
+/**
+ * The peer review of the strategy, one record that keeps the query it is about, and the text to
+ * send to who reviews it. The form keeps what it was opened on: a review or a query that is
+ * another by the time of Save is shown first, never written over unseen.
+ */
+import {hashKey} from '@tanstack/react-query';
+import {useId, useRef, useState} from 'react';
+import {flushSync} from 'react-dom';
+
+import {Button} from '@/components/ui/button';
+import {Input} from '@/components/ui/input';
+import {Label} from '@/components/ui/label';
+import {Textarea} from '@/components/ui/textarea';
+import {SECTION_HEADING} from '@/components/ui/typography';
+import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
+import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
+import {useCopyToClipboard} from '@/hooks/useCopyToClipboard';
+import {t} from '@/lib/copy';
+import {formatCalendarDate} from '@/lib/format-date';
+import {sameQuery} from '@/lib/protocol/searchState';
+import {reviewText} from '@/lib/search/reviewText';
+import {localToday} from '@/lib/search/sources';
+import {
+  documentToSave,
+  nameProblem,
+  oneLine,
+  withPeerReview,
+  type StrategyDocument,
+} from '@/lib/search/strategyDocument';
+import type {StrategyRead} from '@/services/strategyService';
+
+type Review = NonNullable<StrategyDocument['peer_review']>;
+
+/** The bound of the server. */
+const MAX_NOTE_LENGTH = 1_000;
+const TOUCH_BOX = '[@media(pointer:coarse)]:min-h-11';
+
+interface Written {
+  name: string;
+  /** `YYYY-MM-DD`; empty while it is not whole. */
+  date: string;
+  note: string;
+}
+
+interface Form {
+  kind: 'edit' | 'new';
+  /** What it was opened on, or what was on screen when Save last said that it had changed. */
+  on: {saved: StrategyRead | null; review: Review | null};
+  start: Written;
+  written: Written;
+  problems: {name: boolean; date: boolean};
+  news: 'reviewChanged' | 'reviewGone' | 'reviewQueryChanged' | null;
+}
+
+const NO_PROBLEMS = {name: false, date: false};
+const sameReview = (a: Review | null, b: Review | null) => hashKey([a]) === hashKey([b]);
+/** A year of five digits, which the box takes, would pass for an earlier date. */
+const isPastDate = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) && date <= localToday();
+
+interface PeerReviewProps {
+  document: StrategyDocument;
+  /** The version of the strategy the document stands on. */
+  saved: StrategyRead | null;
+  unsaved: boolean;
+  canReview: boolean;
+  /** A conflict waits for its answer. */
+  locked: boolean;
+  onEdit: StrategyDraft['edit'];
+  onUnfinished: OnUnfinished;
+}
+
+export function PeerReview(props: PeerReviewProps) {
+  const {document, saved, unsaved, canReview, locked, onEdit, onUnfinished} = props;
+  const id = useId();
+  const mainButton = useRef<HTMLButtonElement>(null);
+  const newButton = useRef<HTMLButtonElement>(null);
+  const [form, setForm] = useState<Form | null>(null);
+  const {copied, copy} = useCopyToClipboard();
+
+  // As the server stores it: the person's own save changes nothing in it.
+  const review = documentToSave(document).peer_review ?? null;
+  const earlier = review !== null && saved !== null && !sameQuery(review.query_text, saved.query_text);
+  // A server that does not send the key refuses a version 2, and with it every later save.
+  const canRecord = canReview && (saved === null || saved.protocol_fields !== undefined);
+  const shown = canRecord ? form : null;
+  useUnfinished(shown !== null && hashKey([shown.written]) !== hashKey([shown.start]), onUnfinished);
+
+  /** Why the saved query cannot be reviewed or copied yet. */
+  const wait =
+    unsaved || !saved
+      ? t('strategy', 'runClosedUnsaved')
+      : saved.query_text.trim() === ''
+        ? t('protocolSearch', 'offEmpty')
+        : null;
+  // An edit keeps the query of its review; anything else is about the present one.
+  const keptQuery = shown?.kind === 'edit' ? review?.query_text : undefined;
+  const formWait = keptQuery === undefined ? wait : null;
+
+  const openForm = (kind: Form['kind']) => {
+    const start =
+      kind === 'edit' && review
+        ? {name: review.name, date: review.reviewed_on, note: review.note ?? ''}
+        : {name: '', date: localToday(), note: ''};
+    setForm({kind, on: {saved, review}, start, written: start, problems: NO_PROBLEMS, news: null});
+  };
+  const write = (change: Partial<Written>) =>
+    setForm(
+      (now) =>
+        now && {
+          ...now,
+          written: {...now.written, ...change},
+          problems: {
+            name: now.problems.name && change.name === undefined,
+            date: now.problems.date && change.date === undefined,
+          },
+        },
+    );
+  /** Back to the button that opened it, or once that has gone to the one that stays. */
+  const close = (kind: Form['kind']) => {
+    flushSync(() => setForm(null));
+    ((kind === 'new' && newButton.current) || mainButton.current)?.focus();
+  };
+
+  const save = () => {
+    if (!shown || locked || formWait !== null) return;
+    const {kind, on, written} = shown;
+    const problems = {name: nameProblem(written.name) !== null, date: !isPastDate(written.date)};
+    if (problems.name || problems.date) {
+      setForm({...shown, problems, news: null});
+      return;
+    }
+    const present = saved?.query_text ?? '';
+    const news = !sameReview(on.review, review)
+      ? review
+        ? 'reviewChanged'
+        : 'reviewGone'
+      : keptQuery === undefined && !sameQuery(on.saved?.query_text ?? '', present)
+        ? 'reviewQueryChanged'
+        : null;
+    if (news) {
+      setForm({...shown, on: {saved, review}, problems, news});
+      return;
+    }
+    // Stripped as it is sent.
+    const {name, date, note} = written;
+    const next = withPeerReview(document, {name, reviewed_on: date, note, query_text: keptQuery ?? present});
+    if (onEdit(next)) close(kind);
+  };
+
+  const waitId = `${id}-wait`;
+  const describe = (about: keyof Form['problems']) => ({
+    'aria-invalid': shown?.problems[about] ?? false,
+    'aria-describedby': shown?.problems[about] ? `${id}-${about}-problem` : undefined,
+  });
+  const problem = (about: keyof Form['problems'], key: 'needReviewer' | 'needReviewDate') =>
+    shown?.problems[about] && (
+      <p id={`${id}-${about}-problem`} role="alert" className="text-destructive">
+        {t('strategy', key)}
+      </p>
+    );
+
+  return (
+    <section aria-labelledby={`${id}-title`} className="grid max-w-[36em] gap-2">
+      <h2 id={`${id}-title`} className={SECTION_HEADING}>
+        {t('strategy', 'review')}
+      </h2>
+      {review ? (
+        <div>
+          <p className="text-foreground">
+            {t('strategy', 'reviewedBy')
+              .replace('{{date}}', formatCalendarDate(review.reviewed_on))
+              .replace('{{name}}', () => review.name)}
+          </p>
+          {review.note && <p className="whitespace-pre-wrap text-foreground">{review.note}</p>}
+          {earlier && <p className="text-muted-foreground">{t('strategy', 'reviewedEarlier')}</p>}
+        </div>
+      ) : (
+        <p className="text-muted-foreground">{t('strategy', 'reviewHelp')}</p>
+      )}
+      {canRecord && !shown && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            ref={mainButton}
+            variant="outline"
+            size="sm"
+            disabled={locked}
+            // Not disabled while it waits: it can hold the focus.
+            aria-disabled={!review && !saved}
+            aria-describedby={!review && !saved ? waitId : undefined}
+            onClick={() => {
+              if (review || saved) openForm(review ? 'edit' : 'new');
+            }}
+          >
+            {t('strategy', review ? 'editReview' : 'addReview')}
+          </Button>
+          {earlier && (
+            <Button ref={newButton} variant="outline" size="sm" disabled={locked} onClick={() => openForm('new')}>
+              {t('strategy', 'newReview')}
+            </Button>
+          )}
+          {review && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={locked}
+              onClick={() => {
+                // Before the edit: this button goes with the review.
+                mainButton.current?.focus();
+                onEdit(withPeerReview(document, null));
+              }}
+            >
+              {t('strategy', 'removeReview')}
+            </Button>
+          )}
+        </div>
+      )}
+      {shown && (
+        <form
+          // Our own sentence is said, not the browser's.
+          noValidate
+          aria-labelledby={`${id}-title`}
+          className="grid gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            save();
+          }}
+        >
+          <div className="grid gap-2">
+            <Label htmlFor={`${id}-name`}>{t('strategy', 'reviewer')}</Label>
+            <Input
+              id={`${id}-name`}
+              {...describe('name')}
+              autoFocus
+              size="sm"
+              className={TOUCH_BOX}
+              readOnly={locked}
+              value={shown.written.name}
+              onChange={(event) => write({name: oneLine(event.target.value)})}
+            />
+            {problem('name', 'needReviewer')}
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor={`${id}-date`}>{t('strategy', 'reviewedOn')}</Label>
+            <Input
+              id={`${id}-date`}
+              {...describe('date')}
+              type="date"
+              size="sm"
+              className={TOUCH_BOX}
+              max={localToday()}
+              readOnly={locked}
+              value={shown.written.date}
+              onChange={(event) => write({date: event.target.value})}
+            />
+            {problem('date', 'needReviewDate')}
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor={`${id}-note`}>{t('strategy', 'reviewNote')}</Label>
+            <Textarea
+              id={`${id}-note`}
+              size="sm"
+              className={TOUCH_BOX}
+              maxLength={MAX_NOTE_LENGTH}
+              readOnly={locked}
+              value={shown.written.note}
+              onChange={(event) => write({note: event.target.value.replaceAll('\u0000', '')})}
+            />
+          </div>
+          {shown.news && (
+            <p role="alert" className="text-destructive">
+              {t('strategy', shown.news)}
+            </p>
+          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="submit"
+              variant="outline"
+              size="sm"
+              disabled={locked}
+              aria-disabled={formWait !== null}
+              aria-describedby={formWait !== null ? `${id}-form-wait` : undefined}
+            >
+              {t('strategy', 'saveReview')}
+            </Button>
+            <Button variant="ghost" size="sm" type="button" onClick={() => close(shown.kind)}>
+              {t('common', 'cancel')}
+            </Button>
+            {formWait !== null && (
+              <p id={`${id}-form-wait`} className="text-muted-foreground">
+                {formWait}
+              </p>
+            )}
+          </div>
+        </form>
+      )}
+      <div className="flex flex-wrap items-center gap-x-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-disabled={wait !== null}
+          aria-describedby={wait !== null ? waitId : undefined}
+          onClick={() => {
+            if (saved && wait === null) void copy(reviewText(document, saved.query_text));
+          }}
+        >
+          {t('strategy', 'copyForReview')}
+        </Button>
+        {wait !== null && (
+          <p id={waitId} className="text-muted-foreground">
+            {wait}
+          </p>
+        )}
+        <span role="status" className="text-muted-foreground">
+          {copied ? t('strategy', 'copied') : ''}
+        </span>
+      </div>
+    </section>
+  );
+}

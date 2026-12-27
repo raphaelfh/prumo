@@ -15,11 +15,15 @@ export type TextStrategy = components['schemas']['TextStrategy'];
 type Concept = components['schemas']['Concept'];
 export type Term = Concept['terms'][number];
 type ConceptProposal = components['schemas']['ConceptProposal'];
+type PeerReview = components['schemas']['PeerReview'];
 
 const NO_LIMITS = {dates: null, languages: null, types: null, humans: null};
 
 /** In a term or heading a run of spaces is one; everywhere else only the ends are trimmed. */
 export const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+/** What the server strips from the ends of a text: `trim` leaves U+0085 (next line), and a document stored without it would never be the one sent. */
+const strip = (text: string) => text.replace(/^[\s\u0085]+|[\s\u0085]+$/g, '');
 
 const termToSave = (term: Term): Term =>
   term.kind === 'mesh'
@@ -27,21 +31,23 @@ const termToSave = (term: Term): Term =>
     : {...term, text: collapse(term.text)};
 
 const reasoned = <T extends {reason: string}>(limit: T | null | undefined) =>
-  limit ? {...limit, reason: limit.reason.trim()} : null;
+  limit ? {...limit, reason: strip(limit.reason)} : null;
 
-export function documentToSave(document: StrategyDocument): StrategyDocument {
+export function documentToSave({peer_review: review, ...document}: StrategyDocument): StrategyDocument {
   const shared = {
+    // `QueryText` is not stripped. Without a review an older prumo reads no key it does not know.
+    ...(review && {peer_review: {...review, name: strip(review.name), note: strip(review.note ?? '') || null}}),
     known_articles: document.known_articles.map((article) =>
       article.kind === 'doi' ? {...article, value: article.value.toLowerCase()} : article,
     ),
     reused: document.reused.map((source) => ({
       ...source,
-      note: source.note.trim(),
-      reference: source.reference.trim(),
+      note: strip(source.note),
+      reference: strip(source.reference),
     })),
   };
   if (document.mode === 'text') {
-    return {...document, ...shared, limits_note: document.limits_note?.trim() || null};
+    return {...document, ...shared, limits_note: strip(document.limits_note ?? '') || null};
   }
   const {dates, languages, types, humans} = {...NO_LIMITS, ...document.limits};
   return {
@@ -49,7 +55,7 @@ export function documentToSave(document: StrategyDocument): StrategyDocument {
     ...shared,
     concepts: document.concepts.map((concept) => ({
       ...concept,
-      name: concept.name.trim(),
+      name: strip(concept.name),
       element: concept.element ?? null,
       terms: concept.terms.map(termToSave),
     })),
@@ -60,6 +66,14 @@ export function documentToSave(document: StrategyDocument): StrategyDocument {
       humans: reasoned(humans),
     },
   };
+}
+
+/** With a review the document is version 2; without one it is version 1 and has no key for it. */
+export function withPeerReview<D extends StrategyDocument>(document: D, review: PeerReview | null): D {
+  if (review) return {...document, version: 2, peer_review: review};
+  const without: D = {...document, version: 1};
+  delete without.peer_review;
+  return without;
 }
 
 /** Whether the server would store the two the same; the order of keys does not count. */

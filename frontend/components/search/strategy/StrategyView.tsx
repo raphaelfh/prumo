@@ -4,6 +4,7 @@ import {useRef, useState, type ReactNode} from 'react';
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {ConceptList} from '@/components/search/strategy/ConceptList';
 import {LimitsSection} from '@/components/search/strategy/LimitsSection';
+import {PeerReview} from '@/components/search/strategy/PeerReview';
 import {ReusedSources} from '@/components/search/strategy/ReusedSources';
 import {StrategyCheckPane} from '@/components/search/strategy/StrategyCheckPane';
 import {StartOverDialog} from '@/components/search/strategy/StartOverDialog';
@@ -280,6 +281,18 @@ export function StrategyView(props: StrategyViewProps) {
               <ReusedSources
                 // Not remounted with `revision`: a source half written is the person's own over any version.
                 document={strategyDocument}
+                canReview={canReview}
+                locked={conflict !== null}
+                onEdit={draft.edit}
+                onUnfinished={onUnfinished}
+              />
+            )}
+            {strategyDocument && (
+              <PeerReview
+                // As the sources: a review half written stays over any version.
+                document={strategyDocument}
+                saved={saved}
+                unsaved={draft.unsaved}
                 canReview={canReview}
                 locked={conflict !== null}
                 onEdit={draft.edit}

@@ -253,7 +253,11 @@ describe('a conflict', () => {
     api.stored = strategyRead(renamed, 2);
     await userEvent.type(await findField('Add a PMID or DOI'), '31452104{Enter}');
     const dialog = await screen.findByRole('dialog', {}, LATER);
-    expect(within(dialog).getByText(/The two queries are the same/)).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        'The two queries are the same. The difference is in names, notes or reasons of limits, known articles, reused sources or the peer review. "Use the other version" replaces yours.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('shows a term added while the refused save was on its way', async () => {

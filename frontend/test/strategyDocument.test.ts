@@ -14,6 +14,7 @@ import {
   restoreConcept,
   sameDocument,
   termProblem,
+  withPeerReview,
   type BlocksStrategy,
   type StrategyDocument,
 } from '@/lib/search/strategyDocument';
@@ -116,6 +117,68 @@ describe('a version 2 document', () => {
     expect(sameDocument(reviewed(), reviewed())).toBe(true);
     expect(sameDocument(reviewed(), reviewed({name: 'Rui Lima'}))).toBe(false);
     expect(sameDocument(reviewed(), blocks({version: 2, peer_review: null}))).toBe(false);
+  });
+});
+
+describe('the peer review of a document', () => {
+  const review = {name: 'Ana Souza', reviewed_on: '2026-01-10', note: null, query_text: ' asthma[tiab] '};
+  const saved = (over: object) => documentToSave(blocks({version: 2, peer_review: {...review, ...over}})).peer_review;
+
+  it('without a review the document is version 1 and has no key', () => {
+    for (const document of [blocks(), blocks({version: 2, peer_review: review})]) {
+      const without = withPeerReview(document, null);
+      expect(without.version).toBe(1);
+      expect('peer_review' in without).toBe(false);
+    }
+  });
+
+  it('with one it is version 2', () => {
+    const before = blocks();
+    expect(withPeerReview(before, review)).toEqual({...before, version: 2, peer_review: review});
+    expect(before).toEqual(blocks());
+  });
+
+  it('a text strategy too', () => {
+    const reviewed = withPeerReview(text(), review);
+    expect(reviewed).toEqual({...text(), version: 2, peer_review: review});
+    expect(withPeerReview(reviewed, null)).toEqual(text());
+  });
+
+  it('writes a review as the server stores it', () => {
+    expect(saved({name: '  Ana  Souza \n', note: '\n One\n\n two  \n'})).toEqual({
+      ...review,
+      name: 'Ana  Souza',
+      note: 'One\n\n two',
+    });
+    expect(saved({note: ' \n\u0085 '})).toEqual(review);
+    expect(saved({note: undefined})).toEqual(review);
+  });
+
+  it('without a review there is no key', () => {
+    for (const over of [{peer_review: null}, {peer_review: undefined}, {}]) {
+      expect('peer_review' in documentToSave(blocks(over))).toBe(false);
+      expect('peer_review' in documentToSave(text(over))).toBe(false);
+    }
+  });
+
+  it.each([
+    [
+      'a reused note',
+      blocks({reused: [{kind: 'filter', note: 'read\u0085', reference: 'r'}]}),
+      (document: StrategyDocument) => document.reused[0].note,
+    ],
+    [
+      'a limits note',
+      text({limits_note: 'read\u0085'}),
+      (document: StrategyDocument) => document.mode === 'text' && document.limits_note,
+    ],
+    [
+      'the note of a review',
+      blocks({version: 2, peer_review: {...review, note: 'read\u0085'}}),
+      (document: StrategyDocument) => document.peer_review?.note,
+    ],
+  ])('strips what the server strips: %s', (_, document, read) => {
+    expect(read(documentToSave(document))).toBe('read');
   });
 });
 

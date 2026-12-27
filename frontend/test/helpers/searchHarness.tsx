@@ -229,6 +229,19 @@ export const strategyRead = (document: StrategyDocument = textStrategy(), row_ve
   protocol_fields: limitFields(document),
 });
 
+/** The server's strip: U+0085 is a space to it. */
+const stripped = (text: string) => text.replace(/^[\s\u0085]+|[\s\u0085]+$/g, '');
+
+/** The name and the note of a review are stored without the spaces around them. */
+function asStored(document: StrategyDocument): StrategyDocument {
+  const {peer_review: review} = document;
+  if (!review) return document;
+  return {
+    ...document,
+    peer_review: {...review, name: stripped(review.name), note: review.note ? stripped(review.note) : null},
+  };
+}
+
 const failure = (status: number, code: string, details: unknown = null) =>
   HttpResponse.json({ok: false, error: {code, message: code, details}}, {status});
 
@@ -247,13 +260,20 @@ export const lostAnswer = () => failure(500, 'INTERNAL_ERROR');
  * The strategy routes, answering as the server does: a save over another
  * version is a 409 with the stored one, unless the two documents are equal.
  * `projectId` serves that project alone, over one served for all. No term was ever
- * suggested: for another state, call `serveSuggestions` after this.
+ * suggested: for another state, call `serveSuggestions` after this. `beforeReview` is a server
+ * that knows no peer review: what it reads has no key `protocol_fields`.
  */
 export function serveStrategy(
   initial: StrategyRead | null = null,
-  {canReview = true, concepts = [] as StrategyPageRead['concepts'], keywords = [] as string[], projectId = ':projectId'} = {},
+  {canReview = true, concepts = [] as StrategyPageRead['concepts'], keywords = [] as string[], projectId = ':projectId', beforeReview = false} = {},
 ) {
   const url = STRATEGY_URL.replace(':projectId', projectId);
+  const sentBack = (strategy: StrategyRead | null) => {
+    if (!strategy || !beforeReview) return strategy;
+    const older = {...strategy};
+    delete older.protocol_fields;
+    return older;
+  };
   let gate: Promise<void> | null = null;
   const server_ = {
     stored: initial,
@@ -275,7 +295,7 @@ export function serveStrategy(
     http.get(`${url}/suggestions`, () => HttpResponse.json({ok: true, data: NO_SUGGESTIONS})),
     http.get(url, async () => {
       server_.gets += 1;
-      const data = {strategy: server_.stored, concepts, keywords, can_review: canReview};
+      const data = {strategy: sentBack(server_.stored), concepts, keywords, can_review: canReview};
       await gate;
       return HttpResponse.json({ok: true, data});
     }),
@@ -291,11 +311,11 @@ export function serveStrategy(
       const equal = JSON.stringify(stored?.document) === JSON.stringify(body.document);
       if (!matches && !stored) return failure(409, 'STRATEGY_CHANGED');
       if (!matches && !equal) {
-        return failure(409, 'STRATEGY_CHANGED', {current: stored, your_query_text: queryOf(body.document)});
+        return failure(409, 'STRATEGY_CHANGED', {current: sentBack(stored), your_query_text: queryOf(body.document)});
       }
-      if (matches) server_.stored = strategyRead(body.document, (body.row_version ?? 0) + 1);
+      if (matches) server_.stored = strategyRead(asStored(body.document), (body.row_version ?? 0) + 1);
       if (next) return next.response();
-      return HttpResponse.json({ok: true, data: server_.stored});
+      return HttpResponse.json({ok: true, data: sentBack(server_.stored)});
     }),
   );
   return server_;

@@ -15,19 +15,13 @@ import {
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
 import {t} from '@/lib/copy';
+import {LIMIT_COPY} from '@/lib/search/limitText';
 import {oneLine, type BlocksStrategy} from '@/lib/search/strategyDocument';
 
 type Limits = NonNullable<BlocksStrategy['limits']>;
 /** Dates and languages are written in the panel "Where and when to search". */
 export type LimitKind = 'types' | 'humans';
 type PublicationType = NonNullable<Limits['types']>['types'][number];
-
-export const LIMIT_COPY = {
-  dates: 'limitDates',
-  languages: 'limitLanguage',
-  types: 'limitType',
-  humans: 'limitHumans',
-} as const;
 
 /** PubMed's own names, sent as they are shown. */
 const TYPES: PublicationType[] = [
