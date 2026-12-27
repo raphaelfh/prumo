@@ -104,6 +104,8 @@ export function PeerReview(props: PeerReviewProps) {
         : null;
   // An edit keeps the query of its review; anything else is about the present one.
   const keptQuery = shown?.kind === 'edit' ? review?.query_text : undefined;
+  /** Nothing recorded and nothing open: one line. */
+  const bare = review === null && !opened;
   const formWaits = keptQuery === undefined && wait !== null;
 
   const openForm = (kind: Form['kind']) => {
@@ -171,13 +173,15 @@ export function PeerReview(props: PeerReviewProps) {
     <section
       ref={section}
       aria-labelledby={`${id}-title`}
-      // With nothing in it, its button stands on the line of the title.
-      className={cn('max-w-[36em] gap-2', review || shown ? 'grid' : 'flex flex-wrap items-center')}
+      // With nothing in it, one line: the title, None and the button.
+      className={cn('max-w-[36em] gap-2', bare ? 'flex flex-wrap items-center' : 'grid')}
     >
       <h2 id={`${id}-title`} className={cn(SECTION_HEADING, 'min-w-0 flex-1')}>
         {t('strategy', 'review')}
       </h2>
-      {review ? (
+      {bare && <p className="text-muted-foreground">{t('strategy', 'none')}</p>}
+      {!bare && canRecord && <p className="text-muted-foreground">{t('strategy', 'reviewHelp')}</p>}
+      {review && (
         <div>
           <p className="text-foreground">
             {t('strategy', 'reviewedBy')
@@ -187,8 +191,6 @@ export function PeerReview(props: PeerReviewProps) {
           {review.note && <p className="whitespace-pre-wrap text-foreground">{review.note}</p>}
           {earlier && <p className="text-muted-foreground">{t('strategy', 'reviewedEarlier')}</p>}
         </div>
-      ) : (
-        <p className={cn('text-muted-foreground', !shown && 'order-1 basis-full')}>{t('strategy', 'reviewHelp')}</p>
       )}
       {canRecord && !shown && (
         <div className="flex flex-wrap items-center gap-2">
@@ -304,27 +306,35 @@ export function PeerReview(props: PeerReviewProps) {
           </div>
         </form>
       )}
-      <div className={cn('flex flex-wrap items-center gap-x-2', !shown && 'order-1 basis-full')}>
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-disabled={wait !== null}
-          aria-describedby={wait !== null ? waitId : undefined}
-          onClick={() => {
-            if (saved && wait === null) void copy(reviewText(document, saved.query_text));
-          }}
-        >
-          {t('strategy', 'copyForReview')}
-        </Button>
-        {wait !== null && (
-          <p id={waitId} className="text-muted-foreground">
-            {wait}
-          </p>
-        )}
-        <span role="status" className="text-muted-foreground">
-          {copied ? t('strategy', 'copied') : ''}
-        </span>
-      </div>
+      {bare && canRecord && !saved && (
+        <p id={waitId} className="basis-full text-muted-foreground">
+          {wait}
+        </p>
+      )}
+      {/* On the line of the title only for who cannot record a review: there is nothing to open. */}
+      {(!bare || !canRecord) && (
+        <div className="flex flex-wrap items-center gap-x-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-disabled={wait !== null}
+            aria-describedby={wait !== null ? waitId : undefined}
+            onClick={() => {
+              if (saved && wait === null) void copy(reviewText(document, saved.query_text));
+            }}
+          >
+            {t('strategy', 'copyForReview')}
+          </Button>
+          {wait !== null && (
+            <p id={waitId} className="text-muted-foreground">
+              {wait}
+            </p>
+          )}
+          <span role="status" className="text-muted-foreground">
+            {copied ? t('strategy', 'copied') : ''}
+          </span>
+        </div>
+      )}
     </section>
   );
 }

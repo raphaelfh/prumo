@@ -62,7 +62,6 @@ export const strategy = {
     nearbyHelp: 'Finds the words next to each other, in any order.',
     nameEmpty: 'Write a name. Until then the last one is kept.',
     nameLong: 'Use 200 characters or fewer.',
-    sentTo: 'A heading you look up goes to the U.S. National Library of Medicine (MeSH). A word you add goes to PubMed, to be checked and counted. Your name and e-mail are not sent.',
     meshLooking: 'Looking up in MeSH...',
     meshFoundOne: '1 heading found.',
     meshFoundMany: '{{n}} headings found.',
@@ -115,6 +114,8 @@ export const strategy = {
     nothingToCheck: 'Add a term to see records.',
     sentToPubmed:
         'Checking, showing records or running sends this text to PubMed, at the U.S. National Library of Medicine. Your name and e-mail are not sent.',
+    sentToBoth:
+        'Checking, counting, showing records or running sends the text to PubMed, and a heading you look up goes to MeSH, both at the U.S. National Library of Medicine. Your name and e-mail are not sent.',
     records: 'Records',
     recordsOrder: 'Which records',
     bestMatch: 'Best match',
@@ -146,7 +147,8 @@ export const strategy = {
     changedBeforeCheck: 'The strategy changed before this check. Nothing was checked.',
     limits: 'Limits',
     moreLimits: 'More limits',
-    noLimits: 'None. A limit can lose studies, so each one needs a reason.',
+    none: 'None',
+    limitsHelp: 'A limit can lose studies, so each one needs a reason.',
     addLimit: 'Add a limit',
     limitDates: 'Publication dates',
     limitLanguage: 'Language',

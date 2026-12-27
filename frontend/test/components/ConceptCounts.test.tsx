@@ -328,6 +328,11 @@ describe('whose figures', () => {
     expect(await header('People').findByText('500 records · earlier', {}, LATER)).toBeVisible();
     // The query without it is another once the save has landed.
     expect(await group('People').findByText('Without this concept: 300 records · earlier', {}, LATER)).toBeVisible();
+    // Muted is as light as a text may be: an opacity on it, or around it, would take it under the contrast it needs.
+    const blocks = screen.getAllByRole('group').filter((one) => one.querySelector('[data-concept-header]'));
+    const muted = blocks.flatMap((block) => [...block.querySelectorAll('.text-muted-foreground')]);
+    expect(muted.map((one) => one.textContent)).toContain('Without this concept: 300 records · earlier');
+    expect(muted.filter((one) => one.closest('[class^="opacity-"], [class*=" opacity-"]'))).toEqual([]);
     answer();
     expect(await header('People').findByText('7 records')).toBeVisible();
     expect(group('People').getByText('Without this concept: 6 records')).toBeVisible();

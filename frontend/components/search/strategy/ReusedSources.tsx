@@ -75,12 +75,13 @@ export function ReusedSources({document, canReview, locked, onEdit, onUnfinished
     <section
       ref={section}
       aria-labelledby={`${id}-title`}
-      // With no source, its button stands on the line of the title.
+      // With no source it is one line: the title, None and the button.
       className={cn('max-w-[36em] gap-2', sources.length > 0 ? 'grid' : 'flex flex-wrap items-center')}
     >
       <h2 id={`${id}-title`} className={cn(SECTION_HEADING, 'min-w-0 flex-1')}>
         {t('strategy', 'reused')}
       </h2>
+      {sources.length === 0 && !open && <p className="text-muted-foreground">{t('strategy', 'none')}</p>}
       {sources.length > 0 && (
         <ul className="grid gap-1">
           {sources.map((source, index) => (

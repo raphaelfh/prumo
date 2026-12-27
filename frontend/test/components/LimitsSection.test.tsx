@@ -52,8 +52,8 @@ const LIMITS: [string, string, (dialog: Dialog) => Promise<void>, object][] = [
 describe('LimitsSection', () => {
   it.each(LIMITS)('each limit needs a reason before it can be added: %s', async (key, name, choose, expected) => {
     const api = start();
-    expect(await screen.findByText('None. A limit can lose studies, so each one needs a reason.')).toBeInTheDocument();
     const dialog = await openLimit(name);
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(/A limit can lose studies, so each one needs a reason\.$/);
     await choose(dialog);
     await userEvent.click(dialog.getByRole('button', {name: 'Add'}));
     expect(dialog.getByRole('alert')).toHaveTextContent(

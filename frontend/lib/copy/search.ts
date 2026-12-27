@@ -97,6 +97,7 @@ export const search = {
     sentToPubmed:
         'Checking or running sends this text to PubMed, at the U.S. National Library of Medicine. Your name and e-mail are not sent.',
     credit: 'Data from PubMed, U.S. National Library of Medicine.',
+    creditBoth: 'Data from PubMed and subject headings from MeSH, U.S. National Library of Medicine.',
     creditLink: 'NCBI disclaimer and copyright notice',
     retry: 'Try again',
     runAgain: 'Run again',

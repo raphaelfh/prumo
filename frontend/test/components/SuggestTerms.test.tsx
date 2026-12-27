@@ -137,12 +137,11 @@ describe('SuggestTerms: asking', () => {
   });
 
   it.each([
-    [false, /^Sends to Model A, on your key or the key of the project: the names of the concepts and the terms of this one\./],
-    [true, /^Sends to Model A, .*the review question with its criteria and study designs\./],
+    [false, 'Sends to Model A: concept names and these terms.'],
+    [true, 'Sends to Model A: concept names, these terms, review question, criteria and study designs.'],
   ])('says what goes to the model, and with the question when it goes (%s)', async (sends_question, line) => {
     start({sends_question});
     expect(await findButton()).toHaveAccessibleDescription(line);
-    expect(button()).toHaveAccessibleDescription(/Nothing is added by itself\.$/);
   });
 
   it('with no key the button explains and leads to the settings', async () => {

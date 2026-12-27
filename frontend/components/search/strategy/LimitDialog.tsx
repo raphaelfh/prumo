@@ -65,12 +65,7 @@ interface LimitDialogProps {
 export function LimitDialog({kind, open, onClose, onCloseAutoFocus, ...form}: LimitDialogProps) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent
-        size="sm"
-        onCloseAutoFocus={onCloseAutoFocus}
-        // Only *Humans* has a description.
-        {...(kind !== 'humans' && {'aria-describedby': undefined})}
-      >
+      <DialogContent size="sm" onCloseAutoFocus={onCloseAutoFocus}>
         <LimitForm kind={kind} onClose={onClose} {...form} />
       </DialogContent>
     </Dialog>
@@ -112,7 +107,14 @@ function LimitForm({kind, values, onChange, locked, onClose, onAdd}: Omit<LimitD
     >
       <DialogHeader>
         <DialogTitle>{t('strategy', LIMIT_COPY[kind])}</DialogTitle>
-        {kind === 'humans' && <DialogDescription>{t('strategy', 'limitHumansHelp')}</DialogDescription>}
+        <DialogDescription>
+          {kind === 'humans' && (
+            <>
+              <span>{t('strategy', 'limitHumansHelp')}</span>{' '}
+            </>
+          )}
+          <span>{t('strategy', 'limitsHelp')}</span>
+        </DialogDescription>
       </DialogHeader>
       <DialogBody className="space-y-3 text-[13px]">
         {kind === 'types' && (

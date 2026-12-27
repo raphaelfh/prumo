@@ -224,7 +224,7 @@ describe('ConceptList', () => {
     expect(people.getAllByRole('button')).toEqual([conceptHeader('People')]);
     for (const name of ['Add a concept', 'Use Outcomes', 'Keywords of the protocol', 'Add sepsis'])
       expect(screen.queryByRole('button', {name})).toBeNull();
-    expect(screen.queryByText(/goes to the U\.S\. National Library/)).toBeNull();
+    expect(screen.queryByText(/both at the U\.S\. National Library/)).toBeNull();
   });
 
   it('the MeSH credit is shown', async () => {
@@ -237,7 +237,7 @@ describe('ConceptList', () => {
     const api = start(blocks(['People', []]));
     expect(
       await screen.findByText(
-        'A heading you look up goes to the U.S. National Library of Medicine (MeSH). A word you add goes to PubMed, to be checked and counted. Your name and e-mail are not sent.',
+        'Checking, counting, showing records or running sends the text to PubMed, and a heading you look up goes to MeSH, both at the U.S. National Library of Medicine. Your name and e-mail are not sent.',
       ),
     ).toBeVisible();
     expect(asked).toEqual([]);

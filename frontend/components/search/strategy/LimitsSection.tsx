@@ -71,14 +71,15 @@ export function LimitsSection(props: LimitsSectionProps) {
     <section
       ref={section}
       aria-labelledby={titleId}
-      // With no limit, its button stands on the line of the title.
+      // With no limit it is one line: the title, None and the button.
       className={cn('max-w-[36em] gap-2', applied.length > 0 ? 'grid' : 'flex flex-wrap items-center')}
     >
       <h2 id={titleId} className={cn(SECTION_HEADING, 'min-w-0 flex-1')}>
         {t('strategy', canReview ? 'moreLimits' : 'limits')}
       </h2>
+      {applied.length > 0 && canReview && <p className="text-muted-foreground">{t('strategy', 'limitsHelp')}</p>}
       {applied.length === 0 ? (
-        <p className="order-1 basis-full text-muted-foreground">{t('strategy', 'noLimits')}</p>
+        <p className="text-muted-foreground">{t('strategy', 'none')}</p>
       ) : (
         <ul className="grid gap-1">
           {applied.map((kind) => {

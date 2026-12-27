@@ -2,11 +2,13 @@
  * *Suggest terms* of one concept: the button with what it sends, how the run goes, and the box of
  * terms, each of which enters the strategy by a press of its own.
  */
+import {ChevronRight} from 'lucide-react';
 import {useId, useRef, useState} from 'react';
 import {Link} from 'react-router';
 
 import {SuggestedTermRow} from '@/components/search/strategy/SuggestedTermRow';
 import {Button} from '@/components/ui/button';
+import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {useClearMyEngine} from '@/hooks/extraction/useLlmEngine';
 import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import type {Suggestions} from '@/hooks/search/useSuggestions';
@@ -136,10 +138,27 @@ export function SuggestTerms(props: SuggestTermsProps) {
         {t('suggest', 'suggest')}
       </Button>
       {state.model && (
-        <p id={sendsId} className="mt-1 max-w-[36em] text-xs text-muted-foreground">
-          {fill(t('suggest', state.sends_question ? 'sendsQuestion' : 'sends'), {model: state.model})}{' '}
-          {t('suggest', 'thenChecked')}
-        </p>
+        <Collapsible className="mt-1 max-w-[36em] text-xs text-muted-foreground">
+          <p id={sendsId}>
+            {fill(t('suggest', state.sends_question ? 'sendsQuestionShort' : 'sendsShort'), {model: state.model})}
+          </p>
+          <CollapsibleTrigger asChild>
+            <Button variant="ghost" size="xs" className="group -ml-2 text-muted-foreground">
+              <ChevronRight
+                className="transition-transform group-data-[state=open]:rotate-90"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+              {t('suggest', 'inFull')}
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <p>
+              {fill(t('suggest', state.sends_question ? 'sendsQuestion' : 'sends'), {model: state.model})}{' '}
+              {t('suggest', 'thenChecked')}
+            </p>
+          </CollapsibleContent>
+        </Collapsible>
       )}
       {unsaved && (
         <p id={unsavedId} className="mt-1 text-xs text-foreground">
