@@ -9,7 +9,7 @@ import {DRAWN, FOLD, LabelledButton, type Fold, type Foldable, type HeaderAction
 import {CLASH_FIRST_BUTTON_ID, focusMarkControl, focusMoreControl, MARK_BUTTON_ID} from '@/hooks/protocol/headerFocus';
 import type {useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
-import {isStarting, openClashKeys, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
+import {openClashKeys, useProtocolFact, useStarting} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
 import {formatLocalDate} from '@/lib/format-date';
 import type {ProtocolFieldKey, ProtocolRead} from '@/lib/protocol/fields';
@@ -46,7 +46,7 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
 } {
   const {marks, can_edit: canEdit, is_empty: empty} = doc.ledger.read;
   const clashing = useProtocolFact(doc, openClashKeys) !== '';
-  const starting = useProtocolFact(doc, isStarting) && canEdit;
+  const starting = useStarting(doc);
   const [open, setOpen] = useState<'mark' | 'amend' | 'withdraw' | null>(null);
   // The field asked for in the dialog: the focus moves there once the dialog has closed.
   const goingTo = useRef<ProtocolFieldKey | null>(null);

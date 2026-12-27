@@ -38,7 +38,7 @@ const MAX_STUDIES = 9_999;
 interface RegisterPanelProps {
   projectId: string;
   reading: StrategyReading;
-  /** Switches to the Strategy view. */
+  /** Opens the Search view of the protocol. */
   onBuild: () => void;
   onLogIctrp: () => void;
   /** Held by the section: a run must not go with the panel. */

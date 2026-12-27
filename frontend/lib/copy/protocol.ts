@@ -7,6 +7,7 @@ export const protocol = {
     sectionQuestion: 'Research question',
     sectionEligibility: 'Eligibility',
     sectionSearches: 'Searches',
+    sectionSearch: 'Search',
     sectionMethods: 'Methods',
     sectionRegistration: 'Registration',
     outlineDone: 'Done',

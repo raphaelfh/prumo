@@ -1,4 +1,4 @@
-/** *Suggest terms* of a concept, as the Strategy view shows it. */
+/** *Suggest terms* of a concept, as the Search view shows it. */
 import {act, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
@@ -8,6 +8,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
 const role = vi.hoisted(() => ({isManager: true, loading: false, unread: false, asked: 0}));
 // The real hook reads project_members through Supabase. Here a second read gets its answer.

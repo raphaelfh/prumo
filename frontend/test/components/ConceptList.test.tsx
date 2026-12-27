@@ -7,6 +7,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
 import {
   renderSearch,

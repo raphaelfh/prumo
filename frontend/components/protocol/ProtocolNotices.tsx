@@ -23,7 +23,7 @@ import {
   useRefusalFocus,
   useStartDraft,
 } from '@/hooks/protocol/useProtocolDraft';
-import {isStarting, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
+import {useProtocolFact, useStarting} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
 import {fieldLabel, PROTOCOL_KEYS, readValue, type FieldValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
@@ -307,7 +307,7 @@ function ClashRow({doc, fieldKey, theirs}: {doc: ProtocolDocumentApi; fieldKey: 
 export function ProtocolNotices({doc}: {doc: ProtocolDocumentApi}) {
   const {labels, can_edit: canEdit} = doc.ledger.read;
   const clashing = useProtocolFact(doc, (_edits, ledger) => ledger.clashes.length);
-  const starting = useProtocolFact(doc, isStarting) && canEdit;
+  const starting = useStarting(doc);
   const keptText = useStartText(doc.projectId);
   const goTo = useGoToField();
   const leadId = useId();

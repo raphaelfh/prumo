@@ -1,17 +1,21 @@
-import {useEffect} from 'react';
-import {useLocation} from 'react-router';
+import {useCallback, useEffect, useRef, useState} from 'react';
+import {useLocation, useSearchParams} from 'react-router';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {ProtocolBody} from '@/components/protocol/ProtocolBody';
 import {ProtocolHeaderActions} from '@/components/protocol/ProtocolHeaderActions';
 import {ProtocolNotices} from '@/components/protocol/ProtocolNotices';
+import {ProtocolSearchView} from '@/components/protocol/search/ProtocolSearchView';
 import {RunFormSkeleton} from '@/components/runs/RunScreenSkeleton';
 import {useProtocolDocument, useProtocolRead} from '@/hooks/protocol/useProtocolDocument';
-import {isDirty, isStarting, useProtocolFact, useSectionsLeft} from '@/hooks/protocol/useProtocolFacts';
+import {isDirty, useProtocolFact, useSectionsLeft, useStarting} from '@/hooks/protocol/useProtocolFacts';
+import {useStrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useLeaveGuard} from '@/hooks/useLeaveGuard';
 import {t} from '@/lib/copy';
 import {resolveProjectSection} from '@/lib/projectSection';
 import type {ProtocolRead} from '@/lib/protocol/fields';
+import {leaveDecision} from '@/lib/protocol/leaveDecision';
+import {viewOf} from '@/lib/protocol/view';
 import {useProtocolOutline} from '@/stores/protocolOutline';
 
 interface ProtocolPageProps {
@@ -21,7 +25,7 @@ interface ProtocolPageProps {
 
 /** Tells the sidebar what is left in each section; on the start box nothing is counted. */
 function useReportLeft(doc: ReturnType<typeof useProtocolDocument>): void {
-  const starting = useProtocolFact(doc, isStarting) && doc.ledger.read.can_edit;
+  const starting = useStarting(doc);
   const left = useSectionsLeft(doc);
   const key = Object.values(left).join(',');
   useEffect(() => {
@@ -34,14 +38,46 @@ function useReportLeft(doc: ReturnType<typeof useProtocolDocument>): void {
 function LoadedProtocol({projectId, projectName, initial}: ProtocolPageProps & {initial: ProtocolRead}) {
   const doc = useProtocolDocument(projectId, initial);
   useReportLeft(doc);
-  const location = useLocation();
-  // Another view of this page (a section, a version dialog) keeps the edits; anything else asks first.
-  // Text in the start box is not guarded here: it outlives this page, so the guard reads its store.
-  const dirty = useProtocolFact(doc, isDirty);
-  useLeaveGuard(dirty, (to) => {
-    const target = new URL(to, window.location.origin);
-    return target.pathname === location.pathname && resolveProjectSection(target.searchParams) === 'protocol';
+  const {pathname} = useLocation();
+  const [searchParams] = useSearchParams();
+  const onSearch = viewOf(searchParams) === 'search';
+  // Read on the first visit to the Search view; from then on the view stays, hidden while another is shown.
+  const [visited, setVisited] = useState(onSearch);
+  if (onSearch && !visited) setVisited(true);
+  const draft = useStrategyDraft(projectId, visited, onSearch);
+  // How many boxes of the strategy hold a text that cannot be saved yet.
+  const [unfinished, setUnfinished] = useState(0);
+  const onUnfinished = useCallback((change: 1 | -1) => setUnfinished((count) => count + change), []);
+
+  const wasOnSearch = useRef(onSearch);
+  useEffect(() => {
+    if (wasOnSearch.current === onSearch) return;
+    wasOnSearch.current = onSearch;
+    if (!onSearch) draft.flush();
   });
+
+  // The page's one guard: a second `useLeaveGuard` would overwrite it. Another view of this page (a
+  // section, the board, Search, a version dialog) keeps everything. Text in the start box is not
+  // guarded here: it outlives this page, so the guard reads its store.
+  const unsaved = {
+    protocol: useProtocolFact(doc, isDirty),
+    strategy: visited && draft.unsaved,
+    strategySentOnLeave: draft.sentOnLeave,
+    halfTyped: unfinished > 0,
+  };
+  const leavingTo = (to: string | null) => {
+    if (to === null) return leaveDecision(unsaved, 'out');
+    const target = new URL(to, window.location.origin);
+    const inside = target.pathname === pathname && resolveProjectSection(target.searchParams) === 'protocol';
+    return leaveDecision(unsaved, inside ? 'inside' : 'elsewhere');
+  };
+  useLeaveGuard(
+    leavingTo(null).asks,
+    (to) => !leavingTo(to).asks,
+    (to) => {
+      if (leavingTo(to).dropsStrategy) draft.abandon();
+    },
+  );
 
   return (
     <div className="@container/view flex h-full flex-col bg-background">
@@ -49,6 +85,7 @@ function LoadedProtocol({projectId, projectName, initial}: ProtocolPageProps & {
       <ProtocolNotices doc={doc} />
       <div className="flex min-h-0 flex-1 flex-col">
         <ProtocolBody doc={doc} />
+        {visited && <ProtocolSearchView doc={doc} draft={draft} visible={onSearch} onUnfinished={onUnfinished} />}
       </div>
     </div>
   );

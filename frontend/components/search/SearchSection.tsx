@@ -1,4 +1,4 @@
-/** The Search section: every search of the project, with what it brought in, and the panels that add one. */
+/** The Sources section: every search of the project, with what it brought in, and the panels that add one. */
 import {zodResolver} from '@hookform/resolvers/zod';
 import {ClipboardPaste, NotebookPen} from 'lucide-react';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
@@ -24,8 +24,10 @@ import {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
 import {useRunRegister} from '@/hooks/search/useRegisterSearch';
 import {useSearches} from '@/hooks/search/useSearches';
 import {useStrategyRead} from '@/hooks/search/useStrategyRead';
+import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
+import {searchViewLink} from '@/lib/protocol/view';
 import {importUnderWay} from '@/lib/search/rowStatus';
 import {registerErrorMessage, runEndedMessage, searchErrorMessage} from '@/lib/search/searchErrors';
 import {emptyLogValues, logSearchSchema, logValuesOf, type LogSearchForm} from '@/lib/search/searchForm';
@@ -64,33 +66,19 @@ interface Change {
   load: number;
 }
 
-interface SearchSectionProps {
-  projectId: string;
-  /** The Sources view is on screen. Hidden, it keeps what is typed and leaves the header alone. */
-  visible: boolean;
-  /** The last search run from either view: said when its import did not start. */
-  saved: SearchStarted | null;
-  /** The search whose row takes the focus, once it is on screen. */
-  toFocus: string | null;
-  /** `null`: what was said of the last run is over. */
-  onStarted: (started: SearchStarted | null) => void;
-  onFocus: (searchId: string | null) => void;
-  unsavedStrategy: boolean;
-  strategySentOnLeave: boolean;
-  /** *Leave without saving* was about the strategy too. */
-  onAbandonStrategy: () => void;
-  /** Switches to the Strategy view; it starts nothing. */
-  onBuild: () => void;
-}
-
-export function SearchSection(props: SearchSectionProps) {
-  const {projectId, visible, saved, toFocus, onStarted, onFocus} = props;
-  const {unsavedStrategy, strategySentOnLeave, onAbandonStrategy, onBuild} = props;
+export function SearchSection({projectId}: {projectId: string}) {
   const {data, isError, dataUpdatedAt, refetch} = useSearches(projectId);
   const [searchParams] = useSearchParams();
   const panel = searchParams.get('searchPanel');
   // The strategy, whose concepts the register panel searches.
   const reading = useStrategyRead(projectId, panel === 'register');
+  // The last search run here: said when its import did not start.
+  const [saved, setSaved] = useState<SearchStarted | null>(null);
+  // The search whose row takes the focus, once it is in the list.
+  const [toFocus, setToFocus] = useState<string | null>(null);
+  const guardedNavigate = useGuardedNavigate();
+  // Opens the Search view of the protocol; it starts nothing.
+  const onBuild = () => guardedNavigate(searchViewLink(projectId));
   const [box, setBox] = useState(EMPTY_BOX);
   const [log, setLog] = useState(EMPTY_LOG);
   const [files, setFiles] = useState<Files | null>(null);
@@ -120,9 +108,6 @@ export function SearchSection(props: SearchSectionProps) {
   const guard = usePanelGuard({
     panel,
     unsaved,
-    alsoUnsaved: unsavedStrategy,
-    sentOnLeave: strategySentOnLeave,
-    abandonAlso: onAbandonStrategy,
     // Always there for a person who may write.
     fallbackFocus: () => root.current?.querySelector<HTMLElement>('[data-offer-register]') ?? null,
     discard: () => {
@@ -149,13 +134,13 @@ export function SearchSection(props: SearchSectionProps) {
   }, [boxHasIt, dropRefusedQuery, projectId]);
 
   // A run's answer outlives the render that sent it, and may outlive its panel: it goes to the
-  // latest handler, which moves neither the view nor a panel opened since.
+  // latest handler, which does not close a panel opened since.
   const runSaved = (from: 'paste' | 'register', run: SearchStarted) => {
-    onStarted(run);
+    setSaved(run);
     // A later query was saved: an earlier refused one is not offered again.
     if (from === 'paste') dropRefusedQuery(projectId);
+    setToFocus(shown === from ? run.search_id : null);
     if (shown === from) guard.done();
-    else onFocus(null);
   };
   const latestRunSaved = useRef(runSaved);
   useEffect(() => {
@@ -184,7 +169,7 @@ export function SearchSection(props: SearchSectionProps) {
       if (held.panel !== shown) forgetRun(held.run);
     }
   };
-  // A save from either view.
+  // A save from either panel.
   const forgetOnSave = useEffectEvent(forgetEndedRuns);
   useEffect(() => {
     if (saved) forgetOnSave();
@@ -192,25 +177,23 @@ export function SearchSection(props: SearchSectionProps) {
 
   // Once the list shows that import under way, "did not start" is over for good.
   const savedRow = data?.searches.find((row) => row.id === saved?.search_id);
-  const started = saved !== null && savedRow !== undefined && importUnderWay(savedRow);
-  useEffect(() => {
-    if (started) onStarted(null);
-  }, [started, onStarted]);
+  const [startedId, setStartedId] = useState<string | null>(null);
+  if (savedRow && savedRow.id !== startedId && importUnderWay(savedRow)) setStartedId(savedRow.id);
 
   const canReview = data?.can_review ?? false;
   const openPaste = () => {
-    onStarted(null);
+    setSaved(null);
     forgetEndedRuns();
     guard.open('paste');
   };
   const runAgain = (query: string) => {
-    onStarted(null);
+    setSaved(null);
     forgetEndedRuns();
     guard.open('paste', () => setBox(({load}) => ({text: query, seed: query, load: load + 1})));
   };
 
   const openRegister = () => {
-    onStarted(null);
+    setSaved(null);
     forgetEndedRuns();
     guard.open('register');
   };
@@ -270,7 +253,7 @@ export function SearchSection(props: SearchSectionProps) {
   };
 
   useSetHeaderActions(
-    canReview && visible ? (
+    canReview ? (
       <>
         <Button variant="outline" size="sm" className="shrink-0" title={t('search', 'pasteOpen')} onClick={openPaste}>
           <ClipboardPaste className="h-3.5 w-3.5 @[46.25rem]/headerbar:mr-1.5" strokeWidth={1.5} aria-hidden="true" />
@@ -285,16 +268,15 @@ export function SearchSection(props: SearchSectionProps) {
   );
 
   useEffect(() => {
-    // A hidden row cannot take the focus.
-    if (!toFocus || !visible) return;
+    if (!toFocus) return;
     const row = root.current?.querySelector<HTMLElement>(`[data-search-id="${toFocus}"]`);
     if (!row) return;
     row.focus();
-    onFocus(null);
-  }, [toFocus, data, visible, onFocus]);
+    setToFocus(null);
+  }, [toFocus, data]);
 
   return (
-    <div ref={root} hidden={!visible} className="space-y-3 p-2 text-[13px]">
+    <div ref={root} className="space-y-3 p-2 text-[13px]">
       {canReview && shown === 'paste' && (
         <PastePubmedPanel
           key={box.load}
@@ -328,7 +310,7 @@ export function SearchSection(props: SearchSectionProps) {
           lost={log.lostAt === null ? null : dataUpdatedAt < log.lostAt ? 'reading' : 'read'}
           onLogged={(id) => {
             forgetEndedRuns();
-            onFocus(id);
+            setToFocus(id);
             guard.done();
           }}
           onAddFile={(forSearch, opener) => openFiles(forSearch, log.saved?.id ?? null, true, opener)}
@@ -336,7 +318,7 @@ export function SearchSection(props: SearchSectionProps) {
           onSearchRegister={openRegister}
           onClose={() => {
             if (!log.saved) return guard.close();
-            onFocus(log.saved.id);
+            setToFocus(log.saved.id);
             guard.done();
           }}
         />
@@ -414,7 +396,7 @@ export function SearchSection(props: SearchSectionProps) {
             />
           ),
       )}
-      {saved?.import_status === 'failed' && (
+      {saved?.import_status === 'failed' && saved.search_id !== startedId && (
         <p role="status" className="max-w-[36em] text-foreground">
           {t('search', 'savedNotStarted')}
         </p>
@@ -460,7 +442,7 @@ export function SearchSection(props: SearchSectionProps) {
               onLogAgain: data.can_review ? logAgain : undefined,
               onCorrect: (row) => openChange(row, 'correct'),
               onWithdraw: (row) => openChange(row, 'withdraw'),
-              onRetry: () => onStarted(null),
+              onRetry: () => setSaved(null),
             }}
             registerOffers={
               data.can_review && (

@@ -20,6 +20,7 @@ import {useSingleFlightMutation} from '@/hooks/shared/useSingleFlightMutation';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
+import {searchViewLink} from '@/lib/protocol/view';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {isAnswerLost, strategySaveMessage} from '@/lib/search/searchErrors';
 import {documentToSave, sameDocument, type StrategyDocument} from '@/lib/search/strategyDocument';
@@ -197,7 +198,7 @@ export function useStrategyDraft(projectId: string, enabled: boolean, visible: b
     }
   };
   const tell = (error?: unknown) =>
-    tellLeft(projectId, error, () => guardedNavigate(`/projects/${projectId}?tab=search&searchTab=strategy`));
+    tellLeft(projectId, error, () => guardedNavigate(searchViewLink(projectId)));
   const save = useSingleFlightMutation({
     // Offline too the request is tried, and ends as a lost answer instead of waiting unsaid.
     networkMode: 'always',

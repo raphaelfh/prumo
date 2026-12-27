@@ -1,4 +1,4 @@
-/** The Strategy view of the Search section. */
+/** UI copy of the search strategy, the Search view of the protocol page. */
 export const strategy = {
     startTitle: 'Start a search strategy',
     startBody: 'A strategy joins your concepts into one PubMed query and keeps every version you run.',

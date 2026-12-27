@@ -2,7 +2,7 @@ import {useLocation, useNavigate} from 'react-router';
 
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {fieldId, PROTOCOL_KEYS, type ProtocolFieldKey} from '@/lib/protocol/fields';
-import {isBoard, VIEW_PARAM} from '@/lib/protocol/view';
+import {VIEW_PARAM, viewOf} from '@/lib/protocol/view';
 import {scrollIntoPane} from '@/lib/runs/paneScroll';
 
 /** Asked of the sections: open whatever hides this field ("More details"). */
@@ -52,7 +52,7 @@ function arrive(key: ProtocolFieldKey, onBoard: boolean, framesLeft: number, sel
 
 /**
  * Brings a field into view, in the pane that scrolls, and puts the cursor in it. A field behind "More
- * details" opens it first. A field the board does not draw opens the document, which is handed the
+ * details" opens it first. A field the board or the Search view does not draw opens the document, which is handed the
  * field through the history entry (`ProtocolBody` takes it from there). `select` is applied after the
  * focus, and scrolled to inside a long text area.
  */
@@ -61,18 +61,18 @@ export function useGoToField(): (key: ProtocolFieldKey, select?: Selection) => v
   const navigate = useNavigate();
   return (key, select) => {
     const params = new URLSearchParams(location.search);
-    const onBoard = isBoard(params);
+    const view = viewOf(params);
     if (!document.getElementById(fieldId(key))) {
-      if (onBoard) {
+      if (view !== 'document') {
         params.delete(VIEW_PARAM);
         params.delete('section');
-        // An entry of its own: Back returns to the board.
+        // An entry of its own: Back returns to the view left.
         navigate({search: params.toString()}, {state: {goToField: key}});
         return;
       }
       window.dispatchEvent(new CustomEvent(REVEAL_FIELD, {detail: key}));
     }
-    arrive(key, onBoard, FRAMES_TO_WAIT, select);
+    arrive(key, view === 'board', FRAMES_TO_WAIT, select);
   };
 }
 

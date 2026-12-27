@@ -8,13 +8,12 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
 import {
   blocksStrategy,
   lostAnswer,
   renderSearch,
-  RUN_URL,
-  searchRow,
   servePubmed,
   serveSearches,
   serveStrategy,
@@ -115,29 +114,8 @@ describe('a save that ends while Sources is shown', () => {
     const action = options?.action as unknown as {onClick: (event: object) => void};
     act(() => action.onClick({preventDefault: () => {}}));
     await waitFor(() => expect(dismissed).toHaveBeenCalledWith(options?.id));
-    if (response) expect(screen.getByText(description)).toBeInTheDocument();
+    if (response) expect(await screen.findByText(description)).toBeInTheDocument();
     else expect(await screen.findByRole('dialog')).toBeInTheDocument();
-  });
-
-  it('is said too when a run moved the person to Sources', async () => {
-    const said = vi.spyOn(toast, 'error');
-    const {api, rows} = start(textStrategy());
-    let answer = () => {};
-    const held = new Promise<void>((resolve) => (answer = resolve));
-    server.use(
-      http.post(RUN_URL, async () => {
-        await held;
-        rows.push(searchRow({id: 'ran', source: 'pubmed', query_origin: 'run_here'}));
-        const data = {search_id: 'ran', sync_run_id: 'r1', count: 812, import_status: 'pending'};
-        return HttpResponse.json({ok: true, data}, {status: 202});
-      }),
-    );
-    await userEvent.click(await screen.findByRole('button', {name: /^Run and import/}));
-    await userEvent.type(field('PubMed query'), ' mine');
-    api.next = {response: lostAnswer};
-    answer();
-    await waitFor(() => expect(window.location.search).toContain('searchTab=sources'));
-    await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
   });
 
   it('says nothing while the strategy is on screen', async () => {

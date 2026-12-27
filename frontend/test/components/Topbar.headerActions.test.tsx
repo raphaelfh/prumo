@@ -118,15 +118,14 @@ describe('Topbar left slot: the views start at a fixed place', () => {
         projects = [];
     });
 
-    it.each(['extraction', 'quality', 'prisma', 'screening', 'search'])(
+    it.each(['extraction', 'quality', 'prisma', 'screening'])(
         '%s: same slot with a short name, a long name and every view',
         (section) => {
             for (const collapsed of [false, true]) {
                 setCollapsed(collapsed);
                 const slot = slotAt(`/projects/p1?tab=${section}`);
-                // Search has two header actions: on a phone its slot is only as wide as its name.
                 // Screening's holds the menu button alone, its crumb is only read out.
-                const narrow = {search: 'w-28', screening: 'w-auto'}[section] ?? 'w-[36%]';
+                const narrow = section === 'screening' ? 'w-auto' : 'w-[36%]';
                 expect(slot.split(' ')).toContain(narrow);
                 expect(slotAt(`/projects/p1?tab=${section}`, 'N'.repeat(62))).toBe(slot);
                 for (const {urlParam, value} of getSectionViews(section)) {

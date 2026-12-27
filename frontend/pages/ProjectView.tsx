@@ -17,7 +17,7 @@ import {ErrorState} from "@/components/patterns/ErrorState";
 import {useLibraryArticlesQuery} from "@/hooks/shared/useLibraryArticlesQuery";
 import {useImportRunTracker, useSearchImportTracker} from "@/hooks/articles/usePubmedImport";
 import {ReportingTab} from "@/components/reporting/ReportingTab";
-import {SearchTab} from "@/components/search/SearchTab";
+import {SearchSection} from "@/components/search/SearchSection";
 import type {ImportMethod} from "@/components/articles/ImportMenu";
 import {PubMedImportDialog} from "@/components/articles/PubMedImportDialog";
 import {ZoteroImportDialog} from "@/components/articles/ZoteroImportDialog";
@@ -302,7 +302,7 @@ export default function ProjectView() {
         );
 
       case 'search':
-        return <SearchTab key={projectId} projectId={projectId || ''} />;
+        return <SearchSection key={projectId} projectId={projectId || ''} />;
 
       case 'extraction':
         return <ExtractionInterface projectId={projectId || ''} />;

@@ -19,7 +19,7 @@ import {t} from '@/lib/copy';
 import {PROTOCOL_OUTLINE} from '@/components/protocol/outline';
 import type {ProtocolSectionId} from '@/lib/protocol/fields';
 import {PARAM_OF_SECTION, sectionOfParam} from '@/lib/protocol/sectionParam';
-import {isBoard} from '@/lib/protocol/view';
+import {searchViewLink, viewOf} from '@/lib/protocol/view';
 
 export type SidebarTabId =
     | 'overview'
@@ -36,8 +36,8 @@ export interface SidebarNavItem {
     id: SidebarTabId;
     label: string;
     icon: LucideIcon;
-    /** Single uppercase letter triggered after the `G` prefix. */
-    shortcut: string;
+    /** Single uppercase letter triggered after the `G` prefix; absent when the section owns none. */
+    shortcut?: string;
 }
 
 /**
@@ -71,7 +71,7 @@ export const sidebarSections: SidebarSection[] = [
     {
         title: t('layout', 'sectionReview'),
         items: [
-            {id: 'search', label: t('layout', 'navSearch'), icon: Search, shortcut: 'F'},
+            {id: 'search', label: t('layout', 'navSources'), icon: Search},
             {id: 'articles', label: t('layout', 'navArticles'), icon: FileText, shortcut: 'A'},
             {id: 'screening', label: t('layout', 'navScreening'), icon: ListChecks, shortcut: 'T'},
             {id: 'extraction', label: t('layout', 'navDataExtraction'), icon: ClipboardCheck, shortcut: 'E'},
@@ -90,7 +90,7 @@ export const sidebarItems: SidebarNavItem[] = sidebarSections.flatMap((s) =>
 export const tabIdToLabel: Record<string, string> = {
     overview: t('layout', 'navOverview'),
     protocol: t('layout', 'navProtocol'),
-    search: t('layout', 'navSearch'),
+    search: t('layout', 'navSources'),
     articles: t('layout', 'navArticles'),
     screening: t('layout', 'navScreening'),
     extraction: t('layout', 'navDataExtraction'),
@@ -112,7 +112,7 @@ interface WorkspaceNavItem {
 export const workspaceSectionTitle = t('layout', 'sectionWorkspace');
 
 /**
- * `G H` is free — project shortcuts use O/P/C/F/A/T/E/Q/R (switcher uses G S). Settings deliberately
+ * `G H` is free — project shortcuts use O/P/F/C/A/T/E/Q/R (switcher uses G S). Settings deliberately
  * has none: `⌘,` is bound app-wide by `useGlobalShortcuts`, and this rail
  * neither registers nor owns it.
  */
@@ -206,16 +206,27 @@ export function deriveSidebarNav({
         active: activeTab === id,
     });
 
-    // The board is a view of the research question.
-    const shown = isBoard(params) ? 'question' : (outline?.active ?? sectionOfParam(params.get('section')) ?? 'question');
+    // The board is a view of the research question, and the strategy one of the searches.
+    const view = viewOf(params);
+    const shown =
+        view === 'search'
+            ? 'searches'
+            : view === 'board'
+              ? 'question'
+              : (outline?.active ?? sectionOfParam(params.get('section')) ?? 'question');
     const parts = (section: SidebarNavItem): SidebarNavEntry[] =>
         PROTOCOL_OUTLINE.map(({id, icon, title}, index) => ({
             id: `${section.id}-${id}`,
-            label: t('protocol', title),
             icon,
-            shortcut: index === 0 ? section.shortcut : undefined,
-            path: `/projects/${projectId}?tab=${section.id}&section=${PARAM_OF_SECTION[id]}`,
-            state: {goToSection: true},
+            // The searches are planned in a view of their own; the others are places of the document.
+            ...(id === 'searches'
+                ? {label: t('protocol', 'sectionSearch'), shortcut: 'F', path: searchViewLink(projectId)}
+                : {
+                      label: t('protocol', title),
+                      shortcut: index === 0 ? section.shortcut : undefined,
+                      path: `/projects/${projectId}?tab=${section.id}&section=${PARAM_OF_SECTION[id]}`,
+                      state: {goToSection: true},
+                  }),
             active: activeTab === section.id && shown === id,
             left: activeTab === section.id ? outline?.left?.[id] : undefined,
         }));

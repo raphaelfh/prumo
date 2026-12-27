@@ -8,6 +8,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
 import {
   LIST_PATH,
@@ -46,7 +47,7 @@ describe('StrategyView', () => {
     const api = serveStrategy(strategyRead());
     const answer = api.hold();
     renderSearch(STRATEGY_PATH);
-    expect(screen.getByTestId('strategy-skeleton')).toBeInTheDocument();
+    expect(await screen.findByTestId('strategy-skeleton')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Build a search'})).toBeNull();
     answer();
     expect(await findBox()).toHaveValue('asthma');
@@ -82,15 +83,6 @@ describe('StrategyView', () => {
     expect(await screen.findByText('Saved')).toBeInTheDocument();
   });
 
-  it('nothing yet: Log a search I already ran goes to Sources with the log panel open', async () => {
-    start(STRATEGY_PATH, null as never);
-    await screen.findByText('Start a search strategy');
-    await press('Log a search I already ran');
-    expect(window.location.search).toContain('searchTab=sources');
-    expect(window.location.search).toContain('searchPanel=log');
-    expect(await screen.findByRole('heading', {name: 'Log a search I already ran'})).toBeVisible();
-  });
-
   it('with a saved strategy and no search, Build a search on Sources shows it and sends no PUT', async () => {
     const api = start(LIST_PATH);
     await screen.findByText('No search yet');
@@ -107,7 +99,7 @@ describe('StrategyView', () => {
     renderSearch(LIST_PATH);
     await screen.findByText('No search yet');
     await press('Build a search');
-    expect(screen.getByTestId('strategy-skeleton')).toBeInTheDocument();
+    expect(await screen.findByTestId('strategy-skeleton')).toBeInTheDocument();
     await afterDelay();
     expect(api.puts).toHaveLength(0);
     answer();
@@ -124,8 +116,9 @@ describe('StrategyView', () => {
     await press('Sources view');
     expect(await screen.findByRole('region', {name: 'Databases'})).toBeVisible();
     await press('Strategy view');
+    const again = await screen.findByRole('button', {name: 'Try again'});
     serveStrategy(strategyRead());
-    await press('Try again');
+    await userEvent.click(again);
     expect(await findBox()).toHaveValue('asthma');
   });
 
@@ -290,17 +283,19 @@ describe('StrategyView', () => {
     expect(box()).toHaveValue('');
   });
 
-  it('switching views keeps a pasted query and an unsaved strategy, and sends the draft at once', async () => {
-    const api = start(`${LIST_PATH}&searchPanel=paste`);
-    await userEvent.type(await screen.findByRole('textbox', {name: 'PubMed query'}), 'pasted');
-    await press('Strategy view');
-    await findBox();
-    await userEvent.type(box(), ' more');
+  it('going to Sources sends the draft at once, and coming back finds it', async () => {
+    const api = start();
+    await userEvent.type(await findBox(), ' more');
+    const answer = api.hold();
     await press('Sources view');
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 500});
-    expect(box()).toHaveValue('pasted');
+    await screen.findByText('No search yet');
+    answer();
     await press('Strategy view');
-    expect(box()).toHaveValue('asthma more');
+    expect(await findBox()).toHaveValue('asthma more');
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    await afterDelay();
+    expect(api.puts).toHaveLength(1);
   });
 
   it.each([
@@ -343,17 +338,6 @@ describe('StrategyView', () => {
     await leaveAnyway();
     await afterDelay();
     expect(api.puts).toHaveLength(0);
-  });
-
-  it('a question about a panel still sends a valid strategy draft', async () => {
-    const api = start(`${LIST_PATH}&searchPanel=paste`);
-    await userEvent.type(await screen.findByRole('textbox', {name: 'PubMed query'}), 'pasted');
-    await press('Strategy view');
-    await findBox();
-    await userEvent.type(box(), ' more');
-    await press('Go to PRISMA');
-    await leaveAnyway();
-    await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 500});
   });
 
   it('Back with a failed draft, which nothing asks about, tries it again', async () => {
@@ -434,7 +418,6 @@ describe('StrategyView', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByRole('button', {name: 'Build a search'})).toBeDisabled();
     expect(screen.getByRole('button', {name: 'Paste a PubMed query'})).toBeDisabled();
-    expect(screen.getByRole('button', {name: 'Log a search I already ran'})).toBeEnabled();
   });
 
   it.each([

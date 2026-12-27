@@ -7,6 +7,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
 import {
   renderSearch,
@@ -366,16 +367,18 @@ describe('the strategy a search ran', () => {
   }
 
   const press = (name: string | RegExp) => userEvent.click(screen.getByRole('button', {name}));
-  const box = () => screen.getByRole('textbox', {name: 'PubMed query'});
+  const box = () => screen.findByRole('textbox', {name: 'PubMed query'});
   const EARLIER = 'Query differs from the strategy in Search';
 
   it('a run, an edit and a save: Sources says its query differs', async () => {
     const {api} = serveBoth();
     await userEvent.click(await screen.findByRole('button', {name: /^Run and import/}));
+    await screen.findByText('Search saved');
+    await press('Sources view');
     await screen.findByRole('region', {name: 'Databases'});
     expect(screen.queryByText(EARLIER)).toBeNull();
     await press('Strategy view');
-    await userEvent.type(box(), ' more');
+    await userEvent.type(await box(), ' more');
     await press('Sources view');
     await waitFor(() => expect(api.puts).toHaveLength(1));
     expect(await screen.findByText(EARLIER)).toBeVisible();
@@ -384,11 +387,14 @@ describe('the strategy a search ran', () => {
   it('after Use the other version with another query, Sources says so too', async () => {
     const {api, ran} = serveBoth();
     await userEvent.click(await screen.findByRole('button', {name: /^Run and import/}));
+    await screen.findByText('Search saved');
+    await press('Sources view');
     await screen.findByRole('region', {name: 'Databases'});
     expect(ran).toEqual(['asthma']);
     await press('Strategy view');
+    await userEvent.type(await box(), ' mine');
+    // Changed elsewhere before the delayed save goes out.
     api.stored = strategyRead(textStrategy('theirs'), 2);
-    await userEvent.type(box(), ' mine');
     const dialog = await screen.findByRole('dialog', {}, {timeout: 3000});
     await userEvent.click(within(dialog).getByRole('button', {name: 'Use the other version'}));
     await press('Sources view');

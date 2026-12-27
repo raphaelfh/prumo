@@ -1,4 +1,4 @@
-/** The Strategy view: the ways in, the document, how its saving goes, a conflict, and PubMed beside it. */
+/** The search strategy: the ways in, the document, how its saving goes, a conflict, and PubMed beside it. */
 import {useRef, useState} from 'react';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
@@ -23,15 +23,15 @@ import {t} from '@/lib/copy';
 import {focusableUntilBlur, focusedOpener, returnFocus} from '@/lib/dialogOpener';
 import {runErrorMessage, splitAdvice, strategyReadMessage, strategySaveMessage} from '@/lib/search/searchErrors';
 import {newBlocksStrategy} from '@/lib/search/strategyDocument';
-import type {SearchStarted} from '@/services/searchService';
 
 interface StrategyViewProps {
   projectId: string;
   draft: StrategyDraft;
   visible: boolean;
-  onLogSearch: () => void;
-  /** A run made a search of the project. */
-  onStarted: (started: SearchStarted) => void;
+  /** Opens the protocol's own field, to write the strategy there. Absent for who cannot edit the protocol. */
+  onWrite?: () => void;
+  /** The protocol has a review question. */
+  fromQuestion: boolean;
   /** A box here holds a text that cannot be saved yet, or no longer does. */
   onUnfinished: OnUnfinished;
 }
@@ -40,7 +40,7 @@ interface StrategyViewProps {
 const takeTheirs = (draft: StrategyDraft) => draft.useTheirs();
 
 export function StrategyView(props: StrategyViewProps) {
-  const {projectId, draft, visible, onLogSearch, onStarted, onUnfinished} = props;
+  const {projectId, draft, visible, onWrite, fromQuestion, onUnfinished} = props;
   const {page, document: strategyDocument, saved, state, conflict, revision} = draft;
   // *Paste a PubMed query*: an editor with no document until a good query is in it.
   const [pasting, setPasting] = useState<number | null>(null);
@@ -124,7 +124,8 @@ export function StrategyView(props: StrategyViewProps) {
             focusRoot()?.focus();
           }}
           onPaste={() => setPasting(revision)}
-          onLogSearch={onLogSearch}
+          onWrite={onWrite}
+          fromQuestion={fromQuestion}
         />
       ) : (
         <>
@@ -174,7 +175,6 @@ export function StrategyView(props: StrategyViewProps) {
                   queryText={queryText}
                   counts={counts}
                   canReview={canReview}
-                  onStarted={onStarted}
                   onUnfinished={onUnfinished}
                 />
               )

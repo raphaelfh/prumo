@@ -22,7 +22,7 @@ import {
 } from '@/hooks/protocol/headerFocus';
 import {useGoToField, useGoToFirstError} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi, SaveOutcome} from '@/hooks/protocol/useProtocolDocument';
-import {isDirty, isStarting, openClashKeys, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
+import {isDirty, openClashKeys, useProtocolFact, useStarting} from '@/hooks/protocol/useProtocolFacts';
 import {useMyOAuthConnections} from '@/hooks/user/useOAuthConnections';
 import {t} from '@/lib/copy';
 import {isShown} from '@/lib/isShown';
@@ -62,7 +62,7 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
   const {can_edit: canEdit, version} = doc.ledger.read;
   const dirty = useProtocolFact(doc, isDirty);
   const clashing = useProtocolFact(doc, openClashKeys) !== '';
-  const starting = useProtocolFact(doc, isStarting) && canEdit;
+  const starting = useStarting(doc);
   // Of the protocol only: what is left to register is said by its section.
   const left = useProtocolFact(doc, (edits, ledger) => openNeeds(edits, ledger.read).filter((need) => !isToRegister(need)).length);
   const total = left > 0 ? fillCopy(t('protocol', 'outlineLeft'), {n: left}) : t('protocol', 'headerNothingMissing');

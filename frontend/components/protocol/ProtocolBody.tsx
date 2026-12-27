@@ -7,19 +7,19 @@ import {ProtocolStartBox} from '@/components/protocol/ProtocolStartBox';
 import {START_HEADING_ID} from '@/hooks/protocol/headerFocus';
 import {useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
-import {isStarting, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
+import {useProtocolFact, useStarting} from '@/hooks/protocol/useProtocolFacts';
 import {isFieldKey} from '@/lib/protocol/fields';
 import {editsOutsideSearches, isUnstarted} from '@/lib/protocol/ledger';
 import {sectionOfParam} from '@/lib/protocol/sectionParam';
-import {isBoard} from '@/lib/protocol/view';
+import {viewOf} from '@/lib/protocol/view';
 
 /**
  * The start box while a manager has nothing written outside the section Searches, otherwise the view the
  * URL names: the document or the board. A reader who cannot edit gets the empty view: a box to type in
- * would promise what they cannot do.
+ * would promise what they cannot do. The Search view is drawn beside this one, which is then empty.
  */
 export function ProtocolBody({doc}: {doc: ProtocolDocumentApi}) {
-  const showStart = useProtocolFact(doc, isStarting) && doc.ledger.read.can_edit;
+  const showStart = useStarting(doc);
   const goTo = useGoToField();
   const location = useLocation();
   const navigate = useNavigate();
@@ -28,11 +28,13 @@ export function ProtocolBody({doc}: {doc: ProtocolDocumentApi}) {
   // A later section asked for in the sidebar: it is filled in by hand, and the document scrolls to it.
   const section = sectionOfParam(searchParams.get('section'));
   const toSection = state?.goToSection === true && section !== null && section !== 'question';
-  const opensSection = showStart && toSection;
+  // So is a field another view asked for.
+  const asked = typeof state?.goToField === 'string' && isFieldKey(state.goToField) ? state.goToField : null;
+  const opensByHand = showStart && (toSection || asked !== null);
   useEffect(() => {
-    if (opensSection) doc.start('');
+    if (opensByHand) doc.start('');
     // Only a new request: `doc` is new every render.
-  }, [opensSection]);
+  }, [opensByHand]);
 
   // The research question asked for there while nothing is written or typed outside the section Searches:
   // always the start box, whatever was open before. Taken once, so that "Fill it in myself" is not sent back to it.
@@ -51,7 +53,7 @@ export function ProtocolBody({doc}: {doc: ProtocolDocumentApi}) {
   const [startReturns, setStartReturns] = useState(0);
   if (showStart !== wasShowingStart) {
     setWasShowingStart(showStart);
-    if (wasShowingStart && doc.ledger.started && !toSection) setFocusRequests(focusRequests + 1);
+    if (wasShowingStart && doc.ledger.started && !toSection && asked === null) setFocusRequests(focusRequests + 1);
     if (showStart) setStartReturns(startReturns + 1);
   }
   // The box took the document's place: a focus that was in the document fell to the body.
@@ -63,16 +65,19 @@ export function ProtocolBody({doc}: {doc: ProtocolDocumentApi}) {
     // goTo is a new function every render; only a new request moves focus.
   }, [focusRequests]);
 
-  // A field another view was asked for (useGoToField). Taken once: the entry is replaced, so that a
-  // reload does not jump there again. Runs after the document's own ?section= effect, being the parent's.
-  const asked = state?.goToField;
+  // A field another view was asked for (useGoToField), once the document is there. Taken once: the entry
+  // is replaced, so that a reload does not jump there again. Runs after the document's own ?section=
+  // effect, being the parent's.
+  const goesTo = showStart ? null : asked;
   useEffect(() => {
-    if (typeof asked !== 'string' || !isFieldKey(asked)) return;
+    if (goesTo === null) return;
     navigate(location, {replace: true, state: null});
-    goTo(asked);
+    goTo(goesTo);
     // Only a new request: the rest are new values every render.
-  }, [asked]);
+  }, [goesTo]);
 
+  const view = viewOf(searchParams);
+  if (view === 'search') return null;
   if (showStart) return <ProtocolStartBox doc={doc} />;
-  return isBoard(searchParams) ? <ProtocolBoard doc={doc} /> : <ProtocolDocument doc={doc} />;
+  return view === 'board' ? <ProtocolBoard doc={doc} /> : <ProtocolDocument doc={doc} />;
 }
