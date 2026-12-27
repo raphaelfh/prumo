@@ -43,6 +43,7 @@ from app.services.protocol_history import (
     ai_marked_fields,
     field_is_empty,
     protocol_is_empty,
+    protocol_is_unstarted,
     review_type_chosen,
 )
 from app.services.protocol_marks import Standing, changes_since, standing
@@ -166,6 +167,7 @@ async def read_protocol(db: AsyncSession, project_id: UUID, *, can_edit: bool) -
         revision=project.protocol_revision,
         can_edit=can_edit,
         is_empty=empty,
+        is_unstarted=protocol_is_unstarted(values, state.history),
         word=not empty,
         ai_fields=_marked_text(state, values),
         labels=labels,

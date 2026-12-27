@@ -10370,7 +10370,7 @@ export interface components {
             draft_id: string;
             /**
              * Version
-             * @description The protocol version they were made at; 0: none.
+             * @description The latest protocol version they still stand at; 0: none.
              */
             version: number;
         };
@@ -11398,6 +11398,11 @@ export interface components {
              * @description Nothing has been written to the protocol yet.
              */
             is_empty: boolean;
+            /**
+             * Is Unstarted
+             * @description Nothing but the search part has been written to the protocol.
+             */
+            is_unstarted?: boolean | null;
             /**
              * Labels
              * @description The PICOTS slot labels for the review type.

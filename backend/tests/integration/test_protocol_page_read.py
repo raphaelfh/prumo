@@ -14,12 +14,14 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.repositories.project_repository import ProjectRepository
 from app.schemas.project_details import ProjectDetailsExpected as E
 from app.schemas.project_details import ProjectDetailsFields as F
 from app.schemas.project_overview import OverviewProtocol
 from app.services.project_ai_context import get_ai_context
 from app.services.project_details_service import update_details
 from app.services.project_overview_service import build_overview
+from app.services.project_protocol import write_project_columns
 from app.services.protocol_page_service import live_state
 from app.services.protocol_version_service import VersionActor, versioned_write
 from tests.integration.conftest import SEED
@@ -101,6 +103,28 @@ async def test_word_is_announced_when_the_saved_protocol_is_not_empty(
 
     assert (await _read(db_session, pid))["word"] is True
     assert (await _read(db_session, pid, reviewer))["word"] is True
+
+
+@pytest.mark.asyncio
+async def test_the_page_says_whether_it_is_started(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    assert (await _read(db_session, pid))["is_unstarted"] is True
+
+    async def databases() -> None:
+        project = await ProjectRepository(db_session).lock_for_update(pid)
+        assert project is not None
+        await write_project_columns(
+            db_session, project, columns={"protocol_metadata": {"databases": ["PubMed"]}}
+        )
+
+    await versioned_write(db_session, pid, actor=_PERSON, write=databases)
+
+    data = await _read(db_session, pid)
+    assert (data["is_empty"], data["is_unstarted"], data["word"]) == (False, True, True)
+
+    await _set_title(db_session, pid, None, "A")
+
+    assert (await _read(db_session, pid))["is_unstarted"] is False
 
 
 @pytest.mark.asyncio

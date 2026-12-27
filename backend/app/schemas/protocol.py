@@ -157,6 +157,11 @@ class ProtocolRead(BaseModel):
     revision: int = Field(description="The counter the AI context is checked against.")
     can_edit: bool
     is_empty: bool = Field(description="Nothing has been written to the protocol yet.")
+    # Always sent; the default only makes it optional in the generated type, for an older API.
+    is_unstarted: bool | None = Field(
+        default_factory=lambda: None,
+        description="Nothing but the search part has been written to the protocol.",
+    )
     ai_fields: list[str] = Field(
         description="Fields whose text still comes from an AI and nobody has changed since."
     )

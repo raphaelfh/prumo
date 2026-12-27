@@ -13,9 +13,9 @@ while the start still waits for something.
 The state read has two sides. The author keeps their own draft that gave back nothing
 (failed, nothing, or past its deadline) for ``TEXT_KEPT_FOR``, whatever happened since,
 until they start another. Questions asked of the author, by their draft or by the one a
-failed draft was chosen from, stay with the idea until the protocol is saved; the idea
-stays ``TEXT_KEPT_FOR`` from that save. Everybody else sees only the project's latest
-draft, never a text or a question. A running one, a suggestion included, shows that it
+failed draft was chosen from, stay with the idea until the protocol is saved; a save of
+the search part alone is not one for them. The idea stays ``TEXT_KEPT_FOR`` from that
+save. Everybody else sees only the project's latest draft, never a text or a question. A running one, a suggestion included, shows that it
 runs and whose it is; an ended one shows only until the protocol is saved again, and never
 if it was a suggestion or ended with questions.
 
@@ -69,6 +69,7 @@ from app.services.protocol_draft_again import RefusedAgain, again_basis
 from app.services.protocol_draft_engine import DraftEngine, draft_engine
 from app.services.protocol_draft_fields import source_of
 from app.services.protocol_draft_uses import limit_of, locked_full_until
+from app.services.protocol_fields import SEARCH_KEYS
 from app.services.protocol_version_service import latest_version_number, saved_after
 from app.worker import queue_health
 from app.worker.queue_health import QueueUnavailableError
@@ -301,10 +302,11 @@ async def _left(
 ) -> _Left | None:
     """What ``user_id``'s own ended draft still holds for them; ``None``: nothing.
 
-    Questions stand while nothing was saved after them, however old they are. The save that
-    ends them starts ``TEXT_KEPT_FOR`` for the idea; a draft that gave back nothing also
-    keeps it that long past its own deadline. So does a suggestion, whose questions are
-    never held here: they are in ``again``.
+    Questions stand while nothing outside the search part was saved after them, however old
+    they are; their ``version`` is then the latest one. The save that ends them starts
+    ``TEXT_KEPT_FOR`` for the idea; a draft that gave back nothing also keeps it that long
+    past its own deadline. So does a suggestion, whose questions are never held here: they
+    are in ``again``.
     """
     if found.draft.created_by != user_id:
         return None
@@ -321,13 +323,16 @@ async def _left(
     if asked_id is not None:
         asked = await ProtocolDraftRepository(db).asked(project_id, asked_id, created_by=user_id)
     if asked is not None and asked.kind != "suggest":
-        # ``seen_version`` was set under the project lock: any later version is a save.
-        fresh = await saved_after(db, project_id, asked.seen_version, within=TEXT_KEPT_FOR)
+        # Read before the saves are looked for: a save that lands between is past it.
+        latest = await _seen_version(db, project_id)
+        # ``seen_version`` was set under the project lock: a later version that changed
+        # something outside the search part is a save.
+        fresh = await saved_after(
+            db, project_id, asked.seen_version, within=TEXT_KEPT_FOR, outside=SEARCH_KEYS
+        )
         if fresh is None:
             return _Left(
-                ProtocolDraftAsk(
-                    draft_id=asked.id, candidates=asked.candidates, version=asked.seen_version
-                )
+                ProtocolDraftAsk(draft_id=asked.id, candidates=asked.candidates, version=latest)
             )
         kept = kept or fresh
     return _Left(None) if kept else None

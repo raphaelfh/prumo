@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import traceback
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any
@@ -123,9 +124,15 @@ async def _expire(db: AsyncSession, draft_id: UUID) -> None:
 
 
 async def _add_version(
-    db: AsyncSession, pid: UUID, number: int, *, ago: timedelta = timedelta(0)
+    db: AsyncSession,
+    pid: UUID,
+    number: int,
+    *,
+    ago: timedelta = timedelta(0),
+    changed: Sequence[str] = ("review_title",),
 ) -> None:
-    """A colleague's save, as far as a draft sees one: a newer version number, ``ago`` old.
+    """A colleague's save, as far as a draft sees one: a newer version number, ``ago`` old,
+    that changed the fields of ``changed``. Number 1 is the baseline, which changed none.
 
     The date is set at the insert: a trigger refuses to update ``protocol_versions``.
     """
@@ -133,7 +140,7 @@ async def _add_version(
         text(
             "INSERT INTO public.protocol_versions (id, project_id, number, origin, author_id, "
             "protocol_revision, snapshot, changed_fields, created_at) VALUES (gen_random_uuid(), "
-            ":p, :n, :origin, :author, 1, '{}'::jsonb, '{}', "
+            ":p, :n, :origin, :author, 1, '{}'::jsonb, CAST(:changed AS text[]), "
             "clock_timestamp() - CAST(:ago AS interval))"
         ),
         {
@@ -142,6 +149,7 @@ async def _add_version(
             "origin": "baseline" if number == 1 else "edit",
             "author": None if number == 1 else str(_OTHER),
             "ago": ago,
+            "changed": [] if number == 1 else list(changed),
         },
     )
 
@@ -1152,6 +1160,43 @@ async def test_a_save_ends_them_and_gives_the_idea_back(
 
 
 @pytest.mark.asyncio
+async def test_a_save_of_the_search_part_keeps_the_questions(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    await _add_version(db_session, pid, 1)
+    asked_id = await _asked(db_session, pid)
+
+    await _add_version(db_session, pid, 2, changed=["protocol_metadata.databases"])
+
+    read = await _read(db_session, pid)
+    assert _shown(read) == ("asked", None, _IDEA, _offered(asked_id, 2))
+
+    await _add_version(db_session, pid, 3)
+
+    assert _shown(await _read(db_session, pid)) == ("asked", None, _IDEA, None)
+
+
+@pytest.mark.asyncio
+async def test_a_first_save_of_the_search_part_keeps_the_questions(
+    db_session: AsyncSession,
+) -> None:
+    """The first save writes a baseline, which changed nothing, beside its own version."""
+    pid = await make_project(db_session)
+    asked_id = await _asked(db_session, pid)
+
+    async def write() -> None:
+        project = await ProjectRepository(db_session).lock_for_update(pid)
+        assert project is not None
+        await write_project_columns(
+            db_session, project, columns={"protocol_metadata": {"databases": ["PubMed"]}}
+        )
+
+    await versioned_write(db_session, pid, actor=VersionActor(user_id=_USER), write=write)
+
+    read = await _read(db_session, pid)
+    assert _shown(read) == ("asked", None, _IDEA, _offered(asked_id, 2))
+
+
+@pytest.mark.asyncio
 async def test_a_restore_ends_them_and_gives_the_idea_back(db_session: AsyncSession) -> None:
     pid = await make_project(db_session)
     await _save_as(db_session, pid, _USER, "edit")  # versions 1 (baseline) and 2
@@ -1187,10 +1232,11 @@ async def test_the_seven_days_begin_at_the_save(
         await _start(db_session, pid, "their words", _OTHER)
     await _age(db_session, asked_id, 30 * _DAY)
     await _add_version(db_session, pid, 1, ago=saved)
+    await _add_version(db_session, pid, 2, ago=saved)
 
     for later_save in (False, True):
         if later_save:  # moves nothing: the days count from the first
-            await _add_version(db_session, pid, 2)
+            await _add_version(db_session, pid, 3)
 
         read = await (_kept if beside_a_colleagues else _read)(db_session, pid)
 
@@ -1212,6 +1258,7 @@ async def test_the_answer_to_a_repeated_ask_follows_the_same_rules(
         {"r": str(request_id), "id": str(asked_id)},
     )
     await _add_version(db_session, pid, 1, ago=8 * _DAY)
+    await _add_version(db_session, pid, 2, ago=8 * _DAY)
 
     state = await service.draft_state(db_session, pid, user_id=_USER, request_id=request_id)
 
@@ -1306,6 +1353,7 @@ async def test_a_failed_choice_after_a_save_gives_the_idea_only(
     await _end(db_session, pid, draft_id, outcome)
     await _age(db_session, draft_id, deadline)
     await _add_version(db_session, pid, 1, ago=saved)
+    await _add_version(db_session, pid, 2, ago=saved)
 
     read = await _read(db_session, pid)
 

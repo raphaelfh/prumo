@@ -16999,7 +16999,7 @@
             "type": "string"
           },
           "version": {
-            "description": "The protocol version they were made at; 0: none.",
+            "description": "The latest protocol version they still stand at; 0: none.",
             "title": "Version",
             "type": "integer"
           }
@@ -18910,6 +18910,18 @@
             "description": "Nothing has been written to the protocol yet.",
             "title": "Is Empty",
             "type": "boolean"
+          },
+          "is_unstarted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Nothing but the search part has been written to the protocol.",
+            "title": "Is Unstarted"
           },
           "labels": {
             "additionalProperties": {
