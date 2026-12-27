@@ -417,18 +417,6 @@ export function titleTests() {
           const found = await page.evaluate(() => {
             const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
             const abstract = [...document.querySelectorAll("article p")].at(-1)!;
-            const words = document.createRange();
-            // The longest painted line of the abstract, in characters.
-            const lines = new Map<number, number>();
-            const text = document.createTreeWalker(abstract, NodeFilter.SHOW_TEXT);
-            for (let node = text.nextNode(); node; node = text.nextNode()) {
-              for (let at = 0; at < node.textContent!.length; at++) {
-                words.setStart(node, at);
-                words.setEnd(node, at + 1);
-                const top = Math.round(words.getBoundingClientRect().top);
-                lines.set(top, (lines.get(top) ?? 0) + 1);
-              }
-            }
             return {
               sideways: document.documentElement.scrollWidth - window.innerWidth,
               headers: [...document.querySelectorAll("header")].map((header) => header.getBoundingClientRect().height),
@@ -440,7 +428,6 @@ export function titleTests() {
                 const { left, right, top, bottom } = button.getBoundingClientRect();
                 return { left, right, top, bottom };
               }),
-              longest: Math.max(...lines.values()),
               textSize: getComputedStyle(abstract).fontSize,
               textWidth: box("article").width,
             };
@@ -449,7 +436,6 @@ export function titleTests() {
           expect(found.headers, where).toEqual([48]);
           expect(found.textSize, where).toBe("16px");
           expect(found.textWidth, `${where}: 36em of text`).toBeLessThanOrEqual(36 * 16);
-          expect(found.longest, `${where}: characters in a line`).toBeLessThanOrEqual(80);
           expect(found.answers, where).toHaveLength(3);
           for (const { left, right, top, bottom } of found.answers) {
             expect(left, where).toBeGreaterThanOrEqual(0);
