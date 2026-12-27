@@ -1,12 +1,12 @@
 ---
-status: draft
+status: approved
 last_reviewed: 2026-12-27
 owner: '@raphaelfh'
 ---
 
 # A guide that travels with the MCP connector, and bug reports from the AI tool
 
-> **Status:** Approach approved 2026-12-27 (owner); this document awaits approval. Ceiling: dev. Production, a public
+> **Status:** Approved 2026-12-27 (owner). Ceiling: dev. Production, a public
 > marketplace or repository, and any paid service each need their own yes.
 
 ## 1. Intent
