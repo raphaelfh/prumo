@@ -13,6 +13,7 @@ import { loginViaUi } from "../_fixtures/auth";
 import { loadE2EEnv } from "../_fixtures/env";
 import { createProject, made, removeMade, uniqueName } from "../_fixtures/new-project";
 import { adminInsert } from "../_fixtures/supabase-admin";
+import { answerWith, openHome, openSetup, saveWhoDecides } from "../_fixtures/screening-title";
 import { barFaults, setBarWidth, settled } from "../_fixtures/top-bar";
 
 const SIZES = [
@@ -82,17 +83,15 @@ async function projectWithArticles(page: Page): Promise<string> {
   return projectId;
 }
 
-/** A project whose Screening is set up, so that its lists and their record panel are there. */
+/** A project whose Screening is set up in its panel, which is left closed: open, it takes the sidebar's place at 1024. */
 async function projectWithScreening(page: Page): Promise<string> {
   const projectId = await createProject(page, uniqueName("frame screening"));
   await adminInsert("articles", [{ project_id: projectId, title: "Frame record" }]);
-  await open(page, projectId, "screening", "&screeningTab=settings");
-  // Who decides preselects one person; Save waits for the preview of that choice.
-  const save = page.getByRole("button", { name: "Save", exact: true });
-  // The header is drawn before the page: this is the section's first load, on a cold dev server.
-  await expect(save).toBeEnabled({ timeout: 30_000 });
-  await save.click();
-  await expect(page.getByText("Saved who decides")).toBeVisible();
+  await openHome(page, projectId);
+  await openSetup(page);
+  await saveWhoDecides(page); // one person, which is preselected
+  await panelToggle(page).click();
+  await expect(panelToggle(page)).toHaveAttribute("aria-pressed", "false");
   return projectId;
 }
 
@@ -292,7 +291,59 @@ test("the bar holds its controls at each width, with the views of Screening and 
   }
 });
 
-test("the views start at one place, whatever the view and the panel", async ({ page, browser }) => {
+/** 1,976 records to screen and 1,976 to settle in each phase, and 1,976 groups of copies. */
+async function manyWaiting(page: Page): Promise<void> {
+  made.routed.add(page);
+  await page.route(/\/screening\/records\?/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const [row] = body.data.rows;
+    const phase = new URL(route.request().url()).searchParams.get("phase");
+    if (row) {
+      body.data.rows = ["to_screen", "conflict"].flatMap((status) =>
+        // Second look adds up the two phases.
+        Array.from({ length: status === "conflict" ? 988 : 1976 }, (_, index) => ({
+          ...row, phase, status, assignment_id: `${phase}-${status}-${index}`, article_id: `${status}-${index}`,
+        })),
+      );
+    }
+    await route.fulfill({ response, json: body });
+  });
+  await page.route(/\/duplicates\/check$/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: { ...body, data: { ...body.data, groups: 1976 } } });
+  });
+}
+
+test("the views of Screening keep their names and room with 1,976 waiting in each", async ({ page, browser }) => {
+  test.setTimeout(240_000);
+  await loginViaUi(page);
+  const projectId = await projectWithScreening(page);
+  // One include, so that full text has a record to repeat.
+  await page.goto(`/projects/${projectId}?tab=screening&screeningTab=title_abstract&read=1`);
+  await answerWith(page, "i");
+  const finger = await touchPage(browser, SIZES[0]);
+  for (const [pointer, window] of [["mouse", page], ["touch", finger]] as const) {
+    await manyWaiting(window);
+    await window.setViewportSize({ width: 390, height: 800 });
+    await open(window, projectId, "screening");
+    await expect(header(window).getByRole("button", { name: "Title & abstract 1,976", exact: true })).toBeVisible();
+    for (const width of [390, 600, 640, 739, 740, 800, 810, 826, 1024]) {
+      await setBarWidth(window, width);
+      expect(await barFaults(window), `${pointer}, bar of ${width}`).toEqual([]);
+      await expect(header(window).getByRole("button", { name: "Setup", exact: true })).toBeVisible();
+      if (width < 740) continue;
+      for (const view of ["Title & abstract", "Full text", "Duplicates", "Second look"]) {
+        const tab = header(window).getByRole("tab", { name: `${view} 1,976`, exact: true });
+        await expect(tab, `${pointer}, bar of ${width}`).toBeVisible();
+        expect(await isCut(tab.getByText(view, { exact: true })), `${pointer}, bar of ${width}: "${view}" is cut`).toBe(false);
+      }
+    }
+  }
+});
+
+test("the views start at one place, whatever the view, and come back to it when the panel closes", async ({ page, browser }) => {
   test.setTimeout(240_000);
   await loginViaUi(page);
   const screeningProject = await projectWithScreening(page);
@@ -313,9 +364,12 @@ test("the views start at one place, whatever the view and the panel", async ({ p
     for (const pressed of ["true", "false"]) {
       await panelToggle(window).click();
       await expect(panelToggle(window)).toHaveAttribute("aria-pressed", pressed);
-      expect(await viewsStart(window), `Screening at ${size}, panel ${pressed}`).toBe(screening);
+      // Docked, the panel narrows the bar, and the name's slot with it: the views never move away from it.
+      const start = await viewsStart(window);
+      if (pressed === "true") expect(start, `Screening at ${size}, panel open`).toBeLessThanOrEqual(screening);
+      else expect(start, `Screening at ${size}, panel closed`).toBe(screening);
     }
-    for (const [view, value] of [["Duplicates", "duplicates"], ["Full text", "full_text"], ["Calibration", "calibration"], ["Settings", "settings"]]) {
+    for (const [view, value] of [["Full text", "full_text"], ["Duplicates", "duplicates"], ["Second look", "second_look"], ["Title & abstract 1", "title_abstract"]]) {
       await chooseView(window, view);
       await expect(window).toHaveURL(new RegExp(`screeningTab=${value}`));
       expect(await viewsStart(window), `Screening at ${size}, ${view}`).toBe(screening);
@@ -329,6 +383,8 @@ test("crossing 800, 740 and 600px keeps the page's nodes, text, scroll, panel an
   const projectId = await projectWithArticles(page);
   await page.setViewportSize({ width: 820, height: 900 });
   await open(page, projectId, "articles");
+  // The PDF read makes the rows taller when it ends; after the scroll, the browser would move it to keep its place.
+  await expect(page.getByRole("row").getByText("Add PDF")).toHaveCount(40);
   await page.getByRole("cell", { name: "Frame record 05", exact: true }).click();
   const panel = page.getByTestId("articles-shell-panel");
   await expect(panel).toBeVisible();

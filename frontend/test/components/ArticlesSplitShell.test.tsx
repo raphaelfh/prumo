@@ -137,7 +137,7 @@ describe('ArticlesSplitShell', () => {
         expect(getToggle()).toHaveAttribute('aria-pressed', 'true');
     });
 
-    it('collapses and re-expands from the header toggle without losing the selection', async () => {
+    it('collapses and re-expands from the panel toggle without losing the selection', async () => {
         renderShell({mode: 'edit', articleId: 'a1'});
 
         await userEvent.click(getToggle());
@@ -244,7 +244,7 @@ describe('ArticlesSplitShell', () => {
         expect(screen.queryByTestId('article-side-panel')).not.toBeInTheDocument();
     });
 
-    it('draws the header toggle as a right panel beside the list and a bottom panel when stacked', () => {
+    it('draws the panel toggle as a right panel beside the list and a bottom panel when stacked', () => {
         const glyphs = () =>
             Array.from(getToggle().querySelectorAll('svg')).map((svg) => svg.getAttribute('class') ?? '');
 
@@ -288,7 +288,7 @@ describe('ArticlesSplitShell', () => {
             expect(screen.getByTestId('article-side-panel')).toBeInTheDocument();
         });
 
-        it('is advertised on the header toggle — on hover and to assistive tech', async () => {
+        it('is advertised on the panel toggle — on hover and to assistive tech', async () => {
             renderShell();
 
             expect(getToggle()).toHaveAttribute('aria-keyshortcuts', `${isMac() ? 'Meta' : 'Control'}+Shift+B`);

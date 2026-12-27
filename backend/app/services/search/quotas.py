@@ -19,7 +19,7 @@ LOOKUPS = parse("30/minute")
 REGISTER_CHECKS = parse("10/minute")
 #: Words counted alone on ClinicalTrials.gov.
 REGISTER_WORDS = parse("30/minute")
-#: ESearch calls that count a term or test known articles.
+#: ESearch calls that count a term or a concept, or test known articles.
 TERM_COUNTS = parse("60/minute")
 #: New requests for AI-suggested terms; each one is a model call.
 SUGGESTIONS = parse("5/minute")

@@ -8,7 +8,7 @@ only through ``protocol_facts``, and nothing here writes it.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import status
@@ -32,6 +32,7 @@ from app.schemas.search_strategy import (
 from app.services.profile_names import profile_names
 from app.services.protocol_facts_service import protocol_facts
 from app.services.search.preview import may_search
+from app.services.search.render.protocol_fields import limit_fields
 from app.services.search.render.pubmed import render_query
 
 _DOCUMENT: TypeAdapter[StrategyDocument] = TypeAdapter(StrategyDocument)
@@ -73,28 +74,34 @@ class CurrentStrategy:
     version: int
     mode: Literal["blocks", "text"]
     #: What the query is printed from, for a source that prints its own. Not part of equality.
-    document: StrategyDocument | None = field(default=None, compare=False, repr=False)
+    document: StrategyDocument = field(compare=False, repr=False)
 
 
-async def _row(db: AsyncSession, project_id: UUID) -> SearchStrategy | None:
+async def saved_row(
+    db: AsyncSession, project_id: UUID, *, for_update: bool = False
+) -> SearchStrategy | None:
+    """The stored row, its document not parsed. No role is checked: the caller has done it."""
     query = (
         select(SearchStrategy)
         .where(SearchStrategy.project_id == project_id)
         .execution_options(populate_existing=True)
     )
+    if for_update:
+        query = query.with_for_update()
     return (await db.execute(query)).scalar_one_or_none()
 
 
-def _document(row: SearchStrategy) -> StrategyDocument:
+def parse_document(raw: dict[str, Any]) -> StrategyDocument:
+    """A stored document, or ``StrategyUnreadableError`` when this code cannot read it."""
     try:
-        return _DOCUMENT.validate_python(row.document)
+        return _DOCUMENT.validate_python(raw)
     except SchemaError:
         # Not chained: the schema error repeats the stored text.
         raise StrategyUnreadableError() from None
 
 
 async def _read(db: AsyncSession, row: SearchStrategy) -> StrategyRead:
-    document = _document(row)
+    document = parse_document(row.document)
     names = await profile_names(db, {row.updated_by})
     return StrategyRead(
         row_version=row.row_version,
@@ -102,12 +109,13 @@ async def _read(db: AsyncSession, row: SearchStrategy) -> StrategyRead:
         query_text=render_query(document),
         updated_at=row.updated_at,
         updated_by_name=names.get(row.updated_by),
+        protocol_fields=limit_fields(document),
     )
 
 
 async def read_page(db: AsyncSession, *, project_id: UUID, user_id: UUID) -> StrategyPageRead:
     """The saved strategy and what the protocol proposes. The caller has checked membership."""
-    row = await _row(db, project_id)
+    row = await saved_row(db, project_id)
     facts = await protocol_facts(db, project_id)
     return StrategyPageRead(
         strategy=None if row is None else await _read(db, row),
@@ -169,7 +177,7 @@ async def save_strategy(
         await db.commit()
         return saved
 
-    other = await _row(db, project_id)
+    other = await saved_row(db, project_id)
     if other is None:
         raise StrategyChangedError()
     current = await _read(db, other)
@@ -185,10 +193,10 @@ async def current_strategy(db: AsyncSession, project_id: UUID) -> CurrentStrateg
 
     Reads only. No membership is checked: the caller has passed the project's gate.
     """
-    row = await _row(db, project_id)
+    row = await saved_row(db, project_id)
     if row is None:
         return None
-    document = _document(row)
+    document = parse_document(row.document)
     query_text = render_query(document)
     if not query_text:
         return None
@@ -202,17 +210,21 @@ async def saved_document(db: AsyncSession, project_id: UUID) -> tuple[StrategyDo
 
     Reads only. No membership is checked: the caller has done it.
     """
-    row = await _row(db, project_id)
-    return None if row is None else (_document(row), row.row_version)
+    row = await saved_row(db, project_id)
+    return None if row is None else (parse_document(row.document), row.row_version)
 
 
-async def strategy_at(db: AsyncSession, project_id: UUID, version: int) -> StrategyDocument:
+async def strategy_at(
+    db: AsyncSession, project_id: UUID, version: int, *, for_update: bool = False
+) -> StrategyDocument:
     """The stored document when it is still ``version``, else ``StrategyChangedError``.
 
-    No role is checked: the caller runs ``ensure_can_search`` first, in the same session.
+    No role is checked: the caller has done it (``ensure_can_search``, or the route's guard).
+    ``for_update`` holds the strategy to the end of the transaction; the project row is
+    locked before it.
     """
-    row = await _row(db, project_id)
+    row = await saved_row(db, project_id, for_update=for_update)
     # Before the document is read: a newer one may have a shape this code does not know.
     if row is None or row.row_version != version:
         raise StrategyChangedError()
-    return _document(row)
+    return parse_document(row.document)

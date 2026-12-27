@@ -3,8 +3,9 @@
  *
  * `BrowserRouter` has no `useBlocker`, so the shell asks itself: every exit it offers goes through
  * `useGuardedNavigate` or `useGuardedAction` (hooks/useLeaveGuard.ts) and lands here when something
- * would be lost. Start-box text is the other thing an exit can lose; it lives in its own store
- * (stores/protocolStartText.ts), because it outlives its page.
+ * would be lost. Two more things outlive their page and are lost only when the session ends:
+ * start-box text (stores/protocolStartText.ts) and unsaved screening answers
+ * (lib/screening/answerQueue.ts).
  */
 import {create} from 'zustand';
 
@@ -22,8 +23,10 @@ interface WaitingExit {
   to: string | null;
   /** The page whose edits it would lose, until that page saves them. */
   page: GuardedPage | null;
-  /** Whether it ends what is kept in memory too (sign-out), so start-box text would be lost. */
+  /** Whether it ends what is kept in memory too (sign-out): start-box text and unsaved screening answers. */
   endsSession: boolean;
+  /** What was refused since it was asked, for a sign-out: said before the person leaves. */
+  refused: string[];
 }
 
 interface LeaveGuardState {

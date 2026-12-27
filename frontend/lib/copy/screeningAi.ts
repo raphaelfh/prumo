@@ -14,7 +14,6 @@ export const screeningAi = {
   bucketExclusionUnclear: 'Exclusion criteria unclear',
   bucketNone: 'None',
   verifyManually: 'Verify manually',
-  tabCalibration: 'Calibration',
   calibrationTitle: 'AI pre-screen',
   runStart: 'Run AI pre-screen',
   runStarting: 'Starting…',

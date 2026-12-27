@@ -30,6 +30,7 @@ from app.schemas.screening import (
     ScreeningUndo,
     ScreeningUndoResult,
 )
+from app.services.project_ai_context import ProjectNotFoundError
 from app.services.screening_config_service import ScreeningConfigService
 from app.services.screening_policy_service import ScreeningPolicyService
 from app.services.screening_review_service import (
@@ -44,7 +45,10 @@ router = APIRouter()
 _ASSIGNMENT_NOT_FOUND = "Screening assignment not found"
 
 
-@router.get("/projects/{project_id}/screening/config")
+@router.get(
+    "/projects/{project_id}/screening/config",
+    responses={404: {"description": "Project not found"}},
+)
 @limiter.limit("60/minute")
 async def get_screening_config(
     request: Request,
@@ -52,7 +56,12 @@ async def get_screening_config(
     db: DbSession,
     user_sub: UUID = Depends(require_project_scope),
 ) -> ApiResponse[ScreeningConfigRead]:
-    config = await ScreeningConfigService(db).read(project_id, user_sub)
+    try:
+        config = await ScreeningConfigService(db).read(project_id, user_sub)
+    except ProjectNotFoundError as exc:  # deleted after the gate
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Project not found"
+        ) from exc
     return ApiResponse.success(config, trace_id=getattr(request.state, "trace_id", None))
 
 
@@ -110,7 +119,10 @@ async def preview_screening_policy(
 
 @router.get(
     "/projects/{project_id}/screening/records",
-    responses={409: {"description": "Screening is not set up for this project"}},
+    responses={
+        404: {"description": "Project not found"},
+        409: {"description": "Full text was asked for, and the project screens without that step"},
+    },
 )
 @limiter.limit("120/minute")
 async def get_screening_records(
@@ -126,7 +138,12 @@ async def get_screening_records(
     ``phase``: one row per article across both phases (the full-text row wins)
     plus the removed duplicates' ids.
     """
-    records = await ScreeningReviewService(db).records(project_id, user_sub, phase)
+    try:
+        records = await ScreeningReviewService(db).records(project_id, user_sub, phase)
+    except ProjectNotFoundError as exc:  # deleted after the gate
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Project not found"
+        ) from exc
     return ApiResponse.success(records, trace_id=getattr(request.state, "trace_id", None))
 
 
@@ -169,7 +186,7 @@ async def post_screening_undo(
         404: {"description": "Assignment not found, or its article left the project"},
     },
 )
-@limiter.limit("120/minute")
+@limiter.limit("600/minute")
 async def get_screening_assignment(
     request: Request,
     assignment_id: UUID,
@@ -195,9 +212,9 @@ async def get_screening_assignment(
             "description": (
                 "Screening not set up at full text, a first answer in a project that already has "
                 "extraction or quality data (SCREENING_CONFIRM_NEEDED, with the count in "
-                "details; a manager starts it), the caller already decided (final in dual review; "
-                "a solo reviewer may decide again until the record is arbitrated), the record "
-                "has all its reviewers, the exclusion reason is not one this phase offers, the "
+                "details; a manager starts it), the caller already gave another answer (final in "
+                "dual review; a solo reviewer may decide again until the record is arbitrated; "
+                "the same answer again stores nothing and returns the record), the record has all its reviewers, the exclusion reason is not one this phase offers, the "
                 "decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), "
                 "a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the "
                 "article is already in full text (SCREENING_PHASE_ADVANCED)"
@@ -205,7 +222,7 @@ async def get_screening_assignment(
         },
     },
 )
-@limiter.limit("120/minute")
+@limiter.limit("300/minute")
 async def post_screening_decision(
     request: Request,
     assignment_id: UUID,
@@ -243,7 +260,8 @@ async def post_screening_decision(
         409: {
             "description": (
                 "Screening not set up, the record is not in conflict, the decisions "
-                "changed since it was opened, the exclusion reason is not one this phase offers, "
+                "changed since it was opened or another ruling was made since (`seen_ruling_id`), "
+                "the exclusion reason is not one this phase offers, "
                 "the decision is not available in this phase "
                 "(SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason "
                 "(SCREENING_REASON_REQUIRED), or the article is already in full text "

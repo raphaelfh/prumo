@@ -20,19 +20,18 @@ vi.mock('@/services/articleScopeService', async () =>
   (await import('@/test/helpers/scopeMocks')).scopeServiceMock(['art1', 'art2', 'art3']),
 );
 
-import {config, renderWorkspace, row, search, serveAssignments, serveRecords} from './screeningWorkspace.fixtures';
+import {FT, ftConfig, renderWorkspace, row, search, serveAssignments, serveRecords} from './screeningWorkspace.fixtures';
 
-const FT = {phase: 'full_text', ta_outcome: 'include', ta_outcome_kind: 'consensus', ta_reviewer_count: 2} as const;
 const WITH_PDF = row({...FT, title: 'Sepsis bundles', has_pdf: true});
 const NO_PDF_A = row({...FT, article_id: 'art2', assignment_id: 'a2', queue_rank: 2, title: 'Asthma cohort'});
 const NO_PDF_B = row({...FT, article_id: 'art3', assignment_id: 'a3', queue_rank: 3, title: 'Gout registry'});
-const FT_CONFIG = config({full_text_reviewer_count: 1, full_text_enrolled: 3});
+const FT_CONFIG = ftConfig({full_text_reviewer_count: 1, full_text_enrolled: 3});
 const FT_PATH = '/projects/p1?tab=screening&screeningTab=full_text';
 
 function open(rows = [WITH_PDF, NO_PDF_A, NO_PDF_B], query = '') {
-  serveRecords(rows, 'full_text');
+  serveRecords(rows);
   serveAssignments(rows);
-  return renderWorkspace({cfg: FT_CONFIG, path: `${FT_PATH}${query}`, phase: 'full_text'});
+  return renderWorkspace({cfg: FT_CONFIG, path: `${FT_PATH}${query}`});
 }
 
 beforeEach(() => {
@@ -110,13 +109,5 @@ describe('?pdf= at full text', () => {
     expect(await screen.findByText('Lost report')).toBeInTheDocument();
     expect(screen.getByText('Asthma cohort')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Missing PDFs (2)'})).toHaveAttribute('aria-pressed', 'true');
-  });
-
-  it('title/abstract ignores ?pdf=missing and has no shortcut', async () => {
-    serveRecords([row({title: 'Alpha trial', has_pdf: true})]);
-    serveAssignments([row()]);
-    renderWorkspace({path: '/projects/p1?tab=screening&pdf=missing'});
-    expect(await screen.findByText('Alpha trial')).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: /Missing PDFs/})).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 import {describe, expect, it, vi, afterEach} from 'vitest';
-import {render, screen} from '@testing-library/react';
+import {act, render, screen} from '@testing-library/react';
+import {setSingleKeys} from '@/lib/singleKeys';
 import {KbdBadge} from './kbd-badge';
 
 afterEach(() => {
@@ -40,5 +41,26 @@ describe('KbdBadge', () => {
   it('marks sequence container as aria-hidden', () => {
     const {container} = render(<KbdBadge keys={['G', 'A']} variant="sequence" />);
     expect(container.firstChild).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('with single keys off only the keys that still work have a badge', () => {
+    setSingleKeys(false);
+    const {container} = render(
+      <>
+        <KbdBadge keys={['A']} />
+        <KbdBadge keys={['?']} />
+        <KbdBadge keys={['G', 'S']} variant="sequence" />
+        <KbdBadge keys={['Enter']} />
+        <KbdBadge keys={['↵']} />
+        <KbdBadge keys={['mod', 'B']} />
+      </>,
+    );
+    expect([...container.querySelectorAll('kbd')].map((key) => key.textContent)).toEqual([
+      'Enter',
+      '↵',
+      expect.stringMatching(/B$/),
+    ]);
+    act(() => setSingleKeys(true));
+    expect(container.querySelectorAll('kbd')).toHaveLength(7);
   });
 });

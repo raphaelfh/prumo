@@ -20,10 +20,13 @@ def _each_once(values: list[str]) -> list[str]:
 
 
 class RegisterPick(KnownKeysOnly):
-    """Concepts of the saved strategy; their order does not matter."""
+    """Concepts of a strategy; their order does not matter."""
 
     strategy_version: int = Field(
-        ge=1, le=INT4_MAX, description="The saved strategy the concepts are of."
+        ge=1,
+        le=INT4_MAX,
+        description="The version of the strategy the concepts are of, saved or frozen for the "
+        "protocol.",
     )
     concept_ids: Annotated[list[ConceptId], AfterValidator(_each_once)] = Field(
         min_length=1, max_length=10

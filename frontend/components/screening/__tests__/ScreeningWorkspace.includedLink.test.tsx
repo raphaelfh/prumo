@@ -1,4 +1,4 @@
-/** The "Open included reports" link sits in the toolbar of both screening phases. */
+/** The "Open included reports" link sits in the full-text toolbar. */
 import {screen} from '@testing-library/react';
 import {http} from 'msw';
 import {describe, expect, it, vi} from 'vitest';
@@ -13,15 +13,12 @@ vi.mock('@/services/articleScopeService', async () =>
 import {t} from '@/lib/copy';
 import {server} from '@/test/mocks/server';
 
-import {config, RECORDS_URL, renderWorkspace} from './screeningWorkspace.fixtures';
+import {RECORDS_URL, renderWorkspace} from './screeningWorkspace.fixtures';
 
 describe('ScreeningWorkspace — open included reports', () => {
-  it.each([
-    ['title/abstract', 'title_abstract' as const, '/projects/p1?tab=screening'],
-    ['full text', 'full_text' as const, '/projects/p1?tab=screening&screeningTab=full_text'],
-  ])('offers the link in the %s toolbar', async (_name, phase, path) => {
+  it('offers the link in the toolbar', async () => {
     server.use(http.get(RECORDS_URL, () => new Promise(() => {})));
-    renderWorkspace({cfg: config({full_text_enrolled: 4}), phase, path});
+    renderWorkspace();
     expect(await screen.findByRole('link', {name: t('scope', 'openIncluded')})).toHaveAttribute(
       'href',
       '/projects/p1?tab=extraction&scope=included',

@@ -144,6 +144,7 @@ def _current_ruling(row: ScreeningArbitration) -> CurrentRuling:
         created_at=row.created_at,
         decided_by=row.decided_by,
         ai_visible_at_decision=row.ai_visible_at_decision,
+        rationale=row.rationale,
     )
 
 

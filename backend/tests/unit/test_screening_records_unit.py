@@ -25,6 +25,7 @@ from app.services import screening_review_service as module
 from app.services.screening_assignment_states import AssignmentSnapshot
 from app.services.screening_outcome import AssignmentState, Outcome
 from app.services.screening_policy import PhasePolicy, PolicyChoice, ProjectPolicy
+from app.services.screening_record_rows import merge_phases, record_row
 from app.services.screening_settings import ScreeningRoles
 from app.utils.rate_limiter import limiter
 
@@ -55,6 +56,8 @@ _WIRE_FIELDS = {
     "ta_reviewer_count",
     "held_as_duplicate",
     "selected_elsewhere",
+    "my_answered_at",
+    "second_look",
 }
 
 
@@ -95,6 +98,17 @@ def test_records_route_is_limited_to_120_per_minute() -> None:
     limits = limiter._route_limits["app.api.v1.endpoints.screening.get_screening_records"]
 
     assert [str(limit.limit) for limit in limits] == ["120 per 1 minute"]
+
+
+def test_the_limits_fit_one_answer_every_400_ms() -> None:
+    """150 answers a minute, each with its record's read, a prefetch and a retry."""
+
+    def of(handler: str) -> list[str]:
+        limits = limiter._route_limits[f"app.api.v1.endpoints.screening.{handler}"]
+        return [str(limit.limit) for limit in limits]
+
+    assert of("post_screening_decision") == ["300 per 1 minute"]
+    assert of("get_screening_assignment") == ["600 per 1 minute"]
 
 
 async def test_records_handler_passes_full_text(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -312,12 +326,12 @@ def test_merge_phases_appends_a_full_text_row_without_a_title_abstract_row() -> 
     ta_row = _row(ART_A, "title_abstract")
     ft_orphan = _row(ART_B, "full_text")
 
-    merged = module._merge_phases([ta_row], [ft_orphan])
+    merged = merge_phases([ta_row], [ft_orphan])
 
     assert [(r.article_id, r.queue_rank) for r in merged] == [(ART_A, 0), (ART_B, 1)]
 
 
 def _row(article_id: UUID, phase: ScreeningPhase) -> ScreeningRecordRow:
-    return module._record_row(
-        0, phase, _source(article_id), _snapshot(article_id), CALLER, ROLES, set(), set()
+    return record_row(
+        0, phase, _source(article_id), _snapshot(article_id), CALLER, ROLES, set(), set(), {}
     )

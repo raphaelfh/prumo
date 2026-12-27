@@ -1,11 +1,12 @@
 """One run of an AI protocol draft: claim, perhaps a question, one draft call, one write.
 
 The claim is committed before anything else and succeeds once, so a second delivery of
-the task finds nothing to do. An ``ask`` draft of an idea, over an empty protocol, first
-asks which question is meant (``protocol_draft_question``). A vague idea ends the run
-``asked``, unless the protocol got text meanwhile; in every other case the run goes on to
-the draft. A ``suggest`` run makes that one call, for other questions than the
-protocol's, and ends ``asked`` or ``failed``; it never drafts. The version, the filled fields and the draft's result are one transaction,
+the task finds nothing to do. An ``ask`` draft of an idea, over an unstarted protocol (a
+search alone does not start it), first asks which question is meant
+(``protocol_draft_question``). A vague idea ends the run ``asked``, unless the protocol was
+started meanwhile; in every other case the run goes on to the draft. A ``suggest`` run makes
+that one call, for other questions than the protocol's, and ends ``asked`` or ``failed``; it
+never drafts. The version, the filled fields and the draft's result are one transaction,
 under the project row lock every protocol writer takes: only a field that is empty there,
 and that nobody changed since the start, is written. A draft that may replace also writes
 over idea text (``protocol_draft_again.redraw``), and only while that is still offered,
@@ -73,7 +74,7 @@ from app.services.protocol_fields import PROTOCOL_FIELDS, field_values, merged_c
 from app.services.protocol_history import (
     changed_since,
     field_is_empty,
-    protocol_is_empty,
+    protocol_is_unstarted,
     was_chosen,
 )
 from app.services.protocol_page_service import LiveState, live_state
@@ -283,9 +284,9 @@ async def _offered(db: AsyncSession, request: _Request) -> Basis:
     return basis
 
 
-async def _protocol_is_empty(db: AsyncSession, project_id: UUID) -> bool:
+async def _protocol_is_unstarted(db: AsyncSession, project_id: UUID) -> bool:
     state = await live_state(db, project_id)
-    return protocol_is_empty(field_values(state.snapshot), state.history)
+    return protocol_is_unstarted(field_values(state.snapshot), state.history)
 
 
 async def _ask_which(
@@ -363,7 +364,7 @@ async def _question(
     if (
         request.source != "idea"
         or request.chosen is not None
-        or not await _protocol_is_empty(db, request.project_id)
+        or not await _protocol_is_unstarted(db, request.project_id)
     ):
         return Asked.without_a_call("skipped")
     if not await _take_question_use(db, request, engine):
@@ -396,13 +397,13 @@ async def _take_question_use(db: AsyncSession, request: _Request, engine: _Engin
 
 async def _end_as_asked(db: AsyncSession, request: _Request) -> bool:
     """Close the draft with its questions; ``False`` when it may not end with them: an
-    ``ask`` draft whose protocol got text meanwhile."""
+    ``ask`` draft whose protocol was started meanwhile."""
     drafts = ProtocolDraftRepository(db)
     await ProjectRepository(db).lock_for_update(request.project_id)
     if await drafts.lock_open(request.draft_id) is None:
         raise _GivenUpError("STOPPED")
     await _still_manager(db, request)
-    if request.kind == "ask" and not await _protocol_is_empty(db, request.project_id):
+    if request.kind == "ask" and not await _protocol_is_unstarted(db, request.project_id):
         await db.commit()  # lets both rows go before the draft's call
         return False
     await drafts.finish(

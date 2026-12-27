@@ -4,7 +4,7 @@ import {checkKnownArticles, type KnownArticlesRead} from '@/services/strategySer
 
 export interface KnownArticlesAsk {
   version: number;
-  /** What the answer depends on, to tell when it is about an earlier strategy. */
+  /** What the answer depends on, to tell when the strategy has changed since. */
   about: string;
 }
 

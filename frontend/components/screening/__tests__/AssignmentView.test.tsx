@@ -1,18 +1,21 @@
 /**
- * AssignmentView — one record as the caller may see it. The client renders
+ * AssignmentView — one report as the caller may see it. The client renders
  * `peer_decisions` and `outcome` exactly as the API returns them.
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
-import {toast} from 'sonner';
-import {describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({user: {id: 'u1'}, session: null, loading: false, signOut: vi.fn()}),
+}));
+vi.mock('@/components/runs/RunPdfContent', () => ({RunPdfContent: () => <div data-testid="pdf" />}));
 
 import {AssignmentView} from '@/components/screening/AssignmentView';
 import type {ScreeningAssignmentRead, ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
@@ -23,23 +26,12 @@ const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
 const DECIDE_URL = '*/api/v1/screening/assignments/:assignmentId/decisions';
 const ARBITRATION_URL = '*/api/v1/screening/assignments/:assignmentId/arbitration';
 
-const SUGGESTION: NonNullable<ScreeningAssignmentRead['ai_suggestion']> = {
-  id: 's1',
-  suggestion: 'include',
-  confidence: 0.8,
-  reason: 'Adults.',
-  created_at: '2026-12-01T00:00:00Z',
-  engine: {provider: 'openai', model: 'm'},
-  prompt_version: 'v1',
-  criteria: [],
-};
-
 function assignment(overrides: Partial<ScreeningAssignmentRead> = {}): ScreeningAssignmentRead {
   return {
     id: 'a1',
     project_id: 'p1',
     status: 'awaiting_others',
-    exclusion_reasons: [],
+    exclusion_reasons: ['Not ML'],
     article: {
       id: 'art1',
       title: 'Deep learning for sepsis',
@@ -91,7 +83,7 @@ function failAssignment(status: number, code: string) {
 const ROW: ScreeningRecordRow = {
   article_id: 'art1',
   assignment_id: 'a1',
-  phase: 'title_abstract',
+  phase: 'full_text',
   doi: null,
   first_author: 'Smith J',
   has_pdf: false,
@@ -104,9 +96,9 @@ const ROW: ScreeningRecordRow = {
   outcome: null,
   outcome_exclusion_reason: null,
   outcome_kind: null,
-  ta_outcome: null,
-  ta_outcome_kind: null,
-  ta_reviewer_count: null,
+  ta_outcome: 'include',
+  ta_outcome_kind: 'consensus',
+  ta_reviewer_count: 2,
   pmid: null,
   publication_year: 2021,
   queue_rank: 1,
@@ -114,7 +106,7 @@ const ROW: ScreeningRecordRow = {
   title: 'Deep learning for sepsis',
 };
 
-function config(canReview: boolean, canArbitrate = false, fullText: number | null = null): ScreeningConfigRead {
+function config(canReview: boolean, canArbitrate = false): ScreeningConfigRead {
   return {
     can_arbitrate: canArbitrate,
     can_manage: false,
@@ -123,7 +115,7 @@ function config(canReview: boolean, canArbitrate = false, fullText: number | nul
     exclusion_reasons: [],
     reviewer_capable: 2,
     reviewer_count: 2,
-    full_text_reviewer_count: fullText,
+    full_text_reviewer_count: 2,
     full_text_enrolled: 0,
   };
 }
@@ -132,8 +124,7 @@ function renderView({
   canReview = true,
   canArbitrate = false,
   row = ROW,
-  fullText = null,
-}: {canReview?: boolean; canArbitrate?: boolean; row?: ScreeningRecordRow; fullText?: number | null} = {}) {
+}: {canReview?: boolean; canArbitrate?: boolean; row?: ScreeningRecordRow} = {}) {
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
   const onNotInPhase = vi.fn();
   const {unmount} = render(
@@ -141,8 +132,7 @@ function renderView({
       <AssignmentView
         assignmentId="a1"
         row={row}
-        config={config(canReview, canArbitrate, fullText)}
-        phase="title_abstract"
+        config={config(canReview, canArbitrate)}
         criteria={{inclusion: [], exclusion: []}}
         maximized={false}
         onDecided={vi.fn()}
@@ -152,6 +142,10 @@ function renderView({
   );
   return {onNotInPhase, client, unmount};
 }
+
+beforeEach(() => {
+  server.use(http.get('*/api/v1/articles/:articleId/files', () => HttpResponse.json({ok: true, data: []})));
+});
 
 describe('AssignmentView', () => {
   it('hands a missing assignment to onNotInPhase, with no back button', async () => {
@@ -171,17 +165,11 @@ describe('AssignmentView', () => {
     expect(screen.queryByText('Outcome')).not.toBeInTheDocument();
   });
 
-  it('says that the record is selected elsewhere', async () => {
-    serveAssignment(assignment());
-    renderView({row: {...ROW, status: 'to_screen', selected_elsewhere: true}});
-    expect(await screen.findByText('Selected elsewhere')).toBeInTheDocument();
-  });
-
   it('shows the outcome and peers once decided', async () => {
     serveAssignment(
       assignment({
         status: 'decided',
-        outcome: {decision: 'include', exclusion_reason: null, kind: 'consensus', reasons_differ: false},
+        outcome: {decision: 'include', exclusion_reason: null, kind: 'consensus', reasons_differ: false, settled_by_me: false},
         peer_decisions: [
           {
             id: 'd2',
@@ -235,8 +223,9 @@ describe('AssignmentView', () => {
     expect(calls.count).toBe(1);
 
     await user.click(screen.getByRole('button', {name: 'Exclude'}));
+    await user.click(await screen.findByRole('button', {name: /Not ML/}));
 
-    await waitFor(() => expect(body).toEqual({decision: 'exclude'}));
+    await waitFor(() => expect(body).toEqual({decision: 'exclude', exclusion_reason: 'Not ML'}));
     await waitFor(() => expect(calls.count).toBe(2));
   });
 
@@ -281,8 +270,9 @@ describe('AssignmentView', () => {
     await waitFor(() => expect(bodies).toHaveLength(1));
     await waitFor(() => expect(screen.getByRole('button', {name: 'Exclude'})).toBeEnabled());
     await user.click(screen.getByRole('button', {name: 'Exclude'}));
+    await user.click(await screen.findByRole('button', {name: /Not ML/}));
 
-    await waitFor(() => expect(bodies).toEqual([{decision: 'include'}, {decision: 'exclude'}]));
+    await waitFor(() => expect(bodies).toEqual([{decision: 'include'}, {decision: 'exclude', exclusion_reason: 'Not ML'}]));
   });
 
   it('hides decision buttons from viewers', async () => {
@@ -291,102 +281,6 @@ describe('AssignmentView', () => {
     await screen.findByRole('heading', {name: 'Deep learning for sepsis'});
     expect(screen.queryByRole('button', {name: 'Include'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Exclude'})).not.toBeInTheDocument();
-  });
-
-  it('shows the AI suggestion beside the record and sends its id with the decision', async () => {
-    serveAssignment(assignment({status: 'awaiting_me', my_decision: null, ai_suggestion: SUGGESTION}));
-    let body: unknown = null;
-    server.use(
-      http.post(DECIDE_URL, async ({request}) => {
-        body = await request.json();
-        return HttpResponse.json({ok: true, data: assignment()});
-      }),
-    );
-    const user = userEvent.setup();
-    renderView({canReview: true, row: {...ROW, status: 'to_screen', my_decision: null}});
-    expect(await screen.findByRole('region', {name: 'AI suggestion'})).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', {name: 'Exclude'}));
-
-    await waitFor(() => expect(body).toEqual({decision: 'exclude', ai_suggestion_id: 's1'}));
-  });
-
-  it('renders no panel and sends no suggestion id while the server hides it', async () => {
-    serveAssignment(assignment({status: 'awaiting_me', my_decision: null, ai_suggestion: null}));
-    let body: Record<string, unknown> | null = null;
-    server.use(
-      http.post(DECIDE_URL, async ({request}) => {
-        body = (await request.json()) as Record<string, unknown>;
-        return HttpResponse.json({ok: true, data: assignment()});
-      }),
-    );
-    const user = userEvent.setup();
-    renderView({canReview: true, row: {...ROW, status: 'to_screen', my_decision: null}});
-    await screen.findByRole('heading', {name: 'Deep learning for sepsis'});
-    expect(screen.queryByRole('region', {name: 'AI suggestion'})).toBeNull();
-
-    await user.click(screen.getByRole('button', {name: 'Exclude'}));
-
-    await waitFor(() => expect(body).toEqual({decision: 'exclude'}));
-    expect(body).not.toHaveProperty('ai_suggestion_id');
-  });
-
-  it('never records or pre-fills a decision from the suggestion (the AI never decides)', async () => {
-    serveAssignment(
-      assignment({
-        status: 'awaiting_me',
-        my_decision: null,
-        ai_suggestion: {...SUGGESTION, suggestion: 'exclude'},
-      }),
-    );
-    const posted: unknown[] = [];
-    server.use(
-      http.post(DECIDE_URL, async ({request}) => {
-        posted.push(await request.json());
-        return HttpResponse.json({ok: true, data: assignment()});
-      }),
-    );
-    const user = userEvent.setup();
-    renderView({canReview: true, row: {...ROW, status: 'to_screen', my_decision: null}});
-    const region = await screen.findByRole('region', {name: 'AI suggestion'});
-
-    await user.click(region);
-    await user.click(screen.getByText('Suggests exclude'));
-    await user.click(screen.getByText('Adults.'));
-
-    expect(posted).toHaveLength(0);
-    expect(screen.queryByRole('textbox')).toBeNull();
-    // No decision button is drawn as recorded or chosen: the form is exactly as without a suggestion.
-    for (const name of ['Include', 'Exclude', 'Maybe']) {
-      expect(screen.getByRole('button', {name})).toBeEnabled();
-    }
-    expect(screen.queryByText(/recorded/i)).toBeNull();
-  });
-
-  it('refetches the record and says so when the suggestion went stale', async () => {
-    const calls = serveAssignment(assignment({status: 'awaiting_me', my_decision: null, ai_suggestion: SUGGESTION}));
-    let posts = 0;
-    server.use(
-      http.post(DECIDE_URL, () => {
-        posts += 1;
-        return HttpResponse.json(
-          {ok: false, error: {code: 'SCREENING_AI_SUGGESTION_STALE', message: 'x'}},
-          {status: 409},
-        );
-      }),
-    );
-    const user = userEvent.setup();
-    renderView({canReview: true, row: {...ROW, status: 'to_screen', my_decision: null}});
-    await screen.findByRole('region', {name: 'AI suggestion'});
-
-    await user.click(screen.getByRole('button', {name: 'Include'}));
-
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('The AI suggestion changed. Reload the record and decide again.'),
-    );
-    await waitFor(() => expect(calls.count).toBe(2));
-    // No silent retry: exactly one post.
-    expect(posts).toBe(1);
   });
 
   const PEER = {id: 'dB', reviewer_id: 'rB', reviewer_name: 'Ana Lima', decision: 'exclude' as const, exclusion_reason: null, rationale: null, created_at: '2026-10-01T11:00:00Z'};
@@ -440,22 +334,12 @@ describe('AssignmentView', () => {
     expect(screen.queryByRole('button', {name: 'Decide differently'})).toBeNull();
   });
 
-  it.each([
-    [null, false],
-    [2, true],
-  ])('lets a Maybe be adopted only with a full-text step (full text: %s)', async (fullText, adoptable) => {
-    serveAssignment(assignment({status: 'conflict', can_resolve: true, peer_decisions: [{...PEER, decision: 'maybe'}]}));
-    renderView({row: {...ROW, status: 'conflict'}, fullText});
-    expect(await screen.findByText('Reviewer A')).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: "Use Reviewer A's decision"}) !== null).toBe(adoptable);
-  });
-
   it('keeps the outcome beside the form while an agreed answer can still change', async () => {
     serveAssignment(
       assignment({
         status: 'decided',
         can_resolve: true,
-        outcome: {decision: 'include', exclusion_reason: null, kind: 'arbitrated', reasons_differ: false},
+        outcome: {decision: 'include', exclusion_reason: null, kind: 'arbitrated', reasons_differ: false, settled_by_me: false},
         peer_decisions: [PEER],
       }),
     );
@@ -463,31 +347,5 @@ describe('AssignmentView', () => {
     expect(await screen.findByRole('heading', {name: 'Outcome'})).toBeInTheDocument();
     expect(screen.getByRole('heading', {name: 'Change what was agreed'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Use your answer'})).toBeInTheDocument();
-  });
-
-  it('sends the suggestion id with a ruling', async () => {
-    const peers = [
-      {id: 'dA', reviewer_id: 'rA', reviewer_name: null, decision: 'include' as const, exclusion_reason: null, rationale: null, created_at: '2026-10-01T10:00:00Z'},
-      {id: 'dB', reviewer_id: 'rB', reviewer_name: null, decision: 'exclude' as const, exclusion_reason: null, rationale: null, created_at: '2026-10-01T11:00:00Z'},
-    ];
-    serveAssignment(
-      assignment({status: 'conflict', my_decision: null, peer_decisions: peers, ai_suggestion: SUGGESTION, can_resolve: true}),
-    );
-    let body: unknown = null;
-    server.use(
-      http.post(ARBITRATION_URL, async ({request}) => {
-        body = await request.json();
-        return HttpResponse.json({ok: true, data: assignment()});
-      }),
-    );
-    const user = userEvent.setup();
-    renderView({canReview: false, canArbitrate: true, row: {...ROW, status: 'conflict', my_decision: null}});
-    expect(await screen.findByRole('region', {name: 'AI suggestion'})).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', {name: "Use Reviewer B's decision"}));
-
-    await waitFor(() =>
-      expect(body).toEqual({ruled_on_decision_ids: ['dA', 'dB'], selected_decision_id: 'dB', ai_suggestion_id: 's1'}),
-    );
   });
 });

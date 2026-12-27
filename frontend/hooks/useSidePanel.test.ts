@@ -3,6 +3,8 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 const auth = vi.hoisted(() => ({userId: 'u1'}));
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: auth.userId}, loading: false})}));
+const screenIs = vi.hoisted(() => ({cover: false}));
+vi.mock('@/hooks/use-mobile', () => ({useIsPanelCover: () => screenIs.cover}));
 
 import {fitSidePanel, useSidePanel} from './useSidePanel';
 
@@ -31,6 +33,7 @@ describe('useSidePanel', () => {
   beforeEach(() => {
     localStorage.clear();
     auth.userId = 'u1';
+    screenIs.cover = false;
   });
 
   it('starts closed with nothing chosen', () => {
@@ -63,5 +66,87 @@ describe('useSidePanel', () => {
   it('survives an unreadable stored value', () => {
     localStorage.setItem('prumo:side-panel:u1:duplicates', 'garbage');
     expect(renderHook(() => useSidePanel('duplicates')).result.current.open).toBe(false);
+  });
+
+  it('goes to another page type without counting it as a chosen view', () => {
+    const {result, rerender} = renderHook(({page}) => useSidePanel(page), {initialProps: {page: 'screening'}});
+    act(() => result.current.show('setup'));
+    const {chosen} = result.current;
+    rerender({page: 'screening-record'});
+    expect(result.current).toMatchObject({open: false, view: null, chosen});
+  });
+
+  describe('with a main view', () => {
+    const KEY = 'prumo:side-panel:u1:screening-record';
+    const record = () => renderHook(() => useSidePanel('screening-record', {start: 'criteria', openFirst: true}));
+    /** What a reload shows. */
+    const reloaded = () => {
+      const {result, unmount} = record();
+      const {open, view} = result.current;
+      unmount();
+      return {open, view};
+    };
+
+    it('first visit: open from 800, closed under it', () => {
+      expect(reloaded()).toEqual({open: true, view: 'criteria'});
+      screenIs.cover = true;
+      expect(reloaded()).toEqual({open: false, view: 'criteria'});
+      // Neither was a choice of the person.
+      expect(localStorage.getItem(KEY)).toBeNull();
+    });
+
+    it('a choice to close it is remembered over the first visit', () => {
+      const {result} = record();
+      act(() => result.current.toggle());
+      expect(reloaded()).toEqual({open: false, view: 'criteria'});
+    });
+
+    it('a record starts at Criteria whatever was open last', () => {
+      localStorage.setItem(KEY, JSON.stringify({open: true, view: 'keys'}));
+      expect(reloaded()).toEqual({open: true, view: 'criteria'});
+      const {result} = record();
+      act(() => result.current.show('setup'));
+      expect(result.current).toMatchObject({open: true, view: 'setup'});
+      expect(reloaded()).toEqual({open: true, view: 'criteria'});
+    });
+
+    it('Criteria open, Setup, then close: Criteria is back, also after a reload', () => {
+      const {result} = record();
+      act(() => result.current.show('setup'));
+      act(() => result.current.show('keys'));
+      act(() => result.current.close());
+      expect(result.current).toMatchObject({open: true, view: 'criteria'});
+      expect(reloaded()).toEqual({open: true, view: 'criteria'});
+    });
+
+    it('closed, Setup, then close: closed, also after a reload in between', () => {
+      const {result} = record();
+      act(() => result.current.close());
+      act(() => result.current.show('setup'));
+      expect(result.current).toMatchObject({open: true, view: 'setup'});
+      expect(reloaded().open).toBe(false);
+      act(() => result.current.close());
+      expect(result.current).toMatchObject({open: false, view: 'criteria'});
+    });
+
+    it('the toggle closes a visit for good, and opens on Criteria', () => {
+      const {result} = record();
+      act(() => result.current.show('setup'));
+      act(() => result.current.toggle());
+      expect(result.current).toMatchObject({open: false, view: 'criteria'});
+      expect(reloaded().open).toBe(false);
+      act(() => result.current.toggle());
+      expect(result.current).toMatchObject({open: true, view: 'criteria'});
+      expect(reloaded().open).toBe(true);
+    });
+
+    it('choosing Criteria from a visit opens it', () => {
+      const {result} = record();
+      act(() => result.current.close());
+      act(() => result.current.show('setup'));
+      act(() => result.current.show('criteria'));
+      expect(result.current).toMatchObject({open: true, view: 'criteria'});
+      expect(reloaded().open).toBe(true);
+    });
   });
 });

@@ -1,12 +1,12 @@
 ---
 status: stable
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-27
 owner: '@raphaelfh'
 ---
 
 # Roadmap
 
-> **Status:** Stable · Last reviewed: 2026-12-26 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-27 · Owner: @raphaelfh
 
 The day-to-day roadmap with status, priority, owner, and target dates lives
 on the GitHub Project:
@@ -57,7 +57,8 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
   `PROBAST`, `PROBAST+AI`, `QUADAS-2`). Expanding to general RCT workflows and
   other review types (`RoB 2`, `ROBINS-I`, `NOS`, `JBI` with per-study tool
   assignment, `NCT`/`DRKS` trial linking, `Clinical Toolbox`, `GRADE`, embedded
-  R synthesis, direct multi-database search/query builder, and direct OSF/PRISMA-P
+  R synthesis, search of further databases (PubMed and ClinicalTrials.gov are searched
+  in prumo; the others stay outside), and direct OSF/PRISMA-P
   registration integrations) is deferred to a future cycle. The current Protocol is
   one page: every field of the PROSPERO set in one document with a rail that says what is
   missing, versions with comparison and restore, a final mark with amendments, and Word and Markdown export. Its
@@ -96,7 +97,7 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
 Recorded so they are not mistaken for omissions (spec §2). None is scheduled.
 
 - [ ] **Open Access retrieval** — fetching full texts automatically; needs a source policy first.
-- [ ] **Direct database search and query builder** — searches stay outside prumo; imports stay PubMed IDs, RIS and Zotero.
+- [ ] **Direct database search and query builder** — PubMed and ClinicalTrials.gov are searched in prumo; the other databases stay outside, and their records come in as PubMed IDs, RIS or Zotero.
 - [ ] **Protocol document import** — reading a protocol from a file into the page. A pasted text is read; a file is not.
 - [ ] **Further risk-of-bias instruments** — RoB 2, ROBINS-I, NOS and JBI.
 - [ ] **GRADE certainty assessment.**

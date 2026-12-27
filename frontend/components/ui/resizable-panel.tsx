@@ -19,6 +19,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {cn} from '@/lib/utils';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
 import {KbdBadge, type KbdKey} from '@/components/ui/kbd-badge';
+import {usePrefersReducedMotion} from '@/hooks/use-mobile';
 
 export interface ResizablePanelProps {
   id: string;
@@ -286,13 +287,14 @@ export const ResizablePanel: React.FC<ResizablePanelProps> = ({
   // - collapse: keep the node mounted (isClosing) and transition width → 0.
   // - expand: render one frame at width 0 (isOpening) then widen on the next
   //   animation frame, so the transition has a "from" value instead of popping
-  //   in. An initial `collapsed=true` render stays unmounted (no entry
+  //   in. Reduced motion has no transition, so it skips that frame. An initial `collapsed=true` render stays unmounted (no entry
   //   animation); an initial `collapsed=false` mount renders full width at once.
+  const reducedMotion = usePrefersReducedMotion();
   const [prevCollapsed, setPrevCollapsed] = useState(collapsed);
   if (collapsed !== prevCollapsed) {
     setPrevCollapsed(collapsed);
     setIsClosing(!!collapsed);
-    setIsOpening(!collapsed);
+    setIsOpening(!collapsed && !reducedMotion);
   }
   useEffect(() => {
     if (!isClosing) return undefined;

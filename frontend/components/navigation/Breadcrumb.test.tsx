@@ -117,7 +117,7 @@ describe('AppBreadcrumb', () => {
 /** The root crumb is painted from an 800px bar: with the sidebar closed, and with it open. */
 const FROM_800 = '@[50rem]/headerbar:not-sr-only';
 const FROM_800_BELOW_LG = 'max-lg:@[50rem]/headerbar:not-sr-only';
-const FROM_800_FROM_LG = 'lg:@[50rem]/headerbar:not-sr-only';
+const FROM_1024 = '@[64rem]/headerbar:not-sr-only';
 
 describe('AppBreadcrumb: what folds', () => {
     /** The fold is on the crumb's wrapper, not on the text itself. */
@@ -156,9 +156,9 @@ describe('AppBreadcrumb: what folds', () => {
         expect(within(nav).getByText('Loading projects…')).toHaveClass('sr-only');
     });
 
-    it('in Screening the name waits for a 1024 window', () => {
+    it('in Screening the name waits for a bar of 1024', () => {
         const closed = renderAt('/projects/p1?tab=screening', RESOLVED, {collapsed: true});
-        expect(crumb(closed, 'Alpha')).toHaveClass('sr-only', FROM_800_FROM_LG);
+        expect(crumb(closed, 'Alpha')).toHaveClass('sr-only', FROM_1024);
         expect(crumb(closed, 'Alpha')).not.toHaveClass(FROM_800);
         cleanup();
         const open = renderAt('/projects/p1?tab=screening', RESOLVED);
@@ -166,7 +166,13 @@ describe('AppBreadcrumb: what folds', () => {
         expect(crumb(open, 'Alpha').className).not.toContain('not-sr-only');
         cleanup();
         const failed = renderAt('/projects/p1?tab=screening', FAILED);
-        expect(crumb(failed, 'Project name unavailable')).toHaveClass('sr-only', FROM_800_FROM_LG);
+        expect(crumb(failed, 'Project name unavailable')).toHaveClass('sr-only', FROM_1024);
+    });
+
+    it("on a phone Screening's crumbs are only read out, and no other section's", () => {
+        expect(renderAt('/projects/p1?tab=screening', RESOLVED)).toHaveClass('@max-[31rem]/headerbar:sr-only');
+        cleanup();
+        expect(renderAt('/projects/p1?tab=extraction', RESOLVED).className).not.toContain('sr-only');
     });
 
     it.each([false, true])('the section never folds (collapsed: %s)', (collapsed) => {

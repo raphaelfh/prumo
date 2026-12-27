@@ -3,20 +3,17 @@ import {describe, expect, it} from 'vitest';
 import type {components} from '@/types/api/schema';
 
 import {
-  HIDDEN_AT_ZERO,
   RECORD_CSV_COLUMNS,
   defaultStatusView,
   excludedReportsCsv,
   filterRecords,
   inMyQueue,
   isReadOnly,
-  myDecisionValuesFor,
   nextToScreen,
   progress,
   recordsToCsv,
   sortRecords,
   statusCounts,
-  statusViewsFor,
   visibleStatusViews,
   type StatusView,
 } from './records';
@@ -73,23 +70,6 @@ const CONSENSUS = {can_manage: false, can_review: true, can_arbitrate: true};
 const REVIEWER = {can_manage: false, can_review: true, can_arbitrate: false};
 const VIEWER = {can_manage: false, can_review: false, can_arbitrate: false};
 
-describe('statusViewsFor / HIDDEN_AT_ZERO', () => {
-  it('lists the title/abstract views in display order and hides only conflict at zero', () => {
-    expect(statusViewsFor('title_abstract')).toEqual([
-      'all', 'to_screen', 'waiting', 'in_review', 'conflict', 'included', 'excluded', 'maybe',
-    ]);
-    expect([...HIDDEN_AT_ZERO].sort()).toEqual(['conflict']);
-  });
-
-  it('lists the full-text views: not_retrieved, no maybe', () => {
-    const views = statusViewsFor('full_text');
-    expect(views).toEqual([
-      'all', 'to_screen', 'waiting', 'in_review', 'conflict', 'included', 'excluded', 'not_retrieved',
-    ]);
-    expect(views).not.toContain('maybe');
-  });
-});
-
 describe('statusCounts', () => {
   it('counts each status and all', () => {
     expect(statusCounts(COUNTS_FIXTURE)).toEqual({
@@ -107,34 +87,19 @@ describe('statusCounts', () => {
 });
 
 describe('visibleStatusViews', () => {
-  it('omits a zero conflict but keeps a zero maybe', () => {
-    const counts = {...statusCounts(COUNTS_FIXTURE), maybe: 0};
-    const views = visibleStatusViews('title_abstract', counts);
-    expect(views).not.toContain('conflict');
-    expect(views).toContain('maybe');
+  it('lists the views in order, at zero too, all but an empty Second look; full text has no maybe', () => {
+    expect(visibleStatusViews(zeroCounts())).toEqual([
+      'all', 'to_screen', 'waiting', 'in_review', 'included', 'excluded', 'not_retrieved',
+    ]);
   });
 
-  it('keeps a non-zero conflict', () => {
-    const counts = {...zeroCounts(), conflict: 1};
-    const views = visibleStatusViews('title_abstract', counts);
-    expect(views).toContain('conflict');
-    expect(views[0]).toBe('all');
-  });
-
-  it('keeps the active view at zero, in its usual place', () => {
-    const counts = zeroCounts();
-    const views = visibleStatusViews('title_abstract', counts, 'conflict');
-    expect(views).toContain('conflict');
-    expect(views.indexOf('conflict')).toBe(statusViewsFor('title_abstract').indexOf('conflict'));
-  });
-});
-
-describe('visibleStatusViews at full text', () => {
-  it('shows not_retrieved even at zero and never lists maybe', () => {
-    const views = visibleStatusViews('full_text', zeroCounts());
-    expect(views).toContain('not_retrieved');
-    expect(views).not.toContain('maybe');
-    expect(views).not.toContain('conflict');
+  it.each([
+    ['with a record in it', {...zeroCounts(), conflict: 1}, undefined],
+    ['at zero while it is the active view', zeroCounts(), 'conflict'],
+  ] as const)('keeps Second look in its place %s', (_, counts, active) => {
+    expect(visibleStatusViews(counts, active)).toEqual([
+      'all', 'to_screen', 'waiting', 'in_review', 'conflict', 'included', 'excluded', 'not_retrieved',
+    ]);
   });
 });
 
@@ -470,13 +435,6 @@ describe('recordsToCsv', () => {
     const line = recordsToCsv([r]).split('\r\n')[1];
     expect(line).toContain(',Plain - title,');
     expect(line).toContain(',2021,');
-  });
-});
-
-describe('myDecisionValuesFor', () => {
-  it('follows the phase', () => {
-    expect(myDecisionValuesFor('full_text')).toEqual(['include', 'exclude', 'not_retrieved', 'none']);
-    expect(myDecisionValuesFor('title_abstract')).toEqual(['include', 'exclude', 'maybe', 'none']);
   });
 });
 

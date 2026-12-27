@@ -12,6 +12,7 @@ import type {LucideIcon} from 'lucide-react';
 import {ROW_BASE} from './sidebarRow';
 import {SectionStatus} from '@/components/protocol/SectionStatus';
 import {KbdBadge} from '@/components/ui/kbd-badge';
+import {useSingleKeys} from '@/lib/singleKeys';
 import {cn} from '@/lib/utils';
 
 interface SidebarNavItemProps {
@@ -35,31 +36,33 @@ export const SidebarNavItem: React.FC<SidebarNavItemProps> = ({
   left,
   toRegister,
   onClick,
-}) => (
-  <button
-    type="button"
-    aria-current={active ? 'page' : undefined}
-    aria-keyshortcuts={shortcut === undefined ? undefined : `G ${shortcut}`}
-    onClick={onClick}
-    className={cn(
-      ROW_BASE,
-      'h-7 w-full justify-start gap-2.5 px-2.5 transition-colors duration-75 group',
-      active
-        ? 'bg-muted text-foreground font-medium'
-        : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
-    )}
-  >
-    <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-foreground' : 'group-hover:text-foreground/80')} strokeWidth={1.5} />
-    <span className="text-[13px] flex-1 text-left truncate">{label}</span>
-    {left !== undefined && <SectionStatus left={left} toRegister={toRegister} />}
-    {left === undefined && shortcut !== undefined && (
-      <KbdBadge
-        keys={['G', shortcut]}
-        variant="sequence"
-        // Out of the row until it shows: an invisible badge still takes the label's width.
-        className="hidden group-hover:inline-flex group-focus-visible:inline-flex"
-      />
-    )}
-  </button>
-);
-
+}) => {
+  const singleKeys = useSingleKeys();
+  return (
+    <button
+      type="button"
+      aria-current={active ? 'page' : undefined}
+      aria-keyshortcuts={singleKeys && shortcut !== undefined ? `G ${shortcut}` : undefined}
+      onClick={onClick}
+      className={cn(
+        ROW_BASE,
+        'h-7 w-full justify-start gap-2.5 px-2.5 transition-colors duration-75 group',
+        active
+          ? 'bg-muted text-foreground font-medium'
+          : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
+      )}
+    >
+      <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-foreground' : 'group-hover:text-foreground/80')} strokeWidth={1.5} />
+      <span className="text-[13px] flex-1 text-left truncate">{label}</span>
+      {left !== undefined && <SectionStatus left={left} toRegister={toRegister} />}
+      {left === undefined && shortcut !== undefined && (
+        <KbdBadge
+          keys={['G', shortcut]}
+          variant="sequence"
+          // Out of the row until it shows: an invisible badge still takes the label's width.
+          className="hidden group-hover:inline-flex group-focus-visible:inline-flex"
+        />
+      )}
+    </button>
+  );
+};

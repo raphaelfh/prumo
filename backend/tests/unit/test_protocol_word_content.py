@@ -14,6 +14,7 @@ import pytest
 from app.models.protocol_mark import ProtocolMark
 from app.repositories.protocol_draft_repository import WrittenBy
 from app.repositories.protocol_version_repository import VersionFacts
+from app.schemas.search_strategy import TextStrategy
 from app.services.exports.protocol.docx_file import Block, Bullets, Heading, Table, Text
 from app.services.protocol_amendments import AmendmentRow, Amendments
 from app.services.protocol_fields import PROTOCOL_FIELDS, field_values
@@ -60,6 +61,7 @@ def _inputs(review_type: str = "interventional", **over: Any) -> WordInputs:
         "written_by": {},
         "recorded_from": None,
         "strategy": None,
+        "working_in_protocol": False,
         "amendments": _UNAMENDED,
     }
     return WordInputs(**{**base, **over})
@@ -489,14 +491,14 @@ def test_an_empty_field_and_the_switch_are_not_listed() -> None:
     assert _how(_inputs(values={"picots_enabled": True}, drafts=drafts)) == [Text(_NONE)]
 
 
-_SAVED = "Query saved in Search (PubMed, version 4):"
-_DIFFERS = "The query saved in Search (PubMed, version 4) is different:"
+_WORKING = "Working strategy, not in the protocol (PubMed, version 4):"
 _UNREADABLE = "The query saved in Search could not be read when this file was made."
 _LONG = "(stroke[tiab]) OR " * 3000
 
 
 def _query(text: str) -> CurrentStrategy:
-    return CurrentStrategy(query_text=text, version=4, mode="text")
+    written = TextStrategy(version=1, mode="text", query_text="any", known_articles=[], reused=[])
+    return CurrentStrategy(query_text=text, version=4, mode="text", document=written)
 
 
 def _strategy_part(blocks: list[Block]) -> list[Block]:
@@ -521,14 +523,20 @@ _GAP_FIELD = Text("Not yet decided", label="Search strategy", muted=True)
         pytest.param(
             "a AND b",
             _query("a OR b"),
-            [_field("a AND b"), Text(_DIFFERS), Text("a OR b")],
+            [_field("a AND b"), Text(_WORKING), Text("a OR b")],
             id="differ",
         ),
         pytest.param(
             "",
             _query("a OR b"),
-            [Text(_SAVED, label="Search strategy"), Text("a OR b")],
+            [Text(_WORKING, label="Search strategy"), Text("a OR b")],
             id="search-only",
+        ),
+        pytest.param(
+            "Note: a OR b",
+            _query("a  OR b"),
+            [_field("Note: a OR b"), Text(_WORKING), Text("a  OR b")],
+            id="spacing-and-a-note",
         ),
         pytest.param("a AND b", None, [_field("a AND b")], id="field-only"),
         pytest.param("", None, [_GAP_FIELD], id="none"),
@@ -537,13 +545,42 @@ _GAP_FIELD = Text("Not yet decided", label="Search strategy", muted=True)
         ),
         pytest.param("", "unreadable", [_GAP_FIELD, Text(_UNREADABLE)], id="unreadable-only"),
         pytest.param(
-            "", _query(_LONG), [Text(_SAVED, label="Search strategy"), Text(_LONG)], id="long"
+            "", _query(_LONG), [Text(_WORKING, label="Search strategy"), Text(_LONG)], id="long"
         ),
     ],
 )
 def test_the_search_strategy(field: str, search: Any, printed: list[Block]) -> None:
     assert len(_LONG) > 50_000
     inputs = _inputs(values={"search_strategy": field}, strategy=search)
+
+    assert _strategy_part(word_blocks(inputs)) == printed
+
+
+@pytest.mark.parametrize(
+    ("field", "in_protocol", "printed"),
+    [
+        pytest.param(
+            "Note\n\na OR b\n\nEmbase: x",
+            True,
+            [_field("Note\n\na OR b\n\nEmbase: x")],
+            id="in-the-protocol",
+        ),
+        pytest.param(
+            "c AND d",
+            False,
+            [_field("c AND d"), Text(_WORKING), Text("a OR b")],
+            id="other-in-the-protocol",
+        ),
+    ],
+)
+def test_the_working_strategy_beside_the_field(
+    field: str, in_protocol: bool, printed: list[Block]
+) -> None:
+    inputs = _inputs(
+        values={"search_strategy": field},
+        strategy=_query("a OR b"),
+        working_in_protocol=in_protocol,
+    )
 
     assert _strategy_part(word_blocks(inputs)) == printed
 

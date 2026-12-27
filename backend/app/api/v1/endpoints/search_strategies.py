@@ -1,5 +1,5 @@
 """Read and save the search strategy of a project, look up MeSH headings for it, count its
-terms and test its known articles on PubMed.
+terms and concepts and test its known articles on PubMed.
 
 Auth, gate order and envelope only; the work lives in ``app.services.search``.
 A non-member and a missing project both get 404. Every member reads; a viewer gets 403
@@ -19,8 +19,11 @@ from app.api.deps.security import get_current_user_sub, is_project_member
 from app.core.deps import DbSession
 from app.core.error_handler import NotFoundError
 from app.schemas.common import ApiResponse
+from app.schemas.protocol_query import ProtocolQueryRead
 from app.schemas.search_strategy import (
     MAX_STRATEGY_BODY_BYTES,
+    ConceptCounts,
+    ConceptCountsRequest,
     KnownArticlesCheck,
     KnownArticlesRead,
     MeshHeadingHit,
@@ -35,10 +38,12 @@ from app.schemas.search_strategy import (
     TermCountsRequest,
 )
 from app.services.mesh_client import MeshClient
+from app.services.search.concept_counts import count_concept
 from app.services.search.day_cache import DayCache
 from app.services.search.known_articles import check_known_articles
 from app.services.search.mesh import find_headings, known_heading
 from app.services.search.preview import OpenPubMed, ensure_can_search
+from app.services.search.protocol_query import read_protocol_query
 from app.services.search.strategy import read_page, save_strategy
 from app.services.search.term_counts import count_terms
 from app.utils.rate_limiter import limiter
@@ -112,6 +117,33 @@ async def save_search_strategy(
         document=body.document,
     )
     return ApiResponse.success(saved, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.get(
+    "/{project_id}/search-strategy/protocol",
+    response_model=ApiResponse[ProtocolQueryRead],
+    responses={
+        status.HTTP_404_NOT_FOUND: {
+            "description": "Not a member of the project, or no such project"
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": "The working strategy, or the one the protocol holds, was saved by "
+            "a newer version of prumo"
+        },
+    },
+)
+@limiter.limit("120/minute")
+async def read_search_strategy_protocol(
+    project_id: UUID,
+    request: Request,
+    db: DbSession,
+    user_sub: UUID = Depends(get_current_user_sub),
+) -> ApiResponse[ProtocolQueryRead]:
+    """The query the protocol holds, and the version of the protocol that wrote it."""
+    if not await is_project_member(db, project_id, user_sub):
+        raise NotFoundError(resource="project", message="Project not found")
+    read = await read_protocol_query(db, project_id)
+    return ApiResponse.success(read, trace_id=getattr(request.state, "trace_id", None))
 
 
 @router.post(
@@ -223,6 +255,54 @@ async def count_search_terms(
     )
     read = TermCountsRead(counts=counts)
     return ApiResponse.success(read, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.post(
+    "/{project_id}/search-strategy/concept-counts",
+    response_model=ApiResponse[ConceptCounts],
+    responses={
+        status.HTTP_403_FORBIDDEN: {"description": "A member without a reviewer role"},
+        status.HTTP_404_NOT_FOUND: {
+            "description": "Not a member of the project, or no such project"
+        },
+        status.HTTP_409_CONFLICT: {
+            "description": "Another version is stored, or none (STRATEGY_CHANGED)"
+        },
+        status.HTTP_413_CONTENT_TOO_LARGE: {"description": "A request body over 2,000,000 bytes"},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "An unknown concept, a concept without terms, a strategy written "
+            "as text, or an unknown or invalid field"
+        },
+        status.HTTP_429_TOO_MANY_REQUESTS: {
+            "description": "Over 60 PubMed term counts or 60 requests a minute"
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": "PubMed is not configured on this server, or the strategy was "
+            "saved by a newer version of prumo"
+        },
+    },
+)
+@limiter.limit("60/minute")
+async def count_search_concept(
+    project_id: UUID,
+    body: ConceptCountsRequest,
+    request: Request,
+    db: DbSession,
+    user_sub: UUID = Depends(get_current_user_sub),
+    open_client: OpenPubMed = Depends(pubmed_opener),
+    cache: DayCache = Depends(day_cache),
+) -> ApiResponse[ConceptCounts]:
+    """PubMed's count of one concept alone, and of the query without it."""
+    counts = await count_concept(
+        db,
+        project_id=project_id,
+        user_id=user_sub,
+        strategy_version=body.strategy_version,
+        concept_id=body.concept_id,
+        open_client=open_client,
+        cache=cache,
+    )
+    return ApiResponse.success(counts, trace_id=getattr(request.state, "trace_id", None))
 
 
 @router.post(

@@ -102,7 +102,8 @@ class WordInputs:
     drafts: Mapping[str, AiDraft]
     written_by: Mapping[int, WrittenBy]  # by version number
     recorded_from: datetime | None  # when the history starts at a baseline that held text
-    strategy: CurrentStrategy | Literal["unreadable"] | None  # the query saved in Search
+    strategy: CurrentStrategy | Literal["unreadable"] | None  # the working query of Search
+    working_in_protocol: bool  # it stands in the search text: the resolver's ``holds_working``
     amendments: Amendments
 
 
@@ -284,30 +285,25 @@ def _amendments(inputs: WordInputs) -> list[Block]:
 
 
 def _strategy(inputs: WordInputs) -> list[Block]:
-    """The protocol's strategy, then the query saved in Search when it says something else.
+    """The protocol's strategy, then the working query when the text does not hold it.
 
     Only the first is versioned and amended, so the second never takes its place.
     """
     field = _field("search_strategy", inputs)
-    saved = inputs.strategy
-    if saved is None:
+    working = inputs.strategy
+    if working is None:
         return [field]
-    if saved == "unreadable":
+    if working == "unreadable":
         return [field, Text("The query saved in Search could not be read when this file was made.")]
-    name = f"PubMed, version {saved.version}"
-    written = _value("search_strategy", inputs)
-    if written is None:
-        return [
-            Text(f"Query saved in Search ({name}):", label=field.label),
-            Text(saved.query_text),
-        ]
-    if written.split() == saved.query_text.split():
+    if inputs.working_in_protocol:
         return [field]
-    return [
-        field,
-        Text(f"The query saved in Search ({name}) is different:"),
-        Text(saved.query_text),
-    ]
+    written = _value("search_strategy", inputs)
+    if written is not None and written.split() == working.query_text.split():
+        return [field]
+    line = f"Working strategy, not in the protocol (PubMed, version {working.version}):"
+    if written is None:
+        return [Text(line, label=field.label), Text(working.query_text)]
+    return [field, Text(line), Text(working.query_text)]
 
 
 _LEADS: Mapping[str, str] = {

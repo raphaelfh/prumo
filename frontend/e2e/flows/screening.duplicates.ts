@@ -1,9 +1,7 @@
 import { expect, test, type Browser } from "@playwright/test";
 
-import { authHeaders } from "../_fixtures/api";
 import { loginViaUiAs } from "../_fixtures/auth";
 import { login } from "../_fixtures/ensure-fixtures";
-import { createTraceId, loadE2EEnv } from "../_fixtures/env";
 import { FIXTURE_PASSWORD, OWNER_EMAIL, SCREENING_ARTICLES, SCREENING_PROJECT_ID } from "../_fixtures/fixture-ids";
 import {
   resetScreeningProject,
@@ -21,8 +19,8 @@ import {
   groupHeading,
   pastKeyGuard,
   type RecordsResponse,
-  SCREENING_URL,
 } from "../_fixtures/screening-page";
+import { headline, onePersonDecides, openHome } from "../_fixtures/screening-title";
 
 const [ALPHA, , GAMMA, ALPHA_DUPLICATE] = SCREENING_ARTICLES;
 
@@ -116,29 +114,18 @@ export function duplicatesTests() {
 
     test("holds a copy out of the queue, and asks before a selected one is removed", async ({ browser }) => {
       const ownerToken = await login(OWNER_EMAIL, FIXTURE_PASSWORD);
-      const send = async (method: string, path: string, body: unknown) => {
-        const res = await fetch(`${loadE2EEnv().apiUrl}/api/v1/projects/${SCREENING_PROJECT_ID}/screening/${path}`, {
-          method,
-          headers: authHeaders(ownerToken, createTraceId("e2e-duplicates")),
-          body: JSON.stringify(body),
-        });
-        expect(res.status, await res.clone().text()).toBe(200);
-      };
-      await send("PUT", "policy", {
-        title_abstract: "one_person",
-        full_text: "one_person",
-        expected_title_abstract_id: null,
-        expected_full_text_id: null,
-      });
+      await onePersonDecides(ownerToken, SCREENING_PROJECT_ID);
 
       const { context, page } = await openDuplicates(browser, 1440, 900);
-      await page.goto(`${SCREENING_URL}&screeningTab=title_abstract&status=all`);
-      await expect(page.getByRole("row").filter({ hasText: ALPHA_DUPLICATE.title })).toContainText("Possible duplicate");
       // All five articles are in screening; only the copy waits outside the queue.
-      await expect(page.getByRole("tab", { name: "All 5", exact: true })).toBeVisible();
-      await page.getByRole("tab", { name: "To screen 4", exact: true }).click();
-      await expect(page.getByRole("button", { name: ALPHA_DUPLICATE.title, exact: true })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: ALPHA.title, exact: true })).toBeVisible();
+      await openHome(page, SCREENING_PROJECT_ID);
+      await expect(headline(page)).toHaveText("4 left");
+      await page.getByRole("button", { name: /^All records/ }).click();
+      await expect(page.getByRole("button", { name: /^E2E Screening / })).toHaveCount(5);
+      await expect(page.getByRole("row").filter({ hasText: ALPHA_DUPLICATE.title })).toContainText("Possible duplicate");
+      await expect(page.getByRole("row").filter({ has: page.getByRole("button", { name: ALPHA.title, exact: true }) })).not.toContainText(
+        "Possible duplicate",
+      );
 
       // Alpha has an answer, so it stays the kept one; its copy is selected outside prumo.
       const records = await apiGet<RecordsResponse>(

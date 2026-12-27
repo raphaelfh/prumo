@@ -4,15 +4,9 @@ export const screening = {
   loading: 'Loading screening…',
   loadErrorTitle: 'Could not load screening',
 
-  // Sub-views and the Settings sub-view
+  // The two phases
   tabTitleAbstract: 'Title/abstract',
   tabFullText: 'Full text',
-  tabSettings: 'Settings',
-  notConfiguredManagerTitle: 'Screening is not set up',
-  openSettings: 'Open Settings',
-  settingsReasonsTitle: 'Exclusion reasons',
-  settingsReasonsEmpty: 'The protocol lists no exclusion reasons',
-  editInProtocol: 'Edit in protocol',
   managerOnlyError: 'Only project managers can do this',
 
   // Who decides (`WhoDecides`)
@@ -51,49 +45,26 @@ export const screening = {
     '1 article already has extraction or quality data. Once screening starts, Included reports shows only what screening includes. Nothing is deleted.',
   markSelected: 'Mark them as selected outside prumo. You find them under Externally selected.',
   markSelectedOne: 'Mark it as selected outside prumo. You find it under Externally selected.',
-  configureDescription: 'Choose who decides on each record.',
   configureSave: 'Save',
   configSavedToast: 'Saved who decides',
-  notConfiguredTitle: 'Screening is not set up yet',
-  notConfiguredMember: 'A project manager chooses who decides on each record.',
 
   // Full text: the sub-view and its empty state
-  ftOffTitle: 'Full-text screening is off',
-  ftOffManager: 'Turn it on in Settings.',
-  ftOffMember: 'A manager turns it on in Settings.',
+  ftNotYetTitle: 'No full texts yet',
+  ftNotYetBody: 'Records you include or mark Maybe come here.',
+  ftNoStepTitle: 'No full-text step was chosen',
+  ftNoStepMember: 'A manager can add it in Setup.',
   ftEmptyTitle: 'No records in full text yet',
   ftEmptyBody: 'Records kept at title and abstract appear here by themselves.',
   exportExcludedReports: 'Export excluded reports',
-
-  // PubMed import button
 
   // Decisions
   decisionInclude: 'Include',
   decisionExclude: 'Exclude',
   decisionMaybe: 'Maybe',
   decisionNotRetrieved: 'Not retrieved',
-  excludeWithReason: 'Exclude with reason',
   reasonsTitle: 'Exclusion reason',
   keyboardHintFullText: '1 include · 2 or E exclude with reason',
   reportNotRetrieved: 'Report not retrieved',
-  keyboardHint: '1 include · 2 exclude · 3 maybe · E exclude with reason',
-  keyboardHintNoMaybe: '1 include · 2 exclude · E exclude with reason',
-
-  // Keyboard shortcuts popover (`ShortcutsHelp`)
-  shortcutsTitle: 'Keyboard shortcuts',
-  shortcutsButton: 'Keyboard shortcuts',
-  shortcutMove: 'Move between records',
-  shortcutOpen: 'Open the record',
-  shortcutEsc: 'Close, one layer at a time',
-  shortcutSelect: 'Select a row · a range · all',
-  shortcutMaximize: 'Maximize the panel',
-  shortcutPanel: 'Show or hide the panel',
-  shortcutDecide: 'Include · Exclude · Maybe',
-  shortcutDecideFullText: 'Include · Exclude',
-  shortcutReason: 'Exclude with a reason',
-  shortcutSearch: 'Search',
-  shortcutFilter: 'Filter',
-  shortcutHelp: 'Show this list',
 
   noAbstract: 'No abstract available',
   pmidLabel: 'PMID',
@@ -103,7 +74,7 @@ export const screening = {
   languageChipAria: 'Language: {{language}}',
   typeChipAria: 'Article type: {{type}}',
 
-  // Title/abstract workspace
+  // The home, the lists and the full-text workspace
   panelToggle: 'Toggle the record panel',
   nextRecordAnnouncement: 'Next record: {{title}}',
   notInPhase: 'This article is not in this phase',
@@ -123,7 +94,7 @@ export const screening = {
   outcomeTitle: 'Outcome',
   outcomeSolo: 'single reviewer',
   outcomeConsensus: 'consensus',
-  outcomeArbitrated: 'arbitrated',
+  outcomeArbitrated: 'agreed after a second look',
   reasonsDiffer: 'Reviewers gave different reasons',
   peerDecisionsTitle: 'Other reviewers',
   peerUnnamed: 'Another reviewer',
@@ -207,6 +178,7 @@ export const screening = {
   prismaDuplicates: 'Duplicates removed',
   prismaRecordsNotFound: 'Records not retrieved from the source',
   prismaOtherRemoved: 'Records removed for other reasons',
+  prismaNotScreenedInPrumo: 'Not screened in prumo',
   prismaExternalTitle: 'Selected outside prumo',
   prismaExternalLine: 'Selected outside prumo ({{source}}, {{date}})',
   prismaExternalDateUnknown: 'date not recorded',
@@ -227,7 +199,7 @@ export const screening = {
   prismaReportsIncluded: 'Reports included',
   prismaInProgress: 'In progress',
 
-  // Record list (title/abstract workspace)
+  // Record lists
   statusAll: 'All',
   statusToScreen: 'To screen',
   statusPossibleDuplicate: 'Possible duplicate',
@@ -238,7 +210,7 @@ export const screening = {
   statusExcluded: 'Excluded',
   statusMaybe: 'Maybe',
   statusNotRetrieved: 'Not retrieved',
-  statusArbitrated: 'Arbitrated',
+  statusArbitrated: 'Agreed',
   statusViewsLabel: 'Status views',
   listSearchPlaceholder: 'Search records…',
   listFilterLabel: 'Filter',
@@ -273,7 +245,6 @@ export const screening = {
   listRecordsLabel: 'records',
   progressDecided: '{{x}} of {{n}} decided',
   progressYouLeft: 'you: {{m}} left',
-  progressInFullText: '{{k}} in full text →',
   emptyView: 'No records in this view',
   noRecordsMatch: 'No records match',
   clearFilters: 'Clear filters',
@@ -283,11 +254,10 @@ export const screening = {
   selectAllRecords: 'Select all records',
   removeFilterAria: 'Remove filter {{label}}',
 
-  // Protocol criteria beside the record (`CriteriaPanel`).
+  // Protocol criteria on the full-text record (`CriteriaPanel`).
   criteriaToggle: 'Criteria ({{n}})',
   criteriaInclusion: 'Include if',
   criteriaExclusion: 'Exclude if',
-  criteriaRailLabel: 'Screening criteria',
 
   // Reviewer note on a decision (`DecisionNote`) and the arbitrator's view of it.
   noteAdd: 'Add note',
@@ -301,6 +271,8 @@ export const screening = {
     'Who decides changed while this was open. It has been reloaded; check your choice and save again.',
   errConfirmNeeded: 'The articles this change affects are different now. Save again to check them.',
   errNcbiEmailMissing: 'PubMed is not configured on this server. Ask an administrator.',
+  errSettledByColleague: 'A colleague settled this record the same way.',
+  errSettledByColleagueNote: 'A colleague settled this record the same way. Your note was not stored.',
   errReviewerCap: 'This record already has all its reviewers.',
   errReasonsChanged: "The protocol's exclusion reasons changed. Reload and pick again.",
   errNotConfigured: 'Screening is not set up for this project.',
@@ -319,10 +291,22 @@ export const screening = {
   errAiNoActiveRun: 'There is no AI pre-screen to cancel.',
   errAiMissingKey: "Add an API key for the project's AI engine in Settings.",
   errAiVisibleLocked: 'AI suggestions are already visible to reviewers and cannot be hidden again.',
-  errAiSuggestionStale: 'The AI suggestion changed. Reload the record and decide again.',
+  errRecordChanged: 'This record changed, so it was read again.',
+  errAiSuggestionStale: 'The AI suggestion changed, so the record was read again. Answer it again.',
   errQueueUnavailable: 'The import queue is unavailable. The import may not have started. Try again later.',
   errorValidation: 'That was not accepted. Check what you entered and try again.',
   errorForbidden: 'You do not have permission to do this.',
   errorNotFound: 'This record no longer exists.',
   errorGeneric: 'Something went wrong. Please try again.',
+  // An answer that was not taken: `answerErrorMessage` fills the count, or the answer.
+  errSettledDifferently: 'A colleague settled this record as {{answer}} meanwhile.',
+  errConfirmStart:
+    'Some articles already have extraction or quality data. A manager confirms the start in Who decides.',
+  errConfirmStartOne:
+    '1 article already has extraction or quality data. A manager confirms the start in Who decides.',
+  errConfirmStartMany:
+    '{{n}} articles already have extraction or quality data. A manager confirms the start in Who decides.',
+  // Said in a toast where no Screening view is open.
+  errAnswerNotSaved: 'Not saved: {{record}}',
+  errAnswerOpen: 'Open',
 } as const;

@@ -1,8 +1,6 @@
 /**
- * The protocol's screening criteria beside the record (spec §9): a collapsed
- * "Criteria (n)" disclosure above the reading column when the panel is docked,
- * an always-open rail when it is maximized. Nothing renders with no criteria.
- * Standalone so the full-text layout can mount it too.
+ * The protocol's screening criteria on the full-text record (spec §9): a collapsed
+ * "Criteria (n)" disclosure. Nothing renders with no criteria.
  */
 import {ChevronRight} from 'lucide-react';
 
@@ -13,10 +11,6 @@ import {t} from '@/lib/copy';
 export interface ScreeningCriteria {
   inclusion: string[];
   exclusion: string[];
-}
-
-export function criteriaCount(criteria: ScreeningCriteria): number {
-  return criteria.inclusion.length + criteria.exclusion.length;
 }
 
 function CriteriaGroup({title, items}: {title: string; items: string[]}) {
@@ -42,20 +36,9 @@ function CriteriaLists({criteria}: {criteria: ScreeningCriteria}) {
   );
 }
 
-export function CriteriaPanel({criteria, variant}: {criteria: ScreeningCriteria; variant: 'rail' | 'disclosure'}) {
-  const count = criteriaCount(criteria);
+export function CriteriaPanel({criteria}: {criteria: ScreeningCriteria}) {
+  const count = criteria.inclusion.length + criteria.exclusion.length;
   if (count === 0) return null;
-
-  if (variant === 'rail') {
-    return (
-      <aside
-        aria-label={t('screening', 'criteriaRailLabel')}
-        className="flex flex-col gap-3 self-start rounded-md border border-border/40 p-3 lg:sticky lg:top-4"
-      >
-        <CriteriaLists criteria={criteria} />
-      </aside>
-    );
-  }
 
   return (
     <Collapsible>

@@ -16,9 +16,14 @@ vi.mock('@/hooks/hitl/useProjectMembers', () => ({
 }));
 
 import {invalidateScreening} from '@/lib/query-keys/screening';
+import {quiet, stopAnswerClock} from '@/test/helpers/answerClock';
 import {group, groupCopy} from '@/test/helpers/duplicateGroups';
-import {BASE, ok, fail, PAIR, THREE, LAST, check, quiet, press, place, onGroup, button, said, tick, cover, start, serve, show} from '@/test/helpers/duplicatesView';
+import {BASE, ok, fail, PAIR, THREE, LAST, check, press, place, onGroup, button, said, tick, cover, start, serve, show} from '@/test/helpers/duplicatesView';
+import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
+
+settleRequestsBetweenTests();
+stopAnswerClock();
 
 describe('DuplicatesView: a pair', () => {
   it('asks one question, with Different on the left and Same record on the right, both neutral', async () => {
@@ -201,6 +206,7 @@ describe('DuplicatesView: one press, one group', () => {
     press('u');
     expect(screen.getByRole('heading', {level: 2})).toHaveTextContent('Group 1 of 2');
     expect(button('Next group')).toBeDisabled();
+    await waitFor(() => expect(api.answers).toHaveLength(1));
     release();
     await onGroup(1, 1);
     await waitFor(() => expect(button('Same record')).toBeEnabled());

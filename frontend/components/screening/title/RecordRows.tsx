@@ -1,0 +1,341 @@
+/**
+ * The rows of All records and Second look: a table, and a card per record on a phone. The list is
+ * one tab stop: arrows and J / K move, Enter opens, Space or `x` checks. Coming back from a record gives
+ * its row the focus. Above 100 rows only a window of them mounts. Also the line both lists show
+ * while an answer is not saved, or when one was refused.
+ */
+import {useEffect, useRef, useState, type KeyboardEvent, type ReactNode} from 'react';
+import {useSearchParams} from 'react-router';
+
+import {WindowSpacer} from '@/components/shared/list';
+import {Button} from '@/components/ui/button';
+import {Checkbox} from '@/components/ui/checkbox';
+import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui/table';
+import {useIsNarrow} from '@/hooks/use-mobile';
+import {useAnswerQueue, useNewRefusal} from '@/hooks/screening/useAnswerQueue';
+import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
+import {useRecordWindow} from '@/hooks/useRecordWindow';
+import {t} from '@/lib/copy';
+import {TABLE_CELL_CLASS} from '@/lib/table-constants';
+import {cn} from '@/lib/utils';
+import type {ScreeningRecordRow} from '@/services/screeningService';
+
+const HEAD_CLASS = cn(TABLE_CELL_CLASS, 'h-8 text-[11px] font-medium uppercase tracking-wider text-muted-foreground');
+const CELL_CLASS = cn(TABLE_CELL_CLASS, 'py-1.5 text-[13px]');
+const BOX_CLASS = 'relative z-10 h-3.5 w-3.5 rounded-sm [@media(pointer:coarse)]:after:-inset-4';
+const OPEN_CLASS =
+  'block w-full min-w-0 rounded-sm text-left text-foreground after:absolute after:inset-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring';
+// What the window estimates with; a mounted row is measured.
+const ROW_HEIGHT = 48;
+const HEADER_HEIGHT = 32;
+const CARD_HEIGHT = 80;
+
+/** The row last opened from each list, until that list shows again. */
+const opened = new Map<string, string>();
+
+/** Opens a record with a history step, so that the browser's Back returns to the list. */
+export function useOpenRecord(projectId: string, list: 'all_records' | 'second_look') {
+  const [, setSearchParams] = useSearchParams();
+  return (
+    row: ScreeningRecordRow,
+    view: 'all_records' | 'second_look' | 'full_text' = list,
+    options?: {replace: boolean},
+  ) => {
+    opened.set(`${projectId}:${list}`, row.assignment_id);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('screeningTab', view);
+      next.set('article', row.article_id);
+      next.delete('status');
+      next.delete('read');
+      return next;
+    }, options);
+  };
+}
+
+/** "1 answer not saved": Retry opens the record, where it can be sent again. `Announcer` reads it out. */
+export function UnsavedLine({projectId, className}: {projectId: string; className?: string}) {
+  const {state} = useAnswerQueue(projectId);
+  const refusal = useNewRefusal(state);
+  const [, setSearchParams] = useSearchParams();
+  const {failed} = state;
+  if (!failed) return refusal && <p className={cn('shrink-0 text-[13px] text-foreground', className)}>{refusal}</p>;
+  const open = () =>
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('screeningTab', 'title_abstract');
+      // A queue answer comes back in the queue; a change or a ruling on its own record.
+      ['article', 'status', 'read'].forEach((name) => next.delete(name));
+      if (failed.kind === 'answer') next.set('read', '1');
+      else next.set('article', failed.record.articleId);
+      return next;
+    });
+  return (
+    <p className={cn('flex shrink-0 items-center gap-2 text-[13px] text-foreground', className)}>
+      {t('screeningLists', 'notSaved')}
+      <Button type="button" size="xs" variant="outline" onClick={open}>
+        {t('screeningLists', 'retry')}
+      </Button>
+    </p>
+  );
+}
+
+export interface RecordColumn {
+  header: string;
+  /** Width, and the container width under which the column goes. */
+  className?: string;
+  cell: (row: ScreeningRecordRow) => ReactNode;
+}
+
+interface Checks {
+  /** Article ids. */
+  ids: ReadonlySet<string>;
+  onChange: (ids: ReadonlySet<string>) => void;
+}
+
+interface RecordRowsProps {
+  /** Which list of which project: what Back returns to. */
+  memory: string;
+  rows: ScreeningRecordRow[];
+  /** Under the title in the table. */
+  subtitle: (row: ScreeningRecordRow) => ReactNode;
+  /** The columns after Record. */
+  columns: RecordColumn[];
+  /** A phone's card: under the title, and at its right. */
+  card: (row: ScreeningRecordRow) => {body: ReactNode; aside?: ReactNode};
+  checks?: Checks;
+  onOpen: (row: ScreeningRecordRow) => void;
+}
+
+export function RecordRows({memory, rows, subtitle, columns, card, checks, onOpen}: RecordRowsProps) {
+  const isNarrow = useIsNarrow();
+  // State, not a ref: the row window reads the scroller during render.
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const [returned] = useState(() => opened.get(memory) ?? null);
+  const [cursor, setCursor] = useState(returned);
+  const [anchor, setAnchor] = useState<string | null>(null);
+  /** The row that takes the focus once it is mounted. */
+  const toFocus = useRef(returned);
+  const cursorIndex = rows.findIndex((row) => row.assignment_id === cursor);
+  const rowWindow = useRecordWindow({
+    count: rows.length,
+    scroller,
+    rowHeight: isNarrow ? CARD_HEIGHT : ROW_HEIGHT,
+    headerHeight: isNarrow ? 0 : HEADER_HEIGHT,
+    itemKey: (index) => rows[index].assignment_id,
+    cursorIndex: scroller ? cursorIndex : -1,
+    cursorKey: cursor,
+  });
+  const mounted = rowWindow.indexes ?? rows.map((_, index) => index);
+  // The one tab stop: the cursor row, or the first mounted one while that is not there.
+  const stop = mounted.includes(cursorIndex) ? cursorIndex : mounted[0];
+
+  useEffect(() => {
+    opened.delete(memory);
+  }, [memory]);
+
+  useEffect(() => {
+    const key = toFocus.current;
+    if (key === null || !scroller) return;
+    // Settled or removed meanwhile: it must not take the focus if it is ever back.
+    if (!rows.some((row) => row.assignment_id === key)) {
+      toFocus.current = null;
+      return;
+    }
+    const target = [...scroller.querySelectorAll<HTMLElement>('[data-row-open]')].find(
+      (element) => element.dataset.rowOpen === key,
+    );
+    if (!target) return;
+    toFocus.current = null;
+    target.focus();
+  });
+
+  const move = (step: 1 | -1) => {
+    const at = cursorIndex < 0 ? 0 : Math.min(Math.max(cursorIndex + step, 0), rows.length - 1);
+    const key = rows[at]?.assignment_id ?? null;
+    toFocus.current = key;
+    setCursor(key);
+  };
+
+  const check = (row: ScreeningRecordRow, range: boolean) => {
+    if (!checks) return;
+    const next = new Set(checks.ids);
+    const value = !next.has(row.article_id);
+    const to = rows.indexOf(row);
+    const from = range ? rows.findIndex((other) => other.article_id === anchor) : -1;
+    const span = from < 0 ? [row] : rows.slice(Math.min(from, to), Math.max(from, to) + 1);
+    for (const each of span) {
+      if (value) next.add(each.article_id);
+      else next.delete(each.article_id);
+    }
+    checks.onChange(next);
+    setAnchor(row.article_id);
+  };
+
+  useKeyboardShortcuts({
+    enabled: rows.length > 0,
+    bindings: [
+      {type: 'chord', key: 'j', yieldToPanel: true, handler: () => move(1)},
+      {type: 'chord', key: 'k', yieldToPanel: true, handler: () => move(-1)},
+      {
+        type: 'chord',
+        key: 'x',
+        yieldToPanel: true,
+        ignoreRepeat: true,
+        handler: () => check(rows[Math.max(cursorIndex, 0)], false),
+      },
+    ],
+  });
+
+  // The arrows and Space act from a row only: elsewhere they scroll the page.
+  const onKeyDown = (event: KeyboardEvent, row: ScreeningRecordRow) => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    if (event.key === ' ' && checks) {
+      event.preventDefault();
+      if (!event.repeat) check(row, false);
+      return;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    move(event.key === 'ArrowDown' ? 1 : -1);
+  };
+
+  const box = (row: ScreeningRecordRow) => (
+    <Checkbox
+      tabIndex={-1}
+      checked={checks?.ids.has(row.article_id)}
+      onClick={(event) => {
+        event.stopPropagation();
+        check(row, event.shiftKey);
+      }}
+      aria-label={t('screening', 'selectRecord').replace('{{title}}', () => row.title)}
+      className={BOX_CLASS}
+    />
+  );
+
+  const opener = (row: ScreeningRecordRow, index: number, className: string) => (
+    // Stretched over the row by its ::after: the whole row opens the record.
+    <button
+      type="button"
+      data-row-open={row.assignment_id}
+      tabIndex={index === stop ? 0 : -1}
+      onFocus={() => setCursor(row.assignment_id)}
+      onClick={() => onOpen(row)}
+      onKeyDown={(event) => onKeyDown(event, row)}
+      // A button is pressed when Space is let go: here it has checked the row.
+      onKeyUp={(event) => event.key === ' ' && checks && event.preventDefault()}
+      className={cn(OPEN_CLASS, className)}
+    >
+      {row.title}
+    </button>
+  );
+
+  const rowProps = (row: ScreeningRecordRow, index: number) => ({
+    ref: rowWindow.measureElement,
+    'data-index': index,
+    'data-record-row': row.assignment_id,
+    'data-cursor': row.assignment_id === cursor || undefined,
+  });
+
+  const checkedShown = checks ? rows.filter((row) => checks.ids.has(row.article_id)).length : 0;
+  const allChecked = rows.length > 0 && checkedShown === rows.length;
+  const checkAll = () => {
+    if (!checks) return;
+    const next = new Set(checks.ids);
+    for (const row of rows) {
+      if (allChecked) next.delete(row.article_id);
+      else next.add(row.article_id);
+    }
+    checks.onChange(next);
+  };
+
+  return (
+    // @container: the columns follow the list's own width, which a docked panel narrows.
+    <div
+      ref={setScroller}
+      data-record-scroller=""
+      className="@container flex min-h-0 flex-1 flex-col overflow-auto rounded-md border border-border/40"
+    >
+      {isNarrow ? (
+        <div role="list">
+          <WindowSpacer height={rowWindow.before} as="div" />
+          {mounted.map((index) => {
+            const row = rows[index];
+            const {body, aside} = card(row);
+            return (
+              <div
+                key={row.assignment_id}
+                role="listitem"
+                {...rowProps(row, index)}
+                className={cn(
+                  'relative flex items-start gap-3 border-b border-border/40 p-2 hover:bg-muted/50',
+                  row.assignment_id === cursor && 'ring-1 ring-inset ring-ring/60',
+                )}
+              >
+                {checks && <div className="flex h-5 items-center">{box(row)}</div>}
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  {opener(row, index, 'text-[13px] font-medium')}
+                  {body}
+                </div>
+                {aside}
+              </div>
+            );
+          })}
+          <WindowSpacer height={rowWindow.after} as="div" />
+        </div>
+      ) : (
+        <Table containerClassName="overflow-visible" className="w-full table-fixed" aria-rowcount={rows.length + 1}>
+          <TableHeader className="sticky top-0 z-10 bg-background">
+            <TableRow aria-rowindex={1} className="h-8 border-b border-border/40 hover:bg-transparent">
+              {checks && (
+                <TableHead className={cn(HEAD_CLASS, 'w-[36px]')}>
+                  <Checkbox
+                    checked={allChecked ? true : checkedShown > 0 ? 'indeterminate' : false}
+                    onCheckedChange={checkAll}
+                    aria-label={t('screening', 'selectAllRecords')}
+                    className={BOX_CLASS}
+                  />
+                </TableHead>
+              )}
+              <TableHead className={HEAD_CLASS}>{t('screeningLists', 'columnRecord')}</TableHead>
+              {columns.map((column) => (
+                <TableHead key={column.header} className={cn(HEAD_CLASS, column.className)}>
+                  {column.header}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <WindowSpacer height={rowWindow.before} as="tr" />
+            {mounted.map((index) => {
+              const row = rows[index];
+              return (
+                <TableRow
+                  key={row.assignment_id}
+                  aria-rowindex={index + 2}
+                  {...rowProps(row, index)}
+                  className={cn(
+                    'relative border-b border-border/30 transition-colors duration-75 hover:bg-muted/40',
+                    row.assignment_id === cursor && 'ring-1 ring-inset ring-ring/60',
+                  )}
+                >
+                  {checks && <TableCell className={cn(CELL_CLASS, 'relative z-10')}>{box(row)}</TableCell>}
+                  <TableCell className={cn(CELL_CLASS, 'min-w-0')}>
+                    {opener(row, index, 'truncate font-medium')}
+                    <span className="block truncate text-muted-foreground">{subtitle(row)}</span>
+                  </TableCell>
+                  {columns.map((column) => (
+                    <TableCell key={column.header} className={cn(CELL_CLASS, column.className)}>
+                      {column.cell(row)}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              );
+            })}
+            <WindowSpacer height={rowWindow.after} as="tr" />
+          </TableBody>
+        </Table>
+      )}
+    </div>
+  );
+}

@@ -1,10 +1,10 @@
 ---
 status: stable
-last_reviewed: 2026-12-25
+last_reviewed: 2026-12-26
 owner: '@raphaelfh'
 ---
 
-> **Status:** Stable · Last reviewed: 2026-12-25 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-26 · Owner: @raphaelfh
 
 # Side Panels — Design System
 
@@ -117,9 +117,11 @@ group, so the next child needs no layout change. Nothing is listed in it before 
 All shortcut handlers MUST use the shared `useKeyboardShortcuts` hook so input-focus and dialog-open guards behave uniformly. Its guards, per binding:
 
 - **Typing and modifiers:** a bare key (a sequence, or a chord without `mod`) never fires in an input, textarea or contenteditable, and only while no modifier is held. A `mod` chord types nothing, so it fires mid-field unless it sets `allowInInputs: false` (the run screens' `⌘K`).
-- **Dialogs:** nothing fires while an open `role="dialog"` (Radix Dialog or Popover) is in the document, unless a chord sets `allowInDialogs` — for keys that operate that dialog, like the palette's own `⌘K` and `Esc`. The document is queried only for a keystroke that matches a binding.
-- **Focused controls:** a `mod` chord claims its keystroke in the capture phase, before the focused control reacts to it. Radix primitives skip a key already `defaultPrevented`, so `⌘↵` on a focused Select trigger moves to the next required field instead of opening the select. A bare key reaches the focused control first (bubble phase), so `Esc` still closes the innermost Radix layer.
-- **Known gap:** the dialog guard does not match `role="alertdialog"`. A binding that must stay quiet under a confirm passes `enabled: false` while the confirm is pending.
+- **Dialogs:** nothing fires while an open dialog, confirm, menu or listbox is in the document, unless a chord sets `allowInDialogs` — for keys that operate that dialog, like the palette's own `⌘K` and `Esc`. The document is queried only for a keystroke that matches a binding.
+- **Focused controls:** a `mod` chord claims its keystroke in the capture phase, before the focused control reacts to it. Radix primitives skip a key already `defaultPrevented`, so `⌘↵` on a focused Select trigger moves to the next required field instead of opening the select. A bare key reaches the focused control first (bubble phase), so `Esc` still closes the innermost Radix layer. A page key that must not act on what a side panel covers, or while the panel has the focus, sets `yieldToPanel`.
+- **After `G`:** the window has one memory of the prefix, for every mounted hook. For 1.5 s the next letter, digit or symbol belongs to the sequence: it runs the bound one or nothing, never a page key. Enter, Esc and arrows work as usual and end the wait. A listener outside the hook asks `prefixBefore(event)` first, as `screeningKeyAction` does.
+- **Single keys off:** a person can switch off every key pressed without `⌘` or `Ctrl` that types a character, and the `G` sequences (WCAG 2.1.4). Enter, Esc, arrows and mod chords stay. `lib/singleKeys.ts` keeps it in the browser as `prumo:single-keys`; `KbdBadge` and `IconButton` then drop the hint of such a key; a control that says its key in text or sets `aria-keyshortcuts` itself reads `useSingleKeys()`.
+- **One press, one answer:** keys that store an answer also pass `useAnswerGuard(subject, {sameKeyMs, burstMs})`, which refuses them for 350 ms after a new subject, while there is none, and in a burst of the same key.
 
 ## 8. Accessibility
 
@@ -148,7 +150,14 @@ const panel = useSidePanel('duplicates'); // page type
 
 - **One panel per page, one view at a time.** `AppShell` holds the slot; the page's content goes
   there through a portal and keeps the page's context and state. `panel.show(id)` opens a view for
-  an action that asks for it. It never opens by itself. A page without views has no toggle.
+  an action that asks for it. It opens by itself only as `openFirst` says. A page without views has no toggle.
+- **A main view:** `useSidePanel('screening-record', {start: 'criteria', openFirst: true})`. The page
+  starts at `start` whatever was open last; `openFirst` opens it on a first visit, from 800 px. The
+  other views are visits: Escape, Close or the button that opened one goes back to the main view,
+  open or closed as it was. Only the toggle and `mod+Shift+B` change what is remembered. Escape on
+  the main view is left to the page.
+- **`inPage`** on a view: where the panel would cover the page, the page draws that view itself. The
+  panel then shows nothing, covers nothing and blocks nothing.
 - **Top row**, level with the header: the view's name, a menu of the views, and the shell's pinned
   toggle over its end (`PIN_ROOM.panelRow`). While it is docked the header leaves no room for the
   toggle. Nothing chosen: the views as a list with icon, name and key, never a count.
@@ -160,7 +169,7 @@ const panel = useSidePanel('duplicates'); // page type
   44 px on a coarse pointer.
 - **Remembered** per person and page type, in this browser: open state, view, width.
 - **Focus:** toggling leaves it alone. Choosing a view focuses its heading. Closing with the focus
-  inside returns it to the toggle. Escape closes, except in a field or under an overlay or tooltip.
+  inside returns it to the toggle, or after a visit to what opened it. Escape closes, except in a field or under an overlay or tooltip.
 - **Role** `complementary`, not a dialog: page keys stay live, so a page pauses its own where a
   view asks for that.
 - **Under 800 px, or a phone on its side** (`useIsPanelCover`): the view covers everything below

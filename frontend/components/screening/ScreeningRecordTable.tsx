@@ -40,8 +40,6 @@ interface ScreeningRecordTableProps {
   isNarrow: boolean;
   showMine: boolean;
   showReason: boolean;
-  /** Full text: the Attached / Missing PDF column. */
-  showPdf: boolean;
   activeArticleId: string | null;
   cursorArticleId: string | null;
   checkedIds: ReadonlySet<string>;
@@ -63,7 +61,7 @@ function RowCheckbox({row, checked, onToggleRow}: {
         onToggleRow(row, {shiftKey: event.shiftKey});
       }}
       aria-label={t('screening', 'selectRecord').replace('{{title}}', row.title)}
-      className="z-10 h-3.5 w-3.5 rounded-sm [@media(pointer:coarse)]:after:-inset-[15px]"
+      className="z-10 h-3.5 w-3.5 rounded-sm [@media(pointer:coarse)]:after:-inset-4"
     />
   );
 }
@@ -74,7 +72,6 @@ export function ScreeningRecordTable({
   isNarrow,
   showMine,
   showReason,
-  showPdf,
   activeArticleId,
   cursorArticleId,
   checkedIds,
@@ -113,7 +110,7 @@ export function ScreeningRecordTable({
               checked={allChecked ? true : checkedVisible > 0 ? 'indeterminate' : false}
               onCheckedChange={toggleAll}
               aria-label={t('screening', 'selectAllRecords')}
-              className="z-10 h-3.5 w-3.5 rounded-sm [@media(pointer:coarse)]:after:-inset-[15px]"
+              className="z-10 h-3.5 w-3.5 rounded-sm [@media(pointer:coarse)]:after:-inset-4"
             />
           </TableHead>
           <TableHead className={HEAD_CLASS}>{t('screening', 'columnTitle')}</TableHead>
@@ -122,7 +119,7 @@ export function ScreeningRecordTable({
             {t('screening', 'columnJournal')}
           </TableHead>
           {showMine && <TableHead className={cn(HEAD_CLASS, 'w-[84px]')}>{t('screening', 'columnMine')}</TableHead>}
-          {showPdf && <TableHead className={cn(HEAD_CLASS, 'w-[84px]')}>{t('screening', 'columnPdf')}</TableHead>}
+          <TableHead className={cn(HEAD_CLASS, 'w-[84px]')}>{t('screening', 'columnPdf')}</TableHead>
           <TableHead className={cn(HEAD_CLASS, 'w-[176px]')}>{t('screening', 'columnStatus')}</TableHead>
           {showReason && <TableHead className={cn(HEAD_CLASS, 'hidden w-[160px] @2xl:table-cell')}>{t('screening', 'columnReason')}</TableHead>}
         </TableRow>
@@ -170,11 +167,9 @@ export function ScreeningRecordTable({
                   {row.my_decision && t('screening', DECISION_LABEL[row.my_decision])}
                 </TableCell>
               )}
-              {showPdf && (
-                <TableCell className={cn(CELL_CLASS, 'text-muted-foreground')}>
-                  {t('screening', row.has_pdf ? 'pdfAttached' : 'pdfMissing')}
-                </TableCell>
-              )}
+              <TableCell className={cn(CELL_CLASS, 'text-muted-foreground')}>
+                {t('screening', row.has_pdf ? 'pdfAttached' : 'pdfMissing')}
+              </TableCell>
               <TableCell className={CELL_CLASS}>
                 <RecordStatusChip
                   status={row.status}

@@ -18,6 +18,7 @@ from app.services.protocol_history import (
     field_origins,
     last_writes,
     protocol_is_empty,
+    protocol_is_unstarted,
     review_type_chosen,
     was_chosen,
 )
@@ -146,6 +147,24 @@ def test_the_switch_never_carries_a_mark():
 def test_protocol_is_empty(over, history, empty):
     values = field_values({"picots_enabled": True, **over})
     assert protocol_is_empty(values, history) is empty
+
+
+def test_a_protocol_with_only_a_search_is_unstarted():
+    searched = {
+        "picots_enabled": True,
+        "search_strategy": "asthma AND child",
+        "published_search_url": "https://example.org/search",
+        "protocol_metadata": {"databases": ["PubMed"], "search_date_from": "2020-01-01"},
+    }
+    values = field_values(searched)
+    assert protocol_is_unstarted(values, []) is True
+    assert protocol_is_empty(values, []) is False
+
+    begun = field_values(
+        {**searched, "picots_config_ai_review": {"population": {"description": "Adults"}}}
+    )
+    assert protocol_is_unstarted(begun, []) is False
+    assert protocol_is_empty(begun, []) is False
 
 
 def test_only_criteria_and_slot_changes_after_the_start_count():

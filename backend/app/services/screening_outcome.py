@@ -63,6 +63,7 @@ class CurrentRuling:
     created_at: datetime
     decided_by: UUID
     ai_visible_at_decision: bool = False
+    rationale: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

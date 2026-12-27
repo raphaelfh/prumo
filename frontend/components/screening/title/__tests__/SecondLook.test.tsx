@@ -1,0 +1,178 @@
+import {cleanup, screen, waitFor, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
+}));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
+
+import {config, row, VIEWER} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+import {SecondLook} from '@/components/screening/title/SecondLook';
+import {clearAnswerQueues} from '@/lib/screening/answerQueues';
+import type {ScreeningRecordRow} from '@/services/screeningService';
+
+import {address, fakeScrolling, renderList, serveLists, windowWidth} from './listHarness';
+
+type SecondLookRead = NonNullable<ScreeningRecordRow['second_look']>;
+type Given = SecondLookRead['answers'][number];
+
+const mine = (decision: Given['decision']): Given => ({mine: true, reviewer_name: 'Me', decision});
+const theirs = (decision: Given['decision'], name: string | null = 'Ana'): Given => ({
+  mine: false,
+  reviewer_name: name,
+  decision,
+});
+
+function conflict(n: number, look: SecondLookRead | null, overrides: Partial<ScreeningRecordRow> = {}) {
+  return row({
+    article_id: `art${n}`,
+    assignment_id: `a${n}`,
+    queue_rank: n,
+    title: `Record ${n}`,
+    status: 'conflict',
+    second_look: look,
+    ...overrides,
+  });
+}
+
+const differ: SecondLookRead = {why: 'people_differ', answers: [mine('exclude'), theirs('include')]};
+
+const show = (overrides: Parameters<typeof config>[0] = {}) =>
+  renderList(<SecondLook projectId="p1" config={config(overrides)} />, 'second_look');
+
+let restoreScrolling: () => void;
+let width: ReturnType<typeof windowWidth>;
+
+beforeEach(() => {
+  restoreScrolling = fakeScrolling();
+  width = windowWidth(1280);
+});
+
+afterEach(() => {
+  cleanup();
+  clearAnswerQueues();
+  restoreScrolling();
+  width.restore();
+});
+
+describe('SecondLook', () => {
+  it('says how many and lists record, why and answers', async () => {
+    serveLists([conflict(1, differ), row({article_id: 'art9', assignment_id: 'a9', title: 'Decided', status: 'included'})]);
+    show();
+    expect(await screen.findByText('1 record needs a second look.')).toBeInTheDocument();
+    const table = screen.getByRole('table');
+    expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
+      'Record',
+      'Why',
+      'Answers',
+    ]);
+    const [, only, ...rest] = within(table).getAllByRole('row');
+    expect(rest).toEqual([]);
+    expect(only).toHaveTextContent('You and Ana differ');
+    expect(only).toHaveTextContent('You: Exclude');
+    expect(only).toHaveTextContent('Ana: Include');
+  });
+
+  it('gives each reason its sentence', async () => {
+    serveLists([
+      conflict(1, differ),
+      conflict(2, {why: 'people_differ', answers: [theirs('exclude', 'Ana'), theirs('include', 'Bo')]}),
+      conflict(3, {why: 'people_differ', answers: [mine('exclude'), theirs('include', null)]}),
+      conflict(4, {why: 'maybe', answers: [mine('maybe')]}),
+      conflict(5, {why: 'maybe', answers: [mine('include'), theirs('maybe')]}),
+      conflict(6, {why: 'copies_differ', answers: [mine('include')]}),
+    ]);
+    show();
+    await screen.findByText('6 records need a second look.');
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    const sentences = [
+      'You and Ana differ',
+      'Ana and Bo differ',
+      'You and another reviewer differ',
+      'Your maybe',
+      'An answer was Maybe',
+      'A removed copy was answered differently',
+    ];
+    rows.forEach((line, index) => expect(line).toHaveTextContent(sentences[index]));
+  });
+
+  it('a row without second_look (old API) has no sentence and still opens', async () => {
+    const user = userEvent.setup();
+    serveLists([conflict(1, null)]);
+    show();
+    await screen.findByText('1 record needs a second look.');
+    const line = within(screen.getByRole('table')).getAllByRole('row')[1];
+    expect(line).not.toHaveTextContent(/differ|maybe/i);
+    await user.click(screen.getByRole('button', {name: 'Record 1'}));
+    expect(address().get('article')).toBe('art1');
+    expect(address().get('screeningTab')).toBe('second_look');
+  });
+
+  it('a full-text row links to full_text with its record', async () => {
+    const user = userEvent.setup();
+    serveLists([], [conflict(2, differ, {phase: 'full_text'})]);
+    show({full_text_reviewer_count: 2});
+    const open = await screen.findByRole('button', {name: 'Record 2'});
+    expect(open.closest('tr')).toHaveTextContent('Full text');
+    await user.click(open);
+    expect(address().get('screeningTab')).toBe('full_text');
+    expect(address().get('article')).toBe('art2');
+  });
+
+  it('reads no full text without a full-text step', async () => {
+    const reads = serveLists([conflict(1, differ)]);
+    show();
+    await screen.findByText('1 record needs a second look.');
+    expect(reads).not.toContain('full_text');
+  });
+
+  it('Start opens the first, title and abstract before full text, and so does Enter', async () => {
+    const user = userEvent.setup();
+    serveLists([conflict(5, differ), conflict(3, differ)], [conflict(1, differ, {phase: 'full_text'})]);
+    show({full_text_reviewer_count: 2});
+    await screen.findByText('3 records need a second look.');
+    await user.click(screen.getByRole('button', {name: 'Start'}));
+    expect(address().get('article')).toBe('art3');
+    await user.click(screen.getByRole('button', {name: 'Back to the list'}));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', {name: 'Record 3'})));
+    (document.activeElement as HTMLElement).blur();
+    await user.keyboard('{Enter}');
+    expect(address().get('article')).toBe('art3');
+  });
+
+  it('is one tab stop with arrows, J and K, and Enter opens the row', async () => {
+    const user = userEvent.setup();
+    serveLists([conflict(1, differ), conflict(2, differ)]);
+    show();
+    const first = await screen.findByRole('button', {name: 'Record 1'});
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    first.focus();
+    await user.keyboard('j');
+    expect(document.activeElement).toBe(screen.getByRole('button', {name: 'Record 2'}));
+    await user.keyboard('k{ArrowDown}{Enter}');
+    expect(address().get('article')).toBe('art2');
+  });
+
+  it('at 390 each record is a card: title, why, both answers', async () => {
+    width.set(390);
+    serveLists([conflict(1, differ)]);
+    show();
+    const card = (await screen.findByRole('button', {name: 'Record 1'})).closest<HTMLElement>('[role="listitem"]')!;
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(card).toHaveTextContent(/Record 1.*You and Ana differ.*You: Exclude.*Ana: Include/);
+  });
+
+  it('says that nothing needs a second look', async () => {
+    serveLists([row()]);
+    show();
+    expect(await screen.findByText('Nothing needs a second look.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Start'})).toBeNull();
+  });
+
+  it('tells a viewer who sees it here', async () => {
+    serveLists([row({status: 'in_review'})]);
+    show(VIEWER);
+    expect(await screen.findByText('People who screen see here what needs a second look.')).toBeInTheDocument();
+  });
+});

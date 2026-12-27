@@ -170,6 +170,17 @@ describe('PrismaCountsPanel', () => {
     expect(screen.queryByText('Records screened')).toBeNull();
   });
 
+  it.each([
+    ['the empty state', EMPTY, 3],
+    ['the counts', {...COUNTS, other_removed: 7}, 7],
+  ])('PRISMA before screening names the articles as not screened in prumo, in %s', async (_, counts, n) => {
+    server.use(http.get(PRISMA_URL, () => ok({...counts, screening_began: false})));
+    renderPanel();
+    const label = await screen.findByText('Not screened in prumo');
+    expect(label.closest('tr, p')).toHaveTextContent(new RegExp(`^Not screened in prumo\\s*${n}$`));
+    expect(screen.queryByText('Records removed for other reasons')).toBeNull();
+  });
+
   it('shows the counts, not the empty state, when records only wait to be screened', async () => {
     server.use(http.get(PRISMA_URL, () => ok({...EMPTY, not_yet_screened: 4})));
     renderPanel();

@@ -42,6 +42,10 @@ function parseBlock(selector: string): Theme {
   for (const m of css.slice(from, end).matchAll(/--([a-z0-9-]+):\s*([\d.]+)\s+([\d.]+)%\s+([\d.]+)%\s*;/g)) {
     theme[m[1]] = hslToRgb(Number(m[2]), Number(m[3]), Number(m[4]));
   }
+  // A token may name another one of the same theme: `--answer-exclude: var(--destructive-text);`.
+  for (const m of css.slice(from, end).matchAll(/--([a-z0-9-]+):\s*var\(--([a-z0-9-]+)\)\s*;/g)) {
+    if (theme[m[2]]) theme[m[1]] = theme[m[2]];
+  }
   return theme;
 }
 
@@ -162,6 +166,32 @@ describe.each(Object.entries(themes))('%s theme contrast', (name, t) => {
     for (const surface of ['background', 'card', 'popover']) {
       expect(ratio(t.muted, t[surface]), surface).toBeGreaterThanOrEqual(1.1);
     }
+  });
+});
+
+/**
+ * Screening answers: the word stays in `foreground`, the hue is on the icon and the border,
+ * over a tint of that hue (8% at rest, 14% hover, 20% pressed, 16% recorded).
+ */
+describe.each(Object.entries(themes))('%s theme answer tints', (_name, t) => {
+  describe.each([
+    ['exclude', 'destructive'],
+    ['maybe', 'warning'],
+    ['include', 'success'],
+  ])('%s', (answer, status) => {
+    it(`has the ${status} text colour and a utility colour`, () => {
+      expect(t[`answer-${answer}`]).toEqual(t[`${status}-text`]);
+      expect(css).toContain(`--color-answer-${answer}: hsl(var(--answer-${answer}));`);
+    });
+
+    it.each([0.08, 0.14, 0.16, 0.2])('word >= 4.5:1, icon and border >= 3:1 on the %s tint', (alpha) => {
+      const hue = t[`answer-${answer}`];
+      for (const surface of ['background', 'card', 'popover', 'muted']) {
+        const fill = tint(hue, t[surface], alpha);
+        expect(ratio(t.foreground, fill), surface).toBeGreaterThanOrEqual(4.5);
+        expect(ratio(hue, fill), surface).toBeGreaterThanOrEqual(3);
+      }
+    });
   });
 });
 

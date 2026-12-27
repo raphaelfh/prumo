@@ -20,10 +20,10 @@ _FT = "?tab=screening&screeningTab=full_text"
 HREFS: dict[OverviewActionKey, str] = {
     "import_references": "?tab=articles",
     "plan_eligibility": "?tab=protocol&section=eligibility",
-    "set_up_screening": "?tab=screening&screeningTab=settings",
-    "screen_title_abstract": f"{_TA}&status=to_screen",
+    "set_up_screening": _TA,
+    "screen_title_abstract": _TA,
     "screen_full_text": f"{_FT}&status=to_screen",
-    "resolve_conflicts": f"{_TA}&status=conflict",
+    "resolve_conflicts": "?tab=screening&screeningTab=second_look",
     "attach_missing_pdfs": f"{_FT}&pdf=missing&status=all",
     "set_up_extraction": "?tab=extraction&extractionTab=configuration",
     "open_included_reports": "?tab=extraction&scope=included",

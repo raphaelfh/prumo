@@ -1,4 +1,4 @@
-/** Shared fixtures for the ScreeningWorkspace suites (title/abstract list + keyboard, full text). */
+/** Shared fixtures of the screening suites, and the full-text workspace with its helpers. */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen} from '@testing-library/react';
 import {http, HttpResponse} from 'msw';
@@ -17,6 +17,7 @@ import type {
 import {server} from '@/test/mocks/server';
 
 export const RECORDS_URL = '*/api/v1/projects/:projectId/screening/records';
+const FILES_URL = '*/api/v1/articles/:articleId/files';
 const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
 export const DECIDE_URL = '*/api/v1/screening/assignments/:assignmentId/decisions';
 export const ARBITRATE_URL = '*/api/v1/screening/assignments/:assignmentId/arbitration';
@@ -54,9 +55,12 @@ export function row(overrides: Partial<ScreeningRecordRow> = {}): ScreeningRecor
   };
 }
 
-export const ALPHA = row();
-export const BETA = row({article_id: 'art2', assignment_id: 'a2', queue_rank: 2, title: 'Beta cohort'});
+/** What the title/abstract step left on a report. */
+export const FT = {phase: 'full_text', ta_outcome: 'include', ta_outcome_kind: 'consensus', ta_reviewer_count: 2} as const;
+export const ALPHA = row(FT);
+export const BETA = row({...FT, article_id: 'art2', assignment_id: 'a2', queue_rank: 2, title: 'Beta cohort'});
 export const GAMMA = row({
+  ...FT,
   article_id: 'art3',
   assignment_id: 'a3',
   queue_rank: 3,
@@ -83,14 +87,19 @@ export function config(overrides: Partial<ScreeningConfigRead> = {}): ScreeningC
   };
 }
 
+/** Full text on, with kept records in it. */
+export function ftConfig(overrides: Partial<ScreeningConfigRead> = {}): ScreeningConfigRead {
+  return config({full_text_reviewer_count: 2, full_text_enrolled: 4, ...overrides});
+}
+
 export function records(rows: ScreeningRecordRow[], phase: ScreeningPhase = 'title_abstract'): ScreeningRecordsRead {
   return {exclusion_reasons: [], inclusion_criteria: [], phase, removed_duplicate_ids: [], reviewer_count: 2, rows};
 }
 
-/** A mutable records read: assign `current.rows` before a refetch. */
-export function serveRecords(initial: ScreeningRecordRow[], phase: ScreeningPhase = 'title_abstract') {
+/** A mutable full-text records read: assign `current.rows` before a refetch. */
+export function serveRecords(initial: ScreeningRecordRow[]) {
   const current = {rows: initial};
-  server.use(http.get(RECORDS_URL, () => ok(records(current.rows, phase))));
+  server.use(http.get(RECORDS_URL, () => ok(records(current.rows, 'full_text'))));
   return current;
 }
 
@@ -127,6 +136,7 @@ export function assignmentFor(r: ScreeningRecordRow): ScreeningAssignmentRead {
 export function serveAssignments(rows: ScreeningRecordRow[], read: (r: ScreeningRecordRow) => ScreeningAssignmentRead = assignmentFor) {
   const calls = {count: 0, ids: [] as string[]};
   server.use(
+    http.get(FILES_URL, () => ok([])),
     http.get(ASSIGNMENT_URL, ({params}) => {
       calls.count += 1;
       calls.ids.push(params.assignmentId as string);
@@ -145,18 +155,17 @@ function LocationProbe() {
 export const search = () => new URLSearchParams(screen.getByTestId('location').textContent ?? '');
 
 export function renderWorkspace({
-  cfg = config(),
-  path = '/projects/p1?tab=screening',
+  cfg = ftConfig(),
+  path = '/projects/p1?tab=screening&screeningTab=full_text',
   cached,
-  phase = 'title_abstract',
-}: {cfg?: ScreeningConfigRead; path?: string; cached?: ScreeningRecordRow[]; phase?: ScreeningPhase} = {}) {
+}: {cfg?: ScreeningConfigRead; path?: string; cached?: ScreeningRecordRow[]} = {}) {
   const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
-  if (cached) client.setQueryData(screeningKeys.records('p1', phase), records(cached, phase));
+  if (cached) client.setQueryData(screeningKeys.records('p1', 'full_text'), records(cached, 'full_text'));
   const view = render(
     <QueryClientProvider client={client}>
       <HeaderActionsProvider>
         <MemoryRouter initialEntries={[path]}>
-          <ScreeningWorkspace projectId="p1" config={cfg} phase={phase} />
+          <ScreeningWorkspace projectId="p1" config={cfg} />
           <LocationProbe />
         </MemoryRouter>
       </HeaderActionsProvider>

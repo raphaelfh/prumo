@@ -1,4 +1,6 @@
 import {useEffect} from 'react';
+import {prefixBefore} from '@/hooks/useKeyboardShortcuts';
+import {singleKeysOn} from '@/lib/singleKeys';
 
 export interface UseListKeyboardShortcutsOptions {
     searchInputRef: React.RefObject<HTMLInputElement | null>;
@@ -15,7 +17,8 @@ export interface UseListKeyboardShortcutsOptions {
 
 /**
  * List toolbar keyboard shortcuts: ⌘F/Ctrl+F focus search, F toggle filter,
- * Escape close popover then clear selection, ⌘A select all visible.
+ * Escape close popover then clear selection, ⌘A select all visible. F waits as
+ * every single key does: not after `G`, nor while single keys are off.
  * Only handles when focus is not in input/textarea.
  */
 export function useListKeyboardShortcuts({
@@ -32,6 +35,7 @@ export function useListKeyboardShortcuts({
     useEffect(() => {
         if (!enabled) return;
         const handleKeyDown = (e: KeyboardEvent) => {
+            const prefix = prefixBefore(e);
             const target = e.target as HTMLElement;
             const inInput =
                 target.tagName === 'INPUT' ||
@@ -48,7 +52,9 @@ export function useListKeyboardShortcuts({
                 !e.metaKey &&
                 !e.ctrlKey &&
                 !e.altKey &&
-                !inInput
+                !inInput &&
+                prefix === null &&
+                singleKeysOn()
             ) {
                 e.preventDefault();
                 setFilterPopoverOpen((prev) => !prev);

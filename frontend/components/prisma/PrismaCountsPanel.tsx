@@ -77,6 +77,11 @@ function externalLines(counts: PrismaCountsRead): Line[] {
   ];
 }
 
+/** Before screening began, nobody removed these records: they were not screened here. An older server sends no flag. */
+function otherRemovedLabel(counts: PrismaCountsRead): string {
+  return t('screening', counts.screening_began === false ? 'prismaNotScreenedInPrumo' : 'prismaOtherRemoved');
+}
+
 function identificationLines(counts: PrismaCountsRead): Line[] {
   return [
     ...counts.identified.map(({source, label, count}) => ({
@@ -88,7 +93,7 @@ function identificationLines(counts: PrismaCountsRead): Line[] {
     {id: 'total', label: t('screening', 'prismaIdentifiedTotal'), count: counts.identified_total},
     {id: 'duplicates', label: t('screening', 'prismaDuplicates'), count: counts.duplicates_removed},
     {id: 'not-retrieved', label: t('screening', 'prismaRecordsNotFound'), count: counts.records_not_found},
-    {id: 'other-removed', label: t('screening', 'prismaOtherRemoved'), count: counts.other_removed},
+    {id: 'other-removed', label: otherRemovedLabel(counts), count: counts.other_removed},
   ];
 }
 
@@ -151,7 +156,7 @@ export function PrismaCountsPanel({projectId}: {projectId: string}) {
       <Notice title={t('screening', 'prismaEmptyTitle')} body={t('screening', 'prismaEmptyBody')}>
         {counts.other_removed > 0 && (
           <p className="text-[13px] text-muted-foreground">
-            <span>{t('screening', 'prismaOtherRemoved')}</span>{' '}
+            <span>{otherRemovedLabel(counts)}</span>{' '}
             <span className="font-medium tabular-nums text-foreground">{counts.other_removed}</span>
           </p>
         )}

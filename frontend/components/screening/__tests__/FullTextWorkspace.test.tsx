@@ -29,12 +29,13 @@ vi.mock('@/components/runs/RunPdfContent', () => ({
 import {toast} from 'sonner';
 
 import {fetchMainFileInfo} from '@/services/articlesService';
-import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
+import type {ScreeningConfigRead} from '@/services/screeningService';
 import {server} from '@/test/mocks/server';
 
 import {
-  config,
   fail,
+  FT,
+  ftConfig,
   assignmentFor,
   MANAGER,
   ok,
@@ -66,7 +67,6 @@ const MAIN_FILE = {
   originalFilename: 'main.pdf',
 };
 
-const FT = {phase: 'full_text', ta_outcome: 'include', ta_outcome_kind: 'consensus', ta_reviewer_count: 2} as const;
 const WITH_PDF = row({...FT, title: 'Sepsis bundles', has_pdf: true});
 const NO_PDF = row({...FT, article_id: 'art2', assignment_id: 'a2', queue_rank: 2, title: 'Asthma cohort'});
 const EXCLUDED = row({
@@ -94,18 +94,8 @@ const GONE = row({
 });
 const FT_ROWS = [WITH_PDF, NO_PDF, EXCLUDED, GONE];
 
-/** Full text on, with kept records in it. */
-function ftConfig(overrides: Partial<ScreeningConfigRead> = {}): ScreeningConfigRead {
-  return config({
-    exclusion_reasons: ['Wrong population'],
-    full_text_reviewer_count: 2,
-    full_text_enrolled: 4,
-    ...overrides,
-  });
-}
-
-function renderFullText(cfg: ScreeningConfigRead = ftConfig(), path = '/projects/p1?tab=screening&screeningTab=full_text') {
-  return renderWorkspace({cfg, path, phase: 'full_text'});
+function renderFullText(cfg: ScreeningConfigRead = ftConfig(), path?: string) {
+  return renderWorkspace({cfg, path});
 }
 
 const originalMatchMedia = window.matchMedia;
@@ -183,7 +173,7 @@ describe('Full-text workspace — list-level states', () => {
     ['a member', REVIEWER],
     ['a viewer', VIEWER],
   ])('says kept records appear by themselves to %s', async (_role, flags) => {
-    serveRecords([], 'full_text');
+    serveRecords([]);
     renderFullText(ftConfig({...flags, full_text_enrolled: 0}));
     expect(await screen.findByRole('heading', {name: 'No records in full text yet'})).toBeInTheDocument();
     expect(screen.getByText('Records kept at title and abstract appear here by themselves.')).toBeInTheDocument();
@@ -211,21 +201,20 @@ describe('Full-text workspace — list-level states', () => {
     const dialog = await screen.findByRole('dialog', {name: /reason/i});
     expect(within(dialog).getAllByRole('button').filter((b) => usual.some((u) => b.textContent?.includes(u))))
       .toHaveLength(7);
-    expect(screen.queryByRole('complementary', {name: 'Screening criteria'})).toBeNull();
     expect(screen.queryByRole('button', {name: /^Criteria \(/})).toBeNull();
   });
 });
 
 describe('Full-text workspace — the list', () => {
   it('lists Not retrieved and hides the Maybe view', async () => {
-    serveRecords(FT_ROWS, 'full_text');
+    serveRecords(FT_ROWS);
     renderFullText(ftConfig(MANAGER));
     expect(await screen.findByRole('tab', {name: /^Not retrieved/})).toBeInTheDocument();
     expect(screen.queryByRole('tab', {name: /^Maybe/})).toBeNull();
   });
 
   it('shows the PDF column and filters missing PDFs', async () => {
-    serveRecords(FT_ROWS, 'full_text');
+    serveRecords(FT_ROWS);
     const user = userEvent.setup();
     renderFullText(ftConfig(MANAGER));
     await screen.findByRole('button', {name: 'Sepsis bundles'});
@@ -244,7 +233,7 @@ describe('Full-text workspace — the list', () => {
   });
 
   it('shows the Reason column by default', async () => {
-    serveRecords(FT_ROWS, 'full_text');
+    serveRecords(FT_ROWS);
     renderFullText(ftConfig(MANAGER));
     await screen.findByRole('button', {name: 'Sepsis bundles'});
     expect(screen.getByRole('columnheader', {name: 'Reason'})).toBeInTheDocument();
@@ -253,14 +242,14 @@ describe('Full-text workspace — the list', () => {
   });
 
   it('shows the full-text decision in the Mine column', async () => {
-    serveRecords(FT_ROWS, 'full_text');
+    serveRecords(FT_ROWS);
     renderFullText(ftConfig(MANAGER));
     const gone = (await screen.findByRole('button', {name: 'Lost report'})).closest('tr')!;
     expect(within(gone).getAllByText('Not retrieved').length).toBeGreaterThan(0);
   });
 
   it('Start screening at full text', async () => {
-    serveRecords(FT_ROWS, 'full_text');
+    serveRecords(FT_ROWS);
     serveAssignments(FT_ROWS);
     server.use(http.get(FILES_URL, () => ok([])));
     const user = userEvent.setup();
@@ -272,14 +261,14 @@ describe('Full-text workspace — the list', () => {
   });
 
   it('shows no Start screening to a viewer', async () => {
-    serveRecords(FT_ROWS, 'full_text');
+    serveRecords(FT_ROWS);
     renderFullText(ftConfig(VIEWER));
     await screen.findByRole('button', {name: 'Sepsis bundles'});
     expect(screen.queryByRole('button', {name: 'Start screening'})).toBeNull();
   });
 
   it('list shortcuts are off while maximized', async () => {
-    serveRecords(FT_ROWS, 'full_text');
+    serveRecords(FT_ROWS);
     serveAssignments(FT_ROWS);
     server.use(http.get(FILES_URL, () => ok([])));
     const user = userEvent.setup();
@@ -299,7 +288,7 @@ describe('Full-text workspace — the list', () => {
 
   it('outer ⇧⌘\\ and Escape win over the nested PDF split, one step per press', async () => {
     setDesktop();
-    serveRecords(FT_ROWS, 'full_text');
+    serveRecords(FT_ROWS);
     serveAssignments(FT_ROWS);
     server.use(
       http.get(FILES_URL, () => ok([MAIN_FILE])),
@@ -340,7 +329,7 @@ describe('Full-text workspace — ?status=', () => {
   it.each(['maybe', 'bogus'])(
     'falls back to the role default for a status the phase lacks (%s)',
     async (status) => {
-      serveRecords(FT_ROWS, 'full_text');
+      serveRecords(FT_ROWS);
       renderFullText(ftConfig(REVIEWER), `/projects/p1?tab=screening&screeningTab=full_text&status=${status}`);
       await waitFor(() => expect(search().get('status')).toBe('to_screen'));
       expect(screen.getByRole('tab', {name: /^To screen/})).toHaveAttribute('aria-selected', 'true');
@@ -349,7 +338,7 @@ describe('Full-text workspace — ?status=', () => {
   );
 
   it('keeps a status the phase lists', async () => {
-    serveRecords(FT_ROWS, 'full_text');
+    serveRecords(FT_ROWS);
     renderFullText(ftConfig(REVIEWER), '/projects/p1?tab=screening&screeningTab=full_text&status=not_retrieved');
     expect(await screen.findByRole('tab', {name: /^Not retrieved/})).toHaveAttribute('aria-selected', 'true');
     expect(search().get('status')).toBe('not_retrieved');
@@ -380,7 +369,7 @@ describe('Export excluded reports', () => {
       outcome: 'exclude',
       outcome_exclusion_reason: 'Wrong population',
     });
-    serveRecords([...FT_ROWS, second], 'full_text');
+    serveRecords([...FT_ROWS, second]);
     const clicks: string[] = [];
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
       clicks.push(this.download);
@@ -396,23 +385,5 @@ describe('Export excluded reports', () => {
     expect(lines[1].startsWith("'=Excluded trial,")).toBe(true);
     expect(lines[2].startsWith('Second excluded,')).toBe(true);
     click.mockRestore();
-  });
-});
-
-describe('Title/abstract progress link', () => {
-  it('opens full text and drops status and article', async () => {
-    const ta: ScreeningRecordRow[] = [row(), row({article_id: 'art2', assignment_id: 'a2', queue_rank: 2, title: 'Beta'})];
-    serveRecords(ta);
-    serveAssignments(ta);
-    const user = userEvent.setup();
-    renderWorkspace({
-      cfg: config({full_text_reviewer_count: 2, full_text_enrolled: 4}),
-      path: '/projects/p1?tab=screening&screeningTab=title_abstract&status=all&article=art1',
-    });
-    await user.click(await screen.findByRole('button', {name: '4 in full text →'}));
-    await waitFor(() => expect(search().get('screeningTab')).toBe('full_text'));
-    expect(search().has('status')).toBe(false);
-    expect(search().has('article')).toBe(false);
-    expect(search().get('tab')).toBe('screening');
   });
 });

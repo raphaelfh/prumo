@@ -1617,6 +1617,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/protocol/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Protocol Search
+         * @description Save the search strategy to the protocol: its query, its limits and the fields sent.
+         */
+        post: operations["save_protocol_search_api_v1_projects__project_id__protocol_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/protocol/versions": {
         parameters: {
             query?: never;
@@ -1969,6 +1989,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/search-strategy/concept-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count Search Concept
+         * @description PubMed's count of one concept alone, and of the query without it.
+         */
+        post: operations["count_search_concept_api_v1_projects__project_id__search_strategy_concept_counts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/search-strategy/known-articles": {
         parameters: {
             query?: never;
@@ -2023,6 +2063,26 @@ export interface paths {
          * @description The MeSH headings that contain a text. The text goes to NLM and is not stored.
          */
         post: operations["search_mesh_headings_api_v1_projects__project_id__search_strategy_mesh_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/search-strategy/protocol": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Search Strategy Protocol
+         * @description The query the protocol holds, and the version of the protocol that wrote it.
+         */
+        get: operations["read_search_strategy_protocol_api_v1_projects__project_id__search_strategy_protocol_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3931,6 +3991,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[ConceptCounts] */
+        ApiResponse_ConceptCounts_: {
+            /** @description Response data */
+            data?: components["schemas"]["ConceptCounts"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[ConsensusResultResponse] */
         ApiResponse_ConsensusResultResponse_: {
             /** @description Response data */
@@ -4805,6 +4882,23 @@ export interface components {
         ApiResponse_ProtocolFacts_: {
             /** @description Response data */
             data?: components["schemas"]["ProtocolFacts"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ProtocolQueryRead] */
+        ApiResponse_ProtocolQueryRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["ProtocolQueryRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -6293,13 +6387,14 @@ export interface components {
              * @enum {string}
              */
             mode: "blocks";
+            peer_review?: components["schemas"]["PeerReview"] | null;
             /** Reused */
             reused: components["schemas"]["ReusedSource"][];
             /**
              * Version
-             * @constant
+             * @enum {integer}
              */
-            version: 1;
+            version: 1 | 2;
         };
         /**
          * CalibrationFigure
@@ -6423,6 +6518,35 @@ export interface components {
             name: string;
             /** Terms */
             terms: (components["schemas"]["MeshTerm"] | components["schemas"]["WordTerm"] | components["schemas"]["NearbyTerm"])[];
+        };
+        /**
+         * ConceptCounts
+         * @description How many records PubMed has for one concept, and for the query without it.
+         */
+        ConceptCounts: {
+            /**
+             * Count
+             * @description The concept alone, without the limits; null when PubMed did not answer.
+             */
+            count: number | null;
+            /**
+             * Without
+             * @description The query without this concept, with the limits; null when fewer than three concepts have a term, or when PubMed did not answer.
+             */
+            without: number | null;
+        };
+        /**
+         * ConceptCountsRequest
+         * @description Count one concept of the saved strategy.
+         */
+        ConceptCountsRequest: {
+            /** Concept Id */
+            concept_id: string;
+            /**
+             * Strategy Version
+             * @description The saved version that is on screen.
+             */
+            strategy_version: number;
         };
         /**
          * ConceptProposal
@@ -9368,6 +9492,23 @@ export interface components {
             reviewer_name: string | null;
         };
         /**
+         * PeerReview
+         * @description Who reviewed the query, when, and the query they read.
+         */
+        PeerReview: {
+            /** Name */
+            name: string;
+            /** Note */
+            note?: string | null;
+            /** Query Text */
+            query_text: string;
+            /**
+             * Reviewed On
+             * Format: date
+             */
+            reviewed_on: string;
+        };
+        /**
          * PersonalAccessTokenCreateRequest
          * @description Body of ``POST /api/v1/me/tokens``.
          */
@@ -9758,6 +9899,12 @@ export interface components {
              * @description Title/abstract assignments that have an outcome: `excluded + sought_for_retrieval`.
              */
             screened_decided: number;
+            /**
+             * Screening Began
+             * @description False until somebody chose who decides or answered a record; the records are then counted in other_removed.
+             * @default true
+             */
+            screening_began: boolean;
             /** Sought For Retrieval */
             sought_for_retrieval: number;
             /**
@@ -10295,7 +10442,7 @@ export interface components {
             draft_id: string;
             /**
              * Version
-             * @description The protocol version they were made at; 0: none.
+             * @description The latest protocol version the questions still stand at; for suggestions (``again.ask``), the version they were made at. 0: none.
              */
             version: number;
         };
@@ -10749,6 +10896,18 @@ export interface components {
              * @description From ``eligibility_criteria.notes``.
              */
             notes: string | null;
+        };
+        /**
+         * ProtocolLimitFields
+         * @description The strategy's limits as the protocol's text fields; null where it sets none.
+         */
+        ProtocolLimitFields: {
+            /** Language Restrictions */
+            language_restrictions?: string | null;
+            /** Search Date From */
+            search_date_from?: string | null;
+            /** Search Date To */
+            search_date_to?: string | null;
         };
         /**
          * ProtocolMarkRead
@@ -11239,6 +11398,56 @@ export interface components {
             section: "question" | "eligibility" | "searches" | "methods" | "registration";
         };
         /**
+         * ProtocolQueryRead
+         * @description Which query the protocol's search text holds, and where it came from.
+         */
+        ProtocolQueryRead: {
+            /**
+             * Databases
+             * @description The databases the protocol names.
+             */
+            databases: string[];
+            /** Document */
+            document: (components["schemas"]["BlocksStrategy"] | components["schemas"]["TextStrategy"]) | null;
+            /**
+             * Origin
+             * @description ``saved``: the text holds a strategy of this project; ``typed``: it holds none; ``none``: the text is blank.
+             * @enum {string}
+             */
+            origin: "saved" | "typed" | "none";
+            /**
+             * Protocol Text
+             * @description The protocol's search text; "" when blank.
+             */
+            protocol_text: string;
+            /**
+             * Protocol Version
+             * @description The protocol version that wrote the text; null before any version, and when the text was changed outside the versions.
+             */
+            protocol_version: number | null;
+            /**
+             * Query Text
+             * @description Null unless ``saved``, like the next two.
+             */
+            query_text: string | null;
+            /**
+             * Question Changed
+             * @description A later version changed the review question or a PICOTS element. False unless ``saved``.
+             */
+            question_changed: boolean;
+            /**
+             * Saved At
+             * @description When it was saved to the protocol; null for the working strategy, which nobody saved there.
+             */
+            saved_at: string | null;
+            /** Saved By Name */
+            saved_by_name: string | null;
+            /** Strategy Version */
+            strategy_version: number | null;
+            /** @description The limits of ``document`` as the protocol's text fields; null unless ``saved``. */
+            written: components["schemas"]["ProtocolLimitFields"] | null;
+        };
+        /**
          * ProtocolRead
          * @description The protocol page in one read: the text, and what the page needs to draw it.
          */
@@ -11261,6 +11470,11 @@ export interface components {
              * @description Nothing has been written to the protocol yet.
              */
             is_empty: boolean;
+            /**
+             * Is Unstarted
+             * @description Nothing but the search part has been written to the protocol.
+             */
+            is_unstarted?: boolean | null;
             /**
              * Labels
              * @description The PICOTS slot labels for the review type.
@@ -11319,7 +11533,7 @@ export interface components {
          *     part of the cross-cutting ``ApiErrorCode`` vocabulary.
          * @enum {string}
          */
-        ProtocolRefusalCode: "FIELD_CLASH" | "STALE_VERSION";
+        ProtocolRefusalCode: "FIELD_CLASH" | "STALE_VERSION" | "STRATEGY_TEXT_TYPED";
         /** ProtocolRefusalDetails */
         ProtocolRefusalDetails: {
             /**
@@ -11399,6 +11613,67 @@ export interface components {
              * @description From ``protocol_metadata.search_date_from``.
              */
             start: string | null;
+        };
+        /**
+         * ProtocolSearchSave
+         * @description One save of the search part of the protocol, with the query of the saved strategy.
+         *
+         *     ``fields`` and ``keep`` hold fields of the searches section only. The query and, for a
+         *     strategy of concepts, the dates and languages come from the strategy.
+         */
+        ProtocolSearchSave: {
+            /**
+             * Base Version
+             * @description The ``base_version`` of the read the fields were edited from.
+             */
+            base_version: number;
+            fields: components["schemas"]["ProtocolFieldsWrite"];
+            /**
+             * Keep
+             * @description "Keep mine": the clashes a refusal showed, sent with the same fields and the same ``base_version``. A kept field is written only while its stored value is still the ``current`` shown; otherwise it clashes again. An entry for a field that does not clash does nothing.
+             */
+            keep?: components["schemas"]["ProtocolClash"][];
+            /**
+             * Note
+             * @description Said in the history; blank is no note.
+             */
+            note?: string | null;
+            /**
+             * Placement
+             * @description What to do with a text somebody typed: write the query in its place, or after it. Null: refuse it (STRATEGY_TEXT_TYPED).
+             */
+            placement?: ("replace" | "append") | null;
+            /**
+             * Strategy Version
+             * @description The saved version of the strategy that is on screen.
+             */
+            strategy_version: number;
+        };
+        /** ProtocolStrategyChangedError */
+        ProtocolStrategyChangedError: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "STRATEGY_CHANGED";
+            /** Details */
+            details?: null;
+            /** Message */
+            message: string;
+        };
+        /**
+         * ProtocolStrategyChangedResponse
+         * @description The 409 body when the strategy is not the version sent: there is nothing to compare.
+         */
+        ProtocolStrategyChangedResponse: {
+            error: components["schemas"]["ProtocolStrategyChangedError"];
+            /**
+             * Ok
+             * @default false
+             */
+            ok: boolean;
+            /** Trace Id */
+            trace_id?: string | null;
         };
         /**
          * ProtocolTypeConfirm
@@ -11657,7 +11932,7 @@ export interface components {
             searched_on?: string | null;
             /**
              * Strategy Version
-             * @description The version of the saved strategy this query is the text of.
+             * @description The version of the strategy this query is the text of, saved or frozen for the protocol.
              */
             strategy_version?: number | null;
         };
@@ -11794,14 +12069,14 @@ export interface components {
         };
         /**
          * RegisterPick
-         * @description Concepts of the saved strategy; their order does not matter.
+         * @description Concepts of a strategy; their order does not matter.
          */
         RegisterPick: {
             /** Concept Ids */
             concept_ids: string[];
             /**
              * Strategy Version
-             * @description The saved strategy the concepts are of.
+             * @description The version of the strategy the concepts are of, saved or frozen for the protocol.
              */
             strategy_version: number;
         };
@@ -11819,7 +12094,7 @@ export interface components {
             searched_on?: string | null;
             /**
              * Strategy Version
-             * @description The saved strategy the concepts are of.
+             * @description The version of the strategy the concepts are of, saved or frozen for the protocol.
              */
             strategy_version: number;
         };
@@ -12845,6 +13120,11 @@ export interface components {
             rationale?: string | null;
             /** Ruled On Decision Ids */
             ruled_on_decision_ids: string[];
+            /**
+             * Seen Ruling Id
+             * @description The `ruling_id` the client showed, null when it showed none. Another ruling made since is not overridden: 409 (SCREENING_STALE_DECISIONS). Left out, nothing is checked.
+             */
+            seen_ruling_id?: string | null;
             /** Selected Decision Id */
             selected_decision_id?: string | null;
         };
@@ -12920,6 +13200,11 @@ export interface components {
              */
             project_id: string;
             /**
+             * Ruling Id
+             * @description The ruling that stands, for a caller with `can_resolve`: send it back as `seen_ruling_id`. Null when there is none.
+             */
+            ruling_id?: string | null;
+            /**
              * Status
              * @enum {string}
              */
@@ -12953,6 +13238,8 @@ export interface components {
             enrolled: number;
             /** Exclusion Reasons */
             exclusion_reasons: string[];
+            /** Full Text Decides */
+            full_text_decides?: ("one_person" | "two_people" | "none") | null;
             /** Full Text Enrolled */
             full_text_enrolled: number;
             /** Full Text Reviewer Count */
@@ -12961,6 +13248,8 @@ export interface components {
             reviewer_capable: number;
             /** Reviewer Count */
             reviewer_count: number | null;
+            /** Title Abstract Decides */
+            title_abstract_decides?: ("one_person" | "two_people" | "none") | null;
         };
         /**
          * ScreeningDecisionCreate
@@ -13020,6 +13309,12 @@ export interface components {
             kind: "solo" | "consensus" | "arbitrated";
             /** Reasons Differ */
             reasons_differ: boolean;
+            /**
+             * Settled By Me
+             * @description The caller recorded what was agreed; false when somebody else did, or nobody.
+             * @default false
+             */
+            settled_by_me: boolean;
         };
         /** ScreeningPhaseChoice */
         ScreeningPhaseChoice: {
@@ -13124,6 +13419,8 @@ export interface components {
          *     it waits outside the queue until a manager settles it; it can still be answered.
          *     ``selected_elsewhere`` is a title/abstract record without an outcome that is selected
          *     outside prumo, so nobody is asked about it; it can still be answered.
+         *     ``my_answered_at`` is the time of the caller's own counted answer. ``second_look`` is
+         *     set only while the caller's ``status`` is ``conflict``.
          */
         ScreeningRecordRow: {
             /**
@@ -13151,6 +13448,8 @@ export interface components {
             ingestion_source: string | null;
             /** Journal Title */
             journal_title: string | null;
+            /** My Answered At */
+            my_answered_at?: string | null;
             /** My Decision */
             my_decision: ("include" | "exclude" | "maybe" | "not_retrieved") | null;
             /** My Exclusion Reason */
@@ -13172,6 +13471,7 @@ export interface components {
             publication_year: number | null;
             /** Queue Rank */
             queue_rank: number;
+            second_look?: components["schemas"]["ScreeningSecondLook"] | null;
             /**
              * Selected Elsewhere
              * @default false
@@ -13197,8 +13497,8 @@ export interface components {
          *
          *     Without ``phase`` (``phase is None``): one row per article in title/abstract
          *     order, the full-text row replacing the title/abstract one once the article is
-         *     in full text; ``reviewer_count`` is the title/abstract count, and the removed
-         *     duplicates are listed by id only in ``removed_duplicate_ids`` (empty on a
+         *     in full text; ``reviewer_count`` is the title/abstract count (null while nobody has
+         *     chosen who decides), and the removed duplicates are listed by id only in ``removed_duplicate_ids`` (empty on a
          *     phased read). ``undoable`` belongs to a phase: null without one.
          */
         ScreeningRecordsRead: {
@@ -13214,10 +13514,38 @@ export interface components {
              */
             removed_duplicate_ids: string[];
             /** Reviewer Count */
-            reviewer_count: number;
+            reviewer_count: number | null;
             /** Rows */
             rows: components["schemas"]["ScreeningRecordRow"][];
             undoable?: components["schemas"]["ScreeningUndoable"] | null;
+        };
+        /**
+         * ScreeningSecondLook
+         * @description Why a record needs a second look, and the answers it has.
+         *
+         *     ``copies_differ``: a removed copy was answered differently; what that answer was is
+         *     never said, and ``answers`` holds only this record's own.
+         */
+        ScreeningSecondLook: {
+            /** Answers */
+            answers: components["schemas"]["ScreeningSecondLookAnswer"][];
+            /**
+             * Why
+             * @enum {string}
+             */
+            why: "people_differ" | "maybe" | "copies_differ";
+        };
+        /** ScreeningSecondLookAnswer */
+        ScreeningSecondLookAnswer: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "include" | "exclude" | "maybe" | "not_retrieved";
+            /** Mine */
+            mine: boolean;
+            /** Reviewer Name */
+            reviewer_name: string | null;
         };
         /**
          * ScreeningUndo
@@ -13375,6 +13703,11 @@ export interface components {
              * @description Whether the caller may paste, log, run again and add files.
              */
             can_review: boolean;
+            /**
+             * Compared With
+             * @description What each row's strategy is compared with: the query in the protocol's text, or the working strategy; null when neither can be told.
+             */
+            compared_with?: ("protocol" | "working") | null;
             /** Searches */
             searches: components["schemas"]["SearchRow"][];
         };
@@ -13496,7 +13829,7 @@ export interface components {
             source_label: string | null;
             /**
              * Strategy
-             * @description Whether the strategy it ran still gives the same query; null for a search made without one, or when the saved strategy cannot be read.
+             * @description Whether what it ran is still the query it is compared with (compared_with); null for a search made without a strategy, or when that cannot be read.
              */
             strategy: ("current" | "earlier") | null;
             /**
@@ -13853,6 +14186,8 @@ export interface components {
         StrategyRead: {
             /** Document */
             document: components["schemas"]["BlocksStrategy"] | components["schemas"]["TextStrategy"];
+            /** @description The limits as the protocol would write them. */
+            protocol_fields?: components["schemas"]["ProtocolLimitFields"] | null;
             /**
              * Query Text
              * @description The PubMed query; "" when there is nothing to search.
@@ -15083,15 +15418,16 @@ export interface components {
              * @enum {string}
              */
             mode: "text";
+            peer_review?: components["schemas"]["PeerReview"] | null;
             /** Query Text */
             query_text: string;
             /** Reused */
             reused: components["schemas"]["ReusedSource"][];
             /**
              * Version
-             * @constant
+             * @enum {integer}
              */
-            version: 1;
+            version: 1 | 2;
         };
         /**
          * TypeLimit
@@ -18964,6 +19300,62 @@ export interface operations {
             };
         };
     };
+    save_protocol_search_api_v1_projects__project_id__protocol_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProtocolSearchSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolRead_"];
+                };
+            };
+            /** @description Not a manager of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Refused: somebody typed the search text and no placement was sent (STRATEGY_TEXT_TYPED), a field changed since the caller read it (FIELD_CLASH), or another version of the strategy is stored (STRATEGY_CHANGED, without details) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtocolRefusalResponse"] | components["schemas"]["ProtocolStrategyChangedResponse"];
+                };
+            };
+            /** @description A strategy with nothing to search, dates or languages beside a strategy of concepts, a field outside the searches section, an unknown or invalid field, or a NUL character */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The strategy was saved by a newer version of prumo */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     list_protocol_versions_api_v1_projects__project_id__protocol_versions_get: {
         parameters: {
             query?: {
@@ -19540,6 +19932,13 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_ScreeningConfigRead_"];
                 };
             };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -19681,7 +20080,14 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_ScreeningRecordsRead_"];
                 };
             };
-            /** @description Screening is not set up for this project */
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Full text was asked for, and the project screens without that step */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19853,6 +20259,81 @@ export interface operations {
                 content?: never;
             };
             /** @description The strategy was saved by a newer version of prumo */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    count_search_concept_api_v1_projects__project_id__search_strategy_concept_counts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConceptCountsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ConceptCounts_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Another version is stored, or none (STRATEGY_CHANGED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request body over 2,000,000 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An unknown concept, a concept without terms, a strategy written as text, or an unknown or invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 60 PubMed term counts or 60 requests a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PubMed is not configured on this server, or the strategy was saved by a newer version of prumo */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -20072,6 +20553,51 @@ export interface operations {
             };
             /** @description MeSH did not answer */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_search_strategy_protocol_api_v1_projects__project_id__search_strategy_protocol_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolQueryRead_"];
+                };
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The working strategy, or the one the protocol holds, was saved by a newer version of prumo */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20445,7 +20971,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No saved strategy, or not the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked */
+            /** @description No strategy saved, or frozen for the protocol, has the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20520,7 +21046,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No saved strategy, or not the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked */
+            /** @description No strategy saved, or frozen for the protocol, has the version sent (STRATEGY_CHANGED); ClinicalTrials.gov was not asked */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20649,7 +21175,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The saved strategy is not the version sent, or the query is not its text (STRATEGY_CHANGED); PubMed was not asked */
+            /** @description No strategy saved, or frozen for the protocol, has the version sent and this query (STRATEGY_CHANGED); PubMed was not asked */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -22694,7 +23220,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Screening not set up, the record is not in conflict, the decisions changed since it was opened, the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED) */
+            /** @description Screening not set up, the record is not in conflict, the decisions changed since it was opened or another ruling was made since (`seen_ruling_id`), the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -22750,7 +23276,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Screening not set up at full text, a first answer in a project that already has extraction or quality data (SCREENING_CONFIRM_NEEDED, with the count in details; a manager starts it), the caller already decided (final in dual review; a solo reviewer may decide again until the record is arbitrated), the record has all its reviewers, the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED) */
+            /** @description Screening not set up at full text, a first answer in a project that already has extraction or quality data (SCREENING_CONFIRM_NEEDED, with the count in details; a manager starts it), the caller already gave another answer (final in dual review; a solo reviewer may decide again until the record is arbitrated; the same answer again stores nothing and returns the record), the record has all its reviewers, the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED) */
             409: {
                 headers: {
                     [name: string]: unknown;

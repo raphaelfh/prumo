@@ -91,6 +91,9 @@
 
   --color-success: hsl(var(--success));
   --color-success-foreground: hsl(var(--success-foreground));
+  --color-answer-exclude: hsl(var(--answer-exclude));
+  --color-answer-maybe: hsl(var(--answer-maybe));
+  --color-answer-include: hsl(var(--answer-include));
 
   --color-warning: hsl(var(--warning));
   --color-warning-foreground: hsl(var(--warning-foreground));
@@ -209,6 +212,10 @@
     --warning-text: 30 95% 33%;
     --info-text: 199 89% 33%;
     --success-text: 142 71% 25%;
+    /* Screening answers: the hue of the icon and border, and of the tint under the word. */
+    --answer-exclude: var(--destructive-text);
+    --answer-maybe: var(--warning-text);
+    --answer-include: var(--success-text);
 
     /* AI accent — used by AI suggestion surfaces (FieldInput pending state,
        AISuggestionReviewPopover). Replaces hard-coded purple-*. Same hue in
@@ -306,6 +313,10 @@
     --warning-text: 38 92% 50%;
     --info-text: 199 89% 48%;
     --success-text: 142 71% 45%;
+    /* Screening answers: the hue of the icon and border, and of the tint under the word. */
+    --answer-exclude: var(--destructive-text);
+    --answer-maybe: var(--warning-text);
+    --answer-include: var(--success-text);
 
     /* AI accent — lifted slightly in dark for legibility on dark surfaces. */
     --ai: 262 83% 68%;

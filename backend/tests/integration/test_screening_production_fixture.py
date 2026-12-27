@@ -249,10 +249,7 @@ def _production_overview(roles: tuple[bool, bool, bool]) -> dict[str, Any]:
             },
         },
         in_scope=1,
-        action=(
-            "screen_title_abstract",
-            "?tab=screening&screeningTab=title_abstract&status=to_screen",
-        ),
+        action=("screen_title_abstract", "?tab=screening&screeningTab=title_abstract"),
     )
 
 
@@ -329,6 +326,7 @@ def _assignment(n: int, *, mine: bool) -> dict[str, Any]:
             "decision": decision,
             "exclusion_reason": reason,
             "reasons_differ": False,
+            "settled_by_me": False,
         }
         if decision
         else None,

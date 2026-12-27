@@ -1389,7 +1389,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0115_search_suggestions"
+    expected_head = "0116_search_strategy_versions"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -4612,3 +4612,57 @@ async def test_0115_search_suggestions_roundtrip(
         for statement in _R115_CLEANUP:
             await session.execute(text(statement))
         await session.commit()
+
+
+# --- 0116: frozen search strategies -----------------------------------------------
+_R116_SHAPE = text(
+    "SELECT to_regclass('public.search_strategy_versions') IS NOT NULL, "
+    "(SELECT relrowsecurity FROM pg_class "
+    " WHERE oid = to_regclass('public.search_strategy_versions')), "
+    "(SELECT count(*) FROM pg_proc WHERE proname = 'refuse_search_strategy_version_change'), "
+    "(SELECT array_agg(tgname::text) FROM pg_trigger "
+    " WHERE tgrelid = to_regclass('public.search_strategy_versions') AND NOT tgisinternal), "
+    "(SELECT array_agg(policyname::text) FROM pg_policies "
+    " WHERE schemaname = 'public' AND tablename = 'search_strategy_versions'), "
+    "(SELECT array_agg(indexname::text ORDER BY indexname) FROM pg_indexes "
+    " WHERE schemaname = 'public' AND tablename = 'search_strategy_versions')"
+)
+
+
+@pytest.mark.asyncio
+async def test_0116_search_strategy_versions_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """The downgrade drops the table and its function; the re-upgrade restores the head shape."""
+    session = migration_session
+    head = [
+        (
+            True,
+            True,
+            1,
+            ["refuse_search_strategy_version_change"],
+            ["deny_all"],
+            [
+                "ix_search_strategy_versions_created_by",
+                "ix_search_strategy_versions_project_created",
+                "search_strategy_versions_pkey",
+            ],
+        )
+    ]
+
+    async def rows(statement: TextClause) -> list[tuple[object, ...]]:
+        found = [tuple(row) for row in (await session.execute(statement)).all()]
+        await session.rollback()
+        return found
+
+    assert await rows(_R116_SHAPE) == head
+    try:
+        _run_alembic("downgrade", "0116_search_strategy_versions-1", database_url=migration_db_url)
+        assert await rows(_R116_SHAPE) == [(False, None, 0, None, None, None)]
+
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        assert await rows(_R116_SHAPE) == head
+    finally:
+        # The scratch database is shared by the whole session.
+        await session.rollback()
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
