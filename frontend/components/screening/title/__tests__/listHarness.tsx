@@ -48,11 +48,11 @@ function Router({list}: {list: ReactNode}) {
   );
 }
 
-export function renderList(list: ReactNode, view: 'all_records' | 'second_look') {
+export function renderList(list: ReactNode, view: 'all_records' | 'second_look', rest = '') {
   const client = new AppQueryClient({defaultOptions: queryDefaultOptions});
   const rendered = render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[`/projects/p1?tab=screening&screeningTab=${view}`]}>
+      <MemoryRouter initialEntries={[`/projects/p1?tab=screening&screeningTab=${view}${rest}`]}>
         <Router list={list} />
         <Location />
       </MemoryRouter>

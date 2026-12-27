@@ -27,7 +27,8 @@ import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {useSidePanel} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
 import {screeningErrorMessage} from '@/lib/screening/errors';
-import {screeningPlace, type ScreeningPlace} from '@/lib/screening/place';
+import {hasFullTextStep, whoDecides} from '@/lib/screening/home';
+import {PLACE_PARAMS, screeningPlace, type ScreeningPlace} from '@/lib/screening/place';
 import type {ScreeningConfigRead} from '@/services/screeningService';
 
 import {CalibrationView} from './calibration/CalibrationView';
@@ -56,7 +57,7 @@ function useGoToView() {
     setSearchParams((previous) => {
       const next = new URLSearchParams(previous);
       next.set(TAB_PARAM, view);
-      ['article', 'status', 'read'].forEach((name) => next.delete(name));
+      PLACE_PARAMS.forEach((name) => next.delete(name));
       return next;
     }, options);
 }
@@ -128,10 +129,12 @@ function CurrentView({projectId, config, check}: ViewProps) {
   const {state: historyState} = useLocation();
   const place = screeningPlace(searchParams, {
     canManage: config.can_manage,
-    chosen: config.reviewer_count !== null,
+    chosen: whoDecides(config).title_abstract !== null,
   });
 
-  const replaceWith = place.replaceWith?.toString() ?? null;
+  // Until full text has its own views, the old screen opens every full-text address and reads it itself.
+  const oldFullText = searchParams.get(TAB_PARAM) === 'full_text' || place.phase === 'full_text';
+  const replaceWith = oldFullText ? null : (place.replaceWith?.toString() ?? null);
   const replaceRef = useRef(() => {});
   useEffect(() => {
     replaceRef.current = () => {
@@ -144,7 +147,7 @@ function CurrentView({projectId, config, check}: ViewProps) {
   }, [replaceWith]);
 
   let other;
-  if (place.view === 'full_text') other = <FullText projectId={projectId} config={config} />;
+  if (oldFullText) other = <FullText projectId={projectId} config={config} />;
   else if (place.view === 'duplicates') other = <DuplicatesView projectId={projectId} config={config} check={check} />;
   else if (place.view === 'calibration') other = <Calibration projectId={projectId} config={config} />;
   if (other) {
@@ -254,7 +257,7 @@ function Calibration({projectId, config}: Omit<ViewProps, 'check'>) {
 function FullText({projectId, config}: Omit<ViewProps, 'check'>) {
   const goTo = useGoToView();
   let body;
-  if (config.reviewer_count === null) {
+  if (whoDecides(config).title_abstract === null) {
     body = (
       <Notice title={t('screening', 'ftNotYetTitle')} body={t('screening', 'ftNotYetBody')}>
         <Button size="sm" onClick={() => goTo('title_abstract')}>
@@ -262,7 +265,7 @@ function FullText({projectId, config}: Omit<ViewProps, 'check'>) {
         </Button>
       </Notice>
     );
-  } else if (config.full_text_reviewer_count === null) {
+  } else if (!hasFullTextStep(config)) {
     body = config.can_manage ? (
       <Notice title={t('screening', 'ftNoStepTitle')}>
         <Button size="sm" onClick={() => goTo('settings', {replace: true})}>

@@ -21,6 +21,7 @@ import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import type {RuledOn} from '@/lib/screening/answerQueue';
 import {holdUnsavedAnswer} from '@/lib/screening/answerQueues';
+import {hasFullTextStep} from '@/lib/screening/home';
 import type {ScreeningView} from '@/lib/screening/place';
 import {recordMode, recordStatus} from '@/lib/screening/recordMode';
 import {secondLookRows} from '@/lib/screening/records';
@@ -70,7 +71,7 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
   const fullText = useScreeningRecords(
     projectId,
     'full_text',
-    inSecondLook && config.full_text_reviewer_count !== null,
+    inSecondLook && hasFullTextStep(config),
   );
   const openRow = useOpenRecord(projectId, 'second_look');
 

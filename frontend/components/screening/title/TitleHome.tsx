@@ -22,6 +22,7 @@ import {t} from '@/lib/copy';
 import type {AnswerQueueState, FailedAnswer} from '@/lib/screening/answerQueue';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
 import {
+  hasFullTextStep,
   homeCounts,
   isNewRecords,
   lastAnswers,
@@ -29,6 +30,7 @@ import {
   whoDecides,
   type HomeCounts,
 } from '@/lib/screening/home';
+import {PLACE_PARAMS} from '@/lib/screening/place';
 import {inMyQueue, isReadOnly} from '@/lib/screening/records';
 import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
 import type {ScreeningConfigRead, ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
@@ -112,7 +114,7 @@ function Home({projectId, config, list, check, request, onSetup, onMethods}: Hom
   // The protocol's own exclusion reasons: the read's may be the usual ones, which are no criteria.
   const criteria = {inclusion, exclusion: config.exclusion_reasons};
   const counts = useScreeningCounts(projectId, !viewer);
-  const hasFullText = config.full_text_reviewer_count !== null;
+  const hasFullText = hasFullTextStep(config);
   // Read here too: a count of 0 may also mean not read yet, or not readable.
   const fullText = useScreeningRecords(projectId, 'full_text', !viewer && hasFullText);
   const refusal = useNewRefusal(state);
@@ -121,11 +123,12 @@ function Home({projectId, config, list, check, request, onSetup, onMethods}: Hom
   const {total, answered, decided, left, held} = numbers;
   const nothingLeft = !viewer && left === 0;
   const newRecords =
-    !viewer && left > 0 && isNewRecords(userId, projectId, rows.filter(inMyQueue).map((r) => r.article_id), total);
+    !viewer && left > 0 && isNewRecords(userId, projectId, 'title_abstract', rows.filter(inMyQueue).map((r) => r.article_id), total);
 
   const heldKey = held.join(',');
   useEffect(() => {
-    if (nothingLeft) rememberDone(userId, projectId, {held: heldKey ? heldKey.split(',') : [], total});
+    if (!nothingLeft) return;
+    rememberDone(userId, projectId, 'title_abstract', {held: heldKey ? heldKey.split(',') : [], total});
   }, [nothingLeft, userId, projectId, heldKey, total]);
 
   const mounted = useRef(true);
@@ -140,7 +143,7 @@ function Home({projectId, config, list, check, request, onSetup, onMethods}: Hom
   const go = (view: string, extra: Record<string, string> = {}) =>
     setSearchParams((previous) => {
       const next = new URLSearchParams(previous);
-      ['article', 'status', 'read'].forEach((name) => next.delete(name));
+      PLACE_PARAMS.forEach((name) => next.delete(name));
       next.set('screeningTab', view);
       Object.entries(extra).forEach(([name, value]) => next.set(name, value));
       return next;

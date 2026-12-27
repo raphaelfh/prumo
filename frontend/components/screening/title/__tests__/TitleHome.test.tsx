@@ -153,13 +153,13 @@ function LocationProbe() {
 const address = () => screen.getByTestId('address').textContent;
 let client: QueryClient;
 
-function renderHome({check, stopped = false}: {check?: DuplicateCheckRead; stopped?: boolean} = {}) {
+function renderHome({check, stopped = false, at = ''}: {check?: DuplicateCheckRead; stopped?: boolean; at?: string} = {}) {
   client = new QueryClient({defaultOptions: {queries: {retry: false}, mutations: {retry: false}}});
   const user = userEvent.setup();
   const view = render(
     <QueryClientProvider client={client}>
       <TooltipProvider delayDuration={0}>
-        <MemoryRouter initialEntries={['/projects/p1?tab=screening']}>
+        <MemoryRouter initialEntries={[`/projects/p1?tab=screening${at}`]}>
           <TitleHome
             projectId="p1"
             config={held.config}
@@ -347,9 +347,10 @@ describe('TitleHome', () => {
         }),
       ),
     );
-    const {user} = renderHome();
+    const {user} = renderHome({at: '&article=a9&phase=full_text&list=1&pdf=missing&status=all'});
     await user.click(await screen.findByRole('button', {name: 'Undo'}));
-    await waitFor(() => expect(address()).toContain('read=1'));
+    // Nothing of the place before stays.
+    await waitFor(() => expect(address()).toBe('?tab=screening&screeningTab=title_abstract&read=1'));
   });
 
   it('a press on Undo counts when the save of that answer ends under it', async () => {

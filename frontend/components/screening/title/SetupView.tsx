@@ -6,6 +6,7 @@ import {Link} from 'react-router';
 
 import {Button} from '@/components/ui/button';
 import {t} from '@/lib/copy';
+import {whoDecides} from '@/lib/screening/home';
 import type {ScreeningConfigRead} from '@/services/screeningService';
 import {WhoDecides, WhoDecidesRead} from '../WhoDecides';
 
@@ -18,7 +19,7 @@ export function SetupView({projectId, config}: {projectId: string; config: Scree
       {config.can_manage && (
         <div className="flex flex-col items-start border-t border-border/40 pt-3">
           {/* The server refuses a calibration run before a choice is stored. */}
-          {config.reviewer_count !== null && (
+          {whoDecides(config).title_abstract !== null && (
             <Button asChild variant="ghost" size="sm" className="-ml-2">
               <Link to={{search: '?tab=screening&screeningTab=calibration'}}>
                 {t('screeningHome', 'calibrationLink')}

@@ -10,6 +10,7 @@ import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
 import {screeningErrorMessage} from '@/lib/screening/errors';
+import {hasFullTextStep} from '@/lib/screening/home';
 import {isReadOnly, secondLookRows} from '@/lib/screening/records';
 import {recordName} from '@/lib/screening/recordMeta';
 import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
@@ -51,7 +52,7 @@ function about(row: ScreeningRecordRow): string {
 
 export function SecondLook({projectId, config}: {projectId: string; config: ScreeningConfigRead}) {
   const viewer = isReadOnly(config);
-  const hasFullText = config.full_text_reviewer_count !== null;
+  const hasFullText = hasFullTextStep(config);
   const title = useScreeningRecords(projectId, 'title_abstract', !viewer);
   const fullText = useScreeningRecords(projectId, 'full_text', !viewer && hasFullText);
   const reads = hasFullText ? [title, fullText] : [title];

@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { t } from '@/lib/copy';
+import {PLACE_PARAMS as SCREENING_PLACE} from '@/lib/screening/place';
 import {PILL} from '@/components/ui/pill';
 import {cn} from '@/lib/utils';
 
@@ -54,7 +55,7 @@ const NAME_FOLD = {
 };
 
 /** What a record's address adds to its view's. The switch goes to the view itself. */
-const PLACE_PARAMS: Record<string, readonly string[]> = { screening: ['article', 'status', 'read'] };
+const PLACE_PARAMS: Record<string, readonly string[]> = { screening: SCREENING_PLACE };
 
 interface ViewLabelProps {
   label: string;

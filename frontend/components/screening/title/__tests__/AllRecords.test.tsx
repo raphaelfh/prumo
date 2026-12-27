@@ -166,6 +166,21 @@ describe('AllRecords', () => {
     expect(address().get('article')).toBe('art2');
   });
 
+  it('opening a record keeps which list it is, and nothing else of the place', async () => {
+    const user = userEvent.setup();
+    serveLists([ALPHA, BETA]);
+    renderList(<AllRecords projectId="p1" config={config()} />, 'all_records', '&list=1&pdf=missing&read=1&phase=x&status=all');
+    await screen.findByRole('table');
+    await user.click(opener('Beta cohort'));
+    expect(Object.fromEntries(address())).toEqual({
+      tab: 'screening',
+      screeningTab: 'all_records',
+      list: '1',
+      pdf: 'missing',
+      article: 'art2',
+    });
+  });
+
   it('Space checks and unchecks the focused row, once per press, and opens nothing', async () => {
     const user = userEvent.setup();
     serveLists([ALPHA, BETA]);
@@ -339,6 +354,7 @@ describe('AllRecords', () => {
         <AllRecords projectId="p1" config={config()} />
       </>,
       'all_records',
+      '&list=1&pdf=missing&phase=full_text&status=all',
     );
     await screen.findByRole('table');
     expect(screen.queryByText('Title & abstract, not saved: Barros 2021.')).toBeNull();
@@ -350,8 +366,7 @@ describe('AllRecords', () => {
     });
     const line = await screen.findByText('Title & abstract, not saved: Barros 2021.', {}, {timeout: 5000});
     await user.click(within(line).getByRole('button', {name: 'Retry'}));
-    expect(address().get('screeningTab')).toBe('title_abstract');
-    expect(address().get('article')).toBe('art2');
+    expect(Object.fromEntries(address())).toEqual({tab: 'screening', screeningTab: 'title_abstract', article: 'art2'});
   });
 
   it('keeps the list, its search and its focus when a later read fails', async () => {

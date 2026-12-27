@@ -1,4 +1,4 @@
-/** Copy for the title/abstract reading screen: the answer bar, its keys and the last record. */
+/** Copy for the reading screen: the answer bar, its keys and the last record. */
 export const screeningRead = {
   lastRecord: 'Last record:',
   lastAnswer: 'You: {{answer}}.',
@@ -34,6 +34,9 @@ export const screeningRead = {
   closedTwoPeople: 'Two people decide, so only your last answer can be taken back.',
   closedFullText: 'This record already has a full-text answer.',
   closedAnswer: 'This answer can no longer be changed.',
+  closedAgreed: 'Two people agreed, so this record is closed.',
+  closedOthers: 'Other reviewers screen this record.',
+  closedViewer: 'Only reviewers can answer.',
   otherNotSaved: 'Another answer had to be saved first. Send this one again.',
   recordGone: 'That record is no longer here, or you may not open it.',
   notes: 'Notes',

@@ -16,6 +16,7 @@ import {useAnswerQueue, useNewRefusal} from '@/hooks/screening/useAnswerQueue';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {useRecordWindow} from '@/hooks/useRecordWindow';
 import {t} from '@/lib/copy';
+import {PLACE_PARAMS} from '@/lib/screening/place';
 import {TABLE_CELL_CLASS} from '@/lib/table-constants';
 import {cn} from '@/lib/utils';
 import type {ScreeningPhase, ScreeningRecordRow} from '@/services/screeningService';
@@ -44,10 +45,11 @@ export function useOpenRecord(projectId: string, list: 'all_records' | 'second_l
     opened.set(`${projectId}:${list}`, row.assignment_id);
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
+      // All records keeps which list it is, so that Back returns to the same one.
+      const stays: readonly string[] = list === 'all_records' ? ['list', 'pdf'] : [];
+      PLACE_PARAMS.filter((name) => !stays.includes(name)).forEach((name) => next.delete(name));
       next.set('screeningTab', view);
       next.set('article', row.article_id);
-      next.delete('status');
-      next.delete('read');
       return next;
     }, options);
   };
@@ -80,7 +82,7 @@ function PhaseLine({projectId, phase, className}: UnsavedLineProps & {phase: Scr
       const next = new URLSearchParams(prev);
       next.set('screeningTab', phase);
       // A queue answer comes back in the queue; a change or a ruling on its own record.
-      ['article', 'status', 'read'].forEach((name) => next.delete(name));
+      PLACE_PARAMS.forEach((name) => next.delete(name));
       if (failed.kind === 'answer') next.set('read', '1');
       else next.set('article', failed.record.articleId);
       return next;

@@ -186,11 +186,11 @@ function Header() {
 const request = {requesting: false, requestFailed: false, request: vi.fn(), stopped: false, retry: vi.fn()};
 function Screens({cfg}: {cfg: ScreeningConfigRead}) {
   const [params] = useSearchParams();
-  const {view, record} = screeningPlace(params, {canManage: false, chosen: true});
+  const {view, phase, record} = screeningPlace(params, {canManage: false, chosen: true});
   let page = (
     <TitleHome projectId="p1" config={cfg} check={undefined} request={request} onSetup={vi.fn()} onMethods={vi.fn()} />
   );
-  if (view === 'full_text') page = <p>Full text here</p>;
+  if (phase === 'full_text') page = <p>Full text here</p>;
   else if (record !== null || view === 'queue') {
     page = <TitleRecord projectId="p1" config={cfg} view={view} record={record} views={[]} />;
   } else if (view === 'all_records') page = <AllRecords projectId="p1" config={cfg} />;

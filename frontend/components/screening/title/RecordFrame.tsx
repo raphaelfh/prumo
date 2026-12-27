@@ -21,6 +21,7 @@ import {t} from '@/lib/copy';
 import type {AnswerQueueState} from '@/lib/screening/answerQueue';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
 import {lastRecord} from '@/lib/screening/home';
+import {PLACE_PARAMS} from '@/lib/screening/place';
 import {recordName} from '@/lib/screening/recordMeta';
 import type {ScreeningAssignmentRead, ScreeningConfigRead, ScreeningRecordsRead} from '@/services/screeningService';
 
@@ -98,7 +99,7 @@ export function useRecordScreen({projectId, config, views}: RecordScreenProps) {
   const go = (view: string, extra: Record<string, string> = {}, options?: {replace?: boolean; state?: unknown}) =>
     setSearchParams((previous) => {
       const next = new URLSearchParams(previous);
-      ['article', 'status', 'read'].forEach((name) => next.delete(name));
+      PLACE_PARAMS.forEach((name) => next.delete(name));
       next.set('screeningTab', view);
       Object.entries(extra).forEach(([name, value]) => next.set(name, value));
       return next;

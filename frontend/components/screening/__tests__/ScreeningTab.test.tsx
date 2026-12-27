@@ -238,6 +238,15 @@ describe('ScreeningTab: addresses', () => {
     ['screeningTab=second_look', 'second look', 'screeningTab=second_look'],
     ['screeningTab=all_records', 'all records', 'screeningTab=all_records'],
     ['screeningTab=full_text&status=all&article=art3', 'full text', 'screeningTab=full_text&status=all&article=art3'],
+    // Full text is still the old screen, at every address of it, and none is rewritten.
+    ...['read=1', 'list=1&pdf=missing', 'status=conflict', 'article=art3&read=1'].map(
+      (rest): [string, Screen, string] => [`screeningTab=full_text&${rest}`, 'full text', `screeningTab=full_text&${rest}`],
+    ),
+    [
+      'screeningTab=second_look&article=art3&phase=full_text',
+      'full text',
+      'screeningTab=second_look&article=art3&phase=full_text',
+    ],
     ['screeningTab=duplicates', 'duplicates', 'screeningTab=duplicates'],
     ['screeningTab=calibration', 'calibration', 'screeningTab=calibration'],
   ])('%s opens %s for a manager', async (place, shown, kept) => {
@@ -596,7 +605,7 @@ describe('ScreeningTab: an answer that is not stored after the person went to an
     await SCREENS.calibration();
     expect(within(screen.getByRole('main')).getByText(/^Title & abstract, not saved: /)).toBeInTheDocument();
     cleanup();
-    open('screeningTab=full_text&status=all&article=art3');
+    open('screeningTab=full_text&status=all&article=art3&list=1&pdf=missing&phase=full_text');
     await SCREENS['full text']();
     await userEvent.click(await screen.findByRole('button', {name: 'Retry'}));
     expect(await SCREENS.queue()).toBeInTheDocument();
@@ -634,6 +643,14 @@ describe('ScreeningTab: full text', () => {
 
     await userEvent.click(button('Open Setup'));
     expect(await setupPanel()).toBeInTheDocument();
+  });
+
+  it('Open Setup leaves no parameter of the place before', async () => {
+    backend(config({...MANAGER, full_text_reviewer_count: null}));
+    open('screeningTab=full_text&article=art3&read=1&list=1&pdf=missing&phase=full_text&status=all');
+    await userEvent.click(await screen.findByRole('button', {name: 'Open Setup'}));
+    expect(await setupPanel()).toBeInTheDocument();
+    await waitFor(() => expect(address()).toBe('?tab=screening&screeningTab=title_abstract'));
   });
 
   it.each([
