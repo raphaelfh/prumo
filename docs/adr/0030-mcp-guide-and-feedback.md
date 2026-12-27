@@ -47,7 +47,7 @@ Chosen options: **A** and **D**.
 - **Not read-only.** It stores a row and sends the text to the developers' issue tracker, so it is also open-world. It is neither destructive nor idempotent.
 - **No project.** A report is about prumo, not about a project. The tool states all five rule fields, with `project_arg=None` and `role="member"`; no membership is checked, so it touches only the caller's own rows.
 - **No preview token (C).** The client's approval prompt would show an opaque token instead of the report, and it costs one more call.
-- **Limits on the server.** 5 calls per minute per credential, 10 reports per person in 24 hours, an identical report within 24 hours is stored once, and text holding what looks like an access token or API key is refused.
+- **Limits on the server.** 5 calls per minute per credential, 10 reports per person in 24 hours (only reports sent by AI tools count; the app's form does not), an identical report within 24 hours is stored once, and text holding a prumo token or an `sk-` style API key is refused. Nothing else in the text is checked, other keys included.
 
 ### What the server cannot prove
 

@@ -304,14 +304,14 @@ than repeating the URL.
 Your AI agent can tell prumo's developers that something is broken or
 missing.
 
-**When it offers one.** A prumo tool failed and you cannot fix it. You asked
-for something prumo cannot do. Or a result was wrong or confusing. A missing
-permission is not a problem. It offers once, and does not ask again after you
-say no.
+**When it offers one.** The agent is told to offer a report when a prumo tool
+failed and you cannot fix it, when you asked for something prumo cannot do, or
+when a result was wrong or confusing. It is told that a missing permission is
+not a problem, to offer once, and not to ask again after you say no.
 
 **What you see first.** The agent is told to show you the whole report: bug
-or suggestion, a title and a description. It then asks you first. In Claude
-Code, the approval prompt is that question.
+or suggestion, a title and a description. It is told to ask you first. In
+Claude Code, it is told to use the approval prompt as that question.
 
 **What is sent.** Those three texts. prumo also records your account, the time
 and the prumo version. No project, article or file is attached.
@@ -330,10 +330,10 @@ and viewers. Connections and tokens made before this feature can send too.
 **Nobody replies.** The developers cannot answer you through prumo or your
 agent.
 
-**Check the text yourself.** prumo refuses a report that holds what looks like
-an access token or API key. It cannot check for anything else. Do not send
-article text, other reviewers' answers, patient data, names, emails or project
-titles. The agent is told not to include them, but you are the one who can
+**Check the text yourself.** prumo refuses a report that holds a prumo token or
+an `sk-` style API key. It cannot check for anything else, other keys included.
+Do not send article text, other reviewers' answers, patient data, names, emails,
+keys, tokens or project titles. The agent is told not to include them, but you are the one who can
 read the text before it goes.
 
 ## Configure a project with an agent
@@ -586,7 +586,7 @@ stopped.
 | HTTP 421 | The server's `MCP_ALLOWED_HOSTS` does not list the host you connected to | Operator fix: add the host to `MCP_ALLOWED_HOSTS` |
 | HTTP 403 "Invalid Origin header" | The client sent an `Origin` header the server does not list | Operator fix: add the origin to `MCP_ALLOWED_ORIGINS` |
 | HTTP 429 | Rate limit hit | Wait and retry |
-| `RATE_LIMITED` from `send_feedback` | Too many reports: 5 per minute, or 10 in 24 hours | Wait; after the daily limit, send it another day |
+| `RATE_LIMITED` from `send_feedback` | Too many reports: 5 per minute, or 10 in 24 hours | Wait. After the daily limit, wait until the oldest of the 10 reports is 24 hours old (24 hours at most) |
 | HTTP 429 with `Retry-After: 1` | Too many simultaneous calls on one token (more than 4 at once by default) | Lower the agent's parallelism |
 | HTTP 503 with `Retry-After` | The database is busy | Retry after the given seconds |
 | `NOT_FOUND` | You are not a member of the project, the id belongs to another project, or your token is restricted to other projects | Call `list_projects` / `list_articles` |
