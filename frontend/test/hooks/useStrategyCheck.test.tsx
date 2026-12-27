@@ -9,7 +9,7 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 
-import {useStrategyCheck} from '@/hooks/search/useStrategyCheck';
+import {isOutdated, useStrategyCheck} from '@/hooks/search/useStrategyCheck';
 import {checkRead, refusal, servePubmed} from '@/test/helpers/searchHarness';
 
 afterEach(() => onlineManager.setOnline(true));
@@ -51,4 +51,24 @@ it('offline, a check is tried and fails, and the last total stays', async () => 
   expect(result.current.checking).toBe(false);
   expect(result.current.result?.count).toBe(812);
   expect(result.current.askedText).toBe('asthma');
+});
+
+it.each([
+  ['the saved query, answered', {}, 'asthma', false, false],
+  ['an edit not saved', {}, 'asthma', true, true],
+  ['a newer query, not answered yet', {}, 'asthma more', false, true],
+  // Its answer was forgotten, and it was asked again in vain.
+  ['the same query, whose last check failed', {failed: new Error('x')}, 'asthma', false, true],
+  ['no total at all', {result: undefined, failed: new Error('x')}, 'asthma', false, false],
+])('whether a total is an earlier one: %s', (_, over, queryText, unsaved, earlier) => {
+  const check = {
+    result: checkRead(),
+    askedAt: 1,
+    askedText: 'asthma',
+    checking: false,
+    failed: null,
+    checkAgain: () => undefined,
+    ...over,
+  };
+  expect(isOutdated(check, queryText, unsaved)).toBe(earlier);
 });

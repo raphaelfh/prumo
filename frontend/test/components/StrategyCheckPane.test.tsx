@@ -159,31 +159,33 @@ describe('StrategyCheckPane', () => {
 
   it('a check that fails keeps the last total', async () => {
     const {pubmed} = start();
-    await screen.findByText(/^812 records on/);
+    const pane = within(await screen.findByRole('complementary'));
+    await pane.findByText(/^812 records on/);
     pubmed.answer = () => refusal(502, 'EXTERNAL_SERVICE_ERROR');
     await userEvent.type(box(), ' more');
     await waitFor(() => expect(pubmed.checks).toHaveLength(2), {timeout: 3000});
-    expect(await screen.findByText('Not checked: PubMed did not answer')).toBeInTheDocument();
-    expect(screen.getByText(/^812 records on/).closest('.opacity-60')).not.toBeNull();
-    expect(screen.getByText('This result is about an earlier query.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: /^(Run and import|Log it as zero)/})).toBeNull();
+    expect(await pane.findByText('Not checked: PubMed did not answer')).toBeInTheDocument();
+    expect(pane.getByText(/^812 records on/).closest('.opacity-60')).not.toBeNull();
+    expect(pane.getByText('This result is about an earlier query.')).toBeInTheDocument();
+    expect(pane.queryByRole('button', {name: /^(Run and import|Log it as zero)/})).toBeNull();
     pubmed.answer = () => checkRead({count: 5});
     await press('Check again');
-    expect(await screen.findByText(/^5 records on/)).toBeInTheDocument();
-    expect(screen.queryByText('This result is about an earlier query.')).toBeNull();
+    expect(await pane.findByText(/^5 records on/)).toBeInTheDocument();
+    expect(pane.queryByText('This result is about an earlier query.')).toBeNull();
   });
 
   it('while the total is asked it says Checking PubMed', async () => {
     const {pubmed} = start();
-    await screen.findByText(/^812 records on/);
+    const pane = within(await screen.findByRole('complementary'));
+    await pane.findByText(/^812 records on/);
     const answer = pubmed.hold('check');
     await userEvent.type(box(), ' more');
     await waitFor(() => expect(pubmed.checks).toHaveLength(2), {timeout: 3000});
-    expect(screen.getByText('Checking PubMed')).toHaveRole('status');
-    expect(screen.getByText(/^812 records on/).closest('.opacity-60')).not.toBeNull();
+    expect(pane.getByText('Checking PubMed')).toHaveRole('status');
+    expect(pane.getByText(/^812 records on/).closest('.opacity-60')).not.toBeNull();
     answer();
-    await waitFor(() => expect(screen.queryByText('Checking PubMed')).toBeNull());
-    expect(screen.getByText(/^812 records on/).closest('.opacity-60')).toBeNull();
+    await waitFor(() => expect(pane.queryByText('Checking PubMed')).toBeNull());
+    expect(pane.getByText(/^812 records on/).closest('.opacity-60')).toBeNull();
   });
 
   it('PubMed is down: it says so, and editing goes on', async () => {
