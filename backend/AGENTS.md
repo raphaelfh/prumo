@@ -284,7 +284,10 @@ guard that drifted or was never made.
   tool re-checks membership or role. A `requires="read"` tool that writes
   (`send_feedback`) states all five rule fields, with `project_arg=None` and
   `role="member"`: no membership is checked, so it may touch only the
-  caller's own rows.
+  caller's own rows. After changing a tool or prompt, read
+  `app/api/mcp/skill/SKILL.md` and run
+  `uv run python -m scripts.mcp_guide_surface`;
+  `test_mcp_guide_current.py` names what changed.
 - **Scope goes in the WHERE clause**, never a compare after `db.get` /
   `get_by_id`. A scoped SELECT never locks a foreign row, and makes
   "missing" and "foreign" indistinguishable — no existence oracle.
