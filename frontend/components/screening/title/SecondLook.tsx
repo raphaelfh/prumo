@@ -18,7 +18,7 @@ import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screening
 import {LoadingState, Notice} from '../ScreeningParts';
 import {ListFrame} from './ListFrame';
 import {RecordRows, useOpenRecord, type RecordColumn} from './RecordRows';
-import {AnswersGiven, whyDiffer} from './SettleAnswers';
+import {AnswersListed, whyDiffer} from './SettleAnswers';
 
 type Look = NonNullable<ScreeningRecordRow['second_look']>;
 
@@ -69,7 +69,7 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
     {
       header: t('screeningLists', 'columnAnswers'),
       className: 'w-[28%]',
-      cell: (row) => row.second_look && <AnswersGiven answers={row.second_look.answers} />,
+      cell: (row) => row.second_look && <AnswersListed answers={row.second_look.answers} />,
     },
   ];
 
@@ -113,7 +113,7 @@ export function SecondLook({projectId, config}: {projectId: string; config: Scre
                 {row.second_look && (
                   <>
                     <span className="text-foreground">{why(row.second_look)}</span>
-                    <AnswersGiven answers={row.second_look.answers} />
+                    <AnswersListed answers={row.second_look.answers} />
                   </>
                 )}
               </span>

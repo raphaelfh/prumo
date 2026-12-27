@@ -787,6 +787,15 @@ describe('TitleHome at full text', () => {
     expect(screen.getByRole('button', {name: 'Missing PDFs (1)'})).toBeInTheDocument();
   });
 
+  it('Add PDFs has the focus again when its dialog closes', async () => {
+    const {user} = openFull([report({has_pdf: false})]);
+    await user.click(await screen.findByRole('button', {name: 'Add PDFs'}));
+    await screen.findByRole('dialog', {name: 'Add PDFs to full-text reports'});
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Add PDFs'})).toHaveFocus());
+  });
+
   it('Missing PDFs (3) opens the list with them; with none there is no button', async () => {
     const first = openFull([...many(2, {has_pdf: false}), excluded(1, {has_pdf: false}), report()]);
     await first.user.click(await screen.findByRole('button', {name: 'Missing PDFs (3)'}));

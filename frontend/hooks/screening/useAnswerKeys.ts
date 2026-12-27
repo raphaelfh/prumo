@@ -13,6 +13,7 @@ import {useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject}
 
 import type {Answer} from '@/components/screening/title/AnswerMark';
 import {useAnswerGuard} from '@/hooks/useAnswerGuard';
+import {useHeldWhile} from '@/hooks/useHeldWhile';
 import {isDialogOpen, useKeyboardShortcuts, type Binding} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
 import {TITLE_ANSWERS} from '@/lib/screening/recordMode';
@@ -31,6 +32,8 @@ export interface AnswerKeysOptions {
   keepReason?: string;
   /** Full text: every reason of the question in the order of its numbers (`listedReasons`). */
   reasons?: readonly string[];
+  /** No answer would be taken now: no reason is asked for, and a question that is open closes. */
+  isBlocked?: boolean;
   /** What the bar says of a refused answer. */
   refusal?: string | null;
   /** With an Exclude of full text, always its reason. False: not taken, so the question stays open. */
@@ -97,7 +100,7 @@ function watchOverlays(onChange: () => void): () => void {
 }
 
 export function useAnswerKeys(options: AnswerKeysOptions): AnswerKeys {
-  const {subject, openView, offered = TITLE_ANSWERS, keep, keepReason, reasons, refusal = null, onAnswer, onRetry} = options;
+  const {subject, openView, offered = TITLE_ANSWERS, keep, keepReason, isBlocked = false, refusal = null, onAnswer, onRetry} = options;
   const allow = useAnswerGuard(subject, {sameKeyMs: 0, burstMs: 250});
   const overlay = useSyncExternalStore(watchOverlays, () => isDialogOpen());
   const singleKeys = useSingleKeys();
@@ -111,9 +114,11 @@ export function useAnswerKeys(options: AnswerKeysOptions): AnswerKeys {
     const isRefused = seen.refusal !== refusal && refusal !== null;
     if (seen.subject !== subject || isLeft || isRefused) setQuestion('closed');
   }
-  const asks = reasons !== undefined && offered.includes('exclude');
+  const asks = options.reasons !== undefined && !isBlocked && offered.includes('exclude');
   if (question === 'open' && !asks) setQuestion('closed');
   const asked = question === 'open' && asks;
+  // A read may bring other reasons meanwhile: a digit means what it meant when the question opened.
+  const reasons = useHeldWhile(asked, options.reasons);
 
   const askRef = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {

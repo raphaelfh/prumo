@@ -36,6 +36,7 @@ export const screeningRead = {
   saidRefused: '{{record}}: {{reason}}',
   saidUndone: 'Answer undone',
   saidGone: '{{record}} is no longer in your queue.',
+  saidNotTaken: 'Not taken yet. Your last answers are being saved.',
   details: 'About this record',
   detailAuthors: 'Authors',
   detailAuthorsMore: 'and {{n}} more',

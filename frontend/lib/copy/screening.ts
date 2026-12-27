@@ -110,9 +110,9 @@ export const screening = {
   taProvenanceMaybeSolo: 'Maybe at title/abstract · 1 reviewer',
   attachPdf: 'Add PDF',
   pdfMissingNotice: 'No PDF yet. Add one to read the full text beside the decision.',
-  parseFailedNotice: 'The PDF is here, but its text could not be parsed. Retry the parse, or add another file.',
-  retryParse: 'Retry parse',
-  notRetrievedAttached: 'A PDF has been added since. The outcome stays Not retrieved until a reviewer changes it.',
+  parseFailedNotice: 'The text of this PDF could not be read. You can still read the PDF and answer.',
+  retryParse: 'Try again',
+  notRetrievedAttached: 'This record has a PDF. The outcome stays Not retrieved until a reviewer changes it.',
   pdfFoundLater: 'PDF found later? Rule on this report.',
 
   // Missing PDFs

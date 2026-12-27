@@ -471,6 +471,16 @@ describe('AllRecords at full text', () => {
     expect(left).toHaveTextContent(/Gamma review.*Missing$/);
   });
 
+  it('Add PDFs has the focus again when its dialog closes', async () => {
+    serveLists([], FULL_ROWS);
+    showFull();
+    await userEvent.click(await screen.findByRole('button', {name: 'Add PDFs'}));
+    await screen.findByRole('dialog', {name: 'Add PDFs to full-text reports'});
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Add PDFs'})).toHaveFocus());
+  });
+
   it('a viewer reads the outcome with its reason, and adds nothing', async () => {
     serveLists([], [{...READ, my_decision: null, my_exclusion_reason: null}]);
     showFull('&list=1', VIEWER);

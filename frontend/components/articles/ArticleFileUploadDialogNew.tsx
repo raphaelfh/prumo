@@ -10,7 +10,7 @@
  * - Modern responsive UI
  */
 
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {useQueryClient} from "@tanstack/react-query";
 import {
     Dialog,
@@ -93,6 +93,18 @@ export function ArticleFileUploadDialogNew({
   const queryClient = useQueryClient();
   const [files, setFiles] = useState<FileWithRole[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  // The caller closes it too, as soon as a file is stored: what was chosen goes either way.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    if (!open) setFiles([]);
+  }
+  /** Closes it a while after everything was stored; never a later opening. */
+  const closing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    if (!open) clearTimeout(closing.current);
+  }, [open]);
+  useEffect(() => () => clearTimeout(closing.current), []);
   const [hasMainFile, setHasMainFile] = useState(false);
   const [mainFileInfo, setMainFileInfo] = useState<{ filename: string } | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -386,7 +398,7 @@ export function ArticleFileUploadDialogNew({
         toast.success(t('articles', 'uploadSuccessCount').replace('{{n}}', String(completedFiles)));
         onFileUploaded?.();
         // Close after 2 seconds
-        setTimeout(() => {
+        closing.current = setTimeout(() => {
           handleClose();
         }, 2000);
       }

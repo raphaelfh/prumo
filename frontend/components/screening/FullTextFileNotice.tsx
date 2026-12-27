@@ -2,9 +2,8 @@
  * What the full-text record header says about the report's MAIN file: nothing
  * while the files read loads or fails (the document body owns those states, and
  * a failed read must never read as "no PDF"), "no PDF yet" with Attach, "attached
- * but its text could not be parsed" with Retry parse, and, for a report whose
- * outcome is Not retrieved, a note that a PDF attached later does not change that
- * outcome. Attach and Retry follow `canAttach`. The raw parse error is never
+ * but its text could not be read" with Try again, and, for a report whose
+ * outcome is Not retrieved, a note that its PDF does not change that outcome. Attach and Retry follow `canAttach`. The raw parse error is never
  * printed: it is a server string, not copy.
  */
 import {useState} from 'react';
@@ -49,12 +48,12 @@ export function FullTextFileNotice({projectId, articleId, canAttach, showMissing
       {parseFailed && (
         <div
           role="status"
-          className="flex flex-wrap items-center gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-[12px]"
+          className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-foreground"
         >
           <span>{t('screening', 'parseFailedNotice')}</span>
           {canAttach && main && (
             <Button
-              size="sm"
+              size="xs"
               variant="outline"
               disabled={reparse.isPending}
               aria-busy={reparse.isPending || undefined}

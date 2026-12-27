@@ -4,10 +4,11 @@
  * abstract goes with them, and with a PDF both are folded under the criteria.
  */
 import {ChevronRight} from 'lucide-react';
-import {useId, useState, type ReactNode} from 'react';
+import {useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 
 import {Button} from '@/components/ui/button';
 import {t} from '@/lib/copy';
+import {findScrollParent, scrollIntoPane} from '@/lib/runs/paneScroll';
 import {doiUrl} from '@/lib/doi';
 import {cn} from '@/lib/utils';
 import {articleTypeChipLabel, languageChipLabel, pubmedUrl} from '@/lib/screening/recordMeta';
@@ -47,13 +48,20 @@ interface AbstractAndDetailsProps {
 export function AbstractAndDetails({article, given, children}: AbstractAndDetailsProps) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  // It is the last thing in its pane, so what opens would be under the edge.
+  useLayoutEffect(() => {
+    const button = buttonRef.current;
+    if (open && button && findScrollParent(button)) scrollIntoPane(button);
+  }, [open]);
   return (
     <div className="flex flex-col items-start gap-3 border-t border-border/40 pt-2 text-[13px]">
       <Button
+        ref={buttonRef}
         type="button"
         variant="ghost"
         size="sm"
-        className="gap-1 px-2 [@media(pointer:coarse)]:min-h-11"
+        className="gap-1"
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen(!open)}
@@ -61,7 +69,7 @@ export function AbstractAndDetails({article, given, children}: AbstractAndDetail
         <ChevronRight aria-hidden="true" className={cn(open && 'rotate-90')} />
         {t('screeningRead', 'abstractAndDetails')}
       </Button>
-      <div id={id} hidden={!open} className={cn('w-full min-w-0 flex-col gap-3 px-2 pb-2 wrap-anywhere [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0', open && 'flex')}>
+      <div id={id} hidden={!open} className={cn('w-full min-w-0 flex-col gap-3 px-2.5 pb-2 wrap-anywhere [&>section:first-child]:border-t-0 [&>section:first-child]:pt-0', open && 'flex')}>
         {open && (
           <>
             {children}

@@ -6,6 +6,7 @@
 import {useId} from 'react';
 
 import {t} from '@/lib/copy';
+import {answerWithReason} from '@/lib/screening/errors';
 import type {GivenReason} from '@/lib/screening/reasons';
 import {cn} from '@/lib/utils';
 import type {ScreeningAssignmentRead, ScreeningDecisionCreate} from '@/services/screeningService';
@@ -44,8 +45,26 @@ export function whyDiffer(answers: GivenBy[]): string {
     .replace('{{second}}', () => second);
 }
 
+/** In a list each answer has two lines for its name and reason. */
+export function AnswersListed({answers}: {answers: GivenBy[]}) {
+  return (
+    <span className="flex min-w-0 flex-col gap-0.5">
+      {answers.map((answer, index) => (
+        <span key={index} className="flex min-w-0 items-start gap-1 text-foreground">
+          <span className="flex h-[1lh] shrink-0 items-center">
+            <AnswerMark answer={answer.decision} />
+          </span>
+          <span className="line-clamp-2 min-w-0 wrap-anywhere">
+            {nameOf(answer)}: {answerWithReason(answer.decision, answer.exclusion_reason ?? null)}
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /** "You: Exclude, Wrong dose", "Ana: Include". A long name or reason is cut, an answer never. */
-export function AnswersGiven({answers, className}: {answers: GivenBy[]; className?: string}) {
+function AnswersGiven({answers, className}: {answers: GivenBy[]; className?: string}) {
   return (
     <span className={cn('flex min-w-0 flex-wrap gap-x-3 gap-y-0.5', className)}>
       {answers.map((answer, index) => (

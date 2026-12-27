@@ -122,6 +122,8 @@ describe('SecondLook', () => {
     expect(first).toHaveTextContent('You and Ana chose different reasons');
     expect(first).toHaveTextContent('You: Exclude, Animal study');
     expect(first).toHaveTextContent('Ana: Exclude, Wrong dose');
+    // A long one goes on to a second line.
+    expect(within(first).getByText(/Ana: Exclude, Wrong dose/)).toHaveClass('line-clamp-2');
     expect(second).toHaveTextContent('Another reviewer and Bo chose different reasons');
     expect(third).toHaveTextContent('You and Ana differ');
     expect(third).toHaveTextContent('You: Not retrieved');

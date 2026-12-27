@@ -12,7 +12,7 @@ import {t} from '@/lib/copy';
 import type {AnswerQueue} from '@/lib/screening/answerQueue';
 import {noticeText} from '@/lib/screening/notices';
 
-import {useRecordGone} from './RecordGone';
+import {goneText, useRecordGone} from './RecordGone';
 
 export function Announcer({projectId}: {projectId: string}) {
   const titles = useAnswerQueue(projectId, 'title_abstract');
@@ -24,7 +24,7 @@ export function Announcer({projectId}: {projectId: string}) {
     <div role="status" aria-atomic="false" className="sr-only">
       <LastNotice queue={titles.queue} />
       <LastNotice queue={texts.queue} />
-      {gone && <p>{t('screeningRead', 'recordGone')}</p>}
+      {gone && !gone.why && <p>{goneText(gone)}</p>}
       {(titles.state.listStale || texts.state.listStale) && <p>{t('screeningRead', 'listNotRead')}</p>}
     </div>,
     document.body,

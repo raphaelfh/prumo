@@ -12,6 +12,7 @@ const TEXT = {
   refused: 'saidRefused',
   undone: 'saidUndone',
   gone: 'saidGone',
+  not_taken: 'saidNotTaken',
 } as const;
 
 export function noticeText(notice: AnswerNotice): string {

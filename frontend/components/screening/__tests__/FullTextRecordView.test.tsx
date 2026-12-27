@@ -380,7 +380,7 @@ describe('FullTextRecordView file states', () => {
     expect(screen.queryByRole('button', {name: 'Add PDF'})).toBeNull();
   });
 
-  it('a failed parse is its own state with Retry parse, not "no PDF", and never prints the raw error', async () => {
+  it('a failed parse is its own state with Try again, not "no PDF", and never prints the raw error', async () => {
     serve(assignment(), {current: [FAILED_FILE]});
     let reparsed: string | null = null;
     server.use(
@@ -392,11 +392,11 @@ describe('FullTextRecordView file states', () => {
     const user = userEvent.setup();
     renderPanel({row: row({has_pdf: true})});
 
-    expect(await screen.findByText(/text could not be parsed/)).toBeInTheDocument();
+    expect(await screen.findByText(/text of this PDF could not be read/)).toBeInTheDocument();
     expect(screen.queryByText(/bad xref table/)).toBeNull();
     expect(screen.queryByText(/No PDF yet/)).toBeNull();
     expect(screen.queryByRole('button', {name: 'Add PDF'})).toBeNull();
-    await user.click(screen.getByRole('button', {name: 'Retry parse'}));
+    await user.click(screen.getByRole('button', {name: 'Try again'}));
     await waitFor(() => expect(reparsed).toBe('f1'));
   });
 
@@ -404,20 +404,20 @@ describe('FullTextRecordView file states', () => {
     serve(assignment({status: 'decided'}), {current: [FAILED_FILE]});
     renderPanel({row: row({status: 'not_retrieved', outcome: 'not_retrieved', outcome_kind: 'consensus', has_pdf: true})});
 
-    expect(await screen.findByText(/text could not be parsed/)).toBeInTheDocument();
+    expect(await screen.findByText(/text of this PDF could not be read/)).toBeInTheDocument();
     expect(screen.getByText(/outcome stays Not retrieved/)).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Retry parse'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Try again'})).toBeInTheDocument();
   });
 
-  it('hides Retry parse from a read-only member but still says the parse failed', async () => {
+  it('hides Try again from a read-only member but still says the parse failed', async () => {
     serve(assignment({status: 'awaiting_others'}), {current: [FAILED_FILE]});
     renderPanel({row: row({has_pdf: true}), config: config(READ_ONLY)});
 
-    expect(await screen.findByText(/text could not be parsed/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Retry parse'})).toBeNull();
+    expect(await screen.findByText(/text of this PDF could not be read/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Try again'})).toBeNull();
   });
 
-  it('a failed files read renders neither "no PDF" nor Retry parse', async () => {
+  it('a failed files read renders neither "no PDF" nor Try again', async () => {
     server.use(
       http.get(ASSIGNMENT_URL, () => ok(assignment())),
       http.get(FILES_URL, () => HttpResponse.json({ok: false, error: {code: 'X', message: 'x'}}, {status: 500})),
@@ -428,7 +428,7 @@ describe('FullTextRecordView file states', () => {
     expect(await screen.findByText('An abstract about sepsis.')).toBeInTheDocument();
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(screen.queryByText(/No PDF yet/)).toBeNull();
-    expect(screen.queryByRole('button', {name: 'Retry parse'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Try again'})).toBeNull();
     expect(screen.queryByRole('button', {name: 'Add PDF'})).toBeNull();
   });
 

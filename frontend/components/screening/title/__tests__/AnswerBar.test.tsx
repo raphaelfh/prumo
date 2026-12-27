@@ -49,6 +49,11 @@ describe('AnswerBar: the answers', () => {
     expect(onAnswer).toHaveBeenLastCalledWith('exclude');
   });
 
+  it('the kept answer has room for its Enter sign inside the border', () => {
+    show({answers: {onAnswer, keep: 'exclude'}});
+    expect(button('Keep Exclude')).not.toHaveClass('px-0');
+  });
+
   it('an answer that is not offered leaves its place empty', () => {
     show({answers: {onAnswer, offered: ['exclude', 'include']}});
     expect(names()).toEqual(['ExcludeE', 'IncludeI']);
@@ -103,6 +108,15 @@ describe('AnswerBar: the line', () => {
     expect(at({waits: all.waits, saving: true})).toEqual(only('waits'));
     expect(at({saving: true})).toEqual(only('saving'));
     expect(at({})).toEqual(only('last'));
+  });
+
+  it('with reasons the line keeps its own row until there is room for one beside the answers', () => {
+    const {rerender} = render(<AnswerBar><p>line</p></AnswerBar>);
+    const row = () => screen.getByText('line').parentElement!.parentElement!;
+    expect(row()).toHaveClass('@[50rem]/answerbar:flex-nowrap');
+    rerender(<AnswerBar hasReasons><p>line</p></AnswerBar>);
+    expect(row()).toHaveClass('@[64rem]/answerbar:flex-nowrap');
+    expect(row().outerHTML).not.toContain('@[50rem]');
   });
 
   it('a long name is cut, Retry and Undo are not', () => {

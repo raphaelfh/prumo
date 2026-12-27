@@ -50,7 +50,7 @@ async function unwrap<T>(call: Promise<ErrorResult<T>>): Promise<T> {
 
 const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
 
-/** A write at full text finds no record once that left the step: the server knows it at title/abstract only. */
+/** At full text a write, or the read made for one, finds no record once that left the step: the server knows it at title/abstract only. */
 const asLeft = (error: unknown) =>
   error instanceof ApiError && isGone(error) ? new ApiError(LEFT_FULL_TEXT, error.message, 404, error.traceId) : error;
 
@@ -113,14 +113,14 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
   const begun = new Map<string, number>();
   const listHash = cache.build(queryClient, {queryKey: listKey}).queryHash;
 
-  const write = <T>(call: Promise<ErrorResult<T>>) =>
+  const reach = <T>(call: Promise<ErrorResult<T>>) =>
     unwrap(call).catch((error: unknown) => Promise.reject(phase === 'full_text' ? asLeft(error) : error));
 
   const queue = createAnswerQueue({
-    send: (id, body) => write(submitDecision(id, body)),
-    check: (id) => unwrap(fetchAssignment(id)),
+    send: (id, body) => reach(submitDecision(id, body)),
+    check: (id) => reach(fetchAssignment(id)),
     undo: (decisionId) => unwrap(undoAnswer(projectId, {phase, decision_id: decisionId})),
-    rule: (id, body) => write(submitArbitration(id, body)),
+    rule: (id, body) => reach(submitArbitration(id, body)),
     now: () => Date.now(),
     wrote({read, undoable}: RecordChange) {
       const before = queue.mark();

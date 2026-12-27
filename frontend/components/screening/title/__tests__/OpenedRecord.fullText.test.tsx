@@ -290,6 +290,48 @@ describe('Full text, look again: the reason of an Exclude', () => {
   });
 });
 
+describe('Full text: the change of another record that was not saved', () => {
+  it('it stays in sight in the queue, and E asks for no reason that would not be taken', async () => {
+    const {state} = backend({}, {texts: {1: changeable('include'), 2: {}}});
+    state.refusals = [offline];
+    mount(ONE, 'full_text&article=art1&read=1');
+    await reading('Barros');
+    key('e');
+    await asked();
+    key('2');
+    await notSaved();
+    await userEvent.click(button('Back to reading'));
+    await reading('Costa');
+    key('e');
+    await userEvent.click(button('Exclude'));
+    noQuestion();
+    expect(screen.getByText('Not saved:').parentElement).toHaveTextContent('Barros 2020');
+    expect(button('Retry')).toBeInTheDocument();
+  });
+
+  it('a question that is open when it fails closes, and Retry has the focus', async () => {
+    let release = () => {};
+    const {state} = backend({}, {texts: {1: changeable('include'), 2: {}}});
+    state.hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    state.refusals = [offline];
+    mount(ONE, 'full_text&article=art1&read=1');
+    await reading('Barros');
+    key('e');
+    await asked();
+    key('2');
+    await userEvent.click(button('Back to reading'));
+    await reading('Costa');
+    key('e');
+    await asked();
+    release();
+    await waitFor(() => expect(button('Retry')).toHaveFocus());
+    noQuestion();
+    expect(screen.getByText('Not saved:').parentElement).toHaveTextContent('Barros 2020');
+  });
+});
+
 describe('Full text, look again: Back, Undo and the PDF', () => {
   it.each([
     ['full_text&article=art1&read=1', 'Back to reading', 'full_text&read=1'],
@@ -527,6 +569,31 @@ describe('Full text: settling', () => {
     await waitFor(() =>
       expect(state.rulings).toMatchObject([{decision: 'exclude', exclusion_reason: 'Animal study', seen_ruling_id: 'r9'}]),
     );
+  });
+
+  it('a ruling refused because the record left full text says so', async () => {
+    const {state} = backend({}, {texts: {1: FILE_DIFFERS}});
+    state.refusals = [() => fail(404, 'NOT_FOUND')];
+    mount(TWO, 'second_look&article=art1&phase=full_text');
+    await reading('Barros');
+    key('n');
+    expect(await screen.findByText('It is no longer at full text.')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/no longer exists/);
+    expect(state.rulings).toEqual([]);
+  });
+
+  it('after a ruling the bar names no older answer of mine while the next record loads', async () => {
+    const older = {...changeable('include'), my_decision: {...mine('d9', 'include'), created_at: '2026-01-03T00:00:00Z'}};
+    const {state} = backend({}, {texts: {1: FILE_DIFFERS, 2: FILE_DIFFERS, 3: older}});
+    mount(TWO, 'second_look&article=art1&phase=full_text');
+    await reading('Barros');
+    key('n');
+    // The next one is not there yet.
+    state.unreadable = 500;
+    await waitFor(() => expect(address()).toBe('second_look&article=art2&phase=full_text'));
+    expect(screen.getByRole('main')).not.toHaveTextContent('Dias 2020');
+    await screen.findByText('This record did not load.');
+    expect(screen.getByRole('main')).not.toHaveTextContent('Dias 2020');
   });
 
   it('a merged copy answered differently says so and never what it was', async () => {

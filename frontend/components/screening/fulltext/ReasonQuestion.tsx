@@ -68,13 +68,13 @@ export function ReasonQuestion({criteria, reasons, given = NONE, asked, headingI
                       {/* The heading above says "Include if"; as a reason it is the opposite. */}
                       {isUnmet && asked && <span className="sr-only">{NOT_MET}</span>}{' '}
                       {isUnmet ? reason.slice(NOT_MET.length) : reason}
+                      {by.length > 0 && (
+                        <>
+                          {' '}
+                          <span className="block font-normal text-muted-foreground">{by.join(', ')}</span>
+                        </>
+                      )}
                     </span>
-                    {by.length > 0 && (
-                      <>
-                        {' '}
-                        <span className="max-w-[40%] shrink-0 text-muted-foreground">{by.join(', ')}</span>
-                      </>
-                    )}
                   </>
                 );
                 return (

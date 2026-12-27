@@ -108,7 +108,8 @@ export function FullTextBody({
                 articleId={article.id}
                 projectId={projectId}
                 store={store}
-                onFileMenuClosed={() => headingRef.current?.focus()}
+                onFocusFreed={() => headingRef.current?.focus()}
+                quiet
               />
             )}
           </ArticleDocumentsBody>

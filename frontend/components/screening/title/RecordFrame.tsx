@@ -19,6 +19,7 @@ import {Button} from '@/components/ui/button';
 import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useIsPanelCover} from '@/hooks/use-mobile';
+import {useHeldWhile} from '@/hooks/useHeldWhile';
 import {isDialogOpen} from '@/hooks/useKeyboardShortcuts';
 import {useSidePanel} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
@@ -216,7 +217,7 @@ export function RecordFrame({
   useLayoutEffect(() => {
     const isClosed = wasAsked.current && !asked;
     wasAsked.current = asked;
-    if (isClosed && !isDialogOpen()) headingRef.current?.focus();
+    if (isClosed && !isDialogOpen()) (retryRef.current ?? headingRef.current)?.focus();
   }, [asked, headingRef]);
 
   const reloads = read === null && unread?.focus === true;
@@ -249,9 +250,11 @@ export function RecordFrame({
     inclusion: records.data.inclusion_criteria,
     exclusion: config.exclusion_reasons,
   };
+  // As `useAnswerKeys` holds its digits: no number changes under the person.
+  const listed = useHeldWhile(asked, {criteria, reasons: read?.exclusion_reasons ?? [], given: fullText?.given});
   const questionId = useId();
   const isInPanel = !cover && isOpen(CRITERIA_VIEW);
-  const heading = asked && criteria ? <QuestionHeading id={questionId} criteria={criteria} /> : undefined;
+  const heading = asked && listed.criteria ? <QuestionHeading id={questionId} criteria={listed.criteria} /> : undefined;
   const titleAnswer = fullText?.titleAnswer ? <TitleAnswer answer={fullText.titleAnswer} /> : null;
   /** Criteria in the panel or above the bar. Only one of them asks. */
   const criteriaIn = (asks: boolean) => {
@@ -259,12 +262,13 @@ export function RecordFrame({
     if (!criteria) return null;
     if (phase === 'title_abstract') return <CriteriaView criteria={criteria} />;
     return (
-      read && (
+      read &&
+      listed.criteria && (
         <div className="flex flex-col gap-4">
           <ReasonQuestion
-            criteria={criteria}
-            reasons={read.exclusion_reasons}
-            given={fullText?.given}
+            criteria={listed.criteria}
+            reasons={listed.reasons}
+            given={listed.given}
             asked={asks}
             headingId={questionId}
             onPick={(reason) => question?.onPick(reason)}
@@ -363,6 +367,7 @@ export function RecordFrame({
       <AnswerBar
         {...bar}
         turn={turn}
+        hasReasons={phase === 'full_text'}
         asking={question?.asked ? {above: !isInPanel, isRefused: question.isRefused, onCancel: question.onCancel} : undefined}
         note={note && {open: noteOpen, disabled: note.closed, onToggle: toggleNote}}
         onCriteria={cover ? () => toggleView(CRITERIA_VIEW) : undefined}

@@ -26,7 +26,7 @@ vi.mock('@/services/articlesService', async (original) => ({
   fetchMainFileInfo: vi.fn(async () => ({ok: true, data: null})),
   uploadArticleFile: vi.fn(),
 }));
-vi.mock('sonner', () => ({toast: Object.assign(vi.fn(), {success: vi.fn(), error: vi.fn(), dismiss: vi.fn()})}));
+vi.mock('sonner', () => ({toast: Object.assign(vi.fn(), {success: vi.fn(), warning: vi.fn(), error: vi.fn(), dismiss: vi.fn()})}));
 
 const cover = vi.hoisted(() => ({value: false}));
 vi.mock('@/hooks/use-mobile', async (original) => ({
@@ -237,11 +237,14 @@ function Screens() {
   const [params] = useSearchParams();
   const address = useLocation().search;
   const phase = params.get('screeningTab') === 'full_text' ? 'full_text' : 'title_abstract';
+  const article = params.get('article');
   return (
     <>
       <output data-testid="address">{address}</output>
       <Announcer projectId="p1" />
-      {params.get('read') === '1' && !params.get('article') ? (
+      {article ? (
+        <TitleRecord phase={phase} projectId="p1" config={CFG} view="home" record={article} views={[SETUP]} />
+      ) : params.get('read') === '1' ? (
         <TitleRecord phase={phase} projectId="p1" config={CFG} view="queue" record={null} views={[SETUP]} />
       ) : address === '?tab=screening&screeningTab=full_text' ? (
         <TitleHome
@@ -651,16 +654,44 @@ describe('Full text: the PDF', () => {
     const state = backend();
     pdf.error = new Error('XHR 403 https://storage.example/secret');
     mount();
-    await reading('Barros');
+    const heading = await reading('Barros');
     expect(await screen.findByText('This PDF did not load.')).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/XHR|storage\.example/);
     pdf.error = null;
     await userEvent.click(within(screen.getByRole('main')).getByRole('button', {name: 'Retry'}));
+    expect(heading).toHaveFocus();
     expect(await pdfBox()).toBeInTheDocument();
     expect(pdf.loads).toHaveLength(2);
     expect(pdf.loads[1]).toBe(pdf.loads[0]);
     key('i');
     await waitFor(() => expect(stored(state)).toEqual(['ft1:include']));
+  });
+
+  it('the viewer announces nothing with each record, and names the state of a file in the menu', async () => {
+    backend();
+    mount();
+    await title('Barros');
+    await pdfBox();
+    for (const status of screen.queryAllByRole('status')) expect(status).not.toHaveTextContent(/Loading PDF|Parsed text ready/);
+    fireEvent.keyDown(screen.getByRole('combobox', {name: 'Select document'}), {key: 'Enter'});
+    expect(await screen.findByRole('option', {name: /Parsed text ready.*main-1\.pdf/})).toBeInTheDocument();
+  });
+
+  it('Abstract and details comes to the top of its pane when it opens', async () => {
+    backend();
+    mount();
+    await reading('Barros');
+    const fold = button('Abstract and details');
+    const box = fold.parentElement!.parentElement!;
+    box.style.overflowY = 'auto';
+    vi.spyOn(box, 'scrollHeight', 'get').mockReturnValue(900);
+    vi.spyOn(box, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 300, 400));
+    vi.spyOn(fold, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 460, 300, 40));
+    await userEvent.click(fold);
+    expect(box.scrollTop).toBe(344);
+    // Closing it moves nothing.
+    await userEvent.click(fold);
+    expect(box.scrollTop).toBe(344);
   });
 
   it('while the server reads the text there is no notice', async () => {
@@ -669,7 +700,7 @@ describe('Full text: the PDF', () => {
     mount();
     await reading('Barros');
     await pdfBox();
-    expect(screen.queryByText(/could not be parsed/)).toBeNull();
+    expect(screen.queryByText(/could not be read/)).toBeNull();
   });
 
   it('a text that cannot be read: the notice, with its Retry, and I stores', async () => {
@@ -677,8 +708,9 @@ describe('Full text: the PDF', () => {
     state.files.set('art1', [file(1, {extractionStatus: 'parse_failed'})]);
     mount();
     await reading('Barros');
-    expect(await screen.findByText(/its text could not be parsed/)).toBeInTheDocument();
-    expect(button('Retry parse')).toBeInTheDocument();
+    const said = 'The text of this PDF could not be read. You can still read the PDF and answer.';
+    expect(await screen.findByText(said)).toBeInTheDocument();
+    expect(button('Try again')).toBeInTheDocument();
     key('i');
     await waitFor(() => expect(stored(state)).toEqual(['ft1:include']));
   });
@@ -770,6 +802,42 @@ describe('Full text: no PDF', () => {
     await screen.findByRole('dialog');
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(button('Add PDF')).toHaveFocus());
+  });
+
+  it.each([
+    ['its text is not read yet', ['a.pdf'], [{ok: true, data: {parseQueued: false}}]],
+    ['only one of two was stored', ['a.pdf', 'b.pdf'], [{ok: true, data: {parseQueued: true}}, {ok: false, error: new Error('Lost')}]],
+    ['all were stored', ['a.pdf'], [{ok: true, data: {parseQueued: true}}]],
+  ])('Add PDF on the next record starts empty and stays open: %s', {timeout: 15_000}, async (_, names, results) => {
+    const state = backend();
+    withoutPdf(state, 1);
+    withoutPdf(state, 2);
+    mount();
+    await reading('Barros');
+    await userEvent.click(button('Add PDF'));
+    vi.mocked(uploadArticleFile).mockReset();
+    vi.mocked(uploadArticleFile).mockImplementation(async () => {
+      state.files.set('art1', [file(1)]);
+      return results.shift() as never;
+    });
+    const chosen = names.map((name) => new File(['%PDF'], name, {type: 'application/pdf'}));
+    await userEvent.upload(await screen.findByLabelText(/Select Files/), chosen);
+    await userEvent.click(button(/Upload \d file/));
+    await pdfBox();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    (await title('Barros')).focus();
+    quiet();
+    key('i');
+    await reading('Costa');
+    await userEvent.click(button('Add PDF'));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).not.toHaveTextContent(/[ab]\.pdf/);
+    // Longer than the dialog of a stored file stays open.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 2_200)));
+    expect(dialog).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(button('Add PDF')).toHaveFocus());
+    expect(vi.mocked(uploadArticleFile).mock.calls.every(([sent]) => sent.articleId === 'art1')).toBe(true);
   });
 
   it('the files read failed: Retry, and Not retrieved is not offered for a row that has a PDF', async () => {
@@ -870,6 +938,12 @@ describe('Full text: saving, and the other phase', () => {
     key('1');
     expect(screen.getByText('Saving…')).toBeInTheDocument();
     expect(question()).toBeInTheDocument();
+    const said = 'Not taken yet. Your last answers are being saved.';
+    expect(live()).toHaveTextContent(said);
+    const once = within(live() as HTMLElement).getByText(said);
+    quiet();
+    key('2');
+    expect(within(live() as HTMLElement).getByText(said)).toBe(once);
     release();
     await waitFor(() => expect(stored(state)).toEqual(['ft1:include', 'ft2:include']));
     expect(await screen.findByText('Choose one in the panel.')).toBeInTheDocument();
@@ -907,6 +981,70 @@ describe('Full text: saving, and the other phase', () => {
     await waitFor(() => expect(live()).toHaveTextContent(said));
     expect(within(screen.getByRole('main')).getByText(said)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/no longer exists/);
+  });
+
+  it.each(['Retry of an answer that did not arrive', 'a reason that is no longer offered'])(
+    'the record left full text, found by the read before it is sent again: %s',
+    async (how) => {
+      const state = backend();
+      state.refusals = [
+        () => {
+          state.gone.add('ft1');
+          return how.startsWith('Retry') ? offline() : fail(409, 'SCREENING_UNKNOWN_EXCLUSION_REASON');
+        },
+      ];
+      mount();
+      await reading('Barros');
+      ask();
+      key('2');
+      const main = within(screen.getByRole('main'));
+      const retry = await main.findByRole('button', {name: 'Retry'});
+      if (!how.startsWith('Retry')) expect(main.getByText('It is no longer at full text.')).toBeInTheDocument();
+      await userEvent.click(retry);
+      await title('Costa');
+      expect(main.getByText('Barros 2020: It is no longer at full text.')).toBeInTheDocument();
+      expect(document.body.textContent).not.toMatch(/no longer exists/);
+    },
+  );
+
+  it('a changed answer refused because the record left: the home says that, and nothing else', async () => {
+    const state = backend();
+    state.answers.set('ft1', {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-01-01T00:00:00Z'});
+    state.refusals = [
+      () => {
+        state.gone.add('ft1');
+        return fail(404, 'NOT_FOUND');
+      },
+    ];
+    mount('full_text&article=art1');
+    await reading('Barros');
+    ask();
+    key('2');
+    await waitFor(() => expect(address()).toBe('?tab=screening&screeningTab=full_text'));
+    const main = within(screen.getByRole('main'));
+    expect(await main.findByText('Barros 2020: It is no longer at full text.')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/may not open it/);
+    expect(live()).toHaveTextContent('Barros 2020: It is no longer at full text.');
+  });
+
+  it('the reasons and their numbers stay while the question is open, also when the protocol changes', async () => {
+    const state = backend();
+    mount();
+    await reading('Barros');
+    ask();
+    const before = question().textContent;
+    state.reasons = ['Not met: Adults', 'Wrong dose', 'Animal study', 'Other'];
+    await act(() => client.invalidateQueries({queryKey: screeningKeys.assignment('ft1')}));
+    await waitFor(() =>
+      expect(client.getQueryData<ScreeningAssignmentRead>(screeningKeys.assignment('ft1'))?.exclusion_reasons).toHaveLength(4),
+    );
+    expect(question().textContent).toBe(before);
+    // The next time it opens it has the new ones.
+    key('Escape');
+    ask();
+    expect(question()).toHaveTextContent('Wrong dose');
+    key('3');
+    await waitFor(() => expect(stored(state)).toEqual(['ft1:exclude, Animal study']));
   });
 
   it('a title/abstract save that failed shows here with its record and phase, and Retry opens it there', async () => {
