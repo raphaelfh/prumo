@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-27
 owner: '@raphaelfh'
 ---
 
@@ -125,7 +125,8 @@ sign-in below for claude.ai, or a token and its config for the others.
 
 Start on the project: **Protocol** → **Connect AI agent** → **claude.ai**.
 Only the project's managers see the button. Other members connect from Settings → Integrations, with the
-steps under [By hand](#by-hand), and their Claude can read.
+steps under [By hand](#by-hand), and their Claude can read and send
+[problem reports](#problem-reports).
 
 1. Click **Open Claude**. Claude opens in a new tab with "prumo" and its
    address filled in. Choose **Continue** or **Add**, then **Connect**.
@@ -159,7 +160,8 @@ Claude Desktop is in the Claude mobile app the next time you sign in there.
 The page names the app and the address it returns you to.
 
 - **Read your projects** is always granted: every read tool, in every
-  project you belong to. Your project role still applies.
+  project you belong to. Your project role still applies. It also lets the
+  app send a [problem report](#problem-reports).
 - **Edit project setup** (unchecked by default) adds the configuration tools
   and the guided prompts, for managers only. Changes to the protocol and to
   project details apply at once, and each protocol change is saved as a
@@ -186,8 +188,10 @@ signed in to the same account, so you connect once.
 
 **Permissions.** Reads and configuration edits are marked non-destructive,
 so Claude runs them under your connector's tool permissions without a
-prompt per call. `start_ai_run` is the only tool marked as needing your
-approval, and Claude asks before each start.
+prompt per call. Two tools are marked as needing your approval:
+`start_ai_run` and `send_feedback`. Claude Code documents that it asks you
+before each of these calls; other apps may not. Either way, the agent is
+told to get your yes first.
 
 **Prompts and cards.** With **Edit project setup**, the prompt menu offers
 *Set up the review question*, *Build the extraction form* and *Review the
@@ -245,6 +249,11 @@ Read tools:
   and `changes` (managers only; every row Publish would apply, with
   `affects_recorded_data` and `affects_ai`).
 
+Problem report tool (every token and connection):
+
+- `send_feedback` — send a bug or a suggestion about prumo to its
+  developers; see [Problem reports](#problem-reports).
+
 Write tools:
 
 - `set_review_question` — replace PICOTS slots of the review question, or
@@ -289,6 +298,43 @@ suggesting variant spellings.
 `get_article_pdf` puts the signed link in the structured result
 (`pdf.url`) and in a resource link; the text copy points to them rather
 than repeating the URL.
+
+## Problem reports
+
+Your AI agent can tell prumo's developers that something is broken or
+missing.
+
+**When it offers one.** The agent is told to offer a report when a prumo tool
+failed and you cannot fix it, when you asked for something prumo cannot do, or
+when a result was wrong or confusing. It is told that a missing permission is
+not a problem, to offer once, and not to ask again after you say no.
+
+**What you see first.** The agent is told to show you the whole report: bug
+or suggestion, a title and a description. It is told to ask you first. In
+Claude Code, it is told to use the approval prompt as that question.
+
+**What is sent.** Those three texts. prumo also records your account, the time
+and the prumo version. No project, article or file is attached.
+
+**Who can send.** Everyone with a token or a connection, also a read-only one,
+and viewers. Connections and tokens made before this feature can send too.
+
+**Limits.**
+
+- Each person can send 10 reports in 24 hours, counted across all tokens and
+  connections. The form inside prumo is not counted.
+- Each token or connection can make 5 report calls per minute.
+- The same report sent again within 24 hours is not stored twice. The answer
+  is "already received".
+
+**Nobody replies.** The developers cannot answer you through prumo or your
+agent.
+
+**Check the text yourself.** prumo refuses a report that holds a prumo token or
+an `sk-` style API key. It cannot check for anything else, other keys included.
+Do not send article text, other reviewers' answers, patient data, names, emails,
+keys, tokens or project titles. The agent is told not to include them, but you are the one who can
+read the text before it goes.
 
 ## Configure a project with an agent
 
@@ -450,9 +496,9 @@ your key or a shared key, the plan reports that the AI engine is not ready.
    model id is text its owner typed, so `engine.model` is listed in
    `untrusted_fields` and cut to 200 characters.
 3. Say yes. The agent then calls `start_ai_run` with the plan's token and
-   the confirmed values. `start_ai_run` is the only tool marked as needing
-   your approval, so clients that honour that mark ask you before the
-   call. If anything changed since the plan (the articles, the model, its
+   the confirmed values. `start_ai_run` is marked as needing your approval
+   (as is `send_feedback`), so clients that honour that mark ask you before
+   the call. If anything changed since the plan (the articles, the model, its
    endpoint or who pays), nothing starts
    and the call answers `PLAN_STALE`; the agent plans again and asks you
    again. Repeating the same approved start does not start a second run.
@@ -510,6 +556,8 @@ stopped.
 - 120 reads and 20 writes per minute, per token.
 - Per token, per minute: 10 `plan_ai_run`, 5 `start_ai_run` and 20
   `cancel_ai_run` calls.
+- [Problem reports](#problem-reports): 5 `send_feedback` calls per minute per
+  token, and 10 reports per person in 24 hours.
 - Signed PDF links expire after 10 minutes.
 - At most 25 questionnaire operations per `edit_template_draft` call.
 - A review-question slot holds a description of up to 2,000 characters
@@ -538,6 +586,7 @@ stopped.
 | HTTP 421 | The server's `MCP_ALLOWED_HOSTS` does not list the host you connected to | Operator fix: add the host to `MCP_ALLOWED_HOSTS` |
 | HTTP 403 "Invalid Origin header" | The client sent an `Origin` header the server does not list | Operator fix: add the origin to `MCP_ALLOWED_ORIGINS` |
 | HTTP 429 | Rate limit hit | Wait and retry |
+| `RATE_LIMITED` from `send_feedback` | Too many reports: 5 per minute, or 10 in 24 hours | Wait. After the daily limit, wait until the oldest of the 10 reports is 24 hours old (24 hours at most) |
 | HTTP 429 with `Retry-After: 1` | Too many simultaneous calls on one token (more than 4 at once by default) | Lower the agent's parallelism |
 | HTTP 503 with `Retry-After` | The database is busy | Retry after the given seconds |
 | `NOT_FOUND` | You are not a member of the project, the id belongs to another project, or your token is restricted to other projects | Call `list_projects` / `list_articles` |

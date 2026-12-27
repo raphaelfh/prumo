@@ -136,6 +136,9 @@ key is the shipped placeholder outside local development.
 - `start_ai_run` is the only destructive, open-world tool and the only one
   that requires user interaction.
 
+Amended by ADR 0030: `send_feedback` is also open-world and requires user
+interaction.
+
 ## Amendment of the researcher MCP server design
 
 The archived researcher MCP server design document is not edited; this ADR
