@@ -82,9 +82,9 @@ describe('scrollIntoPane', () => {
 
   it.each([
     ['in sight', 440, 100],
-    ['above', 10, 70],
-    ['below', 920, 120],
-  ])('nearest leaves an element in sight where it is, and brings one above or below just inside: %s', (_, top, scrolled) => {
+    ['above', 10, 66],
+    ['below', 920, 124],
+  ])('nearest leaves an element in sight where it is, and brings one above or below inside, with room for its focus ring: %s', (_, top, scrolled) => {
     const parent = pane(3000, 900);
     const child = withChild(parent);
     parent.scrollTop = 100;

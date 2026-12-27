@@ -29,7 +29,7 @@ function Figure({figure}: {figure: NonNullable<ConceptHeaderProps['figure']>}) {
   if (figure.count === null) return <span>{t('strategy', 'notCounted')}</span>;
   return (
     <>
-      <span className={cn(figure.countEarlier && 'opacity-60')}>{recordsText(figure.count, figure.countEarlier)}</span>{' '}
+      <span>{recordsText(figure.count, figure.countEarlier)}</span>{' '}
       <span className="sr-only">{t('strategy', 'alone')}</span>
     </>
   );
@@ -54,11 +54,13 @@ export function ConceptHeader(props: ConceptHeaderProps) {
             <span className="sr-only">{fill(t('strategy', 'numberedConcept'), {n: number})}</span>
             <span aria-hidden="true">{number}</span>
           </span>{' '}
-          <span className="min-w-0 flex-1 font-medium text-foreground">{name}</span>{' '}
-          {/* Two lines where the header is narrow: the name keeps half of it. */}
-          <span className="flex max-w-1/2 shrink-0 flex-wrap justify-end gap-x-3 text-xs text-muted-foreground tabular-nums">
-            <span>{terms === 1 ? t('strategy', 'termsOne') : fill(t('strategy', 'termsMany'), {n: terms})}</span>{' '}
-            {figure && <Figure figure={figure} />}
+          {/* On a phone the figures stand under the name; beside it, the name keeps half of the header. */}
+          <span className="flex min-w-0 flex-1 flex-col @[30rem]/strategy:flex-row @[30rem]/strategy:items-center @[30rem]/strategy:gap-2">
+            <span className="min-w-0 flex-1 font-medium text-foreground">{name}</span>{' '}
+            <span className="flex shrink-0 flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums @[30rem]/strategy:max-w-1/2 @[30rem]/strategy:justify-end">
+              <span>{terms === 1 ? t('strategy', 'termsOne') : fill(t('strategy', 'termsMany'), {n: terms})}</span>{' '}
+              {figure && <Figure figure={figure} />}
+            </span>
           </span>
           <ChevronRight
             aria-hidden="true"

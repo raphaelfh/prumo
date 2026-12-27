@@ -10,6 +10,7 @@ import {SaveToProtocol} from '@/components/protocol/search/SaveToProtocol';
 import {heldOver, limitProblems, NO_PROBLEM, NOTHING_HELD, type HeldLimits} from '@/components/protocol/search/StrategyLimits';
 import {StrategyView} from '@/components/search/strategy/StrategyView';
 import {useGoToField} from '@/hooks/protocol/useGoToField';
+import {useKeepWritingInSight} from '@/hooks/protocol/useKeepWritingInSight';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {useProtocolQuery} from '@/hooks/protocol/useProtocolQuery';
@@ -49,6 +50,7 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
   const location = useLocation();
   const navigate = useNavigate();
   const container = useRef<HTMLDivElement>(null);
+  useKeepWritingInSight(container);
   const [barSlot, setBarSlot] = useState<HTMLElement | null>(null);
   const editButton = useRef<HTMLButtonElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);

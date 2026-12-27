@@ -238,13 +238,13 @@ describe('edits of a blocks strategy', () => {
     return next;
   };
 
-  it('addConcept takes the proposal, or the next free number', () => {
+  it('addConcept takes the proposal, or the number of its place, or the next that is free', () => {
     const one = applied(start(), (d) => addConcept(d, {element: 'outcomes', name: 'Outcomes', description: '', suggested: false}));
     expect(one.concepts[1]).toMatchObject({name: 'Outcomes', element: 'outcomes', terms: []});
     const two = addConcept(addConcept(one, null), null);
-    expect(two.concepts.map((c) => c.name)).toEqual(['P', 'Outcomes', 'Concept 1', 'Concept 2']);
+    expect(two.concepts.map((c) => c.name)).toEqual(['P', 'Outcomes', 'Concept 3', 'Concept 4']);
     expect(new Set(two.concepts.map((c) => c.id)).size).toBe(4);
-    expect(addConcept(removeConcept(two, two.concepts[2].id), null).concepts.at(-1)?.name).toBe('Concept 1');
+    expect(addConcept(removeConcept(two, two.concepts[2].id), null).concepts.at(-1)?.name).toBe('Concept 5');
   });
 
   it('addConcept stops at ten', () => {
@@ -255,8 +255,8 @@ describe('edits of a blocks strategy', () => {
 
   it('renameConcept and removeConcept touch only their concept', () => {
     const two = addConcept(start(), null);
-    expect(applied(two, (d) => renameConcept(d, 'c1', 'People')).concepts.map((c) => c.name)).toEqual(['People', 'Concept 1']);
-    expect(applied(two, (d) => removeConcept(d, 'c1')).concepts.map((c) => c.name)).toEqual(['Concept 1']);
+    expect(applied(two, (d) => renameConcept(d, 'c1', 'People')).concepts.map((c) => c.name)).toEqual(['People', 'Concept 2']);
+    expect(applied(two, (d) => removeConcept(d, 'c1')).concepts.map((c) => c.name)).toEqual(['Concept 2']);
     expect(renameConcept(two, 'c1', 'P')).toBe(two);
   });
 

@@ -5,6 +5,7 @@ import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, type ReactNod
 import {PubmedCheckResult} from '@/components/search/PubmedCheckResult';
 import {PubmedCredit} from '@/components/search/PubmedCredit';
 import {KnownArticles} from '@/components/search/strategy/KnownArticles';
+import {PubmedRecords} from '@/components/search/strategy/PubmedRecords';
 import {LINE_LINK} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
@@ -31,6 +32,8 @@ interface StrategyCheckPaneProps {
   /** `closed`: why *Count again* cannot be pressed now, or `null`. */
   counts: TermCounts & {closed: string | null};
   canReview: boolean;
+  /** The Search view is on screen: hidden, no records are asked for. */
+  visible: boolean;
   /** Held by the view: a run must not go with the pane. */
   run: ReturnType<typeof useRunPubmedQuery>;
   onUnfinished: OnUnfinished;
@@ -59,12 +62,13 @@ function FocusHandedOn({paneRef, children}: {paneRef: RefObject<HTMLElement | nu
 }
 
 export function StrategyCheckPane(props: StrategyCheckPaneProps) {
-  const {projectId, draft, check, queryText, counts, canReview, run, onUnfinished, protocolSlot, primaryInSlot, paneRef} =
+  const {projectId, draft, check, queryText, counts, canReview, visible, run, onUnfinished, protocolSlot, primaryInSlot, paneRef} =
     props;
   const titleId = useId();
   const reasonId = useId();
   const limitId = useId();
   const countsId = useId();
+  const outdatedId = useId();
   const {document, saved} = draft;
   const {result, failed, checking} = check;
   const blocks = document?.mode === 'blocks';
@@ -112,119 +116,133 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
       ref={paneRef}
       aria-labelledby={titleId}
       // Under the concepts in one column; beside them it stays in sight, never taller than the
-      // view it scrolls in. The padding keeps focus rings inside what scrolls.
-      className="min-w-0 max-w-[36em] space-y-2 @[56rem]/strategy:sticky @[56rem]/strategy:top-2 @[56rem]/strategy:-ml-2 @[56rem]/strategy:max-h-[calc(100cqh-1rem)] @[56rem]/strategy:overflow-y-auto @[56rem]/strategy:py-1 @[56rem]/strategy:pl-2 @[56rem]/strategy:pr-1"
+      // view it scrolls in. The padding keeps focus rings inside what scrolls. In one column it fills the
+      // pane, so that *See them* always brings its title to the top.
+      className="min-h-[100cqh] min-w-0 max-w-[36em] space-y-6 @[56rem]/strategy:sticky @[56rem]/strategy:min-h-0 @[56rem]/strategy:top-2 @[56rem]/strategy:-ml-2 @[56rem]/strategy:max-h-[calc(100cqh-1rem)] @[56rem]/strategy:overflow-y-auto @[56rem]/strategy:py-1 @[56rem]/strategy:pl-2 @[56rem]/strategy:pr-1"
     >
-      <h2 id={titleId} className={SECTION_HEADING}>
-        {t('strategy', blocks ? 'paneTitle' : 'paneTitleText')}
-      </h2>
-      {!canReview && <p className="text-muted-foreground">{t('protocolSearch', 'onlyReviewers')}</p>}
-      {canReview && queryText === null && !hasQuery(document) && (
-        <p className="text-muted-foreground">{t('strategy', 'nothingToCheck')}</p>
-      )}
-      {checking && (
-        <p role="status" className="text-muted-foreground">
-          {t('search', 'checking')}
-        </p>
-      )}
-      {result && (
-        <PubmedCheckResult
-          result={result}
-          askedAt={check.askedAt}
-          outdated={outdated ? t('strategy', 'resultOutdated') : null}
-          limitId={limitId}
-          split={split}
-        />
-      )}
-      {failed && (
-        <div className="flex flex-wrap items-center gap-x-2">
-          <p role="status" className="text-foreground">
-            {checkFailureMessage(failed)}
+      <div className="space-y-2 [@media(pointer:coarse)]:space-y-3">
+        <h2 id={titleId} className={SECTION_HEADING}>
+          {t('strategy', blocks ? 'paneTitle' : 'paneTitleText')}
+        </h2>
+        {!canReview && <p className="text-muted-foreground">{t('protocolSearch', 'onlyReviewers')}</p>}
+        {canReview && queryText === null && !hasQuery(document) && (
+          <p className="text-muted-foreground">{t('strategy', 'nothingToCheck')}</p>
+        )}
+        {checking && (
+          <p role="status" className="text-muted-foreground">
+            {t('strategy', 'checkingPubmed')}
           </p>
-          <Button variant="ghost" size="xs" onClick={() => askAgain(check.checkAgain)}>
-            {t('strategy', 'checkAgain')}
-          </Button>
-        </div>
-      )}
-      {protocolSlot}
-      {canReview && counts.canCountAgain && (
-        <FocusHandedOn paneRef={paneRef}>
-          <Button
-            variant="ghost"
-            size="xs"
-            // Not disabled: it can hold the focus.
-            aria-disabled={counts.closed !== null}
-            aria-describedby={counts.closed !== null ? countsId : undefined}
-            onClick={() => {
-              if (counts.closed === null) askAgain(counts.countAgain);
-            }}
-          >
-            {t('strategy', 'countAgain')}
-          </Button>
-          {counts.closed !== null && (
-            <p id={countsId} className="text-muted-foreground">
-              {counts.closed}
+        )}
+        {result && (
+          <PubmedCheckResult
+            result={result}
+            askedAt={check.askedAt}
+            outdated={outdated ? t('strategy', 'resultOutdated') : null}
+            outdatedId={outdatedId}
+            limitId={limitId}
+            split={split}
+          />
+        )}
+        {failed && (
+          <div className="flex flex-wrap items-center gap-x-2">
+            <p role="status" className="text-foreground">
+              {checkFailureMessage(failed)}
             </p>
-          )}
-        </FocusHandedOn>
-      )}
-      {saved?.query_text && (
-        <Collapsible>
-          <CollapsibleTrigger asChild>
-            <Button variant="ghost" size="xs" className="group -ml-2 text-muted-foreground">
-              <ChevronRight
-                className="transition-transform group-data-[state=open]:rotate-90"
-                strokeWidth={1.5}
-                aria-hidden="true"
-              />
-              {t('search', 'showQuery')}
+            <Button variant="ghost" size="xs" onClick={() => askAgain(check.checkAgain)}>
+              {t('strategy', 'checkAgain')}
             </Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <p className="max-h-64 overflow-y-auto whitespace-pre-wrap">{saved.query_text}</p>
-          </CollapsibleContent>
-        </Collapsible>
-      )}
-      {canReview && run.error && (
-        <p role="alert" className="text-destructive">
-          {runErrorMessage(run.error, split)}
-        </p>
-      )}
-      {canReview && queryText !== null && result && (
-        <div className="space-y-1">
-          <Button
-            size="sm"
-            variant={primaryInSlot ? 'outline' : 'default'}
-            disabled={reason !== null || tooMany}
-            // aria-disabled while busy: a disabled button would drop the focus it holds.
-            aria-disabled={run.isBusy}
-            aria-describedby={reason ? reasonId : tooMany ? limitId : undefined}
-            onClick={send}
-          >
-            {runLabel(result.count, run.isBusy)}
-          </Button>
-          {reason && (
-            <p id={reasonId} className="text-muted-foreground">
-              {t('strategy', reason)}
-            </p>
-          )}
-        </div>
-      )}
-      {canReview && run.data && !(run.told && run.data.import_status === 'failed') && (
-        <div className="flex flex-wrap items-center gap-x-2">
-          <p role="status" className="text-foreground">
-            {run.data.import_status === 'failed' ? t('search', 'savedNotStarted') : t('protocolSearch', 'searchSaved')}
+          </div>
+        )}
+        {protocolSlot}
+        {canReview && counts.canCountAgain && (
+          <FocusHandedOn paneRef={paneRef}>
+            <Button
+              variant="ghost"
+              size="xs"
+              // Not disabled: it can hold the focus.
+              aria-disabled={counts.closed !== null}
+              aria-describedby={counts.closed !== null ? countsId : undefined}
+              onClick={() => {
+                if (counts.closed === null) askAgain(counts.countAgain);
+              }}
+            >
+              {t('strategy', 'countAgain')}
+            </Button>
+            {counts.closed !== null && (
+              <p id={countsId} className="text-muted-foreground">
+                {counts.closed}
+              </p>
+            )}
+          </FocusHandedOn>
+        )}
+        {saved?.query_text && (
+          <Collapsible>
+            <CollapsibleTrigger asChild>
+              <Button variant="ghost" size="xs" className="group -ml-2 text-muted-foreground">
+                <ChevronRight
+                  className="transition-transform group-data-[state=open]:rotate-90"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                {t('search', 'showQuery')}
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <p className="max-h-64 overflow-y-auto whitespace-pre-wrap">{saved.query_text}</p>
+            </CollapsibleContent>
+          </Collapsible>
+        )}
+        {canReview && run.error && (
+          <p role="alert" className="text-destructive">
+            {runErrorMessage(run.error, split)}
           </p>
-          <Button variant="link" size="xs" className={LINE_LINK} onClick={() => guardedNavigate(sourcesLink(projectId))}>
-            {t('protocolSearch', 'goToSources')}
-          </Button>
-        </div>
-      )}
+        )}
+        {canReview && queryText !== null && result && !failed && (
+          <div className="space-y-1">
+            <Button
+              size="sm"
+              variant={primaryInSlot ? 'outline' : 'default'}
+              disabled={reason !== null || tooMany}
+              // aria-disabled while busy: a disabled button would drop the focus it holds.
+              aria-disabled={run.isBusy}
+              aria-describedby={reason ? reasonId : tooMany ? limitId : undefined}
+              onClick={send}
+            >
+              {runLabel(result.count, run.isBusy)}
+            </Button>
+            {reason && (
+              <p id={reasonId} className="text-muted-foreground">
+                {t('strategy', reason)}
+              </p>
+            )}
+          </div>
+        )}
+        {canReview && run.data && !(run.told && run.data.import_status === 'failed') && (
+          <div className="flex flex-wrap items-center gap-x-2">
+            <p role="status" className="text-foreground">
+              {run.data.import_status === 'failed' ? t('search', 'savedNotStarted') : t('protocolSearch', 'searchSaved')}
+            </p>
+            <Button variant="link" size="xs" className={LINE_LINK} onClick={() => guardedNavigate(sourcesLink(projectId))}>
+              {t('protocolSearch', 'goToSources')}
+            </Button>
+          </div>
+        )}
+      </div>
       <KnownArticles projectId={projectId} draft={draft} canReview={canReview} onUnfinished={onUnfinished} />
       {canReview && (
         <>
-          <p className="text-muted-foreground">{t('search', 'sentToPubmed')}</p>
-          <PubmedCredit />
+          <PubmedRecords
+            projectId={projectId}
+            check={check}
+            queryText={queryText}
+            outdated={outdated}
+            outdatedId={outdatedId}
+            visible={visible}
+          />
+          <div className="space-y-1">
+            <p className="text-muted-foreground">{t('strategy', 'sentToPubmed')}</p>
+            <PubmedCredit />
+          </div>
         </>
       )}
     </aside>

@@ -13,7 +13,7 @@ const HEIGHT = '--total-bar';
 
 interface TotalBarProps {
   check: StrategyCheck;
-  /** The total is about an earlier query. */
+  /** By `isOutdated`, as the pane. */
   outdated: boolean;
   onSee: () => void;
 }
@@ -39,11 +39,10 @@ export function TotalBar({check, outdated, onSee}: TotalBarProps) {
     };
   }, []);
 
-  const earlier = result !== undefined && (outdated || failed !== null);
   const says = result
-    ? recordsText(result.count, earlier)
+    ? recordsText(result.count, outdated)
     : checking
-      ? t('search', 'checking')
+      ? t('strategy', 'checkingPubmed')
       : failed
         ? checkFailureMessage(failed)
         : t('strategy', 'noTotal');
@@ -52,12 +51,15 @@ export function TotalBar({check, outdated, onSee}: TotalBarProps) {
     // No live region: the results pane says the same already.
     <div
       ref={bar}
-      className="flex items-center justify-between gap-3 border-t border-border bg-background px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[13px] @[56rem]/strategy:hidden"
+      className="border-t border-border bg-background px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[13px] @[56rem]/strategy:hidden"
     >
-      <p className={cn('min-w-0 text-foreground tabular-nums', earlier && 'opacity-60')}>{says}</p>
-      <Button variant="outline" size="sm" className="shrink-0" onClick={onSee}>
-        {t('strategy', 'seeThem')}
-      </Button>
+      {/* As wide as the column above it. */}
+      <div className="flex max-w-[36em] items-center justify-between gap-3">
+        <p className={cn('min-w-0 text-foreground tabular-nums', outdated && 'opacity-60')}>{says}</p>
+        <Button variant="outline" size="sm" className="shrink-0" onClick={onSee}>
+          {t('strategy', 'seeThem')}
+        </Button>
+      </div>
     </div>
   );
 }

@@ -9,7 +9,15 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 
-import {clickTwice, LIST_PATH, renderSearch, searchRow, serveSearches, SEARCHES_URL} from '@/test/helpers/searchHarness';
+import {
+  clickTwice,
+  LIST_PATH,
+  renderSearch,
+  SEARCHES_URL,
+  searchRow,
+  sentence,
+  serveSearches,
+} from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
@@ -88,7 +96,7 @@ async function openAndType(text = 'asthma') {
 async function check(text = 'asthma', shown = /records on /) {
   await openAndType(text);
   await userEvent.click(button('Check on PubMed'));
-  return screen.findByText(shown);
+  return screen.findByText(sentence(shown));
 }
 
 describe('opening the panel', () => {
@@ -146,7 +154,7 @@ describe('opening the panel', () => {
     );
     await userEvent.type(box(), 'asthma');
     await userEvent.click(button('Check on PubMed'));
-    const result = await screen.findByText(/12 records on /);
+    const result = await screen.findByText(sentence(/12 records on /));
     expect(result.closest('[role="status"]')).not.toBeNull();
   });
 });
@@ -170,7 +178,7 @@ describe('checking', () => {
     );
     renderSearch();
     await check();
-    expect(screen.getByText(/^154,074 records on /)).toBeInTheDocument();
+    expect(screen.getByText(sentence(/^154,074 records on /))).toBeInTheDocument();
     expect(screen.getByText('"asthma"[MeSH Terms]')).toBeInTheDocument();
     expect(screen.getByText(/PubMed skipped 2 parts of the query/)).toBeInTheDocument();
     expect(screen.getByText('"xyz"[tiab]')).toBeInTheDocument();
@@ -200,7 +208,7 @@ describe('checking', () => {
 
     await userEvent.type(box(), ' AND child');
     expect(screen.getByText('You changed the query after this check. Check it again.')).toBeInTheDocument();
-    expect(screen.getByText(/12 records on /)).toBeInTheDocument();
+    expect(screen.getByText(sentence(/12 records on /))).toBeInTheDocument();
     expect(button('Run and import 12 records')).toBeDisabled();
 
     await userEvent.click(button('Check on PubMed'));
@@ -238,7 +246,7 @@ describe('running', () => {
     await openAndType('asthma{Enter}child');
     expect(checks.count + runs.count).toBe(0);
     await userEvent.click(button('Check on PubMed'));
-    await screen.findByText(/12 records on /);
+    await screen.findByText(sentence(/12 records on /));
     expect(checks.body).toEqual({query_text: 'asthma\nchild'});
     expect(runs.count).toBe(0);
 
@@ -312,7 +320,7 @@ describe('running', () => {
     expect(busy).toHaveFocus();
     await userEvent.keyboard('{Enter}');
     await act(async () => answer());
-    await screen.findByText(/12 records on /);
+    await screen.findByText(sentence(/12 records on /));
     expect(checks.count).toBe(1);
     expect(button('Check on PubMed')).toHaveFocus();
     expect(button('Check on PubMed')).toHaveAttribute('aria-disabled', 'false');
@@ -615,7 +623,7 @@ describe('rows', () => {
     await userEvent.click(button('Run again'));
     expect(box()).toHaveValue('asthma AND child');
     expect(panelParam()).toBe('paste');
-    expect(screen.queryByText(/records on /)).toBeNull();
+    expect(screen.queryByText(sentence(/records on /))).toBeNull();
     expect(screen.queryByRole('button', {name: /Run and import/})).toBeNull();
     expect(checks.count).toBe(0);
   });

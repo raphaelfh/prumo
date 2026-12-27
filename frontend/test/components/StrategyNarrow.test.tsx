@@ -75,7 +75,7 @@ describe('the strategy in one column', () => {
     ['a total', '812 records', false, textStrategy()],
     ['one record', '1 record', false, textStrategy(), (p) => (p.answer = () => checkRead({count: 1}))],
     ['an unsaved edit', '812 records · earlier', true, textStrategy(), undefined, edit],
-    ['the first check', 'Checking...', false, textStrategy(), (p) => void p.hold('check')],
+    ['the first check', 'Checking PubMed', false, textStrategy(), (p) => void p.hold('check')],
     [
       'failed with nothing before',
       'Not checked: PubMed did not answer',
@@ -108,9 +108,14 @@ describe('the strategy in one column', () => {
     checkAgain: () => undefined,
   };
 
-  it('the bar: failed with a last result', () => {
-    render(<TotalBar check={{...checked, failed: new Error('x')}} outdated={false} onSee={() => undefined} />);
-    expect(screen.getByText('812 records · earlier')).toHaveClass('opacity-60');
+  it('a check that fails keeps the last total in the bar too', async () => {
+    const {pubmed} = start();
+    const bar = within(await findBar());
+    expect(await bar.findByText('812 records')).not.toHaveClass('opacity-60');
+    pubmed.answer = () => refusal(502, 'EXTERNAL_SERVICE_ERROR');
+    await userEvent.type(screen.getByRole('textbox', {name: 'PubMed query'}), ' more');
+    await within(pane()).findByText('Not checked: PubMed did not answer', {}, {timeout: 3000});
+    expect(bar.getByText('812 records · earlier')).toHaveClass('opacity-60');
   });
 
   it('See them focuses the results', async () => {

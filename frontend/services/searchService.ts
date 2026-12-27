@@ -11,6 +11,8 @@ import type {components} from '@/types/api/schema';
 export type SearchListRead = components['schemas']['SearchListRead'];
 export type SearchRow = components['schemas']['SearchRow'];
 export type PubmedCheckRead = components['schemas']['PubmedCheckRead'];
+export type PubmedRecordsRead = components['schemas']['PubmedRecordsRead'];
+export type RecordsOrder = components['schemas']['PubmedRecordsQuery']['order'];
 export type SearchStarted = components['schemas']['SearchStarted'];
 export type QueryWarning = components['schemas']['QueryWarning'];
 export type SearchLog = components['schemas']['SearchLog'];
@@ -33,6 +35,23 @@ export function checkPubmedQuery(projectId: string, query: string): Promise<Erro
         body: {query_text: query},
       }),
     'searchService.checkPubmedQuery',
+  );
+}
+
+/** Ten records of a query, in the order asked. The query goes in the body only, as in a check. */
+export function readPubmedRecords(
+  projectId: string,
+  query: string,
+  order: RecordsOrder,
+  page: number,
+): Promise<ErrorResult<PubmedRecordsRead>> {
+  return toResult(
+    () =>
+      apiClient<PubmedRecordsRead>(`/api/v1/projects/${projectId}/searches/pubmed/records`, {
+        method: 'POST',
+        body: {query_text: query, order, page},
+      }),
+    'searchService.readPubmedRecords',
   );
 }
 

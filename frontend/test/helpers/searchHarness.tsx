@@ -23,12 +23,13 @@ import {createProtocolServer, protocolQueryRead} from '@/test/helpers/protocolFi
 import {server} from '@/test/mocks/server';
 import {articlesViewOf} from '@/lib/protocol/view';
 import type {ProtocolRead} from '@/lib/protocol/fields';
-import type {PubmedCheckRead, SearchRow, SearchStarted} from '@/services/searchService';
+import type {PubmedCheckRead, PubmedRecordsRead, SearchRow, SearchStarted} from '@/services/searchService';
 import type {StrategyDocument, Term} from '@/lib/search/strategyDocument';
 import type {ConceptCounts, StrategyPageRead, StrategyRead} from '@/services/strategyService';
 import type {components} from '@/types/api/schema';
 
 type TermCount = components['schemas']['TermCount'];
+type PubmedRecordsQuery = components['schemas']['PubmedRecordsQuery'];
 type RegisterCheck = components['schemas']['RegisterCheck'];
 type RegisterPick = components['schemas']['RegisterPick'];
 type RegisterRunQuery = components['schemas']['RegisterRunQuery'];
@@ -138,6 +139,7 @@ export const blocksStrategy = (...terms: Term[]) =>
 export const word = (text: string): Term => ({kind: 'word', text});
 
 export const CHECK_URL = '*/api/v1/projects/:projectId/searches/pubmed/check';
+const RECORDS_URL = '*/api/v1/projects/:projectId/searches/pubmed/records';
 export const COUNTS_URL = '*/api/v1/projects/:projectId/search-strategy/term-counts';
 export const CONCEPT_COUNTS_URL = '*/api/v1/projects/:projectId/search-strategy/concept-counts';
 export const RUN_URL = '*/api/v1/projects/:projectId/searches/pubmed';
@@ -158,14 +160,32 @@ export const termCount = (over: Partial<TermCount> = {}): TermCount => ({
   ...over,
 });
 
+/** One page of a query's records: `n` of them, titled by their place in the order ("Record 1" and so on). */
+export const recordsRead = ({count = 1234, page = 0, n = 10, not_shown = 0} = {}): PubmedRecordsRead => ({
+  count,
+  not_shown,
+  records: Array.from({length: n}, (_, index) => {
+    const place = page * 10 + index + 1;
+    return {
+      pmid: String(30_000_000 + place),
+      title: `Record ${place}`,
+      journal: 'Heart',
+      year: 2024,
+      abstract: `Abstract ${place}`,
+      mesh: [`Heading ${place}`],
+      doi: `10.1000/r${place}`,
+    };
+  }),
+});
+
 /**
- * The check, the term counts and the concept counts. `answer`, `countOf` and `conceptCount` decide
- * what is said; a `Response` is sent as it is. `hold` keeps the next answers of one route back;
- * those of the concepts were made before the wait.
+ * The check, the term counts, the concept counts and the records. `answer`, `countOf`, `conceptCount` and
+ * `recordsAnswer` decide what is said; a `Response` is sent as it is. `hold` keeps the next answers of one
+ * route back; those of the concepts were made before the wait.
  */
 export function servePubmed() {
-  type Route = 'check' | 'counts' | 'concepts';
-  const gates: Record<Route, Promise<void> | null> = {check: null, counts: null, concepts: null};
+  type Route = 'check' | 'counts' | 'concepts' | 'records';
+  const gates: Record<Route, Promise<void> | null> = {check: null, counts: null, concepts: null, records: null};
   const pubmed = {
     checks: [] as string[],
     counted: [] as string[][],
@@ -174,6 +194,9 @@ export function servePubmed() {
     countOf: (_term: string): TermCount => termCount(),
     countsFail: null as null | (() => Response),
     conceptCount: (_id: string): ConceptCounts | Response => ({count: 500, without: 300}),
+    /** The bodies of the requests for records. */
+    records: [] as PubmedRecordsQuery[],
+    recordsAnswer: ({page}: PubmedRecordsQuery): PubmedRecordsRead | Response => recordsRead({page}),
     hold(route: Route): () => void {
       let open = () => {};
       gates[route] = new Promise<void>((resolve) => (open = resolve));
@@ -204,6 +227,13 @@ export function servePubmed() {
       pubmed.concepts.push(body);
       const answer = pubmed.conceptCount(body.concept_id);
       await gates.concepts;
+      return answer instanceof Response ? answer : HttpResponse.json({ok: true, data: answer});
+    }),
+    http.post(RECORDS_URL, async ({request}) => {
+      const body = (await request.json()) as PubmedRecordsQuery;
+      pubmed.records.push(body);
+      await gates.records;
+      const answer = pubmed.recordsAnswer(body);
       return answer instanceof Response ? answer : HttpResponse.json({ok: true, data: answer});
     }),
   );
@@ -631,3 +661,10 @@ export function serveSuggestions(initial: Partial<SuggestionsRead> = {}) {
   );
   return api;
 }
+
+/** A sentence whose number is an element of its own: the total of PubMed. */
+export const sentence = (says: RegExp) => (_: string, element: Element | null) =>
+  element?.tagName === 'P' && says.test(element.textContent ?? '');
+
+/** Around what is about an earlier query: all of it in the muted colour, which still reads. */
+export const EARLIER_LOOK = '[class~="**:text-muted-foreground"]';
