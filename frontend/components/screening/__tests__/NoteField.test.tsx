@@ -1,7 +1,7 @@
 import {render, screen} from '@testing-library/react';
 import {expect, it} from 'vitest';
 
-import {NoteField, useDecisionNoteForm} from '../DecisionNote';
+import {NoteField, useDecisionNoteForm} from '../NoteField';
 
 function Harness() {
   return <NoteField form={useDecisionNoteForm('Adults only')} autoFocus />;

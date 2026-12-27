@@ -38,7 +38,7 @@ import type {
 } from '@/services/screeningService';
 
 import {AiSuggestionPanel} from '../AiSuggestionPanel';
-import {NoteField, useDecisionNoteForm} from '../DecisionNote';
+import {NoteField, useDecisionNoteForm} from '../NoteField';
 import {FullTextBody} from '../fulltext/FullTextBody';
 import type {AddPdf} from '../fulltext/NoPdf';
 import {QuestionHeading, ReasonQuestion} from '../fulltext/ReasonQuestion';
