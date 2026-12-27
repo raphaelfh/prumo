@@ -2,11 +2,12 @@
  * The Duplicates screen under test: its API, the page around it, and what a test reads and presses.
  * `quiet` lets the time of the answer guard pass; each test file mocks the session, the user and the members.
  */
-import {render, screen, fireEvent} from '@testing-library/react';
+import type {QueryClient} from '@tanstack/react-query';
+import {render, screen, fireEvent, waitFor} from '@testing-library/react';
 import {http, HttpResponse} from 'msw';
 import type {ReactNode} from 'react';
 import {MemoryRouter} from 'react-router';
-import {afterEach, beforeEach, vi} from 'vitest';
+import {afterEach, beforeEach, expect, vi} from 'vitest';
 
 import {SidePanelSlot} from '@/components/layout/SidePanel';
 import {config, MANAGER} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
@@ -78,10 +79,14 @@ export function check(read: Partial<DuplicateCheckRead> | null = {}, over: Parti
   };
 }
 
+/** The clients of the running test: a read it left on its way would land in the next one's API. */
+let clients: QueryClient[] = [];
+
 const Toggle = () => <>{usePanelToggle()}</>;
 
 export function show(checked = check(), path = '/projects/p1') {
   const {wrapper: Query, queryClient} = createQueryWrapper();
+  clients.push(queryClient);
   const tree = (now: DuplicateCheck): ReactNode => (
     <Query>
       <TooltipProvider>
@@ -128,9 +133,12 @@ beforeEach(() => {
   const now = performance.now.bind(performance);
   vi.spyOn(performance, 'now').mockImplementation(() => now() + skipped);
 });
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks();
   window.matchMedia = matchMedia;
+  const left = clients;
+  clients = [];
+  await waitFor(() => expect(left.filter((client) => client.isMutating() + client.isFetching() > 0)).toHaveLength(0));
 });
 
 /** A screen at rest on its first group. */

@@ -201,6 +201,7 @@ describe('DuplicatesView: one press, one group', () => {
     press('u');
     expect(screen.getByRole('heading', {level: 2})).toHaveTextContent('Group 1 of 2');
     expect(button('Next group')).toBeDisabled();
+    await waitFor(() => expect(api.answers).toHaveLength(1));
     release();
     await onGroup(1, 1);
     await waitFor(() => expect(button('Same record')).toBeEnabled());
