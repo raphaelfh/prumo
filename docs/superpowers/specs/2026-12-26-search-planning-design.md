@@ -97,7 +97,9 @@ newer protocol: the protocol's `base_version` is part of its query key.
 accept the stored version, whose text must equal the rendered document, or else a frozen row of that project with that
 `strategy_version`, whose text must equal **that row's `query_text`** and is not rendered again. `strategy_snapshot` also
 records `protocol_version` when the run is the protocol's, else null: for PubMed the text equals the resolver's; for a register
-the document used equals the resolver's document, or gives its query. Both are read before the source is asked. No column is added to `search_runs`.
+the document used equals the resolver's document, or gives its query. Both are read before the source is asked. No column is added to `search_runs`. On the page, a run of the query that Sources
+offers reads the resolver and the searches again at the press. It is sent only when the query is still the one shown and PubMed has no
+live run that the row did not show; a read that fails sends nothing.
 
 **R8 "Same" and "different" compare query text**, never version numbers: the saved strategy's `query_text` against the
 resolver's. The search list compares each run with the resolver's query when `origin` is `saved`, else with the working one; the statement
@@ -105,7 +107,8 @@ count stays fixed; the row says "Query differs from the protocol's" or "Query di
 "earlier". Word asks the resolver too: the working query is printed, as "Working strategy, not in the protocol", unless it equals
 the resolver's query, stands in P as whole lines beside it (not only inside a longer known query), or the whole field equals it
 apart from spacing. So no query that stands in P as rendered is printed twice; one typed with other spacing within a note is other
-text, as in R3, and the working query is then printed.
+text, as in R3, and the working query is then printed. "Still the one shown" in R7 compares query text too: the same query under a newer
+version runs, with the newer version.
 
 **R9 Start box.** New pure rule `protocol_is_unstarted`: every field outside the section `searches` is empty. It decides
 the start box and the AI draft's question step (both places in `protocol_draft_runner`), and the "start with your
@@ -222,6 +225,12 @@ Section **Searches** keeps its fields. `search_strategy` shows its text, "Same a
   strategy** with "Not in the protocol yet. A manager saves it in Search."; `none`: **Run the working strategy** when there is
   one, else **Build a search**. Above 9,999 the run is off, says why, and offers **Split and run in parts**: the paste box with
   the protocol's query and the existing advice. No text tells the person to change the strategy's own dates to split it.
+- PubMed also has a row when it is not planned but the protocol holds a query or a working strategy exists, because the workspace runs nothing.
+- For reviewers and managers, opening Sources asks PubMed for the count by itself, once per version, and only for the protocol's query
+  (`saved`) or a stored working strategy, never for a typed text. The line on what is sent to PubMed stands under the row.
+- On each return to the view, when the window is looked at again and after a refused or lost run, the protocol's query and the list of searches are
+  both read again, and Run is off until both have answered. When a press sends nothing (R7), the row is drawn again and says why: the query
+  changed, PubMed was searched meanwhile, or the two could not be read, with **Try again**, which reads and never runs.
 - Other databases: "Planned · needs its own query", **Log a search** with the source chosen. ClinicalTrials.gov and WHO
   ICTRP always have a row; the ClinicalTrials.gov panel offers the concepts of the protocol's document when `origin` is
   `saved`, else of the working strategy, and says which.
@@ -242,6 +251,12 @@ Section **Searches** keeps its fields. `search_strategy` shows its text, "Same a
   protocol loses nothing: strategy draft and view stay mounted once seen. In Articles both views stay mounted once seen; the
   paste and log guard moves there. A hidden view keeps text and state only: its shortcuts, panel toggle and header actions are off.
   None of its dialogs stands over another view: one that was open is there again on return, with what was written in it.
+- While Sources is shown, any way back to Articles of the same project (sidebar, drawer, shortcut, view switcher, Back) finds the article form
+  as it was, with what was typed. A move that would drop a typed form while Articles is shown, such as Articles in the sidebar, asks the
+  form's own question first; a form without edits is left as before.
+- For telling how a run ended, a hidden view counts as gone: one message while it is hidden, and nothing about it again on return. Back before
+  the answer, the person reads it in the view only. A run saved while Articles is shown moves nobody; on return its row takes the
+  focus only when nothing else has it.
 - A strategy edit that leaving would send neither asks nor is dropped, also when the person leaves without saving protocol
   edits; only a strategy that could not be saved is dropped by that answer. Sources only reads the strategy: it never asks
   about it nor drops it.
@@ -263,7 +278,8 @@ Section **Searches** keeps its fields. `search_strategy` shows its text, "Same a
 Tokens `--pico-population-soft`, `-index-soft`, `-comparator-soft`, `-outcomes-soft`, light and dark. A PICO concept has its
 own hue; timing, setting and custom concepts take the free hues in document order and keep them while the page is open;
 from the fifth on, neutral. Always with the position number: concept header, words in titles and abstracts (soft fill and
-underline), Show the query, "missed by". Sources states: icon, words, 10% tint. Text on a soft fill ≥ 4.5:1 in both themes,
+underline on every mark; the number only at the first mark of each concept in one title and in one abstract, so that the page
+stays calm), Show the query, "missed by". Sources states: icon, words, 10% tint. Text on a soft fill ≥ 4.5:1 in both themes,
 tested. `frontend-ux` rule 11 is rewritten to allow it.
 
 ### 4.6 States
@@ -273,7 +289,7 @@ tested. `frontend-ux` rule 11 is rewritten to allow it.
 | Total and records | last result dimmed, "Checking PubMed" | "Add a term to see records." / "No records." | "PubMed did not answer.", Check again, last result stays, dimmed | "Only reviewers and managers can check PubMed." |
 | Records of a concept | "Counting..."; after an edit the last figure dimmed, "earlier" | no figure without a term | "Not counted", Count again; a spent quota said once | no figure |
 | State line | none until read | "Not in the protocol yet" | "Could not compare with the protocol", Try again | same text |
-| Sources | skeleton | registers + Add | Try again | rows without actions |
+| Sources | skeleton; Run off while the protocol's query or the list is read again | registers + Add | Try again; a failed second read keeps the rows, and nothing runs until both are read | rows without actions |
 
 "Only reviewers and managers can check PubMed." stands in the results pane, where the total would be. The container of the state line
 is always there, so that a screen reader hears each change of it. So is the one of the records, which says checking, range, failure,
@@ -311,6 +327,7 @@ are the only ones), ROADMAP lines that still say searches stay outside prumo.
 - A register run is the protocol's by its document too, not only by its text. Wrong: none known; without it a new printing of the same document would lose the badge.
 - Typed text is never run directly. Wrong: one more click for people who typed a valid query.
 - The Import menu stays in Articles beside Sources. Wrong: two ways to the same dialog.
+- A PICO concept added while another concept in the strategy holds its hue is neutral until the page is opened again, because hues do not move. A removed concept does not hold one against it. Wrong: one grey PICO concept for a while, still with its number and name.
 - Random is refused above 9,999: PubMed lists no more, so the draw would not be random.
 
 ## 7. Not checked
