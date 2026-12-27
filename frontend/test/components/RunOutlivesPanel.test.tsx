@@ -18,6 +18,7 @@ import {
   REGISTER_PATH,
   renderSearch,
   RUN_URL,
+  SEARCHES_URL,
   searchRow,
   searchStarted,
   servePubmed,
@@ -30,6 +31,7 @@ import {
 import {server} from '@/test/mocks/server';
 
 const TITLE = 'Search ClinicalTrials.gov';
+const LOG_TITLE = 'Log a search I already ran';
 const button = (name: string | RegExp) => screen.getByRole('button', {name});
 const press = (name: string | RegExp) => userEvent.click(button(name));
 const param = (name: string) => new URLSearchParams(window.location.search).get(name);
@@ -329,6 +331,29 @@ describe('a run that ends while Search is on screen', () => {
   });
 });
 
+/** Fills the log of a search made elsewhere and saves it; its answer waits for what this returns. */
+async function logHeld() {
+  const logs = {count: 0};
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  server.use(
+    http.post(SEARCHES_URL, async () => {
+      logs.count += 1;
+      await gate;
+      return HttpResponse.json({ok: true, data: {id: 'new'}}, {status: 201});
+    }),
+  );
+  renderSearch(`${LIST_PATH}&searchPanel=log`);
+  const log = within(await screen.findByRole('region', {name: LOG_TITLE}));
+  await userEvent.click(log.getByRole('combobox', {name: 'Where the records came from'}));
+  await userEvent.click(await screen.findByRole('option', {name: 'Embase'}));
+  await userEvent.type(log.getByRole('textbox', {name: 'The query, as you ran it'}), 'asthma');
+  await userEvent.click(log.getByRole('radio', {name: 'It found nothing'}));
+  await userEvent.click(log.getByRole('button', {name: 'Log the search'}));
+  await waitFor(() => expect(logs.count).toBe(1));
+  return release;
+}
+
 describe('a run that is saved while Articles is shown', () => {
   const RUNS: [string, () => Promise<{saved: () => void; release: () => void}>][] = [
     [
@@ -343,6 +368,13 @@ describe('a run that is saved while Articles is shown', () => {
       async () => {
         const {saved} = setUp();
         return {saved, release: (await pasteHeld()).release};
+      },
+    ],
+    [
+      'a logged search',
+      async () => {
+        const {saved} = setUp();
+        return {saved, release: await logHeld()};
       },
     ],
   ];
@@ -379,6 +411,7 @@ describe('a run that is saved while Articles is shown', () => {
     await waitFor(() => expect(param('searchPanel')).toBeNull());
     expect(screen.queryByRole('textbox', {name: 'PubMed query'})).toBeNull();
     expect(screen.queryByRole('heading', {name: TITLE})).toBeNull();
+    expect(screen.queryByRole('region', {name: LOG_TITLE})).toBeNull();
   });
 
   it.each(RUNS)('it does not take it from the view tab: %s', async (_, start) => {

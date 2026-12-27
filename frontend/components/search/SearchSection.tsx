@@ -177,6 +177,16 @@ export function SearchSection({projectId}: {projectId: string}) {
       if (held.panel !== shown) forgetRun(held.run);
     }
   };
+  // As a run's answer, that of a logged search goes to the latest handler: Articles may be shown by then.
+  const searchLogged = (id: string) => {
+    forgetEndedRuns();
+    setToFocus({id, away: !active});
+    guard.done();
+  };
+  const latestSearchLogged = useRef(searchLogged);
+  useEffect(() => {
+    latestSearchLogged.current = searchLogged;
+  });
   // A save from either panel.
   const forgetOnSave = useEffectEvent(forgetEndedRuns);
   useEffect(() => {
@@ -325,11 +335,7 @@ export function SearchSection({projectId}: {projectId: string}) {
           savedRow={data?.searches.find((row) => row.id === log.saved?.id)}
           // Until the list is read again the search of a lost answer is unknown.
           lost={log.lostAt === null ? null : dataUpdatedAt < log.lostAt ? 'reading' : 'read'}
-          onLogged={(id) => {
-            forgetEndedRuns();
-            setToFocus({id, away: false});
-            guard.done();
-          }}
+          onLogged={(id) => latestSearchLogged.current(id)}
           onAddFile={(forSearch, opener) => openFiles(forSearch, log.saved?.id ?? null, true, opener)}
           onPaste={openPaste}
           onSearchRegister={openRegister}
