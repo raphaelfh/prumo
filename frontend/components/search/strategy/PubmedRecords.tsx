@@ -85,12 +85,12 @@ function RecordRow({record}: {record: PubmedRecordsRead['records'][number]}) {
         aria-expanded={open}
         aria-controls={detailsId}
         onClick={() => setOpen(!open)}
-        className="block w-full rounded-sm py-1.5 text-left break-words hover:bg-muted/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
+        className="block w-full rounded-sm px-1 py-1.5 text-left break-words hover:bg-muted/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
       >
         <span className="block text-sm font-medium text-foreground">{record.title}</span>{' '}
         {source && <span className="block text-muted-foreground">{source}</span>}
       </button>
-      <div id={detailsId} hidden={!open} className="space-y-2 pb-3 pt-1 break-words">
+      <div id={detailsId} hidden={!open} className="space-y-2 px-1 pb-3 pt-1 break-words">
         {open && (
           <>
             {record.abstract ? (
@@ -144,6 +144,8 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
   const show = (order: RecordsOrder) => {
     if (!off) records.show(order);
   };
+  // Which list it is, said also while another is asked or has failed: the button then pressed is of that other.
+  const range = list && rangeText(list.order, list.page, list.read.count);
   const nothingFound = check.result !== undefined && count === 0 && !outdated;
   const line = tooLarge
     ? // The count of an earlier query says nothing of the one now saved.
@@ -157,9 +159,7 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
       : records.failed
         ? failureMessage(records.failed)
         : // PubMed may have fewer records now than when they were counted.
-          nothingFound || list?.read.count === 0
-          ? t('strategy', 'recordsNone')
-          : list && rangeText(list.order, list.page, list.read.count);
+          (nothingFound || list?.read.count === 0) && t('strategy', 'recordsNone');
 
   // A new list, or none, takes away the rows and the buttons before it: the focus one held stays here.
   useLayoutEffect(() => {
@@ -220,7 +220,13 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
           )}
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-x-2">
+      <div
+        className={cn(
+          'flex flex-wrap items-center gap-x-2',
+          // On touch the target of Check again keeps clear of those of the order buttons.
+          records.failed && '[@media(pointer:coarse)]:pt-1',
+        )}
+      >
         {/* Always here, and empty until there is something to say: a reader hears only what changes in it. */}
         <div role="status" className="min-w-0 text-foreground">
           {earlier && (
@@ -228,10 +234,11 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
               {t('strategy', 'resultOutdated')}
             </p>
           )}
-          {line && (
-            <p id={lineId} className="tabular-nums">
-              {line}
-            </p>
+          {(range || line) && (
+            <div className="flex flex-wrap gap-x-3 tabular-nums">
+              {range && <p className={cn(waiting && 'text-muted-foreground')}>{range}</p>}
+              {line && <p id={lineId}>{line}</p>}
+            </div>
           )}
           {end && <p id={endId}>{end}</p>}
           {list !== null && list.read.not_shown > 0 && (
@@ -260,7 +267,11 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
           // Another ten start closed.
           key={`${list.order}:${list.page}:${list.askedText}`}
           role="list"
-          className={cn('divide-y divide-border/40', (earlier || waiting) && 'opacity-60')}
+          // Dimmed by the ink, not by opacity: the muted lines are already as faint as text may be.
+          className={cn(
+            'divide-y divide-border/40',
+            (earlier || waiting) && '[--foreground:var(--muted-foreground)]',
+          )}
         >
           {list.read.records.map((record) => (
             <RecordRow key={record.pmid} record={record} />

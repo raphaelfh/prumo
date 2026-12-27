@@ -31,6 +31,8 @@ afterEach(() => onlineManager.setOnline(true));
 const EARLIER = 'This result is about an earlier query.';
 const NO_ANSWER = 'PubMed did not answer.';
 const SLOW = {timeout: 3000};
+/** A dimmed list is written in the muted ink. */
+const DIMMED = '[class~="[--foreground:var(--muted-foreground)]"]';
 
 const box = () => screen.getByRole('textbox', {name: 'PubMed query'});
 const best = () => screen.getByRole('button', {name: 'Best match'});
@@ -169,7 +171,7 @@ describe('of which query', () => {
       return {...read, records: read.records.map((one, n) => ({...one, title: `${query_text} ${n + 1}`}))};
     });
   const edit = () => userEvent.type(box(), ' more');
-  const isDimmed = (title: string) => expect(list().getByText(title).closest('.opacity-60')).not.toBeNull();
+  const isDimmed = (title: string) => expect(list().getByText(title).closest(DIMMED)).not.toBeNull();
 
   /** The old ten, dimmed under the sentence, and Best match off with it as the reason. */
   async function isEarlier(pubmed: Pubmed) {
@@ -184,7 +186,7 @@ describe('of which query', () => {
   }
 
   async function isPresent(title: string) {
-    expect((await list().findByText(title, {}, SLOW)).closest('.opacity-60')).toBeNull();
+    expect((await list().findByText(title, {}, SLOW)).closest(DIMMED)).toBeNull();
     expect(list().queryByText('Record 1')).toBeNull();
     expect(screen.queryByText(EARLIER)).toBeNull();
     expect(best()).not.toHaveAttribute('aria-disabled', 'true');
@@ -324,7 +326,7 @@ describe('records that do not come', () => {
     pubmed.recordsAnswer = () => HttpResponse.error();
     await press(name);
     expect(await within(said()).findByText(NO_ANSWER)).toBeInTheDocument();
-    expect(list().getByText('Record 1').closest('.opacity-60')).not.toBeNull();
+    expect(list().getByText('Record 1').closest(DIMMED)).not.toBeNull();
     // Off, so no page is passed over.
     await press('Another 10');
     await press('Check again');
@@ -388,7 +390,7 @@ describe('random, and the next ten', () => {
   const END = 'Those are all the records.';
   const TOO_LARGE =
     'PubMed lists only the first 9,999 records of a search, so ten cannot be drawn at random from 10,400. Use Best match, or narrow the search.';
-  const dimmed = (title: string) => list().getByText(title).closest('.opacity-60') !== null;
+  const dimmed = (title: string) => list().getByText(title).closest(DIMMED) !== null;
   /** A list titled by its order: "best 1", "random 11" and so on. */
   const byOrder = (p: Pubmed) =>
     (p.recordsAnswer = ({order, page}) => {
@@ -480,6 +482,26 @@ describe('random, and the next ten', () => {
     answer();
     expect(await list().findByText('random 1')).toBeInTheDocument();
     expect(dimmed('random 1')).toBe(false);
+  });
+
+  it.each([
+    ['Best match', 'Random 10', 'Records 1 to 10 of 1,234'],
+    ['Random 10', 'Best match', 'Random records 1 to 10 of 1,234'],
+  ])('the list of %s still says which it is while %s is asked, and when that fails', async (first, second, range) => {
+    const pubmed = start(byOrder);
+    await screen.findByRole('button', {name: first});
+    await press(first);
+    await within(said()).findByText(range);
+    const answer = pubmed.hold('records');
+    pubmed.recordsAnswer = down;
+    await press(second);
+    expect(within(said()).getByText('Checking PubMed')).toBeInTheDocument();
+    expect(within(said()).getByText(range)).toBeInTheDocument();
+    answer();
+    expect(await within(said()).findByText(NO_ANSWER)).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: second})).toHaveAttribute('aria-pressed', 'true');
+    expect(within(said()).getByText(range)).toBeInTheDocument();
+    expect(another()).toHaveAccessibleDescription(NO_ANSWER);
   });
 
   it.each([
