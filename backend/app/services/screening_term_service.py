@@ -136,6 +136,13 @@ def _terms(rows: Iterable[ScreeningTerm]) -> list[Term]:
     return terms
 
 
+def _protocol_words(facts: ProtocolFacts) -> list[Word]:
+    return [
+        Word(term.text, term.criterion_id, term.criterion_text, term.side, term.element)
+        for term in protocol_terms(facts)
+    ]
+
+
 def one_person_decides(policy: ProjectPolicy) -> bool:
     """One person in every phase in use; ``False`` while nobody has chosen."""
     chosen = [policy.phase(phase).current for phase in _PHASES]
@@ -241,10 +248,7 @@ async def _view(
         roles=roles,
         blind=blind,
         own=_terms(mine),
-        protocol=[
-            Word(term.text, term.criterion_id, term.criterion_text, term.side, term.element)
-            for term in protocol_terms(facts)
-        ],
+        protocol=_protocol_words(facts),
         colleagues=colleagues,
         hidden={same: _word_of(row) for same, row in hiding.items() if row.kind == "hidden"},
         shown_again={same for same, row in hiding.items() if row.kind == "shown"},
@@ -314,18 +318,17 @@ async def visible_terms(
     )
 
 
-async def words_in_use(db: AsyncSession, *, project_id: UUID, person_id: UUID) -> list[Word]:
-    """The person's own and the protocol's: what is "already a key term" for them."""
+async def own_words(db: AsyncSession, *, project_id: UUID, person_id: UUID) -> list[Word]:
+    """The person's own terms in use, whatever they were added beside."""
     rows = await ScreeningTermRepository(db).rows(project_id)
     own = _terms(row for row in rows if row.person_id == person_id)
-    facts = await protocol_facts(db, project_id)
-    return [
-        *(term.word for term in own if term.in_use),
-        *(
-            Word(term.text, term.criterion_id, term.criterion_text, term.side, term.element)
-            for term in protocol_terms(facts)
-        ),
-    ]
+    return [term.word for term in own if term.in_use]
+
+
+async def words_in_use(db: AsyncSession, *, project_id: UUID, person_id: UUID) -> list[Word]:
+    """Their own and the protocol's: what is "already a key term" for them."""
+    own = await own_words(db, project_id=project_id, person_id=person_id)
+    return [*own, *_protocol_words(await protocol_facts(db, project_id))]
 
 
 async def live_record(db: AsyncSession, ref: ScreeningAssignmentRef) -> AssignmentSnapshot:
@@ -342,7 +345,7 @@ async def live_record(db: AsyncSession, ref: ScreeningAssignmentRef) -> Assignme
     return states[ref.id]
 
 
-def _clean(text: str) -> str:
+def clean_word(text: str) -> str:
     """The word as it reads: no unseen characters, single spaces, bare ends."""
     seen = "".join(
         " " if unicodedata.category(char) == "Cc" else char
@@ -433,7 +436,7 @@ async def add_term(
     """Add a word of the person's own (flush only). The caller has checked the reviewer role."""
     if ref is not None:
         await live_record(db, ref)
-    text = _clean(body.text)
+    text = clean_word(body.text)
     if not fits_limits(text):
         raise ValidationError("A key term has 2 to 80 characters and at most 8 words.")
     word = _in_protocol(await protocol_facts(db, project_id), body, text)

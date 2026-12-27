@@ -6656,6 +6656,54 @@
         "title": "ApiResponse[TermCountsRead]",
         "type": "object"
       },
+      "ApiResponse_TermSuggestionsRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TermSuggestionsRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[TermSuggestionsRead]",
+        "type": "object"
+      },
       "ApiResponse_Union_RunSummaryResponse__NoneType__": {
         "properties": {
           "data": {
@@ -26411,6 +26459,56 @@
         "title": "StudyReportWrite",
         "type": "object"
       },
+      "SuggestedKeyTerm": {
+        "properties": {
+          "count": {
+            "description": "Records at title and abstract that hold it, by our own count.",
+            "title": "Count",
+            "type": "integer"
+          },
+          "criterion_id": {
+            "title": "Criterion Id",
+            "type": "string"
+          },
+          "criterion_text": {
+            "description": "The criterion's words when the AI was asked.",
+            "title": "Criterion Text",
+            "type": "string"
+          },
+          "index": {
+            "description": "What a choice names.",
+            "title": "Index",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "side": {
+            "enum": [
+              "include",
+              "exclude"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "text",
+          "criterion_id",
+          "criterion_text",
+          "side",
+          "reason",
+          "count"
+        ],
+        "title": "SuggestedKeyTerm",
+        "type": "object"
+      },
       "SuggestedTerm": {
         "description": "A candidate: a term, how many records it finds, and what was decided.",
         "properties": {
@@ -28862,6 +28960,214 @@
           "terms"
         ],
         "title": "TermCountsRequest",
+        "type": "object"
+      },
+      "TermSuggestionChoice": {
+        "additionalProperties": false,
+        "description": "What the caller does with one candidate.",
+        "properties": {
+          "candidate": {
+            "exclusiveMaximum": 15.0,
+            "minimum": 0.0,
+            "title": "Candidate",
+            "type": "integer"
+          },
+          "choice": {
+            "enum": [
+              "used",
+              "dismissed",
+              "undismissed"
+            ],
+            "title": "Choice",
+            "type": "string"
+          }
+        },
+        "required": [
+          "candidate",
+          "choice"
+        ],
+        "title": "TermSuggestionChoice",
+        "type": "object"
+      },
+      "TermSuggestionRunRead": {
+        "properties": {
+          "candidates": {
+            "description": "Without those used or dismissed.",
+            "items": {
+              "$ref": "#/components/schemas/SuggestedKeyTerm"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "enum": [
+                  "MISSING_API_KEY",
+                  "ENGINE_RETIRED",
+                  "LLM_ENDPOINT_UNAVAILABLE",
+                  "INVALID_OUTPUT",
+                  "TIMEOUT",
+                  "STOPPED",
+                  "ACCESS_LOST",
+                  "NO_CRITERIA",
+                  "PROTOCOL_NOT_SHARED",
+                  "SUGGEST_FAILED"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The label of the model that made these candidates.",
+            "title": "Model"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "running",
+              "done",
+              "nothing",
+              "failed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "request_id",
+          "status",
+          "error_code",
+          "model",
+          "candidates"
+        ],
+        "title": "TermSuggestionRunRead",
+        "type": "object"
+      },
+      "TermSuggestionStart": {
+        "additionalProperties": false,
+        "description": "Ask for suggested key terms. The criteria, the keywords and the caller's own terms go\nto the model.",
+        "properties": {
+          "engine_token": {
+            "description": "The engine the page named, as the state gave it. Another one now: 409.",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Engine Token",
+            "type": "string"
+          },
+          "request_id": {
+            "description": "Made by the browser: the same id never runs twice.",
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "engine_token"
+        ],
+        "title": "TermSuggestionStart",
+        "type": "object"
+      },
+      "TermSuggestionsRead": {
+        "description": "The caller's newest request, and what the next one would use.\n\nBeside a record the caller has not answered, ``answer_first`` is all it tells.",
+        "properties": {
+          "answer_first": {
+            "default": false,
+            "title": "Answer First",
+            "type": "boolean"
+          },
+          "engine_problem": {
+            "anyOf": [
+              {
+                "enum": [
+                  "MISSING_API_KEY",
+                  "ENGINE_RETIRED",
+                  "OWN_ENGINE_RETIRED",
+                  "LLM_ENDPOINT_UNAVAILABLE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine Problem"
+          },
+          "engine_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Names that engine. A start sends it back.",
+            "title": "Engine Token"
+          },
+          "missing": {
+            "anyOf": [
+              {
+                "enum": [
+                  "criteria",
+                  "ai_switch"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the protocol lacks before anybody can ask.",
+            "title": "Missing"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The label of the model the caller's next request uses.",
+            "title": "Model"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TermSuggestionRunRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "TermSuggestionsRead",
         "type": "object"
       },
       "TestConnectionResponse": {
@@ -35843,6 +36149,195 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/screening/term-suggestions": {
+      "get": {
+        "description": "The caller's newest suggested key terms, and what their next request would use.",
+        "operationId": "read_term_suggestions_api_v1_projects__project_id__screening_term_suggestions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_TermSuggestionsRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Reviewer role required in the project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Read Term Suggestions",
+        "tags": [
+          "screening"
+        ]
+      },
+      "post": {
+        "description": "Ask for key terms. The criteria, the keywords and the caller's own terms go to the\nmodel; no record does. A request while one is under way answers with that one.",
+        "operationId": "start_term_suggestions_api_v1_projects__project_id__screening_term_suggestions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TermSuggestionStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_TermSuggestionsRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Reviewer role required in the project"
+          },
+          "409": {
+            "description": "No usable engine or key of the caller's or the project's (MISSING_API_KEY, LLM_ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), another engine than the page named (ENGINE_CHANGED), or no criteria or no leave to send them (SCREENING_AI_NO_PROTOCOL)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Over 5 new requests a minute or 30 an hour, or over 30 calls a minute"
+          },
+          "503": {
+            "description": "The background queue is unavailable. A run this request stored is closed"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Start Term Suggestions",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/term-suggestions/{run_id}/choices": {
+      "post": {
+        "description": "Use a candidate as a key term of the caller's, dismiss it, or bring it back.",
+        "operationId": "choose_term_suggestion_api_v1_projects__project_id__screening_term_suggestions__run_id__choices_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TermSuggestionChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_TermSuggestionsRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Reviewer role required in the project"
+          },
+          "404": {
+            "description": "The suggestion is missing or not the caller's, or the record is not in screening now"
+          },
+          "422": {
+            "description": "The run has no such candidate, or the caller's limit of terms is reached"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Choose Term Suggestion",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/screening/terms": {
       "get": {
         "description": "The key terms the caller may see where no record is open.",
@@ -40547,6 +41042,204 @@
           }
         ],
         "summary": "Post Screening Decision",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/screening/assignments/{assignment_id}/term-suggestions": {
+      "get": {
+        "description": "The same beside this record; only ``answer_first`` until the caller has answered it.",
+        "operationId": "read_term_suggestions_beside_record_api_v1_screening_assignments__assignment_id__term_suggestions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assignment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_TermSuggestionsRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Reviewer role required in the project"
+          },
+          "404": {
+            "description": "Assignment not found, or its record is not in screening now"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Read Term Suggestions Beside Record",
+        "tags": [
+          "screening"
+        ]
+      },
+      "post": {
+        "description": "The same beside a record the caller has answered.",
+        "operationId": "start_term_suggestions_beside_record_api_v1_screening_assignments__assignment_id__term_suggestions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assignment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TermSuggestionStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_TermSuggestionsRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Reviewer role required in the project"
+          },
+          "404": {
+            "description": "Assignment not found, or its record is not in screening now"
+          },
+          "409": {
+            "description": "No usable engine or key of the caller's or the project's (MISSING_API_KEY, LLM_ENGINE_RETIRED, LLM_ENDPOINT_UNAVAILABLE), another engine than the page named (ENGINE_CHANGED), or no criteria or no leave to send them (SCREENING_AI_NO_PROTOCOL), or the caller has not answered this record (ANSWER_FIRST)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Over 5 new requests a minute or 30 an hour, or over 30 calls a minute"
+          },
+          "503": {
+            "description": "The background queue is unavailable. A run this request stored is closed"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Start Term Suggestions Beside Record",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/screening/assignments/{assignment_id}/term-suggestions/{run_id}/choices": {
+      "post": {
+        "description": "The same beside a record the caller has answered; a use counts for a colleague as an\nadd here does.",
+        "operationId": "choose_term_suggestion_beside_record_api_v1_screening_assignments__assignment_id__term_suggestions__run_id__choices_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assignment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TermSuggestionChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_TermSuggestionsRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Reviewer role required in the project"
+          },
+          "404": {
+            "description": "The suggestion is missing or not the caller's, or the record is not in screening now"
+          },
+          "409": {
+            "description": "The caller has not answered this record (ANSWER_FIRST)"
+          },
+          "422": {
+            "description": "The run has no such candidate, or the caller's limit of terms is reached"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Choose Term Suggestion Beside Record",
         "tags": [
           "screening"
         ]

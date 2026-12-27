@@ -163,6 +163,9 @@ guard that drifted or was never made.
   or removed raises `ExternalSelectionNotFoundError`, answered 404),
   `screening_term_service.owned_term` (a key term, by its `term_id`, in its author and
   project; missing, foreign or a colleague's raise `NotFoundError`, answered 404),
+  `screening_term_suggestions.owned_term_run` (a run of suggested key terms in its asker and
+  project; the same one 404; `screening_term_repository._by_id` is the only copy of the
+  predicate),
   `study_service.owned_study` (a study in its project) and
   `study_service.owned_report` (the LIVE link of an article in its study, in the
   project; `for_update` locks it for the writer; missing, foreign or reversed
@@ -255,6 +258,10 @@ guard that drifted or was never made.
   colleague has a word. The protocol's terms come from `screening_protocol_terms`, derived at
   each read; whether a text holds a term is `screening_term_match.holds_term`, the twin of
   `frontend/lib/screening/termMatch.ts`.
+- **Suggested key terms** are started only through `screening_term_suggestions.start_suggestions`
+  and run only by `screening_term_runner`, on the person's own or the project's key, never the
+  deployment's. Beside a record its caller has not answered, nothing is told or started
+  (`ensure_answered`, `answer_first`), and no record, answer or colleague's term is sent.
 - **"The outcome was made with the AI hidden"** →
   `screening_ai_calibration.hidden_outcome` (decided; the ruling's flag for an
   arbitrated outcome, else every current decision's). The calibration prefix is

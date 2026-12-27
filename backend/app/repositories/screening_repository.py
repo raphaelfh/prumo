@@ -40,6 +40,7 @@ from app.models.article import Article, ArticleFile
 from app.models.external_selection import ExternalSelection
 from app.models.screening import (
     FULL_TEXT,
+    TITLE_ABSTRACT,
     ScreeningArbitration,
     ScreeningAssignment,
     ScreeningDecision,
@@ -246,6 +247,20 @@ class ScreeningRepository:
         stmt = _narrowed(stmt, ScreeningAssignment.id, assignment_ids)
         stmt = _narrowed(stmt, ScreeningAssignment.article_id, article_ids)
         return dict((await self.db.execute(stmt)).tuples().all())
+
+    async def texts_after(
+        self, *, project_id: UUID, after: UUID | None, limit: int
+    ) -> list[tuple[UUID, str, str | None]]:
+        """The next live title/abstract records after that one, by id, with their two texts."""
+        statement = (
+            live_assignments(project_id, TITLE_ABSTRACT)
+            .with_only_columns(ScreeningAssignment.id, LIVE_ARTICLE.title, LIVE_ARTICLE.abstract)
+            .order_by(ScreeningAssignment.id)
+            .limit(limit)
+        )
+        if after is not None:
+            statement = statement.where(ScreeningAssignment.id > after)
+        return list((await self.db.execute(statement)).tuples().all())
 
     async def assignment_id_of(
         self, *, project_id: UUID, phase: ScreeningPhase, article_id: UUID

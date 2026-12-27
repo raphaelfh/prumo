@@ -7,20 +7,15 @@ is started here. No text of a term, concept or question goes into a log or an er
 
 from __future__ import annotations
 
-import hashlib
-import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
-from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.error_handler import AppError, NotFoundError, ValidationError
-from app.llm.catalog import find_entry
+from app.core.error_handler import NotFoundError, ValidationError
 from app.llm.prompts import search_terms
 from app.repositories.search_suggestion_repository import FoundRun, SearchSuggestionRepository
-from app.schemas.common import ApiErrorCode
 from app.schemas.llm_target import LlmTarget
 from app.schemas.search_suggestion import (
     SuggestedTerm,
@@ -30,10 +25,7 @@ from app.schemas.search_suggestion import (
     SuggestionStart,
     Verdict,
 )
-from app.services import engine_credentials
-from app.services.ai_job import engine_problem
-from app.services.llm_connection_service import ConnectionUnavailableError, MissingCredentialError
-from app.services.llm_engine_service import EngineRetiredError
+from app.services.ai_start import EngineChangedError, engine_token, model_label, next_engine
 from app.services.project_ai_context import build_review_question
 from app.services.search.preview import ensure_can_search
 from app.services.search.quotas import SUGGESTIONS, SUGGESTIONS_HOURLY, spend
@@ -45,17 +37,6 @@ from app.worker.queue_health import QueueUnavailableError
 QUEUE_SECONDS = 300
 
 
-class EngineChangedError(AppError):
-    """The engine is not the one the page named beside the button."""
-
-    def __init__(self) -> None:
-        super().__init__(
-            code=ApiErrorCode.ENGINE_CHANGED.value,
-            message="The AI model was changed since this page was read.",
-            status_code=status.HTTP_409_CONFLICT,
-        )
-
-
 @dataclass(frozen=True, slots=True)
 class Started:
     """The committed run that answers a start."""
@@ -63,12 +44,6 @@ class Started:
     run_id: UUID
     waiting: bool  # no worker has taken it: queue it
     new: bool  # this request stored it
-
-
-def _engine_token(engine: LlmTarget) -> str:
-    """Names who gets the text, without telling the connection."""
-    identity = json.dumps([engine.provider, engine.model, engine.connection_id])
-    return hashlib.sha256(identity.encode()).hexdigest()
 
 
 async def start_suggestion(
@@ -99,7 +74,7 @@ async def start_suggestion(
 
     if (found := await there()) is not None:
         return found
-    if body.engine != _engine_token(engine):
+    if body.engine != engine_token(engine):
         raise EngineChangedError()
     document = await strategy_at(db, project_id, body.strategy_version)
     if document.mode == "text" or all(c.id != body.concept_id for c in document.concepts):
@@ -138,11 +113,6 @@ async def close_unqueued(db: AsyncSession, project_id: UUID, run_id: UUID) -> bo
     )
 
 
-def _label(provider: str, model: str) -> str:
-    entry = find_entry(provider, model)
-    return entry.label if entry else model
-
-
 def _run_read(found: FoundRun, verdicts: dict[tuple[UUID, int], Verdict]) -> SuggestionRunRead:
     run = found.run
     made_by = (run.generation_snapshot or {}).get("engine")
@@ -158,7 +128,7 @@ def _run_read(found: FoundRun, verdicts: dict[tuple[UUID, int], Verdict]) -> Sug
             "concept_id": run.concept_id,
             "status": state,
             "error_code": error_code,
-            "model": _label(made_by["provider"], made_by["model"]) if made_by else None,
+            "model": model_label(made_by["provider"], made_by["model"]) if made_by else None,
             "candidates": [
                 SuggestedTerm.model_validate(
                     {**candidate, "index": index, "decision": verdicts.get((run.id, index))}
@@ -176,23 +146,15 @@ async def suggestions_state(
 ) -> SuggestionsRead:
     """The newest run of each concept, and what the caller's next one would use."""
     await ensure_can_search(db, project_id, user_id)
-    model = token = problem = None
-    try:
-        engine = await engine_credentials.assert_engine_ready(
-            db, project_id=project_id, user_id=user_id, allow_global=False
-        )
-    except (MissingCredentialError, EngineRetiredError, ConnectionUnavailableError) as error:
-        problem = engine_problem(error)
-    else:
-        model, token = _label(engine.provider, engine.model), _engine_token(engine)
+    engine = await next_engine(db, project_id=project_id, user_id=user_id)
     question = await build_review_question(db, project_id)
     runs = SearchSuggestionRepository(db)
     newest = await runs.newest(project_id)
     verdicts = await runs.verdicts([found.run.id for found in newest])
     return SuggestionsRead(
-        model=model,
-        engine=token,
-        engine_problem=problem,
+        model=engine.model,
+        engine=engine.token,
+        engine_problem=engine.problem,
         sends_question=question is not None and question.text is not None,
         runs=[_run_read(found, verdicts) for found in newest],
     )
