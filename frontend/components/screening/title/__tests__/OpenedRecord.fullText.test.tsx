@@ -32,7 +32,7 @@ vi.mock('@/hooks/use-mobile', async (original) => ({
   useIsPanelCover: () => cover.value,
 }));
 
-import {config, fail, MANAGER, ok, VIEWER} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+import {config, fail, MANAGER, ok, VIEWER} from '@/components/screening/__tests__/screening.fixtures';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import {uploadArticleFile} from '@/services/articlesService';
 import type {ScreeningAssignmentRead} from '@/services/screeningService';

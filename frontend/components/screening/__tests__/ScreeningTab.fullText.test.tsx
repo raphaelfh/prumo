@@ -36,7 +36,7 @@ import {
   REVIEWER,
   row,
   VIEWER,
-} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+} from '@/components/screening/__tests__/screening.fixtures';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import {
   address,

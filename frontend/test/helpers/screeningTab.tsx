@@ -24,7 +24,7 @@ import {
   records,
   RECORDS_URL,
   row,
-} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+} from '@/components/screening/__tests__/screening.fixtures';
 
 export const PROJECT = '*/api/v1/projects/:projectId';
 export const CONFIG_URL = `${PROJECT}/screening/config`;

@@ -7,7 +7,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
-import {config, row, VIEWER} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+import {config, row, VIEWER} from '@/components/screening/__tests__/screening.fixtures';
 import {SecondLook} from '@/components/screening/title/SecondLook';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {ScreeningRecordRow} from '@/services/screeningService';

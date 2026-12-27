@@ -298,7 +298,7 @@ export function RecordFrame({
         projectId={projectId}
         read={read}
         hasPdf={fullText.hasPdf}
-        canAttach={config.can_review}
+        canRetry={config.can_review}
         titleAnswer={titleAnswer}
         isNarrow={cover}
         asked={asked}
@@ -407,7 +407,7 @@ function Reading({read, headingRef, children}: ReadingProps) {
   return (
     <div className="grid gap-x-10 gap-y-6 p-4 min-[50rem]:p-6 @[50rem]/record:grid-cols-[minmax(0,36rem)_10rem]">
       <article className="flex min-w-0 max-w-[36rem] flex-col gap-4 text-base wrap-anywhere">
-        <RecordHeading ref={headingRef} large>
+        <RecordHeading ref={headingRef}>
           {article.title}
         </RecordHeading>
         <RecordAbstract article={article} />

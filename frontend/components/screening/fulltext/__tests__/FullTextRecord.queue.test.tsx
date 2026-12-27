@@ -33,7 +33,7 @@ vi.mock('@/hooks/use-mobile', async (original) => ({
 
 vi.mock('@/pdf-viewer/engines/pdfjs', async () => (await import('@/test/helpers/pdfEngineMock')).pdfEngineMock());
 
-import {assignmentFor, fail, ok, records, RECORDS_URL, row} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+import {assignmentFor, fail, ok, records, RECORDS_URL, row} from '@/components/screening/__tests__/screening.fixtures';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import {setSingleKeys} from '@/lib/singleKeys';

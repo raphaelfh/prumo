@@ -53,8 +53,6 @@ export const screening = {
   ftNotYetBody: 'Records you include or mark Maybe come here.',
   ftNoStepTitle: 'No full-text step was chosen',
   ftNoStepMember: 'A manager can add it in Setup.',
-  ftEmptyTitle: 'No records in full text yet',
-  ftEmptyBody: 'Records kept at title and abstract appear here by themselves.',
   exportExcludedReports: 'Export excluded reports',
 
   // Decisions
@@ -62,23 +60,15 @@ export const screening = {
   decisionExclude: 'Exclude',
   decisionMaybe: 'Maybe',
   decisionNotRetrieved: 'Not retrieved',
-  reasonsTitle: 'Exclusion reason',
-  keyboardHintFullText: '1 include · 2 or E exclude with reason',
-  reportNotRetrieved: 'Report not retrieved',
 
   noAbstract: 'No abstract available',
   pmidLabel: 'PMID',
   doiLabel: 'DOI',
   meshLabel: 'MeSH',
   keywordsLabel: 'Keywords',
-  languageChipAria: 'Language: {{language}}',
-  typeChipAria: 'Article type: {{type}}',
 
-  // The home, the lists and the full-text workspace
+  // The home and the lists
   panelToggle: 'Toggle the record panel',
-  nextRecordAnnouncement: 'Next record: {{title}}',
-  notInPhase: 'This article is not in this phase',
-  startScreening: 'Start screening',
   noArticlesTitle: 'No records yet',
   noArticlesBody: 'Records you import in Articles or Search appear here.',
   noArticlesViewerBody: 'Records appear here once a team member imports them.',
@@ -87,33 +77,12 @@ export const screening = {
   // Record panel
   panelPlaceholderTitle: 'Select a record',
   panelPlaceholderBody: 'Pick a row to screen it here.',
-  changedTo: 'Changed to {{decision}}',
-  reviewerLetter: 'Reviewer {{letter}}',
   statusConflict: 'Second look',
-  yourDecision: 'Your decision',
-  outcomeTitle: 'Outcome',
-  outcomeSolo: 'single reviewer',
-  outcomeConsensus: 'consensus',
-  outcomeArbitrated: 'agreed after a second look',
-  reasonsDiffer: 'Reviewers gave different reasons',
-  peerDecisionsTitle: 'Other reviewers',
-  peerUnnamed: 'Another reviewer',
-  undoLastAnswer: 'Undo last answer',
 
-  // Full-text record panel
-  viewAbstract: 'Abstract',
-  viewPdf: 'PDF',
-  noPdfAttached: 'No PDF',
-  taProvenance: 'Included at title/abstract · {{n}} reviewers, {{kind}}',
-  taProvenanceSolo: 'Included at title/abstract · 1 reviewer',
-  taProvenanceMaybe: 'Maybe at title/abstract · {{n}} reviewers, {{kind}}',
-  taProvenanceMaybeSolo: 'Maybe at title/abstract · 1 reviewer',
-  attachPdf: 'Add PDF',
-  pdfMissingNotice: 'No PDF yet. Add one to read the full text beside the decision.',
+  // The PDF of a full-text record
   parseFailedNotice: 'The text of this PDF could not be read. You can still read the PDF and answer.',
   retryParse: 'Try again',
   notRetrievedAttached: 'This record has a PDF. The outcome stays Not retrieved until a reviewer changes it.',
-  pdfFoundLater: 'PDF found later? Rule on this report.',
 
   // Missing PDFs
   missingPdfsShortcut: 'Missing PDFs ({{n}})',
@@ -153,16 +122,8 @@ export const screening = {
   batchColumnAttach: 'Add',
   batchColumnResult: 'Result',
 
-  // Second look: recording what was agreed
-  answersTitle: 'Answers',
+  // Second look
   copiesDiffer: 'A removed copy of this record was answered differently.',
-  changeAgreedTitle: 'Change what was agreed',
-  answerYou: 'You',
-  useYourAnswer: 'Use your answer',
-  useDecisionOf: "Use {{name}}'s decision",
-  decideDifferently: 'Decide differently',
-  rulingNote: 'Note for the record (optional)',
-  rulingSaved: 'Saved what was agreed',
 
   // PRISMA counts (numbers only; the flow diagram comes later)
   prismaTitle: 'PRISMA counts',
@@ -211,58 +172,27 @@ export const screening = {
   statusMaybe: 'Maybe',
   statusNotRetrieved: 'Not retrieved',
   statusArbitrated: 'Agreed',
-  statusViewsLabel: 'Status views',
   listSearchPlaceholder: 'Search records…',
-  listFilterLabel: 'Filter',
-  filterTitle: 'Title',
-  filterAuthors: 'Authors',
-  filterJournal: 'Journal',
-  filterYear: 'Year',
-  filterMyDecision: 'My decision',
-  filterExclusionReason: 'Exclusion reason',
-  filterSource: 'Source',
-  filterPdf: 'PDF',
   pdfAttached: 'Added',
   pdfMissing: 'Missing',
-  sourceUnknown: 'Unknown',
-  myDecisionNone: 'Not decided',
-  sortQueue: 'Queue order',
-  sortTitle: 'Title',
-  sortYear: 'Year',
-  sortStatus: 'Status',
-  sortLabel: 'Sort and display',
-  sortOrderLabel: 'Order',
-  displayProperties: 'Columns',
-  columnTitle: 'Title',
   columnYear: 'Year',
-  columnJournal: 'Journal',
-  columnMine: 'Mine',
-  columnStatus: 'Status',
   columnScreening: 'Screening',
   stageDuplicate: 'Duplicate',
-  columnReason: 'Reason',
   columnPdf: 'PDF',
   listRecordsLabel: 'records',
-  progressDecided: '{{x}} of {{n}} decided',
-  progressYouLeft: 'you: {{m}} left',
-  emptyView: 'No records in this view',
   noRecordsMatch: 'No records match',
   clearFilters: 'Clear filters',
   selectedCount: '{{n}} selected',
   exportSelected: 'Export selected',
   selectRecord: 'Select {{title}}',
   selectAllRecords: 'Select all records',
-  removeFilterAria: 'Remove filter {{label}}',
 
-  // Protocol criteria on the full-text record (`CriteriaPanel`).
-  criteriaToggle: 'Criteria ({{n}})',
+  // Protocol criteria
   criteriaInclusion: 'Include if',
   criteriaExclusion: 'Exclude if',
 
-  // Reviewer note on a decision (`DecisionNote`) and the arbitrator's view of it.
-  noteAdd: 'Add note',
+  // Reviewer note on an answer (`NoteField`)
   noteLabel: 'Note (optional)',
-  peerNote: 'Note: {{note}}',
 
   // Errors (`lib/screening/errors.ts`): no `{{…}}` placeholders — the mapper fills nothing.
   errorConfigFrozen: 'Full text already has answers, so the step stays.',

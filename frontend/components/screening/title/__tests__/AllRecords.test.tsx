@@ -19,7 +19,7 @@ import {
   RECORDS_URL,
   row,
   VIEWER,
-} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+} from '@/components/screening/__tests__/screening.fixtures';
 import {AllRecords} from '@/components/screening/title/AllRecords';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';

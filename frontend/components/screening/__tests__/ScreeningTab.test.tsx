@@ -35,7 +35,7 @@ import {
   RECORDS_URL,
   REVIEWER,
   VIEWER,
-} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+} from '@/components/screening/__tests__/screening.fixtures';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
 import type {ScreeningConfigRead} from '@/services/screeningService';

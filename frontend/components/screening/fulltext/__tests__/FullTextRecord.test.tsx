@@ -31,7 +31,7 @@ vi.mock('@/hooks/use-mobile', async (original) => ({
 
 vi.mock('@/pdf-viewer/engines/pdfjs', async () => (await import('@/test/helpers/pdfEngineMock')).pdfEngineMock());
 
-import {fail} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+import {fail} from '@/components/screening/__tests__/screening.fixtures';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import {setSingleKeys} from '@/lib/singleKeys';
 import {mockViewport} from '@/pdf-viewer/__tests__/mockViewport';

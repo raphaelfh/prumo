@@ -21,7 +21,8 @@ interface FullTextBodyProps {
   projectId: string;
   read: ScreeningAssignmentRead;
   hasPdf: boolean;
-  canAttach: boolean;
+  /** Whether the person may ask for the text of the PDF to be read again. */
+  canRetry: boolean;
   /** What the person answered at title/abstract, in words. */
   titleAnswer: ReactNode;
   /** The panel would cover the page: only the title stands over the PDF, the rest is in Abstract and details. */
@@ -41,7 +42,7 @@ export function FullTextBody({
   projectId,
   read,
   hasPdf,
-  canAttach,
+  canRetry,
   titleAnswer,
   isNarrow,
   asked,
@@ -93,10 +94,8 @@ export function FullTextBody({
       )}
       <div className="px-4 py-2 empty:hidden">
         <FullTextFileNotice
-          projectId={projectId}
           articleId={article.id}
-          canAttach={canAttach}
-          showMissing={false}
+          canRetry={canRetry}
           notRetrieved={read.outcome?.decision === 'not_retrieved'}
         />
       </div>

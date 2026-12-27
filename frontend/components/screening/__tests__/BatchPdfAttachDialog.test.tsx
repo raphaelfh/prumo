@@ -30,7 +30,7 @@ import type {FileMatchResult, MatchFilesRequest} from '@/services/articleFileMat
 import type {ScreeningRecordRow} from '@/services/screeningService';
 import {server} from '@/test/mocks/server';
 
-import {row} from './screeningWorkspace.fixtures';
+import {row} from './screening.fixtures';
 
 function rowsFor(...titles: string[]): ScreeningRecordRow[] {
   return titles.map((title, i) =>

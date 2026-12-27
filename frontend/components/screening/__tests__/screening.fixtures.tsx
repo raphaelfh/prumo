@@ -1,12 +1,6 @@
-/** Shared fixtures of the screening suites, and the full-text workspace with its helpers. */
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen} from '@testing-library/react';
-import {http, HttpResponse} from 'msw';
-import {MemoryRouter, useLocation} from 'react-router';
+/** Shared fixtures of the screening suites. */
+import {HttpResponse} from 'msw';
 
-import {ScreeningWorkspace} from '@/components/screening/ScreeningWorkspace';
-import {HeaderActionsProvider} from '@/contexts/HeaderActionsContext';
-import {screeningKeys} from '@/lib/query-keys/screening';
 import type {
   ScreeningAssignmentRead,
   ScreeningConfigRead,
@@ -14,11 +8,8 @@ import type {
   ScreeningRecordRow,
   ScreeningRecordsRead,
 } from '@/services/screeningService';
-import {server} from '@/test/mocks/server';
 
 export const RECORDS_URL = '*/api/v1/projects/:projectId/screening/records';
-const FILES_URL = '*/api/v1/articles/:articleId/files';
-const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
 export const DECIDE_URL = '*/api/v1/screening/assignments/:assignmentId/decisions';
 export const ARBITRATE_URL = '*/api/v1/screening/assignments/:assignmentId/arbitration';
 
@@ -57,21 +48,8 @@ export function row(overrides: Partial<ScreeningRecordRow> = {}): ScreeningRecor
 
 /** What the title/abstract step left on a report. */
 export const FT = {phase: 'full_text', ta_outcome: 'include', ta_outcome_kind: 'consensus', ta_reviewer_count: 2} as const;
-export const ALPHA = row(FT);
-export const BETA = row({...FT, article_id: 'art2', assignment_id: 'a2', queue_rank: 2, title: 'Beta cohort'});
-export const GAMMA = row({
-  ...FT,
-  article_id: 'art3',
-  assignment_id: 'a3',
-  queue_rank: 3,
-  title: 'Gamma review',
-  status: 'included',
-  my_decision: 'include',
-  outcome: 'include',
-});
 export const REVIEWER = {can_manage: false, can_review: true, can_arbitrate: false};
 export const MANAGER = {can_manage: true, can_review: true, can_arbitrate: true};
-export const CONSENSUS = {can_manage: false, can_review: true, can_arbitrate: true};
 export const VIEWER = {can_manage: false, can_review: false, can_arbitrate: false};
 
 export function config(overrides: Partial<ScreeningConfigRead> = {}): ScreeningConfigRead {
@@ -94,13 +72,6 @@ export function ftConfig(overrides: Partial<ScreeningConfigRead> = {}): Screenin
 
 export function records(rows: ScreeningRecordRow[], phase: ScreeningPhase = 'title_abstract'): ScreeningRecordsRead {
   return {exclusion_reasons: [], inclusion_criteria: [], phase, removed_duplicate_ids: [], reviewer_count: 2, rows};
-}
-
-/** A mutable full-text records read: assign `current.rows` before a refetch. */
-export function serveRecords(initial: ScreeningRecordRow[]) {
-  const current = {rows: initial};
-  server.use(http.get(RECORDS_URL, () => ok(records(current.rows, 'full_text'))));
-  return current;
 }
 
 export function assignmentFor(r: ScreeningRecordRow): ScreeningAssignmentRead {
@@ -132,48 +103,3 @@ export function assignmentFor(r: ScreeningRecordRow): ScreeningAssignmentRead {
     copies_differ: false,
   };
 }
-
-export function serveAssignments(rows: ScreeningRecordRow[], read: (r: ScreeningRecordRow) => ScreeningAssignmentRead = assignmentFor) {
-  const calls = {count: 0, ids: [] as string[]};
-  server.use(
-    http.get(FILES_URL, () => ok([])),
-    http.get(ASSIGNMENT_URL, ({params}) => {
-      calls.count += 1;
-      calls.ids.push(params.assignmentId as string);
-      const r = rows.find((candidate) => candidate.assignment_id === params.assignmentId);
-      return r ? ok(read(r)) : fail(404, 'NOT_FOUND');
-    }),
-  );
-  return calls;
-}
-
-function LocationProbe() {
-  const location = useLocation();
-  return <output data-testid="location">{location.search}</output>;
-}
-
-export const search = () => new URLSearchParams(screen.getByTestId('location').textContent ?? '');
-
-export function renderWorkspace({
-  cfg = ftConfig(),
-  path = '/projects/p1?tab=screening&screeningTab=full_text',
-  cached,
-}: {cfg?: ScreeningConfigRead; path?: string; cached?: ScreeningRecordRow[]} = {}) {
-  const client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
-  if (cached) client.setQueryData(screeningKeys.records('p1', 'full_text'), records(cached, 'full_text'));
-  const view = render(
-    <QueryClientProvider client={client}>
-      <HeaderActionsProvider>
-        <MemoryRouter initialEntries={[path]}>
-          <ScreeningWorkspace projectId="p1" config={cfg} />
-          <LocationProbe />
-        </MemoryRouter>
-      </HeaderActionsProvider>
-    </QueryClientProvider>,
-  );
-  return {...view, client};
-}
-
-export const liveRegion = () => screen.getByTestId('next-record-announcement');
-export const titleButton = (title: string) => screen.queryByRole('button', {name: title});
-export const panel = () => document.querySelector('[data-testid="screening-shell-panel"]');

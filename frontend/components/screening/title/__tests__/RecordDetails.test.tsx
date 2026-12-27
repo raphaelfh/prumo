@@ -1,7 +1,7 @@
 import {render, screen} from '@testing-library/react';
 import {describe, expect, it} from 'vitest';
 
-import {assignmentFor, row} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+import {assignmentFor, row} from '@/components/screening/__tests__/screening.fixtures';
 import {RecordAbstract, RecordDetails} from '../RecordDetails';
 
 const {article} = assignmentFor(row());

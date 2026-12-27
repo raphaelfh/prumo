@@ -1,7 +1,7 @@
 /** What Look again offers on a record, and why it offers nothing: only from what the caller already sees. */
 import {describe, expect, it} from 'vitest';
 
-import {assignmentFor, config, MANAGER, row, VIEWER} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+import {assignmentFor, config, MANAGER, row, VIEWER} from '@/components/screening/__tests__/screening.fixtures';
 import {hasMainPdf, recordMode, recordStatus} from '@/lib/screening/recordMode';
 import type {ScreeningAssignmentRead, ScreeningConfigRead} from '@/services/screeningService';
 

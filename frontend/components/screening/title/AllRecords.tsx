@@ -17,7 +17,7 @@ import {screeningErrorMessage} from '@/lib/screening/errors';
 import {missingPdfCount, readPdfFilter, writePdfFilter, type PdfFilter} from '@/lib/screening/pdfFilter';
 import {PLACE_PARAMS} from '@/lib/screening/place';
 import {prismaSourceLabel} from '@/lib/screening/prismaSource';
-import {filterRecords, isReadOnly, sortRecords} from '@/lib/screening/records';
+import {filterRecords, inQueueOrder, isReadOnly} from '@/lib/screening/records';
 import {recordName} from '@/lib/screening/recordMeta';
 import type {ScreeningConfigRead, ScreeningPhase, ScreeningRecordRow} from '@/services/screeningService';
 
@@ -93,7 +93,7 @@ export function AllRecords({phase, projectId, config}: AllRecordsProps) {
   const viewer = isReadOnly(config);
 
   const rows = records.data?.rows ?? [];
-  const shown = sortRecords(filterRecords(rows, {search, filters: pdf ? {pdf: [pdf]} : {}, status: 'all'}), 'queue', 'asc');
+  const shown = inQueueOrder(filterRecords(rows, {search, pdf}));
   /** Asked for what has no PDF, and everything has one. */
   const isComplete = pdf === 'missing' && missingPdfCount(rows) === 0;
   const selectShown = () => setCheckedIds(new Set(shown.map((row) => row.article_id)));
