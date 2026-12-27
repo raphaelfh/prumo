@@ -106,9 +106,16 @@ describe('a version 2 document', () => {
     const document = blocks({version: 2, peer_review: review, concepts: [concept([])]});
     const changed = renameConcept(document as BlocksStrategy, 'c1', 'Population');
 
-    expect(documentToSave(changed)).toMatchObject({version: 2, peer_review: review});
+    expect(documentToSave(changed)).toHaveProperty('version', 2);
     expect((documentToSave(changed) as BlocksStrategy).peer_review).toEqual(review);
-    expect(sameDocument(document, structuredClone(document))).toBe(true);
+  });
+
+  it('sameDocument counts the review', () => {
+    const reviewed = (over: object = {}) => blocks({version: 2, peer_review: {...review, ...over}});
+
+    expect(sameDocument(reviewed(), reviewed())).toBe(true);
+    expect(sameDocument(reviewed(), reviewed({name: 'Rui Lima'}))).toBe(false);
+    expect(sameDocument(reviewed(), blocks({version: 2, peer_review: null}))).toBe(false);
   });
 });
 
