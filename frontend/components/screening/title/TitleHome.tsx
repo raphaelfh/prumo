@@ -22,12 +22,12 @@ import {t} from '@/lib/copy';
 import type {AnswerQueueState, FailedAnswer} from '@/lib/screening/answerQueue';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
 import {
-  homeNumbers,
+  homeCounts,
   isNewRecords,
   lastAnswers,
   rememberDone,
   whoDecides,
-  type HomeNumbers,
+  type HomeCounts,
 } from '@/lib/screening/home';
 import {inMyQueue, isReadOnly} from '@/lib/screening/records';
 import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
@@ -50,7 +50,7 @@ const WAITING_READ_MS = 60_000;
 /** It waits for an answer of mine, first or second. */
 const needsMe = (row: ScreeningRecordRow) => inMyQueue(row) || row.status === 'conflict';
 
-const isWaiting = ({left, waiting}: HomeNumbers) => left === 0 && waiting > 0;
+const isWaiting = ({left, waiting}: HomeCounts) => left === 0 && waiting > 0;
 
 interface TitleHomeProps {
   projectId: string;
@@ -67,7 +67,7 @@ export function TitleHome({projectId, config, check, request, onSetup, onMethods
     ...screeningRecordsQueryOptions(projectId, 'title_abstract'),
     refetchOnMount: 'always',
     refetchInterval: ({state}) =>
-      !viewer && state.data && isWaiting(homeNumbers(state.data.rows)) ? WAITING_READ_MS : false,
+      !viewer && state.data && isWaiting(homeCounts(state.data.rows)) ? WAITING_READ_MS : false,
   });
 
   if (records.data === undefined) {
@@ -117,7 +117,7 @@ function Home({projectId, config, rows, criteria, undoable, check, request, onSe
   const fullText = useScreeningRecords(projectId, 'full_text', !viewer && hasFullText);
   const refusal = useNewRefusal(state);
 
-  const numbers = homeNumbers(rows);
+  const numbers = homeCounts(rows);
   const {total, answered, decided, left, held} = numbers;
   const nothingLeft = !viewer && left === 0;
   const newRecords =

@@ -1,6 +1,6 @@
 import {beforeEach, describe, expect, it} from 'vitest';
 
-import {homeNumbers, isNewRecords, lastAnswers, lastRecord, rememberDone, whoDecides} from '@/lib/screening/home';
+import {homeCounts, isNewRecords, lastAnswers, lastRecord, rememberDone, whoDecides} from '@/lib/screening/home';
 import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
 
 let next = 0;
@@ -23,22 +23,22 @@ function row(overrides: Partial<ScreeningRecordRow> = {}): ScreeningRecordRow {
 
 beforeEach(() => localStorage.clear());
 
-describe('homeNumbers', () => {
+describe('homeCounts', () => {
   it('counts my answers while nothing is decided', () => {
-    const numbers = homeNumbers([row({status: 'waiting', my_decision: 'include'}), row()]);
+    const numbers = homeCounts([row({status: 'waiting', my_decision: 'include'}), row()]);
     expect(numbers).toMatchObject({total: 2, answered: 1, left: 1, waiting: 1});
   });
 
   it("is not moved by a colleague's answer that still waits", () => {
-    const before = homeNumbers([row(), row()]);
-    const after = homeNumbers([row(), row({status: 'in_review'})]);
+    const before = homeCounts([row(), row()]);
+    const after = homeCounts([row(), row({status: 'in_review'})]);
     expect(after.answered).toBe(before.answered);
   });
 
   it('counts an outcome or a difference I may see', () => {
     const rows = [row({status: 'included'}), row({status: 'conflict'}), row({status: 'maybe'}), row()];
-    expect(homeNumbers(rows).answered).toBe(3);
-    expect(homeNumbers(rows).decided).toBe(2);
+    expect(homeCounts(rows).answered).toBe(3);
+    expect(homeCounts(rows).decided).toBe(2);
   });
 
   it('leaves out records selected elsewhere, also from those that wait', () => {
@@ -47,12 +47,12 @@ describe('homeNumbers', () => {
       row({status: 'to_screen', selected_elsewhere: true, held_as_duplicate: true}),
       row(),
     ];
-    expect(homeNumbers(rows)).toMatchObject({total: 1, answered: 0, waiting: 0, held: []});
+    expect(homeCounts(rows)).toMatchObject({total: 1, answered: 0, waiting: 0, held: []});
   });
 
   it('names the records kept out as possible duplicates', () => {
     const held = row({held_as_duplicate: true});
-    expect(homeNumbers([held, row()])).toMatchObject({held: [held.article_id], left: 1});
+    expect(homeCounts([held, row()])).toMatchObject({held: [held.article_id], left: 1});
   });
 });
 

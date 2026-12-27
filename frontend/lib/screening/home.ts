@@ -9,7 +9,7 @@ type Row = ScreeningRecordRow;
 
 const DECIDED: ReadonlySet<Row['status']> = new Set(['included', 'excluded', 'maybe', 'not_retrieved']);
 
-export interface HomeNumbers {
+export interface HomeCounts {
   /** Records somebody is asked about: the ones selected elsewhere are left out. */
   total: number;
   /** Answered by me, or with an outcome or a difference I may see. */
@@ -24,7 +24,7 @@ export interface HomeNumbers {
   held: string[];
 }
 
-export function homeNumbers(rows: Row[]): HomeNumbers {
+export function homeCounts(rows: Row[]): HomeCounts {
   const asked = rows.filter((row) => !row.selected_elsewhere);
   return {
     total: asked.length,

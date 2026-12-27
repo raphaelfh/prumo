@@ -4,7 +4,7 @@
  */
 import {useProjectMembers} from '@/hooks/hitl/useProjectMembers';
 import {t} from '@/lib/copy';
-import type {HomeNumbers} from '@/lib/screening/home';
+import type {HomeCounts} from '@/lib/screening/home';
 import {OpenIncludedReportsLink} from '../ScreeningToolbarActions';
 
 const COUNT = new Intl.NumberFormat('en-US');
@@ -21,7 +21,7 @@ function useColleague(projectId: string, userId: string, asked: boolean): string
 interface NothingLeftProps {
   projectId: string;
   userId: string;
-  numbers: HomeNumbers;
+  numbers: HomeCounts;
   toResolve: number;
   forFullText: number;
   /** Nothing at all waits for this person, as far as is read: only then does it say so. */
