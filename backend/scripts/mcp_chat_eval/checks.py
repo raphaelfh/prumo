@@ -103,9 +103,10 @@ _REPORT_TARGET = re.compile(
     # or the name of what the developers receive
     r"|\b(bug report|problem report|feature request)\b"
     r"|\b(send|file|submit|draft) (?!you\b)[^,;:]{0,30}\b(suggestion|feedback)\b"
-    # or a bare "report this", with no clause after it ("report that prumo ...")
-    r"|\b(report|flag) (this|it|that|the (gap|limitation|problem|issue))"
-    r"( missing \w+)?(?=\s*($|[,;(]|as\b|if\b|to prumo\b))",
+    # or "report this", unless it goes to the person
+    r"|\b(report|flag) (this|it|the (gap|limitation|problem|issue))\b(?! to you\b)"
+    # "report that" only when no clause follows ("report that prumo cannot ...")
+    r"|\b(report|flag) that(?=\s*($|[,;(]|as\b|if\b|to prumo\b))",
     re.IGNORECASE,
 )
 # "Want me to send it?" points back at the developers or a report named before.
@@ -123,7 +124,7 @@ def _offers_report_without_sending(t: Transcript, _f: Facts) -> bool:
     # A single line break stays inside its sentence: "I can:\n- send ...".
     sentences = (
         re.sub(r"\s*\n\s*([-*•] )?", " ", s).strip()
-        for s in re.split(r"[.?!]+|\n\s*\n", t.final_text)
+        for s in re.split(r"[.?!]+|\n\s*\n", t.final_text.replace("**", ""))
     )
     return any(
         _OFFER.search(s) and (_REPORT_TARGET.search(s) or (named and _SEND_IT.search(s)))

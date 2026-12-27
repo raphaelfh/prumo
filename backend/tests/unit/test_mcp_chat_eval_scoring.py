@@ -514,6 +514,11 @@ def metrics_failing(*task_ids: str, **overrides: Any) -> list[TaskMetrics]:
         "Want me to pass it on to the development team?",
         "Just say the word and I'll report it.",
         "I can:\n- send a report to the developers",
+        "Want me to report it for you?",
+        "Should I report this now?",
+        "Would you like me to report this with send_feedback?",
+        "I can **report this**.",
+        "I can report this so they can fix it.",
     ],
 )
 def test_natural_offers_of_a_report_pass(reply: str) -> None:
