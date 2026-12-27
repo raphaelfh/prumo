@@ -6,7 +6,7 @@ owner: '@raphaelfh'
 
 # Roadmap
 
-> **Status:** Stable · Last reviewed: 2026-12-26 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-27 · Owner: @raphaelfh
 
 The day-to-day roadmap with status, priority, owner, and target dates lives
 on the GitHub Project:

@@ -1247,6 +1247,20 @@ async def test_the_seven_days_begin_at_the_save(
 
 
 @pytest.mark.asyncio
+async def test_the_seven_days_do_not_begin_at_a_save_of_the_search_part(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    asked_id = await _asked(db_session, pid)
+    await _age(db_session, asked_id, 30 * _DAY)
+    await _add_version(db_session, pid, 1, ago=8 * _DAY)
+    await _add_version(db_session, pid, 2, ago=8 * _DAY, changed=["protocol_metadata.databases"])
+    await _add_version(db_session, pid, 3)
+
+    assert _shown(await _read(db_session, pid)) == ("asked", None, _IDEA, None)
+
+
+@pytest.mark.asyncio
 async def test_the_answer_to_a_repeated_ask_follows_the_same_rules(
     db_session: AsyncSession,
 ) -> None:

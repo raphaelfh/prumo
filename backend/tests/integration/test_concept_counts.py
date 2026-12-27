@@ -119,8 +119,9 @@ async def _route(
     stub: PubMedStub,
     raw: dict[str, Any],
     role: str | None = "reviewer",
+    cache: DayCache | None = None,
 ) -> AsyncIterator[tuple[httpx.AsyncClient, str, UUID, int]]:
-    cache = memory_cache()
+    cache = cache or memory_cache()
     async with member_client(factory, role) as (client, pid, user):
         author = await committed_member(factory, pid)
         version = await saved_strategy(factory, pid, author, raw)
@@ -304,15 +305,21 @@ async def test_the_time_is_for_both(
 
 
 async def test_a_spent_quota_is_429(session_factory: Factory) -> None:
-    stub = PubMedStub()
+    stub, cache = PubMedStub(), memory_cache()
 
-    async with _route(session_factory, stub, _three("mortality")) as (client, url, user, version):
+    async with _route(session_factory, stub, _three("mortality"), cache=cache) as (
+        client,
+        url,
+        user,
+        version,
+    ):
         body = {"strategy_version": version, "concept_id": "c1"}
         for _ in range(TERM_COUNTS.amount - 1):
             spend(TERM_COUNTS, "term", user)
         response = await client.post(url, json=body)
         assert response.status_code == 429, response.text
-        # The count made before the quota ended is in the cache: asked again, it is not.
+        # The count made before the quota ended is kept.
+        assert await cache.get("concept", _ALONE) == "7"
         with pytest.raises(RateLimitError):
             spend(TERM_COUNTS, "term", user)
         assert (await client.post(url, json=body)).status_code == 429

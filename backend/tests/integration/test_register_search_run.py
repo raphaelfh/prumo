@@ -32,8 +32,10 @@ from app.services.queued_import_service import IMPORT_LOCK
 from app.services.search import queued_run
 from app.services.search.quotas import REGISTER_CHECKS, RUNS, spend
 from app.services.search.register_run import check_register, run_register_search
+from app.services.search.render.pubmed import render_query
 from app.worker import queue_health
 from tests.integration.helpers.protocol_search import (
+    commit_frozen,
     commit_to_protocol,
     set_text,
 )
@@ -190,6 +192,29 @@ async def test_a_register_run_of_the_protocols_document_is_the_protocols(
     assert first.strategy_snapshot is not None and second.strategy_snapshot is not None
     assert first.strategy_snapshot["protocol_version"] == held
     assert second.strategy_snapshot["protocol_version"] is None
+
+
+@pytest.mark.parametrize("old_printing", [False, True], ids=["its-text", "its-document"])
+async def test_a_register_run_that_differs_in_what_is_not_printed(
+    project: _Project, old_printing: bool
+) -> None:
+    """Another document, the same PubMed query: as its text, or only as printed now."""
+    renamed = blocks(concepts=[_RAW["concepts"][0] | {"name": "Cardiac"}, _RAW["concepts"][1]])
+    printed = render_query(document(_RAW))
+    held = await project.protocol_holds(renamed, 98, printed)
+    pick = project.pick()
+    if old_printing:
+        await commit_frozen(
+            project.factory, project.pid, _RAW, 99, _OLD_PRINTING, saver=project.user
+        )
+        pick |= {"strategy_version": 99}
+
+    response = await project.request("clinicaltrials", pick)
+
+    assert response.status_code == 202, response.text
+    (search,) = await project.searches()
+    assert search.strategy_snapshot is not None
+    assert search.strategy_snapshot["protocol_version"] == held
 
 
 async def test_a_protocol_document_this_code_cannot_read_is_not_the_one_run(

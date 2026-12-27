@@ -3,8 +3,9 @@
 The strategy is the version the caller names, saved or frozen for the protocol. The server
 prints the expression; it goes to the register and to its column: never to a log or an error.
 Role, strategy and expression are read first, in a transaction closed before the quota and the
-register, so a refusal costs nothing and no connection waits on the network. A run then takes the import lock, reads the role again and writes the search
-with every number the register listed, or nothing.
+register, so a refusal costs nothing and no connection waits on the network. A run then takes
+the import lock, reads the role again and writes the search with every number the register
+listed, or nothing.
 """
 
 from __future__ import annotations
