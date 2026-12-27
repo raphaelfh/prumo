@@ -18,21 +18,22 @@ from starlette.routing import BaseRoute, Match
 _DECLARED: WeakKeyDictionary[FastAPI, frozenset[str]] = WeakKeyDictionary()
 
 
-def _schema_names(node: Any) -> set[str]:
+def schema_names(node: Any) -> set[str]:
+    """Every property and parameter name in a JSON schema or an OpenAPI document."""
     if isinstance(node, list):
-        return set().union(*map(_schema_names, node))
+        return set().union(*map(schema_names, node))
     if not isinstance(node, dict):
         return set()
     names = set(node.get("properties", ()))
     if "in" in node and "name" in node:
         names.add(node["name"])
-    return names.union(*map(_schema_names, node.values()))
+    return names.union(*map(schema_names, node.values()))
 
 
 def _declared_names(app: FastAPI) -> frozenset[str]:
     """Every parameter and property name the API declares; walked once per app."""
     if app not in _DECLARED:
-        _DECLARED[app] = frozenset(_schema_names(app.openapi()) | {"body"})
+        _DECLARED[app] = frozenset(schema_names(app.openapi()) | {"body"})
     return _DECLARED[app]
 
 

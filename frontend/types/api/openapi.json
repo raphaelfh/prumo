@@ -19029,7 +19029,8 @@
         "description": "Why a protocol write returned 409.\n\nSlice-local, like ``ProjectDetailsRefusalCode``: one surface's outcome, not\npart of the cross-cutting ``ApiErrorCode`` vocabulary.",
         "enum": [
           "FIELD_CLASH",
-          "STALE_VERSION"
+          "STALE_VERSION",
+          "STRATEGY_TEXT_TYPED"
         ],
         "title": "ProtocolRefusalCode",
         "type": "string"
@@ -19199,6 +19200,73 @@
           "end"
         ],
         "title": "ProtocolSearchDates",
+        "type": "object"
+      },
+      "ProtocolSearchSave": {
+        "additionalProperties": false,
+        "description": "One save of the search part of the protocol, with the query of the saved strategy.\n\n``fields`` and ``keep`` hold fields of the searches section only. The query and, for a\nstrategy of concepts, the dates and languages come from the strategy.",
+        "properties": {
+          "base_version": {
+            "description": "The ``base_version`` of the read the fields were edited from.",
+            "minimum": 1.0,
+            "title": "Base Version",
+            "type": "integer"
+          },
+          "fields": {
+            "$ref": "#/components/schemas/ProtocolFieldsWrite"
+          },
+          "keep": {
+            "description": "\"Keep mine\": the clashes a refusal showed, sent with the same fields and the same ``base_version``. A kept field is written only while its stored value is still the ``current`` shown; otherwise it clashes again. An entry for a field that does not clash does nothing.",
+            "items": {
+              "$ref": "#/components/schemas/ProtocolClash"
+            },
+            "maxItems": 68,
+            "title": "Keep",
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Said in the history; blank is no note.",
+            "title": "Note"
+          },
+          "placement": {
+            "anyOf": [
+              {
+                "enum": [
+                  "replace",
+                  "append"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What to do with a text somebody typed: write the query in its place, or after it. Null: refuse it (STRATEGY_TEXT_TYPED).",
+            "title": "Placement"
+          },
+          "strategy_version": {
+            "description": "The saved version of the strategy that is on screen.",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Strategy Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "base_version",
+          "fields",
+          "strategy_version"
+        ],
+        "title": "ProtocolSearchSave",
         "type": "object"
       },
       "ProtocolTypeConfirm": {
@@ -33772,6 +33840,74 @@
           }
         ],
         "summary": "Confirm Protocol Review Type",
+        "tags": [
+          "projects"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/protocol/search": {
+      "post": {
+        "description": "Save the search strategy to the protocol: its query, its limits and the fields sent.",
+        "operationId": "save_protocol_search_api_v1_projects__project_id__protocol_search_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProtocolSearchSave"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ProtocolRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a manager of the project, or no such project"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProtocolRefusalResponse"
+                }
+              }
+            },
+            "description": "Refused: somebody typed the search text and no placement was sent (STRATEGY_TEXT_TYPED), a field changed since the caller read it (FIELD_CLASH), or another version of the strategy is stored (STRATEGY_CHANGED, without details)"
+          },
+          "422": {
+            "description": "A strategy with nothing to search, dates or languages beside a strategy of concepts, a field outside the searches section, an unknown or invalid field, or a NUL character"
+          },
+          "503": {
+            "description": "The strategy was saved by a newer version of prumo"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Save Protocol Search",
         "tags": [
           "projects"
         ]

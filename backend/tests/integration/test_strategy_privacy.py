@@ -22,9 +22,10 @@ from app.main import app
 from app.services.pubmed_client import PubMedClient
 from app.services.search.day_cache import DayCache
 from app.services.search.quotas import TERM_COUNTS
+from tests.integration.helpers.protocol_search import set_text
 from tests.integration.helpers.ris_import import Factory
 from tests.integration.helpers.search_quota import member_client, units_left
-from tests.integration.helpers.search_strategy import blocks
+from tests.integration.helpers.search_strategy import blocks, text_mode
 from tests.integration.helpers.search_terms import saved_strategy
 from tests.unit.helpers.log_privacy import assert_sent_nowhere, span_exporter
 
@@ -126,4 +127,49 @@ async def test_no_term_and_no_known_article_is_in_a_log_a_span_or_an_error(
     assert "search_day_cache_unavailable" in caplog.text + repr(logs)
     for marker in _MARKERS:
         assert marker not in repr(redis.keys) + repr(errors)
+        assert_sent_nowhere(marker, exporter, logs, caplog)
+
+
+@pytest.mark.usefixtures("logging_set_up")
+async def test_a_save_to_the_protocol_leaks_no_text(
+    session_factory: Factory, caplog: pytest.LogCaptureFixture
+) -> None:
+    exporter = span_exporter()
+    query, typed = "zzmarkerquery", "zzmarkertyped"
+    answers: list[tuple[int, str]] = []
+
+    try:
+        async with member_client(session_factory, "manager") as (client, pid, user):
+            version = await saved_strategy(session_factory, pid, user, text_mode(query))
+            body = {"base_version": 1, "fields": {}, "strategy_version": version}
+            with capture_logs() as logs:
+                for case in ("saved", "typed", "clash", "refused"):
+                    if case == "typed":
+                        async with session_factory() as session:
+                            await set_text(session, pid, typed)
+                            await session.commit()
+                    changes: dict[str, object] = {}
+                    if case == "clash":
+                        changes = {"placement": "replace"}
+                    elif case == "refused":
+                        changes = {"fields": {"search_strategy": typed}}
+                    with logfire.span("probe"):
+                        response = await client.post(
+                            f"/api/v1/projects/{pid}/protocol/search", json=body | changes
+                        )
+                    code = "" if response.is_success else response.json()["error"]["code"]
+                    answers.append((response.status_code, code))
+                    if not response.is_success:
+                        message = response.json()["error"]["message"]
+                        assert query not in message and typed not in message
+    finally:
+        app.dependency_overrides.clear()
+
+    assert answers == [
+        (200, ""),
+        (409, "STRATEGY_TEXT_TYPED"),
+        (409, "FIELD_CLASH"),
+        (422, "VALIDATION_ERROR"),
+    ]
+    for marker in (query, typed):
         assert_sent_nowhere(marker, exporter, logs, caplog)

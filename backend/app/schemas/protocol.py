@@ -9,11 +9,20 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Any, Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ModelWrapValidatorHandler,
+    model_validator,
+)
+from pydantic import ValidationError as PydanticValidationError
+from pydantic_core import InitErrorDetails
 
+from app.core.redaction import schema_names
 from app.schemas.common import refuse_nul
 from app.schemas.project_ai_context import EligibilityCriteriaRead, PicotsSlots, StudyDesignRead
 from app.schemas.project_details import ReviewTypeValue
@@ -25,6 +34,8 @@ from app.schemas.project_protocol import (
     StudyDesign,
 )
 from app.schemas.protocol_mark import ProtocolMarkRead, ProtocolMarks
+from app.utils.nul import nul_path
+from app.utils.opaque_cursor import INT4_MAX
 
 ProtocolSection = Literal["question", "eligibility", "searches", "methods", "registration"]
 ProtocolFieldKind = Literal["text", "list", "choice", "bool", "stage", "switch"]
@@ -223,6 +234,55 @@ class ProtocolSave(BaseModel):
         return self
 
 
+class ProtocolSearchSave(ProtocolSave):
+    """One save of the search part of the protocol, with the query of the saved strategy.
+
+    ``fields`` and ``keep`` hold fields of the searches section only. The query and, for a
+    strategy of concepts, the dates and languages come from the strategy.
+    """
+
+    strategy_version: int = Field(
+        ge=1, le=INT4_MAX, description="The saved version of the strategy that is on screen."
+    )
+    placement: Literal["replace", "append"] | None = Field(
+        default=None,
+        description="What to do with a text somebody typed: write the query in its place, or "
+        "after it. Null: refuse it (STRATEGY_TEXT_TYPED).",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _no_nul(cls, data: Any) -> Any:
+        # Replaces the inherited one, whose message names the place: a key the caller made up.
+        if nul_path(data) is not None:
+            raise ValueError("Strings must not contain the NUL character (U+0000)")
+        return data
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _repeats_no_key(cls, data: Any, handler: ModelWrapValidatorHandler[Self]) -> Self:
+        """The errors as they are, with ``*`` in their place for a key the caller made up."""
+        try:
+            return handler(data)
+        except PydanticValidationError as refused:
+            declared = schema_names(cls.model_json_schema())
+            raise PydanticValidationError.from_exception_data(
+                cls.__name__,
+                [
+                    InitErrorDetails(
+                        type=error["type"],
+                        loc=tuple(
+                            part if isinstance(part, int) or part in declared else "*"
+                            for part in error["loc"]
+                        ),
+                        input=None,
+                        ctx=error.get("ctx", {}),
+                    )
+                    for error in refused.errors()
+                ],
+            ) from None
+
+
 class ProtocolRefusalCode(StrEnum):
     """Why a protocol write returned 409.
 
@@ -231,6 +291,7 @@ class ProtocolRefusalCode(StrEnum):
 
     FIELD_CLASH = "FIELD_CLASH"
     STALE_VERSION = "STALE_VERSION"
+    STRATEGY_TEXT_TYPED = "STRATEGY_TEXT_TYPED"
 
 
 class ProtocolRefusalDetails(BaseModel):

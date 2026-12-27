@@ -28,6 +28,7 @@ from app.schemas.protocol import (
     ProtocolRefusalResponse,
     ProtocolRestore,
     ProtocolSave,
+    ProtocolSearchSave,
     ProtocolTypeConfirm,
     ProtocolVersionDetail,
     ProtocolVersionPage,
@@ -46,6 +47,7 @@ from app.services.protocol_page_service import (
 )
 from app.services.protocol_version_service import version_detail
 from app.services.protocol_word_service import protocol_word
+from app.services.search.protocol_save import save_to_protocol
 from app.utils.opaque_cursor import INT4_MAX
 from app.utils.rate_limiter import limiter
 
@@ -153,6 +155,43 @@ async def save_project_protocol(
         note=body.note,
         keep=body.keep,
     )
+    await db.commit()
+    return ApiResponse.success(page, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.post(
+    "/{project_id}/protocol/search",
+    response_model=ApiResponse[ProtocolRead],
+    responses={
+        status.HTTP_403_FORBIDDEN: {
+            "description": "Not a manager of the project, or no such project"
+        },
+        status.HTTP_409_CONFLICT: {
+            "model": ProtocolRefusalResponse,
+            "description": "Refused: somebody typed the search text and no placement was sent "
+            "(STRATEGY_TEXT_TYPED), a field changed since the caller read it (FIELD_CLASH), or "
+            "another version of the strategy is stored (STRATEGY_CHANGED, without details)",
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "A strategy with nothing to search, dates or languages beside a "
+            "strategy of concepts, a field outside the searches section, an unknown or invalid "
+            "field, or a NUL character"
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": "The strategy was saved by a newer version of prumo"
+        },
+    },
+)
+@limiter.limit("30/minute")
+async def save_protocol_search(
+    project_id: UUID,
+    body: ProtocolSearchSave,
+    request: Request,
+    db: DbSession,
+    manager: UUID = Depends(require_project_manager),
+) -> ApiResponse[ProtocolRead]:
+    """Save the search strategy to the protocol: its query, its limits and the fields sent."""
+    page = await save_to_protocol(db, project_id, user_id=manager, body=body)
     await db.commit()
     return ApiResponse.success(page, trace_id=getattr(request.state, "trace_id", None))
 

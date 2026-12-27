@@ -1617,6 +1617,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/protocol/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Protocol Search
+         * @description Save the search strategy to the protocol: its query, its limits and the fields sent.
+         */
+        post: operations["save_protocol_search_api_v1_projects__project_id__protocol_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/protocol/versions": {
         parameters: {
             query?: never;
@@ -11436,7 +11456,7 @@ export interface components {
          *     part of the cross-cutting ``ApiErrorCode`` vocabulary.
          * @enum {string}
          */
-        ProtocolRefusalCode: "FIELD_CLASH" | "STALE_VERSION";
+        ProtocolRefusalCode: "FIELD_CLASH" | "STALE_VERSION" | "STRATEGY_TEXT_TYPED";
         /** ProtocolRefusalDetails */
         ProtocolRefusalDetails: {
             /**
@@ -11516,6 +11536,41 @@ export interface components {
              * @description From ``protocol_metadata.search_date_from``.
              */
             start: string | null;
+        };
+        /**
+         * ProtocolSearchSave
+         * @description One save of the search part of the protocol, with the query of the saved strategy.
+         *
+         *     ``fields`` and ``keep`` hold fields of the searches section only. The query and, for a
+         *     strategy of concepts, the dates and languages come from the strategy.
+         */
+        ProtocolSearchSave: {
+            /**
+             * Base Version
+             * @description The ``base_version`` of the read the fields were edited from.
+             */
+            base_version: number;
+            fields: components["schemas"]["ProtocolFieldsWrite"];
+            /**
+             * Keep
+             * @description "Keep mine": the clashes a refusal showed, sent with the same fields and the same ``base_version``. A kept field is written only while its stored value is still the ``current`` shown; otherwise it clashes again. An entry for a field that does not clash does nothing.
+             */
+            keep?: components["schemas"]["ProtocolClash"][];
+            /**
+             * Note
+             * @description Said in the history; blank is no note.
+             */
+            note?: string | null;
+            /**
+             * Placement
+             * @description What to do with a text somebody typed: write the query in its place, or after it. Null: refuse it (STRATEGY_TEXT_TYPED).
+             */
+            placement?: ("replace" | "append") | null;
+            /**
+             * Strategy Version
+             * @description The saved version of the strategy that is on screen.
+             */
+            strategy_version: number;
         };
         /**
          * ProtocolTypeConfirm
@@ -19077,6 +19132,62 @@ export interface operations {
             };
             /** @description Unknown review type */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    save_protocol_search_api_v1_projects__project_id__protocol_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProtocolSearchSave"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ProtocolRead_"];
+                };
+            };
+            /** @description Not a manager of the project, or no such project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Refused: somebody typed the search text and no placement was sent (STRATEGY_TEXT_TYPED), a field changed since the caller read it (FIELD_CLASH), or another version of the strategy is stored (STRATEGY_CHANGED, without details) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProtocolRefusalResponse"];
+                };
+            };
+            /** @description A strategy with nothing to search, dates or languages beside a strategy of concepts, a field outside the searches section, an unknown or invalid field, or a NUL character */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The strategy was saved by a newer version of prumo */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

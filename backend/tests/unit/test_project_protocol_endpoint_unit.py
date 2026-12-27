@@ -25,6 +25,7 @@ from app.schemas.protocol import (
     ProtocolRefusalCode,
     ProtocolRestore,
     ProtocolSave,
+    ProtocolSearchSave,
     ProtocolTypeConfirm,
     ProtocolVersionDetail,
     ProtocolVersionPage,
@@ -47,6 +48,7 @@ _facts_handler = pp.read_protocol_facts.__wrapped__
 _criteria_handler = pp.set_protocol_criteria.__wrapped__
 _confirm_handler = pp.confirm_protocol_review_type.__wrapped__
 _mark_handler = pp.mark_project_protocol.__wrapped__
+_search_handler = pp.save_protocol_search.__wrapped__
 
 _FACTS = facts_of({}, version=None, revision=1, history=[])
 
@@ -104,6 +106,7 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
         facts=AsyncMock(return_value=_FACTS),
         set_criteria=AsyncMock(return_value=_FACTS),
         mark=AsyncMock(return_value=None),
+        save_search=AsyncMock(return_value=_page(True)),
         db=SimpleNamespace(commit=AsyncMock()),
     )
     monkeypatch.setattr(pp, "versions_with_marks", ns.versions)
@@ -116,6 +119,7 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     monkeypatch.setattr(pp, "set_criteria", ns.set_criteria)
     monkeypatch.setattr(pp, "confirm_review_type", ns.confirm)
     monkeypatch.setattr(pp, "mark_protocol", ns.mark)
+    monkeypatch.setattr(pp, "save_to_protocol", ns.save_search)
     return ns
 
 
@@ -352,6 +356,30 @@ async def test_a_refused_mark_is_not_committed(collaborators: SimpleNamespace) -
 
     assert raised.value is refusal
     collaborators.db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("refused", [False, True], ids=["saved", "refused"])
+async def test_save_protocol_search_handler(collaborators: SimpleNamespace, refused: bool) -> None:
+    project_id, user = uuid4(), uuid4()
+    body = ProtocolSearchSave(base_version=3, fields=ProtocolFieldsWrite(), strategy_version=2)
+    request = SimpleNamespace(state=SimpleNamespace(trace_id="t14"))
+
+    if refused:
+        refusal = AppError(code="STRATEGY_CHANGED", message="x", status_code=409)
+        collaborators.save_search.side_effect = refusal
+        with pytest.raises(AppError) as raised:
+            await _search_handler(project_id, body, request, collaborators.db, user)
+        assert raised.value is refusal
+        collaborators.db.commit.assert_not_awaited()
+    else:
+        response = await _search_handler(project_id, body, request, collaborators.db, user)
+        assert response.data == _page(True)
+        assert response.trace_id == "t14"
+        collaborators.db.commit.assert_awaited_once()
+    collaborators.save_search.assert_awaited_once_with(
+        collaborators.db, project_id, user_id=user, body=body
+    )
 
 
 _word_handler = pp.download_protocol_word.__wrapped__

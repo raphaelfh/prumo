@@ -77,12 +77,16 @@ class CurrentStrategy:
     document: StrategyDocument | None = field(default=None, compare=False, repr=False)
 
 
-async def _row(db: AsyncSession, project_id: UUID) -> SearchStrategy | None:
+async def _row(
+    db: AsyncSession, project_id: UUID, *, for_update: bool = False
+) -> SearchStrategy | None:
     query = (
         select(SearchStrategy)
         .where(SearchStrategy.project_id == project_id)
         .execution_options(populate_existing=True)
     )
+    if for_update:
+        query = query.with_for_update()
     return (await db.execute(query)).scalar_one_or_none()
 
 
@@ -209,12 +213,16 @@ async def saved_document(db: AsyncSession, project_id: UUID) -> tuple[StrategyDo
     return None if row is None else (parse_document(row.document), row.row_version)
 
 
-async def strategy_at(db: AsyncSession, project_id: UUID, version: int) -> StrategyDocument:
+async def strategy_at(
+    db: AsyncSession, project_id: UUID, version: int, *, for_update: bool = False
+) -> StrategyDocument:
     """The stored document when it is still ``version``, else ``StrategyChangedError``.
 
-    No role is checked: the caller runs ``ensure_can_search`` first, in the same session.
+    No role is checked: the caller has done it (``ensure_can_search``, or the route's guard).
+    ``for_update`` holds the strategy to the end of the transaction; the project row is
+    locked before it.
     """
-    row = await _row(db, project_id)
+    row = await _row(db, project_id, for_update=for_update)
     # Before the document is read: a newer one may have a shape this code does not know.
     if row is None or row.row_version != version:
         raise StrategyChangedError()
