@@ -5,6 +5,7 @@
  */
 import {act, cleanup, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {http} from 'msw';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -31,7 +32,7 @@ vi.mock('@/hooks/use-mobile', async (original) => ({
   useIsPanelCover: () => cover.value,
 }));
 
-import {config, fail, MANAGER, VIEWER} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+import {config, fail, MANAGER, ok, VIEWER} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import {uploadArticleFile} from '@/services/articlesService';
 import type {ScreeningAssignmentRead} from '@/services/screeningService';
@@ -56,6 +57,7 @@ import {
   reading,
 } from '@/test/helpers/openedRecord';
 import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
+import {server} from '@/test/mocks/server';
 
 settleRequestsBetweenTests();
 stopAnswerClock();
@@ -472,6 +474,13 @@ describe('Full text: a record that takes no answer', () => {
     expect(screen.queryByText('Hers alone')).toBeNull();
   });
 
+  it('two answers that differ, for who may not settle them', async () => {
+    const {state} = backend({}, {texts: {1: {...REASONS_DIFFER, my_decision: null, can_resolve: false}}});
+    mount(TWO, 'full_text&article=art1');
+    await reading('Barros');
+    await nothingIsSent(state);
+  });
+
   it.each([true, false])('a viewer has no bar and no Add PDF, and reads the outcome (a PDF: %s)', async (hasPdf) => {
     const {state} = backend({}, {
       texts: {1: {status: 'decided', outcome: outcome('solo', 'exclude', false, 'Wrong dose')}},
@@ -486,6 +495,48 @@ describe('Full text: a record that takes no answer', () => {
     expect(screen.getByRole('region', {name: 'Reasons'})).toHaveTextContent('OutcomeWrong dose');
     for (const name of ['Add PDF', 'Note', 'Undo']) expect(screen.queryByRole('button', {name})).toBeNull();
     await nothingIsSent(state);
+  });
+});
+
+describe('Full text: a PDF whose text was not read', () => {
+  const notRead = () =>
+    server.use(
+      http.get('*/api/v1/articles/:articleId/files', () =>
+        ok([
+          {
+            id: 'f1',
+            fileRole: 'MAIN',
+            fileType: 'PDF',
+            originalFilename: 'main.pdf',
+            extractionStatus: 'parse_failed',
+            extractionError: 'bad xref table',
+            bytes: 1,
+            storageKey: 'art1',
+            createdAt: '2026-01-01T00:00:00Z',
+          },
+        ]),
+      ),
+    );
+  const NOT_READ = /text of this PDF could not be read/;
+
+  it('Not retrieved with such a PDF: both are said, with Try again', async () => {
+    backend({}, {texts: {1: changeable('not_retrieved')}});
+    notRead();
+    mount(ONE, 'full_text&article=art1');
+    await reading('Barros');
+    expect(await screen.findByText(NOT_READ)).toBeInTheDocument();
+    expect(screen.getByText(/The outcome stays Not retrieved/)).toBeInTheDocument();
+    expect(button('Try again')).toBeInTheDocument();
+  });
+
+  it('a viewer reads it too, without Try again', async () => {
+    backend({}, {texts: {1: {status: 'awaiting_others'}}});
+    notRead();
+    mount({...ONE, ...VIEWER}, 'full_text&article=art1');
+    await reading('Barros');
+    expect(await screen.findByText(NOT_READ)).toBeInTheDocument();
+    expect(screen.queryByText(/bad xref table/)).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Try again'})).toBeNull();
   });
 });
 
