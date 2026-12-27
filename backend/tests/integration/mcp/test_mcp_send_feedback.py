@@ -127,6 +127,17 @@ async def test_the_same_report_twice_is_queued_once(
     assert queue.calls == [first["report_id"]]
 
 
+async def test_the_schema_publishes_the_lengths(
+    mcp_client: McpClient, pat_primary_read: SeededPat
+) -> None:
+    async with mcp_client(pat_primary_read) as client:
+        (tool,) = [t for t in (await client.list_tools()).tools if t.name == _TOOL]
+
+    fields = tool.input_schema["properties"]
+    assert (fields["summary"]["minLength"], fields["summary"]["maxLength"]) == (5, 120)
+    assert (fields["description"]["minLength"], fields["description"]["maxLength"]) == (10, 5000)
+
+
 async def test_extra_arguments_are_never_stored(
     mcp_client: McpClient, pat_primary_read: SeededPat, db_session: AsyncSession
 ) -> None:
@@ -146,6 +157,9 @@ async def test_extra_arguments_are_never_stored(
         ("description", " " * 40),
         ("description", "  123456789  "),
         ("description", "x" * 5001),
+        # Blank to ``str.strip``, not to pydantic's own strip.
+        ("summary", "\x1c" * 12),
+        ("description", "\x1c" * 12),
         ("type", "question"),
     ],
 )

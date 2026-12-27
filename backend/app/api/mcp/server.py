@@ -87,7 +87,7 @@ _DB_RETRY_AFTER_SECONDS = 2  # the same wait the HTTP 503 advertises
 
 INSTRUCTIONS = """\
 This server gives an AI agent read and carefully-scoped write access to prumo \
-systematic-review projects. Every tool works inside a project the calling \
+systematic-review projects. Every project tool works inside a project the calling \
 token's user belongs to.
 
 Navigation: list_projects -> get_project -> list_articles -> get_article -> \
@@ -216,7 +216,7 @@ def _tool_rule(
         or requires_user_interaction is None
     ):
         missing = ", ".join(k for k, v in explicit.items() if v is None)
-        raise TypeError(f"requires={requires!r} must state {missing}")
+        raise TypeError(f"requires='ai_run' must state {missing}")
     if tier not in _TIERS:
         raise TypeError(f"tier {tier!r} is not one of {sorted(_TIERS)}")
     if role != "member" and project_arg is None:

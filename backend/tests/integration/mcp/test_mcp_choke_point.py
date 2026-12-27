@@ -408,6 +408,18 @@ def _register_bad(**kwargs: Any) -> None:
             "role",
             id="explicit-write",
         ),
+        pytest.param(
+            {
+                "requires": "read",
+                "project_arg": None,
+                "role": "member",
+                "tier": "ai_plan",
+                "read_only": False,
+                "open_world": False,
+            },
+            "derives its rule",
+            id="read-with-four-fields",
+        ),
     ],
 )
 def test_explicit_rule_fields_are_refused_or_complete(kwargs: dict[str, Any], missing: str) -> None:
