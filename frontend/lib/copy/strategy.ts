@@ -84,6 +84,7 @@ export const strategy = {
         'Remove the limit of publication dates, add one with a shorter period, and run each period in turn.',
     notChecked: 'Not checked: PubMed did not answer',
     checkAgain: 'Check again',
+    checkingPubmed: 'Checking PubMed',
     resultOutdated: 'This result is about an earlier query.',
     nothingToCheck: 'Add a term to see how many records PubMed has.',
     outsideIndex: "Not in PubMed's phrase index",

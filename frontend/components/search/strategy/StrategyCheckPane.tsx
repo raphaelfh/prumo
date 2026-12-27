@@ -103,7 +103,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
       )}
       {checking && (
         <p role="status" className="text-muted-foreground">
-          {t('search', 'checking')}
+          {t('strategy', 'checkingPubmed')}
         </p>
       )}
       {result && (
@@ -153,7 +153,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
           {runErrorMessage(run.error, split)}
         </p>
       )}
-      {canReview && queryText !== null && result && (
+      {canReview && queryText !== null && result && !failed && (
         <div className="space-y-1">
           <Button
             size="sm"
