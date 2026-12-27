@@ -3,7 +3,7 @@ import {act, fireEvent, render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {ReasonQuestion} from '@/components/screening/fulltext/ReasonQuestion';
+import {QuestionHeading, ReasonQuestion} from '@/components/screening/fulltext/ReasonQuestion';
 import {AnswerBar} from '@/components/screening/title/AnswerBar';
 import {listedReasons} from '@/lib/screening/reasons';
 import {setSingleKeys} from '@/lib/singleKeys';
@@ -34,7 +34,8 @@ function Screen({reasons = REASONS, ...props}: Partial<AnswerKeysOptions>) {
   const {give, waits, asked, ask, pick, cancel, askRef} = useAnswerKeys({...options, reasons: listedReasons(reasons, given)});
   return (
     <>
-      <ReasonQuestion criteria={CRITERIA} reasons={reasons} given={given} asked={asked} onPick={pick} />
+      {asked && <QuestionHeading id="q" criteria={CRITERIA} />}
+      <ReasonQuestion criteria={CRITERIA} reasons={reasons} given={given} asked={asked} headingId="q" onPick={pick} />
       <AnswerBar
         answers={{onAnswer: give, offered: options.offered, keep: options.keep}}
         onChangeReason={options.keepReason ? ask : undefined}

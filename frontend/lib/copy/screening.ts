@@ -297,6 +297,7 @@ export const screening = {
   errorValidation: 'That was not accepted. Check what you entered and try again.',
   errorForbidden: 'You do not have permission to do this.',
   errorNotFound: 'This record no longer exists.',
+  errLeftFullText: 'It is no longer at full text.',
   errorGeneric: 'Something went wrong. Please try again.',
   // An answer that was not taken: `answerErrorMessage` fills the count, or the answer.
   errSettledDifferently: 'A colleague settled this record as {{answer}} meanwhile.',

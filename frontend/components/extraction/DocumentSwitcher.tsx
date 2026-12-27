@@ -62,6 +62,8 @@ export interface DocumentSwitcherProps {
   files: ArticleFileListItem[];
   selectedFileId: string | null;
   onSelect: (id: string) => void;
+  /** The menu closed, with or without a choice: the caller takes the focus, which else goes to the trigger. */
+  onClosed?: () => void;
   className?: string;
 }
 
@@ -75,6 +77,7 @@ function DocumentSwitcherComponent({
   files,
   selectedFileId,
   onSelect,
+  onClosed,
   className,
 }: DocumentSwitcherProps) {
   if (files.length === 0) {
@@ -101,7 +104,15 @@ function DocumentSwitcherComponent({
         )}
         <span className="min-w-0 truncate">{selected ? fileLabel(selected) : ''}</span>
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent
+        onCloseAutoFocus={
+          onClosed &&
+          ((event) => {
+            event.preventDefault();
+            onClosed();
+          })
+        }
+      >
         {files.map((file) => (
           <SelectItem key={file.id} value={file.id} className="text-[13px]">
             <span className="flex items-center gap-2">

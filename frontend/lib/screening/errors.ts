@@ -27,6 +27,9 @@ export const SETTLED_DIFFERENTLY = 'SETTLED_DIFFERENTLY';
 /** Nor this one: the AI suggestion changed, and the record takes no answer any more. Why is not known. */
 export const RECORD_CHANGED = 'RECORD_CHANGED';
 
+/** Nor this one: a 404 at full text. The record is still there, but its title/abstract answer changed or the step is off. */
+export const LEFT_FULL_TEXT = 'LEFT_FULL_TEXT';
+
 // Every screening 422 (config, decision, arbitration, import) shares
 // `errorValidation`: generic on purpose.
 const CODES: Record<string, readonly [ScreeningCopyKey, AnswerFailure]> = {
@@ -40,6 +43,7 @@ const CODES: Record<string, readonly [ScreeningCopyKey, AnswerFailure]> = {
   SCREENING_REVIEWER_CAP: ['errReviewerCap', 'go_on'],
   SETTLED_BY_COLLEAGUE: ['errSettledByColleague', 'go_on'],
   RECORD_CHANGED: ['errRecordChanged', 'go_on'],
+  LEFT_FULL_TEXT: ['errLeftFullText', 'go_on'],
   SCREENING_UNKNOWN_EXCLUSION_REASON: ['errReasonsChanged', 'look_again'],
   SCREENING_NOT_CONFIGURED: ['errNotConfigured', 'stay'],
   SCREENING_STALE_DECISIONS: ['errStaleDecisions', 'look_again'],

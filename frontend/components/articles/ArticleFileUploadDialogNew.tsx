@@ -74,6 +74,8 @@ interface ArticleFileUploadDialogNewProps {
    * cannot see the earlier one — only the parent can.
    */
   mainAlreadyStaged?: boolean;
+  /** Where the focus goes once it has closed; left out, to what opened it. */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 export function ArticleFileUploadDialogNew({
@@ -83,7 +85,8 @@ export function ArticleFileUploadDialogNew({
   projectId,
   onFileUploaded,
   onFilesStaged,
-  mainAlreadyStaged = false
+  mainAlreadyStaged = false,
+  onCloseAutoFocus,
 }: ArticleFileUploadDialogNewProps) {
   const isStaging = articleId === undefined;
   const { user } = useAuth();
@@ -434,7 +437,7 @@ export function ArticleFileUploadDialogNew({
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent size="lg">
+      <DialogContent size="lg" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
             <DialogTitle>{t('articles', 'addFilesToArticle')}</DialogTitle>
           <DialogDescription>

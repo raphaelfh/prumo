@@ -32,7 +32,7 @@ export function hasMainPdf(files: readonly {fileRole: string}[] | undefined, row
 }
 
 /** What a full-text record of mine offers: a PDF opens Exclude and Include; without one, Not retrieved. */
-function atFullText(hasPdf: boolean, keep?: Answer): Answer[] {
+export function atFullText(hasPdf: boolean, keep?: Answer): Answer[] {
   const order = ['exclude', 'not_retrieved', 'include'] as const;
   return order.filter((answer) => answer === keep || (answer === 'not_retrieved') !== hasPdf);
 }

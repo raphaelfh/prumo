@@ -33,8 +33,8 @@ export interface AnswerKeysOptions {
   reasons?: readonly string[];
   /** What the bar says of a refused answer. */
   refusal?: string | null;
-  /** With an Exclude of full text, always its reason. */
-  onAnswer: (answer: Answer, reason?: string) => void;
+  /** With an Exclude of full text, always its reason. False: not taken, so the question stays open. */
+  onAnswer: (answer: Answer, reason?: string) => boolean | void;
   /** The question opens: another panel view that is open makes room for it. */
   onAsk?: () => void;
   /** An answer is not saved: Enter tries again. */
@@ -45,7 +45,26 @@ export interface AnswerKeysOptions {
   onLookAgain?: () => void;
   onBack: () => void;
   onKeys: () => void;
+  /**
+   * The box that Space, the arrows, Page Up and Down, Home and End scroll now; null leaves each key to
+   * what has the focus. They answer nothing, so they work with single keys off and beside any view.
+   */
+  scrollBox?: () => HTMLElement | null;
 }
+
+const LINE_PX = 40;
+/** Part of the last screen stays in sight, as in a browser. */
+const pageOf = (box: HTMLElement) => box.clientHeight * 0.875;
+const SCROLLS: ReadonlyArray<{key: string; shift?: boolean; by: (box: HTMLElement) => number}> = [
+  {key: ' ', by: pageOf},
+  {key: ' ', shift: true, by: (box) => -pageOf(box)},
+  {key: 'PageDown', by: pageOf},
+  {key: 'PageUp', by: (box) => -pageOf(box)},
+  {key: 'ArrowDown', by: () => LINE_PX},
+  {key: 'ArrowUp', by: () => -LINE_PX},
+  {key: 'Home', by: (box) => -box.scrollTop},
+  {key: 'End', by: (box) => box.scrollHeight},
+];
 
 const ANSWER_KEYS = [
   ['e', 'exclude'],
@@ -119,8 +138,7 @@ export function useAnswerKeys(options: AnswerKeysOptions): AnswerKeys {
   // One name for all of them: two digits at once are one answer.
   const pick = (reason: string) => {
     if (!asked || !allow('reason')) return;
-    setQuestion('closed');
-    onAnswer('exclude', reason);
+    if (onAnswer('exclude', reason) !== false) setQuestion('closed');
   };
   // Cancel takes the place of Exclude: the second click of a double one is not for it.
   const cancel = () => {
@@ -144,9 +162,22 @@ export function useAnswerKeys(options: AnswerKeysOptions): AnswerKeys {
     ...bare('Escape', () => setQuestion('cancelled')),
   ];
   useKeyboardShortcuts({enabled: openView === null, bindings: asked ? asking : answering});
+  const {scrollBox} = options;
+  const scrolling: Binding[] = scrollBox
+    ? SCROLLS.map(({key, shift, by}) => ({
+        type: 'chord',
+        key,
+        shift,
+        when: () => scrollBox() !== null,
+        handler: () => {
+          const box = scrollBox();
+          if (box) box.scrollTop = Math.max(0, box.scrollTop + by(box));
+        },
+      }))
+    : [];
   useKeyboardShortcuts({
     enabled: true,
-    bindings: [{type: 'chord', key: '?', shift: true, ignoreRepeat: true, handler: options.onKeys}],
+    bindings: [{type: 'chord', key: '?', shift: true, ignoreRepeat: true, handler: options.onKeys}, ...scrolling],
   });
 
   let waits: string | null = null;

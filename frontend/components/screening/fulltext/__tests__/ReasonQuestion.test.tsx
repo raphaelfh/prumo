@@ -2,7 +2,7 @@
 import {fireEvent, render, screen, within} from '@testing-library/react';
 import {describe, expect, it, vi} from 'vitest';
 
-import {ReasonQuestion, type ReasonQuestionProps} from '../ReasonQuestion';
+import {QuestionHeading, ReasonQuestion, type ReasonQuestionProps} from '../ReasonQuestion';
 
 const CRITERIA = {inclusion: ['Adults', 'Heart failure'], exclusion: ['Animal study']};
 const REASONS = ['Not met: Adults', 'Not met: Heart failure', 'Animal study', 'Other'];
@@ -16,8 +16,12 @@ const SEVEN = [
   'Other',
 ];
 const onPick = vi.fn();
+/** With the one heading over it, as the panel and the list above the bar have it. */
 const ui = (props: Partial<ReasonQuestionProps> = {}) => (
-  <ReasonQuestion criteria={CRITERIA} reasons={REASONS} asked={false} onPick={onPick} {...props} />
+  <>
+    {props.asked ? <QuestionHeading id="q" criteria={props.criteria ?? CRITERIA} /> : <h2>Criteria</h2>}
+    <ReasonQuestion criteria={CRITERIA} reasons={REASONS} asked={false} headingId="q" onPick={onPick} {...props} />
+  </>
 );
 /** What the eye reads: every heading and row in order. */
 const seen = () =>
@@ -84,7 +88,7 @@ describe('ReasonQuestion', () => {
     ];
     rerender(ui({asked: true, given}));
     const group = screen.getByRole('group', {name: 'Which criterion rules it out?'});
-    expect(within(group).getByRole('heading', {level: 2})).toHaveFocus();
+    expect(screen.getByRole('heading', {level: 2})).toHaveFocus();
     expect(within(group).getByRole('button', {name: '3 Animal study You'})).toBeInTheDocument();
     expect(within(group).getByRole('button', {name: '4 Other Ana, Rui'})).toBeInTheDocument();
   });

@@ -39,7 +39,7 @@ const FULL_TEXT_KEYS = [
   [['?'], 'keyShowKeys'],
 ] as const;
 
-export function KeysView({phase = 'title_abstract'}: {phase?: ScreeningPhase}) {
+export function KeysView({phase}: {phase: ScreeningPhase}) {
   const singleKeys = useSingleKeys();
   const rows = phase === 'full_text' ? FULL_TEXT_KEYS : TITLE_KEYS;
   return (

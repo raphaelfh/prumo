@@ -5,12 +5,12 @@
  * fails leaves the view on screen. Going to another view reads the config again: this tab stays
  * mounted, and records enter full text with no write from this browser.
  *
- * What outlives a view is held here: the live region of the title/abstract screens, and a
+ * What outlives a view is held here: the live region of the record screens, and a
  * manager's watch on the project's duplicate check.
  *
  * A view has one right panel at most. The home and the lists share one (`PanelViews`), a record
- * screen and Duplicates hold their own. Full text and Calibration have none for Setup, so their
- * Setup button goes to the home with Setup open.
+ * screen and Duplicates hold their own. The old full-text screen and Calibration have none for Setup,
+ * so their Setup button goes to the home with Setup open.
  */
 import {FileText, Keyboard, SlidersHorizontal} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
@@ -132,9 +132,17 @@ function CurrentView({projectId, config, check}: ViewProps) {
     chosen: whoDecides(config).title_abstract !== null,
   });
 
-  // Until full text has its own views, the old screen opens every full-text address and reads it itself.
-  const oldFullText = searchParams.get(TAB_PARAM) === 'full_text' || place.phase === 'full_text';
-  const replaceWith = oldFullText ? null : (place.replaceWith?.toString() ?? null);
+  const isFullText = searchParams.get(TAB_PARAM) === 'full_text' || place.phase === 'full_text';
+  // Full text has its own reading screen for the queue. Its home, lists and single records are still the
+  // old screen, which reads its address itself; that also says why there is nothing to read.
+  const isTextQueue =
+    isFullText &&
+    place.view === 'queue' &&
+    place.record === null &&
+    whoDecides(config).title_abstract !== null &&
+    hasFullTextStep(config);
+  const oldFullText = isFullText && !isTextQueue;
+  const replaceWith = isFullText ? null : (place.replaceWith?.toString() ?? null);
   const replaceRef = useRef(() => {});
   useEffect(() => {
     replaceRef.current = () => {
@@ -175,7 +183,16 @@ function CurrentView({projectId, config, check}: ViewProps) {
     },
   ];
   if (place.view === 'queue' || place.record !== null) {
-    return <TitleRecord projectId={projectId} config={config} views={views} view={place.view} record={place.record} />;
+    return (
+      <TitleRecord
+        phase={place.phase}
+        projectId={projectId}
+        config={config}
+        views={views}
+        view={place.view}
+        record={place.record}
+      />
+    );
   }
   return <PanelViews projectId={projectId} config={config} check={check} place={place} views={views} />;
 }
@@ -230,7 +247,7 @@ function PanelViews({
         panel={panel}
         views={[
           ...views,
-          {id: KEYS_VIEW, label: t('screeningRead', 'keysView'), icon: Keyboard, shortcut: ['?'], content: <KeysView />},
+          {id: KEYS_VIEW, label: t('screeningRead', 'keysView'), icon: Keyboard, shortcut: ['?'], content: <KeysView phase="title_abstract" />},
         ]}
       />
     </>

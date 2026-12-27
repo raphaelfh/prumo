@@ -1,19 +1,24 @@
 /**
- * What a title/abstract record is, beside its text or under it: authors, journal, year, type,
- * language, identifiers, MeSH and keywords. What the record does not have is left out.
+ * What a record is, beside its text or under it: authors, journal, year, type, language,
+ * identifiers, MeSH and keywords. What the record does not have is left out. At full text the
+ * abstract goes with them, and with a PDF both are folded under the criteria.
  */
-import {useId, type ReactNode} from 'react';
+import {ChevronRight} from 'lucide-react';
+import {useId, useState, type ReactNode} from 'react';
 
+import {Button} from '@/components/ui/button';
 import {t} from '@/lib/copy';
 import {doiUrl} from '@/lib/doi';
+import {cn} from '@/lib/utils';
 import {articleTypeChipLabel, languageChipLabel, pubmedUrl} from '@/lib/screening/recordMeta';
 import type {ScreeningAssignmentRead} from '@/services/screeningService';
 
 import {RecordLink} from '../RecordMeta';
+import {StructuredAbstract} from '../StructuredAbstract';
 
 const AUTHORS_SHOWN = 6;
 
-function authorsText(authors: string[] | null): string | null {
+export function authorsText(authors: string[] | null): string | null {
   if (!authors?.length) return null;
   const more = authors.length - AUTHORS_SHOWN;
   // One author more is shorter than saying so.
@@ -21,7 +26,48 @@ function authorsText(authors: string[] | null): string | null {
   return `${authors.slice(0, AUTHORS_SHOWN).join(', ')} ${t('screeningRead', 'detailAuthorsMore').replace('{{n}}', String(more))}`;
 }
 
-export function RecordDetails({article}: {article: ScreeningAssignmentRead['article']}) {
+type Article = ScreeningAssignmentRead['article'];
+
+export function RecordAbstract({article}: {article: Article}) {
+  return article.abstract ? (
+    <StructuredAbstract abstract={article.abstract} />
+  ) : (
+    <p className="text-muted-foreground">{t('screening', 'noAbstract')}</p>
+  );
+}
+
+/** Under the criteria of a full text. It stays as the person left it from record to record. */
+export function AbstractAndDetails({article, children}: {article: Article; children?: ReactNode}) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="flex flex-col items-start gap-3 border-t border-border/40 pt-2 text-[13px]">
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="gap-1 px-2 [@media(pointer:coarse)]:min-h-11"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
+      >
+        <ChevronRight aria-hidden="true" className={cn(open && 'rotate-90')} />
+        {t('screeningRead', 'abstractAndDetails')}
+      </Button>
+      <div id={id} hidden={!open} className={cn('w-full min-w-0 flex-col gap-3 px-2 pb-2 wrap-anywhere', open && 'flex')}>
+        {open && (
+          <>
+            {children}
+            <RecordAbstract article={article} />
+            <RecordDetails article={article} />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function RecordDetails({article}: {article: Article}) {
   const headingId = useId();
   const pmid = article.pmid?.trim() || null;
   const doi = article.doi?.trim() || null;

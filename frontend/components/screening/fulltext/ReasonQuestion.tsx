@@ -1,10 +1,10 @@
 /**
  * Criteria at full text, which is also the question for the main reason of an Exclude. The reasons
- * are numbered from the start; `asked` changes the heading, which takes the focus, and makes the
- * rows buttons. Nothing moves and no number changes. It only draws: `useAnswerKeys` holds the
- * question and its digits.
+ * are numbered from the start; `asked` makes the rows buttons. Nothing moves and no number changes.
+ * The place it stands in has the one heading over it, and puts `QuestionHeading` there while it is
+ * asked. It only draws: `useAnswerKeys` holds the question and its digits.
  */
-import {useId, useLayoutEffect, useRef} from 'react';
+import {useLayoutEffect, useRef} from 'react';
 
 import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
@@ -20,6 +20,8 @@ export interface ReasonQuestionProps {
   /** Look again and settling: the reasons in use, marked, also when they left the protocol. */
   given?: readonly GivenReason[];
   asked: boolean;
+  /** The id of its `QuestionHeading`, which names the group while it is asked. */
+  headingId: string;
   onPick: (reason: string) => void;
 }
 
@@ -36,22 +38,20 @@ function headingOf(under: ReasonGroup['under']): string | null {
 const ROW =
   'flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left leading-5 text-foreground [@media(pointer:coarse)]:py-3';
 
-export function ReasonQuestion({criteria, reasons, given = NONE, asked, onPick}: ReasonQuestionProps) {
-  const headingId = useId();
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  // On the heading, so that a second Enter picks nothing.
-  useLayoutEffect(() => {
-    if (asked) headingRef.current?.focus();
-  }, [asked]);
+/** The question, in the place of the heading "Criteria". It takes the focus, so that a second Enter picks nothing. */
+export function QuestionHeading({id, criteria}: {id: string; criteria: ScreeningCriteria}) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => ref.current?.focus({preventScroll: true}), []);
+  return (
+    <h2 id={id} ref={ref} tabIndex={-1} className="min-w-0 pl-2 text-sm font-semibold text-foreground outline-hidden">
+      {t('screeningRead', criteria.exclusion.length > 0 ? 'askCriterion' : 'askReason')}
+    </h2>
+  );
+}
 
-  let heading = t('screeningRead', 'criteria');
-  if (asked) heading = t('screeningRead', criteria.exclusion.length > 0 ? 'askCriterion' : 'askReason');
-
+export function ReasonQuestion({criteria, reasons, given = NONE, asked, headingId, onPick}: ReasonQuestionProps) {
   return (
     <div role={asked ? 'group' : undefined} aria-labelledby={asked ? headingId : undefined} className="flex flex-col gap-3 text-[13px]">
-      <h2 id={headingId} ref={headingRef} tabIndex={-1} className="px-2 text-sm font-semibold text-foreground outline-hidden">
-        {heading}
-      </h2>
       {reasonGroups(criteria, reasons, given).map(({under, lines, rows}) => {
         const title = headingOf(under);
         return (

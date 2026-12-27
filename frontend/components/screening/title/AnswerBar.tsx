@@ -38,9 +38,11 @@ export interface AnswerBarProps {
     unsaved?: Answer;
     /** A full text without a PDF: Add PDF stands first, and shares the width with Not retrieved. */
     onAddPdf?: () => void;
+    /** It gets the focus back when the upload is closed without a file. */
+    addPdfRef?: Ref<HTMLButtonElement>;
   };
-  /** The reason is asked: in the panel, or in the list above the bar. */
-  asking?: {above: boolean; onCancel: () => void};
+  /** The reason is asked: in the panel, or in the list above the bar. `isRefused`: a press met answers still being saved. */
+  asking?: {above: boolean; isRefused?: boolean; onCancel: () => void};
   /** Look again at an Exclude of full text: its reason alone. */
   onChangeReason?: () => void;
   /** The button that asks for the reason: Change reason where there is one, else Exclude. */
@@ -112,7 +114,7 @@ function Cancel({onCancel}: {onCancel: () => void}) {
 }
 
 function Answers({
-  answers: {onAnswer, offered = TITLE_ANSWERS, keep, unsaved, onAddPdf},
+  answers: {onAnswer, offered = TITLE_ANSWERS, keep, unsaved, onAddPdf, addPdfRef},
   excludeRef,
   notSavedId,
 }: {
@@ -127,7 +129,7 @@ function Answers({
       className={cn(PLACES, onAddPdf ? 'grid-cols-2' : THREE)}
     >
       {onAddPdf && (
-        <button type="button" onKeyDown={refuseHeldEnter} onClick={onAddPdf} className={cn(ANSWER_BUTTON, 'px-3', NEUTRAL)}>
+        <button ref={addPdfRef} type="button" onKeyDown={refuseHeldEnter} onClick={onAddPdf} className={cn(ANSWER_BUTTON, 'px-3', NEUTRAL)}>
           {t('screeningRead', 'addPdf')}
         </button>
       )}
@@ -214,7 +216,8 @@ export function AnswerBar({
 }: AnswerBarProps) {
   const notSavedId = useId();
   let message = refusal ?? waits ?? (saving ? t('screeningRead', 'saving') : null);
-  if (asking) message = t('screeningRead', asking.above ? 'askAbove' : 'askInPanel');
+  if (asking?.isRefused) message = t('screeningRead', 'saving');
+  else if (asking) message = t('screeningRead', asking.above ? 'askAbove' : 'askInPanel');
   let line = children;
   if (notSaved && !asking) line = <NotSaved {...notSaved} id={notSavedId} />;
   else if (message) line = <p className="line-clamp-2 leading-5">{message}</p>;

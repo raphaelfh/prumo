@@ -57,21 +57,23 @@ export function useOpenRecord(projectId: string, list: 'all_records' | 'second_l
 
 interface UnsavedLineProps {
   projectId: string;
+  /** Only this phase: where the screen itself shows what became of the answers of its own. */
+  only?: ScreeningPhase;
   className?: string;
 }
 
 /** The answer of each phase that is not saved, or was refused, one line per phase. */
-export function UnsavedLine(props: UnsavedLineProps) {
+export function UnsavedLine({only, ...props}: UnsavedLineProps) {
   return (
     <>
-      <PhaseLine phase="title_abstract" {...props} />
-      <PhaseLine phase="full_text" {...props} />
+      {only !== 'full_text' && <PhaseLine phase="title_abstract" {...props} />}
+      {only !== 'title_abstract' && <PhaseLine phase="full_text" {...props} />}
     </>
   );
 }
 
 /** "Full text, not saved: Barros 2022." Retry opens the record, where it can be sent again. `Announcer` reads it out. */
-function PhaseLine({projectId, phase, className}: UnsavedLineProps & {phase: ScreeningPhase}) {
+function PhaseLine({projectId, phase, className}: Omit<UnsavedLineProps, 'only'> & {phase: ScreeningPhase}) {
   const {state} = useAnswerQueue(projectId, phase);
   const refusal = useNewRefusal(state);
   const [, setSearchParams] = useSearchParams();

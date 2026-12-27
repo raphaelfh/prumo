@@ -206,6 +206,7 @@ const SCREENS = {
   queue: () => screen.findByRole('heading', {name: 'Left to read'}),
   'all records': () => screen.findByRole('heading', {name: 'All records'}),
   'second look': () => screen.findByRole('heading', {name: 'Second look'}),
+  'full-text queue': () => screen.findByRole('heading', {name: 'First report'}),
   'full text': () => screen.findByRole('tablist', {name: 'Status views'}),
   duplicates: () => screen.findByRole('heading', {name: 'Group 1 of 1'}),
   calibration: () => screen.findByText('No AI pre-screen has been run yet.'),
@@ -238,9 +239,10 @@ describe('ScreeningTab: addresses', () => {
     ['screeningTab=second_look', 'second look', 'screeningTab=second_look'],
     ['screeningTab=all_records', 'all records', 'screeningTab=all_records'],
     ['screeningTab=full_text&status=all&article=art3', 'full text', 'screeningTab=full_text&status=all&article=art3'],
-    // Full text is still the old screen, at every address of it, and none is rewritten.
+    ['screeningTab=full_text&read=1', 'full-text queue', 'screeningTab=full_text&read=1'],
+    // The rest of full text is still the old screen, and none of its addresses is rewritten.
     ...[
-      'full_text&read=1', 'full_text&list=1&pdf=missing',
+      'full_text&list=1&pdf=missing',
       'full_text&status=conflict', 'full_text&article=art3&read=1',
       'second_look&article=art3&phase=full_text',
     ].map((rest): [string, Screen, string] => [`screeningTab=${rest}`, 'full text', `screeningTab=${rest}`]),

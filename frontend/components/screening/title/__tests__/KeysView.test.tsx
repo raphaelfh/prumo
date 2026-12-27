@@ -13,7 +13,7 @@ const rows = () =>
 
 describe('KeysView', () => {
   it('lists every key of the reading screen, and none that it does not have', () => {
-    render(<KeysView />);
+    render(<KeysView phase="title_abstract" />);
     expect(rows()).toEqual([
       'Exclude: E',
       'Maybe: M',
@@ -51,7 +51,7 @@ describe('KeysView', () => {
   });
 
   it('turns single keys off and on, at once and in this browser', async () => {
-    render(<KeysView />);
+    render(<KeysView phase="title_abstract" />);
     const single = screen.getByRole('switch', {name: 'Single-key shortcuts'});
     expect(single).toBeChecked();
     expect(single).toHaveAccessibleDescription('Off, only Enter, Space, Esc, the arrows and keys with ⌘ or Ctrl work. Saved in this browser.');

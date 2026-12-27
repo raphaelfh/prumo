@@ -1,0 +1,107 @@
+/**
+ * The full text of a record: a head of one or two lines, then the PDF, which has the rest of the page
+ * and scrolls by itself. Mounted anew for each record, so its viewer starts at the first page. The head
+ * stays the same element when a PDF arrives or goes: it may have the focus.
+ *
+ * The title is cut to one line and opens on a click; a screen reader always has the whole of it.
+ */
+import {useState, type ReactNode, type RefObject} from 'react';
+
+import {ArticleDocumentsBody} from '@/components/articles/ArticleDocumentsBody';
+import {RunPdfContent} from '@/components/runs/RunPdfContent';
+import {cn} from '@/lib/utils';
+import {createViewerStore} from '@/pdf-viewer/core';
+import type {ScreeningAssignmentRead} from '@/services/screeningService';
+
+import {FullTextFileNotice} from '../FullTextFileNotice';
+import {authorsText} from '../title/RecordDetails';
+import {NoPdf} from './NoPdf';
+
+interface FullTextBodyProps {
+  projectId: string;
+  read: ScreeningAssignmentRead;
+  hasPdf: boolean;
+  canAttach: boolean;
+  /** What the person answered at title/abstract, in words. */
+  titleAnswer: ReactNode;
+  /** The panel would cover the page: only the title stands over the PDF, the rest is in Abstract and details. */
+  isNarrow: boolean;
+  /** The reason is asked. On a narrow page the list has the room of the title. */
+  asked: boolean;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+}
+
+export function FullTextBody({
+  projectId,
+  read,
+  hasPdf,
+  canAttach,
+  titleAnswer,
+  isNarrow,
+  asked,
+  headingRef,
+}: FullTextBodyProps) {
+  const {article} = read;
+  const [store] = useState(() => createViewerStore());
+  const [isWhole, setIsWhole] = useState(false);
+  const authors = hasPdf ? authorsText(article.authors) : null;
+  const hasLine = !(hasPdf && isNarrow) && (authors !== null || titleAnswer !== null);
+
+  return (
+    <div className={cn('flex flex-col', hasPdf && 'h-full')}>
+      <div
+        className={cn(
+          'flex shrink-0 flex-col',
+          hasPdf ? 'gap-0.5 border-b border-border/40 px-4 py-2' : 'gap-1 px-4 pt-4 min-[50rem]:px-6 min-[50rem]:pt-6',
+          isNarrow && asked && 'sr-only',
+        )}
+      >
+        {/* Only what a pointer sees changes: a control here would take the keys that answer. */}
+        {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          onClick={() => setIsWhole(!isWhole)}
+          className={cn(
+            'font-semibold leading-snug text-foreground outline-hidden wrap-anywhere',
+            hasPdf ? 'text-base' : 'max-w-[36rem] text-xl',
+            hasPdf && !isWhole && 'truncate',
+          )}
+        >
+          {article.title}
+        </h2>
+        {hasLine && (
+          <p className="flex min-w-0 gap-x-3 text-[13px] text-muted-foreground">
+            {authors && <span className="truncate">{authors}</span>}
+            {titleAnswer && <span className="shrink-0">{titleAnswer}</span>}
+          </p>
+        )}
+      </div>
+      <div className="px-4 py-2 empty:hidden">
+        <FullTextFileNotice
+          projectId={projectId}
+          articleId={article.id}
+          canAttach={canAttach}
+          showMissing={false}
+          notRetrieved={read.my_decision?.decision === 'not_retrieved'}
+        />
+      </div>
+      {hasPdf ? (
+        <div className="min-h-0 flex-1">
+          <ArticleDocumentsBody projectId={projectId} articleId={article.id} canAttach={false} mainOnly>
+            {() => (
+              <RunPdfContent
+                articleId={article.id}
+                projectId={projectId}
+                store={store}
+                onFileMenuClosed={() => headingRef.current?.focus()}
+              />
+            )}
+          </ArticleDocumentsBody>
+        </div>
+      ) : (
+        <NoPdf article={article} />
+      )}
+    </div>
+  );
+}

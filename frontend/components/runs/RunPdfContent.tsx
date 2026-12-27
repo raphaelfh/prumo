@@ -36,9 +36,11 @@ export interface RunPdfContentProps {
   expanded?: boolean;
   /** Maximize / restore. Omit where there is no split to expand (e.g. the article side panel). */
   onToggleExpand?: () => void;
+  /** Takes the focus when the file menu closes; left out, it goes to the menu's button. */
+  onFileMenuClosed?: () => void;
 }
 
-function RunPdfContentComponent({articleId, projectId, store, expanded, onToggleExpand}: RunPdfContentProps) {
+function RunPdfContentComponent({articleId, projectId, store, expanded, onToggleExpand, onFileMenuClosed}: RunPdfContentProps) {
   const {
     files,
     selectedFileId,
@@ -90,7 +92,7 @@ function RunPdfContentComponent({articleId, projectId, store, expanded, onToggle
       className="h-full"
       toolbarMenuItems={parse.isAvailable && canReparse ? <ParseStatusMenuItem control={parse} /> : undefined}
       toolbarCenter={
-        <DocumentSwitcher files={files} selectedFileId={selectedFileId} onSelect={handleSelect} />
+        <DocumentSwitcher files={files} selectedFileId={selectedFileId} onSelect={handleSelect} onClosed={onFileMenuClosed} />
       }
     />
     <ParseStatusOverlay control={parse} />
@@ -109,7 +111,8 @@ export const RunPdfContent = memo(
     // keep rendering the stale `expanded`, so the icon and aria-pressed would
     // not follow the layout it controls.
     prev.expanded === next.expanded &&
-    prev.onToggleExpand === next.onToggleExpand,
+    prev.onToggleExpand === next.onToggleExpand &&
+    prev.onFileMenuClosed === next.onFileMenuClosed,
 );
 
 RunPdfContent.displayName = 'RunPdfContent';
