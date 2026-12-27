@@ -4,7 +4,14 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    model_validator,
+)
 
 from app.schemas.common import KnownKeysOnly
 
@@ -56,14 +63,14 @@ Note = Annotated[
 ]
 
 
-def _not_after_tomorrow(value: date) -> date:
+def not_after_tomorrow(value: date, info: ValidationInfo) -> date:
     # A day of margin: the date is the user's own, wherever they are.
     if value > datetime.now(UTC).date() + timedelta(days=1):
-        raise ValueError("searched_on is in the future")
+        raise ValueError(f"{info.field_name} is in the future")
     return value
 
 
-SearchedOn = Annotated[date, AfterValidator(_not_after_tomorrow)]
+SearchedOn = Annotated[date, AfterValidator(not_after_tomorrow)]
 
 
 class ImportSearch(KnownKeysOnly):

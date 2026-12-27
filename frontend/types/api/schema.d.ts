@@ -6293,13 +6293,14 @@ export interface components {
              * @enum {string}
              */
             mode: "blocks";
+            peer_review?: components["schemas"]["PeerReview"] | null;
             /** Reused */
             reused: components["schemas"]["ReusedSource"][];
             /**
              * Version
-             * @constant
+             * @enum {integer}
              */
-            version: 1;
+            version: 1 | 2;
         };
         /**
          * CalibrationFigure
@@ -9368,6 +9369,23 @@ export interface components {
             reviewer_name: string | null;
         };
         /**
+         * PeerReview
+         * @description Who reviewed the query, when, and the query they read.
+         */
+        PeerReview: {
+            /** Name */
+            name: string;
+            /** Note */
+            note?: string | null;
+            /** Query Text */
+            query_text: string;
+            /**
+             * Reviewed On
+             * Format: date
+             */
+            reviewed_on: string;
+        };
+        /**
          * PersonalAccessTokenCreateRequest
          * @description Body of ``POST /api/v1/me/tokens``.
          */
@@ -10749,6 +10767,18 @@ export interface components {
              * @description From ``eligibility_criteria.notes``.
              */
             notes: string | null;
+        };
+        /**
+         * ProtocolLimitFields
+         * @description The strategy's limits as the protocol's text fields; null where it sets none.
+         */
+        ProtocolLimitFields: {
+            /** Language Restrictions */
+            language_restrictions?: string | null;
+            /** Search Date From */
+            search_date_from?: string | null;
+            /** Search Date To */
+            search_date_to?: string | null;
         };
         /**
          * ProtocolMarkRead
@@ -13853,6 +13883,8 @@ export interface components {
         StrategyRead: {
             /** Document */
             document: components["schemas"]["BlocksStrategy"] | components["schemas"]["TextStrategy"];
+            /** @description The limits as the protocol would write them. */
+            protocol_fields?: components["schemas"]["ProtocolLimitFields"] | null;
             /**
              * Query Text
              * @description The PubMed query; "" when there is nothing to search.
@@ -15083,15 +15115,16 @@ export interface components {
              * @enum {string}
              */
             mode: "text";
+            peer_review?: components["schemas"]["PeerReview"] | null;
             /** Query Text */
             query_text: string;
             /** Reused */
             reused: components["schemas"]["ReusedSource"][];
             /**
              * Version
-             * @constant
+             * @enum {integer}
              */
-            version: 1;
+            version: 1 | 2;
         };
         /**
          * TypeLimit

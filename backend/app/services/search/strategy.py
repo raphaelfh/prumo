@@ -32,6 +32,7 @@ from app.schemas.search_strategy import (
 from app.services.profile_names import profile_names
 from app.services.protocol_facts_service import protocol_facts
 from app.services.search.preview import may_search
+from app.services.search.render.protocol_fields import limit_fields
 from app.services.search.render.pubmed import render_query
 
 _DOCUMENT: TypeAdapter[StrategyDocument] = TypeAdapter(StrategyDocument)
@@ -102,6 +103,7 @@ async def _read(db: AsyncSession, row: SearchStrategy) -> StrategyRead:
         query_text=render_query(document),
         updated_at=row.updated_at,
         updated_by_name=names.get(row.updated_by),
+        protocol_fields=limit_fields(document),
     )
 
 

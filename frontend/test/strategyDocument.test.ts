@@ -99,6 +99,19 @@ describe('sameDocument', () => {
   });
 });
 
+describe('a version 2 document', () => {
+  const review = {name: 'Ana Souza', reviewed_on: '2026-01-10', note: null, query_text: 'asthma[tiab]'};
+
+  it('a version 2 document keeps its review', () => {
+    const document = blocks({version: 2, peer_review: review, concepts: [concept([])]});
+    const changed = renameConcept(document as BlocksStrategy, 'c1', 'Population');
+
+    expect(documentToSave(changed)).toMatchObject({version: 2, peer_review: review});
+    expect((documentToSave(changed) as BlocksStrategy).peer_review).toEqual(review);
+    expect(sameDocument(document, structuredClone(document))).toBe(true);
+  });
+});
+
 describe('newBlocksStrategy', () => {
   const proposal = (element: 'population' | 'outcomes', suggested: boolean) => ({
     element,

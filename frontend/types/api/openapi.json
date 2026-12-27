@@ -8032,6 +8032,16 @@
             "title": "Mode",
             "type": "string"
           },
+          "peer_review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeerReview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "reused": {
             "items": {
               "$ref": "#/components/schemas/ReusedSource"
@@ -8041,7 +8051,10 @@
             "type": "array"
           },
           "version": {
-            "const": 1,
+            "enum": [
+              1,
+              2
+            ],
             "title": "Version",
             "type": "integer"
           }
@@ -14629,6 +14642,49 @@
         "title": "PeerDecisionRead",
         "type": "object"
       },
+      "PeerReview": {
+        "additionalProperties": false,
+        "description": "Who reviewed the query, when, and the query they read.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "minLength": 1,
+                "pattern": "^[^\\x00]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "query_text": {
+            "maxLength": 50000,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*[^\\x00\\s][^\\x00]*$",
+            "title": "Query Text",
+            "type": "string"
+          },
+          "reviewed_on": {
+            "format": "date",
+            "title": "Reviewed On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "reviewed_on",
+          "query_text"
+        ],
+        "title": "PeerReview",
+        "type": "object"
+      },
       "PersonalAccessTokenCreateRequest": {
         "additionalProperties": false,
         "description": "Body of ``POST /api/v1/me/tokens``.",
@@ -17927,6 +17983,46 @@
           "notes"
         ],
         "title": "ProtocolGeneralCriteria",
+        "type": "object"
+      },
+      "ProtocolLimitFields": {
+        "description": "The strategy's limits as the protocol's text fields; null where it sets none.",
+        "properties": {
+          "language_restrictions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language Restrictions"
+          },
+          "search_date_from": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Date From"
+          },
+          "search_date_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Date To"
+          }
+        },
+        "title": "ProtocolLimitFields",
         "type": "object"
       },
       "ProtocolMarkRead": {
@@ -24766,6 +24862,17 @@
             ],
             "title": "Document"
           },
+          "protocol_fields": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProtocolLimitFields"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The limits as the protocol would write them."
+          },
           "query_text": {
             "description": "The PubMed query; \"\" when there is nothing to search.",
             "title": "Query Text",
@@ -27707,6 +27814,16 @@
             "title": "Mode",
             "type": "string"
           },
+          "peer_review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PeerReview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "query_text": {
             "maxLength": 50000,
             "minLength": 1,
@@ -27723,7 +27840,10 @@
             "type": "array"
           },
           "version": {
-            "const": 1,
+            "enum": [
+              1,
+              2
+            ],
             "title": "Version",
             "type": "integer"
           }
