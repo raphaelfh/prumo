@@ -12,7 +12,7 @@ import type {components} from '@/types/api/schema';
 export type StrategyDocument = components['schemas']['StrategyRead']['document'];
 export type BlocksStrategy = components['schemas']['BlocksStrategy'];
 export type TextStrategy = components['schemas']['TextStrategy'];
-type Concept = components['schemas']['Concept'];
+export type Concept = components['schemas']['Concept'];
 export type Term = Concept['terms'][number];
 type ConceptProposal = components['schemas']['ConceptProposal'];
 type PeerReview = components['schemas']['PeerReview'];

@@ -26,6 +26,8 @@ import type {OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur, focusedOpener, returnFocus} from '@/lib/dialogOpener';
 import {scrollIntoPane} from '@/lib/runs/paneScroll';
+import {assignHues, NO_HUES} from '@/lib/search/conceptHues';
+import {conceptSigns} from '@/lib/search/conceptSigns';
 import {isRateLimited, runErrorMessage, splitAdvice, strategyReadMessage, strategySaveMessage} from '@/lib/search/searchErrors';
 import {conceptsWithTerm, newBlocksStrategy} from '@/lib/search/strategyDocument';
 
@@ -60,6 +62,8 @@ export function StrategyView(props: StrategyViewProps) {
   const [dismissed, setDismissed] = useState<StrategyDraft['conflict']>(null);
   // The concept that the person opened: `undefined` while nobody chose, `null` once they closed it.
   const [chosen, setChosen] = useState<string | null | undefined>(undefined);
+  // The colours, for as long as this page is open: stored nowhere.
+  const [hues, setHues] = useState(NO_HUES);
   const root = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLButtonElement>(null);
   const pane = useRef<HTMLElement>(null);
@@ -103,6 +107,9 @@ export function StrategyView(props: StrategyViewProps) {
   };
 
   const concepts = strategyDocument?.mode === 'blocks' ? strategyDocument.concepts : null;
+  const nextHues = assignHues(hues, revision, concepts ?? []);
+  if (nextHues !== hues) setHues(nextHues);
+  const signs = conceptSigns(strategyDocument, nextHues);
   // By its id, never its place: another version may reorder them, or lack it.
   const openId =
     chosen === null ? null : ((concepts?.find(({id}) => id === chosen) ?? concepts?.[0])?.id ?? null);
@@ -208,6 +215,7 @@ export function StrategyView(props: StrategyViewProps) {
                 <StrategyCheckPane
                   projectId={projectId}
                   draft={draft}
+                  signs={signs}
                   check={check}
                   run={run}
                   queryText={queryText}
@@ -227,6 +235,7 @@ export function StrategyView(props: StrategyViewProps) {
                 key={revision}
                 projectId={projectId}
                 document={strategyDocument}
+                signs={signs}
                 page={page}
                 saved={saved}
                 countOf={counts.countOf}

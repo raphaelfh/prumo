@@ -17,6 +17,7 @@ import type {OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {scrollIntoPane} from '@/lib/runs/paneScroll';
+import type {ConceptSign} from '@/lib/search/conceptSigns';
 import {
   addConcept,
   canCompare,
@@ -34,6 +35,8 @@ const UNDO_MS = 10_000;
 interface ConceptListProps {
   projectId: string;
   document: BlocksStrategy;
+  /** Of `document`: one for each concept, in its order. */
+  signs: ConceptSign[];
   page: StrategyPageRead;
   saved: StrategyDraft['saved'];
   countOf: TermCounts['countOf'];
@@ -54,7 +57,7 @@ interface ConceptListProps {
 }
 
 export function ConceptList(props: ConceptListProps) {
-  const {projectId, document, page, saved, countOf, locked, openId, onOpen, onEdit, onUnfinished} = props;
+  const {projectId, document, signs, page, saved, countOf, locked, openId, onOpen, onEdit, onUnfinished} = props;
   const canReview = page.can_review;
   const [added, setAdded] = useState<string | null>(null);
   const fullId = useId();
@@ -162,7 +165,7 @@ export function ConceptList(props: ConceptListProps) {
             <ConceptBlock
               projectId={projectId}
               concept={concept}
-              number={index + 1}
+              sign={signs[index]}
               open={concept.id === openId}
               onToggle={() => (concept.id === openId ? onOpen(null) : open(concept.id))}
               protocolText={page.concepts.find((p) => p.element === concept.element)?.description ?? ''}

@@ -18,6 +18,7 @@ import type {OnUnfinished} from '@/hooks/search/useUnfinished';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur} from '@/lib/dialogOpener';
+import type {ConceptSign} from '@/lib/search/conceptSigns';
 import {checkFailureMessage, isStrategyChanged, runErrorMessage, splitAdvice} from '@/lib/search/searchErrors';
 import {runLabel} from '@/lib/search/sources';
 import {hasQuery} from '@/lib/search/strategyDocument';
@@ -25,6 +26,8 @@ import {hasQuery} from '@/lib/search/strategyDocument';
 interface StrategyCheckPaneProps {
   projectId: string;
   draft: StrategyDraft;
+  /** Of the draft, as the names of its concepts are. */
+  signs: ConceptSign[];
   check: StrategyCheck;
   /** The saved query being asked about; `null`: nothing to ask. */
   queryText: string | null;
@@ -61,7 +64,7 @@ function FocusHandedOn({paneRef, children}: {paneRef: RefObject<HTMLElement | nu
 }
 
 export function StrategyCheckPane(props: StrategyCheckPaneProps) {
-  const {projectId, draft, check, queryText, counts, canReview, visible, run, onUnfinished, protocolSlot, primaryInSlot, paneRef} =
+  const {projectId, draft, signs, check, queryText, counts, canReview, visible, run, onUnfinished, protocolSlot, primaryInSlot, paneRef} =
     props;
   const titleId = useId();
   const reasonId = useId();
@@ -224,7 +227,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
           </Button>
         </div>
       )}
-      <KnownArticles projectId={projectId} draft={draft} canReview={canReview} onUnfinished={onUnfinished} />
+      <KnownArticles projectId={projectId} draft={draft} signs={signs} canReview={canReview} onUnfinished={onUnfinished} />
       {canReview && (
         <>
           <PubmedRecords
