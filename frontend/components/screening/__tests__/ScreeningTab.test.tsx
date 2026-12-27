@@ -239,14 +239,11 @@ describe('ScreeningTab: addresses', () => {
     ['screeningTab=all_records', 'all records', 'screeningTab=all_records'],
     ['screeningTab=full_text&status=all&article=art3', 'full text', 'screeningTab=full_text&status=all&article=art3'],
     // Full text is still the old screen, at every address of it, and none is rewritten.
-    ...['read=1', 'list=1&pdf=missing', 'status=conflict', 'article=art3&read=1'].map(
-      (rest): [string, Screen, string] => [`screeningTab=full_text&${rest}`, 'full text', `screeningTab=full_text&${rest}`],
-    ),
-    [
-      'screeningTab=second_look&article=art3&phase=full_text',
-      'full text',
-      'screeningTab=second_look&article=art3&phase=full_text',
-    ],
+    ...[
+      'full_text&read=1', 'full_text&list=1&pdf=missing',
+      'full_text&status=conflict', 'full_text&article=art3&read=1',
+      'second_look&article=art3&phase=full_text',
+    ].map((rest): [string, Screen, string] => [`screeningTab=${rest}`, 'full text', `screeningTab=${rest}`]),
     ['screeningTab=duplicates', 'duplicates', 'screeningTab=duplicates'],
     ['screeningTab=calibration', 'calibration', 'screeningTab=calibration'],
   ])('%s opens %s for a manager', async (place, shown, kept) => {

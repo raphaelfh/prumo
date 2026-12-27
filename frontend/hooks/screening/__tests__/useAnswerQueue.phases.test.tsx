@@ -37,7 +37,7 @@ import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import type {AnswerNotice, AnswerQueue} from '@/lib/screening/answerQueue';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
-import type {ScreeningAssignmentRead, ScreeningConfigRead, ScreeningPhase} from '@/services/screeningService';
+import type {ScreeningAssignmentRead, ScreeningConfigRead, ScreeningPhase, ScreeningRecordsRead} from '@/services/screeningService';
 import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
 
@@ -249,6 +249,23 @@ describe('the queues of both phases', () => {
     expect(state.undone).toEqual([{phase: FT, decision_id: 'd-f1'}]);
     expect(ft.snapshot().open?.id).toBe('f1');
     expect(ta.snapshot()).toMatchObject({open: {id: 't2'}, undoable: {assignment_id: 't1'}});
+  });
+
+  it('what Undo takes back at full text is not written into the list of title/abstract', async () => {
+    const {hold} = backend();
+    await ready();
+    answer(ta, 'include');
+    await saved(ta);
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    // No list is read again, so what the lists hold is what the answer wrote.
+    const release = hold('lists');
+    answer(ft, 'exclude', OUTCOME);
+    await saved(ft);
+    const undoableIn = (phase: ScreeningPhase) =>
+      client.getQueryData<ScreeningRecordsRead>(screeningKeys.records('p1', phase))?.undoable;
+    expect(undoableIn(FT)).toMatchObject({assignment_id: 'f1'});
+    expect(undoableIn(TA)).toMatchObject({assignment_id: 't1'});
+    release();
   });
 
   it('a failure in one phase does not stop the other, and a line names its phase and record', async () => {

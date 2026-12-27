@@ -866,6 +866,26 @@ async def test_an_unmet_inclusion_criterion_is_stored_and_counted_in_prisma(
     ]
 
 
+async def test_at_title_abstract_a_reason_that_left_the_protocol_is_refused_also_on_its_own_answer(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id, [a], _, [ta] = await _project(db, rc=1, reviewers=1)
+    assert (await _decide(db, a, ta, "exclude", "Not ML")).status_code == 200
+    await _set_criteria(db, project_id, {"exclusion": ["Wrong population"]})
+
+    again = await _request(
+        db,
+        a,
+        "POST",
+        _decision_path(ta),
+        {"decision": "exclude", "exclusion_reason": "Not ML", "rationale": "Rule based"},
+    )
+
+    assert (again.status_code, _error_code(again)) == (409, "SCREENING_UNKNOWN_EXCLUSION_REASON")
+    assert len(await _rows_of(db, ta, a)) == 1
+
+
 async def test_my_own_reason_that_left_the_protocol_keeps_with_a_new_note(
     db_session: AsyncSession,
 ) -> None:
