@@ -59,6 +59,7 @@ it.each([
   ['a newer query, not answered yet', {}, 'asthma more', false, true],
   // Its answer was forgotten, and it was asked again in vain.
   ['the same query, whose last check failed', {failed: new Error('x')}, 'asthma', false, true],
+  ['the same query, asked again and not answered yet', {checking: true}, 'asthma', false, true],
   ['no total at all', {result: undefined, failed: new Error('x')}, 'asthma', false, false],
 ])('whether a total is an earlier one: %s', (_, over, queryText, unsaved, earlier) => {
   const check = {
