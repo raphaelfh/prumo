@@ -73,7 +73,7 @@ async function addPdfs(projectId: string, articleIds: string[]): Promise<void> {
       file_type: "pdf",
       file_role: "MAIN",
       storage_key: PDF_KEY,
-      original_filename: "full-text.pdf",
+      original_filename: "Smith-2022-external-validation-of-a-risk-model.pdf",
     })),
   );
 }
@@ -120,7 +120,7 @@ const reasonsStored = async (projectId: string) =>
 
 /**
  * Full text on projects of their own, run by `screening.ui.e2e.ts`: the reason by key, changed later
- * by mouse, key and touch; a record without a PDF; reading by key and the room the PDF has; two people
+ * by mouse, key and touch; a record without a PDF; reading by key and the room the PDF has, with its bar whole; two people
  * who chose different reasons; and an answer in each phase at once. Every test removes its project.
  * No worker reads the PDFs, so each stays "waiting to be read", which the screen does not say.
  */
@@ -275,6 +275,39 @@ export function fullTextTests() {
         expect(share, "the PDF's part of the window").toBeGreaterThanOrEqual(least);
       });
     }
+
+    test("the bar of the PDF cuts nothing beside an open panel or on a phone", async ({ browser }) => {
+      const page = await touchPage(browser, 820, 1180);
+      await loginViaUiAs(page, OWNER_EMAIL, FIXTURE_PASSWORD);
+      const { projectId, queue } = await onePersonAtFullText(page, "bar of the pdf", { records: 1, pdfs: 1 });
+      await startReading(page, projectId, queue[0].title);
+      await expect(pdf(page).locator("canvas").first()).toBeVisible({ timeout: 30_000 });
+      const toggle = page.getByTestId("pinned-toggle-right").getByRole("button");
+      if ((await toggle.getAttribute("aria-pressed")) !== "true") await toggle.click();
+      await expect(panelView(page, "Criteria")).toBeVisible();
+      for (const width of [820, 390, 320]) {
+        if (width === 390) await toggle.click();
+        if (width < 820) await page.setViewportSize({ width, height: 844 });
+        await settled(page);
+        const faults = await page.getByRole("combobox", { name: "Select document" }).evaluate((file) => {
+          const bar = file.closest(".grid")!;
+          const cut = [...bar.querySelectorAll("button, input")].flatMap((control) => {
+            const box = control.getBoundingClientRect();
+            if (box.width === 0) return [];
+            for (let around = control.parentElement!; around !== bar.parentElement; around = around.parentElement!) {
+              const outer = around.getBoundingClientRect();
+              if (box.left < outer.left - 0.5 || box.right > outer.right + 0.5) return [control.getAttribute("aria-label") ?? control.tagName];
+            }
+            return [];
+          });
+          // Its touch area reaches past what is painted, as long as nothing around it cuts it off.
+          const { left, top, width, height } = file.getBoundingClientRect();
+          const hit = document.elementFromPoint(left + width / 2, top + height / 2 - 19);
+          return hit && file.contains(hit) ? cut : [...cut, "the touch area of the document"];
+        });
+        expect(faults, `window of ${width}`).toEqual([]);
+      }
+    });
 
     test("two people, different reasons: blind until both answered; one settles, the other is asked to look again", async ({ browser }) => {
       const owner = await windowOf(browser, OWNER_EMAIL);
