@@ -97,7 +97,12 @@ async def _page_ids(
     start = page * PAGE_SIZE
     if order == "best":
         found = await client.esearch(query, limit=PAGE_SIZE, start=start, sort="relevance")
-        return found.count, list(found.ids[:PAGE_SIZE])
+        # Each record once, as the screen tells them apart by their id.
+        ids = list(dict.fromkeys(found.ids[:PAGE_SIZE]))
+        # A page that is only short is shown as it is.
+        if not ids and found.count > start:
+            raise PubMedFetchError("esearch listed no record of those it counts")
+        return found.count, ids
     count, ids = await _random_list(client, query, cache)
     if count > MAX_SEARCH_RECORDS:
         raise RandomTooLargeError(count)

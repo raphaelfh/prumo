@@ -56,6 +56,8 @@ through `read_records` in `backend/app/services/search/records.py`. The body is
 the records of the page left out: a book, or a record that cannot be read.
 
 - `best`: PubMed's relevance. **`best` stores nothing.**
+  A page that PubMed lists short is shown as it is; one with no record, while the count says
+  that there are more, is a 502.
 - `random`: one fixed order for each query, the ids sorted by `sha256(query + NUL + pmid)`.
   The same query and page give the same ten while PubMed finds the same records, and no
   record comes twice. The ids are kept for one hour, compressed, under a digest of the query.
@@ -70,5 +72,5 @@ of 20 a minute, and both calls to PubMed together end within 40 s.
 | 422 | `RANDOM_TOO_LARGE` | `random` above 9,999 records; `details {count, limit: 9999}` |
 | 422 | `VALIDATION_ERROR` | a blank query, one over 50,000 characters or with NUL, `page` outside 0 to 99, an unknown `order` or key |
 | 429 | `RATE_LIMIT_EXCEEDED` | the quota is spent |
-| 502 | `EXTERNAL_SERVICE_ERROR` | PubMed did not answer, 40 s passed, or its answer was not a set of articles |
+| 502 | `EXTERNAL_SERVICE_ERROR` | PubMed did not answer, 40 s passed, its answer was not a set of articles, or it did not list the records it counts |
 | 503 | `NCBI_EMAIL_NOT_CONFIGURED` | `NCBI_EMAIL` unset; nothing asked, no unit spent |

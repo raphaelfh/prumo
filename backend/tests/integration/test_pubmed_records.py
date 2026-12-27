@@ -160,6 +160,36 @@ async def test_best_asks_one_page_by_relevance(session_factory: Factory) -> None
     assert data["count"] == 100
 
 
+async def test_best_that_lists_no_record_it_counts_is_a_502(session_factory: Factory) -> None:
+    stub = RecordsStub(11, _MANY[:10], _BATCH)
+
+    async with _route(session_factory, stub) as api:
+        response = await api.read(page=1)
+
+    assert _error(response) == _NO_ANSWER
+    assert stub.fetched == []
+
+
+async def test_a_short_page_of_best_is_shown_as_it_is(session_factory: Factory) -> None:
+    stub = RecordsStub(100, [_PLAIN, _FULL], _BATCH)
+
+    async with _route(session_factory, stub) as api:
+        data = _data(await api.read())
+
+    assert [record["pmid"] for record in data["records"]] == [_PLAIN, _FULL]
+    assert (data["count"], data["not_shown"]) == (100, 0)
+
+
+async def test_a_record_that_best_lists_twice_is_shown_once(session_factory: Factory) -> None:
+    stub = RecordsStub(3, [_FULL, _PLAIN, _FULL], _BATCH)
+
+    async with _route(session_factory, stub) as api:
+        data = _data(await api.read())
+
+    assert stub.fetched == [[_FULL, _PLAIN]]
+    assert [record["pmid"] for record in data["records"]] == [_FULL, _PLAIN]
+
+
 async def test_records_keep_the_order_of_the_search(session_factory: Factory) -> None:
     stub = RecordsStub(3, [_PLAIN, _FULL, _THIRD], _BATCH)
 
@@ -369,10 +399,11 @@ async def test_a_random_list_that_is_not_whole_is_a_502(
 async def test_one_deadline_covers_both_calls(
     session_factory: Factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(records, "_DEADLINE_S", 0.05)
+    # Each call alone is well inside the deadline, and the two together are well past it.
+    monkeypatch.setattr(records, "_DEADLINE_S", 1.0)
 
     async def during(_step: Step) -> None:
-        await asyncio.sleep(0.03)
+        await asyncio.sleep(0.6)
 
     stub = RecordsStub(3, [_PLAIN, _FULL, _THIRD], _BATCH, during=during)
 
@@ -380,6 +411,7 @@ async def test_one_deadline_covers_both_calls(
         response = await api.read()
 
     assert _error(response) == _NO_ANSWER
+    assert len(stub.fetched) == 1
 
 
 @pytest.mark.parametrize("step", ["esearch", "efetch"])
