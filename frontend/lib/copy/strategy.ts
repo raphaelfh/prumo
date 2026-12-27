@@ -1,4 +1,4 @@
-/** The Strategy view of the Search section. */
+/** UI copy of the search strategy, the Search view of the protocol page. */
 export const strategy = {
     startTitle: 'Start a search strategy',
     startBody: 'A strategy joins your concepts into one PubMed query and keeps every version you run.',
@@ -99,6 +99,7 @@ export const strategy = {
     changedBeforeRun: 'The strategy changed before this run. Nothing was run.',
     changedBeforeCheck: 'The strategy changed before this check. Nothing was checked.',
     limits: 'Limits',
+    moreLimits: 'More limits',
     noLimits: 'None. A limit can lose studies, so each one needs a reason.',
     addLimit: 'Add a limit',
     limitDates: 'Publication dates',

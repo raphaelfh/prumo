@@ -3,7 +3,7 @@ import {useLocation, useNavigate, useSearchParams} from 'react-router';
 
 import {PILL} from '@/components/ui/pill';
 import {t} from '@/lib/copy';
-import {isBoard, VIEW_PARAM} from '@/lib/protocol/view';
+import {VIEW_PARAM, viewOf} from '@/lib/protocol/view';
 
 /**
  * The two ways to work on the research question: its fields in the document, or the criteria by PICO
@@ -15,7 +15,7 @@ export function ProtocolViewTabs() {
   const navigate = useNavigate();
   const active = useRef<HTMLButtonElement>(null);
   const switched = (location.state as {switchedView?: unknown} | null)?.switchedView === true;
-  const board = isBoard(params);
+  const board = viewOf(params) === 'board';
   useEffect(() => {
     if (!switched) return;
     active.current?.focus({preventScroll: true});

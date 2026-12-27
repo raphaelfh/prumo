@@ -30,7 +30,7 @@ export function StartingTextMenu({doc, fieldKey, label}: {doc: ProtocolDocumentA
   // The type as it is on screen, so the menu follows one just chosen and not yet saved.
   const type = useProtocolFact(doc, (edits, ledger) => shownType(edits, ledger.read));
   const {options, more} = startingTexts(fieldKey, type);
-  const goTo = useGoToField();
+  const goTo = useGoToField(doc);
   /** Where the focus goes once the menu has closed; without it, back to the button. */
   const after = useRef<(() => void) | null>(null);
 

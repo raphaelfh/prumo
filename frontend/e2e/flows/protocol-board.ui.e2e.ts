@@ -353,6 +353,21 @@ test.describe("Criteria board", () => {
     await expect(criterion(page, `${OUTCOMES}: Exclude 1`)).toHaveValue("From the board");
   });
 
+  test("the board, Search and back: the text typed on the board stays, and nothing asks", async ({ page }) => {
+    await loginViaUi(page);
+    const projectId = await savedProtocol(page, "search and back");
+    await openBoard(page, projectId);
+    await addCriterion(page, "include", "Population", "From the board");
+    const entry = (name: RegExp) => page.getByTestId("app-shell").getByRole("complementary").getByRole("button", { name });
+    await entry(/^Search/).click();
+    await expect(page.getByRole("heading", { name: "Start a search strategy" })).toBeVisible();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+    await entry(/^Research question/).click();
+    await viewTab(page, "Criteria board").click();
+    await expect(criterion(page, "Population: Include 1")).toHaveValue("From the board");
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  });
+
   for (const width of [320, 360, 375, 390, 414]) {
     test(`the bar at ${width}px: every control whole, none over another, with unsaved edits`, async ({ browser }) => {
       const page = await phone(browser, width);

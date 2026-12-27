@@ -17,7 +17,7 @@ function LocationProbe() {
 }
 
 describe('MobileSidebar', () => {
-  it('lists Search and closes after going there', async () => {
+  it('lists Sources and closes after going there', async () => {
     const onOpenChange = vi.fn();
     render(
       <MemoryRouter initialEntries={['/projects/p1?tab=articles']}>
@@ -25,7 +25,7 @@ describe('MobileSidebar', () => {
         <LocationProbe />
       </MemoryRouter>,
     );
-    await userEvent.click(screen.getByRole('button', {name: 'navSearch'}));
+    await userEvent.click(screen.getByRole('button', {name: 'navSources'}));
     expect(screen.getByTestId('url')).toHaveTextContent('/projects/p1?tab=search');
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });

@@ -178,7 +178,7 @@ describe('ProtocolDocument: the elements follow the review type', () => {
   it('goes to a clash in a waiting element: More details opens, the field has the focus', async () => {
     // Clashes and errors go to their field this way (useGoToField).
     function Go({doc}: {doc: ProtocolDocumentApi}) {
-      const go = useGoToField();
+      const go = useGoToField(doc);
       return (
         <>
           <ProtocolDocument doc={doc} />

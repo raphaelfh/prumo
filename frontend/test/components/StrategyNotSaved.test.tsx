@@ -1,5 +1,5 @@
 /** What the person is told, and asked, about strategy work that is not saved. */
-import {act, screen, waitFor, within} from '@testing-library/react';
+import {act, fireEvent, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {toast} from 'sonner';
@@ -8,13 +8,12 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
 import {
   blocksStrategy,
   lostAnswer,
   renderSearch,
-  RUN_URL,
-  searchRow,
   servePubmed,
   serveSearches,
   serveStrategy,
@@ -115,29 +114,8 @@ describe('a save that ends while Sources is shown', () => {
     const action = options?.action as unknown as {onClick: (event: object) => void};
     act(() => action.onClick({preventDefault: () => {}}));
     await waitFor(() => expect(dismissed).toHaveBeenCalledWith(options?.id));
-    if (response) expect(screen.getByText(description)).toBeInTheDocument();
+    if (response) expect(await screen.findByText(description)).toBeInTheDocument();
     else expect(await screen.findByRole('dialog')).toBeInTheDocument();
-  });
-
-  it('is said too when a run moved the person to Sources', async () => {
-    const said = vi.spyOn(toast, 'error');
-    const {api, rows} = start(textStrategy());
-    let answer = () => {};
-    const held = new Promise<void>((resolve) => (answer = resolve));
-    server.use(
-      http.post(RUN_URL, async () => {
-        await held;
-        rows.push(searchRow({id: 'ran', source: 'pubmed', query_origin: 'run_here'}));
-        const data = {search_id: 'ran', sync_run_id: 'r1', count: 812, import_status: 'pending'};
-        return HttpResponse.json({ok: true, data}, {status: 202});
-      }),
-    );
-    await userEvent.click(await screen.findByRole('button', {name: /^Run and import/}));
-    await userEvent.type(field('PubMed query'), ' mine');
-    api.next = {response: lostAnswer};
-    answer();
-    await waitFor(() => expect(window.location.search).toContain('searchTab=sources'));
-    await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
   });
 
   it('says nothing while the strategy is on screen', async () => {
@@ -173,6 +151,47 @@ describe('work that is unfinished', () => {
     expect(field('What you took from it')).toHaveValue('The trial terms');
   });
 
+  const typeInto = (name: string, text: string) => async () => userEvent.type(await findField(name), text);
+  const empty = (name: string) => () => userEvent.clear(field(name));
+
+  it.each([
+    ['a term', typeInto('Add a word or a phrase', 'seps'), empty('Add a word or a phrase')],
+    ['a MeSH search', typeInto('Find a MeSH heading', 'seps'), empty('Find a MeSH heading')],
+    ['a known article', typeInto('Add a PMID or DOI', '3145'), empty('Add a PMID or DOI')],
+    [
+      'a limit',
+      async () => {
+        await press('Add a limit');
+        await userEvent.click(await screen.findByRole('menuitem', {name: 'Publication type'}));
+        await userEvent.type(await findField('Reason'), 'Trials only');
+      },
+      () => press('Cancel'),
+    ],
+  ])('%s half typed asks before leaving, and nothing asks once it is emptied', async (_, write, drop) => {
+    start();
+    await write();
+    // Not `userEvent`: the dialog of a limit covers the page.
+    const leave = () => fireEvent.click(screen.getByRole('button', {name: 'Go to PRISMA', hidden: true}));
+    leave();
+    const asked = await screen.findByRole('alertdialog');
+    await userEvent.click(within(asked).getByRole('button', {name: 'Keep editing'}));
+    await drop();
+    leave();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(window.location.search).toContain('tab=prisma');
+  });
+
+  it('a half-typed term stops neither the save nor the run', async () => {
+    const {api} = start();
+    await userEvent.type(await findField('Add a word or a phrase'), 'seps');
+    await userEvent.type(field('Concept name'), ' adults');
+    await waitFor(() => expect(api.puts).toHaveLength(1), LATER);
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', {name: /^Run and import/})).toBeEnabled());
+    await keepEditing();
+    expect(field('Add a word or a phrase')).toHaveValue('seps');
+  });
+
   it('once added, or emptied, nothing asks', async () => {
     const {api} = start();
     await writeNote();
@@ -184,6 +203,15 @@ describe('work that is unfinished', () => {
     await press('Go to PRISMA');
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(window.location.search).toContain('tab=prisma');
+  });
+
+  it('a term just added is sent on the way out, and nothing asks', async () => {
+    const {api} = start();
+    await addWord('sepsis');
+    await press('Go to PRISMA');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(window.location.search).toContain('tab=prisma');
+    await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 500});
   });
 
   it('a concept name that is too long asks before leaving', async () => {

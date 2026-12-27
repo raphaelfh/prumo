@@ -10,6 +10,7 @@ export type MeshHeadingRead = components['schemas']['MeshHeadingRead'];
 type StrategySave = components['schemas']['StrategySave'];
 type TermCountsRead = components['schemas']['TermCountsRead'];
 export type TermCount = components['schemas']['TermCount'];
+export type ProtocolQueryRead = components['schemas']['ProtocolQueryRead'];
 export type KnownArticlesRead = components['schemas']['KnownArticlesRead'];
 type Term = components['schemas']['TermCountsRequest']['terms'][number];
 
@@ -17,6 +18,14 @@ const url = (projectId: string) => `/api/v1/projects/${projectId}/search-strateg
 
 export function fetchStrategy(projectId: string): Promise<ErrorResult<StrategyPageRead>> {
   return toResult(() => apiClient<StrategyPageRead>(url(projectId)), 'strategyService.fetchStrategy');
+}
+
+/** Which query the protocol's search text holds, with the strategy it was saved from. */
+export function fetchProtocolQuery(projectId: string): Promise<ErrorResult<ProtocolQueryRead>> {
+  return toResult(
+    () => apiClient<ProtocolQueryRead>(`${url(projectId)}/protocol`),
+    'strategyService.fetchProtocolQuery',
+  );
 }
 
 export function saveStrategy(projectId: string, body: StrategySave): Promise<ErrorResult<StrategyRead>> {

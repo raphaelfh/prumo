@@ -1,16 +1,24 @@
-/** The Search section as the shell mounts it: a real history, the header slot and the leave guard. */
+/**
+ * The Search view of the protocol page and Sources as the shell mounts them: a real history, the
+ * header slot and the leave guard. They are two pages: going from one to the other unmounts the first.
+ * A test file that opens the Search view mocks `useAuth` itself.
+ */
 import {act, render} from '@testing-library/react';
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {BrowserRouter, useLocation, useSearchParams} from 'react-router';
+import {QueryClient, QueryClientProvider, type DefaultOptions} from '@tanstack/react-query';
+import {BrowserRouter, Route, Routes, useLocation, useNavigate} from 'react-router';
 import {http, HttpResponse} from 'msw';
 
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
-import {SearchTab} from '@/components/search/SearchTab';
+import {OldLinks} from '@/components/navigation/OldLinks';
+import {ProtocolPage} from '@/components/protocol/ProtocolPage';
+import {SearchSection} from '@/components/search/SearchSection';
 import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsContext';
-import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
+import {useGuardedAction, useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
+import {createProtocolServer} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
+import type {ProtocolRead} from '@/lib/protocol/fields';
 import type {PubmedCheckRead, SearchRow, SearchStarted} from '@/services/searchService';
 import type {StrategyDocument, Term} from '@/lib/search/strategyDocument';
 import type {StrategyPageRead, StrategyRead} from '@/services/strategyService';
@@ -87,7 +95,8 @@ export function serveSearches(searches: () => SearchRow[], canReview = true) {
 }
 
 export const STRATEGY_URL = '*/api/v1/projects/:projectId/search-strategy';
-export const STRATEGY_PATH = `${LIST_PATH}&searchTab=strategy`;
+export const DOCUMENT_PATH = '/projects/p1?tab=protocol';
+export const STRATEGY_PATH = `${DOCUMENT_PATH}&protocolTab=search`;
 
 export const textStrategy = (query_text = 'asthma', over: object = {}) =>
   ({
@@ -188,12 +197,23 @@ export function servePubmed() {
 export const refusal = (status: number, code: string) =>
   HttpResponse.json({ok: false, error: {code, message: code}}, {status});
 
+/** `limit_fields` of the server: nulls for a text strategy, whose limits are inside the query. */
+function limitFields(document: StrategyDocument): NonNullable<StrategyRead['protocol_fields']> {
+  const {dates, languages} = (document.mode === 'blocks' && document.limits) || {};
+  return {
+    search_date_from: dates?.from_date ?? null,
+    search_date_to: dates?.to_date ?? null,
+    language_restrictions: languages?.languages.map((name) => name[0].toUpperCase() + name.slice(1)).join(', ') ?? null,
+  };
+}
+
 export const strategyRead = (document: StrategyDocument = textStrategy(), row_version = 1): StrategyRead => ({
   row_version,
   document,
   query_text: queryOf(document),
   updated_at: '2026-12-20T12:00:00Z',
   updated_by_name: 'Bia',
+  protocol_fields: limitFields(document),
 });
 
 const failure = (status: number, code: string, details: unknown = null) =>
@@ -278,28 +298,31 @@ export const clickTwice = (element: HTMLElement) =>
 function Shell() {
   const actions = useHeaderActions();
   const go = useGuardedNavigate();
-  const projectId = useLocation().pathname.split('/')[2];
-  const [params, setParams] = useSearchParams();
-  // As `SectionViewSwitcher` does it.
-  const setView = (view: string) => {
-    const next = new URLSearchParams(params);
-    next.set('searchTab', view);
-    setParams(next, {replace: true});
-  };
+  const guarded = useGuardedAction();
+  const navigate = useNavigate();
+  const {pathname, search} = useLocation();
+  const projectId = pathname.split('/')[2];
+  const tab = new URLSearchParams(search).get('tab');
   return (
     <>
       <header>{actions}</header>
       <nav>
-        <button type="button" onClick={() => setView('strategy')}>
+        <button type="button" onClick={() => go(STRATEGY_PATH)}>
           Strategy view
         </button>
-        <button type="button" onClick={() => setView('sources')}>
+        <button type="button" onClick={() => go(LIST_PATH)}>
           Sources view
+        </button>
+        <button type="button" onClick={() => go(DOCUMENT_PATH)}>
+          Document view
+        </button>
+        <button type="button" onClick={() => go(`${DOCUMENT_PATH}&protocolTab=board`)}>
+          Board view
         </button>
         <button type="button" onClick={() => go('/projects/p1?tab=prisma')}>
           Go to PRISMA
         </button>
-        <button type="button" onClick={() => go('/projects/p2?tab=search&searchTab=strategy')}>
+        <button type="button" onClick={() => go(STRATEGY_PATH.replace('p1', 'p2'))}>
           Go to another project
         </button>
         <button type="button" onClick={() => go(`${LIST_PATH}&searchPanel=paste`)}>
@@ -308,26 +331,48 @@ function Shell() {
         <button type="button" onClick={() => go(`${LIST_PATH}&searchPanel=log`)}>
           Go to another panel
         </button>
+        <button type="button" onClick={() => guarded(() => void navigate('/auth'))}>
+          Sign out
+        </button>
       </nav>
       {/* Keyed as `ProjectView` does it. */}
-      {params.get('tab') === 'search' && <SearchTab key={projectId} projectId={projectId} />}
+      {tab === 'protocol' && <ProtocolPage key={projectId} projectId={projectId} projectName="Heart study" />}
+      {tab === 'search' && <SearchSection key={projectId} projectId={projectId} />}
       <LeaveGuardDialog />
     </>
   );
 }
 
+interface ProtocolOf {
+  /** The protocol of project p1. */
+  protocol?: ReturnType<typeof createProtocolServer>;
+  /** What the page reads of it, when it is not simply what is stored. */
+  read?: (stored: ProtocolRead) => ProtocolRead;
+  /** Query defaults of the app, for a test that depends on what the cache answers. */
+  queries?: DefaultOptions['queries'];
+}
+
 /** The history starts at `path`, after one entry outside the project; no draft is kept from before. */
-export function renderSearch(path: string = LIST_PATH) {
+export function renderSearch(path: string = LIST_PATH, {protocol = createProtocolServer(), read, queries}: ProtocolOf = {}) {
+  server.use(...protocol.handlers, ...createProtocolServer({}, 'p2').handlers);
+  if (read) {
+    const answer = () => HttpResponse.json({ok: true, data: read(protocol.read())});
+    server.use(http.get('*/api/v1/projects/p1/protocol', answer));
+  }
   clearAllStrategyDrafts();
   usePubmedImportRuns.setState({refusedQueries: {}});
   window.history.replaceState(null, '', '/dashboard');
   window.history.pushState(null, '', path);
-  const queryClient = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
+  const queryClient = new QueryClient({defaultOptions: {queries: {...queries, retry: false, gcTime: queries?.gcTime ?? 0}}});
   return render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <HeaderActionsProvider>
-          <Shell />
+          <Routes>
+            <Route element={<OldLinks />}>
+              <Route path="*" element={<Shell />} />
+            </Route>
+          </Routes>
         </HeaderActionsProvider>
       </BrowserRouter>
     </QueryClientProvider>,

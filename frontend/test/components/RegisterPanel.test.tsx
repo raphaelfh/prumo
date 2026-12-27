@@ -1,4 +1,4 @@
-import {screen, waitFor, within} from '@testing-library/react';
+import {act, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {describe, expect, it, vi} from 'vitest';
@@ -6,6 +6,7 @@ import {describe, expect, it, vi} from 'vitest';
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
 import type {BlocksStrategy, Term} from '@/lib/search/strategyDocument';
 import {
@@ -17,7 +18,6 @@ import {
   renderSearch,
   searchRow,
   searchStarted,
-  servePubmed,
   serveRegister,
   serveSearches,
   serveStrategy,
@@ -27,6 +27,7 @@ import {
   STRATEGY_URL,
 } from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
+import {patchStrategyDraft, type StrategySession} from '@/stores/strategyDrafts';
 
 const concept = (id: string, name: string, ...terms: Term[]) => ({id, name, element: null, terms});
 
@@ -68,6 +69,14 @@ async function checkBoth() {
   await press('Check');
   await screen.findByText('1,410 studies');
 }
+
+/** What the Search view leaves behind, while the panel stands: `document` written over version `version` of `saved`. */
+const leaveDraft = (
+  document: BlocksStrategy,
+  {version = 1, saved = DOCUMENT, ...more}: Partial<StrategySession> & {version?: number; saved?: BlocksStrategy} = {},
+) => act(() => patchStrategyDraft('p1', {local: {document, base: strategyRead(saved, version)}, ...more}));
+const EDITED = blocks(concept('c1', 'Heart failure', word('heart failure')), concept('c2', 'Readmission', word('back')));
+const UNSAVED = 'Save your changes first.';
 
 const refused = (status: number, code: string, details: object) =>
   HttpResponse.json({ok: false, error: {code, message: code, details}}, {status});
@@ -150,8 +159,8 @@ describe('RegisterPanel', () => {
     await checkBoth();
     expect(screen.getByText('Not sent: ClinicalTrials.gov reads whole words only and ignores *.')).toBeInTheDocument();
     expect(screen.getByText('readmi*')).toBeInTheDocument();
-    await press('Write the full words in Strategy');
-    expect(new URLSearchParams(window.location.search).get('searchTab')).toBe('strategy');
+    await press('Write the full words in Search');
+    expect(window.location.search).toBe('?tab=protocol&protocolTab=search');
   });
 
   it('nearby words are told as a phrase', async () => {
@@ -308,20 +317,15 @@ describe('RegisterPanel', () => {
   });
 
   it('a Run refused as too large is over once the strategy is edited', async () => {
-    servePubmed();
-    const {register, strategy} = setUp();
+    const {register} = setUp();
     register.started = () => refused(422, 'SEARCH_TOO_LARGE', {count: 10400, limit: 9999});
     renderSearch(REGISTER_PATH);
     await checkBoth();
     await press('Run');
     expect(await screen.findByRole('alert')).toHaveTextContent('10,400 studies');
-    await press('Strategy view');
-    await userEvent.click(await screen.findByRole('button', {name: 'Remove readmission'}));
-    await press('Sources view');
+    leaveDraft(EDITED, {saved: EDITED, version: 2});
     expect(screen.queryByRole('alert')).toBeNull();
-    await waitFor(() => expect(strategy.stored?.row_version).toBe(2));
-    await waitFor(() => expect(button('Check')).toBeEnabled());
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(button('Check')).toBeEnabled();
   });
 
   it('Run pressed twice sends one request', async () => {
@@ -460,7 +464,7 @@ describe('RegisterPanel', () => {
     expect(await screen.findByText('Build a search first. Its concepts are used here.')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Check'})).toBeNull();
     await userEvent.click(within(await panel()).getByRole('button', {name: 'Build a search'}));
-    expect(new URLSearchParams(window.location.search).get('searchTab')).toBe('strategy');
+    expect(window.location.search).toBe('?tab=protocol&protocolTab=search');
     expect(register.checks).toEqual([]);
   });
 
@@ -474,7 +478,7 @@ describe('RegisterPanel', () => {
     expect(screen.queryByRole('button', {name: 'Run'})).toBeNull();
   });
 
-  it('an unreadable strategy says what the Strategy view says', async () => {
+  it('an unreadable strategy says what the Search view says', async () => {
     setUp();
     server.use(
       http.get(STRATEGY_URL, () =>
@@ -491,35 +495,24 @@ describe('RegisterPanel', () => {
   });
 
   it('with unsaved changes both buttons are closed', async () => {
-    const {register, strategy} = setUp();
+    setUp();
     renderSearch(REGISTER_PATH);
     await checkBoth();
-    // Written in the Strategy view, and its save is held back.
-    const release = strategy.hold();
-    await userEvent.click(button('Strategy view'));
-    await userEvent.click((await screen.findAllByRole('button', {name: /Remove concept/}))[0]);
-    await userEvent.click(button('Sources view'));
-    expect(screen.getByText('Save your changes first.')).toBeInTheDocument();
+    expect(button('Run')).toBeEnabled();
+    leaveDraft(EDITED);
+    expect(screen.getByText(UNSAVED)).toBeInTheDocument();
     expect(button('Check')).toBeDisabled();
     expect(button('Run')).toBeDisabled();
-    expect(register.runs).toEqual([]);
-    release();
   });
 
   it('with a conflict of the strategy both buttons are closed', async () => {
-    servePubmed();
-    const {strategy} = setUp();
+    setUp();
     renderSearch(REGISTER_PATH);
     await checkBoth();
-    await press('Strategy view');
-    const remove = await screen.findByRole('button', {name: 'Remove readmission'});
-    strategy.stored = strategyRead(blocks(concept('c1', 'Heart failure', word('other'))), 2);
-    await userEvent.click(remove);
-    const dialog = await screen.findByRole('dialog', {}, {timeout: 3000});
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(dialog).not.toBeInTheDocument());
-    await press('Sources view');
-    expect(within(await panel()).getByText('Save your changes first.')).toBeInTheDocument();
+    expect(button('Run')).toBeEnabled();
+    // Nothing typed since: the conflict alone closes them.
+    leaveDraft(DOCUMENT, {conflict: {current: strategyRead(EDITED, 2), yourQueryText: 'mine'}});
+    expect(screen.getByText(UNSAVED)).toBeInTheDocument();
     expect(button('Check')).toBeDisabled();
     expect(button('Run')).toBeDisabled();
   });
@@ -597,13 +590,12 @@ describe('RegisterPanel', () => {
     await userEvent.click(await box('Heart failure'));
     await press('Check');
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      '"bad“word" has a character that cannot be sent. Change it in Strategy.',
+      '"bad“word" has a character that cannot be sent. Change it in Search.',
     );
   });
 
   it('a refused word is not named once the strategy has another version', async () => {
-    servePubmed();
-    const {register, strategy} = setUp({
+    const {register} = setUp({
       document: blocks(concept('c1', 'Heart failure', word('a'), word('bad“word'), word('good'))),
     });
     register.answer = () =>
@@ -612,20 +604,16 @@ describe('RegisterPanel', () => {
     await userEvent.click(await box('Heart failure'));
     await press('Check');
     expect(await screen.findByRole('alert')).toHaveTextContent('"bad“word" has a character');
-    await press('Strategy view');
-    await userEvent.click(await screen.findByRole('button', {name: 'Remove bad“word'}));
-    await press('Sources view');
-    await waitFor(() => expect(strategy.stored?.row_version).toBe(2));
     // `good` has taken the place of the refused word.
-    await waitFor(() => expect(button('Check')).toBeEnabled());
+    const without = blocks(concept('c1', 'Heart failure', word('a'), word('good')));
+    leaveDraft(without, {saved: without, version: 2});
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(button('Check')).toBeEnabled();
   });
 
   it('a refused Run says nothing of a strategy being edited', async () => {
-    servePubmed();
-    const {register, strategy} = setUp({
-      document: blocks(concept('c1', 'Heart failure', word('heart failure'), word('cardiac failure'))),
-    });
+    const saved = blocks(concept('c1', 'Heart failure', word('heart failure'), word('cardiac failure')));
+    const {register} = setUp({document: saved});
     register.started = () =>
       refused(422, 'REGISTER_EXPRESSION_REFUSED', {reason: 'empty_concept', concept_id: 'c1'});
     renderSearch(REGISTER_PATH);
@@ -634,15 +622,12 @@ describe('RegisterPanel', () => {
     await screen.findByText('1,410 studies');
     await press('Run');
     expect(await screen.findByRole('alert')).toHaveTextContent('Nothing can be sent for "Heart failure"');
-    const release = strategy.hold();
-    await press('Strategy view');
-    await userEvent.click(await screen.findByRole('button', {name: 'Remove cardiac failure'}));
-    await press('Sources view');
-    const inside = within(await panel());
-    expect(inside.getByText('Save your changes first.')).toBeInTheDocument();
+    const edited = blocks(concept('c1', 'Heart failure', word('heart failure')));
+    leaveDraft(edited, {saved});
+    expect(screen.getByText(UNSAVED)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
-    release();
-    await waitFor(() => expect(inside.queryByText('Save your changes first.')).toBeNull());
+    leaveDraft(edited, {saved: edited, version: 2});
+    expect(screen.queryByText(UNSAVED)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 

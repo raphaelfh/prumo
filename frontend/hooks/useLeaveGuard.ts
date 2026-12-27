@@ -18,6 +18,7 @@ import {useNavigate, type NavigateOptions} from 'react-router';
 import {anyUnsavedAnswer} from '@/lib/screening/answerQueues';
 import {useLeaveGuardStore, type GuardedPage} from '@/stores/leaveGuard';
 import {anyStartText} from '@/stores/protocolStartText';
+import {anyUnsavedStrategy} from '@/stores/strategyDrafts';
 
 /**
  * `stays(to)` says whether going to `to` keeps this page, as another view of
@@ -51,8 +52,8 @@ export function useLeaveGuard(
   }, [active]);
 }
 
-/** What only the end of the session loses: start-box text, and screening answers not stored yet. */
-const sessionHoldsWork = (): boolean => anyStartText() || anyUnsavedAnswer();
+/** What only the end of the session loses: start-box text, screening answers and search strategies not stored yet. */
+const sessionHoldsWork = (): boolean => anyStartText() || anyUnsavedAnswer() || anyUnsavedStrategy();
 
 /** The page holds no edits any more: the exit that asked about them runs, unless it would still lose something else. */
 function release(page: GuardedPage): void {

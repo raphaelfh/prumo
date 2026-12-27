@@ -88,6 +88,9 @@ export const isEngineCode = (code: string | null): boolean => code !== null && c
 /** A link that is seen as one at rest, without weight of its own. */
 export const QUIET_LINK = 'text-foreground underline underline-offset-4 decoration-border hover:decoration-foreground';
 
+/** The same for a small link in a line of text (`size="xs"`): its words start where the line starts, also once it wraps. */
+export const LINE_LINK = `${QUIET_LINK} -ml-2 [@media(pointer:coarse)]:-ml-3`;
+
 export const OUTCOME_CLASS = 'rounded focus-visible:outline-2 focus-visible:outline-ring';
 
 /** A flat line above the document, never a card: what the page must say before anything else. */

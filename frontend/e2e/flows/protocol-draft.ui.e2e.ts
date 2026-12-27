@@ -342,6 +342,30 @@ test.describe("Protocol draft", () => {
     await expect(methods).toBeInViewport();
   });
 
+  test("Search opens the view and keeps a draft running", async ({ page }) => {
+    const server = await draftRoute(page);
+    const token = await loginViaUi(page);
+    const projectId = await createProject(page, uniqueName("draft search"));
+    await openProtocol(page);
+    await box(page).fill(QUESTION);
+    await draftButton(page).click();
+    await expect(waitLine(page)).toBeVisible();
+
+    const entry = (name: RegExp) => page.getByTestId("app-shell").getByRole("complementary").getByRole("button", { name });
+    await expect(entry(/^Search/)).toHaveCount(1);
+    await entry(/^Search/).click();
+    await expect(page).toHaveURL(/protocolTab=search/);
+    await expect(entry(/^Search/)).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { name: "Start a search strategy" })).toBeVisible();
+    await expect(page.getByRole("alertdialog")).toHaveCount(0);
+
+    await entry(/^Research question/).click();
+    await expect(waitLine(page)).toBeVisible();
+    await finishDraft(page, server, token, projectId);
+    await expect(page.getByLabel("Title", { exact: true })).toHaveValue(DRAFTED.review_title);
+    expect(server.posts).toHaveLength(1);
+  });
+
   test("leaving during the draft and coming back shows the result", async ({ page }) => {
     const server = await draftRoute(page);
     const token = await loginViaUi(page);

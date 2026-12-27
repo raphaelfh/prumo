@@ -1,8 +1,10 @@
 import {useCallback, useSyncExternalStore} from 'react';
+import {useSearchParams} from 'react-router';
 
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {openNeeds, type Edits, type ProtocolSectionId} from '@/lib/protocol/fields';
-import {editsIn, type Ledger} from '@/lib/protocol/ledger';
+import {editsIn, editsOutsideSearches, isUnstarted, type Ledger} from '@/lib/protocol/ledger';
+import {viewOf} from '@/lib/protocol/view';
 
 /**
  * One small fact derived from the edits and the ledger. The caller renders only when the answer
@@ -42,9 +44,16 @@ export function useSectionsLeft(doc: ProtocolDocumentApi): Record<ProtocolSectio
 
 export const isDirty = (edits: Edits): boolean => Object.keys(edits).length > 0;
 
-/** The start box is in charge: nothing written yet, nothing typed, and "Fill it in myself" not used. */
-export const isStarting = (edits: Edits, ledger: Ledger): boolean =>
-  ledger.read.is_empty && !ledger.started && !isDirty(edits);
+/** The start box is in charge: outside the section Searches nothing is written or typed, and "Fill it in myself" is not used. */
+const isStarting = (edits: Edits, ledger: Ledger): boolean =>
+  isUnstarted(ledger.read) && !ledger.started && !editsOutsideSearches(edits);
+
+/** The start box takes the page's place, for who can edit. The Search view needs no start: there the page is as on a started protocol. */
+export function useStarting(doc: ProtocolDocumentApi): boolean {
+  const [params] = useSearchParams();
+  const starting = useProtocolFact(doc, isStarting);
+  return starting && doc.ledger.read.can_edit && viewOf(params) !== 'search';
+}
 
 /** The keys of the clashes still waiting for a choice, joined by ','. */
 export const openClashKeys = (edits: Edits, ledger: Ledger): string =>

@@ -14,6 +14,7 @@ vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn(), info: vi.fn(
 import {protocolFinal} from '@/lib/copy/protocolFinal';
 import {fieldId, type ProtocolRead} from '@/lib/protocol/fields';
 import {previousRead} from '@/test/helpers/protocolFixtures';
+import {serveStrategy} from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 import {type Fake, ROUTE, closed, dialog, hideFolded, markButton, more, mount, mountMarked, openMenu, slot, versions, wordsFrom, written} from '@/test/helpers/protocolPage';
 
@@ -175,6 +176,8 @@ describe('the final mark in the header', () => {
   });
 
   it('Go to field closes the dialog and the field has the focus', async () => {
+    // With no strategy in Search the text is the document's.
+    serveStrategy(null);
     await mount({values: twoOpen()});
     const inside = within(await openMark());
     // Each row's button says which field it goes to.
@@ -182,7 +185,7 @@ describe('the final mark in the header', () => {
     await userEvent.click(inside.getByRole('button', {name: 'Go to field Search strategy'}));
     await closed();
     await settle();
-    expect(document.activeElement?.id).toBe(fieldId('search_strategy'));
+    await waitFor(() => expect(document.activeElement?.id).toBe(fieldId('search_strategy')));
   });
 
   it('says that unsaved edits are not covered, and when screening has already begun', async () => {

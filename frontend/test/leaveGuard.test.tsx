@@ -323,10 +323,10 @@ describe('leave guard: exits by what would be lost', () => {
     expect(closingAsks()).toBe(held !== 'nothing');
   });
 
-  it('another view of the same page never asks', async () => {
+  it.each(['gp', 'gf'])('another view of the same page never asks: %s', async (keys) => {
     await mount('protocol', 'edits and text');
     body('protocol').focus();
-    await userEvent.keyboard('gp');
+    await userEvent.keyboard(keys);
     expect(questions()).toHaveLength(0);
     expect(closingAsks()).toBe(true);
   });

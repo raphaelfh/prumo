@@ -7,6 +7,7 @@ import {describe, expect, it, vi} from 'vitest';
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
 import {
   blocksStrategy,
@@ -62,6 +63,10 @@ function serveRun(rows: SearchRow[], importStatus: 'pending' | 'failed' = 'pendi
   );
   return sent;
 }
+
+const IN_VIEW = '?tab=protocol&protocolTab=search';
+/** The line in the pane that says how the last run ended. */
+const outcome = (text: string | RegExp) => within(screen.getByRole('complementary')).findByText(text);
 
 describe('StrategyCheckPane', () => {
   it('the count with its date', async () => {
@@ -250,23 +255,24 @@ describe('StrategyCheckPane', () => {
     await waitFor(() => expect(run()).toBeEnabled());
   });
 
-  it('Run sends the version, then the new row in Sources has the focus', async () => {
+  it('Run sends the version, stays in the view and says Search saved', async () => {
     const {rows} = start();
     const sent = serveRun(rows);
     await userEvent.click(await findRun());
-    await waitFor(() => expect(window.location.search).toContain('searchTab=sources'));
-    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-search-id', 'ran'));
+    expect(await outcome('Search saved')).toHaveRole('status');
+    expect(window.location.search).toBe(IN_VIEW);
     expect(sent).toEqual([expect.objectContaining({query_text: 'asthma', strategy_version: 1})]);
     expect(screen.queryByText(/its import did not start/)).toBeNull();
   });
 
-  it('a run whose import did not start says in Sources that the search is saved', async () => {
+  it('a run whose import did not start says in the pane that the search is saved', async () => {
     const {rows} = start();
     serveRun(rows, 'failed');
     await userEvent.click(await findRun());
-    // Said a moment before the switch to Sources ends, which is when it shows.
-    await waitFor(() => expect(screen.getByText(/The search is saved, but its import did not start/)).toBeVisible());
-    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-search-id', 'ran'));
+    expect(await outcome(/The search is saved, but its import did not start/)).toHaveRole('status');
+    expect(screen.queryByText('Search saved')).toBeNull();
+    await press('Go to Sources');
+    expect(await screen.findByRole('region', {name: 'Databases'})).toBeInTheDocument();
   });
 
   it('Run is closed while the query box has a text that was not saved', async () => {
@@ -281,19 +287,22 @@ describe('StrategyCheckPane', () => {
     const {rows} = start();
     const sent = serveRun(rows);
     await clickTwice(await findRun());
-    await waitFor(() => expect(window.location.search).toContain('searchTab=sources'));
+    await outcome('Search saved');
+    expect(window.location.search).toBe(IN_VIEW);
     expect(sent).toHaveLength(1);
   });
 
   it('a lost answer says the search may have been saved', async () => {
     const {reads} = start();
     server.use(http.post(RUN_URL, () => lostAnswer()));
-    await findRun();
-    const before = reads.count;
-    await userEvent.click(run());
+    await userEvent.click(await findRun());
     expect(await screen.findByRole('alert')).toHaveTextContent('The search may have been saved');
+    expect(window.location.search).toBe(IN_VIEW);
+    expect(screen.queryByText('Search saved')).toBeNull();
+    // Where the person looks for it reads the list again.
+    const before = reads.count;
+    await press('Sources view');
     await waitFor(() => expect(reads.count).toBeGreaterThan(before));
-    expect(window.location.search).toContain('searchTab=strategy');
   });
 
   it('a strategy changed meanwhile, by whoever it was: nothing was run, and the new version is loaded', async () => {
@@ -321,17 +330,18 @@ describe('StrategyCheckPane', () => {
   }
 
   it.each([
-    ['pending', null],
+    ['pending', 'Search saved'],
     ['failed', /The search is saved, but its import did not start/],
   ] as const)('an edit during a run keeps its outcome: import %s', async (importStatus, said) => {
     const {api, rows} = start();
     const answer = await editDuringRun((held) => serveRun(rows, importStatus, held));
     answer();
-    await waitFor(() => expect(window.location.search).toContain('searchTab=sources'));
-    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-search-id', 'ran'));
-    if (said) expect(screen.getByText(said)).toBeVisible();
-    // Leaving the view sends the edit.
-    await waitFor(() => expect(api.puts.map((put) => put.document)).toEqual([textStrategy('asthma more')]));
+    expect(await outcome(said)).toBeVisible();
+    expect(window.location.search).toBe(IN_VIEW);
+    await waitFor(() => expect(api.puts.map((put) => put.document)).toEqual([textStrategy('asthma more')]), {
+      timeout: 3000,
+    });
+    expect(await outcome(said)).toBeVisible();
   });
 
   it('a refusal that arrives after an edit is said, until the edit after the next save', async () => {
@@ -369,7 +379,8 @@ describe('StrategyCheckPane', () => {
     await userEvent.click(button);
     expect(sent).toHaveLength(1);
     answer();
-    await waitFor(() => expect(window.location.search).toContain('searchTab=sources'));
+    await outcome('Search saved');
+    expect(window.location.search).toBe(IN_VIEW);
   });
 
   it('the PubMed notice and credit are shown', async () => {
@@ -490,10 +501,10 @@ describe('StrategyCheckPane', () => {
     return (width: number) => act(() => observers.forEach((report) => report(width)));
   }
 
-  it('in two columns the pane is never taller than the window, and scrolls by itself', async () => {
+  it('in two columns the pane is never taller than the view, and scrolls by itself', async () => {
     start();
     expect(await screen.findByRole('complementary')).toHaveClass(
-      '@[56.25rem]/strategy:max-h-[calc(100dvh-4rem)]',
+      '@[56.25rem]/strategy:max-h-[calc(100cqh-1rem)]',
       '@[56.25rem]/strategy:overflow-y-auto',
     );
   });
