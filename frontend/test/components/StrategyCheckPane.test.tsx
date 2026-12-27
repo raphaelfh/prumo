@@ -30,7 +30,7 @@ import {
 } from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 import {formatLocalDate} from '@/lib/format-date';
-import type {StrategyDocument} from '@/lib/search/strategyDocument';
+import type {BlocksStrategy, StrategyDocument} from '@/lib/search/strategyDocument';
 import type {SearchRow} from '@/services/searchService';
 
 const box = () => screen.getByRole('textbox', {name: 'PubMed query'});
@@ -78,6 +78,59 @@ describe('StrategyCheckPane', () => {
     expect(screen.getByText('read by PubMed')).toBeInTheDocument();
     await press('Show the query');
     expect(screen.getByText('asthma', {selector: 'p'})).toBeInTheDocument();
+  });
+
+  describe('the query by concept', () => {
+    const TWO: StrategyDocument = {
+      ...(blocksStrategy() as BlocksStrategy),
+      concepts: [
+        {id: 'p', name: 'Adults', element: 'population', terms: [word('heart failure'), word('cardiac')]},
+        {id: 'e', name: 'Empty', element: null, terms: []},
+        {id: 'i', name: 'Marker', element: 'index_models', terms: [word('troponin')]},
+      ],
+    };
+    const query = () => {
+      const opened = screen.getByRole('button', {name: 'Show the query'}).getAttribute('aria-controls')!;
+      return document.getElementById(opened)!.querySelector('p')!;
+    };
+
+    it('the query is cut by concept and its text is the server\'s', async () => {
+      const {api} = start(TWO);
+      await userEvent.click(await screen.findByRole('button', {name: 'Show the query'}));
+      expect(query().textContent).toBe(api.stored?.query_text);
+      const parts = [...query().querySelectorAll('span')];
+      expect(parts.map((part) => [part.textContent, part.dataset.n])).toEqual([
+        ['("heart failure"[tiab] OR "cardiac"[tiab])', '1'],
+        ['("troponin"[tiab])', '3'],
+      ]);
+      const drawn = ['border-b-2', 'box-decoration-clone', 'concept-number'];
+      expect(parts[0]).toHaveClass('bg-pico-population-soft', 'border-pico-population', ...drawn);
+      expect(parts[1]).toHaveClass('bg-pico-index-soft', 'border-pico-index', ...drawn);
+    });
+
+    it('the pane has one key', async () => {
+      start(TWO);
+      await userEvent.click(await screen.findByRole('button', {name: 'Show the query'}));
+      expect(query().querySelectorAll('span')).toHaveLength(2);
+      expect(screen.queryByRole('list', {name: 'Concepts'})).toBeNull();
+      const best = await screen.findByRole('button', {name: 'Best match'});
+      await waitFor(() => expect(best).not.toHaveAttribute('aria-disabled', 'true'));
+      await userEvent.click(best);
+      expect(await screen.findAllByRole('list', {name: 'Concepts'})).toHaveLength(1);
+      expect(query()).toBeInTheDocument();
+    });
+
+    it('a query that cannot be cut is shown plain', async () => {
+      const text = '("heart failure"[tiab]) AND ("troponin"[tiab])';
+      serveSearches(() => []);
+      serveStrategy({...strategyRead(TWO), query_text: text});
+      servePubmed();
+      renderSearch(STRATEGY_PATH);
+      await userEvent.click(await screen.findByRole('button', {name: 'Show the query'}));
+      expect(query().textContent).toBe(text);
+      expect(query().childNodes).toHaveLength(1);
+      expect(query().querySelector('span')).toBeNull();
+    });
   });
 
   it('nothing to check', async () => {

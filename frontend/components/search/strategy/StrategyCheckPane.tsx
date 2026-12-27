@@ -6,6 +6,7 @@ import {PubmedCheckResult} from '@/components/search/PubmedCheckResult';
 import {PubmedCredit} from '@/components/search/PubmedCredit';
 import {KnownArticles} from '@/components/search/strategy/KnownArticles';
 import {PubmedRecords} from '@/components/search/strategy/PubmedRecords';
+import {QueryText} from '@/components/search/strategy/QueryText';
 import {LINE_LINK} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
@@ -194,7 +195,9 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
             </Button>
           </CollapsibleTrigger>
           <CollapsibleContent>
-            <p className="max-h-64 overflow-y-auto whitespace-pre-wrap">{saved.query_text}</p>
+            <p className="max-h-64 overflow-y-auto whitespace-pre-wrap">
+              <QueryText document={saved.document} queryText={saved.query_text} signs={savedSigns} />
+            </p>
           </CollapsibleContent>
         </Collapsible>
       )}
