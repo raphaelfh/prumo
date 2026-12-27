@@ -190,7 +190,13 @@ export function ConceptBlock(props: ConceptBlockProps) {
               {fill(t('strategy', 'termsFull'), {n: MAX_TERMS})}
             </p>
           )}
-          <AddTerm inputRef={wordRef} disabled={locked || full} reasonId={reasonId} onAdd={add} />
+          <AddTerm
+            inputRef={wordRef}
+            disabled={locked || full}
+            reasonId={reasonId}
+            onAdd={add}
+            onUnfinished={props.onUnfinished}
+          />
           <MeshPicker
             projectId={projectId}
             inputRef={meshRef}
@@ -200,6 +206,7 @@ export function ConceptBlock(props: ConceptBlockProps) {
               add({kind: 'mesh', heading: found.heading, descriptor: found.descriptor, narrower: true});
               setOffered(found.synonyms);
             }}
+            onUnfinished={props.onUnfinished}
           />
           {synonyms && synonyms.length > 0 && (
             <SynonymList

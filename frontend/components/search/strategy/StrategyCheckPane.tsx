@@ -12,6 +12,7 @@ import type {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
 import type {StrategyCheck} from '@/hooks/search/useStrategyCheck';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
+import type {OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur} from '@/lib/dialogOpener';
 import {checkFailureMessage, isStrategyChanged, runErrorMessage, splitAdvice} from '@/lib/search/searchErrors';
@@ -30,10 +31,11 @@ interface StrategyCheckPaneProps {
   /** Held by the view: a run must not go with the pane. */
   run: ReturnType<typeof useRunPubmedQuery>;
   onStarted: (started: SearchStarted) => void;
+  onUnfinished: OnUnfinished;
 }
 
 export function StrategyCheckPane(props: StrategyCheckPaneProps) {
-  const {projectId, draft, check, queryText, counts, canReview, run, onStarted} = props;
+  const {projectId, draft, check, queryText, counts, canReview, run, onStarted, onUnfinished} = props;
   const titleId = useId();
   const reasonId = useId();
   const limitId = useId();
@@ -169,7 +171,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
           )}
         </div>
       )}
-      <KnownArticles projectId={projectId} draft={draft} canReview={canReview} />
+      <KnownArticles projectId={projectId} draft={draft} canReview={canReview} onUnfinished={onUnfinished} />
       {canReview && (
         <>
           <p className="text-muted-foreground">{t('search', 'sentToPubmed')}</p>

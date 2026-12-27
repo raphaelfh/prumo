@@ -175,6 +175,7 @@ export function StrategyView(props: StrategyViewProps) {
                   counts={counts}
                   canReview={canReview}
                   onStarted={onStarted}
+                  onUnfinished={onUnfinished}
                 />
               )
             }
@@ -231,6 +232,7 @@ export function StrategyView(props: StrategyViewProps) {
                 canReview={canReview}
                 locked={conflict !== null}
                 onEdit={draft.edit}
+                onUnfinished={onUnfinished}
               />
             )}
             {strategyDocument && (

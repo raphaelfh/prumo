@@ -8,6 +8,7 @@ import {Button} from '@/components/ui/button';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import {SECTION_HEADING} from '@/components/ui/typography';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
+import type {OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
 import {fill} from '@/lib/reporting/fill';
@@ -20,6 +21,7 @@ interface LimitsSectionProps {
   canReview: boolean;
   locked: boolean;
   onEdit: StrategyDraft['edit'];
+  onUnfinished: OnUnfinished;
 }
 
 /** What an applied limit keeps, in words; humans has nothing to add to its name. */
@@ -30,7 +32,7 @@ function detailOf(kind: LimitKind, limits: NonNullable<BlocksStrategy['limits']>
   return [from && `${t('strategy', 'from')} ${from}`, to && `${t('strategy', 'to')} ${to}`].filter(Boolean).join(' ');
 }
 
-export function LimitsSection({document, canReview, locked, onEdit}: LimitsSectionProps) {
+export function LimitsSection({document, canReview, locked, onEdit, onUnfinished}: LimitsSectionProps) {
   const titleId = useId();
   const section = useRef<HTMLElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -118,6 +120,7 @@ export function LimitsSection({document, canReview, locked, onEdit}: LimitsSecti
             close();
           }}
           onCloseAutoFocus={(event) => returnFocus(event, addButton.current, fallback)}
+          onUnfinished={onUnfinished}
         />
       )}
     </section>

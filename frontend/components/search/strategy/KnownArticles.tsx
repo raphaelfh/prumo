@@ -11,6 +11,7 @@ import {Input} from '@/components/ui/input';
 import {SECTION_HEADING} from '@/components/ui/typography';
 import {useCheckKnownArticles} from '@/hooks/search/useKnownArticles';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
+import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {parseKnownArticle, type KnownArticle} from '@/lib/search/knownArticle';
@@ -25,6 +26,7 @@ interface KnownArticlesProps {
   projectId: string;
   draft: StrategyDraft;
   canReview: boolean;
+  onUnfinished: OnUnfinished;
 }
 
 type Read = KnownArticlesRead['articles'][number];
@@ -52,13 +54,14 @@ function summaryText(result: KnownArticlesRead): string {
   return fill(t('strategy', 'knownResult'), {found, total: articles.length});
 }
 
-export function KnownArticles({projectId, draft, canReview}: KnownArticlesProps) {
+export function KnownArticles({projectId, draft, canReview, onUnfinished}: KnownArticlesProps) {
   const id = useId();
   const box = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
   const [bad, setBad] = useState(false);
   const check = useCheckKnownArticles(projectId);
   const {document, saved, unsaved} = draft;
+  useUnfinished(canReview && text.trim() !== '', onUnfinished);
   if (!document) return null;
 
   const articles = document.known_articles;

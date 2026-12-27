@@ -1,5 +1,5 @@
 /** What the person is told, and asked, about strategy work that is not saved. */
-import {act, screen, waitFor, within} from '@testing-library/react';
+import {act, fireEvent, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {toast} from 'sonner';
@@ -171,6 +171,47 @@ describe('work that is unfinished', () => {
     await waitFor(() => expect(screen.getByRole('button', {name: /^Run and import/})).toBeEnabled());
     await keepEditing();
     expect(field('What you took from it')).toHaveValue('The trial terms');
+  });
+
+  const typeInto = (name: string, text: string) => async () => userEvent.type(await findField(name), text);
+  const empty = (name: string) => () => userEvent.clear(field(name));
+
+  it.each([
+    ['a term', typeInto('Add a word or a phrase', 'seps'), empty('Add a word or a phrase')],
+    ['a MeSH search', typeInto('Find a MeSH heading', 'seps'), empty('Find a MeSH heading')],
+    ['a known article', typeInto('Add a PMID or DOI', '3145'), empty('Add a PMID or DOI')],
+    [
+      'a limit',
+      async () => {
+        await press('Add a limit');
+        await userEvent.click(await screen.findByRole('menuitem', {name: 'Publication type'}));
+        await userEvent.type(await findField('Reason'), 'Trials only');
+      },
+      () => press('Cancel'),
+    ],
+  ])('%s half typed asks before leaving, and nothing asks once it is emptied', async (_, write, drop) => {
+    start();
+    await write();
+    // Not `userEvent`: the dialog of a limit covers the page.
+    const leave = () => fireEvent.click(screen.getByRole('button', {name: 'Go to PRISMA', hidden: true}));
+    leave();
+    const asked = await screen.findByRole('alertdialog');
+    await userEvent.click(within(asked).getByRole('button', {name: 'Keep editing'}));
+    await drop();
+    leave();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(window.location.search).toContain('tab=prisma');
+  });
+
+  it('a half-typed term stops neither the save nor the run', async () => {
+    const {api} = start();
+    await userEvent.type(await findField('Add a word or a phrase'), 'seps');
+    await userEvent.type(field('Concept name'), ' adults');
+    await waitFor(() => expect(api.puts).toHaveLength(1), LATER);
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', {name: /^Run and import/})).toBeEnabled());
+    await keepEditing();
+    expect(field('Add a word or a phrase')).toHaveValue('seps');
   });
 
   it('once added, or emptied, nothing asks', async () => {

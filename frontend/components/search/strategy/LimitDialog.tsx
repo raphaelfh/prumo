@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog';
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
+import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {oneLine, type BlocksStrategy} from '@/lib/search/strategyDocument';
@@ -75,6 +76,7 @@ interface LimitDialogProps {
   onClose: () => void;
   onAdd: (limit: Partial<Limits>) => void;
   onCloseAutoFocus: (event: Event) => void;
+  onUnfinished: OnUnfinished;
 }
 
 export function LimitDialog({kind, open, onClose, onCloseAutoFocus, ...form}: LimitDialogProps) {
@@ -86,14 +88,14 @@ export function LimitDialog({kind, open, onClose, onCloseAutoFocus, ...form}: Li
         // Only *Humans* has a description.
         {...(kind !== 'humans' && {'aria-describedby': undefined})}
       >
-        <LimitForm kind={kind} onClose={onClose} {...form} />
+        <LimitForm kind={kind} open={open} onClose={onClose} {...form} />
       </DialogContent>
     </Dialog>
   );
 }
 
 /** Mounted with the dialog's content, so each opening starts empty. */
-function LimitForm({kind, locked, onClose, onAdd}: Pick<LimitDialogProps, 'kind' | 'locked' | 'onClose' | 'onAdd'>) {
+function LimitForm({kind, open, locked, onClose, onAdd, onUnfinished}: Omit<LimitDialogProps, 'onCloseAutoFocus'>) {
   const id = useId();
   const fromRef = useRef<HTMLInputElement>(null);
   const toRef = useRef<HTMLInputElement>(null);
@@ -104,6 +106,8 @@ function LimitForm({kind, locked, onClose, onAdd}: Pick<LimitDialogProps, 'kind'
   const [problem, setProblem] = useState<Problem | null>(null);
   /** The date boxes typed in part, when that is the problem. */
   const [partial, setPartial] = useState<('from' | 'to')[]>([]);
+  // A closed dialog may stay mounted while it fades: it holds nothing any more.
+  useUnfinished(open && [from, to, ...chosen, reason].some((value) => value.trim() !== ''), onUnfinished);
 
   const badDates = () =>
     (!from && !to) ||
