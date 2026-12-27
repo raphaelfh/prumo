@@ -33,6 +33,10 @@ export const isExpressionRefused = (error: unknown): boolean =>
 export const isTooLarge = (error: unknown): boolean =>
   error instanceof ApiError && error.code === 'SEARCH_TOO_LARGE';
 
+/** The search has more records than PubMed lists, so none can be drawn at random. */
+export const isRandomTooLarge = (error: unknown): error is ApiError =>
+  error instanceof ApiError && error.code === 'RANDOM_TOO_LARGE';
+
 /** A 5xx with one of these is the server's answer: it knows nothing was saved. */
 const ANSWERED = ['EXTERNAL_SERVICE_ERROR', 'SERVICE_UNAVAILABLE', 'NCBI_EMAIL_NOT_CONFIGURED'];
 
@@ -42,6 +46,13 @@ export function isAnswerLost(error: unknown): boolean {
   if (error.status === 0 || error.status === 408) return true;
   return error.status >= 500 && !ANSWERED.includes(error.code);
 }
+
+/** The person's quota is spent. By status: a route's own limit answers without the envelope, so without a code. */
+export const isRateLimited = (error: unknown): boolean => error instanceof ApiError && error.status === 429;
+
+/** PubMed did not answer a request that saves nothing, or its answer was lost on the way. */
+export const isPubmedUnanswered = (error: unknown): boolean =>
+  isAnswerLost(error) || (error instanceof ApiError && error.code === 'EXTERNAL_SERVICE_ERROR');
 
 /** A server without the route: the framework's 404 or 405, not the envelope's "no such project". */
 export function isRouteMissing(error: unknown): boolean {
@@ -53,8 +64,7 @@ export function isRouteMissing(error: unknown): boolean {
 export function searchErrorMessage(error: unknown, split = t('search', 'tooManySplit')): string {
   if (isAnswerLost(error)) return t('search', 'errLost');
   if (!(error instanceof ApiError)) return t('search', 'errGeneric');
-  // By status: a route's own limit answers without the envelope, so without a code.
-  if (error.status === 429) return t('search', 'errTryLater');
+  if (isRateLimited(error)) return t('search', 'errTryLater');
   switch (error.code) {
     case 'NCBI_EMAIL_NOT_CONFIGURED':
     case 'SERVICE_UNAVAILABLE':
@@ -80,8 +90,7 @@ export function runErrorMessage(error: unknown, split: string): string {
 
 /** A check saves nothing: an unanswered one is only not checked. */
 export function checkFailureMessage(error: unknown, otherwise = searchErrorMessage): string {
-  const unanswered = isAnswerLost(error) || (error instanceof ApiError && error.code === 'EXTERNAL_SERVICE_ERROR');
-  return unanswered ? t('strategy', 'notChecked') : otherwise(error);
+  return isPubmedUnanswered(error) ? t('strategy', 'notChecked') : otherwise(error);
 }
 
 export function tooLargeMessage(count: number, limit: number): string {
@@ -146,7 +155,7 @@ export function registerErrorMessage(
 ): string {
   if (isAnswerLost(error)) return asked === 'run' ? t('search', 'errLost') : t('register', 'notChecked');
   if (!(error instanceof ApiError)) return t('search', 'errGeneric');
-  if (error.status === 429) return t('search', 'errTryLater');
+  if (isRateLimited(error)) return t('search', 'errTryLater');
   if (isRouteMissing(error)) return t('search', 'errUnavailable');
   switch (error.code) {
     case 'SERVICE_UNAVAILABLE':

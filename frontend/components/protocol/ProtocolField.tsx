@@ -9,7 +9,6 @@ import {TryAnother} from '@/components/protocol/TryAnother';
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
-import {COARSE_HIT} from '@/components/ui/touch';
 import {Switch} from '@/components/ui/switch';
 import {Textarea} from '@/components/ui/textarea';
 import {TagInput} from '@/components/settings';
@@ -161,7 +160,6 @@ function ValueField({doc, fieldKey, idPrefix}: ProtocolFieldProps) {
             <SelectTrigger
               id={id}
               size="sm"
-              className={`relative ${COARSE_HIT}`}
               aria-invalid={common['aria-invalid']}
               aria-describedby={common['aria-describedby']}
             >
@@ -192,7 +190,7 @@ function ValueField({doc, fieldKey, idPrefix}: ProtocolFieldProps) {
             {...common}
             size="sm"
             value={text}
-            className={cn(READ_ONLY, 'text-2xl font-semibold leading-snug md:text-2xl')}
+            className={cn(READ_ONLY, 'text-2xl font-semibold leading-snug md:text-2xl [@media(pointer:coarse)]:text-2xl')}
             onChange={(event) => setValue(loadedBreaks ? event.target.value : event.target.value.replace(/\s*[\r\n]+\s*/g, ' '))}
             onKeyDown={(event) => !loadedBreaks && event.key === 'Enter' && event.preventDefault()}
           />

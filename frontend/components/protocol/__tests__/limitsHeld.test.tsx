@@ -113,7 +113,7 @@ describe('half a date in the panel', () => {
 
 it('half a limit waits closed while a conflict is open, and has its values after it', async () => {
   const api = open();
-  const term = await screen.findByRole('textbox', {name: 'Add a word or a phrase'});
+  const term = await screen.findByRole('textbox', {name: 'Add a term'});
   api.stored = strategyRead(blocks(since('2005-01-01')), 2);
   const answer = api.hold();
   await userEvent.type(term, 'sepsis{Enter}');
@@ -180,7 +180,7 @@ describe('half a limit of the dialog', () => {
 
   it('is written over the other version once the person has taken that one', async () => {
     const api = open();
-    const term = await screen.findByRole('textbox', {name: 'Add a word or a phrase'});
+    const term = await screen.findByRole('textbox', {name: 'Add a term'});
     api.stored = strategyRead(blocks({humans: {reason: 'Theirs'}}), 2);
     const answer = api.hold();
     await userEvent.type(term, 'sepsis{Enter}');
@@ -212,12 +212,11 @@ describe('a menu open as the view is left by Back', () => {
   it.each([
     ['of the limits', 'Add a limit'],
     ['of the difference', 'What to do about the difference'],
-    ['of a keyword', 'Add asthma attack to a concept'],
   ])('%s closes, and does not come back by itself', async (_, name) => {
     serveSearches(() => []);
     servePubmed();
     open();
-    const api = serveStrategy(strategyRead(blocks()), {keywords: ['asthma attack']});
+    const api = serveStrategy(strategyRead(blocks()));
     await act(async () => {
       window.history.pushState(null, '', '/projects/p1?tab=protocol');
       window.dispatchEvent(new PopStateEvent('popstate'));

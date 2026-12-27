@@ -56,7 +56,7 @@ describe('StrategyView', () => {
 
   it('a long text without spaces wraps inside the view', async () => {
     start();
-    expect((await findBox()).closest('.\\@container\\/strategy')).toHaveClass('wrap-anywhere');
+    expect((await findBox()).closest('.wrap-anywhere')).toContainElement(screen.getByRole('complementary'));
   });
 
   it('nothing yet: Build from your question starts blocks', async () => {

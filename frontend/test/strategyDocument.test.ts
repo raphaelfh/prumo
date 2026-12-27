@@ -13,7 +13,9 @@ import {
   replaceTerm,
   restoreConcept,
   sameDocument,
+  sameFigures,
   termProblem,
+  withPeerReview,
   type BlocksStrategy,
   type StrategyDocument,
 } from '@/lib/search/strategyDocument';
@@ -99,6 +101,28 @@ describe('sameDocument', () => {
   });
 });
 
+describe('sameFigures', () => {
+  const word = (term: string) => ({kind: 'word', text: term});
+  const dates = (from_date: string, reason = 'r') => ({dates: {from_date, reason}});
+  const other = (terms: object[]) => ({...concept(terms), id: 'c2'});
+  const two = (over: object = {}) => blocks({concepts: [concept([word('a')]), other([word('b')])], ...over});
+
+  it.each<[string, StrategyDocument, boolean, boolean]>([
+    ['its own terms', two({concepts: [concept([word('a'), word('x')]), other([word('b')])]}), false, true],
+    ['the terms of another', two({concepts: [concept([word('a')]), other([word('x')])]}), true, false],
+    ['a limit', two({limits: dates('2020-01-01')}), true, false],
+    ['a name', two({concepts: [concept([word('a')], 'New'), other([word('b')])]}), true, true],
+    ['an empty concept', two({concepts: [concept([word('a')]), other([word('b')]), {...other([]), id: 'c3'}]}), true, true],
+  ])('a change of %s', (_, changed, count, without) => {
+    expect(sameFigures(two(), changed, 'c1')).toEqual({count, without});
+  });
+
+  it('the reason of a limit is no part of the query', () => {
+    const [a, b] = ['why', 'because'].map((reason) => two({limits: dates('2020-01-01', reason)}));
+    expect(sameFigures(a, b, 'c1')).toEqual({count: true, without: true});
+  });
+});
+
 describe('a version 2 document', () => {
   const review = {name: 'Ana Souza', reviewed_on: '2026-01-10', note: null, query_text: 'asthma[tiab]'};
 
@@ -116,6 +140,68 @@ describe('a version 2 document', () => {
     expect(sameDocument(reviewed(), reviewed())).toBe(true);
     expect(sameDocument(reviewed(), reviewed({name: 'Rui Lima'}))).toBe(false);
     expect(sameDocument(reviewed(), blocks({version: 2, peer_review: null}))).toBe(false);
+  });
+});
+
+describe('the peer review of a document', () => {
+  const review = {name: 'Ana Souza', reviewed_on: '2026-01-10', note: null, query_text: ' asthma[tiab] '};
+  const saved = (over: object) => documentToSave(blocks({version: 2, peer_review: {...review, ...over}})).peer_review;
+
+  it('without a review the document is version 1 and has no key', () => {
+    for (const document of [blocks(), blocks({version: 2, peer_review: review})]) {
+      const without = withPeerReview(document, null);
+      expect(without.version).toBe(1);
+      expect('peer_review' in without).toBe(false);
+    }
+  });
+
+  it('with one it is version 2', () => {
+    const before = blocks();
+    expect(withPeerReview(before, review)).toEqual({...before, version: 2, peer_review: review});
+    expect(before).toEqual(blocks());
+  });
+
+  it('a text strategy too', () => {
+    const reviewed = withPeerReview(text(), review);
+    expect(reviewed).toEqual({...text(), version: 2, peer_review: review});
+    expect(withPeerReview(reviewed, null)).toEqual(text());
+  });
+
+  it('writes a review as the server stores it', () => {
+    expect(saved({name: '  Ana  Souza \n', note: '\n One\n\n two  \n'})).toEqual({
+      ...review,
+      name: 'Ana  Souza',
+      note: 'One\n\n two',
+    });
+    expect(saved({note: ' \n\u0085 '})).toEqual(review);
+    expect(saved({note: undefined})).toEqual(review);
+  });
+
+  it('without a review there is no key', () => {
+    for (const over of [{peer_review: null}, {peer_review: undefined}, {}]) {
+      expect('peer_review' in documentToSave(blocks(over))).toBe(false);
+      expect('peer_review' in documentToSave(text(over))).toBe(false);
+    }
+  });
+
+  it.each([
+    [
+      'a reused note',
+      blocks({reused: [{kind: 'filter', note: 'read\u0085', reference: 'r'}]}),
+      (document: StrategyDocument) => document.reused[0].note,
+    ],
+    [
+      'a limits note',
+      text({limits_note: 'read\u0085'}),
+      (document: StrategyDocument) => document.mode === 'text' && document.limits_note,
+    ],
+    [
+      'the note of a review',
+      blocks({version: 2, peer_review: {...review, note: 'read\u0085'}}),
+      (document: StrategyDocument) => document.peer_review?.note,
+    ],
+  ])('strips what the server strips: %s', (_, document, read) => {
+    expect(read(documentToSave(document))).toBe('read');
   });
 });
 
@@ -152,13 +238,13 @@ describe('edits of a blocks strategy', () => {
     return next;
   };
 
-  it('addConcept takes the proposal, or the next free number', () => {
+  it('addConcept takes the proposal, or the number of its place, or the next that is free', () => {
     const one = applied(start(), (d) => addConcept(d, {element: 'outcomes', name: 'Outcomes', description: '', suggested: false}));
     expect(one.concepts[1]).toMatchObject({name: 'Outcomes', element: 'outcomes', terms: []});
     const two = addConcept(addConcept(one, null), null);
-    expect(two.concepts.map((c) => c.name)).toEqual(['P', 'Outcomes', 'Concept 1', 'Concept 2']);
+    expect(two.concepts.map((c) => c.name)).toEqual(['P', 'Outcomes', 'Concept 3', 'Concept 4']);
     expect(new Set(two.concepts.map((c) => c.id)).size).toBe(4);
-    expect(addConcept(removeConcept(two, two.concepts[2].id), null).concepts.at(-1)?.name).toBe('Concept 1');
+    expect(addConcept(removeConcept(two, two.concepts[2].id), null).concepts.at(-1)?.name).toBe('Concept 5');
   });
 
   it('addConcept stops at ten', () => {
@@ -169,8 +255,8 @@ describe('edits of a blocks strategy', () => {
 
   it('renameConcept and removeConcept touch only their concept', () => {
     const two = addConcept(start(), null);
-    expect(applied(two, (d) => renameConcept(d, 'c1', 'People')).concepts.map((c) => c.name)).toEqual(['People', 'Concept 1']);
-    expect(applied(two, (d) => removeConcept(d, 'c1')).concepts.map((c) => c.name)).toEqual(['Concept 1']);
+    expect(applied(two, (d) => renameConcept(d, 'c1', 'People')).concepts.map((c) => c.name)).toEqual(['People', 'Concept 2']);
+    expect(applied(two, (d) => removeConcept(d, 'c1')).concepts.map((c) => c.name)).toEqual(['Concept 2']);
     expect(renameConcept(two, 'c1', 'P')).toBe(two);
   });
 
@@ -208,13 +294,11 @@ describe('what a term may be', () => {
   });
 
   it('termProblem holds the bounds of the server', () => {
-    expect(termProblem('heart failure', 'nearby')).toBeNull();
-    expect(termProblem('sepsis', 'word')).toBeNull();
-    expect(termProblem('  - ', 'word')).toBe('empty');
-    expect(termProblem('a'.repeat(200), 'word')).toBeNull();
-    expect(termProblem('a'.repeat(201), 'word')).toBe('long');
-    for (const value of ['"heart"', 'heart [mh]']) expect(termProblem(value, 'word')).toBe('characters');
-    for (const value of ['sepsis', 'heart fail*', 'heart -']) expect(termProblem(value, 'nearby')).toBe('nearby');
+    expect(termProblem('sepsis')).toBeNull();
+    expect(termProblem('  - ')).toBe('empty');
+    expect(termProblem('a'.repeat(200))).toBeNull();
+    expect(termProblem('a'.repeat(201))).toBe('long');
+    for (const value of ['"heart"', 'heart [mh]']) expect(termProblem(value)).toBe('characters');
   });
 });
 

@@ -9,6 +9,7 @@ import type {QueryClient} from '@tanstack/react-query';
 
 import type {ListScope} from '@/lib/scope';
 import type {DuplicateGroupsRequest} from '@/services/duplicateGroupsService';
+import type {RecordsOrder} from '@/services/searchService';
 import type {components} from '@/types/api/schema';
 
 type ScreeningPhase = components['schemas']['ScreeningRecordRow']['phase'];
@@ -34,6 +35,12 @@ export const screeningKeys = {
    */
   pubmedCheck: (projectId: string, queryText: string | null) =>
     [...screeningKeys.all, 'pubmed-check', projectId, queryText] as const,
+  /** PubMed's counts of one concept of a saved version. Outside `project` for the same reason. */
+  conceptCounts: (projectId: string, strategyVersion: number, conceptId: string) =>
+    [...screeningKeys.all, 'concept-counts', projectId, strategyVersion, conceptId] as const,
+  /** Ten records of a query text on PubMed. Outside `project`, as the check. */
+  pubmedRecords: (projectId: string, queryText: string | null, order: RecordsOrder | null, page: number) =>
+    [...screeningKeys.all, 'pubmed-records', projectId, queryText, order, page] as const,
   importRun: (projectId: string, syncRunId: string) =>
     [...screeningKeys.project(projectId), 'import-run', syncRunId] as const,
   records: (projectId: string, phase?: ScreeningPhase) =>

@@ -18,6 +18,7 @@ import {
   STRATEGY_PATH,
   strategyRead,
   word,
+  termAction,
 } from '@/test/helpers/searchHarness';
 import {strategySessionOf} from '@/stores/strategyDrafts';
 
@@ -43,9 +44,9 @@ async function openPanel() {
 describe('RegisterPanel, opened after an edit in Search', () => {
   it('waits for the save under way, then checks its version', async () => {
     const {register, strategy} = setUp();
-    await screen.findByRole('button', {name: 'Remove wheeze'});
+    await screen.findByRole('button', {name: 'Options for wheeze'});
     const release = strategy.hold();
-    await press('Remove wheeze');
+    await termAction('wheeze', 'Remove');
     await openPanel();
     await waitFor(() => expect(strategy.puts).toHaveLength(1));
     expect(screen.getByText(UNSAVED)).toBeInTheDocument();
@@ -59,9 +60,9 @@ describe('RegisterPanel, opened after an edit in Search', () => {
 
   it('stays closed over a save that found another version', async () => {
     const {register, strategy} = setUp();
-    await screen.findByRole('button', {name: 'Remove wheeze'});
+    await screen.findByRole('button', {name: 'Options for wheeze'});
     strategy.stored = strategyRead(blocksStrategy(word('theirs')), 2);
-    await press('Remove wheeze');
+    await termAction('wheeze', 'Remove');
     await openPanel();
     await waitFor(() => expect(strategySessionOf('p1').conflict).not.toBeNull());
     expect(await screen.findByText(UNSAVED)).toBeInTheDocument();

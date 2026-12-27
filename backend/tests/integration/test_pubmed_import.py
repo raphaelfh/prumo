@@ -251,6 +251,22 @@ async def test_ncbi_failure_fails_its_batch_and_continues(db_session: AsyncSessi
     assert _counts(await _run_row(db_session, run_id)) == (3, 1, 0, 0, 2)
 
 
+async def test_an_error_in_xml_is_a_failed_batch_not_missing_records(
+    db_session: AsyncSession,
+) -> None:
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"<eFetchResult><ERROR>zz</ERROR></eFetchResult>")
+
+    run_id = await _new_run(db_session)
+
+    await _import(db_session, run_id, FOUND, fixture_client(handler))
+
+    events = await _events(db_session, run_id)
+    assert {e.event_payload["pmid"]: (e.status, e.error_code) for e in events} == dict.fromkeys(
+        FOUND, ("failed", "NCBI_UNAVAILABLE")
+    )
+
+
 async def test_parse_error_fails_one_pmid_and_the_batch_continues(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:

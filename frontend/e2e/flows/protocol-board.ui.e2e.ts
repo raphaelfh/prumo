@@ -74,7 +74,8 @@ async function savedProtocol(
 
 async function openBoard(page: Page, projectId: string): Promise<void> {
   await page.goto(boardUrl(projectId));
-  await expect(column(page, "Population")).toBeVisible();
+  // As `openProtocolOf`: a full load of a dev server that may be cold.
+  await expect(column(page, "Population")).toBeVisible({ timeout: 30_000 });
 }
 
 /** A new window on the project's board: the owner's, or a reviewer's. */
@@ -226,7 +227,7 @@ test.describe("Criteria board", () => {
     await expect(dialog).toBeHidden();
 
     await page.reload();
-    await expect(criterion(page, `${OUTCOMES}: Exclude 1`)).toHaveValue("Children");
+    await expect(criterion(page, `${OUTCOMES}: Exclude 1`)).toHaveValue("Children", { timeout: 30_000 });
     await expect(criterion(page, "Population: Exclude 1")).toHaveCount(0);
     // The control for the missing notice above: taking the exclusion out does bring it.
     await page.getByRole("button", { name: `Remove item 1 from ${OUTCOMES}: Exclude` }).click();
@@ -267,6 +268,7 @@ test.describe("Criteria board", () => {
     await loginViaUi(page);
     const projectId = await savedProtocol(page, "keyboard", [["include", "Population", "Adults"]]);
     await page.goto(documentUrl(projectId));
+    await expect(viewTab(page, "Criteria board")).toBeVisible({ timeout: 30_000 });
     await tabTo(page, viewTab(page, "Criteria board"));
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/protocolTab=board/);
