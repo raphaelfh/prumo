@@ -274,7 +274,7 @@ export const screening = {
   errSettledByColleague: 'A colleague settled this record the same way.',
   errSettledByColleagueNote: 'A colleague settled this record the same way. Your note was not stored.',
   errReviewerCap: 'This record already has all its reviewers.',
-  errReasonsChanged: "The protocol's exclusion reasons changed. Reload and pick again.",
+  errReasonsChanged: "The protocol's exclusion reasons changed. Pick again.",
   errNotConfigured: 'Screening is not set up for this project.',
   errStaleDecisions: 'The answers changed since you opened this record. It has been reloaded.',
   errNotInConflict: 'This record is no longer under Second look.',
@@ -300,6 +300,7 @@ export const screening = {
   errorGeneric: 'Something went wrong. Please try again.',
   // An answer that was not taken: `answerErrorMessage` fills the count, or the answer.
   errSettledDifferently: 'A colleague settled this record as {{answer}} meanwhile.',
+  errSettledDifferentlyReason: 'A colleague settled this record as {{answer}}, meanwhile.',
   errConfirmStart:
     'Some articles already have extraction or quality data. A manager confirms the start in Who decides.',
   errConfirmStartOne:

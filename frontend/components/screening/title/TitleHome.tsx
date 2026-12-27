@@ -104,7 +104,7 @@ function Home({projectId, config, list, check, request, onSetup, onMethods}: Hom
   const userId = useAuth().user?.id ?? '';
   const phone = useIsPhone();
   const [, setSearchParams] = useSearchParams();
-  const {queue, state} = useAnswerQueue(projectId);
+  const {queue, state} = useAnswerQueue(projectId, 'title_abstract');
   // Read beside the queue, not as the parent had it: when a save ends both change in one render, and
   // Undo stays under the finger.
   const {rows, inclusion_criteria: inclusion, undoable} =

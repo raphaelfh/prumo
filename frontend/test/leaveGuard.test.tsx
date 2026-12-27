@@ -109,7 +109,7 @@ import {ApiError} from '@/integrations/api/client';
 import {createAnswerQueue, type AnswerQueue} from '@/lib/screening/answerQueue';
 import {answerQueueOf, anyUnsavedAnswer, clearAnswerQueues} from '@/lib/screening/answerQueues';
 import {createProject} from '@/services/projectsService';
-import type {ScreeningAssignmentRead} from '@/services/screeningService';
+import type {ScreeningAssignmentRead, ScreeningPhase} from '@/services/screeningService';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
 import {clearAllStartText, keepStartText, startTextOf, takeArrival} from '@/stores/protocolStartText';
 
@@ -154,8 +154,8 @@ const closingAsks = () => {
 
 /** A screening answer on its way to the server. */
 const answering = {saved: (): void => undefined, refused: (): void => undefined, sent: 0};
-function holdAnswer(): AnswerQueue {
-  const queue = answerQueueOf('u1', 'p1', () =>
+function holdAnswer(phase: ScreeningPhase = 'title_abstract'): AnswerQueue {
+  const queue = answerQueueOf('u1', 'p1', phase, () =>
     createAnswerQueue({
       send: (id) => {
         answering.sent += 1;
@@ -377,6 +377,17 @@ describe('leave guard: while the question is open', () => {
     await act(async () => answering.saved());
     await waitFor(() => expect(url()).toBe('/auth'));
     expect(auth.signOuts).toBe(1);
+  });
+
+  it.each(['title_abstract', 'full_text'] as const)('signing out and closing the window ask for an answer of %s', async (phase) => {
+    await mount('overview', 'nothing');
+    expect(closingAsks()).toBe(false);
+    act(() => void holdAnswer(phase));
+    expect(closingAsks()).toBe(true);
+    await ask(signOut, 'overview');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(ANSWER);
+    await act(async () => answering.saved());
+    await waitFor(() => expect(url()).toBe('/auth'));
   });
 
   it('an answer refused meanwhile is said before the person leaves', async () => {

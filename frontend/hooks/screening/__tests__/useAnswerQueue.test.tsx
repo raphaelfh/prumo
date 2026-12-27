@@ -140,7 +140,7 @@ let queue: AnswerQueue;
 let client: AppQueryClient;
 
 function Reader() {
-  const held = useAnswerQueue('p1');
+  const held = useAnswerQueue('p1', 'title_abstract');
   useEffect(() => {
     queue = held.queue; // for the test
   });

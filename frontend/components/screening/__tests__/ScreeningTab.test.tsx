@@ -576,7 +576,7 @@ describe('ScreeningTab: an answer that is not stored after the person went to an
 
   it.each(VIEWS)('%s says that it failed, and Retry opens the record', async (...view) => {
     await answerAndLeave(view, () => HttpResponse.error());
-    const line = await within(screen.getByRole('main')).findByText('1 answer not saved.');
+    const line = await within(screen.getByRole('main')).findByText(/^Title & abstract, not saved: /);
     await userEvent.click(within(line).getByRole('button', {name: 'Retry'}));
     await SCREENS.queue();
     expect(address()).toBe('?tab=screening&screeningTab=title_abstract&read=1');
@@ -590,11 +590,11 @@ describe('ScreeningTab: an answer that is not stored after the person went to an
 
   it('Calibration says it too, and Retry leaves no filter in the address', async () => {
     await answerAndLeave(VIEWS[0], () => HttpResponse.error());
-    await within(screen.getByRole('main')).findByText('1 answer not saved.');
+    await within(screen.getByRole('main')).findByText(/^Title & abstract, not saved: /);
     cleanup();
     open('screeningTab=calibration');
     await SCREENS.calibration();
-    expect(within(screen.getByRole('main')).getByText('1 answer not saved.')).toBeInTheDocument();
+    expect(within(screen.getByRole('main')).getByText(/^Title & abstract, not saved: /)).toBeInTheDocument();
     cleanup();
     open('screeningTab=full_text&status=all&article=art3');
     await SCREENS['full text']();

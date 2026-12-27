@@ -9,7 +9,7 @@ export const screeningLists = {
   columnOutcome: 'Outcome',
   columnWhy: 'Why',
   columnAnswers: 'Answers',
-  notSaved: '1 answer not saved.',
+  notSaved: '{{phase}}, not saved: {{record}}.',
   retry: 'Retry',
   secondLookOne: '1 record needs a second look.',
   secondLookMany: '{{n}} records need a second look.',

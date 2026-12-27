@@ -18,7 +18,7 @@ import {useRecordWindow} from '@/hooks/useRecordWindow';
 import {t} from '@/lib/copy';
 import {TABLE_CELL_CLASS} from '@/lib/table-constants';
 import {cn} from '@/lib/utils';
-import type {ScreeningRecordRow} from '@/services/screeningService';
+import type {ScreeningPhase, ScreeningRecordRow} from '@/services/screeningService';
 
 const HEAD_CLASS = cn(TABLE_CELL_CLASS, 'h-8 text-[11px] font-medium uppercase tracking-wider text-muted-foreground');
 const CELL_CLASS = cn(TABLE_CELL_CLASS, 'py-1.5 text-[13px]');
@@ -53,9 +53,24 @@ export function useOpenRecord(projectId: string, list: 'all_records' | 'second_l
   };
 }
 
-/** "1 answer not saved": Retry opens the record, where it can be sent again. `Announcer` reads it out. */
-export function UnsavedLine({projectId, className}: {projectId: string; className?: string}) {
-  const {state} = useAnswerQueue(projectId);
+interface UnsavedLineProps {
+  projectId: string;
+  className?: string;
+}
+
+/** The answer of each phase that is not saved, or was refused, one line per phase. */
+export function UnsavedLine(props: UnsavedLineProps) {
+  return (
+    <>
+      <PhaseLine phase="title_abstract" {...props} />
+      <PhaseLine phase="full_text" {...props} />
+    </>
+  );
+}
+
+/** "Full text, not saved: Barros 2022." Retry opens the record, where it can be sent again. `Announcer` reads it out. */
+function PhaseLine({projectId, phase, className}: UnsavedLineProps & {phase: ScreeningPhase}) {
+  const {state} = useAnswerQueue(projectId, phase);
   const refusal = useNewRefusal(state);
   const [, setSearchParams] = useSearchParams();
   const {failed} = state;
@@ -63,7 +78,7 @@ export function UnsavedLine({projectId, className}: {projectId: string; classNam
   const open = () =>
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
-      next.set('screeningTab', 'title_abstract');
+      next.set('screeningTab', phase);
       // A queue answer comes back in the queue; a change or a ruling on its own record.
       ['article', 'status', 'read'].forEach((name) => next.delete(name));
       if (failed.kind === 'answer') next.set('read', '1');
@@ -72,7 +87,9 @@ export function UnsavedLine({projectId, className}: {projectId: string; classNam
     });
   return (
     <p className={cn('flex shrink-0 items-center gap-2 text-[13px] text-foreground', className)}>
-      {t('screeningLists', 'notSaved')}
+      {t('screeningLists', 'notSaved')
+        .replace('{{phase}}', phase === 'full_text' ? t('screeningLists', 'fullText') : t('navigation', 'tabTitleAbstract'))
+        .replace('{{record}}', () => failed.record.name)}
       <Button type="button" size="xs" variant="outline" onClick={open}>
         {t('screeningLists', 'retry')}
       </Button>

@@ -373,7 +373,7 @@ describe('TitleHome', () => {
     );
     const {user} = renderHome();
     await heading('2 left');
-    const queue = answerQueueOf('u1', 'p1', () => {
+    const queue = answerQueueOf('u1', 'p1', 'title_abstract', () => {
       throw new Error('the home made it');
     });
     act(() => void queue.answer(open.assignment_id, {decision: 'include'}));
@@ -400,7 +400,7 @@ describe('TitleHome', () => {
     const {user} = renderHome();
     await screen.findByRole('button', {name: 'Start screening'});
     act(() => {
-      answerQueueOf('u1', 'p1', () => {
+      answerQueueOf('u1', 'p1', 'title_abstract', () => {
         throw new Error('the home made it');
       }).answer(open.assignment_id, {decision: 'include'});
     });
@@ -485,7 +485,7 @@ describe('TitleHome', () => {
       renderHome();
       await heading('You are done. 1 waits for a second person.');
       act(() => {
-        void answerQueueOf('u1', 'p1', () => {
+        void answerQueueOf('u1', 'p1', 'title_abstract', () => {
           throw new Error('the home made it');
         }).change(
           {id: last.assignment_id, articleId: last.article_id, name: 'Barros 2022', rank: 1},

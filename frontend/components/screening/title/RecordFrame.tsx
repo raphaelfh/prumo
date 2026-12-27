@@ -69,7 +69,7 @@ export function lastAnswered(
 /** What both record screens stand on: the queue, the list, the panel, the last record and the way to another address. */
 export function useRecordScreen({projectId, config, views}: RecordScreenProps) {
   const [, setSearchParams] = useSearchParams();
-  const {queue, state} = useAnswerQueue(projectId);
+  const {queue, state} = useAnswerQueue(projectId, 'title_abstract');
   const records = useScreeningRecords(projectId, 'title_abstract', true);
   const cover = useIsPanelCover();
   const panel = useSidePanel('screening-record', {start: CRITERIA_VIEW, openFirst: true});

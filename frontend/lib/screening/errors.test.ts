@@ -23,7 +23,7 @@ const CODES: Record<string, AnswerFailure> = {
   SCREENING_REVIEWER_CAP: 'go_on',
   SETTLED_BY_COLLEAGUE: 'go_on',
   RECORD_CHANGED: 'go_on',
-  SCREENING_UNKNOWN_EXCLUSION_REASON: 'stay',
+  SCREENING_UNKNOWN_EXCLUSION_REASON: 'look_again',
   SCREENING_NOT_CONFIGURED: 'stay',
   SCREENING_STALE_DECISIONS: 'look_again',
   SCREENING_NOT_IN_CONFLICT: 'go_on',
@@ -130,6 +130,7 @@ describe('screeningErrorMessage', () => {
     ['SCREENING_PHASE_ADVANCED', 'This article is already in full-text screening.'],
     ['SCREENING_DECISION_NOT_IN_PHASE', 'That decision is not available in this phase.'],
     ['SCREENING_REASON_REQUIRED', 'Pick an exclusion reason.'],
+    ['SCREENING_UNKNOWN_EXCLUSION_REASON', "The protocol's exclusion reasons changed. Pick again."],
   ])('words %s', (code, text) => {
     expect(screeningErrorMessage(new ApiError(code, 'x', 409))).toBe(text);
   });

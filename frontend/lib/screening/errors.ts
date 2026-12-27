@@ -40,7 +40,7 @@ const CODES: Record<string, readonly [ScreeningCopyKey, AnswerFailure]> = {
   SCREENING_REVIEWER_CAP: ['errReviewerCap', 'go_on'],
   SETTLED_BY_COLLEAGUE: ['errSettledByColleague', 'go_on'],
   RECORD_CHANGED: ['errRecordChanged', 'go_on'],
-  SCREENING_UNKNOWN_EXCLUSION_REASON: ['errReasonsChanged', 'stay'],
+  SCREENING_UNKNOWN_EXCLUSION_REASON: ['errReasonsChanged', 'look_again'],
   SCREENING_NOT_CONFIGURED: ['errNotConfigured', 'stay'],
   SCREENING_STALE_DECISIONS: ['errStaleDecisions', 'look_again'],
   SCREENING_NOT_IN_CONFLICT: ['errNotInConflict', 'go_on'],
@@ -88,10 +88,18 @@ const ANSWERS = {
 
 export const answerWord = (decision: keyof typeof ANSWERS): string => t('screening', ANSWERS[decision]);
 
+/** "Exclude, Wrong outcome"; the word alone without a reason. */
+export function answerWithReason(decision: keyof typeof ANSWERS, reason: string | null): string {
+  if (!reason) return answerWord(decision);
+  return t('screeningRead', 'answerWithReason')
+    .replace('{{answer}}', answerWord(decision))
+    .replace('{{reason}}', () => reason);
+}
+
 const COUNT = new Intl.NumberFormat('en-US');
 
 /**
- * The wording of a title/abstract answer that was not taken. A start that a manager must confirm
+ * The wording of an answer that was not taken. A start that a manager must confirm
  * names the articles it is about; `errConfirmNeeded` belongs to the Save in Who decides.
  */
 export function answerErrorMessage(error: unknown): string {
@@ -105,8 +113,10 @@ export function answerErrorMessage(error: unknown): string {
     return t('screening', 'errSettledByColleagueNote');
   }
   if (error instanceof ApiError && error.code === SETTLED_DIFFERENTLY) {
-    const answer = answerWord(error.details?.decision as keyof typeof ANSWERS);
-    return t('screening', 'errSettledDifferently').replace('{{answer}}', answer);
+    const {decision, reason} = error.details as {decision: keyof typeof ANSWERS; reason: string | null};
+    return t('screening', reason ? 'errSettledDifferentlyReason' : 'errSettledDifferently').replace('{{answer}}', () =>
+      answerWithReason(decision, reason),
+    );
   }
   return screeningErrorMessage(error);
 }

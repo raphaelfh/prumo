@@ -15,6 +15,7 @@ export const screeningRead = {
   saving: 'Saving…',
   keysWait: 'Answer keys wait while {{view}} is open. Esc closes it.',
   keysWaitOverlay: 'Answer keys wait while a menu or dialog is open. Esc closes it.',
+  answerWithReason: '{{answer}}, {{reason}}',
   saidSaved: '{{record}}: {{answer}} saved',
   saidNotSaved: 'Not saved: {{record}}. {{reason}}',
   saidRefused: '{{record}}: {{reason}}',

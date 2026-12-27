@@ -1,7 +1,7 @@
-/** One queue per person and project, and what leaves with the account. */
+/** One queue per person, project and phase, and what leaves with the account. */
 import {describe, expect, it, vi} from 'vitest';
 
-import {createAnswerQueue} from '@/lib/screening/answerQueue';
+import {createAnswerQueue, type AnswerQueueDeps} from '@/lib/screening/answerQueue';
 import {
   answerQueueOf,
   anyUnsavedAnswer,
@@ -20,13 +20,13 @@ import {
 
 setUpAnswerServer();
 
-describe('one queue per person and project', () => {
+describe('one queue per person, project and phase', () => {
   const make = () => queue;
 
   it('is the same one every time, and tells when an answer is unsaved', async () => {
     const heard = vi.fn();
     const stop = watchUnsavedAnswers(heard);
-    expect(answerQueueOf('u1', 'p1', make)).toBe(answerQueueOf('u1', 'p1', () => createAnswerQueue(null as never)));
+    expect(answerQueueOf('u1', 'p1', 'title_abstract', make)).toBe(answerQueueOf('u1', 'p1', 'title_abstract', () => createAnswerQueue(null as never)));
     expect(anyUnsavedAnswer()).toBe(false);
     press('exclude');
     expect(anyUnsavedAnswer()).toBe(true);
@@ -36,8 +36,19 @@ describe('one queue per person and project', () => {
     stop();
   });
 
+  it('full text has its own, and an unsaved answer of either phase counts', async () => {
+    const other = createAnswerQueue({now: () => 0, ended: () => undefined} as AnswerQueueDeps);
+    expect(answerQueueOf('u1', 'p1', 'title_abstract', () => other)).toBe(other);
+    expect(answerQueueOf('u1', 'p1', 'full_text', make)).toBe(queue);
+    press('exclude', {exclusionReason: 'Wrong outcome'});
+    expect(other.snapshot().unsaved).toBe(false);
+    expect(anyUnsavedAnswer()).toBe(true);
+    await pass(300);
+    expect(anyUnsavedAnswer()).toBe(false);
+  });
+
   it('tells each refusal once, before the answers count as saved', async () => {
-    answerQueueOf('u1', 'p1', make);
+    answerQueueOf('u1', 'p1', 'title_abstract', make);
     const heard: Array<[string, boolean]> = [];
     const stop = watchRefusals(({record}) => heard.push([record.id, queue.snapshot().unsaved]));
     const order: string[] = [];
@@ -54,7 +65,7 @@ describe('one queue per person and project', () => {
   });
 
   it('another account sends nothing and sees nothing', async () => {
-    answerQueueOf('u1', 'p1', make);
+    answerQueueOf('u1', 'p1', 'title_abstract', make);
     press('exclude');
     press('include');
     const undone = queue.undo();
@@ -68,7 +79,7 @@ describe('one queue per person and project', () => {
   });
 
   it('sends nothing again after the account changed during the wait of a 429', async () => {
-    answerQueueOf('u1', 'p1', make);
+    answerQueueOf('u1', 'p1', 'title_abstract', make);
     server.failures = [{error: tooMany()}];
     press('exclude');
     await pass(1000);

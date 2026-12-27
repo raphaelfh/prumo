@@ -327,7 +327,7 @@ describe('AllRecords', () => {
     );
     let queue: AnswerQueue | undefined;
     function Holder() {
-      const held = useAnswerQueue('p1');
+      const held = useAnswerQueue('p1', 'title_abstract');
       useEffect(() => {
         queue = held.queue;
       }, [held.queue]);
@@ -341,14 +341,14 @@ describe('AllRecords', () => {
       'all_records',
     );
     await screen.findByRole('table');
-    expect(screen.queryByText('1 answer not saved.')).toBeNull();
+    expect(screen.queryByText('Title & abstract, not saved: Barros 2021.')).toBeNull();
     await act(async () => {
       void queue!.change(
         {id: 'a2', articleId: 'art2', name: 'Barros 2021', rank: 2},
         {decision: 'include'},
       );
     });
-    const line = await screen.findByText('1 answer not saved.', {}, {timeout: 5000});
+    const line = await screen.findByText('Title & abstract, not saved: Barros 2021.', {}, {timeout: 5000});
     await user.click(within(line).getByRole('button', {name: 'Retry'}));
     expect(address().get('screeningTab')).toBe('title_abstract');
     expect(address().get('article')).toBe('art2');
