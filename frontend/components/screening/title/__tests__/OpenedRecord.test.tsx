@@ -589,6 +589,7 @@ describe('OpenedRecord: what was not stored stays', () => {
     expect(await screen.findByText('Saving…')).toBeInTheDocument();
     expect(screen.queryByText(WAITED)).toBeNull();
     expect(screen.queryByRole('button', {name: 'Retry'})).toBeNull();
+    expect(button('Include')).not.toHaveAttribute('aria-describedby'); // the line says Saving, not "Not saved"
     expect(closingAsks()).toBe(true);
     release();
     expect(await screen.findByText(WAITED)).toBeInTheDocument();

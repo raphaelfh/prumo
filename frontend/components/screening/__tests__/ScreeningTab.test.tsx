@@ -652,6 +652,8 @@ describe('ScreeningTab: full text', () => {
     state.fullText = [];
     open();
     await SCREENS.home();
+    // A read still on its way would be the one the next view waits for, and it is from before the answer.
+    await waitFor(() => expect(client.isFetching()).toBe(0));
     // The colleague's answer reaches the server only.
     state.config = config({...FULL_TEXT, full_text_enrolled: 1});
     state.fullText = [row({assignment_id: 'f9', phase: 'full_text', title: 'Kept by a colleague'})];
