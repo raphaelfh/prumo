@@ -182,6 +182,8 @@ describe('StrategyCheckPane', () => {
     expect(screen.getByText('Checking PubMed')).toHaveRole('status');
     expect(screen.getByText(/^812 records on/).closest('.opacity-60')).not.toBeNull();
     answer();
+    await waitFor(() => expect(screen.queryByText('Checking PubMed')).toBeNull());
+    expect(screen.getByText(/^812 records on/).closest('.opacity-60')).toBeNull();
   });
 
   it('PubMed is down: it says so, and editing goes on', async () => {

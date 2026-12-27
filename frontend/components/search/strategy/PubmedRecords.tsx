@@ -1,5 +1,5 @@
 /** Ten records of the saved query, to judge the strategy by. Nothing here is imported or kept. */
-import {useId, useRef, useState} from 'react';
+import {useId, useLayoutEffect, useRef, useState} from 'react';
 
 import {ArticleViewButton} from '@/components/articles/ArticleViewButton';
 import {QUIET_LINK} from '@/components/protocol/draftCopy';
@@ -10,13 +10,12 @@ import {COARSE_HIT} from '@/components/ui/touch';
 import {SECTION_HEADING} from '@/components/ui/typography';
 import {LAST_PAGE, usePubmedRecords} from '@/hooks/search/usePubmedRecords';
 import type {StrategyCheck} from '@/hooks/search/useStrategyCheck';
-import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur} from '@/lib/dialogOpener';
 import {doiUrl} from '@/lib/doi';
 import {fill} from '@/lib/reporting/fill';
 import {pubmedUrl} from '@/lib/screening/recordMeta';
-import {isAnswerLost, isRandomTooLarge, isRouteMissing, searchErrorMessage} from '@/lib/search/searchErrors';
+import {isPubmedUnanswered, isRandomTooLarge, isRouteMissing, searchErrorMessage} from '@/lib/search/searchErrors';
 import {cn} from '@/lib/utils';
 import type {PubmedRecordsRead, RecordsOrder} from '@/services/searchService';
 
@@ -34,8 +33,7 @@ interface PubmedRecordsProps {
 
 function failureMessage(error: Error): string {
   if (isRouteMissing(error)) return t('search', 'errUnavailable');
-  const unanswered = isAnswerLost(error) || (error instanceof ApiError && error.code === 'EXTERNAL_SERVICE_ERROR');
-  return unanswered ? t('strategy', 'recordsFailed') : searchErrorMessage(error);
+  return isPubmedUnanswered(error) ? t('strategy', 'recordsFailed') : searchErrorMessage(error);
 }
 
 const shownNumber = (n: number) => n.toLocaleString('en-US');
@@ -96,7 +94,7 @@ function RecordRow({record}: {record: PubmedRecordsRead['records'][number]}) {
         {open && (
           <>
             {record.abstract ? (
-              <StructuredAbstract abstract={record.abstract} />
+              <StructuredAbstract abstract={record.abstract} labelLevel="h4" />
             ) : (
               <p className="text-muted-foreground">{t('screening', 'noAbstract')}</p>
             )}
@@ -120,6 +118,9 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
   const lineId = `${id}-line`;
   const endId = `${id}-end`;
   const section = useRef<HTMLElement>(null);
+  const bestMatch = useRef<HTMLButtonElement>(null);
+  /** What in the section has the focus. */
+  const focused = useRef<Element | null>(null);
   const count = check.result?.count ?? 0;
   const limit = check.result?.limit ?? 0;
   const randomClosed = count > limit;
@@ -160,8 +161,28 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
           ? t('strategy', 'recordsNone')
           : list && rangeText(list.order, list.page, list.read.count);
 
+  // A new list, or none, takes away the rows and the buttons before it: the focus one held stays here.
+  useLayoutEffect(() => {
+    if (!focused.current || focused.current.isConnected) return;
+    focused.current = null;
+    const next = tooLarge ? bestMatch.current : null;
+    (next ?? focusableUntilBlur(section.current))?.focus();
+  });
+
   return (
-    <section ref={section} aria-labelledby={check.result && titleId} className="space-y-2">
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- it hears the focus move inside it, and is no control
+    <section
+      ref={section}
+      aria-labelledby={check.result && titleId}
+      className="space-y-2"
+      onFocus={(event) => {
+        focused.current = event.target;
+      }}
+      onBlur={(event) => {
+        // Still the active element: only the window lost the focus, and gives it back.
+        if (document.activeElement !== event.target) focused.current = null;
+      }}
+    >
       {check.result && (
         <h3 id={titleId} className={SECTION_HEADING}>
           {t('strategy', 'records')}
@@ -174,6 +195,7 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
             {ORDERS.map(({order, label}) => (
               <ArticleViewButton
                 key={order}
+                ref={order === 'best' ? bestMatch : undefined}
                 active={records.order === order}
                 disabled={off}
                 describedById={offReason}

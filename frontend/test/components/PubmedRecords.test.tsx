@@ -1,10 +1,10 @@
 /** Ten records of the saved query, beside the strategy: when they are asked, what is shown, and of which query. */
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, renderHook, screen, waitFor, within} from '@testing-library/react';
+import {onlineManager, QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {act, fireEvent, renderHook, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {HttpResponse} from 'msw';
 import type {ReactNode} from 'react';
-import {describe, expect, it, vi} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
@@ -25,6 +25,8 @@ import {
 } from '@/test/helpers/searchHarness';
 
 type Pubmed = ReturnType<typeof servePubmed>;
+
+afterEach(() => onlineManager.setOnline(true));
 
 const EARLIER = 'This result is about an earlier query.';
 const NO_ANSWER = 'PubMed did not answer.';
@@ -123,6 +125,15 @@ describe('the records of a strategy', () => {
       expect(link).toHaveAttribute('target', '_blank');
       expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     }
+  });
+
+  it('the labels of an abstract are headings under Records', async () => {
+    const read = recordsRead({n: 1});
+    const abstract = 'BACKGROUND: Why.\n\nMETHODS: How.';
+    await shown((p) => (p.recordsAnswer = () => ({...read, records: [{...read.records[0], abstract}]})));
+    await userEvent.click(row(/^Record 1\b/));
+    expect(list().getByRole('heading', {name: 'Records', level: 3})).toBeInTheDocument();
+    expect(list().getAllByRole('heading', {level: 4}).map((one) => one.textContent)).toEqual(['BACKGROUND', 'METHODS']);
   });
 
   it('a title with markup is shown as text', async () => {
@@ -236,6 +247,43 @@ describe('of which query', () => {
     expect(pubmed.records.slice(1)).toEqual([body('asthma more'), body('asthma more')]);
   });
 
+  it('a new list takes the place of the one that holds the focus: the section takes it', async () => {
+    const pubmed = await shown(byQuery);
+    const records = pubmed.hold('records');
+    await edit();
+    await waitFor(() => expect(pubmed.records).toHaveLength(2), SLOW);
+    act(() => row(/^Record 2\b/).focus());
+    records();
+    await isPresent('asthma more 1');
+    expect(screen.getByRole('region', {name: 'Records'})).toHaveFocus();
+  });
+
+  it('a new query with no records takes the buttons away: the section takes the focus', async () => {
+    const pubmed = await shown(byQuery);
+    pubmed.answer = () => checkRead({count: 0});
+    const check = pubmed.hold('check');
+    await edit();
+    act(() => best().focus());
+    check();
+    await screen.findByText('No records.', {}, SLOW);
+    expect(screen.getByRole('region', {name: 'Records'})).toHaveFocus();
+  });
+
+  it.each([
+    ['the person left the list: the focus stays in no place', () => act(() => row(/^Record 2\b/).blur()), false],
+    // The window lost the focus: the row is still the active element.
+    ['another window is in front: the section has the focus on return', () => fireEvent.blur(row(/^Record 2\b/)), true],
+  ])('a new list arrives and %s', async (_, leave, taken) => {
+    const pubmed = await shown();
+    const records = pubmed.hold('records');
+    await press('Another 10');
+    act(() => row(/^Record 2\b/).focus());
+    leave();
+    records();
+    await list().findByText('Record 11');
+    expect(taken ? screen.getByRole('region', {name: 'Records'}) : document.body).toHaveFocus();
+  });
+
   it('a late page of an earlier query never shows', async () => {
     const pubmed = start(byQuery);
     const late = pubmed.hold('records');
@@ -265,6 +313,24 @@ describe('records that do not come', () => {
     expect(screen.getByRole('complementary')).toContainElement(document.activeElement as HTMLElement);
     expect(await list().findByText('Record 1')).toBeInTheDocument();
     expect(pubmed.records).toEqual([body('asthma'), body('asthma')]);
+  });
+
+  it.each([
+    ['a change of order', 'Random 10', body('asthma', 'random')],
+    ['Another 10', 'Another 10', body('asthma', 'best', 1)],
+  ])('offline, %s is tried once and says that PubMed did not answer', async (_, name, asked) => {
+    const pubmed = await shown();
+    act(() => onlineManager.setOnline(false));
+    pubmed.recordsAnswer = () => HttpResponse.error();
+    await press(name);
+    expect(await within(said()).findByText(NO_ANSWER)).toBeInTheDocument();
+    expect(list().getByText('Record 1').closest('.opacity-60')).not.toBeNull();
+    // Off, so no page is passed over.
+    await press('Another 10');
+    await press('Check again');
+    await waitFor(() => expect(pubmed.records).toHaveLength(3));
+    expect(await within(said()).findByText(NO_ANSWER)).toBeInTheDocument();
+    expect(pubmed.records.slice(1)).toEqual([asked, asked]);
   });
 
   it('hidden, the view asks for no records, and asks once on return', async () => {
@@ -488,6 +554,16 @@ describe('random, and the next ten', () => {
     expect(pubmed.records).toEqual([body('asthma', 'best', 99)]);
   });
 
+  it.each([
+    [9999, 1],
+    [10000, 0],
+  ])('of %i records Random 10 asks %i times', async (count, times) => {
+    const pubmed = start((p) => (p.answer = () => checkRead({count})));
+    await userEvent.click(await screen.findByRole('button', {name: 'Random 10'}));
+    await wait();
+    expect(pubmed.records).toHaveLength(times);
+  });
+
   it('Random above 9,999 says why and asks nothing', async () => {
     const pubmed = start((p) => (p.answer = () => checkRead({count: 10400})));
     await screen.findByRole('button', {name: 'Random 10'});
@@ -522,6 +598,18 @@ describe('random, and the next ten', () => {
     await press('Best match');
     expect(await list().findByText('Record 1')).toBeInTheDocument();
     expect(pubmed.records).toEqual([body('asthma'), body('asthma', 'random'), body('asthma')]);
+  });
+
+  it('Another 10 that the server refuses gives the focus to Best match', async () => {
+    const error = {code: 'RANDOM_TOO_LARGE', message: 'The server sentence', details: {count: 10400, limit: 9999}};
+    const pubmed = start();
+    await userEvent.click(await screen.findByRole('button', {name: 'Random 10'}));
+    await list().findByText('Record 1');
+    pubmed.recordsAnswer = () => HttpResponse.json({ok: false, error}, {status: 422});
+    await press('Another 10');
+    expect(await within(said()).findByText(TOO_LARGE)).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Another 10'})).toBeNull();
+    expect(best()).toHaveFocus();
   });
 
   it('a failed Another 10 leaves the ten before it', async () => {

@@ -47,6 +47,10 @@ export function isAnswerLost(error: unknown): boolean {
   return error.status >= 500 && !ANSWERED.includes(error.code);
 }
 
+/** PubMed did not answer a request that saves nothing, or its answer was lost on the way. */
+export const isPubmedUnanswered = (error: unknown): boolean =>
+  isAnswerLost(error) || (error instanceof ApiError && error.code === 'EXTERNAL_SERVICE_ERROR');
+
 /** A server without the route: the framework's 404 or 405, not the envelope's "no such project". */
 export function isRouteMissing(error: unknown): boolean {
   if (!(error instanceof ApiError)) return false;
@@ -84,8 +88,7 @@ export function runErrorMessage(error: unknown, split: string): string {
 
 /** A check saves nothing: an unanswered one is only not checked. */
 export function checkFailureMessage(error: unknown, otherwise = searchErrorMessage): string {
-  const unanswered = isAnswerLost(error) || (error instanceof ApiError && error.code === 'EXTERNAL_SERVICE_ERROR');
-  return unanswered ? t('strategy', 'notChecked') : otherwise(error);
+  return isPubmedUnanswered(error) ? t('strategy', 'notChecked') : otherwise(error);
 }
 
 export function tooLargeMessage(count: number, limit: number): string {

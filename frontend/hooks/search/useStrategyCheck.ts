@@ -41,6 +41,8 @@ export function useStrategyCheck(projectId: string, queryText: string | null): S
     enabled: queryText !== null,
     // Asked when the text changes, never because time passed or the window came back.
     staleTime: Infinity,
+    // Offline too it is tried, and ends as a lost answer instead of waiting unsaid.
+    networkMode: 'always',
     // A failed one too waits for *Check again*.
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,

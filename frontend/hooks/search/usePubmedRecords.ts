@@ -65,6 +65,8 @@ export function usePubmedRecords(
     enabled: visible && order !== null && askedText !== null && !(order === 'random' && randomClosed),
     // As the check: asked when the query, the order or the page changes, never because time passed.
     staleTime: Infinity,
+    // Offline too it is tried, and ends as a lost answer instead of waiting unsaid.
+    networkMode: 'always',
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: false,
