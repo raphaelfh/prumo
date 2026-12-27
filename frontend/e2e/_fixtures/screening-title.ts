@@ -90,6 +90,58 @@ export async function answerWith(page: Page, key: "e" | "m" | "i"): Promise<void
   expect((await saved).status()).toBe(200);
 }
 
+interface AnswerPress {
+  /** The record on screen when the key arrived; empty for none. */
+  title: string;
+  /** Nothing on screen excuses the app from taking it. */
+  due: boolean;
+}
+
+/**
+ * Watches every key press from now on, and says for each one whether the app owed the person an
+ * answer: the record was on screen for the 350 ms of quiet, the press was not part of a burst, and
+ * the bar did not say "Saving…" with one answer on its way and another one behind it, which is all
+ * that may be unsaved. It reads the page's own clock, so a slow machine changes what is due and
+ * never what is right.
+ */
+export async function watchPresses(page: Page): Promise<() => Promise<AnswerPress[]>> {
+  await page.evaluate(() => {
+    const seen: Array<{ title: string; due: boolean }> = [];
+    (window as unknown as { presses: typeof seen }).presses = seen;
+    let title = "";
+    let shownAt = 0;
+    let pressedAt = -Infinity;
+    // Records left behind, each by its answer, and answers sent: the difference waits its turn.
+    let left = 0;
+    let sent = 0;
+    const look = () => {
+      const now = document.querySelector("article :is(h1, h2, h3)")?.textContent ?? "";
+      if (now === title) return;
+      if (title) left += 1;
+      title = now;
+      shownAt = performance.now();
+    };
+    look();
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true });
+    const send = window.fetch;
+    window.fetch = (input, init) => {
+      if (init?.method === "POST" && /\/decisions$/.test(String(input))) sent += 1;
+      return send(input, init);
+    };
+    window.addEventListener(
+      "keydown",
+      () => {
+        const now = performance.now();
+        const isFull = left > sent && document.body.innerText.includes("Saving…");
+        seen.push({ title, due: title !== "" && now - shownAt >= 350 && now - pressedAt >= 250 && !isFull });
+        pressedAt = now;
+      },
+      true,
+    );
+  });
+  return () => page.evaluate(() => (window as unknown as { presses: AnswerPress[] }).presses);
+}
+
 /** Titles with no word in common: a worker's duplicate check must find nothing in them. */
 const TITLES = [
   "Aspirin after myocardial infarction",
