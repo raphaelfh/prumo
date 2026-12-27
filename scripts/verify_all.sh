@@ -260,7 +260,7 @@ fi
 
 # 7. Playwright smoke (local-api + local-ui projects only — local-hitl is too
 #    slow to run on every iteration; CI still runs all three in the
-#    frontend-e2e-ephemeral job).
+#    frontend-e2e-part jobs).
 #    Invoked as `npx playwright test`, NOT `npm run test:e2e:local -- ...`:
 #    that script hard-codes all three projects and the appended `--project`
 #    flags accumulate rather than restrict, so the "too slow" project was
