@@ -143,5 +143,6 @@ export const search = {
     detailPlatform: 'Platform',
     detailLimits: 'Limits used',
     loggedBy: 'Logged by {{name}}',
-    earlierStrategy: 'Run with an earlier strategy',
+    differsFromProtocol: "Query differs from the protocol's",
+    differsFromWorking: 'Query differs from the strategy in Search',
 } as const;

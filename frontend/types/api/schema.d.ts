@@ -13547,6 +13547,11 @@ export interface components {
              * @description Whether the caller may paste, log, run again and add files.
              */
             can_review: boolean;
+            /**
+             * Compared With
+             * @description What each row's strategy is compared with: the query in the protocol's text, or the working strategy; null when neither can be told.
+             */
+            compared_with?: ("protocol" | "working") | null;
             /** Searches */
             searches: components["schemas"]["SearchRow"][];
         };
@@ -13668,7 +13673,7 @@ export interface components {
             source_label: string | null;
             /**
              * Strategy
-             * @description Whether the strategy it ran still gives the same query; null for a search made without one, or when the saved strategy cannot be read.
+             * @description Whether what it ran is still the query it is compared with (compared_with); null for a search made without a strategy, or when that cannot be read.
              */
             strategy: ("current" | "earlier") | null;
             /**

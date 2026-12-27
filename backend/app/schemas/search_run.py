@@ -272,8 +272,8 @@ class SearchRow(SearchRunRef):
     withdrawn_by_name: str | None
     strategy: Literal["current", "earlier"] | None = Field(
         description=(
-            "Whether the strategy it ran still gives the same query; null for a search made "
-            "without one, or when the saved strategy cannot be read."
+            "Whether what it ran is still the query it is compared with (compared_with); null "
+            "for a search made without a strategy, or when that cannot be read."
         )
     )
     can_change: bool = Field(description="Whether the caller may correct or withdraw it.")
@@ -285,6 +285,14 @@ class SearchListRead(BaseModel):
     searches: list[SearchRow]
     can_review: bool = Field(
         description="Whether the caller may paste, log, run again and add files."
+    )
+    # Always sent; the default only makes it optional in the generated type, for an older API.
+    compared_with: Literal["protocol", "working"] | None = Field(
+        default_factory=lambda: None,
+        description=(
+            "What each row's strategy is compared with: the query in the protocol's text, or "
+            "the working strategy; null when neither can be told."
+        ),
     )
 
 

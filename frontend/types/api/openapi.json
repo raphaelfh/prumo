@@ -23933,6 +23933,22 @@
             "title": "Can Review",
             "type": "boolean"
           },
+          "compared_with": {
+            "anyOf": [
+              {
+                "enum": [
+                  "protocol",
+                  "working"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What each row's strategy is compared with: the query in the protocol's text, or the working strategy; null when neither can be told.",
+            "title": "Compared With"
+          },
           "searches": {
             "items": {
               "$ref": "#/components/schemas/SearchRow"
@@ -24281,7 +24297,7 @@
                 "type": "null"
               }
             ],
-            "description": "Whether the strategy it ran still gives the same query; null for a search made without one, or when the saved strategy cannot be read.",
+            "description": "Whether what it ran is still the query it is compared with (compared_with); null for a search made without a strategy, or when that cannot be read.",
             "title": "Strategy"
           },
           "unreadable": {

@@ -12,8 +12,10 @@ from sqlalchemy import update
 from app.models.search_run import SearchRun
 from app.schemas.search_run import ImportSearch
 from app.services.search.render.clinicaltrials import render_expression
+from app.services.search.render.pubmed import render_query
 from app.services.search.strategy import save_strategy
 from tests.integration.conftest import SEED
+from tests.integration.helpers.protocol_search import commit_frozen, commit_to_protocol
 from tests.integration.helpers.ris_import import (
     Factory,
     import_file,
@@ -175,6 +177,49 @@ async def test_a_register_row_says_when_the_strategy_changed(session_factory: Fa
         assert await told_after(_two_concepts("septic shock")) == "earlier"
         assert await told_after(_two_concepts()) == "earlier"
         assert await told_after(text_mode("sepsis[tiab]")) == "earlier"
+
+
+async def test_a_register_row_is_compared_with_the_protocols_document(
+    session_factory: Factory,
+) -> None:
+    raw = _two_concepts("sepsis")
+
+    async with throwaway_project(session_factory) as pid:
+        version = await saved_strategy(session_factory, pid, SEED.primary_profile, raw)
+        await commit_to_protocol(session_factory, pid, SEED.primary_profile, version)
+        await _register_run(
+            session_factory,
+            pid,
+            query=render_expression(document(raw), ["c1"]).text,
+            snapshot={"row_version": version, "document": raw},
+        )
+        async with session_factory() as session:
+            await save_strategy(
+                session,
+                project_id=pid,
+                user_id=SEED.primary_profile,
+                row_version=version,
+                document=document(_two_concepts("septic shock")),
+            )
+
+        listed = await list_of(session_factory, pid)
+
+        assert listed.compared_with == "protocol"
+        assert [row.strategy for row in listed.searches] == ["current"]
+
+        # A newer prumo saved the same query with a document this code cannot read.
+        await commit_frozen(
+            session_factory,
+            pid,
+            {"version": 99},
+            version,
+            render_query(document(raw)),
+            saver=SEED.primary_profile,
+        )
+        listed = await list_of(session_factory, pid)
+
+        assert listed.compared_with == "protocol"
+        assert [row.strategy for row in listed.searches] == [None]
 
 
 @pytest.mark.parametrize("source", ["pubmed", "clinicaltrials"])

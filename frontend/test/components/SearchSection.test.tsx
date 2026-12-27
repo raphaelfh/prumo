@@ -312,18 +312,31 @@ describe('SearchSection skeleton on a wide screen', () => {
 });
 
 describe('the strategy a search ran', () => {
-  it('a run with an earlier strategy says so', async () => {
-    serve(() => [
+  const FROM_PROTOCOL = "Query differs from the protocol's";
+  const FROM_WORKING = 'Query differs from the strategy in Search';
+
+  it.each([
+    ['protocol', FROM_PROTOCOL, FROM_WORKING],
+    ['working', FROM_WORKING, FROM_PROTOCOL],
+    [undefined, FROM_WORKING, FROM_PROTOCOL],
+  ] as const)('a run whose query differs says from what: %s', async (comparedWith, said, unsaid) => {
+    const searches = [
       row({id: 'earlier', strategy: 'earlier'}),
       row({id: 'current', strategy: 'current'}),
       row({id: 'none', strategy: null}),
-    ]);
+    ];
+    server.use(
+      http.get(URL, () =>
+        HttpResponse.json({ok: true, data: {searches, can_review: true, compared_with: comparedWith}}),
+      ),
+    );
     renderSearch();
     await screen.findByRole('region', {name: 'Databases'});
     const marked = rows('Databases')
-      .filter((item) => within(item).queryByText('Run with an earlier strategy'))
+      .filter((item) => within(item).queryByText(said))
       .map((item) => item.getAttribute('data-search-id'));
     expect(marked).toEqual(['earlier']);
+    expect(screen.queryByText(unsaid)).toBeNull();
   });
 
   /** Keeps the saved text and the runs, and says `strategy` of each as the server does. */
@@ -354,9 +367,9 @@ describe('the strategy a search ran', () => {
 
   const press = (name: string | RegExp) => userEvent.click(screen.getByRole('button', {name}));
   const box = () => screen.getByRole('textbox', {name: 'PubMed query'});
-  const EARLIER = 'Run with an earlier strategy';
+  const EARLIER = 'Query differs from the strategy in Search';
 
-  it('a run, an edit and a save: Sources says it ran an earlier strategy', async () => {
+  it('a run, an edit and a save: Sources says its query differs', async () => {
     const {api} = serveBoth();
     await userEvent.click(await screen.findByRole('button', {name: /^Run and import/}));
     await screen.findByRole('region', {name: 'Databases'});

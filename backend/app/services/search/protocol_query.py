@@ -278,7 +278,7 @@ async def run_snapshot(
         working = await current_strategy(db, project_id)
     except StrategyUnreadableError:
         working = None
-    source = (await find_query(db, project_id, _protocol_text(state), working)).source
+    source = (await find_query(db, project_id, protocol_text(state), working)).source
     held = source is not None and (
         ran.query_text == source.query_text
         or (
@@ -299,7 +299,7 @@ async def run_snapshot(
 # =================== the read ===================
 
 
-def _protocol_text(state: LiveState) -> str:
+def protocol_text(state: LiveState) -> str:
     value = field_values(state.snapshot)[_TEXT]
     return value if isinstance(value, str) else ""
 
@@ -316,7 +316,7 @@ def version_holding(state: LiveState) -> int | None:
     for version in reversed(state.history):
         if _TEXT in version.changed_fields:
             return version.number
-    return state.history[0].number if _protocol_text(state).strip() else None
+    return state.history[0].number if protocol_text(state).strip() else None
 
 
 def _question_changed(state: LiveState, number: int | None) -> bool:
@@ -329,7 +329,7 @@ def _question_changed(state: LiveState, number: int | None) -> bool:
 async def read_protocol_query(db: AsyncSession, project_id: UUID) -> ProtocolQueryRead:
     """The query the protocol holds, with its document and the version that wrote the text."""
     state = await live_state(db, project_id)
-    text = _protocol_text(state)
+    text = protocol_text(state)
     found = await find_query(db, project_id, text, await current_strategy(db, project_id))
     source = found.source
     document = document_of_source(source) if source else None

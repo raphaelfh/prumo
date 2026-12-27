@@ -6,7 +6,7 @@ import {SECTION_HEADING} from '@/components/ui/typography';
 import {useIsNarrow} from '@/hooks/use-mobile';
 import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
-import type {SearchRow} from '@/services/searchService';
+import type {SearchListRead, SearchRow} from '@/services/searchService';
 
 /** The newest live search of each source: only that one says how long ago it was. */
 function latestOfEachSource(newestFirst: SearchRow[]): Set<string> {
@@ -23,11 +23,12 @@ interface GroupProps {
   rows: SearchRow[];
   latest: Set<string>;
   actions: RowActions;
+  comparedWith: SearchListRead['compared_with'];
   /** What the group offers to add, under its rows. */
   offers?: ReactNode;
 }
 
-function Group({title, rows, latest, actions, offers}: GroupProps) {
+function Group({title, rows, latest, actions, comparedWith, offers}: GroupProps) {
   const headingId = useId();
   const isNarrow = useIsNarrow();
   if (rows.length === 0 && !offers) return null;
@@ -39,7 +40,13 @@ function Group({title, rows, latest, actions, offers}: GroupProps) {
       {rows.length > 0 && (
         <ul className={isNarrow ? 'space-y-2' : 'divide-y divide-border/40'}>
           {rows.map((row) => (
-            <SearchListRow key={row.id} row={row} isLatest={latest.has(row.id)} actions={actions} />
+            <SearchListRow
+              key={row.id}
+              row={row}
+              isLatest={latest.has(row.id)}
+              comparedWith={comparedWith}
+              actions={actions}
+            />
           ))}
         </ul>
       )}
@@ -50,11 +57,13 @@ function Group({title, rows, latest, actions, offers}: GroupProps) {
 
 interface SearchListProps {
   searches: SearchRow[];
+  /** What a row's `strategy` was compared with; absent from an older API, which meant `working`. */
+  comparedWith: SearchListRead['compared_with'];
   actions: RowActions;
   registerOffers: ReactNode;
 }
 
-export function SearchList({searches, actions, registerOffers}: SearchListProps) {
+export function SearchList({searches, comparedWith, actions, registerOffers}: SearchListProps) {
   // Stable: searches of one day keep the server's order, newest logged first.
   const newestFirst = [...searches].sort((a, b) => b.searched_on.localeCompare(a.searched_on));
   const latest = latestOfEachSource(newestFirst);
@@ -65,12 +74,14 @@ export function SearchList({searches, actions, registerOffers}: SearchListProps)
         rows={newestFirst.filter((row) => row.kind === 'database')}
         latest={latest}
         actions={actions}
+        comparedWith={comparedWith}
       />
       <Group
         title={t('search', 'groupRegisters')}
         rows={newestFirst.filter((row) => row.kind === 'register')}
         latest={latest}
         actions={actions}
+        comparedWith={comparedWith}
         offers={registerOffers}
       />
     </div>
