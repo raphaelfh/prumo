@@ -1,15 +1,27 @@
-"""Integration test for FeedbackService.create_report.
+"""Integration tests for FeedbackService.
 
-Uses the real db_session; user_id is left null (the test token sub isn't
-a real UUID) to avoid the auth.users FK — membership/identity wiring is
-covered at the endpoint layer."""
+Uses the real db_session. The ``create_report`` tests leave user_id null (the
+test token sub isn't a real UUID) to avoid the auth.users FK. The
+``create_mcp_report`` tests use seeded users: its duplicate check and daily
+limit are per user."""
+
+from datetime import timedelta
+from uuid import UUID
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
 
+from app.core.config import API_VERSION
 from app.models.feedback import FeedbackReport
 from app.schemas.feedback import FeedbackCreate
-from app.services.feedback_service import FeedbackService
+from app.services.feedback_service import (
+    MCP_DAILY_LIMIT,
+    FeedbackDailyLimitError,
+    FeedbackService,
+    McpFeedback,
+)
+from tests.integration.conftest import SEED
 
 pytestmark = pytest.mark.integration
 
@@ -98,3 +110,145 @@ async def test_rejects_oversized_attachment(db_session) -> None:
     )
     with pytest.raises(ValueError):
         await service.create_report(payload)
+
+
+# --- reports sent by an AI tool ------------------------------------------------
+
+
+async def _send(db_session, user_id: UUID | None = None, **kw) -> McpFeedback:
+    service = FeedbackService(db=db_session, user_id=user_id or SEED.primary_profile)
+    report = {
+        "type": "bug",
+        "summary": "Export fails",
+        "description": "The export stops at the last step.",
+        **kw,
+    }
+    return await service.create_mcp_report(**report)
+
+
+async def _fill_the_limit(db_session) -> list[McpFeedback]:
+    return [await _send(db_session, summary=f"Problem {n}") for n in range(MCP_DAILY_LIMIT)]
+
+
+async def _backdate(db_session, report_id: UUID, age: timedelta) -> None:
+    await db_session.execute(
+        update(FeedbackReport)
+        .where(FeedbackReport.id == report_id)
+        .values(created_at=func.now() - age)
+    )
+
+
+async def _count(db_session, user_id: UUID | None = None) -> int:
+    return await db_session.scalar(
+        select(func.count())
+        .select_from(FeedbackReport)
+        .where(FeedbackReport.user_id == (user_id or SEED.primary_profile))
+    )
+
+
+async def test_mcp_report_is_stored_with_its_source(db_session) -> None:
+    sent = await _send(db_session)
+
+    row = await db_session.get(FeedbackReport, sent.report_id)
+    await db_session.refresh(row)
+    assert sent.created is True
+    assert row.source == "mcp"
+    assert row.user_id == SEED.primary_profile
+    assert (row.type, row.summary) == ("bug", "Export fails")
+    assert row.description == "The export stops at the last step."
+    assert row.app_version == API_VERSION
+    assert row.forward_status == "pending"
+    for name in ("project_id", "article_id", "url", "route", "user_agent", "severity"):
+        assert getattr(row, name) is None, name
+
+
+async def test_app_report_defaults_to_in_app(db_session) -> None:
+    service = FeedbackService(db=db_session, user_id="not-a-uuid")
+    report = await service.create_report(_payload(attachments=[]))
+
+    await db_session.refresh(report)
+    assert report.source == "in_app"
+
+
+async def test_identical_mcp_report_within_a_day_is_the_same_report(db_session) -> None:
+    first = await _send(db_session)
+    second = await _send(db_session, description="  The export stops at the last step.\n")
+
+    assert second == McpFeedback(report_id=first.report_id, created=False)
+    assert await _count(db_session) == 1
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"type": "suggestion"},
+        {"summary": "Import fails"},
+        {"description": "The export stops at the first step."},
+    ],
+)
+async def test_a_different_type_or_text_is_a_new_report(db_session, change) -> None:
+    first = await _send(db_session)
+    second = await _send(db_session, **change)
+
+    assert second.created is True
+    assert second.report_id != first.report_id
+
+
+async def test_an_old_identical_report_is_not_a_duplicate(db_session) -> None:
+    first = await _send(db_session)
+    await _backdate(db_session, first.report_id, timedelta(hours=25))
+
+    second = await _send(db_session)
+
+    assert second.created is True
+    assert second.report_id != first.report_id
+
+
+async def test_eleventh_mcp_report_in_a_day_is_refused(db_session) -> None:
+    sent = await _fill_the_limit(db_session)
+    await _backdate(db_session, sent[0].report_id, timedelta(hours=23))
+
+    with pytest.raises(FeedbackDailyLimitError) as refused:
+        await _send(db_session, summary="One too many")
+
+    assert 3500 <= refused.value.retry_after_seconds <= 3600
+    assert await _count(db_session) == MCP_DAILY_LIMIT
+
+
+async def test_app_reports_do_not_count_toward_the_mcp_limit(db_session) -> None:
+    service = FeedbackService(db=db_session, user_id=SEED.primary_profile)
+    for _ in range(MCP_DAILY_LIMIT):
+        await service.create_report(_payload(attachments=[]))
+
+    assert (await _send(db_session)).created is True
+
+
+async def test_a_duplicate_at_the_limit_is_answered_not_refused(db_session) -> None:
+    sent = await _fill_the_limit(db_session)
+
+    again = await _send(db_session, summary="Problem 0")
+
+    assert again == McpFeedback(report_id=sent[0].report_id, created=False)
+
+
+async def test_another_user_has_their_own_limit(db_session) -> None:
+    await _fill_the_limit(db_session)
+
+    theirs = await _send(db_session, user_id=SEED.reviewer_profile, summary="Problem 0")
+
+    assert theirs.created is True
+    assert await _count(db_session, SEED.reviewer_profile) == 1
+
+
+async def test_mcp_report_needs_a_user(db_session) -> None:
+    service = FeedbackService(db=db_session, user_id="not-a-uuid")
+
+    with pytest.raises(ValueError):
+        await service.create_mcp_report(type="bug", summary="Export fails", description="x" * 10)
+
+
+async def test_source_check_refuses_other_values(db_session) -> None:
+    db_session.add(FeedbackReport(type="bug", description="x", source="email"))
+
+    with pytest.raises(IntegrityError, match="ck_feedback_reports_source_check"):
+        await db_session.flush()
