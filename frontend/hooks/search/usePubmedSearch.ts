@@ -3,16 +3,19 @@
  * search still lacks. Run and retry stay pending until the list is read again,
  * so a second press cannot make a second search.
  */
-import {useMutation, useQueryClient, type MutateOptions} from '@tanstack/react-query';
+import {useMutation, useQueryClient, type MutateOptions, type QueryClient} from '@tanstack/react-query';
 import {useEffect, useRef, useState} from 'react';
 
 import {useViewActive} from '@/contexts/ViewActiveContext';
+import {readAgain} from '@/hooks/search/useFreshSources';
 import {toastRunEnded} from '@/hooks/search/useHeldRun';
 import {useSingleFlightMutation} from '@/hooks/shared/useSingleFlightMutation';
 import type {ErrorResult} from '@/lib/error-utils';
 import {t} from '@/lib/copy';
+import {sameQuery} from '@/lib/protocol/searchState';
 import {invalidateScreening} from '@/lib/query-keys/screening';
-import {searchErrorMessage, type RunSource} from '@/lib/search/searchErrors';
+import {isLivePubmed, queryOnOffer} from '@/lib/search/queryOnOffer';
+import {RunNotSent, searchErrorMessage, type RunSource} from '@/lib/search/searchErrors';
 import {
   checkPubmedQuery,
   retrySearchImport,
@@ -21,6 +24,7 @@ import {
   type PubmedRun,
   type SearchStarted,
 } from '@/services/searchService';
+import type {StrategyRead} from '@/services/strategyService';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 
 export async function unwrap<T>(answer: Promise<ErrorResult<T>>): Promise<T> {
@@ -90,6 +94,8 @@ export function useSearchWrite<TInput>(
       };
       const wasAway = away();
       if (wasAway) tell();
+      // Nothing was sent, so nothing changed; and what the press read, or could not read, stays as it is.
+      if (error instanceof RunNotSent) return;
       await invalidateScreening(queryClient, projectId);
       // The screen says it only now: a person who left meanwhile did not read it.
       if (!wasAway && away()) tell();
@@ -103,6 +109,30 @@ export function useSearchWrite<TInput>(
   return {...mutation, mutate, told, error: told ? null : mutation.error};
 }
 
+interface RowRun extends PubmedRun {
+  /**
+   * What PubMed's row stood on: the ids of its live PubMed runs and the strategy in Search. With it, the
+   * press reads the protocol and the searches again and sends only when both still allow this run.
+   */
+  checked?: {seen: string[]; working: StrategyRead | null};
+}
+
+async function sendRun(
+  client: QueryClient,
+  projectId: string,
+  {checked, ...run}: RowRun,
+): Promise<ErrorResult<SearchStarted>> {
+  if (!checked) return runPubmedQuery(projectId, run);
+  const now = await readAgain(client, projectId).catch(() => null);
+  if (!now) return {ok: false, error: new RunNotSent('unread')};
+  const offer = queryOnOffer(now.read, checked.working);
+  if (!offer || !sameQuery(offer.query, run.query)) return {ok: false, error: new RunNotSent('query')};
+  if (now.searches.some((row) => isLivePubmed(row) && !checked.seen.includes(row.id))) {
+    return {ok: false, error: new RunNotSent('ran')};
+  }
+  return runPubmedQuery(projectId, {query: run.query, strategyVersion: offer.version});
+}
+
 /** `why`: the reason a run was refused, in the words the screen uses. */
 export function useRunPubmedQuery(
   projectId: string,
@@ -112,7 +142,8 @@ export function useRunPubmedQuery(
     visible,
   }: {why?: (error: Error) => string} & Pick<SearchWriteEnds<PubmedRun>, 'onRefused' | 'visible'> = {},
 ) {
-  return useSearchWrite(projectId, (run: PubmedRun) => runPubmedQuery(projectId, run), {
+  const client = useQueryClient();
+  return useSearchWrite(projectId, (run: RowRun) => sendRun(client, projectId, run), {
     onRefused,
     whenGone: {source: 'pubmed', why},
     visible,

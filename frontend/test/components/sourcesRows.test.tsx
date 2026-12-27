@@ -52,7 +52,7 @@ describe('one row per source', () => {
 
     const pubmed = await inRow('Databases', 'PubMed');
     expect(pubmed.getByText('Planned')).toBeInTheDocument();
-    expect(pubmed.getAllByRole('button').map((one) => one.textContent)).toEqual(['Paste a PubMed query']);
+    expect(pubmed.getAllByRole('button').map((one) => one.textContent)).toEqual(['Build a search']);
     for (const name of ['Embase', 'IEEE Xplore']) {
       const planned = await inRow('Databases', name);
       expect(planned.getByText('Planned · needs its own query')).toBeInTheDocument();

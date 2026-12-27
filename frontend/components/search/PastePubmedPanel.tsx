@@ -18,6 +18,8 @@ import type {SearchStarted} from '@/services/searchService';
 interface PastePubmedPanelProps {
   projectId: string;
   text: string;
+  /** Said above the box: why this text is in it. */
+  note?: string;
   onTextChange: (text: string) => void;
   /** Held by the section: a run must not go with the panel. */
   run: ReturnType<typeof useRunPubmedQuery>;
@@ -26,7 +28,7 @@ interface PastePubmedPanelProps {
   onClose: () => void;
 }
 
-export function PastePubmedPanel({projectId, text, onTextChange, run, onSaved, onClose}: PastePubmedPanelProps) {
+export function PastePubmedPanel({projectId, text, note, onTextChange, run, onSaved, onClose}: PastePubmedPanelProps) {
   const id = useId();
   const box = useRef<HTMLTextAreaElement>(null);
   const check = useCheckPubmedQuery(projectId);
@@ -56,6 +58,7 @@ export function PastePubmedPanel({projectId, text, onTextChange, run, onSaved, o
       </div>
 
       <div className="grid max-w-[36em] gap-2">
+        {note && <p id={`${id}-note`}>{note}</p>}
         <Label htmlFor={`${id}-query`}>{t('search', 'pasteLabel')}</Label>
         <Textarea
           ref={box}
@@ -64,6 +67,7 @@ export function PastePubmedPanel({projectId, text, onTextChange, run, onSaved, o
           className="min-h-24"
           value={text}
           aria-invalid={tooLong}
+          aria-describedby={note && `${id}-note`}
           placeholder={t('search', 'pastePlaceholder')}
           readOnly={run.isBusy}
           onChange={(e) => {

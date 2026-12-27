@@ -1,5 +1,5 @@
 /** A run that ends while the person is not on its view is told by a toast, once, and only then. */
-import {act, screen, waitFor} from '@testing-library/react';
+import {act, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {toast} from 'sonner';
@@ -30,10 +30,11 @@ import {
   strategyRead,
   word,
 } from '@/test/helpers/searchHarness';
+import {runReady} from '@/test/helpers/pubmedRow';
 import {server} from '@/test/mocks/server';
 
-type Kind = 'paste' | 'register' | 'strategy';
-const KINDS: Kind[] = ['paste', 'register', 'strategy'];
+type Kind = 'paste' | 'register' | 'strategy' | 'row';
+const KINDS: Kind[] = ['paste', 'register', 'strategy', 'row'];
 
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole('button', {name}));
 const leave = async () => {
@@ -77,13 +78,18 @@ async function runOf(kind: Kind, answer: () => Response) {
     await press('Check');
     await screen.findByText('1,410 studies');
     await press('Run');
+  } else if (kind === 'row') {
+    renderSearch(LIST_PATH);
+    await userEvent.click(await runReady());
   } else {
     renderSearch(kind === 'paste' ? `${LIST_PATH}&searchPanel=paste` : STRATEGY_PATH);
     if (kind === 'paste') {
       await userEvent.type(await box(), 'asthma');
       await press('Check on PubMed');
     }
-    const run = await screen.findByRole('button', {name: /Run and import/});
+    // PubMed's row has a Run of its own.
+    const place = kind === 'paste' ? within(screen.getByRole('region', {name: 'Paste a PubMed query'})) : screen;
+    const run = await place.findByRole('button', {name: /Run and import/});
     await waitFor(() => expect(run).toBeEnabled());
     await userEvent.click(run);
   }
@@ -103,7 +109,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const NAME = {paste: 'PubMed', register: 'ClinicalTrials.gov', strategy: 'PubMed'};
+const NAME = {paste: 'PubMed', register: 'ClinicalTrials.gov', strategy: 'PubMed', row: 'PubMed'};
 
 describe.each(KINDS)('a %s run that ends after the person left', (kind) => {
   it.each([
@@ -165,7 +171,7 @@ describe.each(KINDS)('a %s run that ends after the person left', (kind) => {
   });
 });
 
-describe.each(['paste', 'register'] as const)('a %s run that ends while Articles is shown', (kind) => {
+describe.each(['paste', 'register', 'row'] as const)('a %s run that ends while Articles is shown', (kind) => {
   const ENDS: [string, () => Response, string][] = [
     ['refused', refused, 'did not answer. Nothing was saved.'],
     ['lost', lostAnswer, 'The search may have been saved'],

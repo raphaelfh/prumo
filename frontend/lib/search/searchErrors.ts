@@ -4,6 +4,17 @@ import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import type {StrategyDocument} from '@/lib/search/strategyDocument';
+import type {PubmedCheckRead} from '@/services/searchService';
+
+/** The press read the protocol and the searches again, and for this reason sent nothing. */
+export class RunNotSent extends Error {
+  constructor(public reason: 'query' | 'ran' | 'unread') {
+    super(reason);
+    this.name = 'RunNotSent';
+  }
+}
+
+const NOT_SENT_COPY = {query: 'protocolChanged', ran: 'ranMeanwhile', unread: 'sourcesUnread'} as const;
 
 export type RunSource = 'pubmed' | 'clinicaltrials';
 
@@ -62,6 +73,7 @@ export function isRouteMissing(error: unknown): boolean {
 
 /** `split`: what to do about a search above the limit. */
 export function searchErrorMessage(error: unknown, split = t('search', 'tooManySplit')): string {
+  if (error instanceof RunNotSent) return t('search', NOT_SENT_COPY[error.reason]);
   if (isAnswerLost(error)) return t('search', 'errLost');
   if (!(error instanceof ApiError)) return t('search', 'errGeneric');
   if (isRateLimited(error)) return t('search', 'errTryLater');
@@ -80,6 +92,22 @@ export function searchErrorMessage(error: unknown, split = t('search', 'tooManyS
   }
   // A conflict says what is happening to the search.
   return error.status === 409 ? error.message : t('search', 'errGeneric');
+}
+
+/** The count, now above the limit, for which the server refused a run. */
+export function refusedCount(error: unknown): Pick<PubmedCheckRead, 'count' | 'limit'> | null {
+  if (!(error instanceof ApiError) || !isTooLarge(error)) return null;
+  const count = Number(error.details?.count);
+  const limit = Number(error.details?.limit);
+  // Without both there is no count to say.
+  return Number.isFinite(count) && Number.isFinite(limit) ? {count, limit} : null;
+}
+
+/** Why a run started from PubMed's row did not happen. The row itself offers what to do about too many records. */
+export function plannedRunMessage(error: unknown): string {
+  if (isStrategyChanged(error)) return t('search', 'protocolChanged');
+  const over = refusedCount(error);
+  return over ? tooLargeMessage(over.count, over.limit) : searchErrorMessage(error);
 }
 
 /** A run refused to this person, or for a project not found, says why in the server's own words. */

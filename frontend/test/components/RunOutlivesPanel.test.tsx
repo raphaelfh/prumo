@@ -28,6 +28,7 @@ import {
   strategyRead,
   word,
 } from '@/test/helpers/searchHarness';
+import {runReady, serveRuns} from '@/test/helpers/pubmedRow';
 import {server} from '@/test/mocks/server';
 
 const TITLE = 'Search ClinicalTrials.gov';
@@ -36,6 +37,8 @@ const button = (name: string | RegExp) => screen.getByRole('button', {name});
 const press = (name: string | RegExp) => userEvent.click(button(name));
 const param = (name: string) => new URLSearchParams(window.location.search).get(name);
 const noPanel = () => waitFor(() => expect(screen.queryByRole('heading', {name: TITLE})).toBeNull());
+/** The paste panel: PubMed's row has a Run of its own. */
+const inPaste = () => within(screen.getByRole('region', {name: 'Paste a PubMed query'}));
 const newRow = () => document.querySelector('[data-search-id="new"]');
 
 function setUp() {
@@ -144,7 +147,7 @@ async function pasteHeld(answer: () => Response = () => HttpResponse.json({ok: t
   renderSearch(`${LIST_PATH}&searchPanel=paste`);
   await userEvent.type(await screen.findByRole('textbox', {name: 'PubMed query'}), 'asthma');
   await press('Check on PubMed');
-  await userEvent.click(await screen.findByRole('button', {name: /Run and import/}));
+  await userEvent.click(await inPaste().findByRole('button', {name: /Run and import/}));
   await screen.findByRole('button', {name: 'Running...'});
   await waitFor(() => expect(runs.count).toBe(1));
   return {release, runs};
@@ -219,7 +222,7 @@ describe('a pasted PubMed run whose panel was closed', () => {
     const {release} = await pasteHeld(refused);
     release();
     await screen.findByRole('alert');
-    await waitFor(() => expect(button(/Run and import/)).toHaveAttribute('aria-disabled', 'false'));
+    await waitFor(() => expect(inPaste().getByRole('button', {name: /Run and import/})).toHaveAttribute('aria-disabled', 'false'));
     await press('Close');
     await press('Leave without saving');
     await noBox();
@@ -280,7 +283,7 @@ describe('what was told of a run that ended', () => {
     await openPaste();
     await userEvent.type(screen.getByRole('textbox', {name: 'PubMed query'}), 'asthma');
     await press('Check on PubMed');
-    await userEvent.click(await screen.findByRole('button', {name: /Run and import/}));
+    await userEvent.click(await inPaste().findByRole('button', {name: /Run and import/}));
     release();
     await screen.findByRole('alert');
     saved();
@@ -326,7 +329,7 @@ describe('a run that ends while Search is on screen', () => {
     renderSearch(`${LIST_PATH}&searchPanel=paste`);
     await userEvent.type(await screen.findByRole('textbox', {name: 'PubMed query'}), 'asthma');
     await press('Check on PubMed');
-    await userEvent.click(await screen.findByRole('button', {name: /Run and import/}));
+    await userEvent.click(await inPaste().findByRole('button', {name: /Run and import/}));
     await endsInSearch(saved, release);
   });
 });
@@ -368,6 +371,18 @@ describe('a run that is saved while Articles is shown', () => {
       async () => {
         const {saved} = setUp();
         return {saved, release: (await pasteHeld()).release};
+      },
+    ],
+    [
+      "the run of PubMed's row",
+      async () => {
+        const {saved} = setUp();
+        const runs = serveRuns();
+        const release = runs.hold();
+        renderSearch(LIST_PATH);
+        await userEvent.click(await runReady());
+        await waitFor(() => expect(runs.bodies).toHaveLength(1));
+        return {saved, release};
       },
     ],
     [

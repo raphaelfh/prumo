@@ -80,6 +80,8 @@ export function serveSearches(searches: () => SearchRow[], canReview = true) {
   let gate: Promise<void> | null = null;
   const reads = {
     count: 0,
+    /** Answers instead of the list. */
+    fail: null as null | (() => Response),
     hold(): () => void {
       let open = () => {};
       gate = new Promise<void>((resolve) => (open = resolve));
@@ -93,7 +95,7 @@ export function serveSearches(searches: () => SearchRow[], canReview = true) {
     http.get(SEARCHES_URL, async () => {
       reads.count += 1;
       await gate;
-      return HttpResponse.json({ok: true, data: {searches: searches(), can_review: canReview}});
+      return reads.fail?.() ?? HttpResponse.json({ok: true, data: {searches: searches(), can_review: canReview}});
     }),
   );
   return reads;
@@ -473,7 +475,7 @@ export function renderSearch(path: string = LIST_PATH, {protocol = createProtoco
   window.history.replaceState(null, '', '/dashboard');
   window.history.pushState(null, '', path);
   const queryClient = new QueryClient({defaultOptions: {queries: {...queries, retry: false, gcTime: queries?.gcTime ?? 0}}});
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <HeaderActionsProvider>
@@ -486,6 +488,7 @@ export function renderSearch(path: string = LIST_PATH, {protocol = createProtoco
       </BrowserRouter>
     </QueryClientProvider>,
   );
+  return {...view, queryClient};
 }
 
 export const REGISTER_URL = '*/api/v1/projects/:projectId/searches/clinicaltrials';

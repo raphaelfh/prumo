@@ -83,7 +83,8 @@ describe('SearchSection', () => {
     expect(databases.getByText('Not searched')).toBeInTheDocument();
     expect(screen.queryByText('No search yet')).toBeNull();
     expect(screen.queryByRole('button', {name: 'Build a search'})).toBeNull();
-    await userEvent.click(databases.getByRole('button', {name: 'Paste a PubMed query'}));
+    const header = within(screen.getByRole('banner'));
+    await userEvent.click(header.getByRole('button', {name: 'Paste a PubMed query'}));
     expect(await screen.findByRole('textbox', {name: 'PubMed query'})).toBeInTheDocument();
   });
 

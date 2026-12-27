@@ -6,6 +6,7 @@ import {useForm, useFormState} from 'react-hook-form';
 import {useSearchParams} from 'react-router';
 
 import {RISImportDialog} from '@/components/articles/RISImportDialog';
+import {LINE_LINK} from '@/components/protocol/draftCopy';
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {CorrectSearchDialog} from '@/components/search/CorrectSearchDialog';
 import {LogSearchPanel} from '@/components/search/LogSearchPanel';
@@ -18,28 +19,47 @@ import {WithdrawSearchDialog} from '@/components/search/WithdrawSearchDialog';
 import {Button} from '@/components/ui/button';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
 import {useViewActive} from '@/contexts/ViewActiveContext';
-import {useSourcesQuery} from '@/hooks/protocol/useProtocolQuery';
+import {useFreshSources} from '@/hooks/search/useFreshSources';
 import {forgetRun} from '@/hooks/search/useHeldRun';
 import {usePanelGuard} from '@/hooks/search/usePanelGuard';
 import {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
 import {useRunRegister} from '@/hooks/search/useRegisterSearch';
-import {useSearches} from '@/hooks/search/useSearches';
 import {useStrategyRead} from '@/hooks/search/useStrategyRead';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
 import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
+import {searchState} from '@/lib/protocol/searchState';
 import {searchViewLink} from '@/lib/protocol/view';
+import {isLivePubmed, queryOnOffer, type QueryOnOffer} from '@/lib/search/queryOnOffer';
 import {importUnderWay} from '@/lib/search/rowStatus';
-import {registerErrorMessage, runEndedMessage, searchErrorMessage} from '@/lib/search/searchErrors';
+import {
+  plannedRunMessage,
+  registerErrorMessage,
+  runEndedMessage,
+  RunNotSent,
+  searchErrorMessage,
+} from '@/lib/search/searchErrors';
 import {emptyLogValues, logSearchSchema, logValuesOf, type LogSearchForm} from '@/lib/search/searchForm';
 import {sourceGroups} from '@/lib/search/sourceGroups';
 import {searchSourceLabel, type ImportSearch, type SearchSource} from '@/lib/search/sources';
 import type {SearchStarted, SearchRow} from '@/services/searchService';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 
-/** What is in the paste box. `seed` is the text *Run again* put there; `load` remounts the panel. */
-const EMPTY_BOX = {text: '', seed: '', load: 0};
+/**
+ * What is in the paste box. `seed` is the text a row put there, `note` its line on why; `load` remounts
+ * the panel.
+ */
+interface Box {
+  text: string;
+  seed: string;
+  load: number;
+  note: string | null;
+}
+const EMPTY_BOX: Box = {text: '', seed: '', load: 0, note: null};
+
+/** What starts a run here: a panel, or PubMed's row. */
+type RunFrom = 'paste' | 'register' | 'plan';
 
 /** The log panel besides its form. `session` remounts it; `saved` is the search its first file made. */
 const EMPTY_LOG = {session: 0, saved: null as LoggedSearch | null, lostAt: null as number | null};
@@ -70,17 +90,24 @@ interface Change {
 }
 
 export function SearchSection({projectId}: {projectId: string}) {
-  const {data, isError, dataUpdatedAt, refetch} = useSearches(projectId);
+  // The databases and the query of the protocol, and the searches. These never wait for the protocol:
+  // its rows join when it answers.
+  const {sources, searches, state, ask} = useFreshSources(projectId);
+  const {data, isError, dataUpdatedAt} = searches;
   const [searchParams] = useSearchParams();
   // False while Articles is shown: this view is kept under it.
   const active = useViewActive();
   const panel = searchParams.get('searchPanel');
   // The strategy: the register panel searches its concepts, and one gives PubMed a row.
   const reading = useStrategyRead(projectId, true);
-  // The databases of the protocol. The searches never wait for them: their rows join when it answers.
-  const sources = useSourcesQuery(projectId, true);
+  // After *Start over* there is none, though the server still holds one.
+  const working = reading.document ? reading.saved : null;
+  // Until the protocol was read nobody knows whether it holds a query of its own.
+  const offer = sources.answered ? queryOnOffer(sources.read, working) : null;
+  const differs = working !== null && sources.read !== null && searchState(sources.read, working.query_text) === 'different';
   const pubmedReady = reading.document !== null || (sources.read !== null && sources.read.origin !== 'none');
   const groups = sourceGroups(data?.searches ?? [], sources.read?.databases ?? [], pubmedReady);
+  const pubmedRow = groups.databases.find(({source}) => source === 'pubmed');
   // The two registers always have a row, so they alone are nothing.
   const nothingYet =
     data?.searches.length === 0 && groups.databases.length === 0 && !groups.registers.some((group) => group.planned);
@@ -88,12 +115,12 @@ export function SearchSection({projectId}: {projectId: string}) {
   const settled =
     (reading.page !== undefined || reading.loadError !== null) && (sources.answered || sources.error !== null);
   // The last search run here: said when its import did not start.
-  const [saved, setSaved] = useState<(SearchStarted & {from: 'paste' | 'register'}) | null>(null);
+  const [saved, setSaved] = useState<(SearchStarted & {from: RunFrom}) | null>(null);
   // The search whose row takes the focus, once it is in the list. `away`: it was saved while Articles was shown.
   const [toFocus, setToFocus] = useState<{id: string; away: boolean} | null>(null);
   const guardedNavigate = useGuardedNavigate();
   // Opens the Search view of the protocol; it starts nothing.
-  const onBuild = () => guardedNavigate(searchViewLink(projectId));
+  const onSearch = () => guardedNavigate(searchViewLink(projectId));
   const [box, setBox] = useState(EMPTY_BOX);
   const [log, setLog] = useState(EMPTY_LOG);
   const [files, setFiles] = useState<Files | null>(null);
@@ -113,6 +140,8 @@ export function SearchSection({projectId}: {projectId: string}) {
   // Held here: a run must not go with its panel, or how it ended would be told to nobody.
   const pasteRun = useRunPubmedQuery(projectId, {onRefused: (_error, {query}) => keepRefusedQuery(projectId, query)});
   const registerRun = useRunRegister(projectId);
+  // The run of PubMed's row. A refused one keeps no text for the box: the protocol has it.
+  const planRun = useRunPubmedQuery(projectId, {why: plannedRunMessage});
 
   // The text of a run under way was sent: closing its panel loses nothing.
   const sentQuery = pasteRun.isPending ? pasteRun.variables.query : null;
@@ -150,11 +179,13 @@ export function SearchSection({projectId}: {projectId: string}) {
 
   // A run's answer outlives the render that sent it, and may outlive its panel: it goes to the
   // latest handler, which does not close a panel opened since.
-  const runSaved = (from: 'paste' | 'register', run: SearchStarted) => {
+  const runSaved = (from: RunFrom, run: SearchStarted) => {
     setSaved({...run, from});
     // A later query was saved: an earlier refused one is not offered again.
     if (from === 'paste') dropRefusedQuery(projectId);
-    setToFocus(shown === from ? {id: run.search_id, away: !active} : null);
+    // A run of the row has no panel: a panel open by now keeps the focus.
+    const stillThere = from === 'plan' ? shown === null : shown === from;
+    setToFocus(stillThere ? {id: run.search_id, away: !active} : null);
     if (shown === from) guard.done();
   };
   const latestRunSaved = useRef(runSaved);
@@ -177,11 +208,13 @@ export function SearchSection({projectId}: {projectId: string}) {
       source: 'clinicaltrials',
       why: (error: Error) => registerErrorMessage(error, sameStrategy ? reading : {document: null}, 'run'),
     },
+    // No panel: PubMed's row says it, for as long as there is one.
+    {panel: 'plan', run: planRun, source: 'pubmed', why: plannedRunMessage},
   ] as const;
   // Another search is started or saved: what was told of an earlier run is over.
-  const forgetEndedRuns = () => {
+  const forgetEndedRuns = (but?: RunFrom) => {
     for (const held of heldRuns) {
-      if (held.panel !== shown) forgetRun(held.run);
+      if (held.panel !== shown && held.panel !== but) forgetRun(held.run);
     }
   };
   // As a run's answer, that of a logged search goes to the latest handler: Articles may be shown by then.
@@ -194,10 +227,10 @@ export function SearchSection({projectId}: {projectId: string}) {
   useEffect(() => {
     latestSearchLogged.current = searchLogged;
   });
-  // A save from either panel.
+  // A save from a panel, or from PubMed's row.
   const forgetOnSave = useEffectEvent(forgetEndedRuns);
   useEffect(() => {
-    if (saved) forgetOnSave();
+    if (saved) forgetOnSave(saved.from);
   }, [saved]);
 
   // Once the list shows that import under way, "did not start" is over for good.
@@ -207,7 +240,7 @@ export function SearchSection({projectId}: {projectId: string}) {
 
   // A toast already said that its import did not start: over for good too.
   const [toldId, setToldId] = useState<string | null>(null);
-  const savedRun = saved?.from === 'paste' ? pasteRun : registerRun;
+  const savedRun = {paste: pasteRun, register: registerRun, plan: planRun}[saved?.from ?? 'paste'];
   if (saved && savedRun.told && savedRun.data?.search_id === saved.search_id && saved.search_id !== toldId) {
     setToldId(saved.search_id);
   }
@@ -218,10 +251,29 @@ export function SearchSection({projectId}: {projectId: string}) {
     forgetEndedRuns();
     guard.open('paste');
   };
-  const runAgain = (query: string) => {
+  const openBox = (text: string, note: string | null) => {
     setSaved(null);
     forgetEndedRuns();
-    guard.open('paste', () => setBox(({load}) => ({text: query, seed: query, load: load + 1})));
+    guard.open('paste', () => setBox(({load}) => ({text, seed: text, load: load + 1, note})));
+  };
+
+  /** The press of PubMed's row. It reads both again before it sends, so it says what it stood on. */
+  const runOffer = ({query, version}: QueryOnOffer) => {
+    const seen = (data?.searches ?? []).filter(isLivePubmed).map((row) => row.id);
+    const taken = planRun.mutate(
+      {query, strategyVersion: version, checked: {seen, working}},
+      {
+        onSuccess: (run) => latestRunSaved.current('plan', run),
+        onError: (error) => {
+          // Refused or lost: what was read may be old. The strategy is read again with every ended run.
+          if (!(error instanceof RunNotSent)) ask();
+        },
+      },
+    );
+    // A second press before the first is on screen says nothing new, and must not drop the first.
+    if (!taken) return;
+    setSaved(null);
+    forgetEndedRuns('plan');
   };
 
   const openRegister = () => {
@@ -326,6 +378,7 @@ export function SearchSection({projectId}: {projectId: string}) {
           key={box.load}
           projectId={projectId}
           text={box.text}
+          note={box.note ?? undefined}
           onTextChange={(text) => setBox((current) => ({...current, text}))}
           run={pasteRun}
           onSaved={(run) => latestRunSaved.current('paste', run)}
@@ -336,7 +389,7 @@ export function SearchSection({projectId}: {projectId: string}) {
         <RegisterPanel
           projectId={projectId}
           reading={reading}
-          onBuild={onBuild}
+          onBuild={onSearch}
           onLogIctrp={() => logSource('ictrp', null)}
           run={registerRun}
           onStarted={(run) => latestRunSaved.current('register', run)}
@@ -424,7 +477,8 @@ export function SearchSection({projectId}: {projectId: string}) {
       {heldRuns.map(
         ({panel: from, run, source, why}) =>
           run.error &&
-          shown !== from && (
+          shown !== from &&
+          !(from === 'plan' && pubmedRow) && (
             <RunEndedAlert
               key={from}
               message={runEndedMessage(source, why(run.error))}
@@ -447,7 +501,7 @@ export function SearchSection({projectId}: {projectId: string}) {
           {isError && (
             <div role="alert" className="flex flex-wrap items-center gap-x-2 text-destructive">
               <p>{t('search', 'loadErrorTitle')}</p>
-              <Button variant="ghost" size="xs" onClick={() => void refetch()}>
+              <Button variant="ghost" size="xs" onClick={ask}>
                 {t('search', 'retry')}
               </Button>
             </div>
@@ -459,7 +513,7 @@ export function SearchSection({projectId}: {projectId: string}) {
               <p className="text-muted-foreground">{t('search', 'emptyBody')}</p>
               {data.can_review && (
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button variant="outline" size="sm" onClick={onBuild}>
+                  <Button variant="outline" size="sm" onClick={onSearch}>
                     {t('strategy', 'build')}
                   </Button>
                   <Button variant="outline" size="sm" onClick={openPaste}>
@@ -472,6 +526,23 @@ export function SearchSection({projectId}: {projectId: string}) {
               )}
             </div>
           )}
+          {/* The searches have an alert of their own. PubMed's row says it while it offers a run. */}
+          {state === 'failed' && !isError && !(data.can_review && pubmedRow?.state === 'planned') && (
+            <div role="alert" className="flex flex-wrap items-center gap-x-2 text-destructive">
+              <p>{t('search', 'sourcesUnread')}</p>
+              <Button variant="ghost" size="xs" onClick={ask}>
+                {t('search', 'retry')}
+              </Button>
+            </div>
+          )}
+          {differs && (
+            <div className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
+              <p>{t('search', 'strategyDiffers')}</p>
+              <Button variant="link" size="xs" className={LINE_LINK} onClick={onSearch}>
+                {t('protocolSearch', 'openSearch')}
+              </Button>
+            </div>
+          )}
           <SourceList
             databases={groups.databases}
             registers={groups.registers}
@@ -479,12 +550,24 @@ export function SearchSection({projectId}: {projectId: string}) {
             // A dialog gives the focus back to its row; a search just saved takes it.
             focusId={change?.row.id ?? (files?.open ? files.searchId : null) ?? toFocus?.id ?? null}
             canReview={data.can_review}
-            onPaste={openPaste}
+            pubmed={{
+              projectId,
+              sources,
+              state,
+              ask,
+              reading,
+              offer,
+              run: planRun,
+              pasteBusy: pasteRun.isBusy,
+              onRun: runOffer,
+              onSearch,
+              onOpenBox: openBox,
+            }}
             onSearchRegister={openRegister}
             onLog={logSource}
             actions={{
               projectId,
-              onRunAgain: data.can_review ? runAgain : undefined,
+              onRunAgain: data.can_review ? (query) => openBox(query, null) : undefined,
               onAddFile: data.can_review ? addFile : undefined,
               onLogAgain: data.can_review ? logAgain : undefined,
               onCorrect: (row) => openChange(row, 'correct'),
@@ -497,7 +580,7 @@ export function SearchSection({projectId}: {projectId: string}) {
         <ErrorState
           title={t('search', 'loadErrorTitle')}
           message={t('search', 'loadErrorMessage')}
-          onRetry={() => void refetch()}
+          onRetry={ask}
         />
       ) : (
         <SearchListSkeleton />

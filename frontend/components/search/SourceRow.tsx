@@ -2,6 +2,7 @@
 import {ChevronRight} from 'lucide-react';
 import {useId, useState} from 'react';
 
+import {PubmedPlan, type PubmedPlanSource} from '@/components/search/PubmedPlan';
 import {SearchListRow, type RowActions} from '@/components/search/SearchListRow';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
@@ -20,7 +21,8 @@ export interface SourceRowActions {
   focusId: string | null;
   /** The person may run and log searches. */
   canReview: boolean;
-  onPaste: () => void;
+  /** What PubMed's row offers to run. */
+  pubmed: PubmedPlanSource;
   onSearchRegister: () => void;
   onLog: (source: SearchSource, label: string | null) => void;
   /** The writes of a run. */
@@ -87,24 +89,9 @@ const HELP: Partial<Record<SearchSource, 'offerRegister' | 'offerIctrp'>> = {
   ictrp: 'offerIctrp',
 };
 
-/** The one action of a source that waits; WHO ICTRP keeps it once searched. */
-function WaitingAction({
-  group: {source, label},
-  nameId,
-  onPaste,
-  onLog,
-}: {group: SourceGroup; nameId: string} & Pick<SourceRowActions, 'onPaste' | 'onLog'>) {
-  const paste = source === 'pubmed';
-  return (
-    <Button variant="outline" size="sm" aria-describedby={nameId} onClick={paste ? onPaste : () => onLog(source, label)}>
-      {paste ? t('search', 'pasteOpen') : t('search', 'logThis')}
-    </Button>
-  );
-}
-
 export function SourceRow({group, ...props}: {group: SourceGroup} & SourceRowActions) {
   const {source, label, newest, others, withdrawn, earlierUnfinished, state} = group;
-  const {comparedWith, focusId, canReview, onSearchRegister, actions} = props;
+  const {comparedWith, focusId, canReview, onSearchRegister, onLog, pubmed, actions} = props;
   const nameId = useId();
   const isNarrow = useIsNarrow();
   const help = HELP[source];
@@ -112,6 +99,11 @@ export function SourceRow({group, ...props}: {group: SourceGroup} & SourceRowAct
     // Takes the focus when the panel that opened the closed one is gone.
     <Button variant="outline" size="sm" aria-describedby={nameId} data-offer-register onClick={onSearchRegister}>
       {t('register', 'title')}
+    </Button>
+  );
+  const log = canReview && (
+    <Button variant="outline" size="sm" aria-describedby={nameId} onClick={() => onLog(source, label)}>
+      {t('search', 'logThis')}
     </Button>
   );
   const folds = [
@@ -145,11 +137,7 @@ export function SourceRow({group, ...props}: {group: SourceGroup} & SourceRowAct
           {earlierUnfinished && <p className="max-w-[36em] text-muted-foreground">{t('search', 'earlierUnfinished')}</p>}
           {register && <div className="mt-1">{register}</div>}
           {/* Its searches are made on its own site: the next one is logged from here too. */}
-          {source === 'ictrp' && canReview && (
-            <div className="mt-1">
-              <WaitingAction group={group} nameId={nameId} {...props} />
-            </div>
-          )}
+          {source === 'ictrp' && log && <div className="mt-1">{log}</div>}
         </>
       ) : (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -162,10 +150,14 @@ export function SourceRow({group, ...props}: {group: SourceGroup} & SourceRowAct
                 <p>{waitingWords(group)}</p>
                 {help && canReview && <p>{t('register', help)}</p>}
               </div>
-              {register || (canReview && <WaitingAction group={group} nameId={nameId} {...props} />)}
+              {register || (source !== 'pubmed' && log)}
             </>
           )}
         </div>
+      )}
+      {/* In one place, waiting or searched: what a press said stays, and its status is read out. */}
+      {source === 'pubmed' && (
+        <PubmedPlan {...pubmed} waiting={state === 'planned'} canReview={canReview} nameId={nameId} />
       )}
       {folds.map(
         ({key, rows, title}) =>
