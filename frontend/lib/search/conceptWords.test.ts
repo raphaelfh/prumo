@@ -67,6 +67,8 @@ describe('the words of a concept in a text', () => {
     expect(marks('E coli', 'E. coli')).toEqual([]);
     expect(marks(nearby('E. coli infection'), 'Infection E. coli')).toEqual(['Infection E. coli']);
     expect(marks(nearby('E. coli infection'), 'Infection. E. coli')).toEqual([]);
+    // The one after the last word is the term's own too: that word may come before another.
+    expect(marks(nearby('heart U.S.'), 'The U.S. heart')).toEqual(['U.S. heart']);
   });
 
   it('wildcards', () => {
@@ -117,6 +119,11 @@ describe('the words of a concept in a text', () => {
   it('a hostile term ends', () => {
     const stars = `aaaa${'*a'.repeat(59)}*b`;
     expect(marks(stars, 'a'.repeat(100_000))).toEqual([]);
+    // Its two ends fit, so the scan reads the word through, once.
+    const scanned = `aaaa${'*a'.repeat(58)}*c*b`;
+    const long = 'a'.repeat(99_999);
+    expect(marks(scanned, `${long}b`)).toEqual([]);
+    expect(marks(scanned, `${long}cb`)).toEqual([`${long}cb`]);
     const terms = Array.from({length: 1000}, (_, n) => word(n % 2 ? `word${n} other` : `same${n}*`));
     const text = Array.from({length: 20_000}, (_, n) => `word${n % 1000}`).join(' ');
     expect(marked([concept('1', ...terms)], text)).toEqual([]);
