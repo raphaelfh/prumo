@@ -28,7 +28,8 @@ transaction lock. A `source` column marks reports that came through MCP.
   (written `PT` below; it targets the private database `prumo_mcp`). Never point anything at the shared `postgres` database.
 - Never reach the real Linear, Celery broker or an AI model: stub them.
 - `source` values: `in_app`, `mcp`. Tool limits: 5 per minute per credential, 10 per user in 24 hours.
-- Before the PR is armed: if 0117 is on dev, `down_revision` of 0118 and the downgrade target of its round-trip test name 0117.
+- Migration numbers, agreed with the search session: this one is 0117 (parent 0116), search's is 0118. Whoever merges
+  second fixes the parent.
 - Tool fields: `type` in `bug|suggestion`; `summary` 5 to 120 characters; `description` 10 to 5,000.
 - Text says "asks you first"; never "cannot send without you".
 
@@ -45,7 +46,7 @@ transaction lock. A `source` column marks reports that came through MCP.
 ### Task 1: Source column, service rules and Linear mapping
 
 **Files:**
-- Create: `backend/alembic/versions/0118_feedback_report_source.py` (`down_revision = "0116_search_strategy_versions"`)
+- Create: `backend/alembic/versions/0117_feedback_report_source.py` (`down_revision = "0116_search_strategy_versions"`)
 - Modify: `backend/app/models/feedback.py`, `backend/app/services/feedback_service.py`, `backend/app/services/linear/feedback_mapping.py`
 - Test: `backend/tests/unit/test_linear_feedback_mapping.py`, `backend/tests/unit/test_feedback_forward_task.py`,
   `backend/tests/unit/test_feedback_models.py`, `backend/tests/integration/test_feedback_service.py`,
@@ -101,8 +102,8 @@ async def test_another_user_has_their_own_limit(db_session): ...
 async def test_source_check_refuses_other_values(db_session): ...    # IntegrityError
 ```
 
-  In `test_migration_roundtrip.py`: the head pin becomes `0118_feedback_report_source`, plus
-  `test_0118_source_column_roundtrip` (a row written before the upgrade reads `in_app`; downgrade drops the column).
+  In `test_migration_roundtrip.py`: the head pin becomes `0117_feedback_report_source`, plus
+  `test_0117_source_column_roundtrip` (a row written before the upgrade reads `in_app`; downgrade drops the column).
   In `test_feedback_models.py`: add `source` to the expected columns.
 
 - [ ] **Step 6: Run** `PT pytest tests/integration/test_feedback_service.py tests/unit/test_feedback_models.py -q`. Expected: FAIL.

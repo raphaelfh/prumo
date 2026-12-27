@@ -120,8 +120,9 @@ never says "delivered". Queueing runs off the event loop. If queueing fails afte
 report id.
 
 **F11 Source.** `feedback_reports.source`: `in_app` (server default) or `mcp`, with a CHECK. One additive migration; its
-number is 0118: 0117 belongs to the search session and is not in dev yet. Whoever merges second fixes the parent.
-`source` is an argument of the service, never a field of `FeedbackCreate`, so an app client cannot set it. Linear label: `source:mcp`; `source:in-app` is unchanged.
+number is 0117, agreed with the search session, whose migration is 0118; the parent is 0116. Whoever merges second fixes
+the parent. `source` is an argument of the service, never a field of `FeedbackCreate`, so an app client cannot set it.
+Linear label: `source:mcp`; `source:in-app` is unchanged.
 
 **F12 Linear text.** For `mcp` reports the description goes into a fenced code block whose fence is longer than any run of
 backticks inside, so links, images and mentions stay inert. The title is reduced to one line. App reports keep their format.

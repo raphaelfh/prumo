@@ -3,7 +3,7 @@
 Every row written before this one came from the app's form, so the server default fills
 them with ``in_app``.
 
-Revision ID: 0118_feedback_report_source
+Revision ID: 0117_feedback_report_source
 Revises: 0116_search_strategy_versions
 Create Date: 2026-12-27
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision = "0118_feedback_report_source"
+revision = "0117_feedback_report_source"
 down_revision = "0116_search_strategy_versions"
 branch_labels = None
 depends_on = None
