@@ -4,10 +4,18 @@
  * One save runs at a time and sends the newest draft; one that fails while the
  * strategy is not on screen says so and leads back.
  */
-import {useQuery, useQueryClient} from '@tanstack/react-query';
+import {useQueryClient} from '@tanstack/react-query';
 import {useEffect, useRef} from 'react';
 import {toast} from 'sonner';
 
+import {
+  followsServer,
+  isDirty,
+  newer,
+  strategyView,
+  useStrategyRead,
+  type StrategyReading,
+} from '@/hooks/search/useStrategyRead';
 import {useSingleFlightMutation} from '@/hooks/shared/useSingleFlightMutation';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {ApiError} from '@/integrations/api/client';
@@ -15,7 +23,7 @@ import {t} from '@/lib/copy';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {isAnswerLost, strategySaveMessage} from '@/lib/search/searchErrors';
 import {documentToSave, sameDocument, type StrategyDocument} from '@/lib/search/strategyDocument';
-import {fetchStrategy, saveStrategy, type StrategyPageRead, type StrategyRead} from '@/services/strategyService';
+import {saveStrategy, type StrategyPageRead, type StrategyRead} from '@/services/strategyService';
 import {forThisAccount} from '@/stores/protocolStartText';
 import {
   notSavedToastId,
@@ -27,14 +35,7 @@ import {
 
 const SAVE_DELAY_MS = 800;
 
-export interface StrategyDraft {
-  page: StrategyPageRead | undefined;
-  /** Why the strategy could not be read. */
-  loadError: Error | null;
-  /** Reads the strategy and the searches list again. */
-  reload(): void;
-  /** `null`: nothing saved, or after `startOver`. */
-  document: StrategyDocument | null;
+export interface StrategyDraft extends StrategyReading {
   /**
    * Whether the draft took it: not before the read answered, nor during a conflict. `from` is the
    * version `next` was written over, when a newer one has arrived since: the
@@ -52,25 +53,16 @@ export interface StrategyDraft {
   flush(): void;
   /** The person chose to leave without saving: unmounting drops the draft, unless they edit again. */
   abandon(): void;
-  /** The version this draft started from, with its query text. */
-  saved: StrategyRead | null;
   state: 'saved' | 'waiting' | 'saving' | 'failed' | 'conflict';
   /** Why the last save failed, while `state` is `failed`. */
   failure: unknown;
   conflict: StrategySession['conflict'];
   useTheirs(): void;
   retry(): void;
-  /** An edit not saved, a refused text, or a conflict not answered. */
-  unsaved: boolean;
   /** Nothing is unsaved that leaving the section would not send. */
   sentOnLeave: boolean;
   /** Grows when the document is replaced from outside its editor, which then starts again. */
   revision: number;
-}
-
-/** The newer of the cached strategy and one just answered: an older read never wins. */
-function newer(cached: StrategyRead | null | undefined, next: StrategyRead | null): StrategyRead | null {
-  return cached && (next === null || next.row_version < cached.row_version) ? cached : next;
 }
 
 /** Something is not saved and the strategy is not on screen: say why, and lead back to it. No error is a conflict. */
@@ -91,37 +83,12 @@ function tellLeft(projectId: string, error: unknown, openStrategy: () => void) {
   });
 }
 
-function isDirty({local, lost}: StrategySession): boolean {
-  if (!local?.document) return false;
-  return lost.length > 0 || local.base === null || !sameDocument(local.document, local.base.document);
-}
-
-/** Whether what is on screen is the server's: nothing typed here would be replaced. */
-function followsServer(session: StrategySession, server: StrategyRead | null): boolean {
-  const {local} = session;
-  if (!local) return true;
-  if (session.conflict || session.refused || isDirty(session)) return false;
-  // After *Start over* the saved one stays away.
-  if (!local.document && local.base) return false;
-  return (server?.row_version ?? 0) > (local.base?.row_version ?? 0);
-}
-
 /** `enabled`: the strategy was opened in this visit; `visible`: it is on screen now. */
 export function useStrategyDraft(projectId: string, enabled: boolean, visible: boolean): StrategyDraft {
   const queryClient = useQueryClient();
   const key = screeningKeys.strategy(projectId);
   const guardedNavigate = useGuardedNavigate();
-  const query = useQuery({
-    queryKey: key,
-    queryFn: async (): Promise<StrategyPageRead> => {
-      const result = await fetchStrategy(projectId);
-      if (!result.ok) throw result.error;
-      const cached = queryClient.getQueryData<StrategyPageRead>(key);
-      return {...result.data, strategy: newer(cached?.strategy, result.data.strategy)};
-    },
-    enabled,
-    refetchOnMount: 'always',
-  });
+  const {page, loadError, reload} = useStrategyRead(projectId, enabled);
 
   const session = useStrategySession(projectId);
   // The store is the truth the save loop reads, after an unmount too.
@@ -251,6 +218,8 @@ export function useStrategyDraft(projectId: string, enabled: boolean, visible: b
 
   // Leaving the section, by Back too, sends what waits, unless the person chose to drop it.
   const leave = () => {
+    // Never opened in this visit: what an earlier one left stays as it is.
+    if (!enabled) return;
     const {local, refused, status, conflict} = current();
     // Nothing was written, or it went with its account.
     if (!local && !conflict) return;
@@ -278,30 +247,16 @@ export function useStrategyDraft(projectId: string, enabled: boolean, visible: b
     };
   }, [visible, projectId]);
 
-  const server = query.data?.strategy ?? null;
-  const following = followsServer(session, server);
-  const document = following ? (server?.document ?? null) : (session.local?.document ?? null);
-  const saved = following ? server : (session.local?.base ?? null);
-  const dirty = !following && isDirty(session);
-  const unsaved = dirty || session.refused || session.conflict !== null;
-  const state = session.conflict
-    ? 'conflict'
-    : session.status !== 'idle'
-      ? session.status
-      : dirty
-        ? 'waiting'
-        : 'saved';
+  const server = page?.strategy ?? null;
+  const {document, saved, unsaved, state} = strategyView(session, server);
 
   return {
-    page: query.data,
-    loadError: query.error,
-    reload() {
-      void query.refetch();
-      readSearchesAgain();
-    },
+    page,
+    loadError,
+    reload,
     document,
     edit(next, from) {
-      if (!query.data || current().conflict) return false;
+      if (!page || current().conflict) return false;
       abandoned.current = false;
       const {local, status} = current();
       const base = from !== undefined ? from : followsServer(current(), server) ? server : (local?.base ?? null);

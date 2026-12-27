@@ -23,7 +23,7 @@ import {usePanelGuard} from '@/hooks/search/usePanelGuard';
 import {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
 import {useRunRegister} from '@/hooks/search/useRegisterSearch';
 import {useSearches} from '@/hooks/search/useSearches';
-import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
+import {useStrategyRead} from '@/hooks/search/useStrategyRead';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
 import {importUnderWay} from '@/lib/search/rowStatus';
@@ -66,8 +66,6 @@ interface Change {
 
 interface SearchSectionProps {
   projectId: string;
-  /** The strategy, whose concepts the register panel searches. */
-  draft: StrategyDraft;
   /** The Sources view is on screen. Hidden, it keeps what is typed and leaves the header alone. */
   visible: boolean;
   /** The last search run from either view: said when its import did not start. */
@@ -86,11 +84,13 @@ interface SearchSectionProps {
 }
 
 export function SearchSection(props: SearchSectionProps) {
-  const {projectId, draft, visible, saved, toFocus, onStarted, onFocus} = props;
+  const {projectId, visible, saved, toFocus, onStarted, onFocus} = props;
   const {unsavedStrategy, strategySentOnLeave, onAbandonStrategy, onBuild} = props;
   const {data, isError, dataUpdatedAt, refetch} = useSearches(projectId);
   const [searchParams] = useSearchParams();
   const panel = searchParams.get('searchPanel');
+  // The strategy, whose concepts the register panel searches.
+  const reading = useStrategyRead(projectId, panel === 'register');
   const [box, setBox] = useState(EMPTY_BOX);
   const [log, setLog] = useState(EMPTY_LOG);
   const [files, setFiles] = useState<Files | null>(null);
@@ -162,7 +162,7 @@ export function SearchSection(props: SearchSectionProps) {
     latestRunSaved.current = runSaved;
   });
   // The words of a refused strategy are named by place: of another version there is nothing to name.
-  const sameStrategy = !draft.unsaved && registerRun.variables?.strategy_version === draft.saved?.row_version;
+  const sameStrategy = !reading.unsaved && registerRun.variables?.strategy_version === reading.saved?.row_version;
   // Each run with the panel that says how it ended while open.
   const heldRuns = [
     {
@@ -175,7 +175,7 @@ export function SearchSection(props: SearchSectionProps) {
       panel: 'register',
       run: registerRun,
       source: 'clinicaltrials',
-      why: (error: Error) => registerErrorMessage(error, sameStrategy ? draft : {document: null}, 'run'),
+      why: (error: Error) => registerErrorMessage(error, sameStrategy ? reading : {document: null}, 'run'),
     },
   ] as const;
   // Another search is started or saved: what was told of an earlier run is over.
@@ -309,7 +309,7 @@ export function SearchSection(props: SearchSectionProps) {
       {canReview && shown === 'register' && (
         <RegisterPanel
           projectId={projectId}
-          draft={draft}
+          reading={reading}
           onBuild={onBuild}
           onLogIctrp={logIctrp}
           run={registerRun}

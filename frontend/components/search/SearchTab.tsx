@@ -1,6 +1,6 @@
 /**
  * The Search section's two views. Both stay mounted once seen, one hidden, so a
- * switch loses no typed text; the strategy draft is read here, above both, and so
+ * switch loses no typed text; the strategy draft is owned here, above both, and so
  * is the search just started, which either view may start and Sources shows.
  */
 import {useCallback, useEffect, useRef, useState} from 'react';
@@ -21,9 +21,7 @@ export function SearchTab({projectId}: {projectId: string}) {
   const onStrategy = view === 'strategy';
   const [visited, setVisited] = useState(onStrategy);
   if (onStrategy && !visited) setVisited(true);
-  // The register panel reads the strategy too, without the view having been opened.
-  const registerOpen = searchParams.get('searchPanel') === 'register';
-  const draft = useStrategyDraft(projectId, visited || registerOpen, onStrategy);
+  const draft = useStrategyDraft(projectId, visited, onStrategy);
   // How many of its boxes hold a text that cannot be saved yet: only leaving the section asks about them.
   const [unfinished, setUnfinished] = useState(0);
   const onUnfinished = useCallback((change: 1 | -1) => setUnfinished((count) => count + change), []);
@@ -52,7 +50,6 @@ export function SearchTab({projectId}: {projectId: string}) {
     <>
       <SearchSection
         projectId={projectId}
-        draft={draft}
         visible={!onStrategy}
         saved={saved}
         toFocus={toFocus}
