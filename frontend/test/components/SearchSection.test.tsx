@@ -23,10 +23,14 @@ import {
 } from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 
-const rows = (group: string) =>
-  within(screen.getByRole('region', {name: group}))
-    .getAllByRole('listitem')
-    .filter((item) => item.hasAttribute('data-search-id'));
+/** The runs on screen: the newest of each source, and those of an open fold. */
+const rows = (group: string) => [
+  ...screen.getByRole('region', {name: group}).querySelectorAll<HTMLElement>('[data-search-id]'),
+];
+/** Opens every fold on screen. */
+async function openFolds() {
+  for (const fold of screen.getAllByRole('button', {name: /(other|withdrawn) runs?,/})) await userEvent.click(fold);
+}
 const ids = (group: string) => rows(group).map((item) => item.getAttribute('data-search-id'));
 
 afterEach(() => vi.useRealTimers());
@@ -69,14 +73,18 @@ describe('SearchSection', () => {
     expect(screen.queryByRole('textbox', {name: 'PubMed query'})).toBeNull();
   });
 
-  it('with a strategy and no search it opens Search, and says that nothing was run', async () => {
+  it('with a strategy and no search PubMed has a row, not searched, and nothing is called empty', async () => {
     serve(() => []);
     serveStrategy(strategyRead(textStrategy('asthma')));
     renderSearch();
-    expect(await screen.findByText('The strategy is in Search. It has not been run yet.')).toBeInTheDocument();
+    const databases = within(await screen.findByRole('region', {name: 'Databases'}));
+    expect(databases.getAllByRole('listitem')).toHaveLength(1);
+    expect(databases.getByText('PubMed')).toBeInTheDocument();
+    expect(databases.getByText('Not searched')).toBeInTheDocument();
+    expect(screen.queryByText('No search yet')).toBeNull();
     expect(screen.queryByRole('button', {name: 'Build a search'})).toBeNull();
-    await userEvent.click(screen.getByRole('button', {name: 'Open Search'}));
-    await waitFor(() => expect(window.location.search).toBe('?tab=protocol&protocolTab=search'));
+    await userEvent.click(databases.getByRole('button', {name: 'Paste a PubMed query'}));
+    expect(await screen.findByRole('textbox', {name: 'PubMed query'})).toBeInTheDocument();
   });
 
   it('a failed read offers to try again', async () => {
@@ -109,8 +117,10 @@ describe('SearchSection', () => {
   it('a withdrawn search is struck and says who and when', async () => {
     serve(() => [row({withdrawn_at: '2026-12-10T12:00:00Z', withdrawn_by_name: 'Bia'})]);
     renderSearch();
-    expect(await screen.findByText('Withdrawn by Bia on Dec 10, 2026')).toBeInTheDocument();
-    expect(screen.getByText('Embase').closest('s')).not.toBeNull();
+    await screen.findByRole('region', {name: 'Databases'});
+    await openFolds();
+    expect(screen.getByText('Withdrawn by Bia on Dec 10, 2026')).toBeInTheDocument();
+    expect(within(rows('Databases')[0]).getByText('Embase').closest('s')).not.toBeNull();
   });
 
   it('dates the last search of a source on its newest live row only', async () => {
@@ -122,6 +132,8 @@ describe('SearchSection', () => {
     ]);
     renderSearch();
     await screen.findByRole('region', {name: 'Databases'});
+    await openFolds();
+    expect(rows('Databases')).toHaveLength(4);
     const dated = rows('Databases')
       .filter((item) => within(item).queryByText(/^Last searched/))
       .map((item) => item.getAttribute('data-search-id'));
@@ -193,7 +205,7 @@ describe('SearchSection', () => {
     expect(line).toHaveTextContent('Could not load the searches');
     expect(rows('Databases')).toHaveLength(1);
 
-    serve(() => [row({}), row({id: 's2'})]);
+    serve(() => [row({}), row({id: 's2', source: 'scopus'})]);
     await userEvent.click(within(line).getByRole('button', {name: 'Try again'}));
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     expect(rows('Databases')).toHaveLength(2);
@@ -255,6 +267,7 @@ describe('a row and the files of its search', () => {
     ]);
     renderSearch();
     await screen.findByRole('region', {name: 'Databases'});
+    await openFolds();
     const offers = (name: string) =>
       ['logged', 'here', 'withdrawn', 'left', 'none'].filter((id) => rowOf(id).queryByRole('button', {name}) !== null);
     expect(offers('Add file')).toEqual(['logged']);
@@ -266,6 +279,7 @@ describe('a row and the files of its search', () => {
     serve(() => [row({id: 'logged'}), row({id: 's2', not_imported_reason: 'no format'})], false);
     renderSearch();
     await screen.findByRole('region', {name: 'Databases'});
+    await openFolds();
     expect(screen.queryByRole('button', {name: 'Add file'})).toBeNull();
     expect(screen.queryByRole('button', {name: 'Log it again'})).toBeNull();
   });
@@ -306,7 +320,9 @@ describe('SearchSection on a phone', () => {
 
     open();
     await screen.findByRole('region', {name: 'Databases'});
-    for (const card of rows('Databases')) expect(card).toHaveClass(...CARD);
+    const cards = within(screen.getByRole('region', {name: 'Databases'})).getAllByRole('listitem');
+    expect(cards).toHaveLength(2);
+    for (const card of cards) expect(card).toHaveClass(...CARD);
     expect(within(rows('Databases')[0]).getByRole('button', {name: 'Run again'})).toBeInTheDocument();
   });
 });
@@ -343,6 +359,8 @@ describe('the strategy a search ran', () => {
     );
     renderSearch();
     await screen.findByRole('region', {name: 'Databases'});
+    await openFolds();
+    expect(rows('Databases')).toHaveLength(3);
     const marked = rows('Databases')
       .filter((item) => within(item).queryByText(said))
       .map((item) => item.getAttribute('data-search-id'));
@@ -417,7 +435,7 @@ const OFFER = 'Search ClinicalTrials.gov';
 const LOG_OFFER = 'Log a search';
 
 describe('the registers offered in Sources', () => {
-  it('offers ClinicalTrials.gov and WHO ICTRP under Registers', async () => {
+  it('ClinicalTrials.gov and WHO ICTRP have a row under Registers', async () => {
     serve(() => [row({})]);
     renderSearch();
     await screen.findByRole('region', {name: 'Registers'});
@@ -430,7 +448,7 @@ describe('the registers offered in Sources', () => {
     expect(inside.getByRole('button', {name: LOG_OFFER})).toBeInTheDocument();
   });
 
-  it('offers them with no search too, under the empty state', async () => {
+  it('they have it with no search too, under the empty state', async () => {
     serve(() => []);
     renderSearch();
     const empty = await screen.findByText('No search yet');
@@ -440,7 +458,7 @@ describe('the registers offered in Sources', () => {
     expect(within(region).getByRole('button', {name: LOG_OFFER})).toBeInTheDocument();
   });
 
-  it('the ICTRP offer goes once a live ICTRP search exists, and comes back when it is withdrawn', async () => {
+  it('the ICTRP row stays after a search, with its run, and waits again when that is withdrawn', async () => {
     const ictrp = row({id: 'ictrp', source: 'ictrp', kind: 'register'});
     let rows = [row({})];
     serve(() => rows);
@@ -451,24 +469,28 @@ describe('the registers offered in Sources', () => {
     rows = [row({}), ictrp];
     await refocus();
     await waitFor(() => expect(registers().queryByRole('button', {name: LOG_OFFER})).toBeNull());
-    expect(registers().queryByText('WHO ICTRP')).toBeNull();
+    expect(ids('Registers')).toEqual(['ictrp']);
+    expect(registers().getAllByRole('listitem')).toHaveLength(2);
     expect(registers().getByRole('button', {name: OFFER})).toBeInTheDocument();
 
     rows = [row({}), {...ictrp, withdrawn_at: '2026-12-10T12:00:00Z'}];
     await refocus();
     expect(await screen.findByRole('button', {name: LOG_OFFER})).toBeInTheDocument();
+    expect(registers().getByRole('button', {name: '1 withdrawn run, not counted'})).toBeInTheDocument();
   });
 
-  it('a viewer gets no offer', async () => {
+  it('a viewer reads both rows and gets no button to search or log', async () => {
     serve(() => [row({id: 'reg', source: 'clinicaltrials', kind: 'register'})], false);
     renderSearch();
     await screen.findByRole('region', {name: 'Registers'});
     expect(screen.queryByRole('button', {name: OFFER})).toBeNull();
     expect(screen.queryByRole('button', {name: LOG_OFFER})).toBeNull();
-    expect(screen.queryByText('WHO ICTRP')).toBeNull();
+    expect(ids('Registers')).toEqual(['reg']);
+    expect(registers().getByText('WHO ICTRP')).toBeInTheDocument();
+    expect(registers().getByText('Not searched')).toBeInTheDocument();
   });
 
-  it('the ICTRP offer opens the log panel for ICTRP', async () => {
+  it('the button of the ICTRP row opens the log panel for ICTRP', async () => {
     serve(() => []);
     renderSearch();
     await userEvent.click(await screen.findByRole('button', {name: LOG_OFFER}));

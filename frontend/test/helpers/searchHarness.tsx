@@ -19,7 +19,7 @@ import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsC
 import {useGuardedAction, useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
-import {createProtocolServer} from '@/test/helpers/protocolFixtures';
+import {createProtocolServer, protocolQueryRead} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 import {articlesViewOf} from '@/lib/protocol/view';
 import type {ProtocolRead} from '@/lib/protocol/fields';
@@ -413,6 +413,13 @@ function Shell() {
       <LeaveGuardDialog />
     </>
   );
+}
+
+/** A protocol of project p1 that names these databases and holds no query. */
+export function protocolNaming(...databases: string[]) {
+  const protocol = createProtocolServer();
+  protocol.query.read = protocolQueryRead({databases});
+  return protocol;
 }
 
 interface ProtocolOf {

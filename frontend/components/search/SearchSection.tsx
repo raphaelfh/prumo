@@ -10,15 +10,15 @@ import {ErrorState} from '@/components/patterns/ErrorState';
 import {CorrectSearchDialog} from '@/components/search/CorrectSearchDialog';
 import {LogSearchPanel} from '@/components/search/LogSearchPanel';
 import {PastePubmedPanel} from '@/components/search/PastePubmedPanel';
-import {RegisterOffers} from '@/components/search/RegisterOffers';
 import {RegisterPanel} from '@/components/search/RegisterPanel';
 import {RunEndedAlert} from '@/components/search/RunEndedAlert';
-import {SearchList} from '@/components/search/SearchList';
 import {SearchListSkeleton} from '@/components/search/SearchListSkeleton';
+import {SourceList} from '@/components/search/SourceList';
 import {WithdrawSearchDialog} from '@/components/search/WithdrawSearchDialog';
 import {Button} from '@/components/ui/button';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
 import {useViewActive} from '@/contexts/ViewActiveContext';
+import {useSourcesQuery} from '@/hooks/protocol/useProtocolQuery';
 import {forgetRun} from '@/hooks/search/useHeldRun';
 import {usePanelGuard} from '@/hooks/search/usePanelGuard';
 import {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
@@ -33,7 +33,8 @@ import {searchViewLink} from '@/lib/protocol/view';
 import {importUnderWay} from '@/lib/search/rowStatus';
 import {registerErrorMessage, runEndedMessage, searchErrorMessage} from '@/lib/search/searchErrors';
 import {emptyLogValues, logSearchSchema, logValuesOf, type LogSearchForm} from '@/lib/search/searchForm';
-import {searchSourceLabel, type ImportSearch} from '@/lib/search/sources';
+import {sourceGroups} from '@/lib/search/sourceGroups';
+import {searchSourceLabel, type ImportSearch, type SearchSource} from '@/lib/search/sources';
 import type {SearchStarted, SearchRow} from '@/services/searchService';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 
@@ -74,12 +75,18 @@ export function SearchSection({projectId}: {projectId: string}) {
   // False while Articles is shown: this view is kept under it.
   const active = useViewActive();
   const panel = searchParams.get('searchPanel');
-  const nothingYet = data?.searches.length === 0;
-  // The strategy, whose concepts the register panel searches. With no search yet the way in names it.
-  const reading = useStrategyRead(projectId, panel === 'register' || nothingYet);
-  const planned = reading.document !== null;
-  // Until the read answers, the line and the first button keep their place unseen: they would change under the pointer.
-  const settled = planned || reading.page !== undefined || reading.loadError !== null;
+  // The strategy: the register panel searches its concepts, and one gives PubMed a row.
+  const reading = useStrategyRead(projectId, true);
+  // The databases of the protocol. The searches never wait for them: their rows join when it answers.
+  const sources = useSourcesQuery(projectId, true);
+  const pubmedReady = reading.document !== null || (sources.read !== null && sources.read.origin !== 'none');
+  const groups = sourceGroups(data?.searches ?? [], sources.read?.databases ?? [], pubmedReady);
+  // The two registers always have a row, so they alone are nothing.
+  const nothingYet =
+    data?.searches.length === 0 && groups.databases.length === 0 && !groups.registers.some((group) => group.planned);
+  // Until both reads answer, the empty state keeps its place unseen: rows can still take it.
+  const settled =
+    (reading.page !== undefined || reading.loadError !== null) && (sources.answered || sources.error !== null);
   // The last search run here: said when its import did not start.
   const [saved, setSaved] = useState<(SearchStarted & {from: 'paste' | 'register'}) | null>(null);
   // The search whose row takes the focus, once it is in the list. `away`: it was saved while Articles was shown.
@@ -231,8 +238,16 @@ export function SearchSection({projectId}: {projectId: string}) {
   const openLog = () => openLogPanel(log.saved ? () => {} : undefined);
   const logAgain = (row: SearchRow) => openLogPanel(() => form.reset(logValuesOf(row)));
 
-  const logIctrp = () =>
-    openLogPanel(() => form.reset({...emptyLogValues(), source: 'ictrp', kind: 'register'}));
+  /** *Log a search* on the row of a source. */
+  const logSource = (source: SearchSource, label: string | null) =>
+    openLogPanel(() =>
+      form.reset({
+        ...emptyLogValues(),
+        source,
+        name: label ?? '',
+        kind: source === 'ictrp' ? 'register' : 'database',
+      }),
+    );
 
   /** Opens the dialog for a search: the one of this log panel, or a row's. */
   const openFiles = (
@@ -275,6 +290,8 @@ export function SearchSection({projectId}: {projectId: string}) {
     if (!change || document.querySelector('[role="alertdialog"]')) return;
     const row = root.current?.querySelector<HTMLElement>(`[data-search-id="${change.row.id}"]`);
     (row?.querySelector<HTMLElement>('[data-row-menu]') ?? row)?.focus();
+    // Over: the fold that opened for it does not open again when its row moves later.
+    setChange((current) => (current?.dialog ? current : null));
   };
 
   useSetHeaderActions(
@@ -320,7 +337,7 @@ export function SearchSection({projectId}: {projectId: string}) {
           projectId={projectId}
           reading={reading}
           onBuild={onBuild}
-          onLogIctrp={logIctrp}
+          onLogIctrp={() => logSource('ictrp', null)}
           run={registerRun}
           onStarted={(run) => latestRunSaved.current('register', run)}
           onClose={guard.close}
@@ -437,13 +454,13 @@ export function SearchSection({projectId}: {projectId: string}) {
           )}
           {!data.can_review && <p className="max-w-[36em] text-muted-foreground">{t('search', 'readOnly')}</p>}
           {nothingYet && (
-            <div className="max-w-[36em] py-6">
+            <div className={cn('max-w-[36em] py-6', !settled && 'invisible')}>
               <h2 className="font-medium text-foreground">{t('search', 'emptyTitle')}</h2>
-              <p className={cn('text-muted-foreground', !settled && 'invisible')}>{planned ? t('search', 'emptyPlanned') : t('search', 'emptyBody')}</p>
+              <p className="text-muted-foreground">{t('search', 'emptyBody')}</p>
               {data.can_review && (
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button variant="outline" size="sm" className={settled ? undefined : 'invisible'} onClick={onBuild}>
-                    {planned ? t('protocolSearch', 'openSearch') : t('strategy', 'build')}
+                  <Button variant="outline" size="sm" onClick={onBuild}>
+                    {t('strategy', 'build')}
                   </Button>
                   <Button variant="outline" size="sm" onClick={openPaste}>
                     {t('search', 'pasteOpen')}
@@ -455,9 +472,16 @@ export function SearchSection({projectId}: {projectId: string}) {
               )}
             </div>
           )}
-          <SearchList
-            searches={data.searches}
+          <SourceList
+            databases={groups.databases}
+            registers={groups.registers}
             comparedWith={data.compared_with}
+            // A dialog gives the focus back to its row; a search just saved takes it.
+            focusId={change?.row.id ?? (files?.open ? files.searchId : null) ?? toFocus?.id ?? null}
+            canReview={data.can_review}
+            onPaste={openPaste}
+            onSearchRegister={openRegister}
+            onLog={logSource}
             actions={{
               projectId,
               onRunAgain: data.can_review ? runAgain : undefined,
@@ -467,15 +491,6 @@ export function SearchSection({projectId}: {projectId: string}) {
               onWithdraw: (row) => openChange(row, 'withdraw'),
               onRetry: () => setSaved(null),
             }}
-            registerOffers={
-              data.can_review && (
-                <RegisterOffers
-                  showIctrp={!data.searches.some((row) => row.source === 'ictrp' && !row.withdrawn_at)}
-                  onSearch={openRegister}
-                  onLogIctrp={logIctrp}
-                />
-              )
-            }
           />
         </>
       ) : isError ? (

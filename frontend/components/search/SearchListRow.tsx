@@ -1,6 +1,6 @@
 /** One search: its source, date, count and status, with what was run behind a disclosure. */
 import {ChevronRight, MoreHorizontal} from 'lucide-react';
-import {useEffect, type ReactNode} from 'react';
+import {useEffect, useId, type ReactNode} from 'react';
 
 import {IconButton} from '@/components/patterns/IconButton';
 import {Button} from '@/components/ui/button';
@@ -129,7 +129,15 @@ export interface RowActions {
  * *Try again* on a failed import, *Run again* on a PubMed query that was kept;
  * on a search made elsewhere, *Add file* while it takes records and *Log it again*.
  */
-function Writes({row, projectId, onRunAgain, onAddFile, onLogAgain, onRetry}: RowActions & {row: SearchRow}) {
+function Writes({
+  row,
+  describedBy,
+  projectId,
+  onRunAgain,
+  onAddFile,
+  onLogAgain,
+  onRetry,
+}: RowActions & {row: SearchRow; describedBy: string}) {
   const retry = useRetrySearchImport(projectId);
   const canRetry = row.import_run?.can_retry ?? false;
   const query = row.source === 'pubmed' && onRunAgain ? row.query_text : null;
@@ -150,6 +158,7 @@ function Writes({row, projectId, onRunAgain, onAddFile, onLogAgain, onRetry}: Ro
         <Button
           variant="ghost"
           size="xs"
+          aria-describedby={describedBy}
           disabled={retry.isPending}
           onClick={() => {
             onRetry();
@@ -160,17 +169,22 @@ function Writes({row, projectId, onRunAgain, onAddFile, onLogAgain, onRetry}: Ro
         </Button>
       )}
       {query && (
-        <Button variant="ghost" size="xs" onClick={() => onRunAgain?.(query)}>
+        <Button variant="ghost" size="xs" aria-describedby={describedBy} onClick={() => onRunAgain?.(query)}>
           {t('search', 'runAgain')}
         </Button>
       )}
       {takesFiles && onAddFile && (
-        <Button variant="ghost" size="xs" onClick={(event) => onAddFile(row, event.currentTarget)}>
+        <Button
+          variant="ghost"
+          size="xs"
+          aria-describedby={describedBy}
+          onClick={(event) => onAddFile(row, event.currentTarget)}
+        >
           {t('search', 'addFile')}
         </Button>
       )}
       {logged && onLogAgain && (
-        <Button variant="ghost" size="xs" onClick={() => onLogAgain(row)}>
+        <Button variant="ghost" size="xs" aria-describedby={describedBy} onClick={() => onLogAgain(row)}>
           {t('search', 'logAgain')}
         </Button>
       )}
@@ -189,7 +203,12 @@ function Writes({row, projectId, onRunAgain, onAddFile, onLogAgain, onRetry}: Ro
 }
 
 /** A search run here keeps what was run: it can only be withdrawn. */
-function RowMenu({row, onCorrect, onWithdraw}: {row: SearchRow} & Pick<RowActions, 'onCorrect' | 'onWithdraw'>) {
+function RowMenu({
+  row,
+  describedBy,
+  onCorrect,
+  onWithdraw,
+}: {row: SearchRow; describedBy: string} & Pick<RowActions, 'onCorrect' | 'onWithdraw'>) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -197,6 +216,7 @@ function RowMenu({row, onCorrect, onWithdraw}: {row: SearchRow} & Pick<RowAction
           size="icon-xs"
           // Takes the focus back when a dialog of the row closes.
           data-row-menu
+          aria-describedby={describedBy}
           label={t('search', 'rowMenu')}
           icon={<MoreHorizontal strokeWidth={1.5} aria-hidden="true" />}
         />
@@ -213,12 +233,19 @@ function RowMenu({row, onCorrect, onWithdraw}: {row: SearchRow} & Pick<RowAction
 
 interface SearchListRowProps {
   row: SearchRow;
+  /** The id its name takes, for what stands beside it in the row of its source. */
+  nameId?: string;
   isLatest: boolean;
   comparedWith: SearchListRead['compared_with'];
   actions: RowActions;
 }
 
-export function SearchListRow({row, isLatest, comparedWith, actions}: SearchListRowProps) {
+export function SearchListRow({row, nameId: givenId, isLatest, comparedWith, actions}: SearchListRowProps) {
+  const ownId = useId();
+  const nameId = givenId ?? `${ownId}-name`;
+  const dateId = `${ownId}-date`;
+  // Many rows have buttons of the same name: each is told apart by its search.
+  const describedBy = `${nameId} ${dateId}`;
   const isNarrow = useIsNarrow();
   const {text, notes} = rowStatus(row);
   const withdrawn = row.withdrawn_at !== null;
@@ -227,20 +254,21 @@ export function SearchListRow({row, isLatest, comparedWith, actions}: SearchList
   const Identity = withdrawn ? 's' : 'div';
 
   return (
-    <li
+    <div
       data-search-id={row.id}
       // Takes the focus after its search is run.
       tabIndex={-1}
-      className={cn(
-        'focus-visible:outline-2 focus-visible:outline-ring',
-        isNarrow ? 'rounded-lg border border-border/40 p-3' : 'py-2',
-      )}
+      className="focus-visible:outline-2 focus-visible:outline-ring"
     >
       <div className="flex items-start gap-2">
         <div className={cn('flex min-w-0 flex-1 gap-x-3 gap-y-0.5', isNarrow ? 'flex-col' : 'items-baseline')}>
           <Identity className={cn('flex min-w-0 shrink-0 gap-x-3', withdrawn && 'text-muted-foreground')}>
-            <span className={cn('truncate font-medium', !isNarrow && 'w-40')}>{name}</span>
-            <span className={cn('shrink-0 text-muted-foreground', !isNarrow && 'w-24')}>{date}</span>
+            <span id={nameId} className={cn('truncate font-medium', !isNarrow && 'w-40')}>
+              {name}
+            </span>
+            <span id={dateId} className={cn('shrink-0 text-muted-foreground', !isNarrow && 'w-24')}>
+              {date}
+            </span>
           </Identity>
           <span className={cn('shrink-0 tabular-nums text-muted-foreground', !isNarrow && 'w-24')}>
             {row.reported_count ? fill(t('search', 'foundCount'), {n: row.reported_count.toLocaleString('en-US')}) : null}
@@ -262,13 +290,18 @@ export function SearchListRow({row, isLatest, comparedWith, actions}: SearchList
           </div>
         </div>
         {row.can_change && !withdrawn && (
-          <RowMenu row={row} onCorrect={actions.onCorrect} onWithdraw={actions.onWithdraw} />
+          <RowMenu row={row} describedBy={describedBy} onCorrect={actions.onCorrect} onWithdraw={actions.onWithdraw} />
         )}
       </div>
       <Collapsible>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-2">
           <CollapsibleTrigger asChild>
-            <Button variant="ghost" size="xs" className="group -ml-2 text-muted-foreground">
+            <Button
+              variant="ghost"
+              size="xs"
+              aria-describedby={describedBy}
+              className="group -ml-2 text-muted-foreground"
+            >
               <ChevronRight
                 className="transition-transform group-data-[state=open]:rotate-90"
                 strokeWidth={1.5}
@@ -277,12 +310,12 @@ export function SearchListRow({row, isLatest, comparedWith, actions}: SearchList
               {t('search', 'showQuery')}
             </Button>
           </CollapsibleTrigger>
-          <Writes row={row} {...actions} />
+          <Writes row={row} describedBy={describedBy} {...actions} />
         </div>
         <CollapsibleContent>
           <Details row={row} />
         </CollapsibleContent>
       </Collapsible>
-    </li>
+    </div>
   );
 }

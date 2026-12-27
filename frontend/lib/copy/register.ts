@@ -43,7 +43,6 @@ export const register = {
     offerRegister: 'Search it here, with whole words only.',
     ictrpName: 'WHO ICTRP',
     offerIctrp: 'Search on their site, then log it here.',
-    offerLog: 'Log a search',
     usedConcepts: 'Concepts: {{names}}',
     notSent: 'Not sent: {{words}}',
     dataOf: 'Data of {{date}}, API {{version}}. The register added synonyms.',
