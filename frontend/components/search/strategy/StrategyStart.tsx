@@ -9,11 +9,13 @@ interface StrategyStartProps {
   onPaste: () => void;
   /** Writes it by hand, in the protocol's own field. Absent for who cannot edit the protocol. */
   onWrite?: () => void;
-  /** The protocol has a review question, whose concepts the strategy starts with. */
+  /** The saved protocol has elements of the question: the strategy starts with them as its concepts. */
   fromQuestion: boolean;
+  /** A review question is typed in the protocol and not saved: nothing can be built from it yet. */
+  questionUnsaved: boolean;
 }
 
-export function StrategyStart({disabled, onBuild, onPaste, onWrite, fromQuestion}: StrategyStartProps) {
+export function StrategyStart({disabled, onBuild, onPaste, onWrite, fromQuestion, questionUnsaved}: StrategyStartProps) {
   return (
     <div className="max-w-[36em] py-6">
       <h2 className="font-medium text-foreground">{t('strategy', 'startTitle')}</h2>
@@ -31,6 +33,9 @@ export function StrategyStart({disabled, onBuild, onPaste, onWrite, fromQuestion
           </Button>
         )}
       </div>
+      {questionUnsaved && !fromQuestion && (
+        <p className="mt-2 text-muted-foreground">{t('protocolSearch', 'saveToBuild')}</p>
+      )}
     </div>
   );
 }

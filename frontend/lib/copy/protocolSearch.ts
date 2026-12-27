@@ -3,6 +3,7 @@ export const protocolSearch = {
     onlyReviewers: 'Only reviewers and managers can check PubMed.',
     write: 'Write the strategy in the protocol',
     buildFromQuestion: 'Build from your question',
+    saveToBuild: 'To build the search from your question and its elements, save the protocol first.',
     goToSources: 'Go to Sources',
     searchSaved: 'Search saved',
     databases: 'Databases',
@@ -46,12 +47,18 @@ export const protocolSearch = {
     recordAmendment: 'Record amendment',
     saveFailed: 'Could not save to the protocol. Try again.',
     strategyChanged: '{{name}} changed the strategy. Read it and save again.',
+    youEdited: 'You edited the protocol while it was being saved. Check your edits and save again.',
     youChanged: 'You changed the strategy since. Save again.',
     typedTitle: 'The protocol already has a search strategy',
     clashTitle: 'The protocol has other values',
     now: 'Now',
     new: 'New',
-    aroundStays: 'New is the query. Text around a query saved before stays.',
+    ifSavedThenAsk:
+      'If this text holds a query saved before, New takes its place and the rest stays; if not, you are asked what to do with it.',
+    ifSavedElseReplace:
+      'If this text holds a query saved before, New takes its place and the rest stays; if not, New replaces the whole text.',
+    ifSavedElseAppend:
+      'If this text holds a query saved before, New takes its place and the rest stays; if not, New is added under the text.',
     empty: 'Empty',
     replace: 'Replace',
     keepAndAdd: 'Keep the text and add the query',

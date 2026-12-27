@@ -93,9 +93,11 @@ function ManagerSave({doc, draft, off, saving, stateId, buttonRef, goTo, onAmend
       )}
       {changed !== null && off !== 'same' && (
         <p role="alert" className="text-destructive">
-          {changed.by === null
-            ? t('protocolSearch', 'youChanged')
-            : fillCopy(t('protocolSearch', 'strategyChanged'), {name: changed.by})}
+          {changed === 'edits'
+            ? t('protocolSearch', 'youEdited')
+            : changed.by === null
+              ? t('protocolSearch', 'youChanged')
+              : fillCopy(t('protocolSearch', 'strategyChanged'), {name: changed.by})}
         </p>
       )}
       {outcome === 'saved' && (

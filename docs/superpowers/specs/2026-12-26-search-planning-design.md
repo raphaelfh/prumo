@@ -198,7 +198,8 @@ off and says which.
   replace by another, and that is not the one in `written`. The same rows stand beside a typed text.
 - After a save: "Saved to the protocol.", **Go to Sources**, and when the protocol is final: "This change is not yet an
   amendment." with **Record amendment**, the existing dialog.
-- Start screen (no strategy): **Build from your question** (or **Build a search** when the question is empty), **Paste a PubMed query**,
+- Start screen (no strategy): **Build from your question** when the saved protocol has elements to start from, else **Build a search**,
+  with one line under it when a question is typed and not saved; **Paste a PubMed query**,
   and as a link **Write the strategy in the protocol** (the document's field, for people who search elsewhere).
 - The header, the draft notices and the "left" count behave on this view as on a started protocol; the sidebar's Search never
   leaves the start box for good.

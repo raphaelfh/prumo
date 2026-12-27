@@ -52,10 +52,10 @@ interface SetUp extends NonNullable<Parameters<typeof renderSearch>[1]> {
   concepts?: NonNullable<Parameters<typeof serveStrategy>[1]>['concepts'];
 }
 
-function open({path = STRATEGY_PATH, strategy = strategyRead(blocksStrategy(word('asthma'))), ...page}: SetUp = {}) {
+function open({path = STRATEGY_PATH, strategy = strategyRead(blocksStrategy(word('asthma'))), concepts, ...page}: SetUp = {}) {
   serveSearches(() => []);
   const pubmed = servePubmed();
-  const api = serveStrategy(strategy);
+  const api = serveStrategy(strategy, {concepts});
   const protocol = page.protocol ?? createProtocolServer({review_title: 'Stored title'});
   renderSearch(path, {...page, protocol});
   return {api, pubmed, protocol};
@@ -71,6 +71,19 @@ describe('the Search view: how it is reached', () => {
     expect(address()).toBe(STRATEGY_PATH);
     await back();
     await waitFor(() => expect(address()).toBe('/dashboard'));
+  });
+
+  it('Back onto an old address opens Search with the saved protocol: unsaved edits of the page are lost', async () => {
+    open({path: DOCUMENT_PATH});
+    await editTitle();
+    // An entry that the previous app left in this tab.
+    window.history.pushState(null, '', '/projects/p1?tab=search&searchTab=strategy');
+    window.history.pushState(null, '', DOCUMENT_PATH);
+    await back();
+    await findTerm();
+    expect(address()).toBe(STRATEGY_PATH);
+    await press('Document view');
+    expect(await title()).toHaveValue('Stored title');
   });
 
   it('an empty protocol opens Search, not the start box, and the header behaves as on a started one', async () => {
@@ -272,16 +285,21 @@ describe('the Search view, hidden', () => {
 
 describe('the Search view: its start screen and its pane', () => {
   const QUESTION = 'protocol_metadata.review_question';
+  const SAVE_FIRST = 'To build the search from your question and its elements, save the protocol first.';
+  const POPULATION: SetUp['concepts'] = [{element: 'population', name: 'Population', description: '', suggested: true}];
   it.each([
-    ['a saved question', {[QUESTION]: 'Do statins help?'}, null, 'Build from your question'],
-    ['an unsaved question', {}, 'Do statins help?', 'Build from your question'],
-    ['no question', {}, null, 'Build a search'],
-    ['a question emptied and not saved', {[QUESTION]: 'Do statins help?'}, '  ', 'Build a search'],
-  ])('with a review question the start screen offers Build from your question, without one Build a search: %s', async (_, values, typed, name) => {
-    open({path: DOCUMENT_PATH, strategy: null, protocol: createProtocolServer(values)});
+    ['saved elements', {[QUESTION]: 'Do statins help?'}, POPULATION, null, 'Build from your question', false],
+    ['saved elements and an unsaved question', {}, POPULATION, 'Do statins help?', 'Build from your question', false],
+    ['a saved question without elements', {[QUESTION]: 'Do statins help?'}, [], null, 'Build a search', false],
+    ['only an unsaved question', {}, [], 'Do statins help?', 'Build a search', true],
+    ['no question', {}, [], null, 'Build a search', false],
+    ['a question emptied and not saved', {[QUESTION]: 'Do statins help?'}, [], '  ', 'Build a search', false],
+  ])('the start screen offers Build from your question only for the concepts the server read: %s', async (_, values, concepts, typed, name, saveFirst) => {
+    open({path: DOCUMENT_PATH, strategy: null, concepts, protocol: createProtocolServer(values)});
     if (typed !== null) fireEvent.change(await screen.findByLabelText('Review question'), {target: {value: typed}});
     await press('Strategy view');
     expect(await screen.findByRole('button', {name: /^Build/})).toHaveAccessibleName(name);
+    expect(screen.queryAllByText(SAVE_FIRST)).toHaveLength(saveFirst ? 1 : 0);
     // Logging a search stays in Sources.
     expect(screen.queryByRole('button', {name: 'Log a search I already ran'})).toBeNull();
   });

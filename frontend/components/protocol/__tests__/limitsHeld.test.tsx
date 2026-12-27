@@ -136,6 +136,66 @@ it('half a limit waits closed while a conflict is open, and has its values after
   await waitFor(() => expect(limitsOf(api.stored!.document)).toMatchObject({...since('2005-01-01'), types: {reason: 'Only reviews'}}), LATER);
 });
 
+describe('half a limit of the dialog', () => {
+  const types = (reason: string) => ({types: {types: ['Review' as const], reason}});
+  const TYPES = {name: 'Publication type'};
+  const HUMANS = {name: 'Humans'};
+  const limitDialog = async (limit: {name: string}) => {
+    await press('Add a limit');
+    await userEvent.click(await screen.findByRole('menuitem', limit));
+    return within(await screen.findByRole('dialog', limit));
+  };
+  const seen = async (api: ReturnType<typeof open>) => {
+    const reads = api.gets;
+    await readAgain();
+    await waitFor(() => expect(api.gets).toBeGreaterThan(reads));
+    await wait(50);
+  };
+
+  it.each([
+    [TYPES, types('Theirs')],
+    [HUMANS, {humans: {reason: 'Theirs'}}],
+  ])('over one somebody else stored meanwhile meets a conflict, and writes over nothing: $name', async (limit, theirs) => {
+    const api = open();
+    const dialog = await limitDialog(limit);
+    if (limit === TYPES) await userEvent.click(dialog.getByRole('checkbox', {name: 'Guideline'}));
+    await userEvent.type(dialog.getByRole('textbox', {name: 'Reason'}), 'Mine');
+    api.stored = strategyRead(blocks(theirs), 2);
+    await seen(api);
+    await userEvent.click(dialog.getByRole('button', {name: 'Add'}));
+    expect(await screen.findByRole('dialog', CONFLICT, LATER)).toBeInTheDocument();
+    expect(limitsOf(api.stored.document)).toMatchObject(theirs);
+  });
+
+  it('is added without a conflict beside another limit somebody else stored', async () => {
+    const api = open();
+    const dialog = await limitDialog(HUMANS);
+    await userEvent.type(dialog.getByRole('textbox', {name: 'Reason'}), 'Mine');
+    api.stored = strategyRead(blocks(types('Theirs')), 2);
+    await seen(api);
+    await userEvent.click(dialog.getByRole('button', {name: 'Add'}));
+    await waitFor(() => expect(limitsOf(api.stored!.document)).toMatchObject({...types('Theirs'), humans: {reason: 'Mine'}}), LATER);
+    expect(screen.queryByRole('dialog', CONFLICT)).toBeNull();
+  });
+
+  it('is written over the other version once the person has taken that one', async () => {
+    const api = open();
+    const term = await screen.findByRole('textbox', {name: 'Add a word or a phrase'});
+    api.stored = strategyRead(blocks({humans: {reason: 'Theirs'}}), 2);
+    const answer = api.hold();
+    await userEvent.type(term, 'sepsis{Enter}');
+    await waitFor(() => expect(api.puts).toHaveLength(1), LATER);
+    const dialog = await limitDialog(HUMANS);
+    await userEvent.type(dialog.getByRole('textbox', {name: 'Reason'}), 'Mine');
+    await act(async () => answer());
+    await useTheirs();
+    const again = within(await screen.findByRole('dialog', HUMANS));
+    await userEvent.click(again.getByRole('button', {name: 'Add'}));
+    await waitFor(() => expect(limitsOf(api.stored!.document)?.humans?.reason).toBe('Mine'), LATER);
+    expect(screen.queryByRole('dialog', CONFLICT)).toBeNull();
+  });
+});
+
 it('a jump that starts in the panel closes it: Back finds the view without it', async () => {
   open();
   const dialog = await openPanel();

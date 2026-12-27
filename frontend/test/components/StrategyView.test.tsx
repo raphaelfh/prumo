@@ -59,12 +59,12 @@ describe('StrategyView', () => {
     expect((await findBox()).closest('.\\@container\\/strategy')).toHaveClass('wrap-anywhere');
   });
 
-  it('nothing yet: Build a search starts blocks', async () => {
+  it('nothing yet: Build from your question starts blocks', async () => {
     const api = start(STRATEGY_PATH, null as never, {
       concepts: [{element: 'population', name: 'Population', description: '', suggested: true}],
     });
     await screen.findByText('Start a search strategy');
-    await press('Build a search');
+    await press('Build from your question');
     expect(screen.getByRole('textbox', {name: 'Concept name'})).toHaveValue('Population');
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
     expect(api.puts[0]).toMatchObject({row_version: null, document: {mode: 'blocks', concepts: [{terms: []}]}});
@@ -384,7 +384,7 @@ describe('StrategyView', () => {
     });
     await screen.findByText('Start a search strategy');
     api.next = {response: lostAnswer};
-    if (mode === 'blocks') await press('Build a search');
+    if (mode === 'blocks') await press('Build from your question');
     else {
       await press('Paste a PubMed query');
       await userEvent.type(box(), 'mine');

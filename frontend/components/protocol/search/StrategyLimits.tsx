@@ -2,7 +2,6 @@
  * The dates and languages of a strategy with concepts, each with its reason. A whole limit enters the
  * strategy as it is written; what is not whole yet is held by the view, and never sent.
  */
-import {hashKey} from '@tanstack/react-query';
 import {useId, useRef, type ReactNode} from 'react';
 
 import {MAX_REASON_LENGTH} from '@/components/search/strategy/LimitDialog';
@@ -13,10 +12,10 @@ import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {t} from '@/lib/copy';
 import {fieldId, PLAN_PREFIX} from '@/lib/protocol/fields';
 import {fill} from '@/lib/reporting/fill';
+import {overOf, writtenFrom, type Limits, type Over} from '@/lib/search/limitOver';
 import {oneLine, type BlocksStrategy} from '@/lib/search/strategyDocument';
 import type {StrategyRead} from '@/services/strategyService';
 
-type Limits = NonNullable<BlocksStrategy['limits']>;
 type Language = NonNullable<Limits['languages']>['languages'][number];
 
 const LANGUAGES: Language[] = [
@@ -36,13 +35,6 @@ const LANGUAGES: Language[] = [
 /** The bounds of the server. */
 const FIRST_DAY = '1800-01-01';
 const LAST_DAY = '3000-12-31';
-
-/** The limit a person began to write over, and the version of the strategy that had it. */
-interface Over {
-  limit: string;
-  saved: StrategyRead | null;
-}
-const overOf = (limit: Limits[keyof Limits], saved: StrategyRead | null): Over => ({limit: hashKey([limit ?? null]), saved});
 
 type DateBox = 'from' | 'to';
 interface Written {
@@ -123,10 +115,7 @@ export function StrategyLimits({document, saved, held, onHold, problems, locked,
   const limits = document.limits ?? {};
   /** A limit somebody else changed since it was begun is not written over unseen: the save then meets a conflict. */
   const edit = (change: Partial<Limits>, kind: keyof HeldLimits, over: Over) =>
-    onEdit(
-      {...document, limits: {...limits, ...change}},
-      over.limit === overOf(limits[kind], saved).limit ? undefined : over.saved,
-    );
+    onEdit({...document, limits: {...limits, ...change}}, writtenFrom(over, limits[kind]));
 
   const dates: WrittenDates = held.dates ?? {
     from: limits.dates?.from_date ?? '',

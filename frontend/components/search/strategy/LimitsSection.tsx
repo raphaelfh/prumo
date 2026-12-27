@@ -13,9 +13,10 @@ import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
 import {fill} from '@/lib/reporting/fill';
+import {overOf, writtenFrom, type Limits} from '@/lib/search/limitOver';
 import type {BlocksStrategy} from '@/lib/search/strategyDocument';
+import type {StrategyRead} from '@/services/strategyService';
 
-type Limits = NonNullable<BlocksStrategy['limits']>;
 const KINDS: (keyof Limits)[] = ['dates', 'languages', 'types', 'humans'];
 /** What is added here. Dates and languages are written in the panel "Where and when to search"; here they are read, and removed. */
 const OFFERED: LimitKind[] = ['types', 'humans'];
@@ -23,6 +24,10 @@ const NOTHING_WRITTEN: LimitValues = {chosen: [], reason: ''};
 
 interface LimitsSectionProps {
   document: BlocksStrategy;
+  /** The version of the strategy the document stands on. */
+  saved: StrategyRead | null;
+  /** Grows when the document is replaced from outside its editors. */
+  revision: number;
   canReview: boolean;
   locked: boolean;
   /** The view is on screen: its dialog waits while it is not, its menu closes. */
@@ -39,18 +44,27 @@ function detailOf(kind: keyof Limits, limits: Limits): string {
   return [from && `${t('strategy', 'from')} ${from}`, to && `${t('strategy', 'to')} ${to}`].filter(Boolean).join(' ');
 }
 
-export function LimitsSection({document, canReview, locked, visible, onEdit, onUnfinished}: LimitsSectionProps) {
+export function LimitsSection(props: LimitsSectionProps) {
+  const {document, saved, revision, canReview, locked, visible, onEdit, onUnfinished} = props;
   const titleId = useId();
   const section = useRef<HTMLElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   /** The kind picked in the menu: its dialog opens once the menu has closed. */
   const picked = useRef<LimitKind | null>(null);
   const [dialog, setDialog] = useState<{kind: LimitKind; open: boolean}>({kind: 'types', open: false});
+  /** What the dialog was opened over. */
+  const [over, setOver] = useState(() => overOf(null, saved));
   // Held here, not by the dialog: hidden with the view, it comes back as it was written.
   const [values, setValues] = useState(NOTHING_WRITTEN);
   const {chosen, reason} = values;
   useUnfinished(dialog.open && [...chosen, reason].some((value) => value.trim() !== ''), onUnfinished);
   const limits = document.limits ?? {};
+  // The person has taken another version: what is written goes over that one now.
+  const [takenAt, setTakenAt] = useState(revision);
+  if (takenAt !== revision) {
+    setTakenAt(revision);
+    setOver(overOf(limits[dialog.kind], saved));
+  }
   const applied = KINDS.filter((kind) => limits[kind]);
   const unset = OFFERED.filter((kind) => !limits[kind]);
   const close = () => {
@@ -111,6 +125,7 @@ export function LimitsSection({document, canReview, locked, visible, onEdit, onU
                 if (!kind) return;
                 picked.current = null;
                 event.preventDefault();
+                setOver(overOf(limits[kind], saved));
                 setDialog({kind, open: true});
               }}
             >
@@ -133,8 +148,7 @@ export function LimitsSection({document, canReview, locked, visible, onEdit, onU
           locked={locked}
           onClose={close}
           onAdd={(limit) => {
-            onEdit({...document, limits: {...limits, ...limit}});
-            close();
+            if (onEdit({...document, limits: {...limits, ...limit}}, writtenFrom(over, limits[dialog.kind]))) close();
           }}
           onCloseAutoFocus={(event) => returnFocus(event, addButton.current, fallback)}
         />

@@ -44,8 +44,7 @@ export function ReplaceDialog({doc, question, strategy, visible, onAnswer, onClo
               fieldKey={key}
               stored={stored}
               strategy={shown.strategy}
-              // Not chosen yet, the primary answer is what New shows.
-              placement={shown.question.kind === 'typed' ? 'replace' : shown.question.kind === 'clash' ? shown.question.placement : null}
+              placement={shown.question.kind === 'clash' ? shown.question.placement : undefined}
             />
           ))}
         </DialogBody>
@@ -84,8 +83,13 @@ interface RowProps {
   fieldKey: ProtocolFieldKey;
   stored: FieldValue;
   strategy: StrategyRead;
-  placement: Placement;
+  /** Of a clash: what was chosen before for a text typed by hand. */
+  placement: Placement | undefined;
 }
+
+/** The page cannot tell whether the newer text holds a query saved before: each says both cases. */
+const whereItGoes = (placement: Placement) =>
+  placement === null ? 'ifSavedThenAsk' : placement === 'replace' ? 'ifSavedElseReplace' : 'ifSavedElseAppend';
 
 function Row({doc, fieldKey, stored, strategy, placement}: RowProps) {
   const id = useId();
@@ -98,10 +102,10 @@ function Row({doc, fieldKey, stored, strategy, placement}: RowProps) {
       </p>
       <div className="grid gap-2 sm:grid-cols-2">
         <Side name={t('protocolSearch', 'now')} text={textOf(stored)} />
-        <Side name={t('protocolSearch', 'new')} text={writtenByStrategy(strategy, fieldKey, textOf(stored), placement) ?? typed} />
+        <Side name={t('protocolSearch', 'new')} text={writtenByStrategy(strategy, fieldKey) ?? typed} />
       </div>
-      {fieldKey === 'search_strategy' && placement === null && (
-        <p className="text-muted-foreground">{t('protocolSearch', 'aroundStays')}</p>
+      {fieldKey === 'search_strategy' && placement !== undefined && textOf(stored).trim() !== '' && (
+        <p className="text-muted-foreground">{t('protocolSearch', whereItGoes(placement))}</p>
       )}
     </div>
   );

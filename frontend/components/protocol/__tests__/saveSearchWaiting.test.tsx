@@ -1,7 +1,7 @@
 /** A question of Save to protocol that waits while something moves: the page, the protocol, or the strategy. */
-import {act, fireEvent, screen, waitFor, within} from '@testing-library/react';
+import {act, cleanup, fireEvent, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {http} from 'msw';
+import {http, HttpResponse} from 'msw';
 import {toast} from 'sonner';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -188,17 +188,64 @@ describe('edits of the page that change while a question waits', () => {
 });
 
 describe('what the dialog says will be written', () => {
-  it('after Keep the text and add the query, the text with the query under it', async () => {
+  const IF_SAVED = 'If this text holds a query saved before, New takes its place and the rest stays; if not, ';
+
+  it('after Keep the text and add the query, over a plain text: the query, and where it goes', async () => {
     const {protocol} = open();
     await saveNow();
     const first = await dialog(TYPED_TITLE);
     protocol.externalWrite({search_strategy: 'second text'});
     await choose(first, KEEP_AND_ADD.name);
     const after = `second text\n\nPubMed strategy:\n${QUERY}`;
-    expect(sides(await dialog(CLASH_TITLE), 'Search strategy')).toEqual(['second text', `${after}Show more`]);
-    await choose(await dialog(CLASH_TITLE));
+    const view = await dialog(CLASH_TITLE);
+    expect(sides(view, 'Search strategy')).toEqual(['second text', QUERY]);
+    expect(view.getByText(`${IF_SAVED}New is added under the text.`)).toBeVisible();
+    await choose(view);
     await screen.findByText(SAVED);
     expect(protocol.stored('search_strategy')).toBe(after);
+  });
+
+  it.each([
+    ['Replace', 'New replaces the whole text.', QUERY],
+    [KEEP_AND_ADD.name, 'New is added under the text.', `plain\n\nPubMed strategy:\n${QUERY}`],
+  ])('after %s, a colleague put a saved query there: the same words are true of it and of a plain text', async (choice, ifNot, overPlain) => {
+    const old = blocksStrategy(word('wheeze'));
+    const {query_text} = strategyRead(old);
+    for (const [theirs, stored] of [
+      [`A note\n${query_text}`, `A note\n${QUERY}`],
+      ['plain', overPlain],
+    ]) {
+      // The protocol held the older strategy, and somebody has typed over it since.
+      const {protocol} = open({text: query_text, query: savedAs(old, query_text)});
+      await ready();
+      protocol.externalWrite({search_strategy: TYPED});
+      await saveNow();
+      const first = await dialog(TYPED_TITLE);
+      protocol.externalWrite({search_strategy: theirs});
+      await choose(first, choice);
+      const view = await dialog(CLASH_TITLE);
+      expect(sides(view, 'Search strategy')).toEqual([theirs, QUERY]);
+      expect(view.getByText(IF_SAVED + ifNot)).toBeVisible();
+      await choose(view);
+      await screen.findByText(SAVED);
+      expect(protocol.stored('search_strategy')).toBe(stored);
+      clearAllStrategyDrafts();
+      cleanup();
+    }
+  });
+
+  it('the query without the line breaks around it, which are not written, and nothing about a blank text', async () => {
+    const old = textStrategy('old');
+    const {protocol} = open({strategy: strategyRead(textStrategy('\nasthma\n')), text: 'old', query: savedAs(old, 'old')});
+    await ready();
+    protocol.externalWrite({search_strategy: ''});
+    await saveNow();
+    const view = await dialog(CLASH_TITLE);
+    expect(sides(view, 'Search strategy')).toEqual(['Empty', 'asthma']);
+    expect(view.queryByText(/^If this text holds/)).toBeNull();
+    await choose(view);
+    await screen.findByText(SAVED);
+    expect(protocol.stored('search_strategy')).toBe('asthma');
   });
 
   it('over a text that holds a saved query, the query alone, and that the text around it stays', async () => {
@@ -210,7 +257,7 @@ describe('what the dialog says will be written', () => {
     await saveNow();
     const view = await dialog(CLASH_TITLE);
     expect(sides(view, 'Search strategy')).toEqual([`A note\n${query_text}`, QUERY]);
-    expect(view.getByText('New is the query. Text around a query saved before stays.')).toBeVisible();
+    expect(view.getByText(`${IF_SAVED}you are asked what to do with it.`)).toBeVisible();
     await choose(view);
     await screen.findByText(SAVED);
     expect(protocol.stored('search_strategy')).toBe(`A note\n${QUERY}`);
@@ -274,6 +321,25 @@ describe('what is said after a save', () => {
     await saveNow();
     await screen.findByText(FAILED);
     await addTerm('wheeze');
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
+  it('a failure is said also when the strategy changed while the request ran, and goes with the next edit', async () => {
+    const {api, posts, protocol} = open({text: ''});
+    await ready();
+    const {hold, release} = gate();
+    protocol.search.hold = hold;
+    protocol.search.fail = () => HttpResponse.json({ok: false, error: {code: 'BAD_GATEWAY', message: 'x'}}, {status: 502});
+    await saveNow();
+    await waitFor(() => expect(posts).toHaveLength(1));
+    await addTerm('wheeze');
+    await release();
+    expect(await screen.findByText(FAILED)).toHaveAttribute('role', 'alert');
+    // Its own save is no change of the person's.
+    await waitFor(() => expect(api.stored?.row_version).toBe(2), LATER);
+    await wait(50);
+    expect(screen.getByText(FAILED)).toBeVisible();
+    await addTerm('cough');
     expect(screen.queryByText(FAILED)).toBeNull();
   });
 

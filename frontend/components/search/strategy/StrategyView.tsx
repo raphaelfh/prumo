@@ -30,8 +30,8 @@ interface StrategyViewProps {
   visible: boolean;
   /** Opens the protocol's own field, to write the strategy there. Absent for who cannot edit the protocol. */
   onWrite?: () => void;
-  /** The protocol has a review question. */
-  fromQuestion: boolean;
+  /** The protocol page has a review question that is not saved yet. */
+  questionUnsaved: boolean;
   /** A box here holds a text that cannot be saved yet, or no longer does. */
   onUnfinished: OnUnfinished;
   /** What the protocol has of it: under the total, or under the start screen while there is no strategy. */
@@ -44,7 +44,7 @@ interface StrategyViewProps {
 const takeTheirs = (draft: StrategyDraft) => draft.useTheirs();
 
 export function StrategyView(props: StrategyViewProps) {
-  const {projectId, draft, visible, onWrite, fromQuestion, onUnfinished, protocolSlot, primaryInSlot} = props;
+  const {projectId, draft, visible, onWrite, questionUnsaved, onUnfinished, protocolSlot, primaryInSlot} = props;
   const {page, document: strategyDocument, saved, state, conflict, revision} = draft;
   // *Paste a PubMed query*: an editor with no document until a good query is in it.
   const [pasting, setPasting] = useState<number | null>(null);
@@ -130,7 +130,8 @@ export function StrategyView(props: StrategyViewProps) {
           }}
           onPaste={() => setPasting(revision)}
           onWrite={onWrite}
-          fromQuestion={fromQuestion}
+          fromQuestion={page.concepts.length > 0}
+          questionUnsaved={questionUnsaved}
         />
       ) : (
         <>
@@ -238,6 +239,8 @@ export function StrategyView(props: StrategyViewProps) {
                 // Not with `revision`: a limit half written waits for the answer to a conflict.
                 key={`limits-${draft.restarts}`}
                 document={strategyDocument}
+                saved={saved}
+                revision={revision}
                 canReview={canReview}
                 locked={conflict !== null}
                 visible={visible}

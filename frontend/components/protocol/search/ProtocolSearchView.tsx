@@ -18,7 +18,7 @@ import {useSaveSearch} from '@/hooks/protocol/useSaveSearch';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
 import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
-import {isFieldKey, PROTOCOL_FIELDS, readValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
+import {isFieldKey, PROTOCOL_FIELDS, type ProtocolFieldKey} from '@/lib/protocol/fields';
 
 const QUESTION: ProtocolFieldKey = 'protocol_metadata.review_question';
 
@@ -51,11 +51,7 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
   const editButton = useRef<HTMLButtonElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
   const canEdit = doc.ledger.read.can_edit;
-  // As it is typed now, saved or not.
-  const fromQuestion = useProtocolFact(
-    doc,
-    (edits, {read}) => String(edits[QUESTION] ?? readValue(read.document, QUESTION)).trim() !== '',
-  );
+  const questionUnsaved = useProtocolFact(doc, (edits) => String(edits[QUESTION] ?? '').trim() !== '');
 
   const concepts = draft.document?.mode === 'blocks' ? draft.document : null;
   const loading = !draft.page && !draft.loadError;
@@ -132,7 +128,7 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
         projectId={doc.projectId}
         draft={draft}
         visible={visible}
-        fromQuestion={fromQuestion}
+        questionUnsaved={questionUnsaved}
         onWrite={canEdit ? () => goTo('search_strategy') : undefined}
         onUnfinished={onUnfinished}
         protocolSlot={

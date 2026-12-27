@@ -17,6 +17,7 @@ import {t} from '@/lib/copy';
 import {readValue, sameValue, type Edits, type FieldValue, type ProtocolClash} from '@/lib/protocol/fields';
 import {editsIn} from '@/lib/protocol/ledger';
 import {
+  blockingEdit,
   handTypedLimits,
   sameSearch,
   SEARCH_KEYS,
@@ -26,6 +27,7 @@ import {
   type SaveOff,
 } from '@/lib/protocol/searchSave';
 import {searchViewLink} from '@/lib/protocol/view';
+import {sameDocument, type StrategyDocument} from '@/lib/search/strategyDocument';
 import type {ProtocolQueryRead, StrategyRead} from '@/services/strategyService';
 import {accountNow, forThisAccount, useStartTextStore} from '@/stores/protocolStartText';
 import {strategySessionOf} from '@/stores/strategyDrafts';
@@ -58,8 +60,8 @@ export interface SaveSearch {
   askedFor: StrategyRead | null;
   answer(placement: 'replace' | 'append'): void;
   dismiss(): void;
-  /** Who changed the strategy, while that is said. `by` null: the person themselves. */
-  changed: {by: string | null} | null;
+  /** What changed under the save, while that is said: the strategy, `by` somebody or (null) the person themselves, or their edits. */
+  changed: {by: string | null} | 'edits' | null;
   /** This save is on its way. */
   running: boolean;
   outcome: 'saved' | 'failed' | null;
@@ -118,14 +120,27 @@ export function useSaveSearch(
   // An error elsewhere on the page is not of this save.
   const goToFirstError = useGoToFirstError(doc, SEARCH_KEYS);
   const [running, setRunning] = useState(false);
-  const [ended, setEnded] = useState<{outcome: 'saved'; version: number; base: number} | {outcome: 'failed'; version: number} | null>(null);
+  const [ended, setEnded] = useState<
+    | {outcome: 'saved'; version: number; base: number}
+    /** `document`: what was on screen as it was said, which can be newer than what was sent. */
+    | {outcome: 'failed'; document: StrategyDocument | null}
+    | null
+  >(null);
   const [asked, setAsked] = useState<{question: SaveQuestion; attempt: Attempt} | null>(null);
   const [changed, setChanged] = useState<SaveSearch['changed']>(null);
   const inFlight = useRef(false);
-  // What a save that ends finds: the view as it is then, not as it was at the press.
-  const now = useRef({visible, goToFirstError});
+  /** The page's own edits of the search part. */
+  const pageEdits = (strategy: StrategyRead) =>
+    searchEdits(editsIn(doc.form.getValues(), doc.ledger), strategy.document.mode);
+  /** They are no longer those of the attempt, or a field the strategy fills has one now. */
+  const editsMoved = ({strategy, edits}: Attempt) =>
+    hashKey([pageEdits(strategy)]) !== hashKey([edits]) ||
+    blockingEdit(editsIn(doc.form.getValues(), doc.ledger), strategy.document.mode) !== null;
+  // What a save that ends finds: the page as it is then, not as it was at the press.
+  const {document} = draft;
+  const now = useRef({visible, goToFirstError, document, editsMoved});
   useEffect(() => {
-    now.current = {visible, goToFirstError};
+    now.current = {visible, goToFirstError, document, editsMoved};
   });
   const gone = useRef(false);
   useEffect(() => {
@@ -141,18 +156,15 @@ export function useSaveSearch(
 
   const version = draft.saved?.row_version;
   const base = doc.ledger.read.base_version;
-  // Said of a strategy that is no longer the one on screen, or of a protocol that has changed since.
-  const strategyMoved = ended !== null && (draft.unsaved || version !== ended.version);
-  if (strategyMoved || (ended?.outcome === 'saved' && base > ended.base)) setEnded(null);
+  // "Saved" is of the strategy and the protocol that were saved. A failure stays until the next change of what was on screen then.
+  const savedMoved = ended?.outcome === 'saved' && (draft.unsaved || version !== ended.version || base > ended.base);
+  const same = (one: StrategyDocument | null) => one === document || (one !== null && document !== null && sameDocument(one, document));
+  if (savedMoved || (ended?.outcome === 'failed' && !same(ended.document))) setEnded(null);
 
-  const pageEdits = (strategy: StrategyRead) =>
-    searchEdits(editsIn(doc.form.getValues(), doc.ledger), strategy.document.mode);
-
-  const end = (outcome: SearchSaveOutcome, attempt: Attempt, changer: string | null) => {
+  const end = (outcome: SearchSaveOutcome, attempt: Attempt, change: SaveSearch['changed']) => {
     const {kind} = outcome;
     const {strategy, placement} = attempt;
-    const sent = strategy.row_version;
-    if (kind === 'saved') return setEnded({outcome: 'saved', version: sent, base: outcome.base});
+    if (kind === 'saved') return setEnded({outcome: 'saved', version: strategy.row_version, base: outcome.base});
     const seen = now.current.visible && !gone.current;
     if (!seen) tellLeft(projectId, kind, () => guardedNavigate(searchViewLink(projectId)));
     if (kind === 'typed' || kind === 'clash') {
@@ -165,10 +177,10 @@ export function useSaveSearch(
           : {kind, base, clashes, placement};
       return setAsked({question, attempt: {...attempt, base, keep, limits}});
     }
-    if (kind === 'strategyChanged') return setChanged({by: changer});
+    if (kind === 'strategyChanged') return setChanged(change);
     // The field says what is wrong with it.
     const atField = seen && kind === 'invalid' && now.current.goToFirstError();
-    if (!atField) setEnded({outcome: 'failed', version: sent});
+    if (!atField) setEnded({outcome: 'failed', document: now.current.document});
   };
 
   /** The strategy as the server has it now, which puts it on screen too. Null when it could not be read. */
@@ -183,14 +195,18 @@ export function useSaveSearch(
   const request = ({strategy, placement, base, keep}: Attempt) =>
     forThisAccount(doc.saveSearch({strategy, placement, base, keep}));
 
-  /** Sends, and once more by itself when the strategy changed in nothing that is written. */
+  /** Sends, and once more by itself when neither what the strategy writes nor the page's edits have changed. */
   const transmit = async (first: Attempt): Promise<void> => {
     let attempt = first;
     let outcome = await request(attempt);
     let newest: StrategyRead | null = null;
+    let edited = false;
     if (outcome.kind === 'strategyChanged' && !gone.current) {
       newest = await readStrategy();
-      if (newest && !gone.current && sameSearch(attempt.strategy, newest)) {
+      const same = newest !== null && !gone.current && sameSearch(attempt.strategy, newest);
+      // The repeat would carry edits that were not there when the person pressed or answered.
+      edited = same && now.current.editsMoved(attempt);
+      if (newest && same && !edited) {
         attempt = {...attempt, strategy: newest};
         outcome = await request(attempt);
         if (outcome.kind === 'strategyChanged' && !gone.current) newest = await readStrategy();
@@ -199,7 +215,8 @@ export function useSaveSearch(
     }
     release();
     const own = newest !== null && newest.row_version === strategySessionOf(projectId).own;
-    end(outcome, attempt, own ? null : (newest?.updated_by_name ?? t('strategy', 'conflictSomeone')));
+    const by = own ? null : (newest?.updated_by_name ?? t('strategy', 'conflictSomeone'));
+    end(outcome, attempt, edited ? 'edits' : {by});
   };
   const release = () => {
     inFlight.current = false;

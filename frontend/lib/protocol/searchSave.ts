@@ -9,7 +9,7 @@ import {
   type ProtocolFieldKey,
   type ProtocolRead,
 } from '@/lib/protocol/fields';
-import {sameQuery} from '@/lib/protocol/searchState';
+import {queryCore, sameQuery} from '@/lib/protocol/searchState';
 import {documentToSave, type StrategyDocument} from '@/lib/search/strategyDocument';
 import type {ProtocolQueryRead, StrategyRead} from '@/services/strategyService';
 
@@ -71,20 +71,12 @@ export function handTypedLimits(
 /** Where the query goes in a text typed by hand; null: only where a query saved before stands. */
 export type Placement = 'replace' | 'append' | null;
 
-/** The server's `protocol_text_after` over a stored text that holds no query saved before. */
-function textAfter(stored: string, query: string, placement: Placement): string {
-  if (placement !== 'append' || !stored.trim()) return query;
-  return `${stored}\n\nPubMed strategy:\n${query.replace(/^[\r\n]+|[\r\n]+$/g, '')}`;
-}
-
-/** What the strategy itself writes in this field over `stored`; null where a save takes the page's edit. */
-export function writtenByStrategy(
-  strategy: StrategyRead,
-  key: ProtocolFieldKey,
-  stored: string,
-  placement: Placement,
-): string | null {
-  if (key === 'search_strategy') return textAfter(stored, strategy.query_text, placement);
+/**
+ * What the strategy itself writes in this field; null where a save takes the page's edit. Of the search
+ * text it is the query alone: where it goes in a text only the server knows (`protocol_text_after`).
+ */
+export function writtenByStrategy(strategy: StrategyRead, key: ProtocolFieldKey): string | null {
+  if (key === 'search_strategy') return queryCore(strategy.query_text);
   const name = LIMIT_NAMES.find((one) => LIMITS[one] === key);
   return name && strategy.document.mode === 'blocks' ? (strategy.protocol_fields?.[name] ?? '') : null;
 }

@@ -23,6 +23,8 @@ function mount() {
   const section = (visible: boolean) => (
     <LimitsSection
       document={DOCUMENT}
+      saved={null}
+      revision={0}
       canReview
       locked={false}
       visible={visible}

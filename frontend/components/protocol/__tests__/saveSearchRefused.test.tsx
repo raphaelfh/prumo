@@ -406,6 +406,52 @@ describe('a strategy that changed', () => {
   });
 
   it.each([
+    ['another field of the search', 'Databases'],
+    ['the search strategy itself', 'Search strategy'],
+  ])('a strategy that changed is not sent again over edits made meanwhile: %s', async (_, field) => {
+    const {api, protocol, posts} = open({text: '', values: {[DATABASES]: ['A']}});
+    await ready();
+    api.stored = theirs(blocksStrategy(word('asthma')));
+    const {hold, release} = gate();
+    protocol.search.hold = hold;
+    await saveNow();
+    await waitFor(() => expect(posts).toHaveLength(1));
+    if (field === 'Databases') await addDatabase('B');
+    else {
+      await press('Document view');
+      fireEvent.change(await screen.findByLabelText(field), {target: {value: 'mine'}});
+      await press('Strategy view');
+    }
+    await release();
+    expect(await screen.findByText('You edited the protocol while it was being saved. Check your edits and save again.')).toHaveAttribute('role', 'alert');
+    await wait(50);
+    expect(posts).toHaveLength(1);
+    expect(protocol.stored('search_strategy')).toBe('');
+    expect(protocol.stored(DATABASES)).toEqual(['A']);
+  });
+
+  it("a strategy that changed is sent again when only a colleague's edit reached the page meanwhile", async () => {
+    const {api, protocol, posts} = open({text: '', values: {[DATABASES]: ['A']}});
+    await ready();
+    api.stored = theirs(blocksStrategy(word('asthma')));
+    const {hold, release} = gate();
+    protocol.search.hold = hold;
+    await saveNow();
+    await waitFor(() => expect(posts).toHaveLength(1));
+    protocol.externalWrite({[DATABASES]: ['Y']});
+    await act(async () => void window.dispatchEvent(new Event('visibilitychange')));
+    await wait(50);
+    const answer = api.hold();
+    await release();
+    await wait(50);
+    await act(async () => answer());
+    await waitFor(() => expect(posts).toHaveLength(2));
+    expect(screen.queryByText(/^You edited the protocol/)).toBeNull();
+    await screen.findByText(SAVED);
+    expect(protocol.stored(DATABASES)).toEqual(['Y']);
+  });
+
+  it.each([
     ['another query', {...blocksStrategy(word('wheeze'))} as StrategyDocument],
     ['another reason', since('2010-01-01', 'Another reason')],
   ])('a strategy that changed is sent again only when query and limits are the same: %s', async (_, document) => {
