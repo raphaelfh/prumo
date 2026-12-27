@@ -105,7 +105,9 @@ function DocumentSwitcherComponent({
         aria-label={t('pdf', 'docSwitcherAria')}
         className={cn(
           COARSE_HIT,
-          'relative w-auto min-w-0 max-w-72 justify-center gap-1.5 font-medium data-[state=open]:border-muted-foreground [&>svg]:size-3.5 [&>svg]:shrink-0',
+          // It stands in the viewer's 40px bar: painted 36px on touch, as the buttons beside it. It is
+          // no text box, so an iPhone does not zoom to it, and at 13px more of the name is read.
+          'relative w-auto min-w-0 max-w-72 [@media(pointer:coarse)]:min-h-9 [@media(pointer:coarse)]:text-[13px] justify-center gap-1.5 font-medium data-[state=open]:border-muted-foreground [&>svg]:size-3.5 [&>svg]:shrink-0',
           className,
         )}
       >

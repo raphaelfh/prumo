@@ -301,6 +301,10 @@ export function fullTextTests() {
             return [];
           });
           if (file.querySelector("svg")!.getBoundingClientRect().width < 14) cut.push("the arrow of the document");
+          // Its parts are as high as the buttons beside them, and an iPhone does not zoom to the page box.
+          const page = bar.querySelector("input")!;
+          for (const part of [file, page]) if (part.getBoundingClientRect().height > 36) cut.push(`${part.getAttribute("aria-label")} fills the bar`);
+          if (parseFloat(getComputedStyle(page).fontSize) < 16) cut.push("the page box is under 16px");
           // Its touch area reaches past what is painted, as long as nothing around it cuts it off.
           const { left, top, width, height } = file.getBoundingClientRect();
           const hit = document.elementFromPoint(left + width / 2, top + height / 2 - 19);

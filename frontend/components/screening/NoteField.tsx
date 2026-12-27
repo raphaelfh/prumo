@@ -44,6 +44,8 @@ export function NoteField({
               <FormControl>
                 <Textarea
                   maxLength={NOTE_MAX}
+                  // An iPhone zooms the page to a smaller box.
+                  className="[@media(pointer:coarse)]:text-base"
                   autoFocus={autoFocus}
                   {...field}
                   onChange={(event) => {
