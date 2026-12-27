@@ -1,6 +1,6 @@
 /** What PubMed says of the saved query, all concepts together, and the run of it as a search of the project. */
 import {ChevronRight} from 'lucide-react';
-import {useEffect, useEffectEvent, useId, type ReactNode, type RefObject} from 'react';
+import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, type ReactNode, type RefObject} from 'react';
 
 import {PubmedCheckResult} from '@/components/search/PubmedCheckResult';
 import {PubmedCredit} from '@/components/search/PubmedCredit';
@@ -38,6 +38,23 @@ interface StrategyCheckPaneProps {
   /** The slot holds the filled button: the run is the second one. */
   primaryInSlot?: boolean;
   paneRef: RefObject<HTMLElement | null>;
+}
+
+/** A row that may go with the focus in it: the pane takes it first. */
+function FocusHandedOn({paneRef, children}: {paneRef: RefObject<HTMLElement | null>; children: ReactNode}) {
+  const row = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = row.current;
+    // Runs while the row is still in the page.
+    return () => {
+      if (node?.contains(document.activeElement)) focusableUntilBlur(paneRef.current)?.focus();
+    };
+  }, [paneRef]);
+  return (
+    <div ref={row} className="flex flex-wrap items-center gap-x-2">
+      {children}
+    </div>
+  );
 }
 
 export function StrategyCheckPane(props: StrategyCheckPaneProps) {
@@ -130,7 +147,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
       )}
       {protocolSlot}
       {canReview && counts.canCountAgain && (
-        <div className="flex flex-wrap items-center gap-x-2">
+        <FocusHandedOn paneRef={paneRef}>
           <Button
             variant="ghost"
             size="xs"
@@ -148,7 +165,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
               {counts.closed}
             </p>
           )}
-        </div>
+        </FocusHandedOn>
       )}
       {saved?.query_text && (
         <Collapsible>

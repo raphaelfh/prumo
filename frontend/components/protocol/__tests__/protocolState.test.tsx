@@ -303,6 +303,15 @@ describe("Use the protocol's strategy", () => {
     expect(api.puts[0].document).toEqual({...WHEEZE, version: 2, peer_review: review('Current')});
   });
 
+  it('keeps the frozen peer review when the current strategy has none', async () => {
+    const frozen = {...WHEEZE, version: 2, peer_review: review('Frozen')} as StrategyDocument;
+    const {api} = open({read: savedQuery(frozen), document: textStrategy('asthma')});
+    await choose(USE);
+    await confirm();
+    await waitFor(() => expect(api.puts).toHaveLength(1));
+    expect(api.puts[0].document).toEqual(frozen);
+  });
+
   it('a peer review over a frozen version 1 makes it version 2', async () => {
     const {api} = open({
       read: savedQuery(WHEEZE),

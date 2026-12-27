@@ -431,7 +431,8 @@ describe('Count again after a refusal for another version', () => {
   const READING = 'The strategy was changed elsewhere and is being read again.';
   const again = () => screen.findByRole('button', {name: 'Count again'});
 
-  it('it is off with its reason while that version is read', async () => {
+  /** Refused for another version, which is on its way until `read` is called. */
+  async function refusedWhileReading() {
     let answer = () => {};
     const {strategy, pubmed} = await start({
       setUp: (p) => {
@@ -441,18 +442,52 @@ describe('Count again after a refusal for another version', () => {
     });
     await waitFor(() => expect(pubmed.concepts).toHaveLength(1));
     strategy.stored = strategyRead(strategyOf(concept('c1', 'People', 'theirs'), DRUG), 2);
-    const read = strategy.hold();
+    const held = strategy.hold();
     answer();
+    await again();
+    const read = () => {
+      pubmed.conceptCount = () => ({count: 500, without: 300});
+      held();
+    };
+    return {pubmed, read};
+  }
+  const arrived = async () => {
+    await header('Drug').findByText('500 records');
+    expect(screen.queryByRole('button', {name: 'Count again'})).toBeNull();
+  };
+
+  it('it is off with its reason while that version is read', async () => {
+    const {pubmed, read} = await refusedWhileReading();
     expect(await again()).toHaveAttribute('aria-disabled', 'true');
     expect(await again()).toHaveAccessibleDescription(READING);
     await press('Count again');
     await settle();
     expect(pubmed.concepts).toHaveLength(1);
-    pubmed.conceptCount = () => ({count: 500, without: 300});
+    expect(await again()).toHaveFocus();
     read();
-    await header('Drug').findByText('500 records');
+    await arrived();
+    // The button went with the focus on it.
+    expect(screen.getByRole('complementary')).toHaveFocus();
     expect(versions(pubmed)).toEqual([1, 2, 2]);
     expect(screen.queryByText(READING)).toBeNull();
+  });
+
+  it('held but not pressed, it hands the focus to the pane as it goes', async () => {
+    const {read} = await refusedWhileReading();
+    const button = await again();
+    act(() => button.focus());
+    read();
+    await arrived();
+    expect(screen.getByRole('complementary')).toHaveFocus();
+  });
+
+  it('it goes without taking the focus from elsewhere', async () => {
+    const {read} = await refusedWhileReading();
+    const elsewhere = screen.getByRole('button', {name: 'Document view'});
+    act(() => elsewhere.focus());
+    read();
+    await arrived();
+    expect(elsewhere).toHaveFocus();
   });
 
   it('it is on again when that version cannot be read', async () => {

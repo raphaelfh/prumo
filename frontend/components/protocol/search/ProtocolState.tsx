@@ -18,10 +18,10 @@ import {withPeerReview, type StrategyDocument} from '@/lib/search/strategyDocume
 
 const WORDS = {none: 'notYet', same: 'same', typed: 'different', different: 'different'} as const;
 
-/** The protocol's document in the place of the current one, whose known articles and peer review stay. */
+/** The protocol's document in the place of the current one, whose known articles stay, and its peer review if it has one. */
 function inPlaceOf(current: StrategyDocument | null, frozen: StrategyDocument): StrategyDocument {
   if (!current) return frozen;
-  return withPeerReview({...frozen, known_articles: current.known_articles}, current.peer_review ?? null);
+  return withPeerReview({...frozen, known_articles: current.known_articles}, current.peer_review ?? frozen.peer_review ?? null);
 }
 
 interface ProtocolStateProps {

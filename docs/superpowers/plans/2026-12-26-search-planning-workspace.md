@@ -29,6 +29,7 @@ owner: '@raphaelfh'
   - `nearbyHelp` is a line on screen while **Add as nearby words** is offered.
   - The names of a heading go as another heading is asked. "MeSH gives no other name to add." after the last one was added is accepted.
   - A closed concept says `closedBox` when its empty box holds a problem, and `closedNames` when names from MeSH wait. A lookup that found no name is not said there.
+  - **Use the protocol's strategy** keeps the current peer review; when there is none, the one frozen in the protocol's document stays.
 - **Start gate.** Slices `server` and `place` are in `origin/dev`, and `dev` is merged into this branch: `test -f frontend/components/protocol/search/ProtocolSearchView.tsx && test -f frontend/e2e/_fixtures/pubmed-route.ts && grep -q "ConceptCountsRequest" frontend/types/api/schema.d.ts` exits 0. Else stop.
 - **Before Task 1**, copy this plan and the spec from `/Users/agent/claude-remote/Apps/prumo/.claude/worktrees/search-query` over the same paths here, then see that "Checked against the code of `place`" below still holds.
 - Work only in this worktree. `npm ci --prefer-offline` if `node_modules` is empty. Never a bare `git stash`. The local database is shared: never `make db-fresh` or `reset-db`, no migration. Never print `backend/.env`.
