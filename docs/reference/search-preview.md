@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-24
+last_reviewed: 2026-12-27
 owner: '@raphaelfh'
 ---
 
@@ -47,3 +47,28 @@ Raised: 404 (not a member, or no such project), 403 (no reviewer role), 429 (quo
 that does not answer is told in its own entry, and nothing is raised.
 
 The text is sent to PubMed and **must not be logged**, put in an error message or a URL.
+
+## Records
+
+`POST /api/v1/projects/{project_id}/searches/pubmed/records` reads ten records of a query,
+through `read_records` in `backend/app/services/search/records.py`. The body is
+`{query_text, order, page}`; the answer is `{count, records, not_shown}`. `not_shown` counts
+the records of the page left out: a book, or a record that cannot be read.
+
+- `best`: PubMed's relevance. **`best` stores nothing.**
+- `random`: one fixed order for each query, the ids sorted by `sha256(query + NUL + pmid)`.
+  The same query and page give the same ten while PubMed finds the same records, and no
+  record comes twice. The ids are kept for one hour, compressed, under a digest of the query.
+
+`page`, 0 to 99, cuts the order in tens. One request spends one unit of the person's quota
+of 20 a minute, and both calls to PubMed together end within 40 s.
+
+| Status | Code | When |
+|---|---|---|
+| 200 | | also past the end: `records: []`, `not_shown: 0` |
+| 403 / 404 | | no reviewer role / not a member, or no such project |
+| 422 | `RANDOM_TOO_LARGE` | `random` above 9,999 records; `details {count, limit: 9999}` |
+| 422 | `VALIDATION_ERROR` | a blank query, one over 50,000 characters or with NUL, `page` outside 0 to 99, an unknown `order` or key |
+| 429 | `RATE_LIMIT_EXCEEDED` | the quota is spent |
+| 502 | `EXTERNAL_SERVICE_ERROR` | PubMed did not answer, 40 s passed, or its answer was not a set of articles |
+| 503 | `NCBI_EMAIL_NOT_CONFIGURED` | `NCBI_EMAIL` unset; nothing asked, no unit spent |
