@@ -1,99 +1,93 @@
 /**
- * ScreeningTab — the sub-view router: the config read gates everything
- * (loading, error), then the managerOnly redirect and the first-run landing
- * on Settings, the "no records" and "not set up" states, and
- * the workspace once configured. Real English copy.
+ * The Screening tab as the person meets it: the real tab, queue, panel, header slots and view
+ * switch, for each address and role. Only the API is mocked. Real English copy.
  */
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen, waitFor} from '@testing-library/react';
+import {QueryClientProvider} from '@tanstack/react-query';
+import {cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
-import {MemoryRouter, useLocation, useSearchParams} from 'react-router';
+import {MemoryRouter, useLocation} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
-vi.mock('sonner', () => {
-  const toast = Object.assign(vi.fn(), {success: vi.fn(), error: vi.fn()});
-  return {toast};
-});
-
+vi.mock('sonner', () => ({
+  toast: Object.assign(vi.fn(), {success: vi.fn(), error: vi.fn(), dismiss: vi.fn()}),
+}));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 vi.mock('@/hooks/useCurrentUser', () => ({useCurrentUser: () => ({userId: 'u1', user: {id: 'u1'}})}));
 vi.mock('@/hooks/hitl/useProjectMembers', () => ({useProjectMembers: () => ({data: []})}));
+const role = vi.hoisted(() => ({isManager: false}));
+vi.mock('@/hooks/useProjectMemberRole', () => ({useProjectMemberRole: () => role}));
+vi.mock('@/services/articleScopeService', async () => (await import('@/test/helpers/scopeMocks')).scopeServiceMock([]));
+vi.mock('@/components/reporting/MethodsView', () => ({MethodsView: () => <p>Draft methods</p>}));
+vi.mock('@/services/articlesService', () => ({
+  uploadArticleFile: vi.fn(),
+  fetchMainFileInfo: vi.fn(async () => ({ok: true, data: null})),
+}));
+vi.mock('@/components/runs/RunPdfContent', () => ({RunPdfContent: () => <div data-testid="pdf" />}));
 
 import {toast} from 'sonner';
 
+import {SidePanelSlot} from '@/components/layout/SidePanel';
+import {SectionViewSwitcher} from '@/components/navigation/SectionViewSwitcher';
 import {ScreeningTab} from '@/components/screening/ScreeningTab';
 import {TooltipProvider} from '@/components/ui/tooltip';
+import {HeaderActionsProvider, useHeaderActions, useHeaderBack, usePanelToggle} from '@/contexts/HeaderActionsContext';
 import {SidebarProvider} from '@/contexts/SidebarContext';
+import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
+import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
-import type {ScreeningConfigRead as ConfigRead} from '@/services/screeningService';
-import type {components} from '@/types/api/schema';
+import type {ScreeningConfigRead, ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
+import {group} from '@/test/helpers/duplicateGroups';
+import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
 
-// The screening toolbar's "Open included reports" link reads the review scope.
-vi.mock('@/services/articleScopeService', async () => (await import('@/test/helpers/scopeMocks')).scopeServiceMock([]));
+import {
+  assignmentFor,
+  config,
+  fail,
+  MANAGER,
+  ok,
+  records,
+  RECORDS_URL,
+  REVIEWER,
+  row,
+  VIEWER,
+} from './screeningWorkspace.fixtures';
 
-type Row = components['schemas']['ScreeningRecordRow'];
+settleRequestsBetweenTests();
 
-const CONFIG_URL = '*/api/v1/projects/:projectId/screening/config';
-const POLICY_URL = '*/api/v1/projects/:projectId/screening/policy';
-const RECORDS_URL = '*/api/v1/projects/:projectId/screening/records';
-const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
-const GROUPS_URL = '*/api/v1/projects/:projectId/duplicates/groups';
+const PROJECT = '*/api/v1/projects/:projectId';
+const CONFIG_URL = `${PROJECT}/screening/config`;
+const POLICY_URL = `${PROJECT}/screening/policy`;
 // The status read (GET) and the request for a check (POST) share the path.
-const CHECK_URL = '*/api/v1/projects/:projectId/duplicates/check';
-const CALIBRATION_URL = '*/api/v1/projects/:projectId/screening/calibration';
-const AI_RUN_URL = '*/api/v1/projects/:projectId/screening/ai-run';
+const CHECK_URL = `${PROJECT}/duplicates/check`;
 
-function config(overrides: Partial<ConfigRead> = {}): ConfigRead {
-  return {
-    can_arbitrate: false,
-    can_manage: false,
-    can_review: true,
-    enrolled: 0,
-    exclusion_reasons: [],
-    reviewer_capable: 2,
-    reviewer_count: null,
-    full_text_reviewer_count: null,
-    full_text_enrolled: 0,
-    ...overrides,
-  };
-}
-
-const MANAGER = {can_manage: true, can_review: true, can_arbitrate: true};
-const VIEWER = {can_manage: false, can_review: false, can_arbitrate: false};
-
-const ROW: Row = {
-  article_id: 'art1',
-  assignment_id: 'as1',
-  phase: 'title_abstract',
-  doi: null,
-  first_author: null,
-  has_pdf: false,
-  held_as_duplicate: false,
-  selected_elsewhere: false,
-  ingestion_source: null,
-  journal_title: null,
-  my_decision: null,
-  my_exclusion_reason: null,
-  outcome: null,
-  outcome_exclusion_reason: null,
-  outcome_kind: null,
-  ta_outcome: null,
-  ta_outcome_kind: null,
-  ta_reviewer_count: null,
-  pmid: null,
-  publication_year: null,
-  queue_rank: 1,
-  status: 'to_screen',
-  title: 'Deep learning for sepsis',
-};
-
-const ok = (data: unknown) => HttpResponse.json({ok: true, data});
-const fail = (status: number, code: string) =>
-  HttpResponse.json({ok: false, error: {code, message: code}}, {status});
+const TITLE_ROWS = [
+  row({article_id: 'art1', assignment_id: 'a1', title: 'Left to read'}),
+  row({
+    article_id: 'art2',
+    assignment_id: 'a2',
+    queue_rank: 2,
+    title: 'Answered twice',
+    status: 'conflict',
+    my_decision: 'include',
+  }),
+];
+const FULL_ROWS = [
+  row({article_id: 'art3', assignment_id: 'f3', phase: 'full_text', title: 'First report'}),
+  row({
+    article_id: 'art4',
+    assignment_id: 'f4',
+    phase: 'full_text',
+    queue_rank: 2,
+    title: 'Report in question',
+    status: 'conflict',
+    my_decision: 'exclude',
+  }),
+];
 
 const checkRead = (over: Partial<DuplicateCheckRead> = {}): DuplicateCheckRead => ({
   status: 'done',
@@ -103,78 +97,46 @@ const checkRead = (over: Partial<DuplicateCheckRead> = {}): DuplicateCheckRead =
   ...over,
 });
 
-const checkStatus = (over: Partial<DuplicateCheckRead> = {}) => ok({check: checkRead(over), groups: 0, removed: 0});
+const FULL_TEXT = {full_text_reviewer_count: 1, full_text_enrolled: 2};
+const NO_CHOICE = {reviewer_count: null, full_text_reviewer_count: null};
 
-function serveConfig(read: ConfigRead) {
-  server.use(http.get(CONFIG_URL, () => ok(read)));
-}
-
-function serveRecords(rows: Row[] = [ROW]) {
+/** What the server holds; a test may change it between reads. */
+function backend(cfg: ScreeningConfigRead = config(FULL_TEXT)) {
+  role.isManager = cfg.can_manage;
+  const state = {
+    config: cfg,
+    title: TITLE_ROWS as ScreeningRecordRow[],
+    fullText: FULL_ROWS as ScreeningRecordRow[],
+    groups: [group('k1', ['b1'])],
+    configReads: 0,
+    recordReads: [] as (string | null)[],
+    answers: [] as unknown[],
+  };
+  const ofPhase = (phase: string | null): ScreeningRecordsRead =>
+    phase === 'full_text'
+      ? records(state.fullText, 'full_text')
+      : {...records(state.title), reviewer_count: state.config.reviewer_count};
   server.use(
-    http.get(RECORDS_URL, () =>
-      ok({exclusion_reasons: [], inclusion_criteria: [], phase: 'title_abstract', removed_duplicate_ids: [], reviewer_count: 2, rows}),
-    ),
-  );
-}
-
-function LocationProbe() {
-  const location = useLocation();
-  const [, setSearchParams] = useSearchParams();
-  const switchTab = (value: string) =>
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.set('screeningTab', value);
-        return next;
-      },
-      {replace: true},
-    );
-  return (
-    <>
-      <output data-testid="location">{location.search}</output>
-      <button type="button" onClick={() => switchTab('duplicates')}>
-        probe: go to duplicates
-      </button>
-      <button type="button" onClick={() => switchTab('title_abstract')}>
-        probe: title_abstract
-      </button>
-      <button type="button" onClick={() => switchTab('full_text')}>
-        probe: full_text
-      </button>
-    </>
-  );
-}
-const params = () => new URLSearchParams(screen.getByTestId('location').textContent ?? '');
-
-let client: QueryClient;
-
-function renderTab(path = '/projects/p1?tab=screening') {
-  client = new QueryClient({defaultOptions: {queries: {retry: false, gcTime: 0}}});
-  return render(
-    <QueryClientProvider client={client}>
-      <TooltipProvider delayDuration={0}>
-        <SidebarProvider>
-          <MemoryRouter initialEntries={[path]}>
-            <ScreeningTab projectId="p1" />
-            <LocationProbe />
-          </MemoryRouter>
-        </SidebarProvider>
-      </TooltipProvider>
-    </QueryClientProvider>,
-  );
-}
-
-beforeEach(() => {
-  vi.mocked(toast).mockClear();
-  vi.mocked(toast.success).mockClear();
-  vi.mocked(toast.error).mockClear();
-  // A manager's tab reads the duplicate check whatever the sub-view.
-  server.use(
-    http.get(GROUPS_URL, () => ok({total: 0, offset: 0, groups: []})),
-    http.get(CHECK_URL, () => checkStatus()),
-  );
-  // Settings reads who decides; nothing is stored, so it previews the defaults.
-  server.use(
+    http.get(CONFIG_URL, () => {
+      state.configReads += 1;
+      return ok(state.config);
+    }),
+    http.get(RECORDS_URL, ({request}) => {
+      const phase = new URL(request.url).searchParams.get('phase');
+      state.recordReads.push(phase);
+      return ok(ofPhase(phase));
+    }),
+    http.get('*/api/v1/screening/assignments/:assignmentId', ({params}) => {
+      const found = [...state.title, ...state.fullText].find((r) => r.assignment_id === params.assignmentId);
+      return found ? ok(assignmentFor(found)) : fail(404, 'NOT_FOUND');
+    }),
+    http.get(`${PROJECT}/duplicates/groups`, () => ok({total: state.groups.length, offset: 0, groups: state.groups})),
+    http.post(`${PROJECT}/duplicates/answers`, async ({request}) => {
+      state.answers.push(await request.json());
+      state.groups = [];
+      return ok({verdict_ids: ['v1'], removed: 1, remaining: []});
+    }),
+    http.get(CHECK_URL, () => ok({check: checkRead(), groups: state.groups.length, removed: 0})),
     http.get(POLICY_URL, () =>
       ok({title_abstract: null, full_text: null, reviewer_capable: 2, can_remove_full_text: true}),
     ),
@@ -182,363 +144,643 @@ beforeEach(() => {
       const nothing = {decided_stay: 0, reopen: 0, stop_waiting: 0};
       return ok({title_abstract: nothing, full_text: nothing, affected: 0, affected_titles: []});
     }),
+    http.get(`${PROJECT}/screening/ai-run`, () => ok({ai_visible: false, ai_visible_since: null, run: null})),
+    http.get(`${PROJECT}/screening/calibration`, () => ok({prefix_size: 0, keys: []})),
   );
+  return state;
+}
+
+function Header() {
+  const back = useHeaderBack();
+  return (
+    <header>
+      {back && <button onClick={back.onBack}>{`Back: ${back.label}`}</button>}
+      <SectionViewSwitcher />
+      {useHeaderActions()}
+      <div data-testid="toggles">{usePanelToggle()}</div>
+    </header>
+  );
+}
+const Address = () => <output data-testid="address">{useLocation().search}</output>;
+
+let client: AppQueryClient;
+
+function open(place = '') {
+  client = new AppQueryClient({defaultOptions: {queries: {...queryDefaultOptions.queries, retry: false}}});
+  return render(
+    <QueryClientProvider client={client}>
+      <TooltipProvider delayDuration={0}>
+        <MemoryRouter initialEntries={[`/projects/p1?tab=screening${place && `&${place}`}`]}>
+          <SidebarProvider>
+            <HeaderActionsProvider>
+              <div>
+                <Header />
+                <main>
+                  <ScreeningTab projectId="p1" />
+                </main>
+                <SidePanelSlot />
+              </div>
+              <Address />
+            </HeaderActionsProvider>
+          </SidebarProvider>
+        </MemoryRouter>
+      </TooltipProvider>
+    </QueryClientProvider>,
+  );
+}
+
+const address = () => screen.getByTestId('address').textContent;
+const button = (name: string | RegExp) => screen.getByRole('button', {name});
+/** The header's: Full text has a status view of the same name. */
+const secondLookTab = () =>
+  screen.getAllByRole('tab', {name: /^Second look/}).find((tab) => !tab.closest('[aria-label="Status views"]'))!;
+/** The header's, not the panel's own menu, which carries the same name while Setup shows. */
+const setupButton = () =>
+  screen.getAllByRole('button', {name: 'Setup'}).find((found) => found.hasAttribute('aria-pressed'))!;
+const press = (key: string, init: object = {}) => fireEvent.keyDown(document.body, {key, ...init});
+const togglePanel = () => press('b', {code: 'KeyB', ctrlKey: true, metaKey: true, shiftKey: true});
+const setupPanel = () => screen.findByRole('complementary', {name: 'Setup'});
+
+const SCREENS = {
+  home: () => screen.findByText('1 left'),
+  queue: () => screen.findByRole('heading', {name: 'Left to read'}),
+  'all records': () => screen.findByRole('heading', {name: 'All records'}),
+  'second look': () => screen.findByRole('heading', {name: 'Second look'}),
+  'full text': () => screen.findByRole('tablist', {name: 'Status views'}),
+  duplicates: () => screen.findByRole('heading', {name: 'Group 1 of 1'}),
+  calibration: () => screen.findByText('No AI pre-screen has been run yet.'),
+  record: () => screen.findByRole('heading', {name: 'Answered twice'}),
+};
+type Screen = keyof typeof SCREENS;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+});
+afterEach(() => {
+  cleanup(); // first: a screen still there would read again, in the next test
+  clearAnswerQueues();
 });
 
-describe('ScreeningTab', () => {
-  it('shows the loading state while the config loads', async () => {
-    server.use(http.get(CONFIG_URL, () => new Promise<never>(() => {})));
-    renderTab();
-    const region = await screen.findByRole('region', {name: 'Loading screening…'});
-    expect(region).toHaveAttribute('aria-busy', 'true');
-  });
-
-  it('never redirects while the config read is pending', async () => {
-    let reads = 0;
-    server.use(
-      http.get(CONFIG_URL, () => {
-        reads += 1;
-        return new Promise<never>(() => {});
-      }),
-    );
-    renderTab('/projects/p1?tab=screening&screeningTab=settings');
-    await screen.findByRole('region', {name: 'Loading screening…'});
-    await waitFor(() => expect(reads).toBe(1));
-    expect(params().get('screeningTab')).toBe('settings');
-    expect(screen.queryByRole('radiogroup')).toBeNull();
-  });
-
-  it('redirects a member deep-linked to settings only after the config resolves', async () => {
-    serveConfig(config({reviewer_count: 2, enrolled: 1}));
-    serveRecords();
-    renderTab('/projects/p1?tab=screening&screeningTab=settings');
-    await waitFor(() => expect(params().get('screeningTab')).toBe('title_abstract'));
-    expect(params().get('tab')).toBe('screening');
-    expect(await screen.findByText('Deep learning for sepsis')).toBeInTheDocument();
+describe('ScreeningTab: addresses', () => {
+  const HOME = 'screeningTab=title_abstract';
+  it.each<[string, Screen, string]>([
+    ['', 'home', ''],
+    [HOME, 'home', HOME],
+    ['screeningTab=nonsense', 'home', HOME],
+    [`${HOME}&status=to_screen`, 'home', HOME],
+    [`${HOME}&status=conflict`, 'second look', 'screeningTab=second_look'],
+    [`${HOME}&status=all`, 'all records', 'screeningTab=all_records'],
+    [`${HOME}&read=1`, 'queue', `${HOME}&read=1`],
+    [`${HOME}&article=art2&status=all`, 'record', `${HOME}&article=art2`],
+    ['screeningTab=second_look&article=art2', 'record', 'screeningTab=second_look&article=art2'],
+    ['screeningTab=all_records&article=art2', 'record', 'screeningTab=all_records&article=art2'],
+    ['screeningTab=second_look', 'second look', 'screeningTab=second_look'],
+    ['screeningTab=all_records', 'all records', 'screeningTab=all_records'],
+    ['screeningTab=full_text&status=all&article=art3', 'full text', 'screeningTab=full_text&status=all&article=art3'],
+    ['screeningTab=duplicates', 'duplicates', 'screeningTab=duplicates'],
+    ['screeningTab=calibration', 'calibration', 'screeningTab=calibration'],
+  ])('%s opens %s for a manager', async (place, shown, kept) => {
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    open(place);
+    expect(await SCREENS[shown]()).toBeInTheDocument();
+    await waitFor(() => expect(address()).toBe(`?tab=screening${kept && `&${kept}`}`));
     expect(toast).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();
   });
 
-  it("never bounces a manager's settings deep link", async () => {
-    serveConfig(config({...MANAGER, reviewer_count: 2, enrolled: 1}));
-    renderTab('/projects/p1?tab=screening&screeningTab=settings');
-    expect(
-      await screen.findByRole('radiogroup', {name: 'Who decides: title and abstract'}),
-    ).toBeInTheDocument();
-    expect(params().get('screeningTab')).toBe('settings');
+  it.each(['duplicates', 'calibration'])('%s opens the home for a reviewer', async (view) => {
+    backend();
+    open(`screeningTab=${view}`);
+    await SCREENS.home();
+    await waitFor(() => expect(address()).toBe(`?tab=screening&${HOME}`));
   });
 
-  it('redirects a member deep-linked to duplicates only after the config resolves', async () => {
-    serveConfig(config({reviewer_count: 2, enrolled: 1}));
-    serveRecords();
-    renderTab('/projects/p1?tab=screening&screeningTab=duplicates');
-    await waitFor(() => expect(params().get('screeningTab')).toBe('title_abstract'));
-    expect(await screen.findByText('Deep learning for sepsis')).toBeInTheDocument();
-  });
-
-  it("never bounces a manager's duplicates deep link", async () => {
-    serveConfig(config({...MANAGER, reviewer_count: null}));
-    renderTab('/projects/p1?tab=screening&screeningTab=duplicates');
-    await waitFor(() => expect(screen.queryByRole('region', {name: 'Loading screening…'})).toBeNull());
-    expect(screen.queryByText('Screening is not set up')).toBeNull();
-    expect(params().get('screeningTab')).toBe('duplicates');
-  });
-
-  it('renders the Duplicates sub-view for a manager', async () => {
-    serveConfig(config({...MANAGER, reviewer_count: null}));
-    renderTab('/projects/p1?tab=screening&screeningTab=duplicates');
-    expect(await screen.findByText('No duplicates to compare.')).toBeInTheDocument();
-    expect(screen.queryByText('Screening is not set up')).toBeNull();
-  });
-
-  it('renders the Calibration sub-view for a manager', async () => {
-    serveConfig(config({...MANAGER, reviewer_count: 2, enrolled: 7}));
-    server.use(
-      http.get(AI_RUN_URL, () => ok({ai_visible: false, ai_visible_since: null, run: null})),
-      http.get(CALIBRATION_URL, () => ok({prefix_size: 0, keys: []})),
-    );
-    renderTab('/projects/p1?tab=screening&screeningTab=calibration');
-    expect(await screen.findByText('No AI pre-screen has been run yet.')).toBeInTheDocument();
-    expect(params().get('screeningTab')).toBe('calibration');
-  });
-
-  it('redirects a member deep-linked to calibration only after the config resolves', async () => {
-    serveConfig(config({reviewer_count: 2, enrolled: 1}));
-    serveRecords();
-    renderTab('/projects/p1?tab=screening&screeningTab=calibration');
-    await waitFor(() => expect(params().get('screeningTab')).toBe('title_abstract'));
-    expect(await screen.findByText('Deep learning for sepsis')).toBeInTheDocument();
-  });
-
-  it('drops article and status when the sub-view changes', async () => {
-    serveConfig(config({...MANAGER, reviewer_count: 2, enrolled: 1}));
-    serveRecords();
-    renderTab('/projects/p1?tab=screening&screeningTab=title_abstract&article=art1&status=all');
-    await screen.findByText('Deep learning for sepsis');
-    expect(params().get('article')).toBe('art1');
-    expect(params().get('status')).toBe('all');
-
-    await userEvent.setup().click(screen.getByRole('button', {name: 'probe: go to duplicates'}));
-
-    await waitFor(() => expect(params().get('screeningTab')).toBe('duplicates'));
-    expect(params().get('article')).toBeNull();
-    expect(params().get('status')).toBeNull();
-    expect(params().get('tab')).toBe('screening');
-  });
-
-  it('lands a manager with no config on Settings', async () => {
-    serveConfig(config({...MANAGER, reviewer_count: null}));
-    renderTab();
-    await waitFor(() => expect(params().get('screeningTab')).toBe('settings'));
-    expect(
-      await screen.findByRole('radiogroup', {name: 'Who decides: title and abstract'}),
-    ).toBeInTheDocument();
-  });
-
-  it('shows "not set up" with Open Settings to a manager on Title/abstract', async () => {
-    serveConfig(config({...MANAGER, reviewer_count: null, enrolled: 3}));
-    const user = userEvent.setup();
-    renderTab('/projects/p1?tab=screening&screeningTab=title_abstract');
-    expect(await screen.findByText('Screening is not set up')).toBeInTheDocument();
-    expect(params().get('screeningTab')).toBe('title_abstract');
-
-    await user.click(screen.getByRole('button', {name: 'Open Settings'}));
-    await waitFor(() => expect(params().get('screeningTab')).toBe('settings'));
-    expect(
-      await screen.findByRole('radiogroup', {name: 'Who decides: title and abstract'}),
-    ).toBeInTheDocument();
-  });
-
-  it('shows the member "not set up" notice, with no import link once there are records', async () => {
-    serveConfig(config({reviewer_count: null, enrolled: 3}));
-    renderTab();
-    expect(await screen.findByText('Screening is not set up yet')).toBeInTheDocument();
-    expect(
-      screen.getByText('A project manager chooses who decides on each record.'),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Open Settings'})).toBeNull();
-    expect(screen.queryByRole('link', {name: 'Import records'})).toBeNull();
-    expect(params().get('screeningTab')).toBeNull();
-  });
-
-  it('shows the config error with retry', async () => {
-    let calls = 0;
-    server.use(
-      http.get(CONFIG_URL, () => {
-        calls += 1;
-        return fail(500, 'INTERNAL_ERROR');
-      }),
-    );
-    const user = userEvent.setup();
-    renderTab();
-    expect(await screen.findByText('Could not load screening')).toBeInTheDocument();
-    expect(calls).toBe(1);
-
-    await user.click(screen.getByRole('button', {name: 'Try again'}));
-    await waitFor(() => expect(calls).toBe(2));
-  });
-
-  it('never redirects or lands on Settings after the config read errors', async () => {
-    server.use(http.get(CONFIG_URL, () => fail(500, 'INTERNAL_ERROR')));
-    const member = renderTab('/projects/p1?tab=screening&screeningTab=settings');
-    expect(await screen.findByText('Could not load screening')).toBeInTheDocument();
-    expect(params().get('screeningTab')).toBe('settings');
-    member.unmount();
-
-    renderTab();
-    expect(await screen.findByText('Could not load screening')).toBeInTheDocument();
-    expect(params().has('screeningTab')).toBe(false);
+  it('calibration before a choice opens the home for a manager', async () => {
+    backend(config({...MANAGER, ...NO_CHOICE}));
+    open('screeningTab=calibration');
+    await SCREENS.home();
+    await waitFor(() => expect(address()).toBe(`?tab=screening&${HOME}`));
   });
 
   it.each([
-    ['reviewer', {}],
     ['manager', MANAGER],
-  ])('links a %s to Articles instead of "not set up" when there are no records', async (_who, roles) => {
-    serveConfig(config({...roles, reviewer_count: null}));
-    renderTab('/projects/p1?tab=screening&screeningTab=title_abstract');
+    ['reviewer', REVIEWER],
+    ['viewer', VIEWER],
+  ])('settings opens the home with Setup for a %s, once', async (_who, rights) => {
+    backend(config({...rights, ...FULL_TEXT}));
+    open('screeningTab=settings');
+    expect(await setupPanel()).toBeInTheDocument();
+    await waitFor(() => expect(address()).toBe(`?tab=screening&${HOME}`));
+    expect(await screen.findByRole('button', {name: /^Who decides/})).toBeInTheDocument();
+
+    await userEvent.click(setupButton());
+    await waitFor(() => expect(screen.queryByRole('complementary', {name: 'Setup'})).toBeNull());
+  });
+
+  it('nothing chosen and no records: the home says so, and sends nobody to Setup', async () => {
+    backend(config({...MANAGER, ...NO_CHOICE, enrolled: 0})).title = [];
+    open();
     expect(await screen.findByRole('heading', {name: 'No records yet'})).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: 'Import records'})).toHaveAttribute('href', '/projects/p1?tab=articles');
-    expect(screen.queryByText(/Screening is not set up/)).toBeNull();
+    expect(screen.getByRole('link', {name: 'Import records'})).toBeInTheDocument();
+    expect(screen.queryByRole('complementary')).toBeNull();
+    expect(address()).toBe('?tab=screening');
   });
 
-  it('shows a viewer of a project with no records no link', async () => {
-    serveConfig(config({...VIEWER, reviewer_count: null}));
-    renderTab();
-    expect(await screen.findByRole('heading', {name: 'No records yet'})).toBeInTheDocument();
-    expect(screen.queryByRole('link', {name: 'Import records'})).toBeNull();
+  it('a record that is gone is said where the page went back to', async () => {
+    backend();
+    open('screeningTab=second_look&article=gone&status=all');
+    expect(await SCREENS['second look']()).toBeInTheDocument();
+    await waitFor(() => expect(address()).toBe('?tab=screening&screeningTab=second_look'));
+    const said = screen.getAllByText('That record is no longer here, or you may not open it.');
+    expect(said.filter((node) => node.closest('[role="status"]'))).toHaveLength(1);
+    expect(said).toHaveLength(2);
   });
+});
 
-  it('renders the workspace once configured', async () => {
-    serveConfig(config({reviewer_count: 2, enrolled: 1}));
-    serveRecords();
-    renderTab();
-    expect(await screen.findByText('Deep learning for sepsis')).toBeInTheDocument();
-    expect(screen.getByRole('tablist', {name: 'Status views'})).toBeInTheDocument();
-  });
-
-  it('ignores and strips ?assignment=', async () => {
-    serveConfig(config({reviewer_count: 2, enrolled: 1}));
-    serveRecords();
-    let assignmentReads = 0;
+describe('ScreeningTab: the config read', () => {
+  it('shows the loading state, and leaves the address alone', async () => {
+    backend();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     server.use(
-      http.get(ASSIGNMENT_URL, () => {
-        assignmentReads += 1;
-        return ok({});
+      http.get(CONFIG_URL, async () => {
+        await held;
+        return ok(config(FULL_TEXT));
       }),
     );
-    renderTab('/projects/p1?tab=screening&assignment=as1');
-    expect(await screen.findByText('Deep learning for sepsis')).toBeInTheDocument();
-    await waitFor(() => expect(params().has('assignment')).toBe(false));
-    expect(params().has('article')).toBe(false);
-    expect(assignmentReads).toBe(0);
+    open('screeningTab=settings');
+    expect(await screen.findByRole('region', {name: 'Loading screening…'})).toHaveAttribute('aria-busy', 'true');
+    expect(address()).toBe('?tab=screening&screeningTab=settings');
+    release();
+    expect(await setupPanel()).toBeInTheDocument();
   });
 
-  describe('the duplicate check', () => {
-    function serveCheck(first: DuplicateCheckRead['status']) {
-      const calls = {reads: 0, posts: 0, records: 0};
-      const state = {status: first};
-      server.use(
-        http.get(CHECK_URL, () => {
-          calls.reads += 1;
-          return checkStatus({status: state.status, finished_at: state.status === 'done' ? '2026-10-02T10:00:00Z' : null});
-        }),
-        http.post(CHECK_URL, () => {
-          calls.posts += 1;
-          return HttpResponse.json({ok: true, data: checkRead({status: 'pending', finished_at: null})}, {status: 202});
-        }),
-        http.get(RECORDS_URL, () => {
-          calls.records += 1;
-          return ok({exclusion_reasons: [], inclusion_criteria: [], phase: 'title_abstract', removed_duplicate_ids: [], reviewer_count: 2, rows: [ROW]});
-        }),
-      );
-      return {calls, state};
-    }
+  it('shows its error with Retry, and leaves the address alone', async () => {
+    const state = backend();
+    server.use(http.get(CONFIG_URL, () => fail(500, 'INTERNAL_ERROR'), {once: true}));
+    open('screeningTab=settings');
+    expect(await screen.findByText('Could not load screening')).toBeInTheDocument();
+    expect(address()).toBe('?tab=screening&screeningTab=settings');
+    expect(state.configReads).toBe(0);
 
-    // A read still on its way would be counted by the next test's handler.
-    afterEach(() =>
-      waitFor(() => {
-        expect(client.isMutating()).toBe(0);
-        expect(client.isFetching()).toBe(0);
+    await userEvent.click(button('Try again'));
+    expect(await setupPanel()).toBeInTheDocument();
+  });
+
+  it('a later read that fails leaves the record on screen', async () => {
+    backend();
+    open('screeningTab=title_abstract&read=1');
+    await SCREENS.queue();
+    let refused = 0;
+    server.use(
+      http.get(CONFIG_URL, () => {
+        refused += 1;
+        return fail(500, 'INTERNAL_ERROR');
       }),
     );
+    void client.refetchQueries();
+    await waitFor(() => expect(refused).toBeGreaterThan(0));
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(await SCREENS.queue()).toBeInTheDocument();
+  });
 
-    it("a manager's opening asks for the first check once, whatever the sub-view, and the queue follows it", async () => {
-      serveConfig(config({...MANAGER, reviewer_count: 2, enrolled: 1}));
-      const {calls, state} = serveCheck('never');
-      renderTab('/projects/p1?tab=screening&screeningTab=title_abstract');
-      await waitFor(() => expect(calls.posts).toBe(1));
-      // The worker was quicker than the refetch: the check already reads done.
+  it('going to another view reads it again', async () => {
+    const state = backend();
+    open();
+    await SCREENS.home();
+    expect(state.configReads).toBe(1);
+    await userEvent.click(secondLookTab());
+    await SCREENS['second look']();
+    await waitFor(() => expect(state.configReads).toBe(2));
+  });
+});
+
+describe('ScreeningTab: going from view to view', () => {
+  it('Second look, a full-text row: that report is open', async () => {
+    backend();
+    open('screeningTab=second_look');
+    await userEvent.click(await screen.findByRole('button', {name: 'Report in question'}));
+    await waitFor(() => expect(address()).toBe('?tab=screening&screeningTab=full_text&article=art4'));
+    const panel = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-testid="screening-shell-panel"]');
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect(await within(panel).findByRole('heading', {name: 'Report in question'})).toBeInTheDocument();
+  });
+
+  it.each([
+    'screeningTab=title_abstract&read=1',
+    'screeningTab=title_abstract&article=art2&read=1',
+    'screeningTab=all_records&article=art2',
+    'screeningTab=full_text&article=art3&status=all',
+  ])('header switch from %s: no record, status or queue is left in the address', async (place) => {
+    backend();
+    open(place);
+    await waitFor(() => expect(screen.queryByRole('region', {name: 'Loading screening…'})).toBeNull());
+    await userEvent.click(secondLookTab());
+    await SCREENS['second look']();
+    expect(address()).toBe('?tab=screening&screeningTab=second_look');
+  });
+
+  it.each(['all_records', 'calibration'])('%s has the way back to the home', async (view) => {
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    open(`screeningTab=${view}`);
+    await userEvent.click(await screen.findByRole('button', {name: 'Back: Title & abstract'}));
+    await SCREENS.home();
+    expect(address()).toBe('?tab=screening&screeningTab=title_abstract');
+    expect(screen.queryByRole('button', {name: /^Back/})).toBeNull();
+  });
+
+  it('the rows of the home open Setup and Methods in the panel', async () => {
+    backend();
+    open();
+    await userEvent.click(await screen.findByRole('button', {name: /^Who decides/}));
+    expect(await setupPanel()).toBeInTheDocument();
+    expect(screen.queryByText('Draft methods')).toBeNull();
+    await userEvent.click(button(/^Methods/));
+    expect(await screen.findByRole('complementary', {name: 'Methods'})).toHaveTextContent('Draft methods');
+  });
+});
+
+describe('ScreeningTab: Setup and the panel', () => {
+  const PLACES: [Screen, string][] = [
+    ['home', 'screeningTab=title_abstract'],
+    ['queue', 'screeningTab=title_abstract&read=1'],
+    ['record', 'screeningTab=second_look&article=art2'],
+    ['all records', 'screeningTab=all_records'],
+    ['second look', 'screeningTab=second_look'],
+    ['duplicates', 'screeningTab=duplicates'],
+    ['full text', 'screeningTab=full_text'],
+    ['calibration', 'screeningTab=calibration'],
+  ];
+
+  it.each(PLACES)('Setup opens from %s, and the same button leaves it', async (shown, place) => {
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    open(place);
+    await SCREENS[shown]();
+    expect(setupButton()).toHaveAttribute('aria-pressed', 'false');
+
+    await userEvent.click(setupButton());
+    expect(await setupPanel()).toBeInTheDocument();
+    expect(await screen.findByRole('radiogroup', {name: 'Who decides: title and abstract'})).toBeInTheDocument();
+    expect(setupButton()).toHaveAttribute('aria-pressed', 'true');
+    // Full text and Calibration have no panel of their own to hold it.
+    if (shown === 'full text' || shown === 'calibration') await SCREENS.home();
+    else await SCREENS[shown]();
+
+    await userEvent.click(setupButton());
+    await waitFor(() => expect(screen.queryByRole('complementary', {name: 'Setup'})).toBeNull());
+  });
+
+  it.each(PLACES.filter(([shown]) => shown !== 'full text' && shown !== 'calibration'))(
+    '%s has one panel toggle, and mod+Shift+B toggles once',
+    async (shown, place) => {
+      backend(config({...MANAGER, ...FULL_TEXT}));
+      open(place);
+      await SCREENS[shown]();
+      const toggle = within(screen.getByTestId('toggles')).getByRole('button', {name: 'Toggle side panel'});
+      expect(screen.getAllByRole('button', {name: 'Toggle side panel'})).toHaveLength(1);
+      const before = toggle.getAttribute('aria-pressed');
+      togglePanel();
+      await waitFor(() => expect(toggle).not.toHaveAttribute('aria-pressed', before!));
+      togglePanel();
+      await waitFor(() => expect(toggle).toHaveAttribute('aria-pressed', before!));
+    },
+  );
+
+  it('full text keeps the one toggle of its own shell, and Calibration has none', async () => {
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    open('screeningTab=full_text&article=art3&status=all');
+    await SCREENS['full text']();
+    await waitFor(() => expect(within(screen.getByTestId('toggles')).getAllByRole('button')).toHaveLength(1));
+    expect(screen.queryByRole('button', {name: 'Toggle side panel'})).toBeNull();
+    cleanup();
+
+    open('screeningTab=calibration');
+    await SCREENS.calibration();
+    expect(within(screen.getByTestId('toggles')).queryByRole('button')).toBeNull();
+  });
+
+  it.each(['title_abstract', 'all_records', 'second_look', 'title_abstract&read=1'])(
+    '? shows the keys on %s',
+    async (place) => {
+      backend();
+      open(`screeningTab=${place}`);
+      await waitFor(() => expect(screen.queryByRole('region', {name: 'Loading screening…'})).toBeNull());
+      press('?', {shiftKey: true});
+      expect(await screen.findByRole('complementary', {name: 'Keys'})).toBeInTheDocument();
+    },
+  );
+
+  it.each<[Screen, string]>([
+    ['home', 'title_abstract'],
+    ['second look', 'second_look'],
+  ])('%s: Enter in the open Setup does not press the button of the page', async (shown, view) => {
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    open(`screeningTab=${view}`);
+    await SCREENS[shown]();
+    await screen.findByRole('button', {name: /Start|Continue/});
+    await userEvent.click(setupButton());
+    const setup = await setupPanel();
+    await waitFor(() => expect(within(setup).getByRole('heading', {name: 'Setup'})).toHaveFocus());
+    await userEvent.keyboard('{Enter}');
+    expect(address()).toBe(`?tab=screening&screeningTab=${view}`);
+
+    // Back on the page, the key is its button again.
+    await userEvent.click(setupButton());
+    (document.activeElement as HTMLElement).blur();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(address()).not.toBe(`?tab=screening&screeningTab=${view}`));
+  });
+
+  it('a panel that covers the page keeps the keys of the page behind it', async () => {
+    const real = window.matchMedia;
+    const media = vi.spyOn(window, 'matchMedia').mockImplementation((query) => {
+      const list = real(query);
+      return query.includes('799px') ? Object.assign(Object.create(list), {matches: true}) : list;
+    });
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    open('screeningTab=all_records');
+    const box = await screen.findByRole('checkbox', {name: 'Select Left to read'});
+    await userEvent.click(setupButton());
+    await setupPanel();
+    await waitFor(() => expect(document.querySelector('main')).toHaveAttribute('inert'));
+    press('x');
+    expect(box).not.toBeChecked();
+    media.mockRestore();
+  });
+
+  it('S and D wait while Setup is open in Duplicates', async () => {
+    const state = backend(config({...MANAGER, ...FULL_TEXT}));
+    open('screeningTab=duplicates');
+    await SCREENS.duplicates();
+    await userEvent.click(setupButton());
+    await setupPanel();
+    expect(screen.getByText('Answer keys wait while Setup is open. Esc closes it.')).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    press('s');
+    press('d');
+
+    await userEvent.click(setupButton());
+    press('d');
+    await waitFor(() => expect(state.answers).toHaveLength(1));
+    // An S or D pressed under Setup would have come first, and left no group for this one.
+    expect(state.answers[0]).toMatchObject({same: [], different: ['b1']});
+  });
+});
+
+describe('ScreeningTab: one live region', () => {
+  it('is there on every view but Duplicates, whose own one speaks beside it', async () => {
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    open();
+    await SCREENS.home();
+    const region = document.querySelector('body > [role="status"]');
+    expect(region).not.toBeNull();
+    await userEvent.click(secondLookTab());
+    await SCREENS['second look']();
+    expect(document.querySelector('body > [role="status"]')).toBe(region);
+  });
+});
+
+describe('ScreeningTab: an answer that is not stored after the person went to another view', () => {
+  const VIEWS = [
+    ['full_text', () => screen.getByRole('tab', {name: /^Full text/}), SCREENS['full text']],
+    ['duplicates', () => screen.getByRole('tab', {name: /^Duplicates/}), SCREENS.duplicates],
+  ] as const;
+
+  /** Answers a record, and goes to the view while the answer is on its way. */
+  async function answerAndLeave([, tab, shown]: (typeof VIEWS)[number], response: () => Response) {
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    let respond = () => {};
+    const held = new Promise<void>((resolve) => {
+      respond = resolve;
+    });
+    server.use(
+      http.post('*/api/v1/screening/assignments/:assignmentId/decisions', async () => {
+        await held;
+        return response();
+      }),
+    );
+    open('screeningTab=title_abstract&read=1');
+    await SCREENS.queue();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    press('i');
+    await userEvent.click(tab());
+    await shown();
+    respond();
+  }
+
+  it.each(VIEWS)('%s says that it failed, and Retry opens the record', async (...view) => {
+    await answerAndLeave(view, () => HttpResponse.error());
+    const line = await within(screen.getByRole('main')).findByText('1 answer not saved.');
+    await userEvent.click(within(line).getByRole('button', {name: 'Retry'}));
+    await SCREENS.queue();
+    expect(address()).toBe('?tab=screening&screeningTab=title_abstract&read=1');
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it.each(VIEWS)('%s says that it was refused', async (...view) => {
+    await answerAndLeave(view, () => fail(409, 'SCREENING_REVIEWER_CAP'));
+    expect(await within(screen.getByRole('main')).findByText(/already has all its reviewers/)).toBeInTheDocument();
+  });
+
+  it('Calibration says it too, and Retry leaves no filter in the address', async () => {
+    await answerAndLeave(VIEWS[0], () => HttpResponse.error());
+    await within(screen.getByRole('main')).findByText('1 answer not saved.');
+    cleanup();
+    open('screeningTab=calibration');
+    await SCREENS.calibration();
+    expect(within(screen.getByRole('main')).getByText('1 answer not saved.')).toBeInTheDocument();
+    cleanup();
+    open('screeningTab=full_text&status=all&article=art3');
+    await SCREENS['full text']();
+    await userEvent.click(await screen.findByRole('button', {name: 'Retry'}));
+    expect(await SCREENS.queue()).toBeInTheDocument();
+    expect(address()).toBe('?tab=screening&screeningTab=title_abstract&read=1');
+  });
+});
+
+describe('ScreeningTab: full text', () => {
+  const NOT_YET = 'No full texts yet';
+  const NO_STEP = 'No full-text step was chosen';
+
+  it.each([
+    ['manager', MANAGER],
+    ['reviewer', REVIEWER],
+    ['viewer', VIEWER],
+  ])('before a choice it does not say off, for a %s', async (_who, rights) => {
+    const state = backend(config({...rights, ...NO_CHOICE}));
+    open('screeningTab=full_text');
+    expect(await screen.findByRole('heading', {name: NOT_YET})).toBeInTheDocument();
+    expect(screen.getByText('Records you include or mark Maybe come here.')).toBeInTheDocument();
+    expect(screen.queryByText(/ off|step/)).toBeNull();
+    expect(state.recordReads).not.toContain('full_text');
+
+    await userEvent.click(within(screen.getByRole('main')).getByRole('button', {name: 'Title & abstract'}));
+    expect(await screen.findByRole('button', {name: /^Who decides/})).toBeInTheDocument();
+    expect(address()).toBe('?tab=screening&screeningTab=title_abstract');
+  });
+
+  it('with no full-text step it says so, with Setup for a manager', async () => {
+    const state = backend(config({...MANAGER, full_text_reviewer_count: null}));
+    open('screeningTab=full_text');
+    expect(await screen.findByRole('heading', {name: NO_STEP})).toBeInTheDocument();
+    expect(screen.queryByText('A manager can add it in Setup.')).toBeNull();
+    expect(state.recordReads).not.toContain('full_text');
+
+    await userEvent.click(button('Open Setup'));
+    expect(await setupPanel()).toBeInTheDocument();
+  });
+
+  it.each([
+    ['reviewer', REVIEWER],
+    ['viewer', VIEWER],
+  ])('with no full-text step it says who can add it to a %s', async (_who, rights) => {
+    backend(config({...rights, full_text_reviewer_count: null}));
+    open('screeningTab=full_text');
+    expect(await screen.findByRole('heading', {name: NO_STEP})).toBeInTheDocument();
+    expect(screen.getByText('A manager can add it in Setup.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Open Setup'})).toBeNull();
+  });
+
+  it('shows a record a colleague kept while the tab was open', async () => {
+    const state = backend(config({...FULL_TEXT, full_text_enrolled: 0}));
+    state.fullText = [];
+    open();
+    await SCREENS.home();
+    // A read still on its way would be the one the next view waits for, and it is from before the answer.
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    // The colleague's answer reaches the server only.
+    state.config = config({...FULL_TEXT, full_text_enrolled: 1});
+    state.fullText = [row({assignment_id: 'f9', phase: 'full_text', title: 'Kept by a colleague'})];
+    await userEvent.click(screen.getByRole('tab', {name: /^Full text/}));
+    expect(await screen.findByText('Kept by a colleague')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', {name: 'No records in full text yet'})).toBeNull();
+  });
+});
+
+describe('ScreeningTab: on a response of the old API', () => {
+  /** Without the fields the new screens added to the reads. */
+  function oldApi(cfg: ScreeningConfigRead) {
+    const state = backend(cfg);
+    for (const list of [state.title, state.fullText]) {
+      for (const read of list) {
+        expect(read).not.toHaveProperty('second_look');
+        expect(read).not.toHaveProperty('my_answered_at');
+      }
+    }
+    expect(cfg).not.toHaveProperty('title_abstract_decides');
+    expect(cfg).not.toHaveProperty('full_text_decides');
+    return state;
+  }
+
+  it.each<[Screen, string]>([
+    ['home', 'title_abstract'],
+    ['queue', 'title_abstract&read=1'],
+    ['all records', 'all_records'],
+    ['second look', 'second_look'],
+    ['record', 'second_look&article=art2'],
+  ])('%s opens', async (shown, place) => {
+    oldApi(config(FULL_TEXT));
+    open(`screeningTab=${place}`);
+    expect(await SCREENS[shown]()).toBeInTheDocument();
+  });
+
+  it('Setup reads the old counts', async () => {
+    oldApi(config({...VIEWER, reviewer_count: 1, full_text_reviewer_count: 2}));
+    open('screeningTab=settings');
+    const panel = await setupPanel();
+    expect(within(panel).getByText('One person decides')).toBeInTheDocument();
+    expect(within(panel).getByText(/^Two people decide/)).toBeInTheDocument();
+  });
+
+  it('with no choice the records read is refused: one line and Retry', async () => {
+    oldApi(config({...MANAGER, ...NO_CHOICE}));
+    let reads = 0;
+    server.use(
+      http.get(RECORDS_URL, () => {
+        reads += 1;
+        return fail(409, 'SCREENING_NOT_CONFIGURED');
+      }),
+    );
+    open();
+    expect(await screen.findByText('Could not load the records')).toBeInTheDocument();
+    const before = reads;
+    await userEvent.click(button('Try again'));
+    await waitFor(() => expect(reads).toBeGreaterThan(before));
+    // Setup still works, so that a manager can choose.
+    await userEvent.click(setupButton());
+    expect(await screen.findByRole('radiogroup', {name: 'Who decides: title and abstract'})).toBeInTheDocument();
+  });
+});
+
+describe('ScreeningTab: the duplicate check', () => {
+  /** `onPost`: what the server does when it is asked for a check, before it responds. */
+  function serveCheck(first: DuplicateCheckRead['status'], onPost?: () => void) {
+    const calls = {reads: 0, posts: 0};
+    const state = {status: first};
+    server.use(
+      http.get(CHECK_URL, () => {
+        calls.reads += 1;
+        const finished = state.status === 'done' ? '2026-10-02T10:00:00Z' : null;
+        return ok({check: checkRead({status: state.status, finished_at: finished}), groups: 0, removed: 0});
+      }),
+      http.post(CHECK_URL, () => {
+        calls.posts += 1;
+        onPost?.();
+        return HttpResponse.json({ok: true, data: checkRead({status: 'pending', finished_at: null})}, {status: 202});
+      }),
+    );
+    return {calls, state};
+  }
+
+  it("a manager's opening asks for the first check once, whatever the view, and the queue follows it", async () => {
+    const api = backend(config({...MANAGER, ...FULL_TEXT}));
+    let before = 0;
+    const {calls, state} = serveCheck('never', () => {
+      before = api.recordReads.length;
+      // The worker is quicker than the refetch: the check already reads done.
       state.status = 'done';
-      await waitFor(() => expect(calls.records).toBeGreaterThan(1));
-      expect(await screen.findByText('Deep learning for sepsis')).toBeInTheDocument();
-      expect(calls.posts).toBe(1);
     });
-
-    it('a member neither reads the duplicates nor asks for a check', async () => {
-      serveConfig(config({reviewer_count: 2, enrolled: 1}));
-      const {calls} = serveCheck('never');
-      renderTab();
-      expect(await screen.findByText('Deep learning for sepsis')).toBeInTheDocument();
-      await new Promise((resolve) => setTimeout(resolve, 30));
-      expect(calls.reads).toBe(0);
-      expect(calls.posts).toBe(0);
-    });
-
-    it('Retry on the Duplicates view asks again, and a refusal is said', async () => {
-      serveConfig(config({...MANAGER, reviewer_count: 2, enrolled: 1}));
-      serveCheck('failed');
-      let posts = 0;
-      server.use(
-        http.post(CHECK_URL, () => {
-          posts += 1;
-          return fail(500, 'INTERNAL_ERROR');
-        }),
-      );
-      const user = userEvent.setup();
-      renderTab('/projects/p1?tab=screening&screeningTab=duplicates');
-      const retry = await screen.findByRole('button', {name: 'Retry'});
-      expect(posts).toBe(0);
-      await user.click(retry);
-      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Something went wrong. Try again.'));
-      expect(posts).toBe(1);
-      // The line says it, and the one live region reads it.
-      const said = await screen.findAllByText('The duplicate check did not finish.');
-      expect(said.filter((node) => node.closest('[role="status"]'))).toHaveLength(1);
-      expect(said).toHaveLength(2);
-    });
+    open();
+    await waitFor(() => expect(calls.posts).toBe(1));
+    await waitFor(() => expect(api.recordReads.length).toBeGreaterThan(before));
+    await SCREENS.home();
+    expect(calls.posts).toBe(1);
   });
 
-  describe('full text', () => {
-    function countRecordReads() {
-      const reads = {count: 0};
-      server.use(
-        http.get(RECORDS_URL, () => {
-          reads.count += 1;
-          return ok({exclusion_reasons: [], inclusion_criteria: [], phase: 'full_text', reviewer_count: 2, rows: []});
-        }),
-      );
-      return reads;
-    }
+  it('a member neither reads the duplicates nor asks for a check', async () => {
+    backend();
+    const {calls} = serveCheck('never');
+    open();
+    await SCREENS.home();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(calls).toEqual({reads: 0, posts: 0});
+  });
 
-    it('shows "Full-text screening is off" with Open Settings to a manager', async () => {
-      serveConfig(config({...MANAGER, reviewer_count: 2, enrolled: 1, full_text_reviewer_count: null}));
-      const reads = countRecordReads();
-      const user = userEvent.setup();
-      renderTab('/projects/p1?tab=screening&screeningTab=full_text');
-      expect(await screen.findByRole('heading', {name: 'Full-text screening is off'})).toBeInTheDocument();
-      expect(screen.getByText('Turn it on in Settings.')).toBeInTheDocument();
-      expect(screen.queryByRole('button', {name: /to full text/})).toBeNull();
-      expect(reads.count).toBe(0);
-
-      await user.click(screen.getByRole('button', {name: 'Open Settings'}));
-      await waitFor(() => expect(params().get('screeningTab')).toBe('settings'));
-    });
-
-    it('shows the member "Full-text screening is off" notice', async () => {
-      serveConfig(config({reviewer_count: 2, enrolled: 1, full_text_reviewer_count: null}));
-      const reads = countRecordReads();
-      renderTab('/projects/p1?tab=screening&screeningTab=full_text');
-      expect(await screen.findByRole('heading', {name: 'Full-text screening is off'})).toBeInTheDocument();
-      expect(screen.getByText('A manager turns it on in Settings.')).toBeInTheDocument();
-      expect(screen.queryByRole('button', {name: 'Open Settings'})).toBeNull();
-      expect(screen.queryByRole('button', {name: /to full text/})).toBeNull();
-      expect(reads.count).toBe(0);
-    });
-
-    it('renders the full-text workspace once full text is on', async () => {
-      serveConfig(config({reviewer_count: 2, enrolled: 1, full_text_reviewer_count: 2, full_text_enrolled: 1}));
-      let phase: string | null = null;
-      server.use(
-        http.get(RECORDS_URL, ({request}) => {
-          phase = new URL(request.url).searchParams.get('phase');
-          return ok({exclusion_reasons: [], inclusion_criteria: [], phase: 'full_text', reviewer_count: 2, rows: [ROW]});
-        }),
-      );
-      renderTab('/projects/p1?tab=screening&screeningTab=full_text');
-      expect(await screen.findByText('Deep learning for sepsis')).toBeInTheDocument();
-      expect(phase).toBe('full_text');
-      expect(screen.getByRole('tab', {name: /^Not retrieved/})).toBeInTheDocument();
-    });
-
-    it('shows a record a colleague kept while the tab was open, and counts it on the way back', async () => {
-      const cfg = config({reviewer_count: 2, enrolled: 1, full_text_reviewer_count: 2, full_text_enrolled: 0});
-      serveConfig(cfg);
-      serveRecords();
-      const user = userEvent.setup();
-      renderTab('/projects/p1?tab=screening&screeningTab=title_abstract');
-      await screen.findByText('Deep learning for sepsis');
-      expect(screen.queryByRole('button', {name: /in full text/})).toBeNull();
-
-      // The colleague's answer reaches the server only.
-      serveConfig({...cfg, full_text_enrolled: 1});
-      serveRecords([{...ROW, assignment_id: 'as2', phase: 'full_text', title: 'Kept by a colleague'}]);
-      await user.click(screen.getByRole('button', {name: 'probe: full_text'}));
-      expect(await screen.findByText('Kept by a colleague')).toBeInTheDocument();
-      expect(screen.queryByRole('heading', {name: 'No records in full text yet'})).toBeNull();
-
-      serveRecords();
-      await user.click(screen.getByRole('button', {name: 'probe: title_abstract'}));
-      expect(await screen.findByRole('button', {name: /1 in full text/})).toBeInTheDocument();
-    });
+  it('Retry on the Duplicates view asks again, and a refusal is said', async () => {
+    backend(config({...MANAGER, ...FULL_TEXT})).groups = [];
+    serveCheck('failed');
+    let posts = 0;
+    server.use(
+      http.post(CHECK_URL, () => {
+        posts += 1;
+        return fail(500, 'INTERNAL_ERROR');
+      }),
+    );
+    open('screeningTab=duplicates');
+    const retry = await screen.findByRole('button', {name: 'Retry'});
+    expect(posts).toBe(0);
+    await userEvent.click(retry);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Something went wrong. Try again.'));
+    expect(posts).toBe(1);
+    // The line says it, and the one live region reads it.
+    const said = await screen.findAllByText('The duplicate check did not finish.');
+    expect(said.filter((node) => node.closest('[role="status"]'))).toHaveLength(1);
+    expect(said).toHaveLength(2);
   });
 });

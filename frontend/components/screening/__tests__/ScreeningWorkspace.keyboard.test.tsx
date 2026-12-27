@@ -11,6 +11,10 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 vi.mock('sonner', () => ({toast: Object.assign(vi.fn(), {success: vi.fn(), error: vi.fn()})}));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({user: {id: 'u1'}, session: null, loading: false, signOut: vi.fn()}),
+}));
+vi.mock('@/components/runs/RunPdfContent', () => ({RunPdfContent: () => <div data-testid="pdf" />}));
 
 import {toast} from 'sonner';
 
@@ -23,8 +27,9 @@ import {
   ARBITRATE_URL,
   assignmentFor,
   BETA,
-  config,
   DECIDE_URL,
+  FT,
+  ftConfig,
   GAMMA,
   liveRegion,
   MANAGER,
@@ -58,7 +63,7 @@ describe('ScreeningWorkspace — keyboard', () => {
   const renderAll = (path?: string) => {
     serveRecords([ALPHA, BETA, GAMMA]);
     serveAssignments([ALPHA, BETA, GAMMA]);
-    return renderWorkspace({cfg: config(MANAGER), path});
+    return renderWorkspace({cfg: ftConfig(MANAGER), path});
   };
 
   it('j and k move the cursor; the panel follows when open', async () => {
@@ -123,7 +128,7 @@ describe('ScreeningWorkspace — keyboard', () => {
   });
 
   it('keys are inert under a dialog', async () => {
-    renderAll('/projects/p1?tab=screening&article=art1');
+    renderAll('/projects/p1?tab=screening&screeningTab=full_text&article=art1');
     await screen.findByRole('heading', {name: 'Alpha trial'});
     let decides = 0;
     server.use(
@@ -172,7 +177,7 @@ describe('ScreeningWorkspace — keyboard', () => {
 
   it('Esc order: popover, maximize, panel, selection, checked rows — one step per press', async () => {
     const user = userEvent.setup();
-    renderAll('/projects/p1?tab=screening&article=art1');
+    renderAll('/projects/p1?tab=screening&screeningTab=full_text&article=art1');
     await screen.findByRole('heading', {name: 'Alpha trial'});
     await user.click(box('Beta cohort'));
     // `f` belongs to the list only while it shows (Ruling 30), so the popover opens before maximizing.
@@ -211,35 +216,9 @@ describe('ScreeningWorkspace — keyboard', () => {
     await waitFor(() => expect(box('Beta cohort')).not.toBeChecked());
   });
 
-  it('? opens the shortcuts popover from the toolbar and Esc closes only it', async () => {
-    const user = userEvent.setup();
-    renderAll('/projects/p1?tab=screening&article=art1');
-    await screen.findByRole('heading', {name: 'Alpha trial'});
-    // The list stays mounted but hidden while maximized: hold the checkbox node.
-    const betaBox = box('Beta cohort');
-    await user.click(betaBox);
-    // The help button sits in the toolbar row, beside the other toolbar actions.
-    const toolbarRow = screen.getByRole('button', {name: 'Start screening'}).parentElement!;
-    expect(within(toolbarRow).getByRole('button', {name: 'Keyboard shortcuts'})).toBeInTheDocument();
-    // Maximized, the list (and its toolbar) is hidden, yet `?` still opens the popover.
-    fireEvent.keyDown(window, {key: '|', code: 'Backslash', ctrlKey: true, metaKey: true, shiftKey: true});
-    expect(document.querySelector('[data-maximized="true"]')).not.toBeNull();
-
-    fireEvent.keyDown(window, {key: '?', code: 'Slash', shiftKey: true});
-    expect(await screen.findByRole('dialog', {name: 'Keyboard shortcuts'})).toBeInTheDocument();
-
-    fireEvent.keyDown(document.activeElement ?? document.body, {key: 'Escape'});
-    await waitFor(() => expect(screen.queryByRole('dialog', {name: 'Keyboard shortcuts'})).toBeNull());
-    expect(document.querySelector('[data-maximized="true"]')).not.toBeNull();
-    expect(panel()).not.toBeNull();
-    expect(search().get('article')).toBe('art1');
-    expect(screen.getByRole('heading', {name: 'Alpha trial'})).toBeInTheDocument();
-    expect(betaBox).toBeChecked();
-  });
-
   it('Esc in the search field clears nothing', async () => {
     const user = userEvent.setup();
-    renderAll('/projects/p1?tab=screening&article=art1');
+    renderAll('/projects/p1?tab=screening&screeningTab=full_text&article=art1');
     await screen.findByRole('heading', {name: 'Alpha trial'});
     await user.click(box('Beta cohort'));
     const searchBox = screen.getByPlaceholderText('Search records…');
@@ -252,9 +231,9 @@ describe('ScreeningWorkspace — keyboard', () => {
 });
 
 describe('ScreeningWorkspace — auto-advance', () => {
-  const DELTA = row({article_id: 'art4', assignment_id: 'a4', queue_rank: 4, title: 'Delta study'});
-  const EPSILON = row({article_id: 'art5', assignment_id: 'a5', queue_rank: 5, title: 'Epsilon series'});
-  const ZETA = row({article_id: 'art6', assignment_id: 'a6', queue_rank: 6, title: 'Zeta report'});
+  const DELTA = row({...FT, article_id: 'art4', assignment_id: 'a4', queue_rank: 4, title: 'Delta study'});
+  const EPSILON = row({...FT, article_id: 'art5', assignment_id: 'a5', queue_rank: 5, title: 'Epsilon series'});
+  const ZETA = row({...FT, article_id: 'art6', assignment_id: 'a6', queue_rank: 6, title: 'Zeta report'});
 
   function serveDecide(current: {rows: ScreeningRecordRow[]}, decided: ScreeningRecordRow) {
     server.use(
@@ -275,7 +254,7 @@ describe('ScreeningWorkspace — auto-advance', () => {
     serveAssignments(current.rows);
     serveDecide(current, ALPHA);
     const user = userEvent.setup();
-    renderWorkspace({path: '/projects/p1?tab=screening&article=art1'});
+    renderWorkspace({path: '/projects/p1?tab=screening&screeningTab=full_text&article=art1'});
     await screen.findByRole('heading', {name: 'Alpha trial'});
 
     await user.click(await screen.findByRole('button', {name: /Include/}));
@@ -294,7 +273,7 @@ describe('ScreeningWorkspace — auto-advance', () => {
     serveAssignments(current.rows);
     serveDecide(current, ALPHA);
     const user = userEvent.setup();
-    renderWorkspace({path: '/projects/p1?tab=screening&article=art1'});
+    renderWorkspace({path: '/projects/p1?tab=screening&screeningTab=full_text&article=art1'});
     await screen.findByRole('heading', {name: 'Alpha trial'});
     const live = liveRegion();
     expect(live).toHaveTextContent('');
@@ -309,7 +288,7 @@ describe('ScreeningWorkspace — auto-advance', () => {
     const calls = serveAssignments(current.rows);
     serveDecide(current, ALPHA);
     const user = userEvent.setup();
-    renderWorkspace({path: '/projects/p1?tab=screening&article=art1'});
+    renderWorkspace({path: '/projects/p1?tab=screening&screeningTab=full_text&article=art1'});
     await screen.findByRole('heading', {name: 'Alpha trial'});
     expect(calls.ids).not.toContain('a4');
 
@@ -327,7 +306,7 @@ describe('ScreeningWorkspace — auto-advance', () => {
     const calls = serveAssignments(current.rows);
     serveDecide(current, EPSILON);
     const user = userEvent.setup();
-    renderWorkspace({path: '/projects/p1?tab=screening&article=art5'});
+    renderWorkspace({path: '/projects/p1?tab=screening&screeningTab=full_text&article=art5'});
     await screen.findByRole('heading', {name: 'Epsilon series'});
     expect(calls.ids).not.toContain('a1');
 
@@ -350,8 +329,9 @@ describe('ScreeningWorkspace — auto-advance', () => {
             ...assignmentFor(r),
             status: 'decided',
             my_decision: {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'},
-            outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false},
+            outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false, settled_by_me: false},
             can_change: true,
+            exclusion_reasons: ['Wrong population'],
           }
         : assignmentFor(r),
     );
@@ -366,10 +346,11 @@ describe('ScreeningWorkspace — auto-advance', () => {
       }),
     );
     const user = userEvent.setup();
-    renderWorkspace({cfg: config({reviewer_count: 1}), path: '/projects/p1?tab=screening&status=all&article=art1'});
+    renderWorkspace({cfg: ftConfig({full_text_reviewer_count: 1}), path: '/projects/p1?tab=screening&screeningTab=full_text&status=all&article=art1'});
     expect(await screen.findByRole('button', {name: /Include/})).toHaveAttribute('aria-pressed', 'true');
 
-    await user.click(screen.getByRole('button', {name: /^Exclude(?! with)/}));
+    await user.click(screen.getByRole('button', {name: /^Exclude/}));
+    await user.click(await screen.findByRole('button', {name: /Wrong population/}));
 
     await waitFor(() => expect(decisions).toBe(1));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Changed to Exclude'));
@@ -386,7 +367,7 @@ describe('ScreeningWorkspace — auto-advance', () => {
     serveAssignments(current.rows);
     serveDecide(current, ALPHA);
     const user = userEvent.setup();
-    renderWorkspace({path: '/projects/p1?tab=screening&article=art1'});
+    renderWorkspace({path: '/projects/p1?tab=screening&screeningTab=full_text&article=art1'});
     await screen.findByRole('heading', {name: 'Alpha trial'});
 
     await user.click(await screen.findByRole('button', {name: /Include/}));
@@ -402,7 +383,7 @@ describe('ScreeningWorkspace — auto-advance', () => {
   // Spec §4.4 advances after a To screen decision only: a ruling keeps the
   // arbitrator on the ruled record, which then reads as arbitrated.
   it('keeps the panel on a ruled record', async () => {
-    const CONFLICT = row({article_id: 'art7', assignment_id: 'a7', queue_rank: 7, title: 'Eta trial', status: 'conflict'});
+    const CONFLICT = row({...FT, article_id: 'art7', assignment_id: 'a7', queue_rank: 7, title: 'Eta trial', status: 'conflict'});
     serveRecords([ALPHA, CONFLICT]);
     const peer = (id: string, decision: 'include' | 'exclude') => ({
       id,
@@ -426,7 +407,7 @@ describe('ScreeningWorkspace — auto-advance', () => {
       }),
     );
     const user = userEvent.setup();
-    renderWorkspace({cfg: config(MANAGER), path: '/projects/p1?tab=screening&article=art7'});
+    renderWorkspace({cfg: ftConfig(MANAGER), path: '/projects/p1?tab=screening&screeningTab=full_text&article=art7'});
     await screen.findByRole('heading', {name: 'Eta trial'});
 
     await user.click(await screen.findByRole('button', {name: "Use Reviewer A's decision"}));
@@ -444,20 +425,20 @@ describe('ScreeningWorkspace — after "Undo last answer"', () => {
     serveAssignments([ALPHA, BETA, GAMMA]);
     server.use(
       http.get(RECORDS_URL, () =>
-        ok({...records([ALPHA, BETA, GAMMA]), undoable: {decision_id: 'd1', assignment_id: BETA.assignment_id}}),
+        ok({...records([ALPHA, BETA, GAMMA], 'full_text'), undoable: {decision_id: 'd1', assignment_id: BETA.assignment_id}}),
       ),
       http.post(UNDO_URL, () => ok({assignment: assignmentFor(BETA), undoable: null})),
     );
   };
 
   it.each([
-    ['another record is open', '/projects/p1?tab=screening&article=art1'],
-    ['the record is already open', '/projects/p1?tab=screening&article=art2'],
-    ['no record is open', '/projects/p1?tab=screening'],
+    ['another record is open', '/projects/p1?tab=screening&screeningTab=full_text&article=art1'],
+    ['the record is already open', '/projects/p1?tab=screening&screeningTab=full_text&article=art2'],
+    ['no record is open', '/projects/p1?tab=screening&screeningTab=full_text'],
   ])('focus goes to the reopened record heading when %s', async (_, path) => {
     const user = userEvent.setup();
     serveUndo();
-    renderWorkspace({cfg: config(MANAGER), path});
+    renderWorkspace({cfg: ftConfig(MANAGER), path});
 
     await user.click(await screen.findByRole('button', {name: 'Undo last answer'}));
 

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import get_current_user
 from app.main import app
+from app.services.project_ai_context import ProjectNotFoundError
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.screening_fixtures import (
@@ -59,6 +60,8 @@ async def test_config_read_unconfigured(db_session: AsyncSession) -> None:
         "can_review": True,
         "can_arbitrate": True,
         "exclusion_reasons": [],
+        "title_abstract_decides": None,
+        "full_text_decides": None,
     }
 
     roles = ("can_manage", "can_review", "can_arbitrate")
@@ -86,6 +89,21 @@ async def test_config_counts_come_from_the_choices(
     data = (await _get_as(db_session, MANAGER, _config_path(project_id))).json()["data"]
 
     assert (data["reviewer_count"], data["full_text_reviewer_count"]) == counts
+
+
+async def test_config_says_who_decides_to_every_member(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    members = [await add_member(db_session, project_id, r) for r in ("reviewer", "viewer")]
+    choices = [("two_people", "one_person"), ("one_person", "none")]
+    for title_abstract, full_text in choices:
+        await set_policy(db_session, project_id, title_abstract=title_abstract, full_text=full_text)
+
+        for user in (MANAGER, *members):
+            data = (await _get_as(db_session, user, _config_path(project_id))).json()["data"]
+            assert (data["title_abstract_decides"], data["full_text_decides"]) == (
+                title_abstract,
+                full_text,
+            )
 
 
 async def test_a_moved_article_leaves_the_count(db_session: AsyncSession) -> None:
@@ -154,3 +172,17 @@ async def test_config_counts_the_kept_records_in_full_text(db_session: AsyncSess
     data = (await _get_as(db_session, MANAGER, _config_path(project_id))).json()["data"]
 
     assert (data["enrolled"], data["full_text_enrolled"]) == (5, 2)
+
+
+async def test_a_project_deleted_while_its_config_is_read_answers_404(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project_id, _ = await _project_with_articles(db_session, 0)
+
+    async def deleted(*_args: object) -> list[str]:
+        raise ProjectNotFoundError
+
+    monkeypatch.setattr("app.services.screening_config_service.load_exclusion_reasons", deleted)
+    response = await _get_as(db_session, MANAGER, _config_path(project_id))
+    assert response.status_code == 404
+    assert response.json()["error"]["message"] == "Project not found"

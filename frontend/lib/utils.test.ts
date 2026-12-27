@@ -26,6 +26,18 @@ describe('cn — custom shadow classGroup', () => {
   });
 });
 
+describe('cn — custom font-size classGroup', () => {
+  // Unregistered, `text-header-title` is taken for a text colour, and a crumb
+  // that also has a colour loses its size.
+  it('keeps text-header-title beside a text colour', () => {
+    expect(cn('text-header-title text-muted-foreground')).toBe('text-header-title text-muted-foreground');
+  });
+
+  it('a later built-in size overrides text-header-title', () => {
+    expect(cn('text-header-title', 'text-sm')).toBe('text-sm');
+  });
+});
+
 describe('cn — custom z-index classGroup', () => {
   // `z-header` is a project `@utility` (frontend/index.css), so tailwind-merge
   // cannot infer that it belongs to the built-in `z-*` group. Unregistered, a

@@ -2,28 +2,37 @@
  * The screened record's meta: PMID/DOI links, the type and non-English
  * language chips, and the MeSH and keyword lines. Each hides when empty.
  */
+import type {ReactNode} from 'react';
+
 import {Badge} from '@/components/ui/badge';
+import {COARSE_HIT} from '@/components/ui/touch';
 import {t} from '@/lib/copy';
+import {cn} from '@/lib/utils';
 import {doiUrl} from '@/lib/doi';
 import {articleTypeChipLabel, languageChipLabel, pubmedUrl} from '@/lib/screening/recordMeta';
 import type {ScreeningAssignmentRead} from '@/services/screeningService';
 
 type ScreeningArticle = ScreeningAssignmentRead['article'];
 
+// At least 24px tall, and 44px to a finger.
 const LINK_CLASS =
-  'rounded-sm text-foreground underline-offset-2 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
+  'relative inline-flex min-h-6 items-center rounded-sm text-foreground underline-offset-2 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2';
+
+/** A record's identifier, linked where it has a page. */
+export function RecordLink({href, children}: {href: string | null; children: ReactNode}) {
+  if (!href) return children;
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={cn(LINK_CLASS, COARSE_HIT)}>
+      {children}
+    </a>
+  );
+}
 
 function Identifier({label, value, href}: {label: string; value: string; href: string | null}) {
   return (
     <span className="min-w-0 break-all">
       {label}{' '}
-      {href ? (
-        <a href={href} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
-          {value}
-        </a>
-      ) : (
-        value
-      )}
+      <RecordLink href={href}>{value}</RecordLink>
     </span>
   );
 }

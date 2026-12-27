@@ -1,12 +1,10 @@
 /**
- * One screening phase's sub-view (spec §4, §4.1, §4.2, §4.6, §7): the record
- * list and the docked record panel on `ListDetailSplitShell`. Title/abstract
- * and full text share it; the phase picks the records read, the status views,
- * the toolbar and the record panel.
+ * The Full text view (spec §4, §4.1, §4.2, §4.6, §7): the record list and the
+ * docked record panel on `ListDetailSplitShell`.
  *
- * URL: `?article=` is the selection, `?pdf=missing|attached` the full-text PDF
+ * URL: `?article=` is the selection, `?pdf=missing|attached` the PDF
  * filter, and `?status=` the status view (absent → the role default, or `all`
- * under `?pdf=missing`, fixed once the first read lands; a view the phase lacks →
+ * under `?pdf=missing`, fixed once the first read lands; a view full text lacks →
  * rewritten to that default); both are written with replace. A legacy
  * `?assignment=` is stripped on mount and opens nothing.
  * Local: whether the panel is open, maximized (controlled for the shell), the
@@ -28,7 +26,6 @@ import {useSearchParams} from 'react-router';
 import {toast} from 'sonner';
 
 import {ListDetailSplitShell} from '@/components/layout/ListDetailSplitShell';
-import {ShortcutsHelp} from '@/components/screening/ShortcutsHelp';
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {Button} from '@/components/ui/button';
 import {Skeleton} from '@/components/ui/skeleton';
@@ -48,13 +45,13 @@ import {
   progress,
   sortRecords,
   statusCounts,
-  statusViewsFor,
+  STATUS_VIEWS,
   type StatusView,
 } from '@/lib/screening/records';
-import type {ScreeningConfigRead, ScreeningPhase, ScreeningRecordRow} from '@/services/screeningService';
+import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
 
 import {BatchPdfAttachButton} from './BatchPdfAttachDialog';
-import {NoRecords, Notice} from './ScreeningParts';
+import {Notice} from './ScreeningParts';
 import {ScreeningRecordList} from './ScreeningRecordList';
 import {ScreeningRecordPanel} from './ScreeningRecordPanel';
 import {
@@ -82,8 +79,8 @@ function queueAfter(rows: ScreeningRecordRow[], from: ScreeningRecordRow, decide
   return [...queue.slice(at + 1), ...queue.slice(0, Math.max(at, 0))];
 }
 
-function isStatusView(phase: ScreeningPhase, value: string | null): value is StatusView {
-  return value !== null && (statusViewsFor(phase) as readonly string[]).includes(value);
+function isStatusView(value: string | null): value is StatusView {
+  return value !== null && (STATUS_VIEWS as readonly string[]).includes(value);
 }
 
 /** The toolbar row alone, above a list-level state that has no list. */
@@ -109,24 +106,17 @@ function SkeletonRows() {
 export function ScreeningWorkspace({
   projectId,
   config,
-  phase,
 }: {
   projectId: string;
   config: ScreeningConfigRead;
-  phase: ScreeningPhase;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const articleId = searchParams.get('article');
   const statusParam = searchParams.get('status');
   const hasLegacyAssignment = searchParams.has('assignment');
-  const fullText = phase === 'full_text';
-  const pdfFilter = fullText ? readPdfFilter(searchParams) : null;
+  const pdfFilter = readPdfFilter(searchParams);
 
-  const records = useScreeningRecords(
-    projectId,
-    phase,
-    (fullText ? config.full_text_reviewer_count : config.reviewer_count) !== null,
-  );
+  const records = useScreeningRecords(projectId, 'full_text', config.full_text_reviewer_count !== null);
   const rows = records.data?.rows;
 
   const [panelOpen, setPanelOpen] = useState(() => articleId !== null);
@@ -158,7 +148,7 @@ export function ScreeningWorkspace({
     setDefaultView(defaultStatusView(config, statusCounts(rows)));
   }
   // The Missing PDFs count covers every row, so with no explicit view the list does too.
-  const status: StatusView = isStatusView(phase, statusParam)
+  const status: StatusView = isStatusView(statusParam)
     ? statusParam
     : pdfFilter === 'missing'
       ? 'all'
@@ -187,14 +177,13 @@ export function ScreeningWorkspace({
   const [onNotInPhase] = useState(() => () => notInPhaseRef.current());
 
   // A client miss (initial or after a refetch): no request is made for it.
-  // A `?status=` the phase lacks (the section switcher keeps every param, so
-  // `maybe` can arrive at full text) is rewritten to the role default.
+  // A `?status=` full text lacks (an old link may name `maybe`) is rewritten to the role default.
   // One updater for every URL repair: react-router's functional
   // `setSearchParams` reads the last render's params, so a second navigate in
   // the same commit would restore what the first one removed.
   const selectionMissing =
     rows !== undefined && articleId !== null && !rows.some((row) => row.article_id === articleId);
-  const statusFix = statusParam !== null && !isStatusView(phase, statusParam) ? defaultView : null;
+  const statusFix = statusParam !== null && !isStatusView(statusParam) ? defaultView : null;
   useEffect(() => {
     if (!hasLegacyAssignment && !selectionMissing && statusFix === null) return;
     setSearchParams(
@@ -209,16 +198,6 @@ export function ScreeningWorkspace({
     );
     if (selectionMissing) toast(t('screening', 'notInPhase'));
   }, [hasLegacyAssignment, selectionMissing, statusFix, setSearchParams]);
-
-  // Navigation, not a repair: Back returns to title/abstract.
-  const openFullText = () =>
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      next.set('screeningTab', 'full_text');
-      next.delete('status');
-      next.delete('article');
-      return next;
-    });
 
   const cursorArticleId = panelOpen ? articleId : listCursor;
   const selectRow = (row: ScreeningRecordRow) => {
@@ -285,7 +264,7 @@ export function ScreeningWorkspace({
     // Asked again here: an answer started by a key has not re-rendered the button yet.
     if (!undoable || queryClient.isMutating({mutationKey: answerKey}) > 0) return;
     undo.mutate(
-      {phase, decision_id: undoable.decision_id},
+      {phase: 'full_text', decision_id: undoable.decision_id},
       {
         onSuccess: ({assignment}) => {
           const id = assignment.article.id;
@@ -348,7 +327,7 @@ export function ScreeningWorkspace({
 
   const readOnly = isReadOnly(config);
   const myLeft = rows ? progress(rows).myLeft : 0;
-  const toolbarActions = fullText ? (
+  const toolbarActions = (
     <>
       <OpenIncludedReportsLink projectId={projectId} />
       {rows && (
@@ -362,13 +341,6 @@ export function ScreeningWorkspace({
       {rows && <ExportExcludedReportsButton rows={rows} />}
       {undoButton}
       {!readOnly && myLeft > 0 && <StartScreeningButton onStart={start} />}
-    </>
-  ) : (
-    <>
-      <OpenIncludedReportsLink projectId={projectId} />
-      {undoButton}
-      {!readOnly && myLeft > 0 && <StartScreeningButton onStart={start} />}
-      <ShortcutsHelp phase={phase} />
     </>
   );
 
@@ -392,11 +364,7 @@ export function ScreeningWorkspace({
   } else if (records.data.rows.length === 0) {
     // Nothing to export or screen yet, so no toolbar. The read says so, not the config's
     // count: a colleague's answer, or a pair's five minutes, brings a record with no write here.
-    list = fullText ? (
-      <Notice title={t('screening', 'ftEmptyTitle')} body={t('screening', 'ftEmptyBody')} />
-    ) : (
-      <NoRecords canImport={!readOnly} />
-    );
+    list = <Notice title={t('screening', 'ftEmptyTitle')} body={t('screening', 'ftEmptyBody')} />;
   } else {
     list = (
       <ScreeningRecordList
@@ -415,7 +383,6 @@ export function ScreeningWorkspace({
         keepArticleIds={keepArticleIds}
         onFiltersChange={() => setKeepArticleIds(new Set())}
         maximized={maximized}
-        onOpenFullText={openFullText}
         pdfFilter={pdfFilter}
         onPdfFilterChange={changePdfFilter}
       />
@@ -442,7 +409,6 @@ export function ScreeningWorkspace({
           <ScreeningRecordPanel
             row={selectedRow}
             config={config}
-            phase={phase}
             criteria={criteria}
             maximized={maximized}
             onDecided={onDecided}

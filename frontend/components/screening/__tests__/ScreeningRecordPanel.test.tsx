@@ -27,7 +27,6 @@ import {screeningKeys} from '@/lib/query-keys/screening';
 import type {
   ScreeningAssignmentRead,
   ScreeningConfigRead,
-  ScreeningPhase,
   ScreeningRecordRow,
 } from '@/services/screeningService';
 import {server} from '@/test/mocks/server';
@@ -46,7 +45,7 @@ function row(overrides: Partial<ScreeningRecordRow> = {}): ScreeningRecordRow {
   return {
     article_id: 'art1',
     assignment_id: 'a1',
-    phase: 'title_abstract',
+    phase: 'full_text',
     doi: null,
     first_author: 'Smith J',
     has_pdf: false,
@@ -59,9 +58,9 @@ function row(overrides: Partial<ScreeningRecordRow> = {}): ScreeningRecordRow {
     outcome: null,
     outcome_exclusion_reason: null,
     outcome_kind: null,
-    ta_outcome: null,
-    ta_outcome_kind: null,
-    ta_reviewer_count: null,
+    ta_outcome: 'include',
+    ta_outcome_kind: 'consensus',
+    ta_reviewer_count: 2,
     pmid: null,
     publication_year: 2021,
     queue_rank: 1,
@@ -80,8 +79,8 @@ function config(overrides: Partial<ScreeningConfigRead> = {}): ScreeningConfigRe
     exclusion_reasons: [],
     reviewer_capable: 2,
     reviewer_count: 2,
-    full_text_reviewer_count: null,
-    full_text_enrolled: 0,
+    full_text_reviewer_count: 2,
+    full_text_enrolled: 4,
     ...overrides,
   };
 }
@@ -150,7 +149,6 @@ function serveAssignment(read: ScreeningAssignmentRead) {
 interface RenderOptions {
   row?: ScreeningRecordRow | null;
   config?: ScreeningConfigRead;
-  phase?: ScreeningPhase;
   criteria?: ScreeningCriteria;
   maximized?: boolean;
 }
@@ -161,7 +159,6 @@ const CRITERIA: ScreeningCriteria = {inclusion: ['Adults'], exclusion: ['Not ML'
 function renderPanel({
   row: r = row(),
   config: c = config(),
-  phase = 'title_abstract',
   criteria = NO_CRITERIA,
   maximized = false,
 }: RenderOptions = {}) {
@@ -171,7 +168,6 @@ function renderPanel({
   const tree = (current: ScreeningRecordRow | null) => (
     <QueryClientProvider client={client}>
       <ScreeningRecordPanel
-        phase={phase}
         row={current}
         config={c}
         criteria={criteria}
@@ -189,6 +185,7 @@ function renderPanel({
 beforeEach(() => {
   vi.mocked(toast.success).mockClear();
   vi.mocked(toast.error).mockClear();
+  server.use(http.get(FILES_URL, () => ok([])));
 });
 
 describe('ScreeningRecordPanel', () => {
@@ -305,7 +302,7 @@ describe('ScreeningRecordPanel', () => {
     const decided = assignment({
       status: 'decided',
       my_decision: {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'},
-      outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false},
+      outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false, settled_by_me: false},
       can_change: true,
     });
     serveAssignment(decided);
@@ -317,13 +314,14 @@ describe('ScreeningRecordPanel', () => {
       }),
     );
     const user = userEvent.setup();
-    renderPanel({row: row({status: 'included', my_decision: 'include'}), config: config({reviewer_count: 1})});
+    renderPanel({row: row({status: 'included', my_decision: 'include'}), config: config({full_text_reviewer_count: 1})});
 
     const include = await screen.findByRole('button', {name: /Include/});
     expect(include).toHaveAttribute('aria-pressed', 'true');
-    await user.click(screen.getByRole('button', {name: /^Exclude(?! with)/}));
+    await user.click(screen.getByRole('button', {name: /^Exclude/}));
+    await user.click(await screen.findByRole('button', {name: /Not ML/}));
 
-    await waitFor(() => expect(body).toEqual({decision: 'exclude'}));
+    await waitFor(() => expect(body).toEqual({decision: 'exclude', exclusion_reason: 'Not ML'}));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Changed to Exclude'));
   });
 
@@ -356,7 +354,7 @@ describe('ScreeningRecordPanel', () => {
         my_decision: {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'},
         outcome:
           readStatus === 'decided'
-            ? {decision: 'include', exclusion_reason: null, kind: 'consensus', reasons_differ: false}
+            ? {decision: 'include', exclusion_reason: null, kind: 'consensus', reasons_differ: false, settled_by_me: false}
             : null,
         peer_decisions: readStatus === 'decided' ? [PEER_A] : [],
       }),
@@ -375,21 +373,6 @@ describe('ScreeningRecordPanel', () => {
     await screen.findByRole('heading', {name: 'Deep learning for sepsis'});
     expect(screen.queryByRole('button', {name: /Include/})).toBeNull();
     expect(screen.queryByRole('button', {name: /Exclude/})).toBeNull();
-  });
-
-  it('docked shows the criteria disclosure and no rail', async () => {
-    serveAssignment(assignment());
-    renderPanel({criteria: CRITERIA});
-    expect(await screen.findByRole('button', {name: 'Criteria (2)'})).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('complementary', {name: 'Screening criteria'})).toBeNull();
-  });
-
-  it('maximized shows the rail and no disclosure', async () => {
-    serveAssignment(assignment());
-    renderPanel({criteria: CRITERIA, maximized: true});
-    const rail = await screen.findByRole('complementary', {name: 'Screening criteria'});
-    expect(rail).toHaveTextContent('Adults');
-    expect(screen.queryByRole('button', {name: 'Criteria (2)'})).toBeNull();
   });
 
   it.each([
@@ -506,16 +489,17 @@ describe('ScreeningRecordPanel', () => {
       const decided = assignment({
         status: 'decided',
         my_decision: {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'},
-        outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false},
+        outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false, settled_by_me: false},
         can_change: true,
       });
       serveAssignment(decided);
       const bodies = captureDecide(decided);
       const user = userEvent.setup();
-      renderPanel({row: row({status: 'included', my_decision: 'include'}), config: config({reviewer_count: 1})});
+      renderPanel({row: row({status: 'included', my_decision: 'include'}), config: config({full_text_reviewer_count: 1})});
       await writeNote(user, 'Changed view');
-      await user.click(screen.getByRole('button', {name: /^Exclude(?! with)/}));
-      await waitFor(() => expect(bodies).toEqual([{decision: 'exclude', rationale: 'Changed view'}]));
+      await user.click(screen.getByRole('button', {name: /^Exclude/}));
+      await user.click(await screen.findByRole('button', {name: /Not ML/}));
+      await waitFor(() => expect(bodies).toEqual([{decision: 'exclude', exclusion_reason: 'Not ML', rationale: 'Changed view'}]));
     });
 
     it('the conflict branch has no reviewer note field', async () => {
@@ -531,7 +515,7 @@ describe('ScreeningRecordPanel', () => {
         assignment({
           status: 'decided',
           my_decision: {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'},
-          outcome: {decision: 'include', exclusion_reason: null, kind: 'consensus', reasons_differ: false},
+          outcome: {decision: 'include', exclusion_reason: null, kind: 'consensus', reasons_differ: false, settled_by_me: false},
           peer_decisions: [{...PEER_A, rationale: 'Adults only'}],
         }),
       );
@@ -542,20 +526,15 @@ describe('ScreeningRecordPanel', () => {
   });
 });
 
-describe('ScreeningRecordPanel at full text', () => {
-  const FT_ROW = {ta_outcome: 'include', ta_outcome_kind: 'consensus', ta_reviewer_count: 2} as const;
+describe('ScreeningRecordPanel — not retrieved, a merged copy, a missing reason', () => {
   const NOT_RETRIEVED_DECIDED = {
     status: 'decided',
-    outcome: {decision: 'not_retrieved', exclusion_reason: null, kind: 'consensus', reasons_differ: false},
+    outcome: {decision: 'not_retrieved', exclusion_reason: null, kind: 'consensus', reasons_differ: false, settled_by_me: false},
     peer_decisions: [
       {...PEER_A, decision: 'not_retrieved'},
       {...PEER_B, decision: 'not_retrieved', exclusion_reason: null},
     ],
   } as const satisfies Partial<ScreeningAssignmentRead>;
-
-  beforeEach(() => {
-    server.use(http.get(FILES_URL, () => ok([])));
-  });
 
   it('not retrieved: an unseated arbitrator gets the ruling form', async () => {
     serveAssignment(assignment({...NOT_RETRIEVED_DECIDED, can_resolve: true}));
@@ -568,14 +547,13 @@ describe('ScreeningRecordPanel at full text', () => {
     );
     const user = userEvent.setup();
     renderPanel({
-      row: row({...FT_ROW, status: 'not_retrieved', outcome: 'not_retrieved', outcome_kind: 'consensus'}),
-      config: config({can_arbitrate: true, can_review: true, full_text_reviewer_count: 2}),
-      phase: 'full_text',
+      row: row({status: 'not_retrieved', outcome: 'not_retrieved', outcome_kind: 'consensus'}),
+      config: config({can_arbitrate: true, can_review: true}),
     });
 
     expect(await screen.findByText('PDF found later? Rule on this report.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', {name: 'Decide differently'}));
-    // At full text the override offers no Maybe and a single note field.
+    // The override offers no Maybe and a single note field.
     expect(screen.queryByRole('button', {name: /Maybe/})).toBeNull();
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
     await user.click(screen.getByRole('button', {name: /Include/}));
@@ -590,9 +568,8 @@ describe('ScreeningRecordPanel at full text', () => {
     const mine = {id: 'dA', decision: 'include' as const, exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'};
     const asked = {status: 'conflict', my_decision: mine, peer_decisions: peers, can_resolve: true} as const;
     const panel = {
-      row: row({...FT_ROW, status: 'conflict', my_decision: 'include'}),
-      config: config({can_review: true, full_text_reviewer_count: 2}),
-      phase: 'full_text' as const,
+      row: row({status: 'conflict', my_decision: 'include'}),
+      config: config({can_review: true}),
     };
     serveAssignment(assignment({...asked, copies_differ: true}));
     renderPanel(panel);
@@ -614,9 +591,8 @@ describe('ScreeningRecordPanel at full text', () => {
       }),
     );
     renderPanel({
-      row: row({...FT_ROW, status: 'not_retrieved', outcome: 'not_retrieved', my_decision: 'not_retrieved'}),
-      config: config({can_arbitrate: true, can_review: true, full_text_reviewer_count: 2}),
-      phase: 'full_text',
+      row: row({status: 'not_retrieved', outcome: 'not_retrieved', my_decision: 'not_retrieved'}),
+      config: config({can_arbitrate: true, can_review: true}),
     });
 
     expect(await screen.findByText('Your decision')).toBeInTheDocument();
@@ -625,54 +601,11 @@ describe('ScreeningRecordPanel at full text', () => {
     expect(screen.queryByRole('button', {name: /Include/})).toBeNull();
   });
 
-  it('full text: an answer that may change is offered again', async () => {
-    serveAssignment(
-      assignment({
-        status: 'decided',
-        my_decision: {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-10-23T00:00:00Z'},
-        outcome: {decision: 'include', exclusion_reason: null, kind: 'solo', reasons_differ: false},
-        can_change: true,
-      }),
-    );
-    renderPanel({
-      row: row({...FT_ROW, status: 'included', my_decision: 'include'}),
-      config: config({reviewer_count: 2, full_text_reviewer_count: 1}),
-      phase: 'full_text',
-    });
-
-    expect(await screen.findByRole('button', {name: /Include/})).toHaveAttribute('aria-pressed', 'true');
-  });
-
-  it('one note field: Add note, and the note rides with the decision', async () => {
-    serveAssignment(assignment());
-    const bodies: unknown[] = [];
-    server.use(
-      http.post(DECIDE_URL, async ({request}) => {
-        bodies.push(await request.json());
-        return ok(assignment({status: 'awaiting_others'}));
-      }),
-    );
-    const user = userEvent.setup();
-    renderPanel({row: row(FT_ROW), config: config({full_text_reviewer_count: 2}), phase: 'full_text'});
-
-    await user.click(await screen.findByRole('button', {name: 'Add note'}));
-    expect(screen.getAllByRole('textbox')).toHaveLength(1);
-    await user.type(screen.getByLabelText('Note (optional)'), '  scanned copy only  ');
-    await user.click(screen.getByRole('button', {name: /Include/}));
-    await waitFor(() => expect(bodies).toEqual([{decision: 'include', rationale: 'scanned copy only'}]));
-  });
-
-  it('shows the criteria disclosure', async () => {
-    serveAssignment(assignment());
-    renderPanel({row: row(FT_ROW), config: config({full_text_reviewer_count: 2}), phase: 'full_text', criteria: CRITERIA});
-    expect(await screen.findByRole('button', {name: 'Criteria (2)'})).toBeInTheDocument();
-  });
-
   it('maps SCREENING_REASON_REQUIRED to its toast', async () => {
     serveAssignment(assignment());
     server.use(http.post(DECIDE_URL, () => fail(409, 'SCREENING_REASON_REQUIRED')));
     const user = userEvent.setup();
-    renderPanel({row: row(FT_ROW), config: config({full_text_reviewer_count: 2}), phase: 'full_text'});
+    renderPanel();
 
     await user.click(await screen.findByRole('button', {name: /Include/}));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Pick an exclusion reason.'));

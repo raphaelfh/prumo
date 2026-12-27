@@ -5,7 +5,7 @@
  * including templates, instances and values.
  */
 
-import {useEffect, useState} from 'react';
+import {useState} from 'react';
 import {useSearchParams} from 'react-router';
 import {Card, CardContent, CardHeader, CardTitle} from '@/components/ui/card';
 import {Button} from '@/components/ui/button';
@@ -48,11 +48,7 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
   const {invalidateAfterImport} = useTemplateConfigCaches(projectId, undefined);
   const [searchParams, setSearchParams] = useSearchParams();
 
-    // Read tab from URL or use default
-  const initialTab = parseExtractionTab(searchParams.get('extractionTab')) ?? 'extraction';
-
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<ExtractionTab>(initialTab);
   const [showImportDialog, setShowImportDialog] = useState(false);
   const [showCreateCustomDialog, setShowCreateCustomDialog] = useState(false);
   const [showExportDialog, setShowExportDialog] = useState(false);
@@ -151,33 +147,15 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
 
     const {isManager, loading: roleLoading} = useProjectMemberRole(projectId);
 
-    // Non-manager cannot access Configuration: clamp back to extraction.
-    // Render-phase invariant — the guard guarantees termination.
-    if (!roleLoading && !isManager && activeTab === 'configuration') {
-        setActiveTab('extraction');
-    }
-
-    // Sync activeTab FROM URL when bar (ProjectView) changes extractionTab param
-    // (adjusted during render instead of via effect).
-    const [prevSearchParams, setPrevSearchParams] = useState(searchParams);
-    if (searchParams !== prevSearchParams) {
-        setPrevSearchParams(searchParams);
-        const urlTab = parseExtractionTab(searchParams.get('extractionTab'));
-        if (urlTab && urlTab !== activeTab) {
-            setActiveTab(urlTab);
-        }
-    }
-
-    // Sync active tab with URL
-  useEffect(() => {
-    const newParams = new URLSearchParams(searchParams);
-    newParams.set('extractionTab', activeTab);
-    setSearchParams(newParams, { replace: true });
-  }, [activeTab, searchParams, setSearchParams]);
-
-    // Change tab and update URL
-  const handleTabChange = (tab: ExtractionTab) => {
-    setActiveTab(tab);
+  // The address alone says which view is open. Opening writes nothing: a write
+  // that lands after a Back would bring the person here again.
+  const namedTab = parseExtractionTab(searchParams.get('extractionTab')) ?? 'extraction';
+  const isClosedToRole = namedTab === 'configuration' && !roleLoading && !isManager;
+  const activeTab = isClosedToRole ? 'extraction' : namedTab;
+  const openConfiguration = () => {
+    const next = new URLSearchParams(searchParams);
+    next.set('extractionTab', 'configuration');
+    setSearchParams(next, {replace: true});
   };
 
   const renderConfigureCard = () => (
@@ -200,7 +178,7 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
                   </div>
                 </div>
               </div>
-                      <Button onClick={() => setActiveTab('configuration')} className="w-full sm:w-auto sm:ml-4">
+                      <Button onClick={openConfiguration} className="w-full sm:w-auto sm:ml-4">
                     <Settings className="h-4 w-4 mr-2" strokeWidth={1.5}/>
                     {t('extraction', 'dashboardConfigureButton')}
               </Button>
@@ -307,7 +285,7 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
 
     // Shown by the Worklist and Analysis tabs while the project has no active template.
   const noTemplateNotice = isManager ? (
-      <ConfigureTemplateFirst onConfigureClick={() => setActiveTab('configuration')}/>
+      <ConfigureTemplateFirst onConfigureClick={openConfiguration}/>
   ) : (
       <Card className="border-border/40 shadow-elev-popover rounded-md w-full">
           <CardContent className="pt-6 pb-6">
@@ -393,7 +371,8 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
    * a file import, or a Switch, from EITHER dialog instance (the one below
    * or the one inside TemplateConfigEditor). The dialog already refreshed
    * the project-template query, so this carries UI intent only: point at the
-   * new row and land on Configuration. Server-side work published too,
+   * new row. Every caller opens from Configuration, and the address is left
+   * alone: the person may have gone elsewhere meanwhile. Server-side work published too,
    * possibly for a different template — hence the id-free `.all`
    * invalidation of the structure caches.
    */
@@ -403,7 +382,6 @@ export function ExtractionInterface({ projectId }: ExtractionInterfaceProps) {
     // `invalidateAfterImport` only covers the structure/status/run families.
     void invalidateProjectTemplates();
     void invalidateAfterImport();
-    handleTabChange('configuration');
     setActiveTemplateId(templateId);
   };
 

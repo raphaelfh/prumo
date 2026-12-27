@@ -1,6 +1,6 @@
 /**
  * The Duplicates screen under test: its API, the page around it, and what a test reads and presses.
- * `quiet` lets the time of the answer guard pass; each test file mocks the session, the user and the members.
+ * Each test file stops the answer clock, settles its requests, and mocks the session, the user and the members.
  */
 import {render, screen, fireEvent} from '@testing-library/react';
 import {http, HttpResponse} from 'msw';
@@ -9,12 +9,14 @@ import {MemoryRouter} from 'react-router';
 import {afterEach, beforeEach, vi} from 'vitest';
 
 import {SidePanelSlot} from '@/components/layout/SidePanel';
+import {config, MANAGER} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
 import {DuplicatesView} from '@/components/screening/duplicates/DuplicatesView';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {HeaderActionsProvider, usePanelToggle} from '@/contexts/HeaderActionsContext';
 import {SidebarProvider} from '@/contexts/SidebarContext';
 import type {DuplicateCheck} from '@/hooks/screening/useDuplicates';
 import type {DuplicateAnswerCreate, DuplicateCheckRead, DuplicateGroupRead} from '@/services/duplicateGroupsService';
+import {quiet} from '@/test/helpers/answerClock';
 import {group, groupCopy} from '@/test/helpers/duplicateGroups';
 import {createQueryWrapper} from '@/test/helpers/queryClientWrapper';
 import {server} from '@/test/mocks/server';
@@ -90,7 +92,7 @@ export function show(checked = check(), path = '/projects/p1') {
               <div>
                 <Toggle />
                 <main>
-                  <DuplicatesView projectId="p1" check={now} />
+                  <DuplicatesView projectId="p1" config={config({...MANAGER})} check={now} />
                 </main>
                 <SidePanelSlot />
               </div>
@@ -104,11 +106,6 @@ export function show(checked = check(), path = '/projects/p1') {
   return {queryClient, rerender: (now: DuplicateCheck) => view.rerender(tree(now))};
 }
 
-// The guard reads the clock: `quiet` lets its time pass.
-let skipped = 0;
-export const quiet = () => {
-  skipped += 1000;
-};
 export const press = (key: string, init: object = {}) => fireEvent.keyDown(window, {key, ...init});
 export const place = () => screen.findByRole('heading', {level: 2, name: /^Group/});
 export const onGroup = (n: number, of: number) => screen.findByRole('heading', {level: 2, name: `Group ${n} of ${of}`});
@@ -123,9 +120,6 @@ export const cover = () => {
 
 beforeEach(() => {
   localStorage.clear();
-  skipped = 0;
-  const now = performance.now.bind(performance);
-  vi.spyOn(performance, 'now').mockImplementation(() => now() + skipped);
 });
 afterEach(() => {
   vi.restoreAllMocks();

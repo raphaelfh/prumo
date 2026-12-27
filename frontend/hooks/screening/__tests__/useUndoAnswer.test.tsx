@@ -1,5 +1,5 @@
 /**
- * Undo last answer, on the workspace it lives in: offered only while the records read says there is
+ * Undo last answer, on the full-text workspace it lives in: offered only while the records read says there is
  * an answer to take back, it opens that record again, and it is never sent beside another answer.
  */
 import {screen, waitFor, within} from '@testing-library/react';
@@ -12,6 +12,10 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 vi.mock('sonner', () => ({toast: Object.assign(vi.fn(), {success: vi.fn(), error: vi.fn()})}));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({user: {id: 'u1'}, session: null, loading: false, signOut: vi.fn()}),
+}));
+vi.mock('@/components/runs/RunPdfContent', () => ({RunPdfContent: () => <div data-testid="pdf" />}));
 
 import {
   ALPHA,
@@ -39,7 +43,7 @@ const REOPENED = {...assignmentFor(ALPHA), status: 'awaiting_me' as const};
 /** A records read whose `undoable` can change between reads. */
 function serve(undoable: typeof UNDOABLE | null) {
   const current = {rows: [ANSWERED, BETA], undoable};
-  server.use(http.get(RECORDS_URL, () => ok({...records(current.rows), undoable: current.undoable})));
+  server.use(http.get(RECORDS_URL, () => ok({...records(current.rows, 'full_text'), undoable: current.undoable})));
   serveAssignments([ANSWERED, BETA]);
   return current;
 }
@@ -68,7 +72,7 @@ describe('Undo last answer', () => {
 
     await user.click(await screen.findByRole('button', {name: UNDO}));
 
-    await waitFor(() => expect(body).toEqual({phase: 'title_abstract', decision_id: 'd1'}));
+    await waitFor(() => expect(body).toEqual({phase: 'full_text', decision_id: 'd1'}));
     await waitFor(() => expect(search().get('article')).toBe('art1'));
     expect(await within(panel() as HTMLElement).findByRole('button', {name: /^Include/})).toBeEnabled();
     expect(screen.queryByRole('button', {name: UNDO})).toBeNull();
@@ -102,7 +106,7 @@ describe('Undo last answer', () => {
       }),
     );
     const user = userEvent.setup();
-    renderWorkspace({path: '/projects/p1?tab=screening&article=art2'});
+    renderWorkspace({path: '/projects/p1?tab=screening&screeningTab=full_text&article=art2'});
     await within(await waitFor(() => panel() as HTMLElement)).findByRole('button', {name: /^Include/});
 
     await user.click(screen.getByRole('button', {name: UNDO}));
@@ -125,7 +129,7 @@ describe('Undo last answer', () => {
       }),
     );
     const user = userEvent.setup();
-    renderWorkspace({path: '/projects/p1?tab=screening&article=art2'});
+    renderWorkspace({path: '/projects/p1?tab=screening&screeningTab=full_text&article=art2'});
     await within(await waitFor(() => panel() as HTMLElement)).findByRole('button', {name: /^Include/});
 
     passKeyGuard();

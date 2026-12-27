@@ -1,6 +1,7 @@
 /**
  * Generic slots a PAGE can fill in the shell without the shell ever learning
- * what that page is: one action in the header, the page's panel toggle, which
+ * what that page is: one action in the header, the way back from where it is,
+ * drawn in place of the breadcrumb, the page's panel toggle, which
  * the shell draws pinned at the top right corner, and the place its right panel
  * is portalled into (`components/layout/SidePanel`).
  *
@@ -16,12 +17,20 @@
  */
 import {createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode} from 'react';
 
-type SlotSetter = (node: ReactNode) => void;
+type SlotSetter<T = ReactNode> = (value: T) => void;
+
+/** The way back from a page inside a section: the name of the place it goes to. */
+export interface HeaderBack {
+  label: string;
+  onBack: () => void;
+}
 
 // Two contexts per slot on purpose: a page only WRITES. If it also subscribed to the value,
 // every write would re-render it, and a fresh element per render would write again, forever.
 const HeaderActionsValue = createContext<ReactNode>(null);
 const HeaderActionsSetter = createContext<SlotSetter | null>(null);
+const HeaderBackValue = createContext<HeaderBack | null>(null);
+const HeaderBackSetter = createContext<SlotSetter<HeaderBack | null> | null>(null);
 const PanelToggleValue = createContext<ReactNode>(null);
 const PanelToggleSetter = createContext<SlotSetter | null>(null);
 const SidePanelSlotValue = createContext<HTMLElement | null>(null);
@@ -31,34 +40,39 @@ const SidePanelDockedSetter = createContext<((docked: boolean) => void) | null>(
 
 export function HeaderActionsProvider({children}: {children: ReactNode}) {
   const [actions, setActions] = useState<ReactNode>(null);
+  const [back, setBack] = useState<HeaderBack | null>(null);
   const [panelToggle, setPanelToggle] = useState<ReactNode>(null);
   const [sidePanelSlot, setSidePanelSlot] = useState<HTMLElement | null>(null);
   const [sidePanelDocked, setSidePanelDocked] = useState(false);
   return (
     <HeaderActionsSetter.Provider value={setActions}>
-      <PanelToggleSetter.Provider value={setPanelToggle}>
-        <SidePanelSlotSetter.Provider value={setSidePanelSlot}>
-          <SidePanelDockedSetter.Provider value={setSidePanelDocked}>
-            <HeaderActionsValue.Provider value={actions}>
-              <PanelToggleValue.Provider value={panelToggle}>
-                <SidePanelSlotValue.Provider value={sidePanelSlot}>
-                  <SidePanelDockedValue.Provider value={sidePanelDocked}>{children}</SidePanelDockedValue.Provider>
-                </SidePanelSlotValue.Provider>
-              </PanelToggleValue.Provider>
-            </HeaderActionsValue.Provider>
-          </SidePanelDockedSetter.Provider>
-        </SidePanelSlotSetter.Provider>
-      </PanelToggleSetter.Provider>
+      <HeaderBackSetter.Provider value={setBack}>
+        <PanelToggleSetter.Provider value={setPanelToggle}>
+          <SidePanelSlotSetter.Provider value={setSidePanelSlot}>
+            <SidePanelDockedSetter.Provider value={setSidePanelDocked}>
+              <HeaderActionsValue.Provider value={actions}>
+                <HeaderBackValue.Provider value={back}>
+                  <PanelToggleValue.Provider value={panelToggle}>
+                    <SidePanelSlotValue.Provider value={sidePanelSlot}>
+                      <SidePanelDockedValue.Provider value={sidePanelDocked}>{children}</SidePanelDockedValue.Provider>
+                    </SidePanelSlotValue.Provider>
+                  </PanelToggleValue.Provider>
+                </HeaderBackValue.Provider>
+              </HeaderActionsValue.Provider>
+            </SidePanelDockedSetter.Provider>
+          </SidePanelSlotSetter.Provider>
+        </PanelToggleSetter.Provider>
+      </HeaderBackSetter.Provider>
     </HeaderActionsSetter.Provider>
   );
 }
 
-function useFillSlot(setSlot: SlotSetter | null, node: ReactNode): void {
+function useFillSlot<T>(setSlot: SlotSetter<T | null> | null, value: T | null): void {
   useEffect(() => {
     if (!setSlot) return;
-    setSlot(node);
+    setSlot(value);
     return () => setSlot(null);
-  }, [setSlot, node]);
+  }, [setSlot, value]);
 }
 
 /** Topbar-side: the action node a page has provided, or null. */
@@ -73,6 +87,16 @@ export function useHeaderActions(): ReactNode {
  */
 export function useSetHeaderActions(actions: ReactNode): void {
   useFillSlot(useContext(HeaderActionsSetter), actions);
+}
+
+/** Breadcrumb-side: the way back a page has provided, or null. */
+export function useHeaderBack(): HeaderBack | null {
+  return useContext(HeaderBackValue);
+}
+
+/** Page-side: show a way back in place of the breadcrumb while mounted. */
+export function useSetHeaderBack(back: HeaderBack | null): void {
+  useFillSlot(useContext(HeaderBackSetter), back);
 }
 
 /** Shell-side: the panel toggle a page has provided, or null. */

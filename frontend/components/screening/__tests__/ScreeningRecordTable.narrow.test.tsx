@@ -47,7 +47,6 @@ function renderCards(
       isNarrow={isNarrow}
       showMine={false}
       showReason={false}
-      showPdf={false}
       activeArticleId={null}
       cursorArticleId={cursorArticleId}
       checkedIds={new Set()}

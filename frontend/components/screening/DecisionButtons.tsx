@@ -1,6 +1,5 @@
 /**
- * Include / Exclude / Maybe, and "Exclude with reason" when the protocol
- * lists reasons. At full text there is no Maybe: Exclude (and 2 / E) always
+ * The full-text decisions: Include, and Exclude, which (like 2 and E) always
  * opens the reasons, a reason being required; "Report not retrieved" is a
  * ghost button with no key. The note is the caller's (`DecisionNote`).
  * The keyboard goes through the pure `screeningKeyAction`; one window listener applies it, unless another handler took the key or an
@@ -22,16 +21,14 @@ import {useKeyGuard} from '@/hooks/screening/useKeyGuard';
 import {isDialogOpen} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
 import {screeningKeyAction} from '@/lib/screening/keymap';
+import {useSingleKeys} from '@/lib/singleKeys';
 import {cn} from '@/lib/utils';
-import type {ScreeningDecisionCreate, ScreeningPhase} from '@/services/screeningService';
+import type {ScreeningDecisionCreate} from '@/services/screeningService';
 
 interface DecisionButtonsProps {
   reasons: string[];
   disabled: boolean;
   onDecide: (body: ScreeningDecisionCreate) => void;
-  phase: ScreeningPhase;
-  /** False on a ruling with no full-text step; full text never has Maybe. */
-  allowsMaybe?: boolean;
   /** The caller's recorded decision on a solo record: drawn with the recorded-choice ring; pressing it again does nothing, another value re-decides. */
   recorded?: ScreeningDecisionCreate['decision'] | null;
   /** The recorded exclusion's reason: picking it again does nothing, another reason re-decides. */
@@ -43,29 +40,24 @@ type Decision = ScreeningDecisionCreate['decision'];
 const DECISIONS = [
   {decision: 'include', key: '1', label: 'decisionInclude', variant: 'default'},
   {decision: 'exclude', key: '2', label: 'decisionExclude', variant: 'outline'},
-  {decision: 'maybe', key: '3', label: 'decisionMaybe', variant: 'outline'},
 ] as const satisfies readonly {decision: Decision; key: string; label: string; variant: 'default' | 'outline'}[];
 
 export function DecisionButtons({
   reasons,
   disabled,
   onDecide,
-  phase,
-  allowsMaybe = true,
   recorded,
   recordedReason,
 }: DecisionButtonsProps) {
-  const fullText = phase === 'full_text';
   const [reasonsOpen, setReasonsOpen] = useState(false);
   const reasonsList = useRef<HTMLOListElement>(null);
   const ignoresKey = useKeyGuard();
-  const maybe = allowsMaybe && !fullText;
-  const decisions = DECISIONS.filter(({decision}) => maybe || decision !== 'maybe');
+  const singleKeys = useSingleKeys();
 
   const decide = (decision: Decision) => {
-    // A full-text exclusion needs a reason: the list opens first, even over a
+    // An exclusion needs a reason: the list opens first, even over a
     // recorded exclusion (the same reason is a no-op in `pickReason`).
-    if (fullText && decision === 'exclude') {
+    if (decision === 'exclude') {
       if (reasons.length > 0) setReasonsOpen(true);
       return;
     }
@@ -84,10 +76,9 @@ export function DecisionButtons({
       if (disabled || ignoresKey(event) || event.defaultPrevented) return;
       // Another overlay (a menu, a confirm) owns the keys.
       if (isDialogOpen(reasonsOpen ? reasonsList.current : null)) return;
-      const action = screeningKeyAction(event, reasonsOpen, phase);
+      const action = screeningKeyAction(event, reasonsOpen);
       if (action === null) return;
       if (action.kind === 'decide') {
-        if (!decisions.some(({decision}) => decision === action.decision)) return;
         decide(action.decision);
       } else if (action.kind === 'open_reasons') {
         if (reasons.length === 0) return;
@@ -106,7 +97,7 @@ export function DecisionButtons({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        {decisions.map(({decision, key, label, variant}) => {
+        {DECISIONS.map(({decision, key, label, variant}) => {
           const isRecorded = recorded === decision;
           const filled = !isRecorded && variant === 'default';
           return (
@@ -114,7 +105,7 @@ export function DecisionButtons({
               key={decision}
               size="default"
               variant={isRecorded ? 'outline' : variant}
-              aria-keyshortcuts={key}
+              aria-keyshortcuts={singleKeys ? key : undefined}
               aria-pressed={recorded ? isRecorded : undefined}
               className={cn(isRecorded && 'text-success ring-1 ring-success hover:text-success')}
               disabled={disabled}
@@ -130,32 +121,20 @@ export function DecisionButtons({
             </Button>
           );
         })}
-        {!fullText && reasons.length > 0 && (
-          <Button
-            size="default"
-            variant="ghost"
-            aria-keyshortcuts="E"
-            disabled={disabled}
-            onClick={() => setReasonsOpen(true)}
-          >
-            {t('screening', 'excludeWithReason')}
-            <KbdBadge keys={['E']} />
-          </Button>
-        )}
-        {fullText && (
-          <Button
-            size="default"
-            variant="ghost"
-            disabled={disabled || recorded === 'not_retrieved'}
-            onClick={() => decide('not_retrieved')}
-          >
-            {t('screening', 'reportNotRetrieved')}
-          </Button>
-        )}
+        <Button
+          size="default"
+          variant="ghost"
+          disabled={disabled || recorded === 'not_retrieved'}
+          onClick={() => decide('not_retrieved')}
+        >
+          {t('screening', 'reportNotRetrieved')}
+        </Button>
       </div>
-      <p className="text-xs text-muted-foreground [@media(pointer:coarse)]:hidden">
-        {t('screening', fullText ? 'keyboardHintFullText' : maybe ? 'keyboardHint' : 'keyboardHintNoMaybe')}
-      </p>
+      {singleKeys && (
+        <p className="text-xs text-muted-foreground [@media(pointer:coarse)]:hidden">
+          {t('screening', 'keyboardHintFullText')}
+        </p>
+      )}
       <AppDialog
         open={reasonsOpen}
         onOpenChange={setReasonsOpen}

@@ -40,8 +40,7 @@ const GLYPHS: Record<PanelToggleButtonProps['side'], {Close: typeof PanelLeftClo
   bottom: {Close: PanelBottomClose, Open: PanelBottomOpen},
 };
 
-// One component for the previously-duplicated header toggles (Topbar sidebar
-// toggle, RunHeader SidebarToggle, RunHeader PanelToggle, the articles panel).
+// One component for every sidebar and panel toggle, wherever the screen puts it.
 // `pressed` = panel/sidebar OPEN; the "Close" glyph shows when open.
 export function PanelToggleButton({ side, pressed, onToggle, ariaLabel, shortcut, className }: PanelToggleButtonProps) {
   const {Close, Open} = GLYPHS[side];

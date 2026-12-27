@@ -123,7 +123,7 @@ places, whether the panel is open or not and also in Look again, where the curre
   the place is fixed, so colour is never the only sign. The recorded answer has 16% and a solid
   2 px border in its own colour. The same small icon and hue marks an answer in lists and in the
   last record; rows are never tinted. An AI result is never green or red. The rule of
-  `frontend-ux` that a recorded choice is always green with a check changes in `title_screen`.
+  `frontend-ux` that a recorded choice is always green with a check changed in `title_screen` (2026-12-26).
 - An answer that did not save stays on
   screen as "Not saved. Retry", and the queue does not run ahead of it.
 - Phone: text first, answers at thumb reach, 44 px targets, criteria one tap away. Under AI first
@@ -494,7 +494,7 @@ wave. The rest run one after the other: they share the screening page, the Metho
 |---|---|---|
 | dedup_engine | Rules, the check, possible pairs, counts by rule | Golden set: no distinct pair removed; an answered copy never removed; a restored pair survives a new check; concurrent answer and removal cannot both win; a correction, erratum or retraction is never paired |
 | shell_frame | The layout standard's frame: header in the content column, full-height sidebar, both toggles fixed in the window corners | One 48 px header and no outer margin at 1440, 1280x720, 820 and 390; each toggle moves 0 px when its side opens; every existing page still opens |
-| policy | Policies, new derivation, "has begun", full-text step, resolving by the pair, undo, Who decides (inside `ScreeningSettings`, in place of the count fields, until `title_screen` moves it to the panel) | Table test of rule 4 for every pair of answers; one-two-one and two-one-two flip no outcome; preview equals result; colleague's answer never served early; both production decisions (one include, one exclude, one reviewer) read the same (fixture); the hold ends after another answer or five minutes; two undos in a row work; Calibration reads the policy until `ai_match` removes it |
+| policy | Policies, new derivation, "has begun", full-text step, resolving by the pair, undo, Who decides (inside `ScreeningSettings`, in place of the count fields, until `title_screen` moved it to the panel, 2026-12-26) | Table test of rule 4 for every pair of answers; one-two-one and two-one-two flip no outcome; preview equals result; colleague's answer never served early; both production decisions (one include, one exclude, one reviewer) read the same (fixture); the hold ends after another answer or five minutes; two undos in a row work; Calibration reads the policy until `ai_match` removes it |
 | dedup_screen | Groups, Removed, Restore; the shared `SidePanel` with its first user | `S`, `D`, ticks, undo and Restore by keyboard and on a phone (E2E); A like B, B like C, A not like C: `S` untouched, then C is asked next; `D` on two and two leaves the other two as a group; undo brings back an earlier "different"; a double `S` answers one group only; the kept copy by each pair of kinds of work; a copy with full-text answers or extraction data asks first and says what leaves; Same on copies answered differently goes to Second look; the queue holds out only direct matches; first commit: "Import from PubMed" leaves Screening, and every role that can import still can from Articles and Search |
 | entry | Trigger, backfill, automatic full text, the seven usual reasons on the server, the Overview's actions and counts; enroll and send deleted | A project without screening shows the same extraction, PRISMA, overview and protocol page before and after; external selection keeps its box; rules 3 and 10 ask first; a browser insert and a project move each leave exactly one assignment; turning full text off is refused after an answer |
 | title_screen | Home, Setup, reading screen, Second look, All records, phone | From records and no set-up, one click then `I` stores a decision (E2E); a failed save stops the queue; a held or doubled key answers one record, and a steady quick pace (one answer every 400 ms) loses none; until `ai_match`, Calibration stays a manager view, where the AI run starts and stops, and the new screens keep showing today's suggestion under today's rules and sending its id; `G E`, `G R` on an open record store nothing; a viewer sees Setup read-only; single keys can be turned off |
@@ -504,6 +504,14 @@ wave. The rest run one after the other: they share the screening page, the Metho
 | ai_match | Match, line, findings, quotes, consent, views, Second look reason, Methods counts at title/abstract; calibration deleted; ADR, constitution, docs | With the default no response holds a match before the person's answer; a quote not in the text never reaches the screen; Undo and lists keep the mark; the Methods text equals a recount of the rows after every change of setting; a suggestion is served only under AI first, always with its score, and never one the findings contradict; with the tick nothing served tells on which side of the line an unanswered record is; one overall rating and the mean of the criteria were compared on public labelled sets, run by the owner because it spends their key |
 | ai_fulltext | Match, line and findings with pages at full text | A quote opens its passage; no PDF means not scored; the full-text screen never shows the first phase's match before the answer; turning it on leaves the included set unchanged |
 | ai_only | Random check and section 6 | Without 10 kept and a named acceptance nothing is decided; pausing the check shows nothing; PRISMA splits person and automation |
+
+`title_screen`, built 2026-12-26, settled at planning:
+
+- One press saves and the next record opens at once. Saves go one at a time, at most two are
+  unsaved, and a failed one brings its record back.
+- The same answer, reason and note as the person's current one stores nothing.
+- Calibration belongs to Title & abstract and is reached from Setup, by managers, until `ai_match`.
+- Full text keeps its screen until `fulltext_screen`; its Setup button opens the home with Setup.
 
 `entry`, settled at planning:
 

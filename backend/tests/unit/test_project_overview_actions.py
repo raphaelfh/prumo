@@ -23,6 +23,7 @@ _TABS = {
 }
 _TA = "?tab=screening&screeningTab=title_abstract"
 _FT = "?tab=screening&screeningTab=full_text"
+_SECOND_LOOK = "?tab=screening&screeningTab=second_look"
 
 
 def facts(**over: Any) -> OverviewFacts:
@@ -54,7 +55,7 @@ def pick(f: OverviewFacts) -> tuple[str, str] | None:
 MANAGER_STEPS = [
     ({"total_references": 0}, ("import_references", "?tab=articles")),
     ({"inclusion_criteria": 0}, ("plan_eligibility", "?tab=protocol&section=eligibility")),
-    ({"screening_configured": False}, ("set_up_screening", "?tab=screening&screeningTab=settings")),
+    ({"screening_configured": False}, ("set_up_screening", _TA)),
     ({"missing_pdfs": 2}, ("attach_missing_pdfs", f"{_FT}&pdf=missing&status=all")),
     (
         {"in_scope": 5, "extraction_templates": 0},
@@ -102,10 +103,7 @@ def test_a_reviewer_screens_full_text_before_title_abstract() -> None:
         can_manage=False, can_arbitrate=False, to_screen_title_abstract=3, to_screen_full_text=2
     )
     assert pick(reviewer) == ("screen_full_text", f"{_FT}&status=to_screen")
-    assert pick(replace(reviewer, to_screen_full_text=0)) == (
-        "screen_title_abstract",
-        f"{_TA}&status=to_screen",
-    )
+    assert pick(replace(reviewer, to_screen_full_text=0)) == ("screen_title_abstract", _TA)
 
 
 def test_a_reviewer_who_is_not_a_manager_never_gets_a_manager_step() -> None:
@@ -125,7 +123,7 @@ def test_conflicts_come_before_the_callers_own_queue() -> None:
     )
     assert pick(consensus) == ("resolve_conflicts", f"{_FT}&status=conflict")
     only_ta = replace(consensus, conflicts_full_text=0, conflicts_title_abstract=2)
-    assert pick(only_ta) == ("resolve_conflicts", f"{_TA}&status=conflict")
+    assert pick(only_ta) == ("resolve_conflicts", _SECOND_LOOK)
 
 
 def test_a_reviewer_with_a_conflict_of_their_own_is_sent_to_it() -> None:
@@ -135,12 +133,12 @@ def test_a_reviewer_with_a_conflict_of_their_own_is_sent_to_it() -> None:
         conflicts_title_abstract=1,
         to_screen_title_abstract=5,
     )
-    assert pick(reviewer) == ("resolve_conflicts", f"{_TA}&status=conflict")
+    assert pick(reviewer) == ("resolve_conflicts", _SECOND_LOOK)
 
 
 def test_personal_work_outranks_a_manager_step() -> None:
     manager = facts(can_arbitrate=False, missing_pdfs=4, to_screen_title_abstract=2)
-    assert pick(manager) == ("screen_title_abstract", f"{_TA}&status=to_screen")
+    assert pick(manager) == ("screen_title_abstract", _TA)
 
 
 def test_a_viewer_gets_no_action_whatever_the_project_needs() -> None:
@@ -155,13 +153,19 @@ def test_a_viewer_gets_no_action_whatever_the_project_needs() -> None:
     assert pick(viewer) is None
 
 
+def test_overview_links_point_to_the_new_views() -> None:
+    assert (HREFS["set_up_screening"], HREFS["screen_title_abstract"]) == (_TA, _TA)
+    assert HREFS["resolve_conflicts"] == _SECOND_LOOK
+
+
 def test_every_action_key_has_one_href_and_every_href_names_a_valid_tab() -> None:
     assert set(HREFS) == set(get_args(OverviewActionKey))
     every = [*HREFS.values(), f"{_FT}&status=conflict"]
     for href in every:
         assert href.startswith("?"), href
         assert parse_qs(href[1:])["tab"][0] in _TABS, href
-    assert len(set(every)) == len(every)
+    # Starting and going on with title and abstract open the same home.
+    assert len(set(every)) == len(every) - 1
 
 
 @pytest.mark.parametrize("phase", ["title_abstract", "full_text"])

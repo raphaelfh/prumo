@@ -60,6 +60,11 @@ class PrismaCountsRead(BaseModel):
         "ruling; counted here, not in other_removed or not_yet_screened."
     )
     externally_selected_groups: list[PrismaExternalGroup]
+    screening_began: bool = Field(
+        default=True,
+        description="False until somebody chose who decides or answered a record; the records "
+        "are then counted in other_removed.",
+    )
     screened: int = Field(description="Title/abstract records with an answer or a ruling.")
     not_yet_screened: int = Field(
         description="Records at title/abstract with neither, and not selected elsewhere; "

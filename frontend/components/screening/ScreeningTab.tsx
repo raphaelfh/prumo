@@ -1,104 +1,75 @@
 /**
- * The project's Screening tab (spec §4, §4.6): the config read gates every
- * sub-view. While it is pending or errored the tab shows the loading / error
- * state and never touches the URL. Once it has succeeded:
- * - `?screeningTab=settings`, `duplicates` or `calibration` without `can_manage`
- *   is redirected to `title_abstract` (replace, no toast);
- * - a manager with no `?screeningTab` and no config lands on Settings (first
- *   run, replace).
- * Title/abstract without a config shows "not set up", or "no records" when the
- * project has none; full text while it is off (no full-text reviewer count)
- * shows "Full-text screening is off" and reads no records.
- * Otherwise the workspace of the phase. `?assignment=` is stripped by the workspace.
- * Duplicates does not read the screening config, so it renders before the
- * not-set-up gate. Calibration (the AI pre-screen) renders after it: a project
- * with no screening set up has nothing to pre-screen. A manager's tab also watches
- * the project's duplicate check (`useDuplicateCheck`). Changing sub-view drops the selection and status filter
- * (`article`, `status`), which belong to the view that wrote them, and reads the config again: this
- * tab stays mounted, and records enter full text with no write from this browser.
+ * The project's Screening tab: `screeningPlace` reads the address, and this renders the view it
+ * names. An old address is replaced by the new one, once, with no toast. Until the config has been
+ * read the tab shows the loading or error state and leaves the address alone; a later read that
+ * fails leaves the view on screen. Going to another view reads the config again: this tab stays
+ * mounted, and records enter full text with no write from this browser.
+ *
+ * What outlives a view is held here: the live region of the title/abstract screens, and a
+ * manager's watch on the project's duplicate check.
+ *
+ * A view has one right panel at most. The home and the lists share one (`PanelViews`), a record
+ * screen and Duplicates hold their own. Full text and Calibration have none for Setup, so their
+ * Setup button goes to the home with Setup open.
  */
-import {useEffect, useState} from 'react';
-import {useSearchParams} from 'react-router';
+import {FileText, Keyboard, SlidersHorizontal} from 'lucide-react';
+import {useEffect, useRef, useState} from 'react';
+import {useLocation, useSearchParams} from 'react-router';
 
+import {SidePanel, type SidePanelView} from '@/components/layout/SidePanel';
 import {ErrorState} from '@/components/patterns/ErrorState';
+import {MethodsView} from '@/components/reporting/MethodsView';
 import {Button} from '@/components/ui/button';
-import {useDuplicateCheck} from '@/hooks/screening/useDuplicates';
+import {useSetHeaderBack} from '@/contexts/HeaderActionsContext';
+import {useDuplicateCheck, type DuplicateCheck} from '@/hooks/screening/useDuplicates';
 import {useScreeningConfig} from '@/hooks/screening/useScreeningConfig';
+import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
+import {useSidePanel} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
-import {isReadOnly} from '@/lib/screening/records';
 import {screeningErrorMessage} from '@/lib/screening/errors';
+import {screeningPlace, type ScreeningPlace} from '@/lib/screening/place';
 import type {ScreeningConfigRead} from '@/services/screeningService';
 
 import {CalibrationView} from './calibration/CalibrationView';
 import {DuplicatesView} from './duplicates/DuplicatesView';
-import {LoadingState, NoRecords, Notice} from './ScreeningParts';
-import {ScreeningSettings} from './ScreeningSettings';
+import {LoadingState, Notice} from './ScreeningParts';
 import {ScreeningWorkspace} from './ScreeningWorkspace';
+import {SetupButton} from './SetupButton';
+import {AllRecords} from './title/AllRecords';
+import {Announcer} from './title/Announcer';
+import {KeysView} from './title/KeysView';
+import {UnsavedLine} from './title/RecordRows';
+import {SecondLook} from './title/SecondLook';
+import {SetupView} from './title/SetupView';
+import {TitleHome} from './title/TitleHome';
+import {TitleRecord} from './title/TitleRecord';
 
 const TAB_PARAM = 'screeningTab';
-const VIEW_PARAMS = ['article', 'status'] as const;
+const SETUP_VIEW = 'setup';
+const METHODS_VIEW = 'methods';
+const KEYS_VIEW = 'keys';
 
-/** The URL change the loaded config demands, or null. */
-function requiredTab(config: ScreeningConfigRead, tab: string | null): string | null {
-  if ((tab === 'settings' || tab === 'duplicates' || tab === 'calibration') && !config.can_manage) return 'title_abstract';
-  if (tab === null && config.reviewer_count === null && config.can_manage) return 'settings';
-  return null;
-}
-
-function FullTextOff({config, onOpenSettings}: {config: ScreeningConfigRead; onOpenSettings: () => void}) {
-  return (
-    <div className="p-2">
-      {config.can_manage ? (
-        <Notice title={t('screening', 'ftOffTitle')} body={t('screening', 'ftOffManager')}>
-          <Button size="sm" onClick={onOpenSettings}>
-            {t('screening', 'openSettings')}
-          </Button>
-        </Notice>
-      ) : (
-        <Notice title={t('screening', 'ftOffTitle')} body={t('screening', 'ftOffMember')} />
-      )}
-    </div>
-  );
-}
-
-function NotSetUp({config, onOpenSettings}: {config: ScreeningConfigRead; onOpenSettings: () => void}) {
-  if (config.enrolled === 0) return <NoRecords canImport={!isReadOnly(config)} />;
-  return (
-    <div className="p-2">
-      {config.can_manage ? (
-        <Notice title={t('screening', 'notConfiguredManagerTitle')} body={t('screening', 'configureDescription')}>
-          <Button size="sm" onClick={onOpenSettings}>
-            {t('screening', 'openSettings')}
-          </Button>
-        </Notice>
-      ) : (
-        <Notice title={t('screening', 'notConfiguredTitle')} body={t('screening', 'notConfiguredMember')} />
-      )}
-    </div>
-  );
+/** Go to a view itself: the open record, the filter and the queue belong to the one it leaves. */
+function useGoToView() {
+  const [, setSearchParams] = useSearchParams();
+  return (view: string, options?: {replace: boolean}) =>
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      next.set(TAB_PARAM, view);
+      ['article', 'status', 'read'].forEach((name) => next.delete(name));
+      return next;
+    }, options);
 }
 
 export function ScreeningTab({projectId}: {projectId: string}) {
   const query = useScreeningConfig(projectId);
-  const {refetch: refetchConfig} = query;
-  // Here, not in the Duplicates view: a check moves the queue whatever the sub-view.
-  const checkRequest = useDuplicateCheck(projectId, query.data?.can_manage === true);
-  const [searchParams, setSearchParams] = useSearchParams();
+  const {data: config, refetch: refetchConfig} = query;
+  const check = useDuplicateCheck(projectId, config?.can_manage === true);
+  const [searchParams] = useSearchParams();
   const tabParam = searchParams.get(TAB_PARAM);
-  const redirectTo = query.isSuccess ? requiredTab(query.data, tabParam) : null;
-
-  const setTab = (value: string) =>
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.set(TAB_PARAM, value);
-        return next;
-      },
-      {replace: true},
-    );
 
   // Previous value in state: the render notes the tab change as a fresh
-  // token, and the effect keyed on that token does the URL write.
+  // token, and the effect keyed on that token reads the config.
   const [seenTab, setSeenTab] = useState(tabParam);
   const [tabChange, setTabChange] = useState<object | null>(null);
   if (seenTab !== tabParam) {
@@ -107,63 +78,205 @@ export function ScreeningTab({projectId}: {projectId: string}) {
   }
   useEffect(() => {
     if (tabChange === null) return;
-    // The new sub-view reads its records again; the counts here must not stay older than them.
+    // The new view reads its records again; the counts here must not stay older than them.
     void refetchConfig({cancelRefetch: false});
-    setSearchParams(
-      (prev) => {
-        if (!VIEW_PARAMS.some((name) => prev.has(name))) return prev;
-        const next = new URLSearchParams(prev);
-        VIEW_PARAMS.forEach((name) => next.delete(name));
-        return next;
-      },
-      {replace: true},
-    );
-  }, [tabChange, refetchConfig, setSearchParams]);
+  }, [tabChange, refetchConfig]);
 
+  let view;
+  if (config) view = <CurrentView key={projectId} projectId={projectId} config={config} check={check} />;
+  else if (query.isError) {
+    view = (
+      <>
+        <GoToSetup />
+        <ErrorState
+          title={t('screening', 'loadErrorTitle')}
+          message={screeningErrorMessage(query.error)}
+          onRetry={() => void refetchConfig()}
+        />
+      </>
+    );
+  } else {
+    view = (
+      <>
+        <GoToSetup />
+        <LoadingState />
+      </>
+    );
+  }
+  return (
+    <>
+      <Announcer projectId={projectId} />
+      {view}
+    </>
+  );
+}
+
+/** The Setup button of a view with no panel to hold it. */
+function GoToSetup() {
+  const goTo = useGoToView();
+  return <SetupButton open={false} onToggle={() => goTo('settings', {replace: true})} />;
+}
+
+interface ViewProps {
+  projectId: string;
+  config: ScreeningConfigRead;
+  check: DuplicateCheck;
+}
+
+function CurrentView({projectId, config, check}: ViewProps) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const {state: historyState} = useLocation();
+  const place = screeningPlace(searchParams, {
+    canManage: config.can_manage,
+    chosen: config.reviewer_count !== null,
+  });
+
+  const replaceWith = place.replaceWith?.toString() ?? null;
+  const replaceRef = useRef(() => {});
   useEffect(() => {
-    if (redirectTo === null) return;
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.set(TAB_PARAM, redirectTo);
-        return next;
-      },
-      {replace: true},
-    );
-  }, [redirectTo, setSearchParams]);
+    replaceRef.current = () => {
+      // What the entry says about a record that is gone stays with it.
+      if (replaceWith !== null) setSearchParams(replaceWith, {replace: true, state: historyState});
+    };
+  });
+  useEffect(() => {
+    if (replaceWith !== null) replaceRef.current();
+  }, [replaceWith]);
 
-  if (query.isPending) return <LoadingState />;
-  if (query.isError) {
+  let other;
+  if (place.view === 'full_text') other = <FullText projectId={projectId} config={config} />;
+  else if (place.view === 'duplicates') other = <DuplicatesView projectId={projectId} config={config} check={check} />;
+  else if (place.view === 'calibration') other = <Calibration projectId={projectId} config={config} />;
+  if (other) {
     return (
-      <ErrorState
-        title={t('screening', 'loadErrorTitle')}
-        message={screeningErrorMessage(query.error)}
-        onRetry={() => void query.refetch()}
-      />
+      // An answer given in Title & abstract may fail or be refused after the person came here.
+      <div className="flex h-full flex-col">
+        <UnsavedLine projectId={projectId} className="px-3 pt-2" />
+        <div className="min-h-0 flex-1">{other}</div>
+      </div>
     );
   }
 
-  const config = query.data;
-  const tab = redirectTo ?? tabParam;
+  const views: SidePanelView[] = [
+    {
+      id: SETUP_VIEW,
+      label: t('navigation', 'setup'),
+      icon: SlidersHorizontal,
+      content: <SetupView projectId={projectId} config={config} />,
+    },
+    {
+      id: METHODS_VIEW,
+      label: t('screeningHome', 'rowMethods'),
+      icon: FileText,
+      content: <MethodsView projectId={projectId} />,
+    },
+  ];
+  if (place.view === 'queue' || place.record !== null) {
+    return <TitleRecord projectId={projectId} config={config} views={views} view={place.view} record={place.record} />;
+  }
+  return <PanelViews projectId={projectId} config={config} check={check} place={place} views={views} />;
+}
 
-  if (tab === 'settings' && config.can_manage) {
-    return <ScreeningSettings projectId={projectId} config={config} />;
-  }
-  if (tab === 'duplicates') {
-    return <DuplicatesView key={projectId} projectId={projectId} check={checkRequest} />;
-  }
+/** The home, All records or Second look, with the one panel they share. */
+function PanelViews({
+  projectId,
+  config,
+  check,
+  place,
+  views,
+}: ViewProps & {place: ScreeningPlace; views: SidePanelView[]}) {
+  const panel = useSidePanel('screening');
+  const isOpen = (view: string) => panel.open && panel.view === view;
+  const toggleView = (view: string) => (isOpen(view) ? panel.close() : panel.show(view));
+
+  // The address asked for Setup, and is replaced in the same step.
+  const showSetup = useRef(() => {});
+  useEffect(() => {
+    showSetup.current = () => panel.show(SETUP_VIEW);
+  });
+  useEffect(() => {
+    if (place.setup) showSetup.current();
+  }, [place.setup]);
+
+  useKeyboardShortcuts({
+    enabled: true,
+    bindings: [{type: 'chord', key: '?', shift: true, ignoreRepeat: true, handler: () => toggleView(KEYS_VIEW)}],
+  });
+
+  return (
+    <>
+      <SetupButton open={isOpen(SETUP_VIEW)} onToggle={() => toggleView(SETUP_VIEW)} />
+      {place.view === 'all_records' && (
+        <>
+          <BackToHome />
+          <AllRecords projectId={projectId} config={config} />
+        </>
+      )}
+      {place.view === 'second_look' && <SecondLook projectId={projectId} config={config} />}
+      {place.view === 'home' && (
+        <TitleHome
+          projectId={projectId}
+          config={config}
+          check={check.status?.check}
+          request={check}
+          onSetup={() => panel.show(SETUP_VIEW)}
+          onMethods={() => panel.show(METHODS_VIEW)}
+        />
+      )}
+      <SidePanel
+        panel={panel}
+        views={[
+          ...views,
+          {id: KEYS_VIEW, label: t('screeningRead', 'keysView'), icon: Keyboard, shortcut: ['?'], content: <KeysView />},
+        ]}
+      />
+    </>
+  );
+}
+
+/** All records and Calibration belong to Title & abstract, and are no header views. */
+function BackToHome() {
+  const goTo = useGoToView();
+  useSetHeaderBack({label: t('navigation', 'tabTitleAbstract'), onBack: () => goTo('title_abstract')});
+  return null;
+}
+
+function Calibration({projectId, config}: Omit<ViewProps, 'check'>) {
+  return (
+    <>
+      <GoToSetup />
+      <BackToHome />
+      <CalibrationView projectId={projectId} enrolled={config.enrolled} />
+    </>
+  );
+}
+
+function FullText({projectId, config}: Omit<ViewProps, 'check'>) {
+  const goTo = useGoToView();
+  let body;
   if (config.reviewer_count === null) {
-    return <NotSetUp config={config} onOpenSettings={() => setTab('settings')} />;
+    body = (
+      <Notice title={t('screening', 'ftNotYetTitle')} body={t('screening', 'ftNotYetBody')}>
+        <Button size="sm" onClick={() => goTo('title_abstract')}>
+          {t('navigation', 'tabTitleAbstract')}
+        </Button>
+      </Notice>
+    );
+  } else if (config.full_text_reviewer_count === null) {
+    body = config.can_manage ? (
+      <Notice title={t('screening', 'ftNoStepTitle')}>
+        <Button size="sm" onClick={() => goTo('settings', {replace: true})}>
+          {t('screeningHome', 'openSetup')}
+        </Button>
+      </Notice>
+    ) : (
+      <Notice title={t('screening', 'ftNoStepTitle')} body={t('screening', 'ftNoStepMember')} />
+    );
   }
-  if (tab === 'calibration' && config.can_manage) {
-    return <CalibrationView projectId={projectId} enrolled={config.enrolled} />;
-  }
-  if (tab === 'full_text') {
-    if (config.full_text_reviewer_count === null) {
-      return <FullTextOff config={config} onOpenSettings={() => setTab('settings')} />;
-    }
-    // Keyed by phase: switching sub-view starts a fresh workspace (selection, view, panel).
-    return <ScreeningWorkspace key="full_text" projectId={projectId} config={config} phase="full_text" />;
-  }
-  return <ScreeningWorkspace key="title_abstract" projectId={projectId} config={config} phase="title_abstract" />;
+  return (
+    <>
+      <GoToSetup />
+      {body ? <div className="p-2">{body}</div> : <ScreeningWorkspace projectId={projectId} config={config} />}
+    </>
+  );
 }

@@ -82,7 +82,7 @@ export function FullTextRecordView({
         />
       </div>
       <RecordHeading ref={headingRef}>{read.article.title}</RecordHeading>
-      <CriteriaPanel criteria={criteria} variant="disclosure" />
+      <CriteriaPanel criteria={criteria} />
       <FullTextFileNotice
         projectId={projectId}
         articleId={row.article_id}
@@ -109,7 +109,7 @@ export function FullTextRecordView({
             {header}
             {decisionPane}
             <section className="flex flex-col gap-2 border-t border-border/40 pt-3">
-              <RecordBody article={read.article} showTitle={false} />
+              <RecordBody article={read.article} />
             </section>
           </div>
         }
@@ -136,7 +136,7 @@ export function FullTextRecordView({
           documents
         ) : (
           <div className="flex h-full flex-col gap-2 overflow-y-auto px-4 py-3">
-            <RecordBody article={read.article} showTitle={false} />
+            <RecordBody article={read.article} />
           </div>
         )}
       </div>

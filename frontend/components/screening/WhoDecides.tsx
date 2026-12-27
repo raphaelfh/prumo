@@ -4,6 +4,8 @@
  * with extraction or quality data on the line the change is confirmed first,
  * and the first save also offers to mark those articles as selected outside prumo.
  * A refused save refetches, and what the person picked stays picked.
+ * Who cannot manage reads the same sentences from the config (`WhoDecidesRead`):
+ * the policy endpoints are a manager's.
  */
 import {useId, useState, type FormEvent} from 'react';
 import {toast} from 'sonner';
@@ -23,8 +25,10 @@ import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {screeningErrorMessage} from '@/lib/screening/errors';
+import {whoDecides} from '@/lib/screening/home';
 import {cn} from '@/lib/utils';
 import type {
+  ScreeningConfigRead,
   ScreeningPhasePreview,
   ScreeningPolicyChange,
   ScreeningPolicyPreview,
@@ -88,16 +92,17 @@ function PhaseChoice({phase, value, read, disabled, onChange}: PhaseChoiceProps)
           const reason = blocked(option);
           const note = reason ?? guidance(option);
           return (
-            <div key={option} className="flex items-start gap-2">
+            <div key={option} className="flex items-start gap-2 [@media(pointer:coarse)]:min-h-11">
               <RadioGroupItem
                 id={itemId}
                 value={option}
                 disabled={disabled || reason !== null}
                 aria-describedby={note ? `${itemId}-note` : undefined}
-                className="mt-0.5"
+                // 44px to a finger, in a row as tall: the options do not take each other's taps.
+                className="mt-0.5 [@media(pointer:coarse)]:after:-inset-[15px]"
               />
               <div className="min-w-0">
-                <label htmlFor={itemId} className={cn('text-[13px]', reason && 'text-muted-foreground')}>
+                <label htmlFor={itemId} className={cn('block text-[13px]', reason && 'text-muted-foreground')}>
                   {t('screening', OPTION_KEY[option])}
                 </label>
                 {note && (
@@ -128,6 +133,30 @@ function PhaseChoice({phase, value, read, disabled, onChange}: PhaseChoiceProps)
       </RadioGroup>
     </SettingsGroup>
   );
+}
+
+/** The choices in the form's own words, with no control. */
+export function WhoDecidesRead({config}: {config: ScreeningConfigRead}) {
+  const decides = whoDecides(config);
+  if (decides.title_abstract === null) {
+    return <p className="text-[13px] text-muted-foreground">{t('screeningHome', 'nobodyChose')}</p>;
+  }
+  return (['title_abstract', 'full_text'] as const).map((phase) => {
+    const {title, onePerson} = PHASES[phase];
+    const value = decides[phase] ?? 'none';
+    return (
+      <section key={phase} aria-label={t('screening', title)} className="mt-4 first:mt-0">
+        <SettingsGroup title={t('screening', title)}>
+          <p className="text-[13px] text-foreground">{t('screening', OPTION_KEY[value])}</p>
+          {value !== 'none' && (
+            <p className="text-xs text-muted-foreground">
+              {t('screening', value === 'one_person' ? onePerson : 'whoTwoPeopleHint')}
+            </p>
+          )}
+        </SettingsGroup>
+      </section>
+    );
+  });
 }
 
 function counted(

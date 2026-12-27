@@ -1,7 +1,7 @@
 import {Toaster} from "@/components/ui/toaster";
 import {Toaster as Sonner} from "@/components/ui/sonner";
 import {TooltipProvider} from "@/components/ui/tooltip";
-import {QueryClient, QueryClientProvider} from "@tanstack/react-query";
+import {QueryClientProvider} from "@tanstack/react-query";
 import {BrowserRouter, Route, Routes, useParams} from "react-router";
 import {lazy, Suspense} from "react";
 import {AuthProvider} from "./contexts/AuthContext";
@@ -18,7 +18,7 @@ import {t} from "@/lib/copy";
 import {RESET_PASSWORD_PATH} from "@/lib/routes";
 import React from "react";
 import {useGlobalShortcuts} from "./hooks/useGlobalShortcuts";
-import {queryDefaultOptions} from "./lib/query-client";
+import {AppQueryClient, queryDefaultOptions} from "./lib/query-client";
 
 const GlobalShortcuts: React.FC<{children: React.ReactNode}> = ({children}) => {
   useGlobalShortcuts();
@@ -53,7 +53,7 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 const PageLoader = () => <ShellSkeleton />;
 
 // QueryClient configured with optimized options
-const queryClient = new QueryClient({defaultOptions: queryDefaultOptions});
+const queryClient = new AppQueryClient({defaultOptions: queryDefaultOptions});
 
 const App = () => {
   return (

@@ -17,6 +17,10 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({user: {id: 'u1'}, session: null, loading: false, signOut: vi.fn()}),
+}));
+vi.mock('@/components/runs/RunPdfContent', () => ({RunPdfContent: () => <div data-testid="pdf" />}));
 
 import {ScreeningWorkspace} from '@/components/screening/ScreeningWorkspace';
 import {HeaderActionsProvider} from '@/contexts/HeaderActionsContext';
@@ -31,7 +35,7 @@ const COUNT = 300;
 const ROWS: ScreeningRecordRow[] = Array.from({length: COUNT}, (_, index) => ({
   article_id: `art${index}`,
   assignment_id: `as${index}`,
-  phase: 'title_abstract',
+  phase: 'full_text',
   doi: null,
   first_author: 'Smith J',
   has_pdf: false,
@@ -62,8 +66,8 @@ const CONFIG: ScreeningConfigRead = {
   exclusion_reasons: [],
   reviewer_capable: 2,
   reviewer_count: 2,
-  full_text_reviewer_count: null,
-  full_text_enrolled: 0,
+  full_text_reviewer_count: 2,
+  full_text_enrolled: COUNT,
 };
 
 const originalScrollTo = HTMLElement.prototype.scrollTo;
@@ -76,9 +80,10 @@ beforeEach(() => {
     http.get('*/api/v1/projects/:projectId/screening/records', () =>
       HttpResponse.json({
         ok: true,
-        data: {exclusion_reasons: [], inclusion_criteria: [], phase: 'title_abstract', removed_duplicate_ids: [], reviewer_count: 2, rows: served},
+        data: {exclusion_reasons: [], inclusion_criteria: [], phase: 'full_text', removed_duplicate_ids: [], reviewer_count: 2, rows: served},
       }),
     ),
+    http.get('*/api/v1/articles/:articleId/files', () => HttpResponse.json({ok: true, data: []})),
     http.get('*/api/v1/screening/assignments/:assignmentId', ({params}) => {
       const r = ROWS.find((candidate) => candidate.assignment_id === params.assignmentId);
       return HttpResponse.json({
@@ -116,8 +121,8 @@ function renderWorkspace() {
   const view = render(
     <QueryClientProvider client={client}>
       <HeaderActionsProvider>
-        <MemoryRouter initialEntries={['/projects/p1?tab=screening']}>
-          <ScreeningWorkspace projectId="p1" config={CONFIG} phase="title_abstract" />
+        <MemoryRouter initialEntries={['/projects/p1?tab=screening&screeningTab=full_text']}>
+          <ScreeningWorkspace projectId="p1" config={CONFIG} />
         </MemoryRouter>
       </HeaderActionsProvider>
     </QueryClientProvider>,

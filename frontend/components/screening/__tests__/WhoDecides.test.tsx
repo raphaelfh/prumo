@@ -16,13 +16,17 @@ vi.mock('sonner', () => ({toast: {success: vi.fn(), error: vi.fn()}}));
 
 import {toast} from 'sonner';
 
-import {WhoDecides} from '@/components/screening/WhoDecides';
+import {WhoDecides, WhoDecidesRead} from '@/components/screening/WhoDecides';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import type {
   ScreeningPolicyPreview,
   ScreeningPolicyRead,
+  ScreeningConfigRead,
 } from '@/services/screeningService';
+import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
+
+settleRequestsBetweenTests();
 
 const POLICY_URL = '*/api/v1/projects/:projectId/screening/policy';
 const PREVIEW_URL = `${POLICY_URL}/preview`;
@@ -98,6 +102,15 @@ beforeEach(() => {
 });
 
 describe('WhoDecides', () => {
+  // jsdom has no layout: this pins the class contract.
+  it('gives a finger 44px for each option, in a row as tall', async () => {
+    serve();
+    renderWho();
+    const option = await radio(TA, ONE);
+    expect(option).toHaveClass('[@media(pointer:coarse)]:after:-inset-[15px]');
+    expect(option.parentElement).toHaveClass('[@media(pointer:coarse)]:min-h-11');
+  });
+
   it('preselects one person in both phases when nothing is stored, and saves it', async () => {
     const seen = serve();
     const user = userEvent.setup();
@@ -249,7 +262,16 @@ describe('WhoDecides', () => {
 
   it('holds Save until the preview arrives', async () => {
     serve({reads: [stored()]});
-    server.use(http.post(PREVIEW_URL, () => new Promise<never>(() => {})));
+    let arrive = () => {};
+    const held = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    server.use(
+      http.post(PREVIEW_URL, async () => {
+        await held;
+        return ok(preview());
+      }),
+    );
     const user = userEvent.setup();
     renderWho();
 
@@ -257,6 +279,8 @@ describe('WhoDecides', () => {
 
     expect(await screen.findByText('Checking what would change…')).toBeInTheDocument();
     expect(save()).toHaveAttribute('aria-disabled', 'true');
+    arrive();
+    await saveReady();
   });
 
   it('offers a retry when the preview fails, and saves once it works', async () => {
@@ -630,5 +654,43 @@ describe('WhoDecides', () => {
     await user.click(screen.getByRole('button', {name: 'Try again'}));
 
     expect(await group(TA)).toBeInTheDocument();
+  });
+});
+
+describe('WhoDecidesRead', () => {
+  const renderRead = (overrides: Partial<ScreeningConfigRead>) =>
+    render(
+      <WhoDecidesRead
+        config={{reviewer_count: null, full_text_reviewer_count: null, ...overrides} as ScreeningConfigRead}
+      />,
+    );
+  const section = (name: string) => screen.getByRole('region', {name});
+
+  it('says the stored choices with no control', () => {
+    renderRead({
+      reviewer_count: 2,
+      full_text_reviewer_count: null,
+      title_abstract_decides: 'two_people',
+      full_text_decides: 'none',
+    });
+
+    expect(section(TA)).toHaveTextContent(TWO);
+    expect(section(FT)).toHaveTextContent(NO_FT);
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('reads the counts where the new fields are missing', () => {
+    renderRead({reviewer_count: 1, full_text_reviewer_count: 2});
+
+    expect(section(TA)).toHaveTextContent(ONE);
+    expect(section(FT)).toHaveTextContent(TWO);
+  });
+
+  it('says that nobody has chosen', () => {
+    renderRead({});
+
+    expect(screen.getByText('Nobody has chosen yet.')).toBeInTheDocument();
+    expect(screen.queryByRole('region')).toBeNull();
   });
 });

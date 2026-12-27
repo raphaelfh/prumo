@@ -8,6 +8,7 @@ import {Link} from 'react-router';
 import {Button} from '@/components/ui/button';
 import {Skeleton} from '@/components/ui/skeleton';
 import {t} from '@/lib/copy';
+import {cn} from '@/lib/utils';
 import type {ScreeningAssignmentRead, ScreeningDecisionCreate} from '@/services/screeningService';
 
 import {RecordChips, RecordIdentifiers, RecordTerms} from './RecordMeta';
@@ -68,13 +69,24 @@ export function decisionLabel(decision: ScreeningDecisionCreate['decision']): st
   return t('screening', DECISION_LABEL[decision]);
 }
 
-/** A record's title. It takes the focus when the record is opened again. */
-export function RecordHeading({ref, children}: {ref?: Ref<HTMLHeadingElement>; children: ReactNode}) {
+/**
+ * A record's title. It takes the focus when the record is opened, for a screen reader to read it: no
+ * control, so no frame. `large` where it leads a screen of its own.
+ */
+export function RecordHeading({
+  ref,
+  large = false,
+  children,
+}: {
+  ref?: Ref<HTMLHeadingElement>;
+  large?: boolean;
+  children: ReactNode;
+}) {
   return (
     <h2
       ref={ref}
       tabIndex={-1}
-      className="rounded-sm text-base font-semibold leading-snug text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+      className={cn('font-semibold leading-snug text-foreground outline-hidden', large ? 'text-xl' : 'text-base')}
     >
       {children}
     </h2>
@@ -82,27 +94,17 @@ export function RecordHeading({ref, children}: {ref?: Ref<HTMLHeadingElement>; c
 }
 
 /**
- * The record as read for screening, in a 68ch/15px column: chips, title,
- * byline, identifiers, the abstract (or its absence), then MeSH and keywords.
- * `showTitle={false}` when the caller's header already carries the title
- * (the full-text record).
+ * The full-text record's abstract view, in a 68ch/15px column: chips, byline,
+ * identifiers, the abstract (or its absence), then MeSH and keywords. The
+ * record's header carries the title.
  */
-export function RecordBody({
-  article,
-  showTitle = true,
-  headingRef,
-}: {
-  article: ScreeningArticle;
-  showTitle?: boolean;
-  headingRef?: Ref<HTMLHeadingElement>;
-}) {
+export function RecordBody({article}: {article: ScreeningArticle}) {
   const byline = [article.authors?.join(', '), article.journal_title, article.publication_year]
     .filter((part) => part !== null && part !== undefined && part !== '')
     .join(' · ');
   return (
     <article className="flex w-full min-w-0 max-w-[68ch] flex-col gap-2 text-[15px]">
       <RecordChips article={article} />
-      {showTitle && <RecordHeading ref={headingRef}>{article.title}</RecordHeading>}
       {byline && <p className="text-[13px] text-muted-foreground">{byline}</p>}
       <RecordIdentifiers article={article} />
       {article.abstract ? (

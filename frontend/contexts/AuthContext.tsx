@@ -5,7 +5,9 @@ import {Session, User} from "@supabase/supabase-js";
 import {supabase} from "@/integrations/supabase/client";
 import {IS_LOCAL_SUPABASE, SUPABASE_ENV, SUPABASE_EXPECTED_ISSUER, SUPABASE_STORAGE_KEY,} from "@/config/supabase-env";
 import {useNavigate} from "react-router";
+import {forgetExit} from "@/hooks/useLeaveGuard";
 import {RESET_PASSWORD_PATH} from "@/lib/routes";
+import {clearAnswerQueues} from "@/lib/screening/answerQueues";
 import {usePubmedImportRuns} from "@/stores/pubmedImportRuns";
 import {useSectionExtractionJobs} from "@/stores/sectionExtractionJobs";
 import {clearAllStrategyDrafts} from "@/stores/strategyDrafts";
@@ -127,6 +129,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (previous !== userId) {
         // First, so that no store failing to write its own record can leave the data behind.
         queryClient.clear();
+        // A question about the last account's work is not one for this account.
+        forgetExit();
+        // Before anything else can send: no answer is ever sent for another person.
+        clearAnswerQueues();
         // Typed and never sent: the next person at this browser must not find it.
         clearAllStartText();
         clearAllStrategyDrafts();
