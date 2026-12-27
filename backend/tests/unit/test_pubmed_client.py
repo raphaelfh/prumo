@@ -126,6 +126,39 @@ async def test_efetch_failures_raise_fetch_error(failure: str) -> None:
         await _client(handler, sleep=sleep).efetch(["42908551"])
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"<eFetchResult><ERROR>zz-marker</ERROR></eFetchResult>",
+        b"<html><body>zz-marker</body></html>",
+    ],
+    ids=["error", "html"],
+)
+async def test_efetch_refuses_an_answer_that_is_not_a_set_of_articles(body: bytes) -> None:
+    handler, calls = _scripted(httpx.Response(200, content=body))
+
+    with pytest.raises(PubMedFetchError) as raised:
+        await _client(handler).efetch(["42908551"])
+
+    assert "zz-marker" not in f"{raised.value} {raised.value!r}"
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"<PubmedArticleSet></PubmedArticleSet>",
+        b"<PubmedArticleSet><PubmedBookArticle/></PubmedArticleSet>",
+        b"<PubmedBookArticleSet><PubmedBookArticle/></PubmedBookArticleSet>",
+    ],
+    ids=["empty", "book", "book-set"],
+)
+async def test_a_set_without_articles_is_an_answer(body: bytes) -> None:
+    handler, _ = _scripted(httpx.Response(200, content=body))
+
+    assert await _client(handler).efetch(["42908551"]) == {}
+
+
 @pytest.mark.parametrize("email", ["", "  ", None], ids=["empty", "blank", "none"])
 def test_client_requires_an_email(email: str | None) -> None:
     with pytest.raises(ValueError, match="email"):
@@ -258,6 +291,35 @@ async def test_esearch_posts_the_query() -> None:
         "tool": "prumo",
         "email": "dev@prumo.test",
     }
+
+
+async def test_esearch_sends_the_page_and_the_order() -> None:
+    handler, calls = _scripted(_answer("esearch_ok"))
+
+    await _client(handler).esearch("asthma", limit=10, start=30, sort="relevance")
+
+    [request] = calls
+    assert str(request.url) == ESEARCH_URL
+    assert _form(request) == {
+        "db": "pubmed",
+        "retmode": "json",
+        "term": "asthma",
+        "retmax": "10",
+        "retstart": "30",
+        "sort": "relevance",
+        "tool": "prumo",
+        "email": "dev@prumo.test",
+    }
+
+
+async def test_the_first_page_by_relevance_sends_no_start() -> None:
+    handler, calls = _scripted(_answer("esearch_ok"))
+
+    await _client(handler).esearch("asthma", limit=10, start=0, sort="relevance")
+
+    [request] = calls
+    assert "retstart" not in _form(request)
+    assert _form(request)["sort"] == "relevance"
 
 
 @pytest.mark.parametrize(

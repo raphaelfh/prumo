@@ -19,6 +19,8 @@ interface PubmedCheckResultProps {
   askedAt: number;
   /** Said when the result is about an earlier text. */
   outdated: string | null;
+  /** Id of that sentence. */
+  outdatedId?: string;
   /** Id of the message that the count is above the limit. */
   limitId?: string;
   /** What to do about a count above the limit, where the text cannot be typed with dates. */
@@ -26,11 +28,15 @@ interface PubmedCheckResultProps {
 }
 
 export function PubmedCheckResult(props: PubmedCheckResultProps) {
-  const {result, askedAt, outdated, limitId, split = t('search', 'tooManySplit')} = props;
+  const {result, askedAt, outdated, outdatedId, limitId, split = t('search', 'tooManySplit')} = props;
   const {count, limit, reading, skipped, warnings} = result;
   return (
     <div role="status" className="max-w-[36em] space-y-1 wrap-anywhere">
-      {outdated && <p className="font-medium text-foreground">{outdated}</p>}
+      {outdated && (
+        <p id={outdatedId} className="font-medium text-foreground">
+          {outdated}
+        </p>
+      )}
       <div className={cn('space-y-2', outdated && 'opacity-60')}>
         <p className="font-medium tabular-nums text-foreground">
           {fill(t('search', count === 1 ? 'resultCountOne' : 'resultCount'), {

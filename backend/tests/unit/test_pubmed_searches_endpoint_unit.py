@@ -16,7 +16,15 @@ import pytest
 
 from app.api.v1.endpoints import pubmed_searches as ep
 from app.core.error_handler import ExternalServiceError
-from app.schemas.pubmed_search import PubmedQuery, PubmedRunQuery, QueryWarning, SourcePreview
+from app.schemas.pubmed_search import (
+    PubmedQuery,
+    PubmedRecord,
+    PubmedRecordsQuery,
+    PubmedRecordsRead,
+    PubmedRunQuery,
+    QueryWarning,
+    SourcePreview,
+)
 from app.services.search.queued_run import QueuedImport
 
 
@@ -89,6 +97,52 @@ async def test_a_pubmed_that_failed_is_a_502(monkeypatch: pytest.MonkeyPatch) ->
         502,
         "PubMed: did not answer. Nothing was saved.",
     )
+
+
+async def test_the_records_of_a_page_are_returned(monkeypatch: pytest.MonkeyPatch) -> None:
+    record = PubmedRecord(
+        pmid="1", title="T", journal=None, year=2025, abstract=None, mesh=["Sepsis"], doi=None
+    )
+    service = AsyncMock(return_value=PubmedRecordsRead(count=31, records=[record], not_shown=2))
+    monkeypatch.setattr(ep, "read_records", service)
+    project_id, user_sub = uuid4(), uuid4()
+
+    response = await ep.read_pubmed_records.__wrapped__(
+        project_id=project_id,
+        body=PubmedRecordsQuery(query_text="asthma", order="random", page=3),
+        request=SimpleNamespace(state=SimpleNamespace(trace_id="t-1")),
+        db="db",
+        user_sub=user_sub,
+        open_client="opener",
+        cache="cache",
+    )
+
+    service.assert_awaited_once_with(
+        "db",
+        "asthma",
+        "random",
+        3,
+        project_id=project_id,
+        user_id=user_sub,
+        open_client="opener",
+        cache="cache",
+    )
+    assert (response.ok, response.trace_id) == (True, "t-1")
+    assert response.data.model_dump() == {
+        "count": 31,
+        "records": [
+            {
+                "pmid": "1",
+                "title": "T",
+                "journal": None,
+                "year": 2025,
+                "abstract": None,
+                "mesh": ["Sepsis"],
+                "doi": None,
+            }
+        ],
+        "not_shown": 2,
+    }
 
 
 @pytest.mark.parametrize("route", ["run", "retry"])
