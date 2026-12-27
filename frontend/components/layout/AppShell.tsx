@@ -5,6 +5,11 @@
  * The sidebar toggle is pinned over the top-left corner, drawn once here. A
  * page's right panel (`SidePanel`) goes into the slot after that column.
  *
+ * The frame never scrolls, only what is inside it. `h-dvh`, not `h-screen`:
+ * on a tablet `100vh` counts the browser bar, and the page scrolled by it.
+ * `overflow-clip`, not `overflow-hidden`: a hidden box still scrolls when
+ * focus or a soft keyboard asks it to, and then stays there.
+ *
  * It derives everything from the URL and deliberately does NOT consume
  * ProjectContext — ProjectProvider stays wrapping ProjectView alone
  * (spec §3.1). It owns `switcherOpen` so `G S` no
@@ -63,7 +68,7 @@ export const AppShell: React.FC = () => {
         data-testid="app-shell"
         data-project-id={projectId ?? ''}
         data-rail={sidebarCollapsed ? 'hidden' : 'shown'}
-        className="group/shell relative flex h-screen overflow-hidden bg-background"
+        className="group/shell relative flex h-dvh overflow-clip bg-background"
       >
         {/* First, so Tab goes toggle, sidebar, header, panel toggle, page. */}
         <PinnedToggle side="left" ref={leftPin}>

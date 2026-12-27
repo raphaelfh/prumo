@@ -24,11 +24,12 @@ export const TOTAL = 1234;
 
 /**
  * Ten records of the page asked. A title says its number and order, so that a new list is told from
- * the one before. The first has an abstract in sections, the second none, the third a title of 300
- * characters and a word of 180.
+ * the one before. The first has an abstract in sections, the fourth none, any other one of its own; the
+ * third has a title of 300 characters that ends in a word of 180.
  */
 function tenRecords({ order, page = 0 }: RecordsBody, count: number): Records {
-  const long = `${"a very long title ".repeat(20).slice(0, 120 - 1)} ${"x".repeat(180)}`;
+  const word = "x".repeat(180);
+  const filler = "a very long title ".repeat(20);
   return {
     count,
     not_shown: 0,
@@ -37,13 +38,17 @@ function tenRecords({ order, page = 0 }: RecordsBody, count: number): Records {
       const name = `Record ${n}, ${order} order`;
       return {
         pmid: String(40_000_000 + n),
-        title: index === 2 ? `${name}: ${long}`.slice(0, 300) : name,
+        title: index === 2 ? `${`${name}: ${filler}`.slice(0, 300 - 1 - word.length)} ${word}` : name,
         journal: "Journal of Test Animals",
         year: 2024,
         doi: `10.1000/test.${n}`,
         mesh: ["Animals", "Telemetry"],
         abstract:
-          index === 1 ? null : index === 0 ? "BACKGROUND: Fish were watched.\nMETHODS: They were counted twice." : "One plain paragraph.",
+          index === 3
+            ? null
+            : index === 0
+              ? "BACKGROUND: Fish were watched.\nMETHODS: They were counted twice."
+              : `One plain paragraph of record ${n}.`,
       };
     }),
   };

@@ -282,7 +282,21 @@ const press = (page: Page, name: string): Locator => records(page).getByRole("bu
 const row = (page: Page, n: number, order: "best" | "random"): Locator =>
   records(page).getByRole("button", { name: new RegExp(`^Record ${n}, ${order} order`) });
 
+/** A dimmed list has its titles in the ink of the journal and the year. */
+const titleIsMuted = (page: Page): Promise<boolean> =>
+  records(page)
+    .getByRole("listitem")
+    .first()
+    .getByRole("button")
+    .evaluate((button) => {
+      const lines = [...button.querySelectorAll("span")].filter((span) => span.childElementCount === 0);
+      const [title, source] = lines.map((line) => getComputedStyle(line).color);
+      return title === source;
+    });
+
 async function paneViolations(page: Page): Promise<string[]> {
+  // A change of theme fades the buttons: a colour read half way is of neither theme.
+  await expect.poll(() => page.evaluate(() => document.getAnimations().filter((one) => one instanceof CSSTransition).length)).toBe(0);
   const result = await new AxeBuilder({ page })
     .include("main aside")
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
@@ -318,6 +332,9 @@ test("reads records of the strategy", async ({ page }) => {
   await row(page, 2, "best").click();
   await expect(row(page, 1, "best")).toHaveAttribute("aria-expanded", "true");
   await expect(records(page).getByRole("heading", { name: "METHODS" })).toBeVisible();
+  await expect(records(page).getByText("One plain paragraph of record 2.", { exact: true })).toBeVisible();
+  await expect(records(page).getByText("No abstract available")).toHaveCount(0);
+  await row(page, 4, "best").click();
   await expect(records(page).getByText("No abstract available")).toBeVisible();
 
   await press(page, "Another 10").click();
@@ -327,6 +344,10 @@ test("reads records of the strategy", async ({ page }) => {
   await press(page, "Random 10").click();
   await expect(line(page, "Random records 1 to 10 of 1,234")).toBeVisible();
   await expect(row(page, 1, "random")).toBeVisible();
+  // A later page, so that the edited query is seen to start at its first.
+  await press(page, "Another 10").click();
+  await expect(line(page, "Random records 11 to 20 of 1,234")).toBeVisible();
+  expect(asked.records.at(-1)).toMatchObject({ order: "random", page: 1 });
 
   // The check of the edited query waits, so that the earlier list can be read.
   let release = () => {};
@@ -340,14 +361,17 @@ test("reads records of the strategy", async ({ page }) => {
   await concept.getByRole("textbox", { name: "Add a term" }).fill("numbat tracking");
   await page.keyboard.press("Enter");
   await expect(records(page).getByText("This result is about an earlier query.")).toBeVisible();
-  // Everything said of the earlier query still reads.
+  await expect.poll(() => titleIsMuted(page)).toBe(true);
+  // Everything said of the earlier query still reads, with an abstract open too.
   await expect(line(page, "Checking PubMed")).toBeVisible();
+  await row(page, 11, "random").click();
   await expectAccessible(page, "while the edited query is checked");
   await expect(press(page, "Best match")).toHaveAttribute("aria-disabled", "true");
   await expect(line(page, "Saved")).toBeVisible();
   expect(asked.records).toHaveLength(before);
   release();
   await expect(records(page).getByText("This result is about an earlier query.")).toHaveCount(0);
+  await expect.poll(() => titleIsMuted(page)).toBe(false);
   await expect(line(page, "Random records 1 to 10 of 1,234")).toBeVisible();
   const next = asked.records.at(-1)!;
   expect(next).toMatchObject({ order: "random", page: 0 });

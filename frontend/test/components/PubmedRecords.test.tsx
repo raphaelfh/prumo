@@ -100,6 +100,49 @@ describe('the records of a strategy', () => {
     expect(list().queryByText('Abstract 1')).toBeNull();
   });
 
+  it('a sign before the title says it opens, and is no part of its name', async () => {
+    await shown((p) => {
+      const read = recordsRead({n: 1});
+      p.recordsAnswer = () => ({...read, records: [{...read.records[0], journal: 'A journal', year: 2024}]});
+    });
+    const title = row('Record 1 A journal · 2024');
+    const sign = title.querySelector('svg')!;
+    expect(sign).toHaveAttribute('aria-hidden', 'true');
+    expect(sign.compareDocumentPosition(list().getByText('Record 1'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('only what changed in the line is read, never the range before it again', async () => {
+    const pubmed = await shown();
+    const heard: string[] = [];
+    // What a reader hears of a status that is not atomic: each node put in, and each text rewritten.
+    const reader = new MutationObserver((changes) => {
+      for (const {type, target, addedNodes} of changes) {
+        for (const node of type === 'characterData' ? [target] : addedNodes) heard.push(node.textContent ?? '');
+      }
+    });
+    expect(said()).toHaveAttribute('aria-atomic', 'false');
+    reader.observe(said(), {childList: true, characterData: true, subtree: true});
+    const answer = pubmed.hold('records');
+    await press('Another 10');
+    await within(said()).findByText('Checking PubMed');
+    expect(within(said()).getByText('Records 1 to 10 of 1,234')).toBeInTheDocument();
+    expect(heard).toEqual(['Checking PubMed']);
+    answer();
+    await within(said()).findByText('Records 11 to 20 of 1,234');
+    expect(heard).toEqual(['Checking PubMed', 'Records 11 to 20 of 1,234']);
+    reader.disconnect();
+  });
+
+  it('a list of the same range but another query is read as new', async () => {
+    await shown();
+    const before = within(said()).getByText('Records 1 to 10 of 1,234');
+    await userEvent.type(box(), ' more');
+    await within(said()).findByText(EARLIER);
+    expect(before).toBeInTheDocument();
+    await waitFor(() => expect(within(said()).queryByText(EARLIER)).toBeNull(), SLOW);
+    expect(within(said()).getByText('Records 1 to 10 of 1,234')).not.toBe(before);
+  });
+
   it('what a record does not have is left out', async () => {
     const bare = {journal: null, abstract: null, mesh: [], doi: null};
     await shown((p) => {
@@ -482,6 +525,26 @@ describe('random, and the next ten', () => {
     answer();
     expect(await list().findByText('random 1')).toBeInTheDocument();
     expect(dimmed('random 1')).toBe(false);
+  });
+
+  it.each([
+    ['Best match', 'Random 10', 'Records 1 to 10 of 1,234'],
+    ['Random 10', 'Best match', 'Random records 1 to 10 of 1,234'],
+  ])('the list of %s still says which it is while %s is asked, and when that fails', async (first, second, range) => {
+    const pubmed = start(byOrder);
+    await screen.findByRole('button', {name: first});
+    await press(first);
+    await within(said()).findByText(range);
+    const answer = pubmed.hold('records');
+    pubmed.recordsAnswer = down;
+    await press(second);
+    expect(within(said()).getByText('Checking PubMed')).toBeInTheDocument();
+    expect(within(said()).getByText(range)).toBeInTheDocument();
+    answer();
+    expect(await within(said()).findByText(NO_ANSWER)).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: second})).toHaveAttribute('aria-pressed', 'true');
+    expect(within(said()).getByText(range)).toBeInTheDocument();
+    expect(another()).toHaveAccessibleDescription(NO_ANSWER);
   });
 
   it.each([
