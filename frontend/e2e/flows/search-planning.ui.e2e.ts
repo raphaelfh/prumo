@@ -49,7 +49,8 @@ async function expectNothingLeaked(page: Page): Promise<void> {
   }
 }
 
-/** A strategy of one concept, saved through the real API; `from` limits it to later dates. */
+/** A strategy of one concept, saved through the real API; `from` limits it to later dates. Then the page is loaded
+ * again: its first read may have left before the save, and would answer that there is no strategy. */
 async function saveStrategy({ page, token, projectId }: Seat, from: string | null = null): Promise<Strategy> {
   const response = await page.request.put(`${loadE2EEnv().apiUrl}/api/v1/projects/${projectId}/search-strategy`, {
     headers: authHeaders(token, createTraceId("e2e-search")),
@@ -66,7 +67,10 @@ async function saveStrategy({ page, token, projectId }: Seat, from: string | nul
     },
   });
   expect(response.ok(), await response.text()).toBe(true);
-  return (await response.json()).data as Strategy;
+  const { data } = (await response.json()) as { data: Strategy };
+  await page.reload();
+  await expect(page.getByLabel("Title", { exact: true })).toBeVisible({ timeout: 30_000 });
+  return data;
 }
 
 /** Each save of the strategy to the protocol that the page sends. */
