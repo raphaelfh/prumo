@@ -4,7 +4,7 @@
  *
  * The last record a person answered: its name, their answer, Look again and Undo. It only
  * draws; the answer bar and the home both use it. In the bar's one line only the
- * reason and the name are cut; with `wrap` the buttons go under it before that.
+ * reason and the name are cut; with `wrap` the answer, then the buttons, go under it before that.
  */
 import {Button} from '@/components/ui/button';
 import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
@@ -66,14 +66,15 @@ export function LastRecord({record, answer, reason, onLookAgain, onUndo, wrap = 
         className={cn(
           'flex min-w-0 items-center gap-1 overflow-hidden',
           // On a phone the reason has the second of the bar's two lines, else a word of it would show.
-          reason && !wrap && 'flex-col items-start gap-0 leading-5 @[35rem]/answerbar:flex-row @[35rem]/answerbar:items-center @[35rem]/answerbar:gap-1',
+          reason && (wrap ? 'flex-wrap' : 'flex-col items-start gap-0 leading-5 @[35rem]/answerbar:flex-row @[35rem]/answerbar:items-center @[35rem]/answerbar:gap-1'),
         )}
       >
         <span className="sr-only">{t('screeningRead', 'lastRecord')} </span>
         <span
           className={cn(
             'truncate',
-            reason && (wrap ? 'max-w-[40%] shrink-0' : 'max-w-full @[35rem]/answerbar:max-w-[40%] @[35rem]/answerbar:shrink-0'),
+            reason && 'max-w-full',
+            reason && !wrap && '@[35rem]/answerbar:max-w-[40%] @[35rem]/answerbar:shrink-0',
           )}
         >
           {record}.
