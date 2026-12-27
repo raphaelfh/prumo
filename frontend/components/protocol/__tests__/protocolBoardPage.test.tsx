@@ -8,7 +8,7 @@ import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import {MemoryRouter, useLocation, useNavigate} from 'react-router';
 import {useEffect, type ReactNode} from 'react';
-import {describe, expect, it, vi} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: vi.fn(async () => ({data: {session: {access_token: 'test-token'}}}))}},
@@ -84,12 +84,18 @@ function GoToCriterion({read}: {read: ProtocolRead}) {
   );
 }
 
+let client = new QueryClient();
+// The document reads the strategy as it opens, which is where many of these tests end. A read still on
+// its way would be answered, and counted, by the server of the next test.
+afterEach(() => waitFor(() => expect(client.isFetching()).toBe(0)));
+
 function mount(entry: string | {pathname: string; search: string; state: unknown} = BOARD, values: Parameters<typeof protocolReadWith>[0] = {}, read?: ProtocolRead, beside?: ReactNode) {
   const fake = createProtocolServer(values);
   server.use(...fake.handlers);
   if (read) server.use(http.get('*/api/v1/projects/p1/protocol', () => HttpResponse.json({ok: true, data: read})));
+  client = new QueryClient({defaultOptions: {queries: {retry: false}}});
   render(
-    <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[entry]}>
         <HeaderActionsProvider>
           <Slot />

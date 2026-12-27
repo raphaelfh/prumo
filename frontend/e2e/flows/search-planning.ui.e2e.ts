@@ -6,6 +6,7 @@
  *
  * Runs in `local-ui`.
  */
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import type { components } from "../../types/api/schema";
@@ -48,7 +49,8 @@ async function expectNothingLeaked(page: Page): Promise<void> {
   }
 }
 
-/** A strategy of one concept, saved through the real API; `from` limits it to later dates. */
+/** A strategy of one concept, saved through the real API; `from` limits it to later dates. Then the page is loaded
+ * again: its first read may have left before the save, and would answer that there is no strategy. */
 async function saveStrategy({ page, token, projectId }: Seat, from: string | null = null): Promise<Strategy> {
   const response = await page.request.put(`${loadE2EEnv().apiUrl}/api/v1/projects/${projectId}/search-strategy`, {
     headers: authHeaders(token, createTraceId("e2e-search")),
@@ -65,7 +67,10 @@ async function saveStrategy({ page, token, projectId }: Seat, from: string | nul
     },
   });
   expect(response.ok(), await response.text()).toBe(true);
-  return (await response.json()).data as Strategy;
+  const { data } = (await response.json()) as { data: Strategy };
+  await page.reload();
+  await expect(page.getByLabel("Title", { exact: true })).toBeVisible({ timeout: 30_000 });
+  return data;
 }
 
 /** Each save of the strategy to the protocol that the page sends. */
@@ -207,6 +212,148 @@ test("a run stays, and Go to Sources asks about a title edit", async ({ page }) 
   watcher.assertNone();
 });
 
+const records = (page: Page): Locator => page.getByRole("region", { name: "Records", exact: true });
+const press = (page: Page, name: string): Locator => records(page).getByRole("button", { name, exact: true });
+/** The row of the record with this number; its accessible name goes on with the journal and the year. */
+const row = (page: Page, n: number, order: "best" | "random"): Locator =>
+  records(page).getByRole("button", { name: new RegExp(`^Record ${n}, ${order} order`) });
+
+/** A dimmed list has its titles in the ink of the journal and the year. */
+const titleIsMuted = (page: Page): Promise<boolean> =>
+  records(page)
+    .getByRole("listitem")
+    .first()
+    .getByRole("button")
+    .evaluate((button) => {
+      const lines = [...button.querySelectorAll("span")].filter((span) => span.childElementCount === 0);
+      const [title, source] = lines.map((line) => getComputedStyle(line).color);
+      return title === source;
+    });
+
+async function paneViolations(page: Page): Promise<string[]> {
+  // A change of theme fades the buttons: a colour read half way is of neither theme.
+  await expect.poll(() => page.evaluate(() => document.getAnimations().filter((one) => one instanceof CSSTransition).length)).toBe(0);
+  const result = await new AxeBuilder({ page })
+    .include("main aside")
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  return result.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`);
+}
+
+/** The elements around the records, the page included, that are wider than what holds them. */
+const sideways = (page: Page): Promise<string[]> =>
+  records(page).evaluate((section) => {
+    const wide: string[] = [];
+    for (let element: Element | null = section; element; element = element.parentElement) {
+      if (element.scrollWidth > element.clientWidth) wide.push(`${element.tagName} ${element.className}`);
+    }
+    return wide;
+  });
+
+test("reads records of the strategy", async ({ page }) => {
+  const watcher = watchConsoleErrors(page);
+  const asked = await pubmedRoute(page);
+  const seat = await savedProject(page, "search records", { review_title: "Base title" });
+  const { query_text: query } = await saveStrategy(seat);
+  await entry(page, /^Search/).click();
+  await expect(total(page)).toBeVisible({ timeout: 30_000 });
+  await expect(press(page, "Best match")).toHaveAttribute("aria-pressed", "false");
+  expect(asked.records, "nothing is asked until an order is chosen").toEqual([]);
+
+  await press(page, "Best match").click();
+  await expect(line(page, "Records 1 to 10 of 1,234")).toBeVisible();
+  await expect(records(page).getByRole("listitem")).toHaveCount(10);
+  expect(asked.records).toEqual([{ query_text: query, order: "best", page: 0 }]);
+  await row(page, 1, "best").click();
+  await row(page, 2, "best").click();
+  await expect(row(page, 1, "best")).toHaveAttribute("aria-expanded", "true");
+  await expect(records(page).getByRole("heading", { name: "METHODS" })).toBeVisible();
+  await expect(records(page).getByText("One plain paragraph of record 2.", { exact: true })).toBeVisible();
+  await expect(records(page).getByText("No abstract available")).toHaveCount(0);
+  await row(page, 4, "best").click();
+  await expect(records(page).getByText("No abstract available")).toBeVisible();
+
+  await press(page, "Another 10").click();
+  await expect(line(page, "Records 11 to 20 of 1,234")).toBeVisible();
+  await expect(row(page, 11, "best")).toHaveAttribute("aria-expanded", "false");
+  await expect(press(page, "Another 10")).toBeFocused();
+  await press(page, "Random 10").click();
+  await expect(line(page, "Random records 1 to 10 of 1,234")).toBeVisible();
+  await expect(row(page, 1, "random")).toBeVisible();
+  // A later page, so that the edited query is seen to start at its first.
+  await press(page, "Another 10").click();
+  await expect(line(page, "Random records 11 to 20 of 1,234")).toBeVisible();
+  expect(asked.records.at(-1)).toMatchObject({ order: "random", page: 1 });
+
+  // The check of the edited query waits, so that the earlier list can be read.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/v1/projects/*/searches/pubmed/check", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  const before = asked.records.length;
+  const concept = page.getByRole("group", { name: CONCEPT, exact: true });
+  await concept.getByRole("textbox", { name: "Add a word or a phrase" }).fill("numbat tracking");
+  await page.keyboard.press("Enter");
+  await expect(records(page).getByText("This result is about an earlier query.")).toBeVisible();
+  await expect.poll(() => titleIsMuted(page)).toBe(true);
+  // Dimmed, and still readable, with an abstract open too.
+  await row(page, 11, "random").click();
+  expect(await paneViolations(page), "dimmed, light").toEqual([]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  expect(await paneViolations(page), "dimmed, dark").toEqual([]);
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+  await expect(press(page, "Best match")).toHaveAttribute("aria-disabled", "true");
+  await expect(line(page, "Saved")).toBeVisible();
+  expect(asked.records).toHaveLength(before);
+  release();
+  await expect(records(page).getByText("This result is about an earlier query.")).toHaveCount(0);
+  await expect.poll(() => titleIsMuted(page)).toBe(false);
+  await expect(line(page, "Random records 1 to 10 of 1,234")).toBeVisible();
+  const next = asked.records.at(-1)!;
+  expect(next).toMatchObject({ order: "random", page: 0 });
+  expect(next.query_text).toContain("numbat tracking");
+
+  // By keyboard alone.
+  await press(page, "Best match").focus();
+  const sent = asked.records.length;
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Tab");
+  await expect(press(page, "Random 10")).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Shift+Tab");
+  await expect(press(page, "Best match")).toBeFocused();
+  expect(asked.records, "an arrow key sends no request").toHaveLength(sent);
+  await page.keyboard.press("Enter");
+  await expect(line(page, "Records 1 to 10 of 1,234")).toBeVisible();
+  await expect(press(page, "Best match")).toBeFocused();
+  for (const stop of [press(page, "Random 10"), press(page, "Another 10"), row(page, 1, "best")]) {
+    await page.keyboard.press("Tab");
+    await expect(stop).toBeFocused();
+  }
+  await page.keyboard.press("Enter");
+  await expect(row(page, 1, "best")).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Tab");
+  await expect(records(page).getByRole("link", { name: "Open in PubMed" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(records(page).getByRole("link", { name: "DOI 10.1000/test.1" })).toBeFocused();
+
+  // With the long title and its abstract open too.
+  await row(page, 3, "best").click();
+  expect(await paneViolations(page), "light").toEqual([]);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  expect(await paneViolations(page), "dark").toEqual([]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(row(page, 3, "best")).toBeVisible();
+  await expect.poll(() => sideways(page)).toEqual([]);
+  await expectNothingLeaked(page);
+  watcher.assertNone();
+});
+
 test("the old link opens Search", async ({ page }) => {
   const watcher = watchConsoleErrors(page);
   await pubmedRoute(page);
@@ -231,7 +378,7 @@ test("a viewer reads", async ({ page, browser }) => {
   await saveStrategy(seat);
   const { page: viewer } = await windowOf(browser, seat.projectId, VIEWER_EMAIL, "viewer");
   const watcher = watchConsoleErrors(viewer);
-  const { runs, checks } = await pubmedRoute(viewer);
+  const { runs, checks, records: read } = await pubmedRoute(viewer);
   const counted: string[] = [];
   viewer.on("request", (request) => {
     if (request.url().endsWith("/term-counts")) counted.push(request.url());
@@ -248,7 +395,8 @@ test("a viewer reads", async ({ page, browser }) => {
   await expect(viewer.getByRole("button", { name: "Edit where and when to search" })).toHaveCount(0);
   await expect(viewer.getByRole("button", { name: /^Run and import/ })).toHaveCount(0);
   await expect(total(viewer)).toHaveCount(0);
-  expect({ runs, checks, counted }).toEqual({ runs: [], checks: [], counted: [] });
+  await expect(viewer.getByRole("button", { name: "Best match", exact: true })).toHaveCount(0);
+  expect({ runs, checks, counted, read }).toEqual({ runs: [], checks: [], counted: [], read: [] });
   await expectNothingLeaked(viewer);
   watcher.assertNone();
 });

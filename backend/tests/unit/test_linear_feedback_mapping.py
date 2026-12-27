@@ -24,6 +24,7 @@ def _report(**kw):
         "user_agent": "UA",
         "viewport_size": {"width": 1280, "height": 800},
         "app_version": "abc123",
+        "source": "in_app",
     }
     base.update(kw)
     return SimpleNamespace(**base)
@@ -80,3 +81,23 @@ def test_attachments_markdown_image_vs_video() -> None:
     assert "![](https://a/img.webp)" in md
     assert "[Screen recording](https://a/clip.webm)" in md
     assert md.count("http") == 2  # the pending/no-url one is skipped
+
+
+def test_mcp_report_is_labelled_by_source() -> None:
+    assert label_names_for(_report(source="mcp", type="bug", route=None)) == ["source:mcp", "Bug"]
+    assert "source:in-app" in label_names_for(_report(source="in_app"))
+
+
+def test_mcp_description_stays_inside_one_fence() -> None:
+    text = "before\n```\n![x](https://evil.test/a.png)\n````\nafter @someone"
+    body = issue_body(_report(source="mcp", description=text))
+    assert body.startswith("`````text\n" + text + "\n`````\n")
+
+
+def test_mcp_title_is_one_line() -> None:
+    assert issue_title(_report(source="mcp", summary="Export\n\n  fails")) == "Export fails"
+
+
+def test_in_app_body_is_unchanged() -> None:
+    body = issue_body(_report(source="in_app", description="plain ```text```"))
+    assert body.startswith("plain ```text```\n\n---")

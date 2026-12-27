@@ -318,7 +318,7 @@ test.describe("Connect AI agent", () => {
 
     state.rows = [row("read")];
     await open();
-    await expect(connectionLine(dialog)).toContainText("Claude can only read.");
+    await expect(connectionLine(dialog)).toContainText("Claude can read, and send problem reports.");
     await tabTo(page, control("link", "Open Claude's connectors"));
     await tabTo(page, control("button", "Check the connection"));
     await tabTo(page, control("button", "Copy request: See what is missing"));
@@ -406,7 +406,7 @@ test.describe("Connect AI agent", () => {
 
     for (const [rows, status] of [
       [[], "None yet."],
-      [[row("read")], "Claude can only read."],
+      [[row("read")], "Claude can read, and send problem reports."],
       [[row("read_write")], "Claude can read and edit."],
     ] as const) {
       state.rows = [...rows];
@@ -433,7 +433,7 @@ test.describe("Connect AI agent", () => {
     const dialog = page.getByRole("dialog", { name: CONNECT });
     for (const [rows, status] of [
       [[], "None yet."],
-      [[row("read")], "Claude can only read."],
+      [[row("read")], "Claude can read, and send problem reports."],
       [[row("read_write")], "Claude can read and edit."],
     ] as const) {
       state.rows = [...rows];

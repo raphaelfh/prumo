@@ -2,7 +2,7 @@
 
 The rules offer two records whose titles are translations of each other (rule version 3), so
 the CHECK of ``article_duplicate_pairs.label`` takes one more value. No row is changed by the
-upgrade. A lock it cannot get in 10 seconds fails it and leaves 0116 as it was.
+upgrade. A lock it cannot get in 10 seconds fails it and leaves 0117 as it was.
 
 The downgrade DELETES the waiting pairs with the new label: the older rules do not know them,
 and relabelling one ``title`` would tell a person that two titles are the same when they are
@@ -10,15 +10,15 @@ not. What a person answered is a row of ``article_duplicate_verdicts`` and stays
 version 3 become checks of version 2, so that after a new upgrade they read as outdated and the
 pairs are found again.
 
-Revision ID: 0117_translated_title_label
-Revises: 0116_search_strategy_versions
+Revision ID: 0118_translated_title_label
+Revises: 0117_feedback_report_source
 Create Date: 2026-12-27
 """
 
 from alembic import op
 
-revision = "0117_translated_title_label"
-down_revision = "0116_search_strategy_versions"
+revision = "0118_translated_title_label"
+down_revision = "0117_feedback_report_source"
 branch_labels = None
 depends_on = None
 

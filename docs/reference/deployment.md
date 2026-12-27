@@ -210,7 +210,7 @@ password": `prumo-web` and `prumo-worker` both hold the current one.
 | Key | Purpose | Used by |
 | --- | --- | --- |
 | `LINEAR_API_KEY` | Linear personal/workspace API key (SECRET) — used to create feedback issues via the Linear GraphQL API | `worker` (only `feedback_tasks` reads them) |
-| `LINEAR_TEAM_ID` | Linear **Feedback** team UUID (key `FEE`) — in-app feedback routes here; the Prumo team is GitHub-sync/automation only, NOT the feedback target. Must be the team **UUID, not the `FEE` slug** (`issueCreate(teamId:)` requires the UUID; the slug fails). Validated at boot in `config.py`; the live value lives in the Coolify shared variable (source of truth). | `worker` (only `feedback_tasks` reads them) |
+| `LINEAR_TEAM_ID` | Linear **Feedback** team UUID (key `FEE`) — in-app feedback and problem reports sent by an AI tool route here; the Prumo team is GitHub-sync/automation only, NOT the feedback target. Must be the team **UUID, not the `FEE` slug** (`issueCreate(teamId:)` requires the UUID; the slug fails). Validated at boot in `config.py`; the live value lives in the Coolify shared variable (source of truth). | `worker` (only `feedback_tasks` reads them) |
 | `FEEDBACK_MEDIA_BUCKET` | Supabase Storage bucket for feedback screenshots/clips (default `feedback-media`) | `worker` |
 
 ### Vercel (frontend) — only `VITE_*` reaches the browser
@@ -438,10 +438,10 @@ every record it added, so it does not make the previous image safe.
 **After the saved search strategies** (migration 0116), roll forward: an older web image
 exits at boot. An older image also answers 503 for a strategy with a peer review.
 
-**Rolling back past translated titles** (migration 0117) takes one schema step: the previous
+**Rolling back past translated titles** (migration 0118) takes one schema step: the previous
 image cannot read a waiting pair with that label, so in a project that has one its Duplicates
 page, screening queue and records, Overview and calibration fail. Stop web and worker, run
-`alembic downgrade 0116_search_strategy_versions` with the **new** image, then start the
+`alembic downgrade 0117_feedback_report_source` with the **new** image, then start the
 previous one. The waiting pairs with the label go; every answer stays. During the deploy
 itself these reads may fail for a moment, if the new worker ends a check before the new web
 takes over.

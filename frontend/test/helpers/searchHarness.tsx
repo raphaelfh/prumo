@@ -19,12 +19,13 @@ import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
 import {createProtocolServer} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
 import type {ProtocolRead} from '@/lib/protocol/fields';
-import type {PubmedCheckRead, SearchRow, SearchStarted} from '@/services/searchService';
+import type {PubmedCheckRead, PubmedRecordsRead, SearchRow, SearchStarted} from '@/services/searchService';
 import type {StrategyDocument, Term} from '@/lib/search/strategyDocument';
 import type {StrategyPageRead, StrategyRead} from '@/services/strategyService';
 import type {components} from '@/types/api/schema';
 
 type TermCount = components['schemas']['TermCount'];
+type PubmedRecordsQuery = components['schemas']['PubmedRecordsQuery'];
 type RegisterCheck = components['schemas']['RegisterCheck'];
 type RegisterPick = components['schemas']['RegisterPick'];
 type RegisterRunQuery = components['schemas']['RegisterRunQuery'];
@@ -134,6 +135,7 @@ export const blocksStrategy = (...terms: Term[]) =>
 export const word = (text: string): Term => ({kind: 'word', text});
 
 export const CHECK_URL = '*/api/v1/projects/:projectId/searches/pubmed/check';
+const RECORDS_URL = '*/api/v1/projects/:projectId/searches/pubmed/records';
 export const COUNTS_URL = '*/api/v1/projects/:projectId/search-strategy/term-counts';
 export const RUN_URL = '*/api/v1/projects/:projectId/searches/pubmed';
 
@@ -153,19 +155,40 @@ export const termCount = (over: Partial<TermCount> = {}): TermCount => ({
   ...over,
 });
 
+/** One page of a query's records: `n` of them, titled by their place in the order ("Record 1" and so on). */
+export const recordsRead = ({count = 1234, page = 0, n = 10, not_shown = 0} = {}): PubmedRecordsRead => ({
+  count,
+  not_shown,
+  records: Array.from({length: n}, (_, index) => {
+    const place = page * 10 + index + 1;
+    return {
+      pmid: String(30_000_000 + place),
+      title: `Record ${place}`,
+      journal: 'Heart',
+      year: 2024,
+      abstract: `Abstract ${place}`,
+      mesh: [`Heading ${place}`],
+      doi: `10.1000/r${place}`,
+    };
+  }),
+});
+
 /**
- * The check and the term counts. `answer` and `countOf` decide what is said;
+ * The check, the term counts and the records. `answer`, `countOf` and `recordsAnswer` decide what is said;
  * a `Response` is sent as it is. `hold` keeps the next answers of one route back.
  */
 export function servePubmed() {
-  const gates: {check: Promise<void> | null; counts: Promise<void> | null} = {check: null, counts: null};
+  const gates: Record<'check' | 'counts' | 'records', Promise<void> | null> = {check: null, counts: null, records: null};
   const pubmed = {
     checks: [] as string[],
     counted: [] as string[][],
     answer: (_query: string): PubmedCheckRead | Response => checkRead(),
     countOf: (_term: string): TermCount => termCount(),
     countsFail: null as null | (() => Response),
-    hold(route: 'check' | 'counts'): () => void {
+    /** The bodies of the requests for records. */
+    records: [] as PubmedRecordsQuery[],
+    recordsAnswer: ({page}: PubmedRecordsQuery): PubmedRecordsRead | Response => recordsRead({page}),
+    hold(route: keyof typeof gates): () => void {
       let open = () => {};
       gates[route] = new Promise<void>((resolve) => (open = resolve));
       return () => {
@@ -189,6 +212,13 @@ export function servePubmed() {
       await gates.counts;
       if (pubmed.countsFail) return pubmed.countsFail();
       return HttpResponse.json({ok: true, data: {counts: texts.map((text) => pubmed.countOf(text))}});
+    }),
+    http.post(RECORDS_URL, async ({request}) => {
+      const body = (await request.json()) as PubmedRecordsQuery;
+      pubmed.records.push(body);
+      await gates.records;
+      const answer = pubmed.recordsAnswer(body);
+      return answer instanceof Response ? answer : HttpResponse.json({ok: true, data: answer});
     }),
   );
   return pubmed;

@@ -9,6 +9,7 @@ from app.api.mcp.tools import (  # noqa: F401
     articles,
     catalogue,
     extractions,
+    feedback,
     project_details,
     projects,
     readiness,
