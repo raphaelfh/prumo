@@ -182,6 +182,8 @@ function Copy({
           ? t('duplicates', 'keptCopy').replace('{{source}}', source)
           : t('duplicates', 'copyNumber').replace('{{n}}', String(number)).replace('{{source}}', source)
       }
+      // The tick says it where there is one.
+      aria-describedby={why && !tick ? whyId(copy) : undefined}
       className={cn(
         'min-w-0 bg-card',
         narrow

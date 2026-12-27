@@ -80,7 +80,7 @@ Every step appends a verdict; no row is edited or deleted.
 ### After a merge
 
 - **Second look.** A decided record whose removed copy holds an answer on the other side reads as a conflict until somebody rules on it with the copy merged in. When that record is itself removed later, its ruling speaks for the copies it settled. Differences at title and abstract stop counting once the kept record has a full-text answer.
-- **Hold-out.** While a group waits, a copy that matches the kept record directly waits outside the queue of a phase, as long as the kept one is in that phase. For this the kept one is chosen without looking at answers (extraction data, PDF, abstract, identifier, oldest); otherwise a colleague's answer would move records in somebody's queue and tell them of it. Nothing is held on pairs stored by a check on other rules. It blocks nothing: a held copy can be opened and answered, and PRISMA counts it as not yet screened.
+- **Hold-out.** While a group waits, a copy that matches the kept record directly waits outside the queue of a phase, as long as the kept one is in that phase. For this the kept one is chosen without looking at answers (extraction data, PDF, abstract, identifier, oldest); otherwise a colleague's answer would move records in somebody's queue and tell them of it. Nothing is held on pairs stored by a check of version 1, which stored them already moved, so the copy may share nothing with the kept record. The pairs of a later version hold until the next check replaces them, so a new rule version puts no copy back in a queue. It blocks nothing: a held copy can be opened and answered, and PRISMA counts it as not yet screened.
 
 ### Rule versions
 
@@ -96,8 +96,8 @@ Each removal stores the rule that matched, the rule version and the title simila
 - Good: extraction work, an answer, an external selection, a study link and an overlap flag are safe both ways. Work started before a check keeps its record; work started after it is refused on a record the check just removed. A removed record that already has a run or an instance still opens.
 - Bad: the protection of a restored record ends when the other record of that ruling is deleted, since the ruling is deleted with it.
 - Bad: calibration withholds the AI's verdict on a record in a waiting group, because merging a copy that was answered differently reopens it. A copy imported later can still reopen a record whose verdict a manager already read.
-- Bad: a translated title is known only for a RIS import, and is compared as the file wrote it: an HTML character reference in it matches nothing.
-- Bad: when one translated title is shared by a crowd and is the title of another (more than 10,000 pairs), each record is paired with the first one it matches instead of all. The group is the same, but a record told apart from the one it was paired with can leave the group unasked against the rest.
+- Bad: a translated title is known only for a RIS import, and is compared as the file wrote it: an HTML character reference in it matches nothing, nor does an accent stored as a separate character in only one of the two files. Making the two forms equal would also change which pairs the title rule calls certain, so it is a separate decision.
+- Bad: when one translated title is shared by a crowd and is the title of another (more than 10,000 pairs), each record is paired with the first one it matches instead of all. The group is the same, but a record told apart from the one it was paired with can leave the group unasked against the rest, and a later check may ask it against another one, since work done meanwhile changes which record comes first. The limit is for one title, year and author name, not for the project.
 - A check that fails, or is lost for 30 minutes, reads as failed. Nothing retries it; a manager asks again.
 
 ## More Information

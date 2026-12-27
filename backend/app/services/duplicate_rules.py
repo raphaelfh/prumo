@@ -25,6 +25,8 @@ from app.repositories.duplicate_repository import CandidateSource, LatestVerdict
 from app.schemas.duplicates import DuplicateBasis, MatchLabel, Work
 
 RULE_VERSION = 3
+# From this version on a check stores a pair with its original records; before, already moved.
+FIRST_UNMOVED_VERSION = 2
 
 BASIS: dict[MatchLabel, DuplicateBasis] = {
     "pmid": "pmid",
@@ -44,7 +46,8 @@ _DOI_TITLE_SIMILARITY = 0.90
 _ALONE_PERCENT = 95
 _SAME_AUTHOR_PERCENT = 85
 # Of the records with one title and those with it as a translated title: past this many pairs
-# each record keeps one (``_translated_pairs``).
+# each record keeps one (``_translated_pairs``). For one title, year and author name, not for the
+# project: many titles just under it still add up.
 _TRANSLATED_CROWD = 10_000
 # Stands for every PMID, or every DOI, the unknown one too.
 _ANY = object()

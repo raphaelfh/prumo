@@ -439,9 +439,12 @@ every record it added, so it does not make the previous image safe.
 exits at boot. An older image also answers 503 for a strategy with a peer review.
 
 **Rolling back past translated titles** (migration 0117) takes one schema step: the previous
-image cannot read a waiting pair with that label, and its Duplicates page fails. Stop web and
-worker, run `alembic downgrade 0116_search_strategy_versions` with the **new** image, then
-start the previous one. The waiting pairs with the label go; every answer stays.
+image cannot read a waiting pair with that label, so in a project that has one its Duplicates
+page, screening queue and records, Overview and calibration fail. Stop web and worker, run
+`alembic downgrade 0116_search_strategy_versions` with the **new** image, then start the
+previous one. The waiting pairs with the label go; every answer stays. During the deploy
+itself these reads may fail for a moment, if the new worker ends a check before the new web
+takes over.
 
 ## Backups
 

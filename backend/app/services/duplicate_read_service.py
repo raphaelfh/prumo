@@ -29,7 +29,7 @@ from app.schemas.duplicates import (
 from app.services.duplicate_check_service import (
     CLOSING,
     DuplicateCheckService,
-    made_by_other_rules,
+    stored_moved_pairs,
 )
 from app.services.duplicate_groups import Group, group_count, groups, held_for, stored_finding
 from app.services.duplicate_rules import FoundPair, WaitingPair, live_record, waiting_pairs
@@ -56,11 +56,12 @@ async def held_copies(db: AsyncSession, project_id: UUID) -> dict[UUID, UUID]:
 
     THE hold-out rule, with ``held_in_phase``, which every reader asks per phase. It says nothing
     of any answer, so whoever screens may be told. It blocks nothing: a held record can still be
-    opened and answered. Nothing is held on pairs that other rules stored: version 1 stored a pair
-    already moved, so the copy may share nothing with the kept record.
+    opened and answered. Nothing is held on pairs that were stored already moved, as version 1
+    did: the copy may share nothing with the kept record. The pairs of any later version hold,
+    else a deploy that raises the version would put every waiting copy back in the queues.
     """
     by_id, waiting, _ = await _waiting(db, project_id)
-    if waiting and made_by_other_rules(await DuplicateRepository(db).check(project_id=project_id)):
+    if waiting and stored_moved_pairs(await DuplicateRepository(db).check(project_id=project_id)):
         return {}
     return held_for(by_id, waiting)
 

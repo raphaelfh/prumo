@@ -69,6 +69,8 @@ describe('DuplicatesView: three or more', () => {
     expect(tick(2)).toBeChecked();
     expect(tick(3)).not.toBeChecked();
     expect(tick(3)).toHaveAccessibleDescription('Looks like copy 2, not like the kept one');
+    // Said once: the tick carries it.
+    expect(screen.getByRole('group', {name: /^Copy 3/})).not.toHaveAttribute('aria-describedby');
     expect(button('Same record: remove 1. 1 more to compare')).toBeEnabled();
     expect(button('None is the same')).toBeEnabled();
   });
@@ -189,6 +191,8 @@ describe('DuplicatesView: how a copy matches', () => {
   ])('%s: says it once, on the copy, without a number', async (match_label, words) => {
     await start([group('k', [groupCopy('a', {match_label})])]);
     expect(screen.getAllByText(words)).toHaveLength(1);
+    // A pair has no tick to carry it.
+    expect(screen.getByRole('group', {name: /^Copy 2/})).toHaveAccessibleDescription(words);
     expect(document.body.textContent).not.toMatch(/\d\s*%/);
     expect(document.body.textContent).not.toContain(match_label);
     expect(button('Same record')).toBeEnabled();
