@@ -1,15 +1,18 @@
 /** The search strategy as a view of the protocol page. Once seen it stays mounted, hidden, so a switch loses no typed text. */
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useId, useRef, useState} from 'react';
 import {useLocation, useNavigate} from 'react-router';
 
 import {isBehindMore, PlanPanel} from '@/components/protocol/search/PlanPanel';
 import {PlanLine} from '@/components/protocol/search/PlanLine';
 import {ProtocolState} from '@/components/protocol/search/ProtocolState';
+import {SaveToProtocol} from '@/components/protocol/search/SaveToProtocol';
 import {limitProblems, NOTHING_HELD, type HeldLimits} from '@/components/protocol/search/StrategyLimits';
 import {StrategyView} from '@/components/search/strategy/StrategyView';
 import {useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
+import {useProtocolQuery} from '@/hooks/protocol/useProtocolQuery';
+import {useSaveSearch} from '@/hooks/protocol/useSaveSearch';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
 import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
@@ -28,9 +31,11 @@ interface ProtocolSearchViewProps {
   draft: StrategyDraft;
   visible: boolean;
   onUnfinished: OnUnfinished;
+  /** Opens the dialog of the header that records an amendment. */
+  onAmend: () => void;
 }
 
-export function ProtocolSearchView({doc, draft, visible, onUnfinished}: ProtocolSearchViewProps) {
+export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}: ProtocolSearchViewProps) {
   const goTo = useGoToField(doc);
   const location = useLocation();
   const navigate = useNavigate();
@@ -86,6 +91,10 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished}: Protocol
     // Of a limit only what is not whole is held.
     setHeld(NOTHING_HELD);
   };
+  const query = useProtocolQuery(doc, draft.saved?.row_version ?? null, draft.page !== undefined);
+  // Here, not in the pane: the pane goes with *Start over*.
+  const saving = useSaveSearch(doc, draft, query.data, visible);
+  const stateId = useId();
   const mayEdit = canEdit || (concepts !== null && draft.page?.can_review === true);
 
   return (
@@ -105,7 +114,23 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished}: Protocol
         fromQuestion={fromQuestion}
         onWrite={canEdit ? () => goTo('search_strategy') : undefined}
         onUnfinished={onUnfinished}
-        protocolSlot={<ProtocolState doc={doc} draft={draft} visible={visible} region={region} />}
+        protocolSlot={
+          <>
+            <ProtocolState id={stateId} draft={draft} query={query} visible={visible} region={region} />
+            {draft.document && (
+              <SaveToProtocol
+                doc={doc}
+                draft={draft}
+                query={query}
+                saving={saving}
+                stateId={stateId}
+                goTo={goTo}
+                onAmend={onAmend}
+              />
+            )}
+          </>
+        }
+        primaryInSlot={canEdit}
       />
       <PlanPanel
         // A dialog is not hidden with the view: it waits.

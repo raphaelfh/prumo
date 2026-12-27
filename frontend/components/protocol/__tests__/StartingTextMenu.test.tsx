@@ -79,7 +79,7 @@ function mount({values = {}, chosen, over = {}, read: given, show = 'fields'}: O
       <>
         {show === 'page' && (
           <HeaderActionsProvider>
-            <ProtocolHeaderActions doc={doc} projectName="Project" />
+            <ProtocolHeaderActions doc={doc} projectName="Project" saveIsSecond={false} amendAsked={0} />
             <Slot />
             <ProtocolNotices doc={doc} />
           </HeaderActionsProvider>

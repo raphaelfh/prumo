@@ -33,9 +33,11 @@ interface Options {
   goTo: ReturnType<typeof useGoToField>;
   /** The page holds unsaved edits. */
   unsaved: boolean;
+  /** Grows when another part of the page asks for *Record amendment*. */
+  amendAsked: number;
 }
 
-export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Options): {
+export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved, amendAsked}: Options): {
   foldable: Foldable[];
   menu: HeaderAction[];
   dialogs: ReactNode;
@@ -57,6 +59,11 @@ export function useFinalActions(doc: ProtocolDocumentApi, {goTo, unsaved}: Optio
   const markable = Boolean(marks && !marks.final && canEdit && !empty);
   const amendable = Boolean(canEdit && marks?.final && marks.final.changed.length > 0);
   const withdrawable = Boolean(canEdit && marks?.can_withdraw);
+  const [answered, setAnswered] = useState(amendAsked);
+  if (answered !== amendAsked) {
+    setAnswered(amendAsked);
+    if (amendable && !off) setOpen('amend');
+  }
   // A newer read can take away what an open dialog asks about: it closes, and cannot come back by itself.
   const gone = (open === 'mark' && !markable) || (open === 'amend' && !amendable) || (open === 'withdraw' && !withdrawable);
   // A field waiting for a choice is answered on the page: nothing is amended until then.

@@ -197,12 +197,23 @@ export function servePubmed() {
 export const refusal = (status: number, code: string) =>
   HttpResponse.json({ok: false, error: {code, message: code}}, {status});
 
+/** `limit_fields` of the server: nulls for a text strategy, whose limits are inside the query. */
+function limitFields(document: StrategyDocument): NonNullable<StrategyRead['protocol_fields']> {
+  const {dates, languages} = (document.mode === 'blocks' && document.limits) || {};
+  return {
+    search_date_from: dates?.from_date ?? null,
+    search_date_to: dates?.to_date ?? null,
+    language_restrictions: languages?.languages.map((name) => name[0].toUpperCase() + name.slice(1)).join(', ') ?? null,
+  };
+}
+
 export const strategyRead = (document: StrategyDocument = textStrategy(), row_version = 1): StrategyRead => ({
   row_version,
   document,
   query_text: queryOf(document),
   updated_at: '2026-12-20T12:00:00Z',
   updated_by_name: 'Bia',
+  protocol_fields: limitFields(document),
 });
 
 const failure = (status: number, code: string, details: unknown = null) =>

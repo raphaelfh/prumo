@@ -10,8 +10,13 @@ import {openClashKeys} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
 import {
   fieldLabel,
+  fieldsOf,
   PROTOCOL_FIELDS,
+  PROTOCOL_KEYS,
+  readValue,
+  sameValue,
   type Edits,
+  type ProtocolClash,
   type ProtocolDocument,
   type ProtocolFieldKey,
   type ProtocolRead,
@@ -33,7 +38,9 @@ import {
   type Ledger,
 } from '@/lib/protocol/ledger';
 import {protocolResolver, QUESTION_LIMIT} from '@/lib/protocol/rules';
+import {LIMIT_KEYS, limitsHeld, searchEdits} from '@/lib/protocol/searchSave';
 import {protocolKeys} from '@/lib/query-keys/protocol';
+import {screeningKeys} from '@/lib/query-keys/screening';
 import {
   clashesOf,
   confirmReviewType,
@@ -44,8 +51,11 @@ import {
   markProtocol,
   restoreProtocolVersion,
   saveProtocol,
+  saveSearchToProtocol,
+  searchRefusalOf,
   type ProtocolMarkRequest,
 } from '@/services/protocolService';
+import type {StrategyPageRead} from '@/services/strategyService';
 import {
   AccountChanged,
   clearStartText,
@@ -84,6 +94,31 @@ export function useProtocolRead(projectId: string): UseQueryResult<ProtocolRead,
 /** `busy`: another operation was in flight, nothing was sent. */
 export type SaveOutcome = 'saved' | 'clash' | 'invalid' | 'failed' | 'busy';
 
+/** `base` is what a repeat must speak for: of `typed`, the base this request carried; of `clash`, the refusal's. */
+export type SearchSaveOutcome =
+  | {kind: 'saved'}
+  | {kind: 'typed' | 'clash'; base: number; clashes: ProtocolClash[]}
+  | {kind: 'strategyChanged' | 'invalid' | 'failed' | 'busy'};
+
+interface SearchSaveAsk {
+  strategyVersion: number;
+  placement: 'replace' | 'append' | null;
+  /** The protocol read this save speaks for. */
+  base: number;
+  /** Stored values the person saw and replaces. */
+  keep: ProtocolClash[];
+}
+
+const SEARCH_KEYS = PROTOCOL_KEYS.filter((key) => PROTOCOL_FIELDS[key].section === 'searches');
+
+/** A rejection answers `value`; a change of account is passed on. */
+const unlessAccountChanged =
+  <T,>(value: T) =>
+  (error: unknown): T => {
+    if (error instanceof AccountChanged) throw error;
+    return value;
+  };
+
 /** `refused`: the server answered 409; nothing was recorded, and the page says why. */
 type MarkOutcome = 'marked' | 'refused' | 'failed' | 'busy';
 
@@ -105,6 +140,8 @@ export interface ProtocolDocumentApi {
   setNote(note: string): void;
   validate(): Promise<boolean>;
   save(note: string): Promise<SaveOutcome>;
+  /** The strategy into the protocol, with the edits of its section only. It toasts nothing, and asks nothing on the page. */
+  saveSearch(ask: SearchSaveAsk): Promise<SearchSaveOutcome>;
   keepMine(): Promise<SaveOutcome | 'kept'>;
   loadLatest(): Promise<boolean>;
   discard(): void;
@@ -241,13 +278,17 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     return read;
   };
 
-  /** A write answered: the read it returned becomes the base; edits typed meanwhile survive or clash. */
-  const land = async (read: ProtocolRead, sent: Edits): Promise<void> => {
+  /**
+   * A write answered: the read it returned becomes the base; edits typed meanwhile survive or clash.
+   * `computed`: values the server worked out for that write. They were not on the page: a text typed
+   * in one of those fields is an edit over them.
+   */
+  const land = async (read: ProtocolRead, sent: Edits, computed: Edits = {}): Promise<void> => {
     await forThisAccount(queryClient.cancelQueries({queryKey: documentKey}));
     if (read.base_version < latest.current.read.base_version) return;
     // A newer read that reached the cache meanwhile stays: it is adopted when the operation ends.
     keepNewest(read);
-    const settled = settle(latest.current, edits(sent), read, sent);
+    const settled = settle(latest.current, edits(sent), read, {...sent, ...computed});
     form.reset(settled.values);
     commit(settled.ledger);
     tellPutBack(settled.putBack, read.labels);
@@ -281,17 +322,23 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     return true;
   };
 
+  /** The newer read `sent` must be measured from, when it needs one (`needsNewBase`). */
+  const newerBase = async (sent: Edits): Promise<ProtocolRead | 'notNeeded' | 'unread'> => {
+    if (!needsNewBase(latest.current, form.getValues(), sent)) return 'notNeeded';
+    return (await fetchFresh()) ?? 'unread';
+  };
+
   const transmit = async (note: string): Promise<SaveOutcome> => {
     let sent = edits();
     if (openClashKeys(sent, latest.current) !== '') return 'clash';
     if (!(await form.trigger())) return 'invalid';
     // The page takes the newer read first, keeping its values, and saves from there.
-    if (needsNewBase(latest.current, form.getValues(), sent)) {
-      const read = await fetchFresh();
-      if (!read) {
-        toast.error(t('protocolFields', 'saveFailed'));
-        return 'failed';
-      }
+    const read = await newerBase(sent);
+    if (read === 'unread') {
+      toast.error(t('protocolFields', 'saveFailed'));
+      return 'failed';
+    }
+    if (read !== 'notNeeded') {
       const rebased = rebase(latest.current, edits(), read);
       form.reset(rebased.values);
       // The note waits for the save that is stored: a clash the page found must not lose it.
@@ -333,6 +380,75 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
   };
 
   const save = (note: string) => exclusive<SaveOutcome>('busy', 'failed', t('protocolFields', 'saveFailed'), () => transmit(note));
+
+  const transmitSearch = async (ask: SearchSaveAsk): Promise<SearchSaveOutcome> => {
+    if (!(await form.trigger(SEARCH_KEYS))) return {kind: 'invalid'};
+    const stored = queryClient.getQueryData<StrategyPageRead>(screeningKeys.strategy(projectId))?.strategy;
+    const strategy = stored?.row_version === ask.strategyVersion ? stored : null;
+    let sent = searchEdits(edits());
+    let base = ask.base;
+    const chosen = new Map(ask.keep.map((clash) => [clash.key, clash]));
+    const kept = latest.current.kept.filter(({key}) => (SEARCH_KEYS as string[]).includes(key) && !chosen.has(key));
+    let keep = [...kept, ...ask.keep];
+
+    // As for the page's own save, but the page is not touched: what clashes is the answer of this save.
+    const before = latest.current.read;
+    const read = base === before.base_version ? await newerBase(sent) : 'notNeeded';
+    if (read === 'unread') return {kind: 'failed'};
+    if (read !== 'notNeeded') {
+      const rebased = rebase(latest.current, searchEdits(edits()), read);
+      // The server will take the newer read for seen, and what it fills in by itself was not.
+      const filled: ProtocolFieldKey[] = ['search_strategy', ...(strategy?.document.mode === 'blocks' ? LIMIT_KEYS : [])];
+      const moved = filled
+        .filter((key) => !sameValue(readValue(before.document, key), readValue(read.document, key), key))
+        .map((key) => ({key, current: readValue(read.document, key)}));
+      const clashes = [...rebased.ledger.clashes.filter(({key}) => !moved.some((one) => one.key === key)), ...moved];
+      if (clashes.length > 0) return {kind: 'clash', base: read.base_version, clashes};
+      sent = searchEdits(editsIn(rebased.values, rebased.ledger));
+      base = read.base_version;
+      keep = [];
+    }
+
+    const result = await forThisAccount(
+      saveSearchToProtocol(projectId, {
+        base_version: base,
+        fields: fieldsOf(sent),
+        note: null,
+        keep,
+        strategy_version: ask.strategyVersion,
+        placement: ask.placement,
+      }),
+    );
+    if (result.ok) {
+      const filled: ProtocolFieldKey[] = ['search_strategy', ...(strategy ? limitsHeld(result.data, strategy) : [])];
+      const computed: Edits = Object.fromEntries(filled.map((key) => [key, readValue(result.data.document, key)]));
+      await land(result.data, sent, computed);
+      // A save that only froze the strategy changed neither number the comparison is kept by.
+      void queryClient.invalidateQueries({queryKey: protocolKeys.searchQueries(projectId)});
+      return {kind: 'saved'};
+    }
+    const refusal = searchRefusalOf(result.error);
+    if (refusal?.code === 'STRATEGY_CHANGED') return {kind: 'strategyChanged'};
+    if (refusal) {
+      // A page with no edits takes the newer read; one that could not be read leaves the refusal as it is.
+      await fetchFresh().catch(unlessAccountChanged(null));
+      const {clashes} = refusal;
+      return refusal.code === 'FIELD_CLASH' ? {kind: 'clash', base: refusal.base, clashes} : {kind: 'typed', base, clashes};
+    }
+    let placed = false;
+    for (const {key, message} of fieldErrorsOf(result.error) ?? []) {
+      if (!key) continue;
+      form.setError(key, {type: 'server', message});
+      placed = true;
+    }
+    return {kind: placed ? 'invalid' : 'failed'};
+  };
+
+  const saveSearch = (ask: SearchSaveAsk) =>
+    exclusive<SearchSaveOutcome>({kind: 'busy'}, {kind: 'failed'}, t('protocolSearch', 'saveFailed'), () =>
+      // Who asked says how it ended: a rejection here would be a toast.
+      transmitSearch(ask).catch(unlessAccountChanged<SearchSaveOutcome>({kind: 'failed'})),
+    );
 
   const keepMine = () =>
     exclusive<SaveOutcome | 'kept'>('busy', 'failed', t('protocolFields', 'saveFailed'), async () => {
@@ -400,10 +516,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
       }
       readDraftAgain();
       // A reload that rejects is one that failed: the refusal stands.
-      const loaded = await reload().catch((error: unknown) => {
-        if (error instanceof AccountChanged) throw error;
-        return false;
-      });
+      const loaded = await reload().catch(unlessAccountChanged(false));
       toast.error(loaded ? markRefusal(code) : t('protocolFinal', 'reloadFailed'));
       return 'refused';
     });
@@ -459,6 +572,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     setNote,
     validate: () => form.trigger(),
     save,
+    saveSearch,
     keepMine,
     loadLatest,
     discard,

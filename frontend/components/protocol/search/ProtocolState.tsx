@@ -7,8 +7,7 @@ import {CompareDialog} from '@/components/protocol/search/CompareDialog';
 import {UseProtocolStrategyDialog} from '@/components/protocol/search/UseProtocolStrategyDialog';
 import {Button} from '@/components/ui/button';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
-import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
-import {useProtocolQuery} from '@/hooks/protocol/useProtocolQuery';
+import type {useProtocolQuery} from '@/hooks/protocol/useProtocolQuery';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur, focusedOpener, returnFocus} from '@/lib/dialogOpener';
@@ -31,16 +30,18 @@ function inPlaceOf(current: StrategyDocument | null, frozen: StrategyDocument): 
 }
 
 interface ProtocolStateProps {
-  doc: ProtocolDocumentApi;
   draft: StrategyDraft;
+  query: ReturnType<typeof useProtocolQuery>;
+  /** Of the line, for what points at it. */
+  id: string;
   visible: boolean;
   /** The view, made able to take the focus when what had it is gone. */
   region: () => HTMLElement | null;
 }
 
-export function ProtocolState({doc, draft, visible, region}: ProtocolStateProps) {
+export function ProtocolState({draft, query: held, id, visible, region}: ProtocolStateProps) {
   const {document: working, saved, page} = draft;
-  const {data: read, isError, refetch} = useProtocolQuery(doc, saved?.row_version ?? null, page !== undefined);
+  const {data: read, isError, refetch} = held;
   // The two texts, and the document, as they were when asked for: a save that ends meanwhile changes neither.
   const [comparing, setComparing] = useState<{inProtocol: string; inSearch: string} | null>(null);
   const [offered, setOffered] = useState<StrategyDocument | null>(null);
@@ -57,7 +58,7 @@ export function ProtocolState({doc, draft, visible, region}: ProtocolStateProps)
   return (
     <div className="flex max-w-[36em] flex-wrap items-start gap-x-1">
       {/* Always there, so that each change of its words is spoken. It holds nothing else. */}
-      <div ref={status} role="status" className="min-w-0 py-0.5 text-muted-foreground">
+      <div ref={status} id={id} role="status" className="min-w-0 py-0.5 text-muted-foreground">
         {words && <p>{t('protocolSearch', words)}</p>}
         {words && read?.question_changed && !isError && <p>{t('protocolSearch', 'questionChanged')}</p>}
       </div>

@@ -49,6 +49,9 @@ function LoadedProtocol({projectId, projectName, initial}: ProtocolPageProps & {
   const [unfinished, setUnfinished] = useState(0);
   const onUnfinished = useCallback((change: 1 | -1) => setUnfinished((count) => count + change), []);
 
+  // Counts the presses of *Record amendment* in Search: the header has the dialog.
+  const [amendAsked, setAmendAsked] = useState(0);
+
   const wasOnSearch = useRef(onSearch);
   useEffect(() => {
     if (wasOnSearch.current === onSearch) return;
@@ -81,11 +84,24 @@ function LoadedProtocol({projectId, projectName, initial}: ProtocolPageProps & {
 
   return (
     <div className="@container/view flex h-full flex-col bg-background">
-      <ProtocolHeaderActions doc={doc} projectName={projectName} />
+      <ProtocolHeaderActions
+        doc={doc}
+        projectName={projectName}
+        saveIsSecond={onSearch && draft.document !== null && doc.ledger.read.can_edit}
+        amendAsked={amendAsked}
+      />
       <ProtocolNotices doc={doc} />
       <div className="flex min-h-0 flex-1 flex-col">
         <ProtocolBody doc={doc} />
-        {visited && <ProtocolSearchView doc={doc} draft={draft} visible={onSearch} onUnfinished={onUnfinished} />}
+        {visited && (
+          <ProtocolSearchView
+            doc={doc}
+            draft={draft}
+            visible={onSearch}
+            onUnfinished={onUnfinished}
+            onAmend={() => setAmendAsked((count) => count + 1)}
+          />
+        )}
       </div>
     </div>
   );

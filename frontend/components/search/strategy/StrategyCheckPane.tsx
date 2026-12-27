@@ -33,10 +33,12 @@ interface StrategyCheckPaneProps {
   onUnfinished: OnUnfinished;
   /** Drawn under the total, above the run. */
   protocolSlot?: ReactNode;
+  /** The slot holds the filled button: the run is the second one. */
+  primaryInSlot?: boolean;
 }
 
 export function StrategyCheckPane(props: StrategyCheckPaneProps) {
-  const {projectId, draft, check, queryText, counts, canReview, run, onUnfinished, protocolSlot} = props;
+  const {projectId, draft, check, queryText, counts, canReview, run, onUnfinished, protocolSlot, primaryInSlot} = props;
   const titleId = useId();
   const reasonId = useId();
   const limitId = useId();
@@ -154,6 +156,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
         <div className="space-y-1">
           <Button
             size="sm"
+            variant={primaryInSlot ? 'outline' : 'default'}
             disabled={reason !== null || tooMany}
             // aria-disabled while busy: a disabled button would drop the focus it holds.
             aria-disabled={run.isBusy}

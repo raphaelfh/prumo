@@ -36,13 +36,15 @@ interface StrategyViewProps {
   onUnfinished: OnUnfinished;
   /** What the protocol has of it: under the total, or under the start screen while there is no strategy. */
   protocolSlot?: ReactNode;
+  /** Beside a strategy the slot holds the filled button of the view. */
+  primaryInSlot?: boolean;
 }
 
 /** Outside the component: there the React Compiler reads a call named `use...` as a hook. */
 const takeTheirs = (draft: StrategyDraft) => draft.useTheirs();
 
 export function StrategyView(props: StrategyViewProps) {
-  const {projectId, draft, visible, onWrite, fromQuestion, onUnfinished, protocolSlot} = props;
+  const {projectId, draft, visible, onWrite, fromQuestion, onUnfinished, protocolSlot, primaryInSlot} = props;
   const {page, document: strategyDocument, saved, state, conflict, revision} = draft;
   // *Paste a PubMed query*: an editor with no document until a good query is in it.
   const [pasting, setPasting] = useState<number | null>(null);
@@ -179,6 +181,7 @@ export function StrategyView(props: StrategyViewProps) {
                   canReview={canReview}
                   onUnfinished={onUnfinished}
                   protocolSlot={protocolSlot}
+                  primaryInSlot={primaryInSlot}
                 />
               )
             }
