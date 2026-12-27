@@ -25,6 +25,7 @@ import {clearAllStartText, keepStartText, setArrival, startTextOf, takeArrival, 
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {draftState, type PostAnswer} from '@/test/helpers/protocolDraft';
 import type {ProtocolDraftState} from '@/services/protocolDraftService';
+import {mount} from '@/test/helpers/protocolPage';
 
 import {box, closingAsks, draftButton, mountDraft, typeIn} from './draftPage';
 
@@ -216,6 +217,17 @@ describe('arriving to fill it in by hand', () => {
     expect(await question()).toHaveValue('Theirs');
     expect(await screen.findByText(MEANWHILE)).toBeInTheDocument();
     expect(startTextOf('p1')).toBe(TEXT);
+  });
+
+  it('an arrival by hand opens a protocol that holds only a search', async () => {
+    arrive('hand', TEXT);
+    await mount({
+      values: {search_strategy: 'statins[tiab]'},
+      read: (stored) => ({...stored, is_empty: false, is_unstarted: true}),
+      waitFor: 'Review question',
+    });
+    expect(await question()).toHaveValue(TEXT);
+    expect(startTextOf('p1')).toBe('');
   });
 
   it('is not done again after Back', async () => {

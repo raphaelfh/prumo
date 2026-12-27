@@ -5,6 +5,7 @@ import {toast} from 'sonner';
 
 import {useAuth} from '@/contexts/AuthContext';
 import {invalidateProtocol} from '@/hooks/protocol/invalidateProtocol';
+import {useFinishedDraft} from '@/hooks/protocol/useProtocolDraft';
 import {openClashKeys} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
 import {
@@ -16,7 +17,21 @@ import {
   type ProtocolRead,
 } from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
-import {adopt, editsIn, keep, needsNewBase, newLedger, nowInTwo, rebase, refuse, saveBody, settle, type Ledger} from '@/lib/protocol/ledger';
+import {
+  adopt,
+  editsIn,
+  editsOutsideSearches,
+  isUnstarted,
+  keep,
+  needsNewBase,
+  newLedger,
+  nowInTwo,
+  rebase,
+  refuse,
+  saveBody,
+  settle,
+  type Ledger,
+} from '@/lib/protocol/ledger';
 import {protocolResolver, QUESTION_LIMIT} from '@/lib/protocol/rules';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import {
@@ -96,7 +111,7 @@ export interface ProtocolDocumentApi {
   start(question: string): void;
   /** "Fill it in myself": the held text becomes the review question. Too long for it, the text stays held and the notice offers it. */
   startByHand(): void;
-  /** Back to the start box, asked for while nothing is written or typed. */
+  /** Back to the start box, asked for while nothing is written or typed outside the section Searches. */
   backToStart(): void;
   /** `shownBase`: the `base_version` of the read the person saw when asking; the server refuses if anything is newer. */
   restore(number: number, shownBase: number): Promise<'restored' | 'stale' | 'failed' | 'busy'>;
@@ -116,7 +131,8 @@ export interface ProtocolDocumentApi {
  * The form holds the text; the ledger (changes on load, save, refusal and choice, never on a
  * keystroke) holds the read it stands on. One operation runs at a time: save, Keep mine, Load latest,
  * restore, confirm and mark share one guard, set before the first await. While one runs no background read is
- * taken; a newer one is taken when it ends, or when the edits become empty.
+ * taken; a newer one is taken when it ends, or when the edits become empty. A finished AI draft is
+ * taken over unsaved edits too, when all of them are of the section Searches.
  */
 export function useProtocolDocument(projectId: string, initial: ProtocolRead): ProtocolDocumentApi {
   const queryClient = useQueryClient();
@@ -144,24 +160,52 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
   };
   const documentKey = protocolKeys.document(projectId);
 
+  const finished = useFinishedDraft(projectId);
+  // A handler that began before the draft ended must see that it did.
+  const finishedNow = useRef(finished);
+
+  /** The start box shows over unsaved edits of Searches: a draft started there lands, and they stay edits or clash. */
+  const draftLands = (newest: ProtocolRead, edited: Edits): boolean => {
+    const {read, clashes, refused} = latest.current;
+    const drafted = finishedNow.current ?? 0;
+    return (
+      drafted > (read.version ?? 0) &&
+      (newest.version ?? 0) >= drafted &&
+      Object.keys(edited).length > 0 &&
+      !editsOutsideSearches(edited) &&
+      clashes.length === 0 &&
+      refused === null
+    );
+  };
+
   // A newer read (an agent's write, a colleague's save) reaches the form only when nothing is edited
-  // and no operation is in flight; it is looked at again when either stops being true.
+  // (but see `draftLands`) and no operation is in flight; it is looked at again when either stops being true.
   const adoptNewest = () => {
     if (busy.current) return;
     const newest = queryClient.getQueryData<ProtocolRead>(documentKey);
     if (!newest || newest === latest.current.read) return;
-    const next = adopt(latest.current, newest, edits());
-    if (next === latest.current) return;
-    latest.current = next;
-    form.reset(next.read.document);
-    setLedger(next);
+    const edited = edits();
+    const next = adopt(latest.current, newest, edited);
+    if (next !== latest.current) {
+      // Before the reset, whose change asks for this again.
+      latest.current = next;
+      form.reset(next.read.document);
+      setLedger(next);
+    } else if (draftLands(newest, edited)) {
+      const settled = settle(latest.current, edited, newest, {});
+      latest.current = settled.ledger;
+      form.reset(settled.values);
+      setLedger(settled.ledger);
+    }
   };
   const {data} = useQuery<ProtocolRead, Error>({...readOptions(projectId), refetchOnMount: false});
   useEffect(() => {
+    finishedNow.current = finished;
     if (data) adoptNewest();
-  }, [data, adoptNewest]);
+  }, [data, finished, adoptNewest]);
   useEffect(
-    () => form.subscribe({formState: {values: true}, callback: () => adoptNewest()}),
+    // Once every field has heard of the change: one that hears of it after a reset would show the text before it.
+    () => form.subscribe({formState: {values: true}, callback: () => queueMicrotask(adoptNewest)}),
     [form, adoptNewest],
   );
 
@@ -377,7 +421,7 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
     commit(next);
   };
 
-  /** Back to the start box. Only the caller knows that nothing is written: see ProtocolBody. */
+  /** Back to the start box. Only the caller knows that nothing is written outside Searches: see ProtocolBody. */
   const backToStart = () => commit({...latest.current, started: false});
 
   const start = (question: string) => {
@@ -395,15 +439,16 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
   };
 
   // Something is written now: a note still waiting for the first draft read has nothing to start.
+  const unstarted = isUnstarted(ledger.read);
   useEffect(() => {
-    if (!ledger.read.is_empty) forgetArrival();
-  }, [ledger.read.is_empty]);
+    if (!unstarted) forgetArrival();
+  }, [unstarted]);
 
   // Arrived to fill it in by hand. After `useForm`: react-hook-form finishes mounting in effects of
   // its own, which must run first.
   useEffect(() => {
     // Nothing to open: the note goes too, or the start box would send the text when it next shows.
-    if (!initial.is_empty || !initial.can_edit) forgetArrival();
+    if (!isUnstarted(initial) || !initial.can_edit) forgetArrival();
     else if (takeArrival(projectId, 'hand')) startByHand();
     // On mount only.
   }, []);

@@ -2,7 +2,7 @@ import {useCallback, useSyncExternalStore} from 'react';
 
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {openNeeds, type Edits, type ProtocolSectionId} from '@/lib/protocol/fields';
-import {editsIn, type Ledger} from '@/lib/protocol/ledger';
+import {editsIn, editsOutsideSearches, isUnstarted, type Ledger} from '@/lib/protocol/ledger';
 
 /**
  * One small fact derived from the edits and the ledger. The caller renders only when the answer
@@ -42,9 +42,9 @@ export function useSectionsLeft(doc: ProtocolDocumentApi): Record<ProtocolSectio
 
 export const isDirty = (edits: Edits): boolean => Object.keys(edits).length > 0;
 
-/** The start box is in charge: nothing written yet, nothing typed, and "Fill it in myself" not used. */
+/** The start box is in charge: outside the section Searches nothing is written or typed, and "Fill it in myself" is not used. */
 export const isStarting = (edits: Edits, ledger: Ledger): boolean =>
-  ledger.read.is_empty && !ledger.started && !isDirty(edits);
+  isUnstarted(ledger.read) && !ledger.started && !editsOutsideSearches(edits);
 
 /** The keys of the clashes still waiting for a choice, joined by ','. */
 export const openClashKeys = (edits: Edits, ledger: Ledger): string =>

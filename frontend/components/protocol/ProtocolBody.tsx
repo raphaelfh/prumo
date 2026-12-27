@@ -7,15 +7,16 @@ import {ProtocolStartBox} from '@/components/protocol/ProtocolStartBox';
 import {START_HEADING_ID} from '@/hooks/protocol/headerFocus';
 import {useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
-import {isDirty, isStarting, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
+import {isStarting, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {isFieldKey} from '@/lib/protocol/fields';
+import {editsOutsideSearches, isUnstarted} from '@/lib/protocol/ledger';
 import {sectionOfParam} from '@/lib/protocol/sectionParam';
 import {isBoard} from '@/lib/protocol/view';
 
 /**
- * The start box while a manager has nothing written, otherwise the view the URL names: the document or
- * the board. A reader who cannot edit gets the empty view: a box to type in would promise what they
- * cannot do.
+ * The start box while a manager has nothing written outside the section Searches, otherwise the view the
+ * URL names: the document or the board. A reader who cannot edit gets the empty view: a box to type in
+ * would promise what they cannot do.
  */
 export function ProtocolBody({doc}: {doc: ProtocolDocumentApi}) {
   const showStart = useProtocolFact(doc, isStarting) && doc.ledger.read.can_edit;
@@ -33,9 +34,9 @@ export function ProtocolBody({doc}: {doc: ProtocolDocumentApi}) {
     // Only a new request: `doc` is new every render.
   }, [opensSection]);
 
-  // The research question asked for there while nothing is written or typed: always the start box, whatever
-  // was open before. Taken once, so that "Fill it in myself" is not sent back to it.
-  const untouched = !useProtocolFact(doc, isDirty) && doc.ledger.read.is_empty && doc.ledger.read.can_edit;
+  // The research question asked for there while nothing is written or typed outside the section Searches:
+  // always the start box, whatever was open before. Taken once, so that "Fill it in myself" is not sent back to it.
+  const untouched = !useProtocolFact(doc, editsOutsideSearches) && isUnstarted(doc.ledger.read) && doc.ledger.read.can_edit;
   const asksStart = state?.goToSection === true && section === 'question' && untouched ? location.key : null;
   useEffect(() => {
     if (asksStart === null) return;

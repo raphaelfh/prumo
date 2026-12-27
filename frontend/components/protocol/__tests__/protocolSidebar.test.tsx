@@ -132,6 +132,25 @@ describe('the protocol page beside the sidebar', () => {
     expect(await screen.findByRole('heading', {name: 'What do you want to find out?'})).toBeInTheDocument();
   });
 
+  it('Research question goes back to the box when only the search is written', async () => {
+    const read = protocolReadWith({search_strategy: 'statins[tiab]'}, {is_empty: false, is_unstarted: true});
+    const go = mount({read, entry: click('eligibility')});
+    await waitFor(() => expect(screen.getByRole('region', {name: 'Eligibility'})).toHaveFocus());
+    act(() => go()(click('overview')));
+    expect(await screen.findByRole('heading', {name: 'What do you want to find out?'})).toBeInTheDocument();
+  });
+
+  it('with an unsaved databases edit, Research question still goes back to the box', async () => {
+    const go = mount({read: empty(), entry: click('eligibility')});
+    await userEvent.type(await screen.findByLabelText('Databases'), 'PubMed{Enter}');
+    expect(await screen.findByText('PubMed')).toBeInTheDocument();
+    act(() => go()(click('overview')));
+    expect(await screen.findByRole('heading', {name: 'What do you want to find out?'})).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Fill it in myself'}));
+    await title();
+    expect(screen.getByText('PubMed')).toBeInTheDocument();
+  });
+
   it('with something typed, Research question shows the document and keeps the text', async () => {
     const go = mount({read: empty(), entry: click('eligibility')});
     fireEvent.change(await title(), {target: {value: 'A title'}});

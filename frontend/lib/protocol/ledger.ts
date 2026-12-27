@@ -25,6 +25,7 @@ import {
   fieldsOf,
   isFieldKey,
   listItems,
+  PROTOCOL_FIELDS,
   readValue,
   sameValue,
   type Edits,
@@ -52,6 +53,13 @@ export interface Ledger {
 export const newLedger = (read: ProtocolRead): Ledger => ({read, clashes: [], kept: [], refused: null, started: false});
 
 const keys = (edits: Edits): ProtocolFieldKey[] => Object.keys(edits) as ProtocolFieldKey[];
+
+/** Nothing outside the section Searches is stored. The previous API does not say: then an empty protocol. */
+export const isUnstarted = (read: ProtocolRead): boolean => read.is_unstarted ?? read.is_empty;
+
+/** An unsaved edit of a field outside the section Searches. */
+export const editsOutsideSearches = (edits: Edits): boolean =>
+  keys(edits).some((key) => PROTOCOL_FIELDS[key].section !== 'searches');
 
 /**
  * What the form holds that is not stored: the leaves that differ from the read, plus every field in
