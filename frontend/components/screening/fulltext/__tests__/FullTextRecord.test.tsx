@@ -104,6 +104,8 @@ describe('Full text: the reason of an Exclude', () => {
     const bar = screen.getByText('You: Exclude,').closest('.flex-wrap');
     expect(bar).toHaveClass('@[64rem]/answerbar:flex-nowrap');
     expect(bar).not.toHaveClass('@[50rem]/answerbar:flex-nowrap');
+    // On a phone the reason has a line of its own under the name.
+    expect(screen.getByText('You: Exclude,').closest('p')).toHaveClass('flex-col', '@[35rem]/answerbar:flex-row');
   });
 
   it.each([
