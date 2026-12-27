@@ -417,7 +417,7 @@ class ScreeningReviewService:
         if reason not in await exclusion_reasons_for(self.db, ref.project_id, ref.phase):
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_UNKNOWN_EXCLUSION_REASON,
-                "The protocol's exclusion reasons changed. Reload and pick again.",
+                "The protocol's exclusion reasons changed. Pick again.",
             )
 
     async def arbitrate(
