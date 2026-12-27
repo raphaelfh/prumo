@@ -1948,6 +1948,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/screening/terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Key Terms
+         * @description The key terms the caller may see where no record is open.
+         */
+        get: operations["read_key_terms_api_v1_projects__project_id__screening_terms_get"];
+        put?: never;
+        /**
+         * Add Key Term
+         * @description Add a word of the caller's own; one already there is answered as it is.
+         */
+        post: operations["add_key_term_api_v1_projects__project_id__screening_terms_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/terms/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Key Term
+         * @description Remove or restore the caller's own term, or hide or show another's word for them.
+         */
+        post: operations["change_key_term_api_v1_projects__project_id__screening_terms_changes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/screening/undo": {
         parameters: {
             query?: never;
@@ -3352,6 +3396,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/screening/assignments/{assignment_id}/terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Key Terms Of Record
+         * @description The key terms the caller may see beside this record.
+         */
+        get: operations["read_key_terms_of_record_api_v1_screening_assignments__assignment_id__terms_get"];
+        put?: never;
+        /**
+         * Add Key Term Beside Record
+         * @description Add a word beside this record; a colleague may see it once the record is open to them.
+         */
+        post: operations["add_key_term_beside_record_api_v1_screening_assignments__assignment_id__terms_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/screening/assignments/{assignment_id}/terms/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Key Term Beside Record
+         * @description The same beside this record; the change counts for a colleague as an add here does.
+         */
+        post: operations["change_key_term_beside_record_api_v1_screening_assignments__assignment_id__terms_changes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/templates/global": {
         parameters: {
             query?: never;
@@ -4420,6 +4508,40 @@ export interface components {
         ApiResponse_ImportRunRead_: {
             /** @description Response data */
             data?: components["schemas"]["ImportRunRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[KeyTermRead] */
+        ApiResponse_KeyTermRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["KeyTermRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[KeyTermsRead] */
+        ApiResponse_KeyTermsRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["KeyTermsRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -8249,6 +8371,17 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HiddenKeyTerm */
+        HiddenKeyTerm: {
+            /** Criterion Id */
+            criterion_id: string | null;
+            /** Criterion Text */
+            criterion_text: string | null;
+            /** Element */
+            element: ("population" | "index_models" | "comparator_models" | "outcomes" | "timing" | "setting_and_intended_use") | null;
+            /** Text */
+            text: string;
+        };
         /**
          * HitlConfigPayload
          * @description Editable fields for an HITL config.
@@ -8428,6 +8561,139 @@ export interface components {
              * Format: uuid
              */
             templateId: string;
+        };
+        /**
+         * KeyTermAdd
+         * @description A word of the caller's own, for a criterion, an element or neither.
+         */
+        KeyTermAdd: {
+            /** Criterion Id */
+            criterion_id?: string | null;
+            /** Element */
+            element?: ("population" | "index_models" | "comparator_models" | "outcomes" | "timing" | "setting_and_intended_use") | null;
+            /** Text */
+            text: string;
+        };
+        /** KeyTermCriterion */
+        KeyTermCriterion: {
+            /**
+             * Element
+             * @description Null for a general criterion.
+             */
+            element: ("population" | "index_models" | "comparator_models" | "outcomes" | "timing" | "setting_and_intended_use") | null;
+            /**
+             * Id
+             * @description Two criteria that differ only in case or spacing share it.
+             */
+            id: string;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: "include" | "exclude";
+            /** Text */
+            text: string;
+        };
+        /** KeyTermElement */
+        KeyTermElement: {
+            /**
+             * Key
+             * @enum {string}
+             */
+            key: "population" | "index_models" | "comparator_models" | "outcomes" | "timing" | "setting_and_intended_use";
+            /** Label */
+            label: string;
+        };
+        /**
+         * KeyTermHide
+         * @description Hide a term of the protocol or of a colleague for the caller only, or show it again.
+         */
+        KeyTermHide: {
+            /** Criterion Id */
+            criterion_id?: string | null;
+            /** Element */
+            element?: ("population" | "index_models" | "comparator_models" | "outcomes" | "timing" | "setting_and_intended_use") | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "hidden" | "shown";
+            /** Text */
+            text: string;
+        };
+        /** KeyTermRead */
+        KeyTermRead: {
+            /**
+             * Added By
+             * @description A colleague's name, when known.
+             */
+            added_by: string | null;
+            /** Criterion Id */
+            criterion_id: string | null;
+            /**
+             * Criterion Text
+             * @description The criterion's words when the term was added, or the element's name. They stay when the criterion leaves the protocol.
+             */
+            criterion_text: string | null;
+            /** Element */
+            element: ("population" | "index_models" | "comparator_models" | "outcomes" | "timing" | "setting_and_intended_use") | null;
+            /**
+             * Id
+             * @description What a removal names: null for a term of the protocol or of a colleague.
+             */
+            id: string | null;
+            /** Mine */
+            mine: boolean;
+            /**
+             * Origin
+             * @enum {string}
+             */
+            origin: "protocol" | "person" | "ai";
+            /** Text */
+            text: string;
+        };
+        /**
+         * KeyTermUse
+         * @description Take one of the caller's own terms out of use, or put it back.
+         */
+        KeyTermUse: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "removed" | "restored";
+            /**
+             * Term Id
+             * Format: uuid
+             */
+            term_id: string;
+        };
+        /** KeyTermsRead */
+        KeyTermsRead: {
+            /** Can Add */
+            can_add: boolean;
+            /**
+             * Criteria
+             * @description Inclusion first, each exact text once.
+             */
+            criteria: components["schemas"]["KeyTermCriterion"][];
+            /**
+             * Elements
+             * @description Elements of the question with a description and no criterion.
+             */
+            elements: components["schemas"]["KeyTermElement"][];
+            /**
+             * Hidden
+             * @description What the caller hid for themselves.
+             */
+            hidden: components["schemas"]["HiddenKeyTerm"][];
+            /**
+             * Own Until Answered
+             * @description Two people decide, or nobody chose yet: a person's terms show to a colleague only beside a record that both have answered.
+             */
+            own_until_answered: boolean;
+            /** Terms */
+            terms: components["schemas"]["KeyTermRead"][];
         };
         /**
          * KnownArticle
@@ -20107,6 +20373,133 @@ export interface operations {
             };
         };
     };
+    read_key_terms_api_v1_projects__project_id__screening_terms_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_KeyTermsRead_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_key_term_api_v1_projects__project_id__screening_terms_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyTermAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_KeyTermRead_"];
+                };
+            };
+            /** @description Reviewer role required in the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The criterion or element is not in the protocol (CRITERION_CHANGED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Both a criterion and an element, a word outside the limits, or the caller's limit of terms is reached */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    change_key_term_api_v1_projects__project_id__screening_terms_changes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyTermUse"] | components["schemas"]["KeyTermHide"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_KeyTermsRead_"];
+                };
+            };
+            /** @description Reviewer role required in the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The term is missing or not the caller's, the word is not in the caller's sight, or the record is not in screening now */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     post_screening_undo_api_v1_projects__project_id__screening_undo_post: {
         parameters: {
             query?: never;
@@ -23280,6 +23673,147 @@ export interface operations {
             };
             /** @description Screening not set up at full text, a first answer in a project that already has extraction or quality data (SCREENING_CONFIRM_NEEDED, with the count in details; a manager starts it), the caller already gave another answer (final in dual review; a solo reviewer may decide again until the record is arbitrated; the same answer again stores nothing and returns the record), the record has all its reviewers, the exclusion reason is not one this phase offers, the decision is not available in this phase (SCREENING_DECISION_NOT_IN_PHASE), a full-text exclusion has no reason (SCREENING_REASON_REQUIRED), or the article is already in full text (SCREENING_PHASE_ADVANCED) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_key_terms_of_record_api_v1_screening_assignments__assignment_id__terms_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_KeyTermsRead_"];
+                };
+            };
+            /** @description Assignment not found, or its record is not in screening now */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_key_term_beside_record_api_v1_screening_assignments__assignment_id__terms_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyTermAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_KeyTermRead_"];
+                };
+            };
+            /** @description Reviewer role required in the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Assignment not found, or its record is not in screening now */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The criterion or element is not in the protocol (CRITERION_CHANGED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Both a criterion and an element, a word outside the limits, or the caller's limit of terms is reached */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    change_key_term_beside_record_api_v1_screening_assignments__assignment_id__terms_changes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeyTermUse"] | components["schemas"]["KeyTermHide"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_KeyTermsRead_"];
+                };
+            };
+            /** @description Reviewer role required in the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The term is missing or not the caller's, the word is not in the caller's sight, or the record is not in screening now */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
