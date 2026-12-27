@@ -221,7 +221,8 @@ const titleIsMuted = (page: Page): Promise<boolean> =>
     .first()
     .getByRole("button")
     .evaluate((button) => {
-      const [title, source] = [...button.children].map((line) => getComputedStyle(line).color);
+      const lines = [...button.querySelectorAll("span")].filter((span) => span.childElementCount === 0);
+      const [title, source] = lines.map((line) => getComputedStyle(line).color);
       return title === source;
     });
 
@@ -263,6 +264,9 @@ test("reads records of the strategy", async ({ page }) => {
   await row(page, 2, "best").click();
   await expect(row(page, 1, "best")).toHaveAttribute("aria-expanded", "true");
   await expect(records(page).getByRole("heading", { name: "METHODS" })).toBeVisible();
+  await expect(records(page).getByText("One plain paragraph of record 2.", { exact: true })).toBeVisible();
+  await expect(records(page).getByText("No abstract available")).toHaveCount(0);
+  await row(page, 4, "best").click();
   await expect(records(page).getByText("No abstract available")).toBeVisible();
 
   await press(page, "Another 10").click();
@@ -272,6 +276,10 @@ test("reads records of the strategy", async ({ page }) => {
   await press(page, "Random 10").click();
   await expect(line(page, "Random records 1 to 10 of 1,234")).toBeVisible();
   await expect(row(page, 1, "random")).toBeVisible();
+  // A later page, so that the edited query is seen to start at its first.
+  await press(page, "Another 10").click();
+  await expect(line(page, "Random records 11 to 20 of 1,234")).toBeVisible();
+  expect(asked.records.at(-1)).toMatchObject({ order: "random", page: 1 });
 
   // The check of the edited query waits, so that the earlier list can be read.
   let release = () => {};
@@ -287,7 +295,7 @@ test("reads records of the strategy", async ({ page }) => {
   await expect(records(page).getByText("This result is about an earlier query.")).toBeVisible();
   await expect.poll(() => titleIsMuted(page)).toBe(true);
   // Dimmed, and still readable, with an abstract open too.
-  await row(page, 1, "random").click();
+  await row(page, 11, "random").click();
   expect(await paneViolations(page), "dimmed, light").toEqual([]);
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);

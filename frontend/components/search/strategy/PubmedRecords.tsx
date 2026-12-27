@@ -1,4 +1,5 @@
 /** Ten records of the saved query, to judge the strategy by. Nothing here is imported or kept. */
+import {ChevronRight} from 'lucide-react';
 import {useId, useLayoutEffect, useRef, useState} from 'react';
 
 import {ArticleViewButton} from '@/components/articles/ArticleViewButton';
@@ -85,10 +86,20 @@ function RecordRow({record}: {record: PubmedRecordsRead['records'][number]}) {
         aria-expanded={open}
         aria-controls={detailsId}
         onClick={() => setOpen(!open)}
-        className="block w-full rounded-sm px-1 py-1.5 text-left break-words hover:bg-muted/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
+        className="group block w-full rounded-sm px-1 py-1.5 text-left break-words hover:bg-muted/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [@media(pointer:coarse)]:min-h-11"
       >
-        <span className="block text-sm font-medium text-foreground">{record.title}</span>{' '}
-        {source && <span className="block text-muted-foreground">{source}</span>}
+        <span className="flex items-start gap-1">
+          {/* As tall as a line of the title, so that it stands at the middle of the first one. */}
+          <ChevronRight
+            className="h-5 w-3.5 shrink-0 text-muted-foreground transition-transform group-aria-expanded:rotate-90"
+            strokeWidth={1.5}
+            aria-hidden="true"
+          />
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-medium text-foreground">{record.title}</span>{' '}
+            {source && <span className="block text-muted-foreground">{source}</span>}
+          </span>
+        </span>
       </button>
       <div id={detailsId} hidden={!open} className="space-y-2 px-1 pb-3 pt-1 break-words">
         {open && (
@@ -146,6 +157,7 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
   };
   // Which list it is, said also while another is asked or has failed: the button then pressed is of that other.
   const range = list && rangeText(list.order, list.page, list.read.count);
+  const listKey = list && `${list.order}:${list.page}:${list.askedText}`;
   const nothingFound = check.result !== undefined && count === 0 && !outdated;
   const line = tooLarge
     ? // The count of an earlier query says nothing of the one now saved.
@@ -227,8 +239,9 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
           records.failed && '[@media(pointer:coarse)]:pt-1',
         )}
       >
-        {/* Always here, and empty until there is something to say: a reader hears only what changes in it. */}
-        <div role="status" className="min-w-0 text-foreground">
+        {/* Always here, and empty until there is something to say. Not atomic: a reader hears only what
+            changes in it, and not the range again while another list is asked. */}
+        <div role="status" aria-atomic="false" className="min-w-0 text-foreground">
           {earlier && (
             <p id={earlierId} className="font-medium">
               {t('strategy', 'resultOutdated')}
@@ -236,7 +249,12 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
           )}
           {(range || line) && (
             <div className="flex flex-wrap gap-x-3 tabular-nums">
-              {range && <p className={cn(waiting && 'text-muted-foreground')}>{range}</p>}
+              {range && (
+                // A new list is news, also when its range is the same.
+                <p key={listKey} className={cn(waiting && 'text-muted-foreground')}>
+                  {range}
+                </p>
+              )}
               {line && <p id={lineId}>{line}</p>}
             </div>
           )}
@@ -265,7 +283,7 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
       {list !== null && list.read.records.length > 0 && (
         <ul
           // Another ten start closed.
-          key={`${list.order}:${list.page}:${list.askedText}`}
+          key={listKey}
           role="list"
           // Dimmed by the ink, not by opacity: the muted lines are already as faint as text may be.
           className={cn(
