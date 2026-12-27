@@ -66,7 +66,7 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
   // Of the protocol only: what is left to register is said by its section.
   const left = useProtocolFact(doc, (edits, ledger) => openNeeds(edits, ledger.read).filter((need) => !isToRegister(need)).length);
   const total = left > 0 ? fillCopy(t('protocol', 'outlineLeft'), {n: left}) : t('protocol', 'headerNothingMissing');
-  const goTo = useGoToField();
+  const goTo = useGoToField(doc);
   const final = useFinalActions(doc, {goTo, unsaved: dirty});
   const [saveOpen, setSaveOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);

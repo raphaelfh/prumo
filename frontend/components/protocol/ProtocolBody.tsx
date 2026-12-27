@@ -5,7 +5,7 @@ import {ProtocolBoard} from '@/components/protocol/ProtocolBoard';
 import {ProtocolDocument} from '@/components/protocol/ProtocolDocument';
 import {ProtocolStartBox} from '@/components/protocol/ProtocolStartBox';
 import {START_HEADING_ID} from '@/hooks/protocol/headerFocus';
-import {useGoToField} from '@/hooks/protocol/useGoToField';
+import {arriveInDocument, useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolFact, useStarting} from '@/hooks/protocol/useProtocolFacts';
 import {isFieldKey} from '@/lib/protocol/fields';
@@ -20,16 +20,17 @@ import {viewOf} from '@/lib/protocol/view';
  */
 export function ProtocolBody({doc}: {doc: ProtocolDocumentApi}) {
   const showStart = useStarting(doc);
-  const goTo = useGoToField();
+  const goTo = useGoToField(doc);
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const view = viewOf(searchParams);
   const state = location.state as {goToField?: unknown; goToSection?: unknown} | null;
   // A later section asked for in the sidebar: it is filled in by hand, and the document scrolls to it.
   const section = sectionOfParam(searchParams.get('section'));
   const toSection = state?.goToSection === true && section !== null && section !== 'question';
-  // So is a field another view asked for.
-  const asked = typeof state?.goToField === 'string' && isFieldKey(state.goToField) ? state.goToField : null;
+  // So is a field another view asked for. One asked of the Search view is taken there.
+  const asked = view !== 'search' && typeof state?.goToField === 'string' && isFieldKey(state.goToField) ? state.goToField : null;
   const opensByHand = showStart && (toSection || asked !== null);
   useEffect(() => {
     if (opensByHand) doc.start('');
@@ -72,11 +73,10 @@ export function ProtocolBody({doc}: {doc: ProtocolDocumentApi}) {
   useEffect(() => {
     if (goesTo === null) return;
     navigate(location, {replace: true, state: null});
-    goTo(goesTo);
+    arriveInDocument(goesTo);
     // Only a new request: the rest are new values every render.
   }, [goesTo]);
 
-  const view = viewOf(searchParams);
   if (view === 'search') return null;
   if (showStart) return <ProtocolStartBox doc={doc} />;
   return view === 'board' ? <ProtocolBoard doc={doc} /> : <ProtocolDocument doc={doc} />;

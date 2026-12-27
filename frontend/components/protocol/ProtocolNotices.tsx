@@ -71,7 +71,7 @@ interface KeptTextProps {
  * unsaved edit, when that field is empty and can hold it; otherwise it can be copied. Dismissing drops it.
  */
 function KeptText({doc, text, lead, failed, onDraft, busy, limit, refused}: KeptTextProps) {
-  const goTo = useGoToField();
+  const goTo = useGoToField(doc);
   const questionEmpty = useProtocolFact(doc, (edits, ledger) => {
     const value = QUESTION in edits ? edits[QUESTION] : readValue(ledger.read.document, QUESTION);
     return typeof value !== 'string' || value.trim() === '';
@@ -309,7 +309,7 @@ export function ProtocolNotices({doc}: {doc: ProtocolDocumentApi}) {
   const clashing = useProtocolFact(doc, (_edits, ledger) => ledger.clashes.length);
   const starting = useStarting(doc);
   const keptText = useStartText(doc.projectId);
-  const goTo = useGoToField();
+  const goTo = useGoToField(doc);
   const leadId = useId();
   const {errors} = useFormState({control: doc.form.control});
   const refused = PROTOCOL_KEYS.filter((key) => (get(errors, key) as {type?: string} | undefined)?.type === 'server');

@@ -1,9 +1,15 @@
+import {useQueryClient} from '@tanstack/react-query';
+import {useEffect, useRef} from 'react';
 import {useLocation, useNavigate} from 'react-router';
 
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
+import {strategyQueryOptions, strategyView} from '@/hooks/search/useStrategyRead';
 import {fieldId, PROTOCOL_KEYS, type ProtocolFieldKey} from '@/lib/protocol/fields';
-import {VIEW_PARAM, viewOf} from '@/lib/protocol/view';
+import {fieldTarget} from '@/lib/protocol/fieldTarget';
+import {editsIn} from '@/lib/protocol/ledger';
+import {searchViewLink, VIEW_PARAM, viewOf} from '@/lib/protocol/view';
 import {scrollIntoPane} from '@/lib/runs/paneScroll';
+import {strategySessionOf} from '@/stores/strategyDrafts';
 
 /** Asked of the sections: open whatever hides this field ("More details"). */
 export const REVEAL_FIELD = 'protocol:reveal-field';
@@ -50,29 +56,66 @@ function arrive(key: ProtocolFieldKey, onBoard: boolean, framesLeft: number, sel
   }
 }
 
+/** Puts the cursor in a field of the document on screen. One behind "More details" opens it first. */
+export function arriveInDocument(key: ProtocolFieldKey, select?: Selection): void {
+  if (!document.getElementById(fieldId(key))) window.dispatchEvent(new CustomEvent(REVEAL_FIELD, {detail: key}));
+  arrive(key, false, FRAMES_TO_WAIT, select);
+}
+
+/** Counts the requests of the whole page, which come from several places: only the last one may move the person. */
+const requests = {count: 0};
+const newRequest = (): number => (requests.count += 1);
+
 /**
- * Brings a field into view, in the pane that scrolls, and puts the cursor in it. A field behind "More
- * details" opens it first. A field the board or the Search view does not draw opens the document, which is handed the
- * field through the history entry (`ProtocolBody` takes it from there). `select` is applied after the
- * focus, and scrolled to inside a long text area.
+ * Brings a field into view and puts the cursor in it, where `fieldTarget` says it is. In another view it
+ * is handed over through the history entry, by its key alone: `ProtocolBody` takes it for the document,
+ * `ProtocolSearchView` for Search and its panel. `select` is applied after the focus, and scrolled to
+ * inside a long text area; it does not go along to another view.
  */
-export function useGoToField(): (key: ProtocolFieldKey, select?: Selection) => void {
+export function useGoToField(doc: ProtocolDocumentApi): (key: ProtocolFieldKey, select?: Selection) => void {
   const location = useLocation();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  // Counts the times this place was left: another address, or gone from the page.
+  const left = useRef(0);
+  useEffect(
+    () => () => {
+      left.current += 1;
+    },
+    [location.pathname, location.search],
+  );
+
   return (key, select) => {
+    const request = newRequest();
+    const {form, ledger, projectId} = doc;
     const params = new URLSearchParams(location.search);
     const view = viewOf(params);
-    if (!document.getElementById(fieldId(key))) {
-      if (view !== 'document') {
+    const typedOrRefused =
+      key in editsIn(form.getValues(), ledger) || form.getFieldState(key).error !== undefined;
+
+    const go = (hasStrategy: boolean) => {
+      const target = fieldTarget(key, {view, typedOrRefused, hasStrategy});
+      if (target === 'here') arrive(key, true, FRAMES_TO_WAIT, select);
+      else if (target !== 'document') void navigate(searchViewLink(projectId), {state: {goToField: key}});
+      else if (view === 'document') arriveInDocument(key, select);
+      else {
         params.delete(VIEW_PARAM);
         params.delete('section');
         // An entry of its own: Back returns to the view left.
-        navigate({search: params.toString()}, {state: {goToField: key}});
-        return;
+        void navigate({search: params.toString()}, {state: {goToField: key}});
       }
-      window.dispatchEvent(new CustomEvent(REVEAL_FIELD, {detail: key}));
-    }
-    arrive(key, view === 'board', FRAMES_TO_WAIT, select);
+    };
+    if (key !== 'search_strategy' || typedOrRefused) return go(false);
+
+    // Not read yet is not the same as none: only an answer says which. The person may have moved on by then.
+    const leftBefore = left.current;
+    const answer = (hasStrategy: boolean) => {
+      if (request === requests.count && left.current === leftBefore) go(hasStrategy);
+    };
+    void queryClient.ensureQueryData(strategyQueryOptions(queryClient, projectId)).then(
+      (page) => answer(strategyView(strategySessionOf(projectId), page.strategy).document !== null),
+      () => answer(false),
+    );
   };
 }
 
@@ -83,7 +126,7 @@ export function firstErrorKey(doc: ProtocolDocumentApi): ProtocolFieldKey | unde
 
 /** Goes to the first field with an error; false when the form has none to go to. */
 export function useGoToFirstError(doc: ProtocolDocumentApi): () => boolean {
-  const goTo = useGoToField();
+  const goTo = useGoToField(doc);
   return () => {
     const first = firstErrorKey(doc);
     if (first) goTo(first);

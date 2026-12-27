@@ -320,7 +320,10 @@ export function fieldLabel(key: ProtocolFieldKey, labels: Record<string, string>
 export const sideOf = (key: ProtocolFieldKey): 'include' | 'exclude' =>
   PROTOCOL_FIELDS[key].label === 'inclusionLabel' ? 'include' : 'exclude';
 
-export const fieldId = (key: ProtocolFieldKey): string => `protocol-${key.replaceAll('.', '-')}`;
+export const fieldId = (key: ProtocolFieldKey, prefix = ''): string => `${prefix}protocol-${key.replaceAll('.', '-')}`;
+
+/** The `prefix` of the fields drawn in the panel of the Search view, which are in the document too. */
+export const PLAN_PREFIX = 'search-';
 
 /**
  * The needs still open. An edited field is counted from what is typed and not yet saved; for any

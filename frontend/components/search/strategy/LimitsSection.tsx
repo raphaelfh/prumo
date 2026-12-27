@@ -14,8 +14,11 @@ import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
 import {fill} from '@/lib/reporting/fill';
 import type {BlocksStrategy} from '@/lib/search/strategyDocument';
 
-const KINDS: LimitKind[] = ['dates', 'languages', 'types', 'humans'];
-const NOTHING_WRITTEN: LimitValues = {from: '', to: '', chosen: [], reason: ''};
+type Limits = NonNullable<BlocksStrategy['limits']>;
+const KINDS: (keyof Limits)[] = ['dates', 'languages', 'types', 'humans'];
+/** What is added here. Dates and languages are written in the panel "Where and when to search"; here they are read, and removed. */
+const OFFERED: LimitKind[] = ['types', 'humans'];
+const NOTHING_WRITTEN: LimitValues = {chosen: [], reason: ''};
 
 interface LimitsSectionProps {
   document: BlocksStrategy;
@@ -28,7 +31,7 @@ interface LimitsSectionProps {
 }
 
 /** What an applied limit keeps, in words; humans has nothing to add to its name. */
-function detailOf(kind: LimitKind, limits: NonNullable<BlocksStrategy['limits']>): string {
+function detailOf(kind: keyof Limits, limits: Limits): string {
   if (kind === 'languages') return (limits.languages?.languages ?? []).map((name) => t('strategy', name)).join(', ');
   if (kind === 'types') return (limits.types?.types ?? []).join(', ');
   const {from_date: from, to_date: to} = (kind === 'dates' && limits.dates) || {};
@@ -41,14 +44,14 @@ export function LimitsSection({document, canReview, locked, visible, onEdit, onU
   const addButton = useRef<HTMLButtonElement>(null);
   /** The kind picked in the menu: its dialog opens once the menu has closed. */
   const picked = useRef<LimitKind | null>(null);
-  const [dialog, setDialog] = useState<{kind: LimitKind; open: boolean}>({kind: 'dates', open: false});
+  const [dialog, setDialog] = useState<{kind: LimitKind; open: boolean}>({kind: 'types', open: false});
   // Held here, not by the dialog: hidden with the view, it comes back as it was written.
   const [values, setValues] = useState(NOTHING_WRITTEN);
-  const {from, to, chosen, reason} = values;
-  useUnfinished(dialog.open && [from, to, ...chosen, reason].some((value) => value.trim() !== ''), onUnfinished);
+  const {chosen, reason} = values;
+  useUnfinished(dialog.open && [...chosen, reason].some((value) => value.trim() !== ''), onUnfinished);
   const limits = document.limits ?? {};
   const applied = KINDS.filter((kind) => limits[kind]);
-  const unset = KINDS.filter((kind) => !limits[kind]);
+  const unset = OFFERED.filter((kind) => !limits[kind]);
   const close = () => {
     setDialog((shown) => ({...shown, open: false}));
     setValues(NOTHING_WRITTEN);

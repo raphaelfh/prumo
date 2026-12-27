@@ -18,7 +18,7 @@ import type {ProtocolDraft} from '@/services/protocolDraftService';
 export function DoneLine({doc, draft, onCheckAgain}: {doc: ProtocolDocumentApi; draft: ProtocolDraft; onCheckAgain: () => void}) {
   const holdsBack = useProtocolFact(doc, holdsDraftBack);
   const unread = useDocumentReadFailed(doc.projectId);
-  const goTo = useGoToField();
+  const goTo = useGoToField(doc);
   const keptId = useId();
   const {version, labels} = doc.ledger.read;
   const drafted = draft.version ?? 0;
