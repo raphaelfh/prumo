@@ -130,6 +130,7 @@ class ScreeningSecondLookAnswer(BaseModel):
     reviewer_name: str | None
     mine: bool
     decision: ScreeningDecisionValue
+    exclusion_reason: str | None = None
 
 
 class ScreeningSecondLook(BaseModel):

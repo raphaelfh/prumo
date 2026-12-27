@@ -14,6 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
 from app.models.screening import FULL_TEXT, ScreeningDecision
+from app.services.prisma_service import prisma_counts
+from app.services.project_ai_context import protocol_exclusion_reasons
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.screening_fixtures import (
@@ -759,7 +761,7 @@ async def test_without_criteria_full_text_still_needs_a_listed_reason(
     assert await _rows_of(db_session, ft, a) == []
 
 
-@pytest.mark.parametrize("reason", USUAL_REASONS)
+@pytest.mark.parametrize("reason", [r for r in USUAL_REASONS if r != "Other"])
 async def test_one_protocol_reason_replaces_the_usual_ones(
     db_session: AsyncSession, reason: str
 ) -> None:
@@ -771,7 +773,7 @@ async def test_one_protocol_reason_replaces_the_usual_ones(
     assert _error_code(refused) == "SCREENING_UNKNOWN_EXCLUSION_REASON"
     assert (await _get(db_session, a, _assignment_path(ft))).json()["data"][
         "exclusion_reasons"
-    ] == ["Not ML"]
+    ] == ["Not ML", "Other"]
 
 
 async def test_without_criteria_title_abstract_offers_no_reason(db_session: AsyncSession) -> None:
@@ -802,3 +804,86 @@ async def test_the_same_answer_at_full_text_is_one_row(db_session: AsyncSession)
     assert again.json()["data"] == first.json()["data"]
     assert (other.status_code, _error_code(other)) == (409, "SCREENING_DECISION_FINAL")
     assert len(await _rows_of(db, ft, a)) == 1
+
+
+async def _set_criteria(db: AsyncSession, project_id: UUID, criteria: dict[str, list[str]]) -> None:
+    await db.execute(
+        text("UPDATE public.projects SET eligibility_criteria = CAST(:e AS jsonb) WHERE id = :p"),
+        {"e": json.dumps(criteria), "p": str(project_id)},
+    )
+
+
+async def test_full_text_offers_and_stores_the_criteria(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id, (a, *_), _, ft = await _ft_project(db)
+    long = "x" * 1200
+    await _set_criteria(db, project_id, {"inclusion": ["Adults", long], "exclusion": ["Not ML"]})
+    cut = ("Not met: " + long)[:1000]
+    offered = ["Not met: Adults", cut, "Not ML", "Other"]
+
+    read = await _get(db, a, _assignment_path(ft))
+    records = await _get(db, a, f"/api/v1/projects/{project_id}/screening/records?phase=full_text")
+    response = await _decide(db, a, ft, "exclude", cut)
+
+    assert read.json()["data"]["exclusion_reasons"] == offered
+    assert records.json()["data"]["exclusion_reasons"] == offered
+    assert response.status_code == 200, response.text
+    assert [row[2] for row in await _rows_of(db, ft, a)] == [cut]
+
+
+async def test_title_abstract_reasons_and_the_ai_prompt_do_not_change(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id, (a, *_), ta, _ = await _ft_project(db)
+    eligibility = {"inclusion": ["Adults"], "exclusion": ["Not ML"]}
+    await _set_criteria(db, project_id, eligibility)
+
+    read = await _get(db, a, _assignment_path(ta))
+    config = await _get(db, a, f"/api/v1/projects/{project_id}/screening/config")
+    refused = await _decide(db, a, ta, "exclude", "Not met: Adults")
+
+    assert read.json()["data"]["exclusion_reasons"] == ["Not ML"]
+    assert config.json()["data"]["exclusion_reasons"] == ["Not ML"]
+    assert protocol_exclusion_reasons(None, eligibility) == ["Not ML"]  # what the AI is given
+    assert refused.status_code == 409
+    assert _error_code(refused) == "SCREENING_UNKNOWN_EXCLUSION_REASON"
+
+
+async def test_an_unmet_inclusion_criterion_is_stored_and_counted_in_prisma(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id, (a, *_), _, ft = await _ft_project(db, ft_rc=1)
+    await _set_criteria(db, project_id, {"inclusion": ["Adults"], "exclusion": ["Not ML"]})
+
+    response = await _decide(db, a, ft, "exclude", "Not met: Adults")
+
+    assert response.status_code == 200, response.text
+    counts = await prisma_counts(db, project_id)
+    assert [(r.reason, r.count) for r in counts.reports_excluded_by_reason or []] == [
+        ("Not met: Adults", 1)
+    ]
+
+
+async def test_my_own_reason_that_left_the_protocol_keeps_with_a_new_note(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id, (a, *_), _, ft = await _ft_project(db, ft_rc=1, criteria=["Not ML"])
+    assert (await _decide(db, a, ft, "exclude", "Not ML")).status_code == 200
+    await _set_criteria(db, project_id, {"exclusion": ["Wrong population"]})
+
+    kept = await _request(
+        db,
+        a,
+        "POST",
+        _decision_path(ft),
+        {"decision": "exclude", "exclusion_reason": "Not ML", "rationale": "Rule based"},
+    )
+
+    assert kept.status_code == 200, kept.text
+    mine = kept.json()["data"]["my_decision"]
+    assert (mine["exclusion_reason"], mine["rationale"]) == ("Not ML", "Rule based")
+    assert kept.json()["data"]["exclusion_reasons"] == ["Wrong population", "Other"]
+    assert len(await _rows_of(db, ft, a)) == 2
