@@ -370,7 +370,10 @@ describe('Full text: saving, and the other phase', () => {
     expect(live()).toHaveTextContent('Barros 2020: It is no longer at full text.');
   });
 
-  it('the reasons and their numbers stay while the question is open, also when the protocol changes', async () => {
+  it.each([
+    ['a digit means the reason it stood for', '2', 'Animal study'],
+    ['the next time it opens it has the new ones', 'Escape', 'Wrong dose'],
+  ])('the protocol changes while the question is open: the list stays, and %s', async (_, pressed, reason) => {
     const state = backend();
     mount();
     await reading('Barros');
@@ -382,12 +385,13 @@ describe('Full text: saving, and the other phase', () => {
       expect(client.getQueryData<ScreeningAssignmentRead>(screeningKeys.assignment('ft1'))?.exclusion_reasons).toHaveLength(4),
     );
     expect(question().textContent).toBe(before);
-    // The next time it opens it has the new ones.
-    key('Escape');
-    ask();
-    expect(question()).toHaveTextContent('Wrong dose');
-    key('3');
-    await waitFor(() => expect(stored(state)).toEqual(['ft1:exclude, Animal study']));
+    key(pressed);
+    if (pressed === 'Escape') {
+      ask();
+      expect(question()).toHaveTextContent('Wrong dose');
+      key('2');
+    }
+    await waitFor(() => expect(stored(state)).toEqual([`ft1:exclude, ${reason}`]));
   });
 
   it('a title/abstract save that failed shows here with its record and phase, and Retry opens it there', async () => {

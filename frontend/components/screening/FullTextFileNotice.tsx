@@ -48,13 +48,14 @@ export function FullTextFileNotice({projectId, articleId, canAttach, showMissing
       {parseFailed && (
         <div
           role="status"
-          className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-foreground"
+          className="flex items-center gap-2 text-[13px] text-foreground"
         >
           <span>{t('screening', 'parseFailedNotice')}</span>
           {canAttach && main && (
             <Button
               size="xs"
               variant="outline"
+              className="shrink-0"
               disabled={reparse.isPending}
               aria-busy={reparse.isPending || undefined}
               onClick={() => reparse.mutate(main.id)}

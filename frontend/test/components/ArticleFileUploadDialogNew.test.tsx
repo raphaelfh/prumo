@@ -2,8 +2,9 @@
  * Attaching a file changes `has_pdf` on the screening rows and the article's
  * files list, so both must refetch after the upload (full or partial).
  */
-import {render, screen, waitFor} from '@testing-library/react';
+import {act, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {useState} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {toast} from 'sonner';
 
@@ -101,5 +102,39 @@ describe('ArticleFileUploadDialogNew invalidation', () => {
         expect(toast.success).not.toHaveBeenCalled();
         expect(await screen.findByText('uploadParseNotQueuedNote')).toBeInTheDocument();
         expect(invalidate).toHaveBeenCalledWith({queryKey: articleKeys.files('art-1')});
+    });
+});
+
+describe('ArticleFileUploadDialogNew opened again', () => {
+    /** Closes it as soon as a file is stored, as the screening screens do. */
+    function Host() {
+        const [open, setOpen] = useState(true);
+        return (
+            <>
+                <button onClick={() => setOpen(true)}>Open again</button>
+                <ArticleFileUploadDialogNew
+                    open={open}
+                    onOpenChange={setOpen}
+                    articleId="art-1"
+                    projectId="proj-1"
+                    onFileUploaded={() => setOpen(false)}
+                />
+            </>
+        );
+    }
+
+    it('starts empty, and the end of the upload before does not close it', async () => {
+        vi.mocked(uploadArticleFile).mockResolvedValue({ok: true, data: {parseQueued: true}} as never);
+        const user = userEvent.setup();
+        render(<Host />, {wrapper: createQueryWrapper().wrapper});
+        await user.upload(await screen.findByLabelText(/uploadSelectFiles/), [PDF('a.pdf')]);
+        await user.click(screen.getByRole('button', {name: /uploadSendCount/}));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+        await user.click(screen.getByRole('button', {name: 'Open again'}));
+        expect(await screen.findByRole('dialog')).not.toHaveTextContent('a.pdf');
+        // The dialog of a stored file closes itself after 2 s.
+        await act(() => new Promise((resolve) => setTimeout(resolve, 2_200)));
+        expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
 });

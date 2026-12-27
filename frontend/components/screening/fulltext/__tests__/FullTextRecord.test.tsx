@@ -93,6 +93,18 @@ describe('Full text: the reason of an Exclude', () => {
     await waitFor(() => expect(live()).toHaveTextContent('Barros 2020: Exclude, Animal study saved'));
   });
 
+  it('the line of the last answer keeps its own row on a wider bar, because it holds a reason', async () => {
+    backend();
+    mount();
+    await reading('Barros');
+    ask();
+    key('2');
+    await title('Costa');
+    const bar = screen.getByText('You: Exclude,').closest('.flex-wrap');
+    expect(bar).toHaveClass('@[64rem]/answerbar:flex-nowrap');
+    expect(bar).not.toHaveClass('@[50rem]/answerbar:flex-nowrap');
+  });
+
   it.each([
     ['the panel open on Criteria: asked there', false, true],
     ['the panel closed: the list rises above the bar', false, false],
@@ -297,6 +309,16 @@ describe('Full text: the PDF', () => {
     await reading('Dias');
     await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(screen.queryByText(/you answered/)).toBeNull();
+  });
+
+  it('its box and that of the parsed text show the focus: outline-hidden alone would leave the style at none', async () => {
+    const shown = ['focus-visible:outline-solid', 'focus-visible:outline-2'];
+    backend();
+    mount();
+    await reading('Barros');
+    expect(await pdfBox()).toHaveClass(...shown);
+    await userEvent.click(button(/parsed text/i));
+    expect(await screen.findByRole('region', {name: 'Parsed text'})).toHaveClass(...shown);
   });
 
   it('the scroll keys move the PDF from the title, also with single keys off, and on the next record', async () => {
