@@ -40,6 +40,14 @@ export async function mark(seat: Seat, kind: "final" | "amendment" | "withdrawn"
   return call<Read>(seat, "protocol/marks", { kind, base_version, last_mark: marks!.last, reason });
 }
 
+/** To the Search view by its entry in the sidebar, while that is shown: an address opened anew would drop the page's edits. */
+export async function goToSearchView(page: Page): Promise<void> {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.getByTestId("app-shell").getByRole("complementary").getByRole("button", { name: /^Search/ }).click();
+  await expect(page).toHaveURL(/protocolTab=search/);
+  await expect(page.getByRole("heading", { name: "Start a search strategy" })).toBeVisible();
+}
+
 /** The first choice of who decides: from here on, screening has begun. */
 export async function beginScreening(seat: Seat): Promise<void> {
   const choice = { title_abstract: "one_person", full_text: "one_person", expected_title_abstract_id: null, expected_full_text_id: null };
@@ -67,7 +75,7 @@ export async function savedProject(page: Page, label: string, fields: Fields): P
  * A new window on the project's protocol, nothing shared: its owner's, or another person's, who with
  * a `role` is a member from now on. A `browser` page of the test's own (a touch one) is used as is.
  */
-export async function windowOf(at: Browser | Page, projectId: string, email = OWNER_EMAIL, role?: "manager" | "reviewer"): Promise<Seat> {
+export async function windowOf(at: Browser | Page, projectId: string, email = OWNER_EMAIL, role?: "manager" | "reviewer" | "viewer"): Promise<Seat> {
   let page: Page;
   if ("newContext" in at) {
     const context = await at.newContext({ baseURL: loadE2EEnv().frontendUrl });

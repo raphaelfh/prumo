@@ -36,7 +36,7 @@ import { FIXTURE_PASSWORD, REVIEWER_B_EMAIL, REVIEWER_C_EMAIL } from "../_fixtur
 import { arrowDownTo } from "../_fixtures/keyboard";
 import { createProject, made, removeMade, uniqueName } from "../_fixtures/new-project";
 import { expectFitsPhone, settled, touchPage } from "../_fixtures/phone";
-import { mark, openProtocolOf, savedProject, saveOnPage, stored, touchProject, windowOf } from "../_fixtures/protocol-final";
+import { goToSearchView, mark, openProtocolOf, savedProject, saveOnPage, stored, touchProject, windowOf } from "../_fixtures/protocol-final";
 import { barFaults, setBarWidth } from "../_fixtures/top-bar";
 
 const BASE: Fields = {
@@ -386,6 +386,9 @@ test.describe("The Export menu and the Word file", () => {
       };
       await open();
       await sweep(target, "the previous API, a long version label");
+      await open();
+      await goToSearchView(target);
+      await sweep(target, "the previous API, in Search");
       if (!touch) return;
       change = (data) => {
         nothingMissing(data);

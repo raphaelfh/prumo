@@ -34,6 +34,7 @@ import { expectFitsPhone, settled, touchPage } from "../_fixtures/phone";
 import {
   beginScreening,
   choose,
+  goToSearchView,
   mark,
   more,
   openProtocolOf,
@@ -576,11 +577,12 @@ test.describe("The final mark", () => {
     }
   });
 
-  /** The bar at each width with something to save, which is when it is fullest. */
-  async function sweep(seat: Seat, widths: number[], name: string, labelled: boolean): Promise<void> {
+  /** The bar at each width with something to save, which is when it is fullest: in the document, or in the Search view. */
+  async function sweep(seat: Seat, widths: number[], name: string, labelled: boolean, view: "document" | "search" = "document"): Promise<void> {
     const { page } = seat;
     await openProtocolOf(seat);
     await title(page).fill("Unsaved title");
+    if (view === "search") await goToSearchView(page);
     for (const width of widths) {
       const where = `${name}, a bar of ${width}px`;
       await setBarWidth(page, width);
@@ -601,6 +603,7 @@ test.describe("The final mark", () => {
     for (const [name, text, step] of STATES) {
       await step(seat);
       await sweep(seat, widths, name, text !== null);
+      if (name === "final with changes") await sweep(seat, widths, `${name}, in Search`, true, "search");
     }
     // The longest it gets: many versions, many changes.
     await page.route(/\/api\/v1\/projects\/[0-9a-f-]{36}\/protocol$/, async (route) => {

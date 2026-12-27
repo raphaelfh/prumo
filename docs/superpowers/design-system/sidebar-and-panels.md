@@ -1,10 +1,10 @@
 ---
 status: stable
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-27
 owner: '@raphaelfh'
 ---
 
-> **Status:** Stable · Last reviewed: 2026-12-26 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-27 · Owner: @raphaelfh
 
 # Side Panels — Design System
 
@@ -69,9 +69,11 @@ A nested group (Planning & Protocol) opens and closes by its label, a button wit
 the rail and the drawer (`stores/sidebarNests.ts`). The label is small muted text in sentence case
 (`text-[11px] font-medium text-muted-foreground`), and its children are ordinary nav items (§4)
 hung on a hairline under it (`border-l border-border`). The child whose view is shown carries the
-active state; the group takes the active look only while it is closed over that child. The children of Planning & Protocol are the five sections of the
-protocol document: `?tab=protocol` stays one routable section with one shortcut (`G P`, on Research
-question). While the page is open it tells the sidebar, through `stores/protocolOutline.ts`, which section
+active state; the group takes the active look only while it is closed over that child. The children of Planning & Protocol are Research
+question, Eligibility, Search, Methods and Registration, all of `?tab=protocol`, which stays one routable
+section. Four are places of the document; Search opens a view of its own (`protocolTab=search`), where the
+search strategy is edited. Research question has the shortcut `G P` and Search has `G F`; the section
+Sources, outside the group, has none. While the page is open it tells the sidebar, through `stores/protocolOutline.ts`, which section
 is on screen and how many needed fields each has left (`SectionStatus`, in the place of the shortcut). The
 Criteria board is not an entry: it is a view of Research question, chosen at the top of that section
 (`ProtocolViewTabs`). A group with one child still renders as a
@@ -110,7 +112,7 @@ group, so the next child needs no layout change. Nothing is listed in it before 
 | Class | Pattern | Example |
 |---|---|---|
 | Toggle a panel | `⌘<letter>`, `⌘⇧<letter>` for an opposite-edge twin | `⌘B` (sidebar), `⌘⇧B` (articles / run source panel), `⌘\` (inspector, run section rail) |
-| Navigate to a section / open switcher | `G` then `<letter>` | `G O` (overview), `G P` (protocol), `G A` (articles), `G S` (project switcher) |
+| Navigate to a section / open switcher | `G` then `<letter>` | `G O` (overview), `G P` (protocol), `G F` (search, in the protocol), `G A` (articles), `G S` (project switcher) |
 | Global action | `⌘<letter>` or `⌘<symbol>` | `⌘,` (settings), `⌘⇧Q` (sign out) |
 | Contextual action | single letter | `J` / `K` (next / previous article, run screens); others reserved (article selection, screening decisions etc.) |
 

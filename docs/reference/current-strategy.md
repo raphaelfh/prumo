@@ -40,6 +40,10 @@ The text **must not be logged**, put in an error message or a URL.
 
 ## The protocol's query
 
+The strategy is edited in the Search view of the protocol page (`?tab=protocol&protocolTab=search`),
+and **Save to protocol**, there under the PubMed total, writes its query and limits in the protocol
+(`POST /protocol/search`, managers only).
+
 The protocol's search text is free text that may hold a query printed by prumo.
 `backend/app/services/search/protocol_query.py` is the one place that says which. It
 **checks no membership**: the caller has passed the project's gate. No query or protocol
