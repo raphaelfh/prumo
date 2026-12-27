@@ -133,6 +133,33 @@ describe("a colleague's ruling with another reason", () => {
   });
 });
 
+// Title/abstract sends no reason, but an older ruling there may hold one.
+describe('a ruling given without a reason, where the one that stands has one', () => {
+  beforeEach(() => {
+    server.canResolve = true;
+  });
+
+  it('Keep after a ruling that failed sends nothing: the reason still stands', async () => {
+    server.colleagueRules('r1', 'exclude', POPULATION);
+    server.failures = [{error: offline()}];
+    void queue.rule(ref('r1'), {decision: 'include', ruledOn: ['d1', 'd2'], seen: 'theirs1'});
+    await pass(300);
+    const kept = queue.rule(ref('r1'), {decision: 'exclude', ruledOn: ['d1', 'd2'], seen: 'theirs1', keeps: true});
+    await pass(600);
+    await expect(kept).resolves.toBe(true);
+    expect(server.log).toEqual([]);
+    expect(server.settled.get('r1')).toMatchObject({decision: 'exclude', exclusion_reason: POPULATION});
+  });
+
+  it('a colleague who excluded it meanwhile settled it the same way', async () => {
+    void queue.rule(ref('r1'), {decision: 'exclude', ruledOn: ['d1', 'd2'], seen: null});
+    server.colleagueRules('r1', 'exclude', POPULATION);
+    await pass(600);
+    expect(queue.snapshot().failed).toBeNull();
+    expect(said()).toBe('R1: A colleague settled this record the same way.');
+  });
+});
+
 describe('skip', () => {
   it('opens the next, then the first skipped, and stores nothing', async () => {
     press('include');
