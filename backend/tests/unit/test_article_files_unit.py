@@ -271,16 +271,32 @@ async def test_register_uploaded_file_enqueue_failure_marks_parse_failed(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("blocks", ["parse", "sweep"])
-async def test_a_broker_that_does_not_answer_stalls_no_other_request(
-    blocks: str, _no_storage_sweep_enqueue: MagicMock
+async def test_with_the_queue_away_nothing_is_published(
+    _queue_answers: MagicMock,
 ) -> None:
-    """A publish blocks for as long as the broker is away: the event loop goes on meanwhile."""
+    """A publish without a broker tries again for about 20 seconds before it says so."""
+    _queue_answers.return_value = False
+    svc, _ = _make_service()
+    af = _fake_article_file(uuid4(), uuid4())
+    svc._repo.get_by_id = AsyncMock(return_value=af)
+    with patch(_INGEST) as ingest, pytest.raises(ParseEnqueueError):
+        await svc.reparse(article_file_id=af.id, project_id=uuid4(), user_id="u", trace_id=None)
+    ingest.return_value.enqueue_parse_at_ingest.assert_not_called()
+    assert af.extraction_status == "parse_failed"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("blocks", ["probe", "parse", "sweep"])
+async def test_a_broker_that_does_not_answer_stalls_no_other_request(
+    blocks: str, _no_storage_sweep_enqueue: MagicMock, _queue_answers: MagicMock
+) -> None:
+    """A call to the broker blocks while it is away: the event loop goes on meanwhile."""
     other_served = threading.Event()
     served_meanwhile: list[bool] = []
 
-    def publish(**_kwargs: object) -> None:
+    def publish(**_kwargs: object) -> bool:
         served_meanwhile.append(other_served.wait(timeout=2))
+        return True
 
     async def other_request() -> None:
         other_served.set()
@@ -288,7 +304,8 @@ async def test_a_broker_that_does_not_answer_stalls_no_other_request(
     svc, _ = _make_service()
     with patch(_INGEST) as ingest:
         parse = ingest.return_value.enqueue_parse_at_ingest
-        (parse if blocks == "parse" else _no_storage_sweep_enqueue).side_effect = publish
+        call = {"probe": _queue_answers, "parse": parse, "sweep": _no_storage_sweep_enqueue}
+        call[blocks].side_effect = publish
         await asyncio.gather(
             svc.register_uploaded_file(
                 project_id=uuid4(),

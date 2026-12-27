@@ -25,6 +25,7 @@ from app.models.article import ArticleFile
 from app.repositories.article_repository import ArticleFileRepository
 from app.services.article_file_ingest_service import ArticleFileIngestService
 from app.services.article_storage_sweep_service import enqueue_storage_sweep
+from app.worker.queue_health import QueueUnavailableError, is_queue_available
 
 logger = get_logger(__name__)
 
@@ -210,9 +211,15 @@ class ArticleFileService:
         user_id: str,
         trace_id: str | None,
     ) -> bool:
-        """Enqueue the parse; True when queued, else the row is committed ``parse_failed``."""
+        """Enqueue the parse; True when queued, else the row is committed ``parse_failed``.
+
+        Both broker calls block, so they run in a thread: on the event loop every request
+        would wait. The probe comes first because its timeouts are short: with the broker
+        away, a publish tries again for about 20 seconds before it raises.
+        """
         try:
-            # A publish blocks while the broker is away: on the event loop, every request would wait.
+            if not await asyncio.to_thread(is_queue_available):
+                raise QueueUnavailableError("the queue did not answer")
             await asyncio.to_thread(
                 ArticleFileIngestService().enqueue_parse_at_ingest,
                 article_file_id=article_file.id,
