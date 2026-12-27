@@ -18,7 +18,7 @@ owner: '@raphaelfh'
 
 ## Global Constraints
 
-- **Starts only after PR 1178 (screening) is merged to `dev`**, and after migration number 0116 is announced to the other two sessions.
+- Starts before PR 1178 (screening, no migration) is merged: `dev` is merged again, and the API types regenerated, in Task 8. Migration number 0116 is announced to the other two sessions.
 - `$WT` is the worktree root (branch `feat/search-planning-server`). Each shell is new, so every command starts with `. ~/.cache/prumo-planning.env && cd "$WT"` (or `"$WT/backend"`). Commands in the tasks omit it. Never print `backend/.env`. If `node_modules` is empty, run `npm ci --prefer-offline` once.
 - **The local Supabase database is shared.** Tests and Alembic run only on `prumo_planning_private` (recipe below), with `pg` in front. Never `make db-fresh`, `make reset-db`, `alembic stamp`, nor a migration on the shared one.
 - **No model call and no outside call in a test.** PubMed is `PubMedStub`, Redis `MemoryRedis`.
@@ -144,7 +144,7 @@ The web image migrates at boot. Then: an old web or worker ignores the table and
 
 **Rules:** Copy the shape of `0113_protocol_marks.py` and `models/protocol_mark.py`. `revision = "0116_search_strategy_versions"`, `down_revision = "0115_search_suggestions"`; `SET LOCAL lock_timeout = '10s'` first. Columns: `project_id` FK CASCADE; `strategy_version` BigInteger; `document` JSONB; `query_text` Text; `created_by` FK `profiles` RESTRICT; `created_at` timestamptz default `clock_timestamp()`; all NOT NULL. Checks, with short names: `strategy_version` (`strategy_version >= 1`), `document` (`jsonb_typeof(document) = 'object'`), `query_text` (`query_text ~ '\S'`). Indexes `(project_id, created_at)` and `(created_by)`. Trigger `BEFORE UPDATE OR DELETE FOR EACH ROW` on its own function `public.refuse_search_strategy_version_change()` (`SET search_path = ''`, EXECUTE revoked from PUBLIC, anon, authenticated), with the project-delete exception written as in 0113. RLS on, one policy `deny_all`, `REVOKE ALL` from anon and authenticated. Downgrade drops table, then function.
 
-- [ ] **Step 1: Gate.** `git fetch origin dev && git merge origin/dev`, then `git ls-tree --name-only origin/dev backend/alembic/versions/ | grep -E '/[0-9]{4}_' | tail -3`. Expected: the last is `0115_search_suggestions.py`, and `gh pr view 1178 --json state -q .state` says `MERGED`. If 0116 is taken, use the next number everywhere in this plan and chain on that head. Then create the private database.
+- [ ] **Step 1: Gate.** `git fetch origin dev && git merge origin/dev`, then `git ls-tree --name-only origin/dev backend/alembic/versions/ | grep -E '/[0-9]{4}_' | tail -3`. Expected: the last is `0115_search_suggestions.py`. If 0116 is taken, use the next number everywhere in this plan and chain on that head. The private database exists already.
 - [ ] **Step 2: Failing tests.** In `test_search_strategy_versions_table.py`, raw SQL as `test_protocol_marks_table.py`:
   - `test_a_row_is_never_changed_or_deleted[update|delete]`: `DBAPIError` for the owner role, and the row is still there after the savepoint. `test_deleting_the_project_deletes_its_rows`: `project_delete_service.delete_project_row`, then 0 rows.
   - `test_a_bad_row_is_refused[version_0|array_document|blank_query]`: `IntegrityError`. `test_clients_cannot_reach_it[anon|authenticated]`: SELECT and INSERT refused, by the helper `attempt`.
