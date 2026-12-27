@@ -68,6 +68,7 @@ beforeEach(() => {
   cover.value = false;
   pdf.loads = [];
   pdf.error = null;
+  pdf.held = null;
   localStorage.clear();
   setSingleKeys(true);
   mockViewport(300);
@@ -441,11 +442,17 @@ describe('Full text: the PDF', () => {
   });
 
   it('the viewer announces nothing with each record, and names the state of a file in the menu', async () => {
+    let release = () => {};
+    pdf.held = new Promise((resolve) => (release = resolve));
+    const announced = () => screen.queryAllByRole('status').map((status) => status.textContent).join();
     backend();
     mount();
     await title('Barros');
+    expect(await screen.findByText('Loading PDF...')).toBeInTheDocument();
+    expect(announced()).not.toContain('Loading PDF');
+    release();
     await pdfBox();
-    for (const status of screen.queryAllByRole('status')) expect(status).not.toHaveTextContent(/Loading PDF|Parsed text ready/);
+    expect(announced()).not.toContain('Parsed text ready');
     fireEvent.keyDown(screen.getByRole('combobox', {name: 'Select document'}), {key: 'Enter'});
     expect(await screen.findByRole('option', {name: /Parsed text ready.*main-1\.pdf/})).toBeInTheDocument();
   });

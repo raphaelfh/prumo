@@ -102,7 +102,22 @@ beforeEach(() => {
 });
 
 describe('BatchPdfAttachDialog', () => {
-  it('pairs picked files by hand, uploads three at a time and retries only the failed one', async () => {
+  it('files paired by hand: one says its report has a main PDF, two say they name the same report', async () => {
+    const user = userEvent.setup();
+    renderButton(rowsFor('Alpha', 'Has PDF Epsilon'));
+    await user.click(screen.getByRole('button', {name: 'Add PDFs'}));
+    await pickFiles(user, 'a.pdf', 'e.pdf', 'f.pdf');
+    await pick(user, 'Report for a.pdf', 'Alpha');
+    await pick(user, 'Report for e.pdf', 'Has PDF Epsilon');
+    await pick(user, 'Report for f.pdf', 'Alpha');
+
+    expect(screen.getAllByText('Already has a main PDF; this file will be added as a supplementary file')).toHaveLength(1);
+    expect(screen.getAllByText('Another file is added to this report')).toHaveLength(2);
+    // Ticked by itself: only the first file of a report that has none.
+    expect(screen.getByRole('button', {name: 'Add 1 PDF'})).toBeEnabled();
+  });
+
+  it('uploads three at a time and retries only the failed one', async () => {
     let active = 0;
     let peak = 0;
     const failOnce = new Set(['d.pdf']);
@@ -115,19 +130,14 @@ describe('BatchPdfAttachDialog', () => {
       return {ok: true, data: {parseQueued: true}};
     });
     const user = userEvent.setup();
-    renderButton(rowsFor('Alpha', 'Beta', 'Gamma', 'Delta', 'Has PDF Epsilon'));
+    renderButton(rowsFor('Alpha', 'Beta', 'Gamma', 'Delta'));
     await user.click(screen.getByRole('button', {name: 'Add PDFs'}));
-    await pickFiles(user, 'a.pdf', 'b.pdf', 'c.pdf', 'd.pdf', 'e.pdf', 'f.pdf');
+    await pickFiles(user, 'a.pdf', 'b.pdf', 'c.pdf', 'd.pdf');
 
     await pick(user, 'Report for a.pdf', 'Alpha');
     await pick(user, 'Report for b.pdf', 'Beta');
     await pick(user, 'Report for c.pdf', 'Gamma');
     await pick(user, 'Report for d.pdf', 'Delta');
-    await pick(user, 'Report for e.pdf', 'Has PDF Epsilon');
-    await pick(user, 'Report for f.pdf', 'Alpha');
-
-    expect(screen.getAllByText('Already has a main PDF; this file will be added as a supplementary file')).toHaveLength(1);
-    expect(screen.getAllByText('Another file is added to this report')).toHaveLength(2);
     await user.click(screen.getByRole('button', {name: 'Add 4 PDFs'}));
 
     expect(await screen.findByRole('button', {name: 'Retry failed (1)'})).toBeInTheDocument();

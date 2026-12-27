@@ -412,7 +412,7 @@ describe('Full text, look again: Back, Undo and the PDF', () => {
     expect(await screen.findByText('The PDF')).toBeInTheDocument();
     await waitFor(() => expect(heading).toHaveFocus());
     expect(answers()).toEqual(['Exclude', 'Keep Not retrieved', 'Include']);
-    expect(screen.getByText(/The outcome stays Not retrieved until/)).toBeInTheDocument();
+    expect(screen.getByText('This record has a PDF. The outcome stays Not retrieved until a reviewer changes it.')).toBeInTheDocument();
     expect(state.decisions).toEqual([]);
   });
 

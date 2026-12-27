@@ -150,19 +150,19 @@ describe('ScreeningRecordList — windowed rows', () => {
     renderWorkspace();
     const first = await screen.findByRole('button', {name: 'Record 0'});
     // Precondition: the target is outside the first window.
-    expect(screen.queryByRole('button', {name: 'Record 60'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Record 30'})).toBeNull();
     first.focus();
-    // 61 synchronous presses: userEvent's per-key async round trips exceed the
-    // timeout under a loaded full-suite run.
-    for (let step = 0; step <= 60; step++) fireEvent.keyDown(document.activeElement ?? document.body, {key: 'j'});
-    const target = await screen.findByRole('button', {name: 'Record 60'});
+    // Each press renders the whole workspace, so no more of them than leave the
+    // window, and synchronous: a loaded machine takes 250 ms for one.
+    for (let step = 0; step <= 30; step++) fireEvent.keyDown(document.activeElement ?? document.body, {key: 'j'});
+    const target = await screen.findByRole('button', {name: 'Record 30'});
     await waitFor(() => expect(document.activeElement).toBe(target));
     const cursor = document.querySelector('[data-cursor="true"]');
-    expect(cursor).toHaveAttribute('data-record-row', 'art60');
-    expect(cursor).toHaveAttribute('aria-rowindex', '62');
+    expect(cursor).toHaveAttribute('data-record-row', 'art30');
+    expect(cursor).toHaveAttribute('aria-rowindex', '32');
 
     await user.keyboard('{Enter}');
-    expect(await screen.findByRole('heading', {name: 'Record 60'})).toBeInTheDocument();
+    expect(await screen.findByRole('heading', {name: 'Record 30'})).toBeInTheDocument();
   });
 
   it('a cursor move to an unmounted row scrolls it in and focus lands on it, so Enter opens it', async () => {
