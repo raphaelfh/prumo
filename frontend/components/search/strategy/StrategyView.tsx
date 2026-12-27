@@ -51,6 +51,8 @@ export function StrategyView(props: StrategyViewProps) {
   const [startingOver, setStartingOver] = useState(false);
   // The conflict whose dialog was closed without a choice.
   const [dismissed, setDismissed] = useState<StrategyDraft['conflict']>(null);
+  // The concept that the person opened: `undefined` while nobody chose, `null` once they closed it.
+  const [chosen, setChosen] = useState<string | null | undefined>(undefined);
   const root = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLButtonElement>(null);
   const statusLine = useRef<HTMLDivElement>(null);
@@ -74,6 +76,9 @@ export function StrategyView(props: StrategyViewProps) {
   );
 
   const concepts = strategyDocument?.mode === 'blocks' ? strategyDocument.concepts : null;
+  // By its id, never its place: another version may reorder them, or lack it.
+  const openId =
+    chosen === null ? null : ((concepts?.find(({id}) => id === chosen) ?? concepts?.[0])?.id ?? null);
   // After a changed strategy it is read again: the next press is about the version then on screen.
   const suggestions = useSuggestions(projectId, visible && canAsk && concepts !== null, draft.reload);
   // A concept with a run open says it itself.
@@ -202,6 +207,8 @@ export function StrategyView(props: StrategyViewProps) {
                 }
                 locked={conflict !== null}
                 visible={visible}
+                openId={openId}
+                onOpen={setChosen}
                 onEdit={draft.edit}
                 onUnfinished={onUnfinished}
               />
@@ -269,6 +276,7 @@ export function StrategyView(props: StrategyViewProps) {
         onConfirm={() => {
           setStartingOver(false);
           setPasting(null);
+          setChosen(undefined);
           draft.startOver();
         }}
         onCloseAutoFocus={(event) =>

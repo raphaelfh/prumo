@@ -10,6 +10,8 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
 import {
+  conceptHeader,
+  openConcept,
   renderSearch,
   serveSearches,
   serveStrategy,
@@ -116,8 +118,9 @@ describe('ConceptList', () => {
     await press('Add a concept');
     expect(nameBox(concept('Concept 1'))).toHaveFocus();
     await saved(api, [{name: 'Adults'}, {name: 'Concept 1'}]);
+    await openConcept('Adults');
     await press('Remove concept', concept('Adults'));
-    expect(nameBox(concept('Concept 1'))).toHaveFocus();
+    expect(conceptHeader('Concept 1')).toHaveFocus();
     await saved(api, [{name: 'Concept 1'}]);
   });
 
@@ -217,8 +220,8 @@ describe('ConceptList', () => {
     expect(people.getByText('heart failure')).toBeInTheDocument();
     expect(people.getByText('Title or abstract')).toBeInTheDocument();
     expect(people.getByText('With narrower headings')).toBeInTheDocument();
-    for (const role of ['textbox', 'button', 'checkbox', 'radio'])
-      expect(people.queryAllByRole(role)).toEqual([]);
+    for (const role of ['textbox', 'checkbox', 'radio']) expect(people.queryAllByRole(role)).toEqual([]);
+    expect(people.getAllByRole('button')).toEqual([conceptHeader('People')]);
     for (const name of ['Add a concept', 'Use Outcomes', 'Keywords of the protocol', 'Add sepsis'])
       expect(screen.queryByRole('button', {name})).toBeNull();
     expect(screen.queryByText(/goes to the U\.S\. National Library/)).toBeNull();
@@ -244,7 +247,9 @@ describe('ConceptList', () => {
   it('a name cleared and a term half typed stay in their boxes while another term is saved', async () => {
     const api = start(blocks(['People', []], ['Test', []]));
     const people = await findConcept('People');
+    await openConcept('Test');
     await userEvent.type(termBox(concept('Test')), 'half a te');
+    await openConcept('People');
     await userEvent.type(termBox(people), 'sepsis{Enter}');
     await userEvent.clear(nameBox(people));
     await saved(api, [
@@ -252,9 +257,10 @@ describe('ConceptList', () => {
       {name: 'Test', terms: []},
     ]);
     expect(nameBox(people)).toHaveValue('');
-    expect(termBox(concept('Test'))).toHaveValue('half a te');
     await userEvent.tab();
     expect(nameBox(people)).toHaveValue('People');
+    await openConcept('Test');
+    expect(termBox(concept('Test'))).toHaveValue('half a te');
     expect(api.puts).toHaveLength(1);
   });
 
@@ -498,8 +504,10 @@ describe('ConceptList', () => {
     toasts();
     const api = start(blocks(['People', [word('adults')]], ['Extra', []]));
     await findConcept('People');
+    await openConcept('Extra');
     await press('Remove concept', concept('Extra'));
     await saved(api, [{name: 'People'}]);
+    expect(conceptHeader('People')).toHaveFocus();
     expect(screen.queryByRole('button', {name: 'Undo'})).toBeNull();
   });
 
@@ -521,6 +529,7 @@ describe('ConceptList', () => {
     await press('Undo');
     expect(screen.queryByRole('group', {name: 'C1'})).toBeNull();
     expect(screen.getByRole('button', {name: 'Undo'})).toBeInTheDocument();
+    await openConcept('C10');
     await press('Remove concept', concept('C10'));
     await press('Undo');
     await waitFor(() => expect(sent(api)[0]).toMatchObject({name: 'C1'}), {timeout: 3000});
@@ -535,7 +544,9 @@ describe('ConceptList', () => {
     expect(people.getByText(why)).toBeInTheDocument();
     expect(termBox(people)).toHaveAccessibleDescription(why);
     expect(termBox(people)).toHaveAttribute('readonly');
-    expect(concept('Test').queryByText(why)).toBeNull();
     expect(people.getByRole('button', {name: 'Keywords of the protocol'})).toBeDisabled();
+    await openConcept('Test');
+    expect(concept('Test').queryByText(why)).toBeNull();
+    expect(termBox(concept('Test'))).not.toHaveAttribute('readonly');
   });
 });

@@ -12,8 +12,9 @@ import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import type {Suggestions} from '@/hooks/search/useSuggestions';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
-import {hasTerm, MAX_TERMS, type BlocksStrategy, type Term} from '@/lib/search/strategyDocument';
+import {MAX_TERMS, type BlocksStrategy, type Term} from '@/lib/search/strategyDocument';
 import {runMessage} from '@/lib/search/suggestionMessages';
+import {waitingCandidates} from '@/lib/search/suggestionState';
 import {cn} from '@/lib/utils';
 import type {SuggestionRun, SuggestionsRead, Verdict} from '@/services/suggestionService';
 
@@ -94,8 +95,7 @@ export function SuggestTerms(props: SuggestTermsProps) {
   const unread = suggestions.lostSight(concept.id);
   const working = busy && !unread;
   const unsaved = closed === 'failed' || closed === 'conflict';
-  const rows =
-    run?.candidates.filter(({index, term}) => !suggestions.decided(run, index) && !hasTerm(concept, term)) ?? [];
+  const rows = waitingCandidates(suggestions, concept);
   const refusal = suggestions.refusal?.conceptId === concept.id ? suggestions.refusal.message : null;
   const message = run && !busy ? runMessage(run) : null;
   const failure = run?.status === 'failed' && !refusal ? message : null;

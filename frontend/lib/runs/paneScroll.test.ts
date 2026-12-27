@@ -80,6 +80,21 @@ describe('scrollIntoPane', () => {
     parent.remove();
   });
 
+  it.each([
+    ['in sight', 440, 100],
+    ['above', 10, 70],
+    ['below', 920, 120],
+  ])('nearest leaves an element in sight where it is, and brings one above or below just inside: %s', (_, top, scrolled) => {
+    const parent = pane(3000, 900);
+    const child = withChild(parent);
+    parent.scrollTop = 100;
+    // The pane shows 40 to 940.
+    boxes(child, top, 40, parent, 40, 900);
+    scrollIntoPane(child, 'nearest');
+    expect(parent.scrollTop).toBe(scrolled);
+    parent.remove();
+  });
+
   it('falls back to the browser when nothing overflows yet', () => {
     const parent = pane(600, 600);
     const child = withChild(parent);

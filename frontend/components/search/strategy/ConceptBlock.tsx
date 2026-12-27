@@ -1,13 +1,15 @@
 /**
- * One concept: its name, its terms and the ways to add one. A name that cannot
- * be saved and a term half typed stay in their boxes; the document keeps the
- * last good ones.
+ * One concept: its header and, while it is open, its name, its terms and the
+ * ways to add one. Closed, all of it stays mounted: a name that cannot be saved
+ * and a term half typed stay in their boxes, and the header says so. The
+ * document keeps the last good ones.
  */
 import {Trash2} from 'lucide-react';
 import {useEffect, useId, useRef, useState} from 'react';
 
 import {IconButton} from '@/components/patterns/IconButton';
 import {AddTermBox} from '@/components/search/strategy/AddTermBox';
+import {ConceptHeader} from '@/components/search/strategy/ConceptHeader';
 import {SuggestTerms, type Closed} from '@/components/search/strategy/SuggestTerms';
 import {TermRow} from '@/components/search/strategy/TermRow';
 import {Input} from '@/components/ui/input';
@@ -29,6 +31,7 @@ import {
   type BlocksStrategy,
   type Term,
 } from '@/lib/search/strategyDocument';
+import {suggestionState, type SuggestionState} from '@/lib/search/suggestionState';
 import type {StrategyRead} from '@/services/strategyService';
 
 type Concept = BlocksStrategy['concepts'][number];
@@ -42,6 +45,10 @@ export type ChangeBlocks = (apply: (document: BlocksStrategy) => BlocksStrategy,
 interface ConceptBlockProps {
   projectId: string;
   concept: Concept;
+  /** Its place in the query, from 1. */
+  number: number;
+  open: boolean;
+  onToggle: () => void;
   /** The protocol's own words for its element: shown, never made a term. */
   protocolText: string;
   /** The keywords of the protocol, each once. */
@@ -62,6 +69,15 @@ interface ConceptBlockProps {
   onUnfinished: OnUnfinished;
 }
 
+function suggestionNote(state: SuggestionState): string | null {
+  if (state === null) return null;
+  if (typeof state === 'number') {
+    return state === 1 ? t('strategy', 'closedOne') : fill(t('strategy', 'closedMany'), {n: state});
+  }
+  if (state === 'working') return t('strategy', 'closedSuggesting');
+  return t('strategy', state === 'nothing' ? 'closedNothing' : 'closedProblem');
+}
+
 /** Stable while a term changes how it is matched, so its row keeps the focus. */
 function rowKeys(terms: Term[]): string[] {
   const seen = new Map<string, number>();
@@ -74,8 +90,9 @@ function rowKeys(terms: Term[]): string[] {
 }
 
 export function ConceptBlock(props: ConceptBlockProps) {
-  const {projectId, concept, protocolText, saved, countOf, canReview, locked, autoFocus, onChange, onRemove} =
+  const {projectId, concept, open, protocolText, saved, countOf, canReview, locked, autoFocus, onChange, onRemove} =
     props;
+  const panelId = useId();
   const errorId = useId();
   const fullId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -142,89 +159,108 @@ export function ConceptBlock(props: ConceptBlockProps) {
   });
   const keys = rowKeys(concept.terms);
   const reasonId = full ? fullId : undefined;
+  const notes =
+    open || !canReview
+      ? []
+      : [
+          problem && t('strategy', 'closedName'),
+          box.text.trim() && t('strategy', 'closedTerm'),
+          box.pending && t('strategy', 'closedLooking'),
+          // Of those on screen while MeSH is asked, one is chosen already.
+          box.headings && !box.pending && t('strategy', 'closedHeadings'),
+          suggestionNote(suggestionState(props.suggestions, concept)),
+        ].filter((note): note is string => Boolean(note));
 
   return (
-    <div role="group" aria-label={concept.name} className="grid gap-2 py-2">
-      {canReview ? (
-        <div className="flex items-center gap-1">
-          <Input
-            ref={nameRef}
-            data-concept-name
-            size="sm"
-            className="font-medium"
-            aria-label={t('strategy', 'conceptName')}
-            aria-invalid={problem !== null}
-            aria-describedby={problem ? errorId : undefined}
-            readOnly={locked}
-            value={name}
-            onChange={(event) => rename(oneLine(event.target.value))}
-            onFocus={() => setTyping(true)}
-            onBlur={() => {
-              setTyping(false);
-              if (nameProblem(name) === 'empty') setName(concept.name);
-            }}
-          />
-          <IconButton label={t('strategy', 'removeConcept')} icon={<Trash2 />} disabled={locked} onClick={onRemove} />
-        </div>
-      ) : (
-        <h3 className="font-medium text-foreground">{concept.name}</h3>
-      )}
-      {canReview && problem && (
-        <p id={errorId} role="alert" className="text-destructive">
-          {t('strategy', problem === 'empty' ? 'nameEmpty' : 'nameLong')}
-        </p>
-      )}
-      {protocolText && (
-        <p className="text-xs text-muted-foreground">
-          {t('strategy', 'fromProtocol')}: {protocolText}
-        </p>
-      )}
-      {concept.terms.length > 0 && (
-        <ul ref={list} className="grid gap-1">
-          {concept.terms.map((term, index) => (
-            <TermRow
-              key={keys[index]}
-              term={term}
-              canReview={canReview}
-              locked={locked}
-              visible={props.visible}
-              meshPending={box.pending}
-              count={countOf(term)}
-              onChange={(next) => replace(index, next)}
-              onSynonyms={box.synonymsOf}
-              onRemove={() => remove(index)}
+    <div role="group" aria-label={concept.name} className="py-1">
+      <ConceptHeader
+        number={props.number}
+        name={concept.name}
+        terms={concept.terms.length}
+        open={open}
+        panelId={panelId}
+        notes={notes}
+        onToggle={props.onToggle}
+      />
+      <div id={panelId} hidden={!open} className="grid gap-2 py-2">
+        {canReview && (
+          <div className="flex items-center gap-1">
+            <Input
+              ref={nameRef}
+              size="sm"
+              className="font-medium [@media(pointer:coarse)]:min-h-11"
+              aria-label={t('strategy', 'conceptName')}
+              aria-invalid={problem !== null}
+              aria-describedby={problem ? errorId : undefined}
+              readOnly={locked}
+              value={name}
+              onChange={(event) => rename(oneLine(event.target.value))}
+              onFocus={() => setTyping(true)}
+              onBlur={() => {
+                setTyping(false);
+                if (nameProblem(name) === 'empty') setName(concept.name);
+              }}
             />
-          ))}
-        </ul>
-      )}
-      {canReview && (
-        <>
-          {full && (
-            <p id={fullId} className="text-xs text-muted-foreground">
-              {fill(t('strategy', 'termsFull'), {n: MAX_TERMS})}
-            </p>
-          )}
-          <AddTermBox
-            box={box}
-            concept={concept}
-            keywords={props.keywords}
-            disabled={locked || full}
-            reasonId={reasonId}
-            boxRef={boxRef}
-            rootRef={boxRoot}
-          />
-          <SuggestTerms
-            projectId={projectId}
-            concept={concept}
-            suggestions={props.suggestions}
-            version={saved?.row_version ?? null}
-            closed={props.closed}
-            full={full}
-            reasonId={reasonId}
-            onAdd={add}
-          />
-        </>
-      )}
+            <IconButton label={t('strategy', 'removeConcept')} icon={<Trash2 />} disabled={locked} onClick={onRemove} />
+          </div>
+        )}
+        {canReview && problem && (
+          <p id={errorId} role="alert" className="text-destructive">
+            {t('strategy', problem === 'empty' ? 'nameEmpty' : 'nameLong')}
+          </p>
+        )}
+        {protocolText && (
+          <p className="text-xs text-muted-foreground">
+            {t('strategy', 'fromProtocol')}: {protocolText}
+          </p>
+        )}
+        {concept.terms.length > 0 && (
+          <ul ref={list} className="grid gap-1">
+            {concept.terms.map((term, index) => (
+              <TermRow
+                key={keys[index]}
+                term={term}
+                canReview={canReview}
+                locked={locked}
+                visible={props.visible && open}
+                meshPending={box.pending}
+                count={countOf(term)}
+                onChange={(next) => replace(index, next)}
+                onSynonyms={box.synonymsOf}
+                onRemove={() => remove(index)}
+              />
+            ))}
+          </ul>
+        )}
+        {canReview && (
+          <>
+            {full && (
+              <p id={fullId} className="text-xs text-muted-foreground">
+                {fill(t('strategy', 'termsFull'), {n: MAX_TERMS})}
+              </p>
+            )}
+            <AddTermBox
+              box={box}
+              concept={concept}
+              keywords={props.keywords}
+              disabled={locked || full}
+              reasonId={reasonId}
+              boxRef={boxRef}
+              rootRef={boxRoot}
+            />
+            <SuggestTerms
+              projectId={projectId}
+              concept={concept}
+              suggestions={props.suggestions}
+              version={saved?.row_version ?? null}
+              closed={props.closed}
+              full={full}
+              reasonId={reasonId}
+              onAdd={add}
+            />
+          </>
+        )}
+      </div>
     </div>
   );
 }

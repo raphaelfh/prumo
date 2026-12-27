@@ -3,7 +3,7 @@
  * header slot and the leave guard. They are two pages: going from one to the other unmounts the first.
  * A test file that opens the Search view mocks `useAuth` itself.
  */
-import {act, render, screen} from '@testing-library/react';
+import {act, render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {QueryClient, QueryClientProvider, type DefaultOptions} from '@tanstack/react-query';
 import {BrowserRouter, Route, Routes, useLocation, useNavigate} from 'react-router';
@@ -295,6 +295,21 @@ export const clickTwice = (element: HTMLElement) =>
     element.click();
     element.click();
   });
+
+/** The button that opens and closes the concept of that name: it is there when the concept is closed too. */
+export function conceptHeader(name: string): HTMLElement {
+  const heading = within(screen.getByRole('group', {name})).getByRole('heading', {level: 3});
+  return within(heading).getByRole('button', {expanded: heading.querySelector('[aria-expanded="true"]') !== null});
+}
+
+/** Only the open concept is reachable by role: a test that acts in another one opens it first. */
+export async function openConcept(name: string): Promise<void> {
+  if (conceptHeader(name).getAttribute('aria-expanded') !== 'true') await userEvent.click(conceptHeader(name));
+}
+
+/** The line under the header that says what waits in a closed concept. */
+export const conceptStatus = (name: string): HTMLElement =>
+  document.getElementById(conceptHeader(name).getAttribute('aria-describedby') ?? '')!;
 
 /** Opens the menu of a term and presses one of its items. */
 export async function termAction(term: string, item: string): Promise<void> {

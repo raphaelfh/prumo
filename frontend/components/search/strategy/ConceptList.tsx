@@ -1,8 +1,8 @@
 /**
- * The concepts of a strategy, joined by AND, and those of the protocol not
- * used, each of which goes in by a press.
+ * The concepts of a strategy, joined by AND, one open at a time, and those of
+ * the protocol not used, each of which goes in by a press.
  */
-import {useEffect, useId, useRef, useState} from 'react';
+import {useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import {toast} from 'sonner';
 
 import {Choice} from '@/components/search/strategy/Choice';
@@ -15,6 +15,7 @@ import type {TermCounts} from '@/hooks/search/useTermCounts';
 import type {OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
+import {scrollIntoPane} from '@/lib/runs/paneScroll';
 import {
   addConcept,
   MAX_CONCEPTS,
@@ -39,18 +40,35 @@ interface ConceptListProps {
   locked: boolean;
   /** The view is on screen. */
   visible: boolean;
+  /** The concept that is open, if one is. */
+  openId: string | null;
+  onOpen: (id: string | null) => void;
   onEdit: StrategyDraft['edit'];
   onUnfinished: OnUnfinished;
 }
 
 export function ConceptList(props: ConceptListProps) {
-  const {projectId, document, page, saved, countOf, locked, onEdit, onUnfinished} = props;
+  const {projectId, document, page, saved, countOf, locked, openId, onOpen, onEdit, onUnfinished} = props;
   const canReview = page.can_review;
   const [added, setAdded] = useState<string | null>(null);
   const fullId = useId();
   const keywords = [...new Set(page.keywords)];
   const root = useRef<HTMLDivElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
+  /** The concept that opens by an act of the person: its header is kept in sight. */
+  const toShow = useRef<string | null>(null);
+  // Before the screen is drawn, with the panel that closed gone already: nothing jumps.
+  useLayoutEffect(() => {
+    const id = toShow.current;
+    toShow.current = null;
+    if (id === null || id !== openId) return;
+    const header = root.current?.querySelector<HTMLElement>('[data-concept-header][aria-expanded="true"]');
+    if (header) scrollIntoPane(header, 'nearest');
+  }, [openId]);
+  const open = (id: string) => {
+    toShow.current = id;
+    onOpen(id);
+  };
   /** What an answer arriving late is applied to: a lookup outlives the render that sent it. */
   const latest = useRef({document, onEdit});
   useEffect(() => {
@@ -74,9 +92,10 @@ export function ConceptList(props: ConceptListProps) {
   };
   const add = (proposal: StrategyPageRead['concepts'][number] | null) => {
     const next = addConcept(document, proposal);
-    if (next === document) return;
-    setAdded(next.concepts[next.concepts.length - 1].id);
-    onEdit(next);
+    if (next === document || !onEdit(next)) return;
+    const {id} = next.concepts[next.concepts.length - 1];
+    setAdded(id);
+    open(id);
   };
   const offerUndo = (index: number) => {
     const concept = document.concepts[index];
@@ -91,17 +110,26 @@ export function ConceptList(props: ConceptListProps) {
         label: t('strategy', 'undo'),
         onClick: (event) => {
           // It stays while it cannot be done: the line by the add controls says why.
-          if (!change(restore)) event.preventDefault();
+          if (change(restore)) open(concept.id);
+          else event.preventDefault();
         },
       },
     });
   };
   const remove = (index: number) => {
-    const names = root.current?.querySelectorAll<HTMLElement>('[data-concept-name]');
-    const neighbour = index + 1 < document.concepts.length ? index + 1 : index - 1;
-    (names?.[neighbour] ?? addButton.current)?.focus();
+    if (!change((current) => removeConcept(current, document.concepts[index].id))) return;
+    // One that comes back takes no focus.
+    setAdded(null);
     if (document.concepts[index].terms.length > 0) offerUndo(index);
-    change((current) => removeConcept(current, document.concepts[index].id));
+    const neighbour = index + 1 < document.concepts.length ? index + 1 : index - 1;
+    const header = root.current?.querySelectorAll<HTMLElement>('[data-concept-header]')[neighbour];
+    if (!header) {
+      addButton.current?.focus();
+      return;
+    }
+    // The pane alone moves, and only as `open` says.
+    header.focus({preventScroll: true});
+    open(document.concepts[neighbour].id);
   };
   const unused = page.concepts.filter(
     (proposal) => !document.concepts.some((concept) => concept.element === proposal.element),
@@ -123,6 +151,9 @@ export function ConceptList(props: ConceptListProps) {
             <ConceptBlock
               projectId={projectId}
               concept={concept}
+              number={index + 1}
+              open={concept.id === openId}
+              onToggle={() => (concept.id === openId ? onOpen(null) : open(concept.id))}
               protocolText={page.concepts.find((p) => p.element === concept.element)?.description ?? ''}
               keywords={keywords}
               saved={saved}

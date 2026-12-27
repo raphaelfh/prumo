@@ -36,11 +36,12 @@ export function findScrollParent(el: HTMLElement | null): HTMLElement | null {
 
 /**
  * Bring `el` to the top of its pane (`start`) or to the middle of it (`center`),
+ * or, only when it is not whole inside the pane, just inside it (`nearest`),
  * moving only that pane. Instant, not smooth: this pane needs over a second to
  * animate a form-length scroll and stalls part-way through, and the scrollspy
  * follows every section the animation drifts past.
  */
-export function scrollIntoPane(el: HTMLElement, block: 'start' | 'center' = 'start'): void {
+export function scrollIntoPane(el: HTMLElement, block: 'start' | 'center' | 'nearest' = 'start'): void {
   const pane = findScrollParent(el);
   if (!pane) {
     // Nothing overflows yet, so no ancestor can be displaced either.
@@ -49,6 +50,14 @@ export function scrollIntoPane(el: HTMLElement, block: 'start' | 'center' = 'sta
   }
   const target = el.getBoundingClientRect();
   const view = pane.getBoundingClientRect();
+  if (block === 'nearest') {
+    const above = target.top - view.top;
+    const below = above + target.height - view.height;
+    if (above < 0) pane.scrollTop += above;
+    // One taller than the pane shows its top.
+    else if (below > 0) pane.scrollTop += Math.min(above, below);
+    return;
+  }
   const gap = block === 'center' ? Math.max((view.height - target.height) / 2, TOP_GAP) : TOP_GAP;
   pane.scrollTop += target.top - view.top - gap;
 }

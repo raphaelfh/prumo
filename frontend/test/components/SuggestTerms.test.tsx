@@ -36,6 +36,7 @@ import {
   blocksStrategy,
   clickTwice,
   lostAnswer,
+  openConcept,
   refusal,
   renderSearch,
   servePubmed,
@@ -257,7 +258,7 @@ describe('SuggestTerms: asking', () => {
 
   it('a read refused during a run says so under that concept, once, and Try again reads again', async () => {
     const {api} = start({runs: [openRun('c2')]}, twoConcepts());
-    await findButton('Outcome');
+    await findButton().then(() => openConcept('Outcome'));
     await group('Outcome').findByText('Asking the AI, then checking each term...');
     api.fail.read = () => refusal(403, 'FORBIDDEN');
     const line = await group('Outcome').findByText(UNREAD, {}, {timeout: 4000});
@@ -276,7 +277,7 @@ describe('SuggestTerms: asking', () => {
   it('polls that keep failing during a run say so under that concept, and Try again reads again', async () => {
     vi.useFakeTimers({shouldAdvanceTime: true});
     const {api} = start({runs: [openRun('c2')]}, twoConcepts());
-    await findButton('Outcome');
+    await findButton().then(() => openConcept('Outcome'));
     await group('Outcome').findByText('Asking the AI, then checking each term...');
     api.fail.read = () => refusal(500, 'INTERNAL_ERROR');
     for (const failed of [1, 2, 3]) {
@@ -300,12 +301,11 @@ describe('SuggestTerms: asking', () => {
 
   it('with a run open in two concepts, each says that it could not be read', async () => {
     const {api} = start({runs: [openRun('c1'), openRun('c2')]}, twoConcepts());
-    await findButton('Outcome');
-    await group('Outcome').findByText('Asking the AI, then checking each term...');
+    await findButton().then(() => openConcept('Outcome'));
     api.fail.read = () => refusal(403, 'FORBIDDEN');
-    expect(await group('Outcome').findByText(UNREAD, {}, {timeout: 4000})).toBeInTheDocument();
-    expect(group().getByText(UNREAD)).toBeInTheDocument();
-    expect(screen.getAllByText(UNREAD)).toHaveLength(2);
+    expect(await group('Outcome').findByText(UNREAD, {}, {timeout: 4000})).toBeVisible();
+    await openConcept('Population');
+    expect(group().getByText(UNREAD)).toBeVisible();
   });
 
   it('a failed read with the open run of a concept no longer there is told under the concepts', async () => {
