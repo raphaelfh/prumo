@@ -1,0 +1,634 @@
+"""One person's own order of the title/abstract records: when it is asked for, what it learns
+from, and that nothing of a colleague enters it. On real Postgres.
+
+``ScreeningOrderService`` is called directly; the last tests run the Celery task itself, on a
+committed project.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import threading
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy import delete, insert, select, text, update
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+
+from app.models.article import Article
+from app.models.screening import ScreeningDecision, ScreeningOrder
+from app.repositories import screening_order_repository
+from app.repositories.screening_order_repository import ScreeningOrderRepository
+from app.services import screening_order_service
+from app.services.screening_order_service import ScreeningOrderService
+from app.services.screening_sorting import AGAIN_EVERY, MIN_EACH, SORTING_VERSION
+from app.worker import queue_health
+from app.worker.celery_app import celery_app
+from app.worker.tasks import screening_order_tasks
+from tests.integration.conftest import SEED
+from tests.integration.helpers.outdated_statistics import outdated_statistics, rereads
+from tests.integration.helpers.screening_fixtures import (
+    add_decision,
+    add_member,
+    add_ruling,
+    enroll_articles,
+    make_screening_article,
+    queue_order,
+    remove_duplicate,
+    withdraw_decision,
+)
+from tests.integration.helpers.shared_fixtures import make_project, throwaway_project
+
+ME = SEED.primary_profile
+START = datetime(2026, 1, 1, tzinfo=UTC)
+Factory = async_sessionmaker[AsyncSession]
+
+
+class Records:
+    """A project's records, each with its article, and answers dated one minute apart."""
+
+    def __init__(self, db: AsyncSession, project_id: UUID) -> None:
+        self.db = db
+        self.project_id = project_id
+        self.articles: dict[UUID, UUID] = {}
+        self.minute = 0
+
+    async def add(self, count: int, title: str = "A record") -> list[UUID]:
+        """The new records' assignment ids."""
+        articles = [
+            await make_screening_article(self.db, self.project_id, title=title)
+            for _ in range(count)
+        ]
+        ids = await enroll_articles(self.db, self.project_id, articles, by=ME)
+        self.articles |= dict(zip(ids, articles, strict=True))
+        return ids
+
+    async def answer(
+        self, assignment_ids: Sequence[UUID], decision: str, *, by: UUID = ME
+    ) -> list[UUID]:
+        """The decision ids."""
+        made = []
+        for assignment_id in assignment_ids:
+            self.minute += 1
+            at = START + timedelta(minutes=self.minute)
+            made.append(await add_decision(self.db, assignment_id, by, decision, created_at=at))
+        return made
+
+    async def answered(self, count: int, decision: str) -> list[UUID]:
+        """New records with my answer; their assignment ids."""
+        ids = await self.add(count)
+        await self.answer(ids, decision)
+        return ids
+
+    async def ask(self, *, by: UUID = ME) -> bool:
+        return await ScreeningOrderService(self.db).ask_if_due(self.project_id, by)
+
+    async def learn(self, *, by: UUID = ME) -> None:
+        await ScreeningOrderService(self.db).learn(self.project_id, by)
+
+    async def row(self, *, by: UUID = ME) -> ScreeningOrder | None:
+        return await _row(self.db, self.project_id, by)
+
+    async def first_order(self) -> None:
+        await self.answered(MIN_EACH, "include")
+        await self.answered(MIN_EACH, "exclude")
+        assert await self.ask()
+        await self.learn()
+
+
+async def _row(db: AsyncSession, project_id: UUID, person_id: UUID) -> ScreeningOrder | None:
+    stmt = (
+        select(ScreeningOrder)
+        .where(ScreeningOrder.project_id == project_id, ScreeningOrder.person_id == person_id)
+        .execution_options(populate_existing=True)
+    )
+    return (await db.execute(stmt)).scalar_one_or_none()
+
+
+async def _set(db: AsyncSession, project_id: UUID, **values: Any) -> None:
+    await db.execute(
+        update(ScreeningOrder).where(ScreeningOrder.project_id == project_id).values(**values)
+    )
+
+
+@pytest.fixture
+async def records(db_session: AsyncSession) -> Records:
+    return Records(db_session, await make_project(db_session))
+
+
+# --- Due ---------------------------------------------------------------------
+
+
+async def test_the_fifth_kept_beside_five_excluded_asks_once(records: Records) -> None:
+    await records.answered(5, "exclude")
+    await records.answered(4, "include")
+    assert not await records.ask()
+    assert await records.row() is None
+
+    await records.answered(1, "include")
+    assert await records.ask()
+    row = await records.row()
+    assert row is not None
+    assert row.requested_at is not None
+    assert row.learned_at is None
+    assert not await records.ask(), "already on its way"
+
+
+async def test_twenty_five_newer_answers_ask_again_at_once(records: Records) -> None:
+    """The saved order ended the request, so its age plays no part."""
+    await records.first_order()
+    assert not await records.ask()
+
+    await records.answered(AGAIN_EVERY - 1, "exclude")
+    assert not await records.ask()
+
+    await records.answered(1, "exclude")
+    assert await records.ask()
+
+
+async def test_maybe_counts_as_kept(records: Records) -> None:
+    await records.answered(5, "maybe")
+    await records.answered(5, "exclude")
+
+    assert await records.ask()
+
+
+async def test_a_withdrawn_answer_and_a_ruling_do_not_count(records: Records) -> None:
+    await records.answered(4, "include")
+    await records.answered(5, "exclude")
+    [undone, ruled] = await records.add(2)
+    [answer] = await records.answer([undone], "include")
+    await withdraw_decision(records.db, undone, ME, answer)
+    await add_ruling(records.db, ruled, ME, "include")
+
+    assert not await records.ask()
+
+
+async def test_a_changed_answer_counts_once_as_what_it_is_now(records: Records) -> None:
+    kept = await records.answered(5, "include")
+    await records.answered(4, "exclude")
+    await records.answer(kept[:1], "exclude")
+    assert not await records.ask(), "4 kept and 5 excluded"
+
+    await records.answered(1, "include")
+    assert await records.ask()
+    await records.learn()
+    row = await records.row()
+    assert row is not None
+    assert row.learned_from == 10
+
+
+async def test_answers_on_records_removed_since_do_not_count(records: Records) -> None:
+    await records.first_order()
+    [keeper] = await records.add(1)
+    newer = await records.answered(AGAIN_EVERY, "exclude")
+    await remove_duplicate(
+        records.db, records.project_id, records.articles[newer[0]], records.articles[keeper]
+    )
+
+    assert not await records.ask()
+
+
+async def test_off_asks_for_nothing(records: Records) -> None:
+    await records.first_order()
+    await _set(records.db, records.project_id, is_on=False)
+    await records.answered(AGAIN_EVERY, "exclude")
+
+    assert not await records.ask()
+
+
+async def test_a_colleagues_answers_and_check_do_not_touch_my_row(records: Records) -> None:
+    colleague = await add_member(records.db, records.project_id, "reviewer")
+    await records.answered(5, "include")
+    theirs = await records.add(10)
+    await records.answer(theirs[:5], "include", by=colleague)
+    await records.answer(theirs[5:], "exclude", by=colleague)
+
+    assert not await records.ask()
+    assert await records.ask(by=colleague)
+    assert await records.row() is None
+
+
+# --- Learning ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("chunk", [1000, 5])
+async def test_the_order_is_learned_from_my_answers_and_covers_every_record(
+    records: Records, monkeypatch: pytest.MonkeyPatch, chunk: int
+) -> None:
+    """However many records are read at a time."""
+    monkeypatch.setattr(screening_order_repository, "_CHUNK", chunk)
+    likely = await records.add(8, "Sepsis prediction")
+    unlikely = await records.add(8, "Mice")
+    plain = await records.add(8, "Something else")
+    await records.answer(likely[:5], "include")
+    await records.answer(unlikely[:5], "exclude")
+    assert await records.ask()
+
+    await records.learn()
+
+    row = await records.row()
+    assert row is not None
+    assert row.assignment_ids == [
+        *queue_order(likely),
+        *queue_order(plain),
+        *queue_order(unlikely),
+    ]
+    assert (row.learned_from, row.version) == (10, SORTING_VERSION)
+    assert row.learned_through == START + timedelta(minutes=records.minute)
+    assert row.learned_at is not None
+    assert row.requested_at is None
+
+
+async def test_abstract_keywords_and_mesh_terms_teach_too(records: Records) -> None:
+    told_apart: list[dict[str, Any]] = [
+        {"abstract": "sepsis"},
+        {"keywords": ["sepsis"]},
+        {"mesh_terms": ["Sepsis"]},
+    ]
+    articles = [
+        await make_screening_article(records.db, records.project_id, title="A record", **fields)
+        for fields in told_apart
+    ]
+    waiting = await enroll_articles(records.db, records.project_id, articles, by=ME)
+    await records.answer(await records.add(5, "Sepsis"), "include")
+    await records.answered(5, "exclude")
+
+    assert await records.ask()
+    await records.learn()
+
+    row = await records.row()
+    assert row is not None and row.assignment_ids is not None
+    assert set(row.assignment_ids[:8]) >= set(waiting)
+
+
+async def test_undo_before_the_task_saves_nothing_and_ends_the_request(records: Records) -> None:
+    kept = await records.add(5)
+    answers = await records.answer(kept, "include")
+    await records.answered(5, "exclude")
+    assert await records.ask()
+    await withdraw_decision(records.db, kept[4], ME, answers[4])
+
+    await records.learn()
+
+    row = await records.row()
+    assert row is not None
+    assert (row.assignment_ids, row.requested_at) == (None, None)
+
+
+async def test_undo_after_the_first_order_keeps_it(records: Records) -> None:
+    kept = await records.add(5)
+    answers = await records.answer(kept, "include")
+    await records.answered(5, "exclude")
+    assert await records.ask()
+    await records.learn()
+    await withdraw_decision(records.db, kept[0], ME, answers[0])
+
+    await records.learn()
+
+    row = await records.row()
+    assert row is not None
+    assert row.learned_from == 10
+
+
+async def test_an_older_task_does_not_replace_a_newer_order(records: Records) -> None:
+    await records.first_order()
+    newer = await records.row()
+    assert newer is not None and newer.assignment_ids and newer.learned_through
+    stored = list(newer.assignment_ids)
+
+    saved = await ScreeningOrderRepository(records.db).save(
+        project_id=records.project_id,
+        person_id=ME,
+        assignment_ids=stored[::-1],
+        learned_through=newer.learned_through - timedelta(seconds=1),
+        learned_from=9,
+        version=SORTING_VERSION,
+    )
+
+    assert not saved
+    row = await records.row()
+    assert row is not None
+    assert (row.assignment_ids, row.learned_from) == (stored, 10)
+
+
+async def test_turned_off_before_the_task_runs_learns_nothing(records: Records) -> None:
+    await records.answered(5, "include")
+    await records.answered(5, "exclude")
+    assert await records.ask()
+    await _set(records.db, records.project_id, is_on=False)
+
+    await records.learn()
+
+    row = await records.row()
+    assert row is not None
+    assert (row.assignment_ids, row.requested_at) == (None, None)
+
+
+async def test_the_order_is_the_same_whatever_a_colleague_answered(records: Records) -> None:
+    colleague = await add_member(records.db, records.project_id, "reviewer")
+    likely = await records.add(8, "Sepsis prediction")
+    unlikely = await records.add(8, "Mice")
+    plain = await records.add(8, "Something else")
+    await records.answer(likely[:5], "include")
+    await records.answer(unlikely[:5], "exclude")
+
+    async def learned_afresh() -> list[UUID]:
+        await records.db.execute(
+            delete(ScreeningOrder).where(ScreeningOrder.project_id == records.project_id)
+        )
+        assert await records.ask()
+        await records.learn()
+        row = await records.row()
+        assert row is not None and row.assignment_ids is not None
+        return list(row.assignment_ids)
+
+    without = await learned_afresh()
+    everything = [*likely, *unlikely, *plain]
+    await records.answer(everything[::2], "include", by=colleague)
+    await records.answer(everything[1::2], "exclude", by=colleague)
+    beside = await learned_afresh()
+    await records.answer(everything[::2], "exclude", by=colleague)
+    await records.answer(everything[1::2], "include", by=colleague)
+    # What a colleague did may take a record away; the others keep their order.
+    await remove_duplicate(
+        records.db, records.project_id, records.articles[plain[0]], records.articles[plain[1]]
+    )
+    opposite = await learned_afresh()
+
+    live_in_all = set(without) & set(beside) & set(opposite)
+    assert live_in_all == set(everything) - {plain[0]}
+    orders = [[i for i in order if i in live_in_all] for order in (without, beside, opposite)]
+    assert orders[0] == orders[1] == orders[2]
+
+
+# --- Asking, committing, kicking ----------------------------------------------
+
+
+@pytest.fixture
+def order(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    calls: list[str] = []
+
+    async def ask(_self: ScreeningOrderService, _project_id: UUID, _person_id: UUID) -> bool:
+        calls.append("ask")
+        return True
+
+    monkeypatch.setattr(ScreeningOrderService, "ask_if_due", ask)
+    monkeypatch.setattr(
+        screening_order_tasks.sort_records_task,
+        "apply_async",
+        MagicMock(side_effect=lambda **_: calls.append("kick")),
+    )
+    monkeypatch.setattr(queue_health, "is_queue_available", lambda: True)
+    return calls
+
+
+def _db(order: list[str]) -> MagicMock:
+    return MagicMock(
+        commit=AsyncMock(side_effect=lambda: order.append("commit")),
+        rollback=AsyncMock(side_effect=lambda: order.append("rollback")),
+    )
+
+
+PROJECT = SEED.primary_project
+
+
+async def test_the_kick_follows_the_commit(order: list[str]) -> None:
+    await screening_order_tasks.sort_if_due(_db(order), PROJECT, ME)
+
+    assert order == ["ask", "commit", "kick"]
+    screening_order_tasks.sort_records_task.apply_async.assert_called_once_with(
+        args=(str(PROJECT), str(ME)), retry=False
+    )
+
+
+async def test_not_due_does_not_kick(order: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ScreeningOrderService, "ask_if_due", AsyncMock(return_value=False))
+
+    await screening_order_tasks.sort_if_due(_db(order), PROJECT, ME)
+
+    assert order == ["commit"]
+
+
+async def test_a_check_that_raises_is_rolled_back_and_swallowed(
+    order: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ScreeningOrderService, "ask_if_due", AsyncMock(side_effect=RuntimeError))
+
+    await screening_order_tasks.sort_if_due(_db(order), PROJECT, ME)
+
+    assert order == ["rollback"]
+
+
+async def test_a_dead_connection_is_swallowed_too(order: list[str]) -> None:
+    db = MagicMock(
+        commit=AsyncMock(side_effect=RuntimeError("db went away")),
+        rollback=AsyncMock(side_effect=RuntimeError("still away")),
+    )
+
+    await screening_order_tasks.sort_if_due(db, PROJECT, ME)
+
+    assert order == ["ask"]
+
+
+@pytest.mark.parametrize("away", ["no answer", "refused"])
+async def test_a_broker_that_is_away_raises_nothing(
+    order: list[str], monkeypatch: pytest.MonkeyPatch, away: str
+) -> None:
+    if away == "no answer":
+        monkeypatch.setattr(queue_health, "is_queue_available", lambda: False)
+    else:
+        monkeypatch.setattr(
+            screening_order_tasks.sort_records_task,
+            "apply_async",
+            MagicMock(side_effect=OSError("no broker")),
+        )
+
+    await screening_order_tasks.sort_if_due(_db(order), PROJECT, ME)
+
+    assert order == ["ask", "commit"]
+
+
+async def test_the_publish_runs_outside_the_event_loop(
+    order: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    threads: list[int] = []
+
+    def probe() -> bool:
+        threads.append(threading.get_ident())
+        return True
+
+    monkeypatch.setattr(queue_health, "is_queue_available", probe)
+    monkeypatch.setattr(
+        screening_order_tasks.sort_records_task,
+        "apply_async",
+        MagicMock(side_effect=lambda **_: threads.append(threading.get_ident())),
+    )
+
+    await screening_order_tasks.sort_if_due(_db(order), PROJECT, ME)
+
+    assert len(threads) == 2
+    assert threading.get_ident() not in threads
+
+
+def test_the_task_has_its_own_rate_and_is_never_retried() -> None:
+    task = screening_order_tasks.sort_records_task
+    assert (task.max_retries, task.time_limit, task.rate_limit) == (0, 120, "60/m")
+    assert celery_app.amqp.router.route({}, task.name)["queue"].name == "imports"
+
+
+# --- The task, on a committed project ------------------------------------------
+
+
+@asynccontextmanager
+async def _committed(factory: Factory) -> AsyncIterator[UUID]:
+    """A committed project with 5 kept and 5 excluded, and its deletion."""
+    async with throwaway_project(factory) as project_id:
+        async with factory() as s:
+            records = Records(s, project_id)
+            await records.answered(5, "include")
+            await records.answered(5, "exclude")
+            await s.commit()
+        try:
+            yield project_id
+        finally:
+            async with factory() as s:
+                await s.execute(
+                    delete(ScreeningOrder).where(ScreeningOrder.project_id == project_id)
+                )
+                await s.commit()
+
+
+async def _run_task(project_id: UUID) -> None:
+    """The task as a worker runs it: in its own thread and event loop."""
+    result = await asyncio.to_thread(
+        screening_order_tasks.sort_records_task.apply, args=(str(project_id), str(ME))
+    )
+    result.get(timeout=30)
+
+
+async def _ask(factory: Factory, project_id: UUID) -> bool:
+    async with factory() as s:
+        due = await ScreeningOrderService(s).ask_if_due(project_id, ME)
+        await s.commit()
+        return due
+
+
+async def test_two_at_once_kick_once(session_factory: Factory) -> None:
+    async with _committed(session_factory) as project_id:
+        asked = await asyncio.gather(*(_ask(session_factory, project_id) for _ in range(5)))
+
+    assert sorted(asked) == [False] * 4 + [True]
+
+
+async def test_the_task_commits_the_order(session_factory: Factory) -> None:
+    async with _committed(session_factory) as project_id:
+        assert await _ask(session_factory, project_id)
+
+        await _run_task(project_id)
+
+        async with session_factory() as s:
+            row = await _row(s, project_id, ME)
+        assert row is not None and row.assignment_ids is not None
+        assert (len(row.assignment_ids), row.learned_from, row.requested_at) == (10, 10, None)
+
+
+async def test_a_task_that_breaks_leaves_the_old_order_and_is_asked_for_again(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async with _committed(session_factory) as project_id:
+        assert await _ask(session_factory, project_id)
+        await _run_task(project_id)
+        async with session_factory() as s:
+            old = await _row(s, project_id, ME)
+            records = Records(s, project_id)
+            records.minute = 60
+            await records.answered(AGAIN_EVERY, "exclude")
+            await s.commit()
+        assert old is not None
+        assert await _ask(session_factory, project_id)
+
+        def broken(*_: Any) -> dict[str, float]:
+            raise RuntimeError("while learning")
+
+        monkeypatch.setattr(screening_order_service, "learn_weights", broken)
+        await _run_task(project_id)
+
+        async with session_factory() as s:
+            row = await _row(s, project_id, ME)
+            assert row is not None
+            assert (row.assignment_ids, row.learned_at) == (old.assignment_ids, old.learned_at)
+            assert row.requested_at is not None
+        assert not await _ask(session_factory, project_id), "it may still be on its way"
+
+        async with session_factory() as s:
+            await _set(s, project_id, requested_at=row.requested_at - timedelta(minutes=5))
+            await s.commit()
+        assert await _ask(session_factory, project_id)
+
+
+# --- Size -----------------------------------------------------------------------
+
+
+async def _fill(db: AsyncSession) -> UUID:
+    """10,000 records, 2,000 of them answered by me."""
+    project_id = await make_project(db)
+    await db.execute(
+        insert(Article),
+        [
+            {"id": uuid4(), "project_id": project_id, "title": f"Record {n}", "abstract": "Mice"}
+            for n in range(10_000)
+        ],
+    )
+    ids = await ScreeningOrderRepository(db).live_ids(project_id=project_id)
+    await db.execute(
+        insert(ScreeningDecision),
+        [
+            {
+                "id": uuid4(),
+                "assignment_id": assignment_id,
+                "reviewer_id": ME,
+                "decision": "exclude" if n % 10 else "include",
+            }
+            for n, assignment_id in enumerate(ids[:2_000])
+        ],
+    )
+    return project_id
+
+
+async def test_no_read_depends_on_the_statistics(_engine: AsyncEngine) -> None:
+    """The first one runs with every answer. The limit is per statement and only catches a read
+    of everything for each row; ``rereads`` asks the plan."""
+    async with outdated_statistics(_engine, _fill) as (db, project_id):
+        repo = ScreeningOrderRepository(db)
+        mine: dict[str, Any] = {"project_id": project_id, "person_id": ME}
+        ids = await repo.live_ids(project_id=project_id)
+
+        async def texts() -> int:
+            read = repo.texts(project_id=project_id, assignment_ids=ids[:1_000])
+            return len([record async for record in read])
+
+        async def counted() -> int:
+            return (await repo.counts(**mine, since=None)).newer
+
+        async def answers() -> int:
+            return len(await repo.answers(**mine))
+
+        async def live() -> int:
+            return len(await repo.live_ids(project_id=project_id))
+
+        await db.execute(text("SET LOCAL statement_timeout = '5s'"))
+        reads: list[tuple[Callable[[], Awaitable[int]], int]] = [
+            (counted, 2_000),
+            (answers, 2_000),
+            (live, 10_000),
+            (texts, 1_000),
+        ]
+        for read, expected in reads:
+            assert await read() == expected
+            assert await rereads(db, read) == [], read.__name__
