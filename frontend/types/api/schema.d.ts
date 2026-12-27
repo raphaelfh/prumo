@@ -19740,6 +19740,13 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_ScreeningRecordsRead_"];
                 };
             };
+            /** @description Project not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Full text was asked for, and the project screens without that step */
             409: {
                 headers: {

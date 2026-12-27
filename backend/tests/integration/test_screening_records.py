@@ -4,14 +4,17 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
+from fastapi import HTTPException
 from httpx import Response
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.endpoints.screening import get_screening_records
 from app.main import app
 from app.models.article import ArticleFile
 from app.models.article_duplicate import ArticleDuplicateCheck
@@ -428,6 +431,19 @@ async def test_records_non_member_is_403(db_session: AsyncSession) -> None:
     outsider = await add_member(db_session, await make_project(db_session), "reviewer")
 
     assert (await _get(db_session, outsider, _path(project_id))).status_code == 403
+
+
+async def test_records_of_a_project_deleted_after_the_gate_are_a_404(
+    db_session: AsyncSession,
+) -> None:
+    with pytest.raises(HTTPException) as caught:
+        await get_screening_records.__wrapped__(
+            request=SimpleNamespace(state=SimpleNamespace()),
+            project_id=uuid4(),
+            db=db_session,
+            user_sub=MANAGER,
+        )
+    assert caught.value.status_code == 404
 
 
 async def test_has_pdf_only_with_a_main_file(db_session: AsyncSession) -> None:

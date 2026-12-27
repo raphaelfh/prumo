@@ -30,6 +30,7 @@ from app.schemas.screening import (
     ScreeningUndo,
     ScreeningUndoResult,
 )
+from app.services.project_ai_context import ProjectNotFoundError
 from app.services.screening_config_service import ScreeningConfigService
 from app.services.screening_policy_service import ScreeningPolicyService
 from app.services.screening_review_service import (
@@ -111,7 +112,8 @@ async def preview_screening_policy(
 @router.get(
     "/projects/{project_id}/screening/records",
     responses={
-        409: {"description": "Full text was asked for, and the project screens without that step"}
+        404: {"description": "Project not found"},
+        409: {"description": "Full text was asked for, and the project screens without that step"},
     },
 )
 @limiter.limit("120/minute")
@@ -128,7 +130,12 @@ async def get_screening_records(
     ``phase``: one row per article across both phases (the full-text row wins)
     plus the removed duplicates' ids.
     """
-    records = await ScreeningReviewService(db).records(project_id, user_sub, phase)
+    try:
+        records = await ScreeningReviewService(db).records(project_id, user_sub, phase)
+    except ProjectNotFoundError as exc:  # deleted after the gate
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Project not found"
+        ) from exc
     return ApiResponse.success(records, trace_id=getattr(request.state, "trace_id", None))
 
 

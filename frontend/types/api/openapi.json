@@ -34644,6 +34644,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "Project not found"
+          },
           "409": {
             "description": "Full text was asked for, and the project screens without that step"
           },
