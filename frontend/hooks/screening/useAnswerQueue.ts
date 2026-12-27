@@ -23,7 +23,7 @@ import {screeningKeys} from '@/lib/query-keys/screening';
 import {createAnswerQueue, type AnswerQueue, type AnswerQueueState, type RecordChange} from '@/lib/screening/answerQueue';
 import {answerQueueOf} from '@/lib/screening/answerQueues';
 import {answerErrorMessage} from '@/lib/screening/errors';
-import {whoDecides} from '@/lib/screening/home';
+import {hasFullTextStep} from '@/lib/screening/home';
 import {noticeText} from '@/lib/screening/notices';
 import {recordStatus} from '@/lib/screening/recordMode';
 import {inMyQueue} from '@/lib/screening/records';
@@ -241,8 +241,7 @@ export function useAnswerQueue(projectId: string, phase: ScreeningPhase): {queue
   const queue = answerQueueOf(user?.id ?? '', projectId, phase, () => connect(queryClient, projectId, phase));
   const state = useSyncExternalStore(queue.subscribe, queue.snapshot);
   const {data: config} = useQuery({...screeningConfigQueryOptions(projectId), enabled: false});
-  const decides = config ? whoDecides(config).full_text : null;
-  const reads = phase === 'title_abstract' || decides === 'one_person' || decides === 'two_people';
+  const reads = phase === 'title_abstract' || (config !== undefined && hasFullTextStep(config));
   // The queue hears the list through the cache.
   useScreeningRecords(projectId, phase, reads);
   useEffect(() => visits.get(queue)?.enter((to) => navigate(to)), [queue, navigate]);

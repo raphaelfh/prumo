@@ -6,6 +6,7 @@ import {useQuery} from '@tanstack/react-query';
 
 import {screeningConfigQueryOptions} from '@/hooks/screening/useScreeningConfig';
 import {screeningRecordsQueryOptions} from '@/hooks/screening/useScreeningRecords';
+import {hasFullTextStep} from '@/lib/screening/home';
 import {inMyQueue, isReadOnly} from '@/lib/screening/records';
 import type {ScreeningRecordsRead} from '@/services/screeningService';
 
@@ -22,7 +23,7 @@ export function useScreeningCounts(projectId: string, enabled: boolean) {
     enabled: enabled && projectId !== '',
   });
   const counts = enabled && config !== undefined && !isReadOnly(config);
-  const hasFullText = counts && config.full_text_reviewer_count !== null;
+  const hasFullText = counts && hasFullTextStep(config);
   const title = useQuery({
     ...screeningRecordsQueryOptions(projectId, 'title_abstract'),
     enabled: counts,

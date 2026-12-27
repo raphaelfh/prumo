@@ -16,6 +16,7 @@ import {useQuery} from '@tanstack/react-query';
 
 import {screeningConfigQueryOptions} from '@/hooks/screening/useScreeningConfig';
 import {articleScreeningStage, type ArticleStage} from '@/lib/screening/articleStage';
+import {hasFullTextStep, whoDecides} from '@/lib/screening/home';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {fetchScreeningRecords, type ScreeningRecordRow} from '@/services/screeningService';
 
@@ -29,7 +30,7 @@ export function useArticleScreeningStages(projectId: string): {stageOf(articleId
     staleTime: STALE_TIME_MS,
     retryOnMount: false,
   });
-  const configured = config?.reviewer_count != null;
+  const configured = config !== undefined && whoDecides(config).title_abstract !== null;
 
   const {data} = useQuery({
     queryKey: screeningKeys.records(projectId),
@@ -49,7 +50,7 @@ export function useArticleScreeningStages(projectId: string): {stageOf(articleId
     },
   });
 
-  const fullTextOn = config?.full_text_reviewer_count != null;
+  const fullTextOn = config !== undefined && hasFullTextStep(config);
   return {
     stageOf(articleId) {
       if (!configured || !data) return null;
