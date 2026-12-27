@@ -352,6 +352,40 @@ describe('TitleHome', () => {
     await waitFor(() => expect(address()).toContain('read=1'));
   });
 
+  it('a press on Undo counts when the save of that answer ends under it', async () => {
+    const open = row();
+    serve([open, row()]);
+    let release = () => {};
+    const saved = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const undone = vi.fn();
+    const mine = {id: 'd1', decision: 'include', exclusion_reason: null, rationale: null, created_at: '2026-12-01T10:00:00Z'};
+    server.use(
+      http.post(DECISIONS_URL, async () => {
+        await saved;
+        return ok({id: open.assignment_id, project_id: 'p1', status: 'awaiting_others', my_decision: mine});
+      }),
+      http.post(UNDO_URL, async ({request: sent}) => {
+        undone(await sent.json());
+        return fail(409, 'CONFLICT');
+      }),
+    );
+    const {user} = renderHome();
+    await heading('2 left');
+    const queue = answerQueueOf('u1', 'p1', () => {
+      throw new Error('the home made it');
+    });
+    act(() => void queue.answer(open.assignment_id, {decision: 'include'}));
+    const undo = await screen.findByRole('button', {name: 'Undo'});
+    await user.pointer({keys: '[MouseLeft>]', target: undo});
+    release();
+    await waitFor(() => expect(queue.snapshot().unsaved).toBe(false));
+    await heading('1 left');
+    await user.pointer({keys: '[/MouseLeft]', target: undo});
+    await waitFor(() => expect(undone).toHaveBeenCalledWith({phase: 'title_abstract', decision_id: 'd1'}));
+  });
+
   it('shows an unsaved answer with Retry', async () => {
     const open = row();
     serve([open, row()]);

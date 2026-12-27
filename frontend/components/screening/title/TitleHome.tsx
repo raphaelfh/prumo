@@ -74,8 +74,7 @@ export function TitleHome({projectId, config, check, request, onSetup, onMethods
     if (!records.isError) return <LoadingState />;
     return <ErrorState message={t('screeningHome', 'loadError')} onRetry={() => void records.refetch()} />;
   }
-  const {rows, inclusion_criteria: inclusion, undoable} = records.data;
-  if (rows.length === 0) {
+  if (records.data.rows.length === 0) {
     return (
       <>
         <RecordGoneLine className="px-4 pt-4 text-[13px]" />
@@ -87,10 +86,7 @@ export function TitleHome({projectId, config, check, request, onSetup, onMethods
     <Home
       projectId={projectId}
       config={config}
-      rows={rows}
-      // The protocol's own exclusion reasons: the read's may be the usual ones, which are no criteria.
-      criteria={{inclusion, exclusion: config.exclusion_reasons}}
-      undoable={undoable}
+      list={records.data}
       check={check}
       request={request}
       onSetup={onSetup}
@@ -100,17 +96,21 @@ export function TitleHome({projectId, config, check, request, onSetup, onMethods
 }
 
 interface HomeProps extends TitleHomeProps {
-  rows: ScreeningRecordRow[];
-  criteria: {inclusion: string[]; exclusion: string[]};
-  undoable: ScreeningRecordsRead['undoable'];
+  list: ScreeningRecordsRead;
 }
 
-function Home({projectId, config, rows, criteria, undoable, check, request, onSetup, onMethods}: HomeProps) {
+function Home({projectId, config, list, check, request, onSetup, onMethods}: HomeProps) {
   const viewer = isReadOnly(config);
   const userId = useAuth().user?.id ?? '';
   const phone = useIsPhone();
   const [, setSearchParams] = useSearchParams();
   const {queue, state} = useAnswerQueue(projectId);
+  // Read beside the queue, not as the parent had it: when a save ends both change in one render, and
+  // Undo stays under the finger.
+  const {rows, inclusion_criteria: inclusion, undoable} =
+    useScreeningRecords(projectId, 'title_abstract', true).data ?? list;
+  // The protocol's own exclusion reasons: the read's may be the usual ones, which are no criteria.
+  const criteria = {inclusion, exclusion: config.exclusion_reasons};
   const counts = useScreeningCounts(projectId, !viewer);
   const hasFullText = config.full_text_reviewer_count !== null;
   // Read here too: a count of 0 may also mean not read yet, or not readable.
