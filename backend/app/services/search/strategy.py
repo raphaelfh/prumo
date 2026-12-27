@@ -77,9 +77,10 @@ class CurrentStrategy:
     document: StrategyDocument | None = field(default=None, compare=False, repr=False)
 
 
-async def _row(
+async def saved_row(
     db: AsyncSession, project_id: UUID, *, for_update: bool = False
 ) -> SearchStrategy | None:
+    """The stored row, its document not parsed. No role is checked: the caller has done it."""
     query = (
         select(SearchStrategy)
         .where(SearchStrategy.project_id == project_id)
@@ -114,7 +115,7 @@ async def _read(db: AsyncSession, row: SearchStrategy) -> StrategyRead:
 
 async def read_page(db: AsyncSession, *, project_id: UUID, user_id: UUID) -> StrategyPageRead:
     """The saved strategy and what the protocol proposes. The caller has checked membership."""
-    row = await _row(db, project_id)
+    row = await saved_row(db, project_id)
     facts = await protocol_facts(db, project_id)
     return StrategyPageRead(
         strategy=None if row is None else await _read(db, row),
@@ -176,7 +177,7 @@ async def save_strategy(
         await db.commit()
         return saved
 
-    other = await _row(db, project_id)
+    other = await saved_row(db, project_id)
     if other is None:
         raise StrategyChangedError()
     current = await _read(db, other)
@@ -192,7 +193,7 @@ async def current_strategy(db: AsyncSession, project_id: UUID) -> CurrentStrateg
 
     Reads only. No membership is checked: the caller has passed the project's gate.
     """
-    row = await _row(db, project_id)
+    row = await saved_row(db, project_id)
     if row is None:
         return None
     document = parse_document(row.document)
@@ -209,7 +210,7 @@ async def saved_document(db: AsyncSession, project_id: UUID) -> tuple[StrategyDo
 
     Reads only. No membership is checked: the caller has done it.
     """
-    row = await _row(db, project_id)
+    row = await saved_row(db, project_id)
     return None if row is None else (parse_document(row.document), row.row_version)
 
 
@@ -222,7 +223,7 @@ async def strategy_at(
     ``for_update`` holds the strategy to the end of the transaction; the project row is
     locked before it.
     """
-    row = await _row(db, project_id, for_update=for_update)
+    row = await saved_row(db, project_id, for_update=for_update)
     # Before the document is read: a newer one may have a shape this code does not know.
     if row is None or row.row_version != version:
         raise StrategyChangedError()

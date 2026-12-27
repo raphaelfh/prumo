@@ -9,10 +9,13 @@ from uuid import UUID, uuid4
 from sqlalchemy import text as sql
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.schemas.protocol import ProtocolFieldsWrite
+from app.schemas.protocol import ProtocolFieldsWrite, ProtocolSearchSave
 from app.services.protocol_page_service import live_state, save_protocol
+from app.services.search.protocol_query import read_protocol_query
+from app.services.search.protocol_save import save_to_protocol
 from app.services.search.render.pubmed import render_query
 from tests.integration.conftest import SEED
+from tests.integration.helpers.ris_import import Factory
 from tests.integration.helpers.search_strategy import document
 
 
@@ -62,3 +65,36 @@ async def freeze(
         },
     )
     return row_id
+
+
+async def commit_to_protocol(factory: Factory, pid: UUID, user: UUID, version: int) -> int:
+    """Save the strategy at ``version`` to the protocol, committed; the protocol version."""
+    async with factory() as db:
+        base = (await live_state(db, pid)).base_version
+        body = ProtocolSearchSave.model_validate(
+            {"base_version": base, "fields": {}, "strategy_version": version}
+        )
+        await save_to_protocol(db, pid, user_id=user, body=body)
+        await db.commit()
+        number = (await read_protocol_query(db, pid)).protocol_version
+    assert number is not None
+    return number
+
+
+async def commit_frozen(
+    factory: Factory, pid: UUID, raw: dict[str, Any], version: int, query: str, *, saver: UUID
+) -> None:
+    """``freeze``, committed."""
+    async with factory() as db:
+        await freeze(db, pid, raw, version, query, saver=saver)
+        await db.commit()
+
+
+async def commit_text(factory: Factory, pid: UUID, text: str) -> int:
+    """``set_text``, committed; the protocol version that wrote it."""
+    async with factory() as db:
+        await set_text(db, pid, text)
+        await db.commit()
+        number = (await read_protocol_query(db, pid)).protocol_version
+    assert number is not None
+    return number

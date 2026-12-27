@@ -8,8 +8,7 @@ client runs over ``httpx.MockTransport``.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator, AsyncIterator, Callable, Iterator, Sequence
-from dataclasses import dataclass, field
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from datetime import UTC, datetime
 from typing import Any
 from unittest.mock import MagicMock
@@ -19,31 +18,28 @@ import httpx
 import logfire
 import pytest
 from httpx import Response
-from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import text
 from structlog.testing import capture_logs
 
 from app.api.deps.clinicaltrials import clinicaltrials_opener
 from app.api.deps.pubmed import pubmed_opener
 from app.api.v1.endpoints import pubmed_import
 from app.core.config import settings
-from app.core.deps import get_db
 from app.main import app
-from app.models.article import Article
-from app.models.article_author import ArticleSyncRun
-from app.models.search_run import SearchRun
 from app.schemas.register_search import RegisterPick, RegisterRunQuery
 from app.services.advisory_locks import take_advisory_xact_lock
-from app.services.article_delete_service import delete_project_articles
 from app.services.queued_import_service import IMPORT_LOCK
-from app.services.register_import_service import RegisterImportService
 from app.services.search import queued_run
 from app.services.search.quotas import REGISTER_CHECKS, RUNS, spend
 from app.services.search.register_run import check_register, run_register_search
 from app.worker import queue_health
-from tests.integration.helpers.engine_setup import client_as
+from tests.integration.helpers.protocol_search import (
+    commit_to_protocol,
+    set_text,
+)
+from tests.integration.helpers.register_search import RegisterProject as _Project
 from tests.integration.helpers.register_search import RegisterStub, ncts
-from tests.integration.helpers.ris_import import Factory, count_rows, run_sql
+from tests.integration.helpers.ris_import import Factory, run_sql
 from tests.integration.helpers.search_events import withdraw_search
 from tests.integration.helpers.search_quota import committed_member, units_left
 from tests.integration.helpers.search_strategy import blocks, document, text_mode
@@ -81,113 +77,8 @@ _RAW = blocks(
     ]
 )
 _EXPRESSION = '("heart failure" OR "cardiac decompensation") AND ("Diabetes Mellitus, Type 2")'
-
-
-@dataclass
-class _Project:
-    factory: Factory
-    pid: UUID
-    user: UUID
-    version: int
-    register: RegisterStub
-    pubmed: PubMedStub
-    delay: MagicMock
-    pubmed_delay: MagicMock
-    token: str = field(default_factory=lambda: uuid4().hex)
-
-    async def member(self, role: str = "reviewer") -> UUID:
-        return await committed_member(self.factory, self.pid, role)
-
-    async def request(
-        self, path: str, body: dict[str, Any] | None = None, *, user: UUID | None = None
-    ) -> Response:
-        """One POST on a session of its own, as in the server."""
-
-        async def own_session() -> AsyncGenerator[AsyncSession, None]:
-            async with self.factory() as session:
-                yield session
-
-        async with self.factory() as unused, client_as(str(user or self.user), unused) as client:
-            app.dependency_overrides[get_db] = own_session
-            return await client.post(
-                f"/api/v1/projects/{self.pid}/searches/{path}",
-                json=body,
-                headers={"Authorization": f"Bearer {self.token}"},
-            )
-
-    def pick(self, *concept_ids: str, **fields: Any) -> dict[str, Any]:
-        return {
-            "strategy_version": self.version,
-            "concept_ids": list(concept_ids or ("c1", "c2")),
-        } | fields
-
-    async def check(self, *concept_ids: str, **kwargs: Any) -> Response:
-        return await self.request("clinicaltrials/check", self.pick(*concept_ids), **kwargs)
-
-    async def run(self, *concept_ids: str, **kwargs: Any) -> Response:
-        return await self.request("clinicaltrials", self.pick(*concept_ids), **kwargs)
-
-    async def retry(self, search_id: Any, **kwargs: Any) -> Response:
-        return await self.request(f"{search_id}/import", **kwargs)
-
-    async def work(self, *, batch_size: int = 100) -> str | None:
-        """What the worker does with the last queued register import."""
-        queued = self.delay.call_args.kwargs
-        async with self.factory() as session:
-            return await RegisterImportService(session).run_import(
-                project_id=self.pid,
-                sync_run_id=UUID(queued["sync_run_id"]),
-                ids=queued["nct_ids"],
-                client=self.register.client(),
-                batch_size=batch_size,
-            )
-
-    async def failed_search(self) -> str:
-        """A register search whose import could not be queued; its id."""
-        self.delay.side_effect = ConnectionError("broker down")
-        data = (await self.run()).json()["data"]
-        self.delay.side_effect = None
-        self.delay.reset_mock()
-        return str(data["search_id"])
-
-    async def searches(self) -> list[SearchRun]:
-        async with self.factory() as session:
-            query = select(SearchRun).where(SearchRun.project_id == self.pid)
-            return list(await session.scalars(query.order_by(SearchRun.created_at)))
-
-    async def runs(self) -> list[ArticleSyncRun]:
-        async with self.factory() as session:
-            query = select(ArticleSyncRun).where(ArticleSyncRun.project_id == self.pid)
-            return list(await session.scalars(query.order_by(ArticleSyncRun.started_at)))
-
-    async def titles(self) -> list[str]:
-        async with self.factory() as session:
-            query = select(Article.title).where(Article.project_id == self.pid)
-            return sorted(await session.scalars(query))
-
-    async def delete_article(self, nct: str) -> None:
-        async with self.factory() as session:
-            article = await session.scalar(
-                select(Article.id).where(
-                    Article.project_id == self.pid, Article.title == f"Trial {nct}"
-                )
-            )
-            assert article is not None
-            await delete_project_articles(session, project_id=self.pid, article_ids=[article])
-            await session.commit()
-
-    async def rows(self) -> tuple[int, int]:
-        return (
-            await count_rows(self.factory, SearchRun, self.pid),
-            await count_rows(self.factory, ArticleSyncRun, self.pid),
-        )
-
-    async def nothing_happened(self) -> None:
-        assert self.register.requests == []
-        assert units_left(RUNS, "run", self.user) == RUNS.amount
-        assert units_left(REGISTER_CHECKS, "register_check", self.user) == REGISTER_CHECKS.amount
-        assert await self.rows() == (0, 0)
-        self.delay.assert_not_called()
+_OTHER = blocks(concepts=[_concept("c1", "Sepsis", ("word", "sepsis"))])
+_OLD_PRINTING = "as an older prumo printed it"
 
 
 @pytest.fixture
@@ -253,6 +144,7 @@ async def test_a_run_stores_the_search_and_queues_its_ids(project: _Project) -> 
     assert search.strategy_snapshot == {
         "row_version": project.version,
         "document": document(_RAW).model_dump(mode="json"),
+        "protocol_version": None,
     }
     assert (run.status, run.search_run_id, run.source) == ("pending", search.id, "clinicaltrials")
     assert [r.url.params["query.term"] for r in project.register.pages] == [_EXPRESSION]
@@ -261,6 +153,71 @@ async def test_a_run_stores_the_search_and_queues_its_ids(project: _Project) -> 
     assert (queued["project_id"], queued["sync_run_id"]) == (str(project.pid), str(run.id))
     assert queued["nct_ids"] == ncts(3)
     project.pubmed_delay.assert_not_called()
+
+
+async def test_a_register_runs_a_frozen_version(project: _Project) -> None:
+    ran = project.version
+    held = await commit_to_protocol(project.factory, project.pid, project.user, ran)
+    await project.move_on(_OTHER)
+    pick = project.pick() | {"strategy_version": ran}
+
+    checked = await project.request("clinicaltrials/check", pick)
+    response = await project.request("clinicaltrials", pick)
+
+    assert checked.status_code == 200, checked.text
+    assert checked.json()["data"]["expression"] == _EXPRESSION
+    assert response.status_code == 202, response.text
+    (search,) = await project.searches()
+    assert search.query_text == _EXPRESSION
+    assert search.strategy_snapshot == {
+        "row_version": ran,
+        "document": document(_RAW).model_dump(mode="json"),
+        "protocol_version": held,
+    }
+
+
+async def test_a_register_run_of_the_protocols_document_is_the_protocols(
+    project: _Project,
+) -> None:
+    held = await project.protocol_holds(_RAW, project.version, _OLD_PRINTING)
+
+    same = await project.run()
+    await project.move_on(_OTHER)
+    other = await project.run("c1")
+
+    assert (same.status_code, other.status_code) == (202, 202), same.text + other.text
+    first, second = await project.searches()
+    assert first.strategy_snapshot is not None and second.strategy_snapshot is not None
+    assert first.strategy_snapshot["protocol_version"] == held
+    assert second.strategy_snapshot["protocol_version"] is None
+
+
+async def test_a_protocol_document_this_code_cannot_read_is_not_the_one_run(
+    project: _Project,
+) -> None:
+    async with project.factory() as session:
+        await session.execute(
+            text(
+                "INSERT INTO public.search_strategy_versions "
+                "(id, project_id, strategy_version, document, query_text, created_by) VALUES "
+                "(:id, :pid, 99, jsonb_build_object('schema_version', 99), :query, :saver)"
+            ),
+            {
+                "id": str(uuid4()),
+                "pid": str(project.pid),
+                "query": _OLD_PRINTING,
+                "saver": str(project.user),
+            },
+        )
+        await set_text(session, project.pid, _OLD_PRINTING)
+        await session.commit()
+
+    response = await project.run()
+
+    assert response.status_code == 202, response.text
+    (search,) = await project.searches()
+    assert search.strategy_snapshot is not None
+    assert search.strategy_snapshot["protocol_version"] is None
 
 
 async def test_the_check_tells_what_is_sent_and_what_is_not(project: _Project) -> None:

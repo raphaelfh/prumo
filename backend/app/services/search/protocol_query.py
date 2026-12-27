@@ -2,6 +2,7 @@
 
 The one place that derives where a query stands in the protocol: the page, the save, the
 runs, the list and the Word file ask it, and nothing else looks for a query in that text.
+A run also asks it which strategy a version number names, and whether it ran the protocol's.
 It checks no membership: the caller has passed the project's gate. No query or protocol
 text goes into a message or a log.
 """
@@ -25,7 +26,15 @@ from app.services.protocol_fields import field_values
 from app.services.protocol_history import changed_since
 from app.services.protocol_page_service import LiveState, live_state
 from app.services.search.render.protocol_fields import limit_fields
-from app.services.search.strategy import CurrentStrategy, current_strategy, parse_document
+from app.services.search.render.pubmed import render_query
+from app.services.search.strategy import (
+    CurrentStrategy,
+    StrategyChangedError,
+    StrategyUnreadableError,
+    current_strategy,
+    parse_document,
+    saved_row,
+)
 
 Placement = Literal["replace", "append"]
 Block = tuple[int, int]
@@ -208,6 +217,83 @@ async def longer_queries(db: AsyncSession, project_id: UUID, query: str) -> list
 def document_of_source(source: QuerySource) -> StrategyDocument:
     """The document the query was printed from; ``StrategyUnreadableError`` for a newer one."""
     return parse_document(source.stored) if isinstance(source.stored, dict) else source.stored
+
+
+# =================== what a run runs ===================
+
+
+@dataclass(frozen=True)
+class Runnable:
+    """The strategy a run was asked for, and its PubMed query."""
+
+    document: StrategyDocument = field(repr=False)
+    query_text: str = field(repr=False)
+
+
+async def runnable(
+    db: AsyncSession, project_id: UUID, version: int, *, query: str | None = None
+) -> Runnable:
+    """The strategy at ``version``, stored or frozen; with ``query``, only one with that text.
+
+    A frozen row keeps the text it was saved with: it is not printed again, so it still runs
+    when this code prints its document differently. Else ``StrategyChangedError``.
+    """
+    row = await saved_row(db, project_id)
+    # The version first: a newer document may have a shape this code does not know.
+    if row is not None and row.row_version == version:
+        document = parse_document(row.document)
+        printed = render_query(document)
+        if query is None or printed == query:
+            return Runnable(document, printed)
+    versions = SearchStrategyVersion
+    frozen = select(versions.document, versions.query_text).where(
+        versions.project_id == project_id, versions.strategy_version == version
+    )
+    if query is not None:
+        frozen = frozen.where(versions.query_text == query)
+    newest = frozen.order_by(versions.created_at.desc(), versions.id.desc()).limit(1)
+    found = (await db.execute(newest)).first()
+    if found is None:
+        raise StrategyChangedError()
+    return Runnable(parse_document(found.document), found.query_text)
+
+
+def _same_document(source: QuerySource, document: StrategyDocument) -> bool:
+    try:
+        return document_of_source(source) == document
+    except StrategyUnreadableError:
+        return False
+
+
+async def run_snapshot(
+    db: AsyncSession, project_id: UUID, version: int, ran: Runnable, *, by_document: bool = False
+) -> dict[str, Any]:
+    """What a search keeps of the strategy it ran.
+
+    ``protocol_version`` is set when what ran is what the protocol holds. ``by_document``:
+    for a source that prints its own expression, where the same document is enough.
+    """
+    state = await live_state(db, project_id)
+    try:
+        working = await current_strategy(db, project_id)
+    except StrategyUnreadableError:
+        working = None
+    source = (await find_query(db, project_id, _protocol_text(state), working)).source
+    held = source is not None and (
+        ran.query_text == source.query_text
+        or (
+            by_document
+            and (
+                _same_document(source, ran.document)
+                or render_query(ran.document) == source.query_text
+            )
+        )
+    )
+    return {
+        "row_version": version,
+        "document": ran.document.model_dump(mode="json"),
+        "protocol_version": version_holding(state) if held else None,
+    }
 
 
 # =================== the read ===================

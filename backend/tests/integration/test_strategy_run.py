@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from httpx import Response
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.pubmed import pubmed_opener
@@ -30,9 +30,14 @@ from app.services.search.render.pubmed import render_query
 from app.services.search.strategy import save_strategy
 from app.worker import queue_health
 from tests.integration.helpers.engine_setup import client_as
+from tests.integration.helpers.protocol_search import (
+    commit_frozen,
+    commit_text,
+    commit_to_protocol,
+)
 from tests.integration.helpers.ris_import import Factory, count_rows
 from tests.integration.helpers.search_quota import committed_member, units_left
-from tests.integration.helpers.search_strategy import blocks, document
+from tests.integration.helpers.search_strategy import blocks, document, text_mode
 from tests.integration.helpers.search_terms import PubMedStub, found, saved_strategy
 from tests.integration.helpers.shared_fixtures import throwaway_project
 
@@ -45,6 +50,7 @@ _RAW = blocks(
     known_articles=[{"kind": "pmid", "value": "31"}],
 )
 _TEXT = render_query(document(_RAW))
+_OLD_PRINTING = "sepsis as an older prumo printed it"
 
 
 @dataclass
@@ -79,6 +85,15 @@ class _Project:
                 document=document(raw),
             )
         self.version = saved.row_version
+
+    async def freeze(self, raw: dict[str, Any], version: int, query: str) -> None:
+        await commit_frozen(self.factory, self.pid, raw, version, query, saver=self.user)
+
+    async def searched(self) -> str | None:
+        async with self.factory() as session:
+            return await session.scalar(
+                select(SearchRun.query_text).where(SearchRun.project_id == self.pid)
+            )
 
     async def snapshot(self) -> Any:
         async with self.factory() as session:
@@ -121,7 +136,11 @@ def _no_overrides_left() -> Iterator[None]:
 
 
 def _kept(version: int) -> dict[str, Any]:
-    return {"row_version": version, "document": document(_RAW).model_dump(mode="json")}
+    return {
+        "row_version": version,
+        "document": document(_RAW).model_dump(mode="json"),
+        "protocol_version": None,
+    }
 
 
 def _changed(response: Response) -> None:
@@ -234,3 +253,90 @@ async def test_a_client_cannot_send_a_snapshot(project: _Project) -> None:
 
     assert response.status_code == 422, response.text
     await project.nothing_happened()
+
+
+async def test_a_frozen_version_runs_after_the_strategy_moved_on(project: _Project) -> None:
+    ran = project.version
+    held = await commit_to_protocol(project.factory, project.pid, project.user, ran)
+    await project.save(blocks("sepsis", "septic shock"))
+
+    response = await project.run({"query_text": _TEXT, "strategy_version": ran})
+
+    assert response.status_code == 202, response.text
+    assert await project.snapshot() == _kept(ran) | {"protocol_version": held}
+
+
+async def test_a_frozen_version_runs_beside_a_strategy_this_code_cannot_read(
+    project: _Project,
+) -> None:
+    ran = project.version
+    held = await commit_to_protocol(project.factory, project.pid, project.user, ran)
+    async with project.factory() as session:
+        await session.execute(
+            text(
+                "UPDATE public.search_strategies SET row_version = row_version + 1, "
+                "document = jsonb_build_object('schema_version', 99) WHERE project_id = :pid"
+            ),
+            {"pid": str(project.pid)},
+        )
+        await session.commit()
+
+    response = await project.run({"query_text": _TEXT, "strategy_version": ran})
+
+    assert response.status_code == 202, response.text
+    assert await project.snapshot() == _kept(ran) | {"protocol_version": held}
+
+
+@pytest.mark.parametrize("moved", [True, False], ids=["moved-on", "same-version"])
+async def test_a_frozen_query_no_longer_printed_the_same_still_runs(
+    project: _Project, moved: bool
+) -> None:
+    ran = project.version
+    await project.freeze(_RAW, ran, _OLD_PRINTING)
+    if moved:
+        await project.save(blocks("sepsis", "septic shock"))
+
+    response = await project.run({"query_text": _OLD_PRINTING, "strategy_version": ran})
+
+    assert response.status_code == 202, response.text
+    assert project.pubmed.queries == [_OLD_PRINTING]
+    assert await project.searched() == _OLD_PRINTING
+    assert await project.snapshot() == _kept(ran)
+
+
+@pytest.mark.parametrize("elsewhere", [False, True], ids=["never", "another-project"])
+async def test_a_version_never_saved_is_refused_before_pubmed(
+    project: _Project, elsewhere: bool
+) -> None:
+    never = project.version + 5
+    async with throwaway_project(project.factory) as other:
+        if elsewhere:
+            saver = await committed_member(project.factory, other)
+            await commit_frozen(project.factory, other, _RAW, never, _TEXT, saver=saver)
+
+        _changed(await project.run({"query_text": _TEXT, "strategy_version": never}))
+
+    await project.nothing_happened()
+
+
+async def test_the_protocols_text_with_another_versions_number_is_refused(
+    project: _Project,
+) -> None:
+    await commit_to_protocol(project.factory, project.pid, project.user, project.version)
+    await project.save(blocks("sepsis", "septic shock"))
+
+    _changed(await project.run({"query_text": _TEXT, "strategy_version": project.version}))
+
+    await project.nothing_happened()
+
+
+async def test_a_run_of_the_working_strategy_names_no_protocol_version(
+    project: _Project,
+) -> None:
+    await project.freeze(text_mode("asthma"), project.version, "asthma")
+    await commit_text(project.factory, project.pid, "asthma")
+
+    response = await project.run({"query_text": _TEXT, "strategy_version": project.version})
+
+    assert response.status_code == 202, response.text
+    assert await project.snapshot() == _kept(project.version)
