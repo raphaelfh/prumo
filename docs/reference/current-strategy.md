@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-27
 owner: '@raphaelfh'
 ---
 
@@ -38,3 +38,38 @@ search (no concept holds a term).
 503 `SERVICE_UNAVAILABLE` when the stored document was saved by a newer version of prumo.
 
 The text **must not be logged**, put in an error message or a URL.
+
+## The protocol's query
+
+The protocol's search text is free text that may hold a query printed by prumo.
+`backend/app/services/search/protocol_query.py` is the one place that says which. It
+**checks no membership**: the caller has passed the project's gate. No query or protocol
+text goes into a message or a log.
+
+| Function | Answers |
+|---|---|
+| `find_query(db, project_id, text, working)` | the origin of the query in `text`, and its source |
+| `read_protocol_query(db, project_id)` | what `GET /search-strategy/protocol` returns |
+| `protocol_text_after(text, held, query, placement, longer)` | the text after a save, or `None` when the person must say where the query goes |
+| `longer_queries(db, project_id, query)` | the frozen queries that contain `query` |
+| `document_of_source(source)` | the document a query was printed from |
+| `runnable(db, project_id, version, query=None)` | the strategy and query a run uses |
+| `run_snapshot(db, project_id, version, ran, by_document=False)` | what a search keeps of the strategy it ran |
+
+**The block rule.** A query is in the text when it stands there as whole lines exactly once
+(`block_of`); a line ends with `\n`, `\r\n` or the end of the text. The candidates are the
+project's frozen rows (`search_strategy_versions`, one per strategy saved to the protocol)
+and the working query. One whose block lies strictly inside another's is dropped. Of the
+rest, the newest frozen row wins, else the working query.
+
+**Three origins.** `saved`: a candidate won. `typed`: the text holds none of them. `none`:
+the text is blank.
+
+**Which versions a run accepts.** `runnable` takes the stored strategy's `row_version`, or
+the `strategy_version` of a frozen row, the newest of them; with `query`, only one with
+that text. A frozen row keeps the text it was saved with and is not printed again. Any
+other version is `StrategyChangedError` (409).
+
+**Document versions 1 and 2.** A document with a `peer_review` is version 2; one without
+is version 1 and is dumped as an older prumo reads it. A newer document still matches by
+its query text, but reading it is a 503.

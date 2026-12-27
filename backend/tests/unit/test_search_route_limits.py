@@ -78,3 +78,8 @@ def test_the_suggestion_limit_is_above_the_quota() -> None:
 def test_the_protocols_query_is_read_120_times_a_minute() -> None:
     (limit,) = limiter._route_limits[_name(search_strategies.read_search_strategy_protocol)]
     assert limit.limit.amount == 120
+
+
+def test_concepts_are_counted_60_times_a_minute() -> None:
+    (limit,) = limiter._route_limits[_name(search_strategies.count_search_concept)]
+    assert limit.limit.amount == 60

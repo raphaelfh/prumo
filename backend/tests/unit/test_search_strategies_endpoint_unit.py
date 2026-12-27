@@ -17,6 +17,8 @@ from app.api.v1.endpoints import search_strategies as ep
 from app.core.error_handler import NotFoundError
 from app.schemas.protocol_query import ProtocolQueryRead
 from app.schemas.search_strategy import (
+    ConceptCounts,
+    ConceptCountsRequest,
     KnownArticlesCheck,
     KnownArticlesRead,
     MeshHeadingQuery,
@@ -236,3 +238,31 @@ async def test_read_protocol_query_handler(monkeypatch: pytest.MonkeyPatch) -> N
     assert (response.data, response.trace_id) == (read, "t-1")
     member.assert_awaited_with("db", project_id, user_sub)
     service.assert_awaited_once_with("db", project_id)
+
+
+async def test_the_counts_of_a_concept_are_returned(monkeypatch: pytest.MonkeyPatch) -> None:
+    project_id, user_sub = uuid4(), uuid4()
+    counts = ConceptCounts(count=3, without=None)
+    service = AsyncMock(return_value=counts)
+    monkeypatch.setattr(ep, "count_concept", service)
+
+    response = await ep.count_search_concept.__wrapped__(
+        project_id=project_id,
+        body=ConceptCountsRequest(strategy_version=3, concept_id="c1"),
+        request=_request(),
+        db="db",
+        user_sub=user_sub,
+        open_client="opener",
+        cache="cache",
+    )
+
+    assert (response.data, response.trace_id) == (counts, "t-1")
+    service.assert_awaited_once_with(
+        "db",
+        project_id=project_id,
+        user_id=user_sub,
+        strategy_version=3,
+        concept_id="c1",
+        open_client="opener",
+        cache="cache",
+    )

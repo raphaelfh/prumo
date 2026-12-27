@@ -173,3 +173,47 @@ async def test_a_save_to_the_protocol_leaks_no_text(
     ]
     for marker in (query, typed):
         assert_sent_nowhere(marker, exporter, logs, caplog)
+
+
+@pytest.mark.usefixtures("logging_set_up")
+async def test_concept_counts_leak_no_text(
+    session_factory: Factory, caplog: pytest.LogCaptureFixture
+) -> None:
+    exporter = span_exporter()
+    redis = _FailingRedis()
+    app.dependency_overrides[day_cache] = lambda: DayCache(redis)  # type: ignore[arg-type]
+    statuses: list[int] = []
+    errors: list[str] = []
+    asked_id = "zzmarkerid"
+    concepts = [
+        {"id": "c1", "name": _NAME, "terms": _TERMS},
+        {"id": "c2", "name": _NAME, "terms": _TERMS[:1]},
+        {"id": "c3", "name": _NAME, "terms": _TERMS[1:]},
+    ]
+
+    try:
+        async with member_client(session_factory) as (client, pid, user):
+            version = await saved_strategy(session_factory, pid, user, blocks(concepts=concepts))
+            url = f"/api/v1/projects/{pid}/search-strategy/concept-counts"
+            with capture_logs() as logs:
+                for case in ("success", "failure", "timeout", "unknown", "quota"):
+                    _pubmed(case)
+                    if case == "quota":
+                        units_left(TERM_COUNTS, "term", user)  # spends them all
+                    concept_id = asked_id if case == "unknown" else "c1"
+                    with logfire.span("probe"):
+                        response = await client.post(
+                            url, json={"strategy_version": version, "concept_id": concept_id}
+                        )
+                    statuses.append(response.status_code)
+                    if response.status_code != 200:
+                        errors.append(response.text)
+    finally:
+        app.dependency_overrides.clear()
+
+    assert statuses == [200, 200, 200, 422, 429]
+    assert redis.keys
+    assert "search_day_cache_unavailable" in caplog.text + repr(logs)
+    for marker in (_TERM, _HEADING, _NAME, asked_id):
+        assert marker not in repr(redis.keys) + repr(errors)
+        assert_sent_nowhere(marker, exporter, logs, caplog)

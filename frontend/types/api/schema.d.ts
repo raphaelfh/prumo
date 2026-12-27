@@ -1989,6 +1989,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/search-strategy/concept-counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count Search Concept
+         * @description PubMed's count of one concept alone, and of the query without it.
+         */
+        post: operations["count_search_concept_api_v1_projects__project_id__search_strategy_concept_counts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/search-strategy/known-articles": {
         parameters: {
             query?: never;
@@ -3958,6 +3978,23 @@ export interface components {
         ApiResponse_CloneTemplateResponse_: {
             /** @description Response data */
             data?: components["schemas"]["CloneTemplateResponse"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ConceptCounts] */
+        ApiResponse_ConceptCounts_: {
+            /** @description Response data */
+            data?: components["schemas"]["ConceptCounts"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -6481,6 +6518,35 @@ export interface components {
             name: string;
             /** Terms */
             terms: (components["schemas"]["MeshTerm"] | components["schemas"]["WordTerm"] | components["schemas"]["NearbyTerm"])[];
+        };
+        /**
+         * ConceptCounts
+         * @description How many records PubMed has for one concept, and for the query without it.
+         */
+        ConceptCounts: {
+            /**
+             * Count
+             * @description The concept alone, without the limits; null when PubMed did not answer.
+             */
+            count: number | null;
+            /**
+             * Without
+             * @description The query without this concept, with the limits; null when fewer than three concepts have a term, or when PubMed did not answer.
+             */
+            without: number | null;
+        };
+        /**
+         * ConceptCountsRequest
+         * @description Count one concept of the saved strategy.
+         */
+        ConceptCountsRequest: {
+            /** Concept Id */
+            concept_id: string;
+            /**
+             * Strategy Version
+             * @description The saved version that is on screen.
+             */
+            strategy_version: number;
         };
         /**
          * ConceptProposal
@@ -20094,6 +20160,81 @@ export interface operations {
                 content?: never;
             };
             /** @description The strategy was saved by a newer version of prumo */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    count_search_concept_api_v1_projects__project_id__search_strategy_concept_counts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConceptCountsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ConceptCounts_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Another version is stored, or none (STRATEGY_CHANGED) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A request body over 2,000,000 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An unknown concept, a concept without terms, a strategy written as text, or an unknown or invalid field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 60 PubMed term counts or 60 requests a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PubMed is not configured on this server, or the strategy was saved by a newer version of prumo */
             503: {
                 headers: {
                     [name: string]: unknown;

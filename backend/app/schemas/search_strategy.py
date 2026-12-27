@@ -461,6 +461,27 @@ class KnownArticlesCheck(KnownKeysOnly):
     )
 
 
+class ConceptCountsRequest(KnownKeysOnly):
+    """Count one concept of the saved strategy."""
+
+    strategy_version: int = Field(
+        ge=1, le=INT4_MAX, description="The saved version that is on screen."
+    )
+    concept_id: ConceptId
+
+
+class ConceptCounts(BaseModel):
+    """How many records PubMed has for one concept, and for the query without it."""
+
+    count: int | None = Field(
+        description="The concept alone, without the limits; null when PubMed did not answer."
+    )
+    without: int | None = Field(
+        description="The query without this concept, with the limits; null when fewer than "
+        "three concepts have a term, or when PubMed did not answer."
+    )
+
+
 KnownArticleStatus = Literal["found", "missed", "not_in_pubmed", "not_tested"]
 
 
