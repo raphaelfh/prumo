@@ -9,8 +9,8 @@
  * manager's watch on the project's duplicate check.
  *
  * A view has one right panel at most. The home and the lists share one (`PanelViews`), a record
- * screen and Duplicates hold their own. The old full-text screen and Calibration have none for Setup,
- * so their Setup button goes to the home with Setup open.
+ * screen and Duplicates hold their own. Calibration has none for Setup, so its Setup button goes to
+ * the home with Setup open. Full text goes through the same views as Title & abstract.
  */
 import {FileText, Keyboard, SlidersHorizontal} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
@@ -19,7 +19,6 @@ import {useLocation, useSearchParams} from 'react-router';
 import {SidePanel, type SidePanelView} from '@/components/layout/SidePanel';
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {MethodsView} from '@/components/reporting/MethodsView';
-import {Button} from '@/components/ui/button';
 import {useSetHeaderBack} from '@/contexts/HeaderActionsContext';
 import {useDuplicateCheck, type DuplicateCheck} from '@/hooks/screening/useDuplicates';
 import {useScreeningConfig} from '@/hooks/screening/useScreeningConfig';
@@ -29,12 +28,12 @@ import {t} from '@/lib/copy';
 import {screeningErrorMessage} from '@/lib/screening/errors';
 import {hasFullTextStep, whoDecides} from '@/lib/screening/home';
 import {PLACE_PARAMS, screeningPlace, type ScreeningPlace} from '@/lib/screening/place';
-import type {ScreeningConfigRead} from '@/services/screeningService';
+import {isReadOnly} from '@/lib/screening/records';
+import type {ScreeningConfigRead, ScreeningPhase} from '@/services/screeningService';
 
 import {CalibrationView} from './calibration/CalibrationView';
 import {DuplicatesView} from './duplicates/DuplicatesView';
-import {LoadingState, Notice} from './ScreeningParts';
-import {ScreeningWorkspace} from './ScreeningWorkspace';
+import {LoadingState} from './ScreeningParts';
 import {SetupButton} from './SetupButton';
 import {AllRecords} from './title/AllRecords';
 import {Announcer} from './title/Announcer';
@@ -132,16 +131,12 @@ function CurrentView({projectId, config, check}: ViewProps) {
     chosen: whoDecides(config).title_abstract !== null,
   });
 
-  const isFullText = searchParams.get(TAB_PARAM) === 'full_text' || place.phase === 'full_text';
-  // The queue and each record of full text have the reading screen. Its home and lists are still the
-  // old screen, which reads its address itself; that also says why there is nothing to read.
-  const isTextRecord =
-    isFullText &&
-    (place.view === 'queue' || place.record !== null) &&
-    whoDecides(config).title_abstract !== null &&
-    hasFullTextStep(config);
-  const oldFullText = isFullText && !isTextRecord;
-  const replaceWith = isFullText ? null : (place.replaceWith?.toString() ?? null);
+  // Without the step nothing of full text can be read, whatever the address names: its home says why.
+  // A viewer has no queue: the home has their counts.
+  const isHome =
+    (place.phase === 'full_text' && (whoDecides(config).title_abstract === null || !hasFullTextStep(config))) ||
+    (place.view === 'queue' && place.record === null && isReadOnly(config));
+  const replaceWith = place.replaceWith?.toString() ?? null;
   const replaceRef = useRef(() => {});
   useEffect(() => {
     replaceRef.current = () => {
@@ -154,8 +149,7 @@ function CurrentView({projectId, config, check}: ViewProps) {
   }, [replaceWith]);
 
   let other;
-  if (oldFullText) other = <FullText projectId={projectId} config={config} />;
-  else if (place.view === 'duplicates') other = <DuplicatesView projectId={projectId} config={config} check={check} />;
+  if (place.view === 'duplicates') other = <DuplicatesView projectId={projectId} config={config} check={check} />;
   else if (place.view === 'calibration') other = <Calibration projectId={projectId} config={config} />;
   if (other) {
     return (
@@ -181,7 +175,7 @@ function CurrentView({projectId, config, check}: ViewProps) {
       content: <MethodsView projectId={projectId} />,
     },
   ];
-  if (place.view === 'queue' || place.record !== null) {
+  if (!isHome && (place.view === 'queue' || place.record !== null)) {
     return (
       <TitleRecord
         phase={place.phase}
@@ -193,7 +187,15 @@ function CurrentView({projectId, config, check}: ViewProps) {
       />
     );
   }
-  return <PanelViews projectId={projectId} config={config} check={check} place={place} views={views} />;
+  return (
+    <PanelViews
+      projectId={projectId}
+      config={config}
+      check={check}
+      place={isHome ? {...place, view: 'home'} : place}
+      views={views}
+    />
+  );
 }
 
 /** The home, All records or Second look, with the one panel they share. */
@@ -227,13 +229,15 @@ function PanelViews({
       <SetupButton open={isOpen(SETUP_VIEW)} onToggle={() => toggleView(SETUP_VIEW)} />
       {place.view === 'all_records' && (
         <>
-          <BackToHome />
-          <AllRecords projectId={projectId} config={config} />
+          <BackToHome phase={place.phase} />
+          <AllRecords key={place.phase} phase={place.phase} projectId={projectId} config={config} />
         </>
       )}
       {place.view === 'second_look' && <SecondLook projectId={projectId} config={config} />}
       {place.view === 'home' && (
         <TitleHome
+          key={place.phase}
+          phase={place.phase}
           projectId={projectId}
           config={config}
           check={check.status?.check}
@@ -246,17 +250,18 @@ function PanelViews({
         panel={panel}
         views={[
           ...views,
-          {id: KEYS_VIEW, label: t('screeningRead', 'keysView'), icon: Keyboard, shortcut: ['?'], content: <KeysView phase="title_abstract" />},
+          {id: KEYS_VIEW, label: t('screeningRead', 'keysView'), icon: Keyboard, shortcut: ['?'], content: <KeysView phase={place.phase} />},
         ]}
       />
     </>
   );
 }
 
-/** All records and Calibration belong to Title & abstract, and are no header views. */
-function BackToHome() {
+/** All records and Calibration belong to a phase, and are no header views. */
+function BackToHome({phase}: {phase: ScreeningPhase}) {
   const goTo = useGoToView();
-  useSetHeaderBack({label: t('navigation', 'tabTitleAbstract'), onBack: () => goTo('title_abstract')});
+  const label = phase === 'full_text' ? t('screeningLists', 'fullText') : t('navigation', 'tabTitleAbstract');
+  useSetHeaderBack({label, onBack: () => goTo(phase)});
   return null;
 }
 
@@ -264,38 +269,8 @@ function Calibration({projectId, config}: Omit<ViewProps, 'check'>) {
   return (
     <>
       <GoToSetup />
-      <BackToHome />
+      <BackToHome phase="title_abstract" />
       <CalibrationView projectId={projectId} enrolled={config.enrolled} />
-    </>
-  );
-}
-
-function FullText({projectId, config}: Omit<ViewProps, 'check'>) {
-  const goTo = useGoToView();
-  let body;
-  if (whoDecides(config).title_abstract === null) {
-    body = (
-      <Notice title={t('screening', 'ftNotYetTitle')} body={t('screening', 'ftNotYetBody')}>
-        <Button size="sm" onClick={() => goTo('title_abstract')}>
-          {t('navigation', 'tabTitleAbstract')}
-        </Button>
-      </Notice>
-    );
-  } else if (!hasFullTextStep(config)) {
-    body = config.can_manage ? (
-      <Notice title={t('screening', 'ftNoStepTitle')}>
-        <Button size="sm" onClick={() => goTo('settings', {replace: true})}>
-          {t('screeningHome', 'openSetup')}
-        </Button>
-      </Notice>
-    ) : (
-      <Notice title={t('screening', 'ftNoStepTitle')} body={t('screening', 'ftNoStepMember')} />
-    );
-  }
-  return (
-    <>
-      <GoToSetup />
-      {body ? <div className="p-2">{body}</div> : <ScreeningWorkspace projectId={projectId} config={config} />}
     </>
   );
 }

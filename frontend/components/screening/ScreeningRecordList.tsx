@@ -36,7 +36,8 @@ import {
 } from '@/lib/screening/records';
 import type {ScreeningConfigRead, ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
 
-import {RecordBulkBar, ScreeningRecordTable} from './ScreeningRecordTable';
+import {RecordBulkBar} from './RecordBulkBar';
+import {ScreeningRecordTable} from './ScreeningRecordTable';
 import {ScreeningStatusViews} from './ScreeningStatusViews';
 
 export interface ScreeningRecordListProps {

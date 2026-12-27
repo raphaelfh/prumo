@@ -49,10 +49,8 @@ function QueueRecord(props: RecordScreenProps) {
   useSetHeaderBack({label: home, onBack: goHome});
 
   const gone = useRecordGone();
-  const done = state.loaded && open === null;
-  // The home of title/abstract says that nothing is left; the one of full text does not yet, so this screen does.
-  // The empty queue is no place to come back to.
-  const leaves = done && !isFullText;
+  // The home says that nothing is left. The empty queue is no place to come back to.
+  const leaves = state.loaded && open === null;
   const leaveDone = useRef(goHome);
   useEffect(() => {
     leaveDone.current = () => go(phase, {}, {replace: true, state: gone ? RECORD_GONE : undefined});
@@ -127,7 +125,6 @@ function QueueRecord(props: RecordScreenProps) {
         read={read}
         unread={unread}
         turn={turn}
-        ended={done && isFullText ? t('screeningRead', 'nothingLeft') : undefined}
         fullText={isFullText ? {hasPdf, titleAnswer} : undefined}
         question={
           isFullText
@@ -136,16 +133,13 @@ function QueueRecord(props: RecordScreenProps) {
         }
         note={open ? {id: open.id, text: note, closed: state.leaving, onTyping: queue.hold} : undefined}
         bar={{
-          answers:
-            done && isFullText
-              ? undefined
-              : {
-                  onAnswer: give,
-                  offered: isFullText ? atFullText(hasPdf) : undefined,
-                  unsaved: here ? (failed.decision as Answer) : undefined,
-                  onAddPdf,
-                  addPdfRef,
-                },
+          answers: {
+            onAnswer: give,
+            offered: isFullText ? atFullText(hasPdf) : undefined,
+            unsaved: here ? (failed.decision as Answer) : undefined,
+            onAddPdf,
+            addPdfRef,
+          },
           askRef,
           onSkip: isFullText && state.ahead.length > 0 && open ? queue.skip : undefined,
           refusal,

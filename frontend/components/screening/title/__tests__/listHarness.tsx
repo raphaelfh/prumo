@@ -48,7 +48,7 @@ function Router({list}: {list: ReactNode}) {
   );
 }
 
-export function renderList(list: ReactNode, view: 'all_records' | 'second_look', rest = '') {
+export function renderList(list: ReactNode, view: 'all_records' | 'full_text' | 'second_look', rest = '') {
   const client = new AppQueryClient({defaultOptions: queryDefaultOptions});
   const rendered = render(
     <QueryClientProvider client={client}>

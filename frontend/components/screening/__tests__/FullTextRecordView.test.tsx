@@ -199,7 +199,7 @@ describe('FullTextRecordView (docked)', () => {
     renderPanel({row: row({has_pdf: true})});
     expect(await screen.findByTestId('pdf')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'PDF'})).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByText('No PDF attached')).toBeNull();
+    expect(screen.queryByText('No PDF')).toBeNull();
   });
 
   it('defaults to Abstract without one', async () => {
@@ -236,7 +236,7 @@ describe('FullTextRecordView (docked)', () => {
     const user = userEvent.setup();
     renderPanel();
 
-    expect(await screen.findByText('No PDF attached')).toBeInTheDocument();
+    expect(await screen.findByText('No PDF')).toBeInTheDocument();
     await user.click(screen.getByRole('button', {name: 'PDF'}));
     expect(await screen.findByText('No file attached')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Add file'})).toBeInTheDocument();
@@ -285,7 +285,7 @@ describe('FullTextRecordView (docked)', () => {
     rerender(row({has_pdf: true}));
 
     expect(await screen.findByTestId('pdf')).toBeInTheDocument();
-    expect(screen.queryByText('No PDF attached')).toBeNull();
+    expect(screen.queryByText('No PDF')).toBeNull();
   });
 });
 
@@ -362,14 +362,14 @@ describe('FullTextRecordView file states', () => {
     const {rerender} = renderPanel();
 
     expect(await screen.findByText('An abstract about sepsis.')).toBeInTheDocument();
-    await user.click(await screen.findByRole('button', {name: 'Attach PDF'}));
+    await user.click(await screen.findByRole('button', {name: 'Add PDF'}));
     await user.upload(await screen.findByLabelText(/Select Files/), new File(['%PDF'], 'a.pdf', {type: 'application/pdf'}));
     await user.click(screen.getByRole('button', {name: /Upload 1 file/}));
     await waitFor(() => expect(uploadArticleFile).toHaveBeenCalledTimes(1));
     rerender(row({has_pdf: true}));
 
     expect(await screen.findByTestId('pdf')).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Attach PDF'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Add PDF'})).toBeNull();
   });
 
   it('shows no attach action to a read-only member', async () => {
@@ -377,7 +377,7 @@ describe('FullTextRecordView file states', () => {
     renderPanel({config: config(READ_ONLY)});
 
     expect(await screen.findByText(/No PDF yet/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Attach PDF'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Add PDF'})).toBeNull();
   });
 
   it('a failed parse is its own state with Retry parse, not "no PDF", and never prints the raw error', async () => {
@@ -395,7 +395,7 @@ describe('FullTextRecordView file states', () => {
     expect(await screen.findByText(/text could not be parsed/)).toBeInTheDocument();
     expect(screen.queryByText(/bad xref table/)).toBeNull();
     expect(screen.queryByText(/No PDF yet/)).toBeNull();
-    expect(screen.queryByRole('button', {name: 'Attach PDF'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Add PDF'})).toBeNull();
     await user.click(screen.getByRole('button', {name: 'Retry parse'}));
     await waitFor(() => expect(reparsed).toBe('f1'));
   });
@@ -429,7 +429,7 @@ describe('FullTextRecordView file states', () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(screen.queryByText(/No PDF yet/)).toBeNull();
     expect(screen.queryByRole('button', {name: 'Retry parse'})).toBeNull();
-    expect(screen.queryByRole('button', {name: 'Attach PDF'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Add PDF'})).toBeNull();
   });
 
   it('attaching after Not retrieved leaves the outcome and says so', async () => {
@@ -450,7 +450,7 @@ describe('FullTextRecordView file states', () => {
     const user = userEvent.setup();
     const {rerender} = renderPanel({row: notRetrieved});
 
-    await user.click(await screen.findByRole('button', {name: 'Attach PDF'}));
+    await user.click(await screen.findByRole('button', {name: 'Add PDF'}));
     await user.upload(await screen.findByLabelText(/Select Files/), new File(['%PDF'], 'late.pdf', {type: 'application/pdf'}));
     await user.click(screen.getByRole('button', {name: /Upload 1 file/}));
     await waitFor(() => expect(uploadArticleFile).toHaveBeenCalledTimes(1));

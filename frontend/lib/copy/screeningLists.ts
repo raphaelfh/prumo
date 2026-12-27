@@ -7,6 +7,8 @@ export const screeningLists = {
   columnSource: 'Source',
   columnAnswer: 'Your answer',
   columnOutcome: 'Outcome',
+  cardPdf: 'PDF added',
+  cardNoPdf: 'PDF missing',
   columnWhy: 'Why',
   columnAnswers: 'Answers',
   notSaved: '{{phase}}, not saved: {{record}}.',

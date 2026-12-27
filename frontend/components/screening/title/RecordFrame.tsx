@@ -162,8 +162,6 @@ interface RecordFrameProps {
   turn: number;
   /** Under the text; with a PDF, in Abstract and details. */
   children?: ReactNode;
-  /** The queue is at its end: said in the place of the text. */
-  ended?: string;
   /**
    * Full text only. `titleAnswer`: the person's own of title/abstract. `given`: the reasons in use, which
    * the question marks. `said`: one sentence over the text. `addPdf`: where the bar does not hold it.
@@ -197,7 +195,6 @@ export function RecordFrame({
   unread,
   turn,
   children,
-  ended,
   fullText,
   question,
   note,
@@ -223,7 +220,7 @@ export function RecordFrame({
   }, [asked, headingRef]);
 
   const reloads = read === null && unread?.focus === true;
-  const shown = read !== null || reloads || ended !== undefined ? turn : null;
+  const shown = read !== null || reloads ? turn : null;
   useLayoutEffect(() => {
     if (shown === null || isDialogOpen()) return;
     const active = document.activeElement;
@@ -260,7 +257,7 @@ export function RecordFrame({
   const criteriaIn = (asks: boolean) => {
     // Nothing while the read is on its way: an empty list would say that the protocol has no criteria.
     if (!criteria) return null;
-    if (phase === 'title_abstract' || ended !== undefined) return <CriteriaView criteria={criteria} />;
+    if (phase === 'title_abstract') return <CriteriaView criteria={criteria} />;
     return (
       read && (
         <div className="flex flex-col gap-4">
@@ -291,15 +288,7 @@ export function RecordFrame({
   };
 
   let body: ReactNode = <LoadingState />;
-  if (ended !== undefined) {
-    body = (
-      <div className="p-4 min-[50rem]:p-6">
-        <RecordHeading ref={headingRef} large>
-          {ended}
-        </RecordHeading>
-      </div>
-    );
-  } else if (read && fullText) {
+  if (read && fullText) {
     body = (
       <FullTextBody
         projectId={projectId}

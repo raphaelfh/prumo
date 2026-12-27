@@ -220,7 +220,7 @@ describe('Full-text workspace — the list', () => {
     await screen.findByRole('button', {name: 'Sepsis bundles'});
     expect(screen.getByRole('columnheader', {name: 'PDF'})).toBeInTheDocument();
     const withPdf = screen.getByRole('button', {name: 'Sepsis bundles'}).closest('tr')!;
-    expect(within(withPdf).getByText('Attached')).toBeInTheDocument();
+    expect(within(withPdf).getByText('Added')).toBeInTheDocument();
     const without = screen.getByRole('button', {name: 'Asthma cohort'}).closest('tr')!;
     expect(within(without).getByText('Missing')).toBeInTheDocument();
 

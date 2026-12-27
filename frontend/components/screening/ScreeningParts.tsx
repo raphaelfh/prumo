@@ -44,6 +44,17 @@ export function NoRecords({canImport}: {canImport: boolean}) {
   );
 }
 
+/** Full text before any record was kept, or before anybody chose who decides: they come from title/abstract. */
+export function NoFullTexts({onOpenTitle}: {onOpenTitle: () => void}) {
+  return (
+    <Notice title={t('screening', 'ftNotYetTitle')} body={t('screening', 'ftNotYetBody')}>
+      <Button size="sm" onClick={onOpenTitle}>
+        {t('navigation', 'tabTitleAbstract')}
+      </Button>
+    </Notice>
+  );
+}
+
 export function LoadingState() {
   const labelId = useId();
   return (

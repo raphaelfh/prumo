@@ -242,12 +242,12 @@ function Screens({cfg}: {cfg: ScreeningConfigRead}) {
   const [params] = useSearchParams();
   const {view, phase, record} = screeningPlace(params, {canManage: false, chosen: true});
   let page = (
-    <TitleHome projectId="p1" config={cfg} check={undefined} request={request} onSetup={vi.fn()} onMethods={vi.fn()} />
+    <TitleHome phase="title_abstract" projectId="p1" config={cfg} check={undefined} request={request} onSetup={vi.fn()} onMethods={vi.fn()} />
   );
   if (phase === 'full_text' && record === null && view !== 'queue') page = <p>Full text here</p>;
   else if (record !== null || view === 'queue') {
     page = <TitleRecord phase={phase} projectId="p1" config={cfg} view={view} record={record} views={[]} />;
-  } else if (view === 'all_records') page = <AllRecords projectId="p1" config={cfg} />;
+  } else if (view === 'all_records') page = <AllRecords phase="title_abstract" projectId="p1" config={cfg} />;
   else if (view === 'second_look') page = <SecondLook projectId="p1" config={cfg} />;
   return (
     <>

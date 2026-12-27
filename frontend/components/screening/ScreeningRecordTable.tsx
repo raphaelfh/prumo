@@ -1,18 +1,15 @@
 /**
  * The record rows: a dense table from `sm` up, a `ListRowCard` per record
  * below it. Selection (the open record) tints the row; the cursor (keyboard
- * position) draws a ring only; checking is the checkbox alone. Also the bulk
- * bar that exports the checked rows. Above 100 rows only a window of them
- * mounts (`useRecordWindow`); aria-rowcount / aria-rowindex keep the total.
+ * position) draws a ring only; checking is the checkbox alone. Above 100 rows
+ * only a window of them mounts (`useRecordWindow`); aria-rowcount / aria-rowindex keep the total.
  */
 import {ListRowCard, ResponsiveList, WindowSpacer} from '@/components/shared/list';
-import {Button} from '@/components/ui/button';
 import {Checkbox} from '@/components/ui/checkbox';
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from '@/components/ui/table';
 import {useRecordWindow} from '@/hooks/useRecordWindow';
 import {t} from '@/lib/copy';
 import type {screening} from '@/lib/copy/screening';
-import {recordsToCsv} from '@/lib/screening/records';
 import {TABLE_CELL_CLASS} from '@/lib/table-constants';
 import {cn} from '@/lib/utils';
 import type {ScreeningRecordRow} from '@/services/screeningService';
@@ -233,29 +230,4 @@ export function ScreeningRecordTable({
   );
 
   return <ResponsiveList isNarrow={isNarrow} tableContent={tableContent} cardContent={cardContent} />;
-}
-
-export function downloadCsv(csv: string, filename: string) {
-  const url = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  // Revoking synchronously can cancel the download in Safari and Firefox.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
-/** "N selected" with Export selected (CSV). */
-export function RecordBulkBar({rows, checkedIds}: {rows: ScreeningRecordRow[]; checkedIds: ReadonlySet<string>}) {
-  const checkedRows = rows.filter((row) => checkedIds.has(row.article_id));
-  return (
-    <>
-      <span className="text-[11px] font-medium tabular-nums text-foreground">
-        {t('screening', 'selectedCount').replace('{{n}}', String(checkedRows.length))}
-      </span>
-      <Button size="xs" variant="ghost" onClick={() => downloadCsv(recordsToCsv(checkedRows), 'screening-records.csv')}>
-        {t('screening', 'exportSelected')}
-      </Button>
-    </>
-  );
 }

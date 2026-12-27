@@ -191,9 +191,7 @@ function open(place = '') {
 
 const address = () => screen.getByTestId('address').textContent;
 const button = (name: string | RegExp) => screen.getByRole('button', {name});
-/** The header's: Full text has a status view of the same name. */
-const secondLookTab = () =>
-  screen.getAllByRole('tab', {name: /^Second look/}).find((tab) => !tab.closest('[aria-label="Status views"]'))!;
+const secondLookTab = () => screen.getByRole('tab', {name: /^Second look/});
 /** The header's, not the panel's own menu, which carries the same name while Setup shows. */
 const setupButton = () =>
   screen.getAllByRole('button', {name: 'Setup'}).find((found) => found.hasAttribute('aria-pressed'))!;
@@ -207,16 +205,15 @@ const SCREENS = {
   'all records': () => screen.findByRole('heading', {name: 'All records'}),
   'second look': () => screen.findByRole('heading', {name: 'Second look'}),
   'full-text queue': () => screen.findByRole('heading', {name: 'First report'}),
-  'full text': () => screen.findByRole('tablist', {name: 'Status views'}),
+  'full text': () => screen.findByRole('heading', {name: '1 full text left'}),
+  'full-text list': async () => {
+    await screen.findByRole('checkbox', {name: 'Select First report'});
+    return screen.getByRole('heading', {name: 'All records'});
+  },
   duplicates: () => screen.findByRole('heading', {name: 'Group 1 of 1'}),
   calibration: () => screen.findByText('No AI pre-screen has been run yet.'),
   record: () => screen.findByRole('heading', {name: 'Answered twice'}),
-  'full-text record': async () => {
-    const heading = await screen.findByRole('heading', {name: 'First report'});
-    // The reading screen, not the old one, which has status views.
-    await waitFor(() => expect(screen.queryByRole('tablist', {name: 'Status views'})).toBeNull());
-    return heading;
-  },
+  'full-text record': () => screen.findByRole('heading', {name: 'First report'}),
 };
 type Screen = keyof typeof SCREENS;
 
@@ -245,13 +242,14 @@ describe('ScreeningTab: addresses', () => {
     ['screeningTab=second_look', 'second look', 'screeningTab=second_look'],
     ['screeningTab=all_records', 'all records', 'screeningTab=all_records'],
     ['screeningTab=full_text&read=1', 'full-text queue', 'screeningTab=full_text&read=1'],
-    // The home and lists of full text are still the old screen, and none of its addresses is rewritten.
+    ['screeningTab=full_text', 'full text', 'screeningTab=full_text'],
+    ['screeningTab=full_text&status=to_screen&pdf=missing', 'full text', 'screeningTab=full_text'],
+    ['screeningTab=full_text&list=1&pdf=missing', 'full-text list', 'screeningTab=full_text&list=1&pdf=missing'],
+    ['screeningTab=full_text&status=excluded', 'full-text list', 'screeningTab=full_text&list=1'],
+    ['screeningTab=full_text&pdf=missing', 'full-text list', 'screeningTab=full_text&pdf=missing&list=1'],
+    ['screeningTab=full_text&status=conflict', 'second look', 'screeningTab=second_look'],
+    ['screeningTab=full_text&status=all&article=art3', 'full-text record', 'screeningTab=full_text&article=art3'],
     ...[
-      'full_text&list=1&pdf=missing',
-      'full_text&status=conflict',
-    ].map((rest): [string, Screen, string] => [`screeningTab=${rest}`, 'full text', `screeningTab=${rest}`]),
-    ...[
-      'full_text&status=all&article=art3',
       'full_text&article=art3&read=1',
       'full_text&article=art3&list=1&pdf=missing',
       'second_look&article=art3&phase=full_text',
@@ -403,6 +401,19 @@ describe('ScreeningTab: going from view to view', () => {
     expect(address()).toBe('?tab=screening&screeningTab=second_look');
   });
 
+  it('All records of full text has the way back to its home, and its record the way back to it', async () => {
+    backend();
+    open('screeningTab=full_text&list=1&pdf=missing');
+    await userEvent.click(await screen.findByRole('button', {name: 'First report'}));
+    await SCREENS['full-text record']();
+    await userEvent.click(button('Back: All records'));
+    await SCREENS['full-text list']();
+    expect(address()).toBe('?tab=screening&screeningTab=full_text&list=1&pdf=missing');
+    await userEvent.click(button('Back: Full text'));
+    await SCREENS['full text']();
+    expect(address()).toBe('?tab=screening&screeningTab=full_text');
+  });
+
   it.each(['all_records', 'calibration'])('%s has the way back to the home', async (view) => {
     backend(config({...MANAGER, ...FULL_TEXT}));
     open(`screeningTab=${view}`);
@@ -432,6 +443,9 @@ describe('ScreeningTab: Setup and the panel', () => {
     ['second look', 'screeningTab=second_look'],
     ['duplicates', 'screeningTab=duplicates'],
     ['full text', 'screeningTab=full_text'],
+    ['full-text list', 'screeningTab=full_text&list=1'],
+    ['full-text queue', 'screeningTab=full_text&read=1'],
+    ['full-text record', 'screeningTab=full_text&article=art3'],
     ['calibration', 'screeningTab=calibration'],
   ];
 
@@ -445,15 +459,15 @@ describe('ScreeningTab: Setup and the panel', () => {
     expect(await setupPanel()).toBeInTheDocument();
     expect(await screen.findByRole('radiogroup', {name: 'Who decides: title and abstract'})).toBeInTheDocument();
     expect(setupButton()).toHaveAttribute('aria-pressed', 'true');
-    // Full text and Calibration have no panel of their own to hold it.
-    if (shown === 'full text' || shown === 'calibration') await SCREENS.home();
+    // Calibration has no panel of its own to hold it.
+    if (shown === 'calibration') await SCREENS.home();
     else await SCREENS[shown]();
 
     await userEvent.click(setupButton());
     await waitFor(() => expect(screen.queryByRole('complementary', {name: 'Setup'})).toBeNull());
   });
 
-  it.each(PLACES.filter(([shown]) => shown !== 'full text' && shown !== 'calibration'))(
+  it.each(PLACES.filter(([shown]) => shown !== 'calibration'))(
     '%s has one panel toggle, and mod+Shift+B toggles once',
     async (shown, place) => {
       backend(config({...MANAGER, ...FULL_TEXT}));
@@ -469,17 +483,60 @@ describe('ScreeningTab: Setup and the panel', () => {
     },
   );
 
-  it('full text keeps the one toggle of its own shell, and Calibration has none', async () => {
+  it('one panel, one toggle, one header on every full-text view', async () => {
     backend(config({...MANAGER, ...FULL_TEXT}));
-    open('screeningTab=full_text&status=all');
-    await SCREENS['full text']();
-    await waitFor(() => expect(within(screen.getByTestId('toggles')).getAllByRole('button')).toHaveLength(1));
-    expect(screen.queryByRole('button', {name: 'Toggle side panel'})).toBeNull();
-    cleanup();
+    for (const [shown, place] of PLACES.filter(([, place]) => place.includes('full_text'))) {
+      open(place);
+      await SCREENS[shown]();
+      expect(within(screen.getByTestId('toggles')).getAllByRole('button')).toHaveLength(1);
+      expect(screen.getAllByRole('tablist')).toHaveLength(1);
+      await userEvent.click(setupButton());
+      await setupPanel();
+      expect(screen.getAllByRole('button', {name: 'Toggle side panel'})).toHaveLength(1);
+      expect(screen.getAllByRole('tab', {name: /^Full text/})).toHaveLength(1);
+      cleanup();
+    }
+  });
 
+  it('Setup opens as a panel over a full-text record, and its keys wait', async () => {
+    backend(config({...MANAGER, ...FULL_TEXT}));
+    let answers = 0;
+    server.use(
+      http.post('*/api/v1/screening/assignments/:assignmentId/decisions', () => {
+        answers += 1;
+        return HttpResponse.error();
+      }),
+    );
+    open('screeningTab=full_text&read=1');
+    await SCREENS['full-text queue']();
+    await screen.findByRole('button', {name: /^Not retrieved/});
+    await userEvent.click(setupButton());
+    await setupPanel();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    press('n');
+    expect(await SCREENS['full-text queue']()).toBeInTheDocument();
+    expect(answers).toBe(0);
+    await userEvent.click(setupButton());
+    press('n');
+    await waitFor(() => expect(answers).toBe(1));
+  });
+
+  it('Calibration has no toggle', async () => {
+    backend(config({...MANAGER, ...FULL_TEXT}));
     open('screeningTab=calibration');
     await SCREENS.calibration();
     expect(within(screen.getByTestId('toggles')).queryByRole('button')).toBeNull();
+  });
+
+  it('? shows the keys of full text on its views', async () => {
+    for (const place of ['full_text', 'full_text&list=1', 'full_text&read=1']) {
+      backend();
+      open(`screeningTab=${place}`);
+      await waitFor(() => expect(screen.queryByRole('region', {name: 'Loading screening…'})).toBeNull());
+      press('?', {shiftKey: true});
+      expect(await screen.findByRole('complementary', {name: 'Keys'})).toHaveTextContent('Not retrieved');
+      cleanup();
+    }
   });
 
   it.each(['title_abstract', 'all_records', 'second_look', 'title_abstract&read=1'])(
@@ -614,10 +671,66 @@ describe('ScreeningTab: an answer that is not stored after the person went to an
     expect(within(screen.getByRole('main')).getByText(/^Title & abstract, not saved: /)).toBeInTheDocument();
     cleanup();
     open('screeningTab=full_text&status=all&list=1&pdf=missing&phase=full_text');
-    await SCREENS['full text']();
+    await SCREENS['full-text list']();
     await userEvent.click(await screen.findByRole('button', {name: 'Retry'}));
     expect(await SCREENS.queue()).toBeInTheDocument();
     expect(address()).toBe('?tab=screening&screeningTab=title_abstract&read=1');
+  });
+});
+
+describe('ScreeningTab: an answer of full text after the person went to another view', () => {
+  /** Answers the first report, and goes to Title & abstract while the answer is on its way. */
+  async function answerAndLeave(respond: () => Response) {
+    const state = backend(config({...MANAGER, ...FULL_TEXT}));
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const sent: string[] = [];
+    server.use(
+      http.post('*/api/v1/screening/assignments/:assignmentId/decisions', async ({params}) => {
+        sent.push(params.assignmentId as string);
+        if (params.assignmentId !== 'f3') return HttpResponse.error();
+        await held;
+        return respond();
+      }),
+    );
+    open('screeningTab=full_text&read=1');
+    await SCREENS['full-text queue']();
+    await screen.findByRole('button', {name: /^Not retrieved/});
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    press('n');
+    await userEvent.click(screen.getByRole('tab', {name: /^Title & abstract/}));
+    await SCREENS.home();
+    return {release, sent, state};
+  }
+
+  it('it failed: a visible Retry on Title & abstract leads to full text', async () => {
+    const {release} = await answerAndLeave(() => HttpResponse.error());
+    release();
+    const line = await within(screen.getByRole('main')).findByText(/^Full text, not saved: /);
+    await userEvent.click(within(line).getByRole('button', {name: 'Retry'}));
+    await SCREENS['full-text queue']();
+    expect(address()).toBe('?tab=screening&screeningTab=full_text&read=1');
+  });
+
+  it('it is still on its way: it is kept, and Title & abstract works meanwhile', async () => {
+    const {release, sent, state} = await answerAndLeave(() => {
+      state.fullText = [{...FULL_ROWS[0], status: 'not_retrieved', my_decision: 'not_retrieved'}, FULL_ROWS[1]];
+      const mine = {id: 'd1', decision: 'not_retrieved', exclusion_reason: null, rationale: null, created_at: '2026-12-01T10:00:00Z'};
+      return ok({...assignmentFor(FULL_ROWS[0]), status: 'decided', my_decision: mine});
+    });
+    await userEvent.click(button(/^Continue/));
+    await SCREENS.queue();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    press('i');
+    // Sent beside the one that waits, not after it.
+    await waitFor(() => expect(sent).toEqual(['f3', 'a1']));
+    release();
+    await userEvent.click(screen.getByRole('tab', {name: /^Full text/}));
+    expect(await screen.findByRole('heading', {name: '2 screened.'})).toBeInTheDocument();
+    expect(within(screen.getByRole('main')).queryByText(/^Full text, not saved|^Not saved/)).toBeNull();
+    expect(await within(screen.getByRole('main')).findByText(/^Title & abstract, not saved: /)).toBeInTheDocument();
   });
 });
 
@@ -658,7 +771,29 @@ describe('ScreeningTab: full text', () => {
     open('screeningTab=full_text&article=art3&read=1&list=1&pdf=missing&phase=full_text&status=all');
     await userEvent.click(await screen.findByRole('button', {name: 'Open Setup'}));
     expect(await setupPanel()).toBeInTheDocument();
-    await waitFor(() => expect(address()).toBe('?tab=screening&screeningTab=title_abstract'));
+    await waitFor(() => expect(address()).toBe('?tab=screening&screeningTab=full_text'));
+    expect(screen.getByRole('heading', {name: NO_STEP})).toBeInTheDocument();
+  });
+
+  it.each(['read=1', 'list=1', 'article=art3', 'list=1&article=art3'])(
+    'with no full-text step or no choice, %s says so and reads nothing of it',
+    async (rest) => {
+      const state = backend(config({full_text_reviewer_count: null}));
+      open(`screeningTab=full_text&${rest}`);
+      expect(await screen.findByRole('heading', {name: NO_STEP})).toBeInTheDocument();
+      cleanup();
+      state.config = config(NO_CHOICE);
+      open(`screeningTab=full_text&${rest}`);
+      expect(await screen.findByRole('heading', {name: NOT_YET})).toBeInTheDocument();
+      expect(state.recordReads).not.toContain('full_text');
+    },
+  );
+
+  it.each(['title_abstract', 'full_text'])('a viewer who opens the queue of %s by its address gets the counts', async (view) => {
+    backend(config({...VIEWER, ...FULL_TEXT}));
+    open(`screeningTab=${view}&read=1`);
+    expect(await screen.findByRole('heading', {name: /^2 records\. \d decided\.$/})).toBeInTheDocument();
+    expect(screen.queryByRole('group', {name: 'Your answer'})).toBeNull();
   });
 
   it.each([
@@ -683,8 +818,8 @@ describe('ScreeningTab: full text', () => {
     state.config = config({...FULL_TEXT, full_text_enrolled: 1});
     state.fullText = [row({assignment_id: 'f9', phase: 'full_text', title: 'Kept by a colleague'})];
     await userEvent.click(screen.getByRole('tab', {name: /^Full text/}));
-    expect(await screen.findByText('Kept by a colleague')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', {name: 'No records in full text yet'})).toBeNull();
+    expect(await SCREENS['full text']()).toBeInTheDocument();
+    expect(screen.queryByRole('heading', {name: NOT_YET})).toBeNull();
   });
 });
 

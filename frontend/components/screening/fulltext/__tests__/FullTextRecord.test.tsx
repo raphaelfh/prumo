@@ -63,6 +63,7 @@ import {
   row,
 } from '@/components/screening/__tests__/screeningWorkspace.fixtures';
 import {Announcer} from '@/components/screening/title/Announcer';
+import {TitleHome} from '@/components/screening/title/TitleHome';
 import {TitleRecord} from '@/components/screening/title/TitleRecord';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {HeaderActionsProvider, useHeaderActions, useHeaderBack, usePanelToggle} from '@/contexts/HeaderActionsContext';
@@ -234,13 +235,24 @@ function Header() {
 const SETUP = {id: 'setup', label: 'Setup', icon: SlidersHorizontal, content: <p>Who decides here</p>};
 function Screens() {
   const [params] = useSearchParams();
+  const address = useLocation().search;
   const phase = params.get('screeningTab') === 'full_text' ? 'full_text' : 'title_abstract';
   return (
     <>
-      <output data-testid="address">{useLocation().search}</output>
+      <output data-testid="address">{address}</output>
       <Announcer projectId="p1" />
       {params.get('read') === '1' && !params.get('article') ? (
         <TitleRecord phase={phase} projectId="p1" config={CFG} view="queue" record={null} views={[SETUP]} />
+      ) : address === '?tab=screening&screeningTab=full_text' ? (
+        <TitleHome
+          phase="full_text"
+          projectId="p1"
+          config={CFG}
+          check={undefined}
+          request={{requesting: false, requestFailed: false, request: vi.fn(), stopped: false, retry: vi.fn()}}
+          onSetup={vi.fn()}
+          onMethods={vi.fn()}
+        />
       ) : (
         <p>Another screen</p>
       )}
@@ -811,7 +823,7 @@ describe('Full text: Skip, the end and Undo', () => {
     expect(heading).toBeInTheDocument();
   });
 
-  it('the last record: Nothing left, with the last record and Undo, which opens it with its note and no question', async () => {
+  it('the last record: the home, with the last record and Undo, which opens it with its note and no question', async () => {
     const state = backend(1);
     mount();
     await reading('Barros');
@@ -821,11 +833,10 @@ describe('Full text: Skip, the end and Undo', () => {
     quiet();
     ask();
     key('2');
-    const end = await screen.findByRole('heading', {name: 'Nothing left'});
-    await waitFor(() => expect(end).toHaveFocus());
+    expect(await screen.findByRole('heading', {name: '1 screened.'})).toBeInTheDocument();
+    expect(address()).toBe('?tab=screening&screeningTab=full_text');
     expect(screen.getByText('Barros 2020.')).toBeInTheDocument();
-    expect(screen.queryByRole('group', {name: 'Your answer'})).toBeNull();
-    expect(within(panel()).getByText('Animal study')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Undo'}).parentElement!.parentElement).toHaveTextContent('Exclude, Animal study');
     await waitFor(() => expect(stored(state)).toEqual(['ft1:exclude, Animal study']));
     await userEvent.click(button('Undo'));
     await reading('Barros');

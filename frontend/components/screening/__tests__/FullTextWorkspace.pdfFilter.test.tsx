@@ -72,7 +72,7 @@ describe('?pdf= at full text', () => {
     const user = userEvent.setup();
     open([WITH_PDF], '&pdf=missing');
 
-    expect(await screen.findByText('Every full-text report has a PDF attached.')).toBeInTheDocument();
+    expect(await screen.findByText('Every full text has a PDF.')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Missing PDFs (0)'})).toBeInTheDocument();
     await user.click(screen.getByRole('button', {name: 'Show all reports'}));
     expect(await screen.findByText('Sepsis bundles')).toBeInTheDocument();

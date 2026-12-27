@@ -36,18 +36,19 @@ const opened = new Map<string, string>();
 
 /**
  * Opens a record with a history step, so that the browser's Back returns to the list. Second look holds
- * both phases, so its address says which one the row is of.
+ * both phases, so its address says which one the row is of. `full_text` is All records of that phase.
  */
-export function useOpenRecord(projectId: string, list: 'all_records' | 'second_look') {
+export function useOpenRecord(projectId: string, list: 'all_records' | 'full_text' | 'second_look') {
   const [, setSearchParams] = useSearchParams();
   return (row: ScreeningRecordRow, options?: {replace: boolean}) => {
     opened.set(`${projectId}:${list}`, row.assignment_id);
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       // All records keeps which list it is, so that Back returns to the same one.
-      const stays: readonly string[] = list === 'all_records' ? ['list', 'pdf'] : [];
+      const stays: readonly string[] = list === 'second_look' ? [] : ['list', 'pdf'];
       PLACE_PARAMS.filter((name) => !stays.includes(name)).forEach((name) => next.delete(name));
       next.set('screeningTab', list);
+      if (list === 'full_text') next.set('list', '1');
       next.set('article', row.article_id);
       if (list === 'second_look' && row.phase === 'full_text') next.set('phase', row.phase);
       return next;
