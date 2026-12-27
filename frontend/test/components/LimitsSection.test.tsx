@@ -6,6 +6,7 @@ import {describe, expect, it, vi} from 'vitest';
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
 import {
   blocksStrategy,
@@ -40,18 +41,6 @@ type Dialog = Awaited<ReturnType<typeof openLimit>>;
 
 const LIMITS: [string, string, (dialog: Dialog) => Promise<void>, object][] = [
   [
-    'dates',
-    'Publication dates',
-    (dialog) => userEvent.type(dialog.getByLabelText('From'), '2010-01-01'),
-    {dates: {from_date: '2010-01-01', to_date: null}},
-  ],
-  [
-    'languages',
-    'Language',
-    (dialog) => userEvent.click(dialog.getByRole('checkbox', {name: 'English'})),
-    {languages: {languages: ['english']}},
-  ],
-  [
     'types',
     'Publication type',
     (dialog) => userEvent.click(dialog.getByRole('checkbox', {name: 'Review'})),
@@ -82,24 +71,24 @@ describe('LimitsSection', () => {
     expect(api.puts[0].document).toMatchObject({limits: {[key]: {...limit, reason: 'Adults only'}}});
   });
 
-  it.each([
-    ['Language', 'Choose at least one.'],
-    ['Publication type', 'Choose at least one.'],
-    ['Publication dates', 'Write one date at least, the first before the second.'],
-  ])('%s with nothing chosen is not added', async (name, message) => {
+  it('publication type with nothing chosen is not added', async () => {
     const api = start();
-    const dialog = await openLimit(name);
+    const dialog = await openLimit('Publication type');
     await userEvent.type(dialog.getByRole('textbox', {name: 'Reason'}), 'Because');
     await userEvent.click(dialog.getByRole('button', {name: 'Add'}));
-    expect(dialog.getByRole('alert')).toHaveTextContent(message);
-    const control =
-      name === 'Publication dates' ? dialog.getByLabelText('From') : dialog.getByRole('group', {name});
-    expect(control).toHaveAccessibleDescription(message);
-    if (name === 'Publication dates') expect(control).toBeInvalid();
+    expect(dialog.getByRole('alert')).toHaveTextContent('Choose at least one.');
+    expect(dialog.getByRole('group', {name: 'Publication type'})).toHaveAccessibleDescription('Choose at least one.');
     expect(dialog.getByRole('textbox', {name: 'Reason'})).toBeValid();
     expect(dialog.getByRole('textbox', {name: 'Reason'})).not.toHaveAccessibleDescription();
     await pastTheSave();
     expect(api.puts).toHaveLength(0);
+  });
+
+  it('the menu offers publication type and humans only: dates and languages have their own panel', async () => {
+    start();
+    await press('Add a limit');
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual(['Publication type', 'Humans']);
   });
 
   it('a limit shows its reason, and removing it takes it off', async () => {
@@ -117,57 +106,40 @@ describe('LimitsSection', () => {
   });
 
   it.each([
-    ['dates in the wrong order are refused', '2020-01-01', '2010-01-01'],
-    ['a year before 1800 is refused', '1700-01-01', ''],
-  ])('%s', async (_, from, to) => {
-    const api = start();
-    const dialog = await openLimit('Publication dates');
-    await userEvent.type(dialog.getByLabelText('From'), from);
-    if (to) await userEvent.type(dialog.getByLabelText('To'), to);
-    await userEvent.type(dialog.getByRole('textbox', {name: 'Reason'}), 'Because');
-    await userEvent.click(dialog.getByRole('button', {name: 'Add'}));
-    expect(dialog.getByRole('alert')).toHaveTextContent('Write one date at least, the first before the second.');
-    await pastTheSave();
-    expect(api.puts).toHaveLength(0);
-  });
-
-  it.each([
-    [['From'], 'From: write a whole date that exists, or clear it.'],
-    [['To'], 'To: write a whole date that exists, or clear it.'],
-  ])('a date typed in part marks its own box only: %s', async (partial, message) => {
-    const api = start();
-    const dialog = await openLimit('Publication dates');
-    // jsdom has no parts of a date: the box is told what the browser would say of it.
-    for (const name of partial) {
-      Object.defineProperty(dialog.getByLabelText(name), 'validity', {value: {badInput: true}});
+    ['who can open the panel reads dates and languages there only', true],
+    ['who can only read has them here, with their reasons', false],
+  ])('%s', async (_, canReview) => {
+    const document = {
+      ...blocksStrategy(word('asthma')),
+      limits: {
+        dates: {from_date: '2010-01-01', to_date: null, reason: 'New drug'},
+        languages: {languages: ['english'], reason: 'Read by us'},
+        types: null,
+        humans: null,
+      },
+    } as StrategyDocument;
+    start(document, canReview);
+    const section = within(await screen.findByRole('region', {name: canReview ? 'More limits' : 'Limits'}));
+    for (const text of ['Publication dates', 'New drug', 'Language', 'Read by us']) {
+      expect(section.queryAllByText(text)).toHaveLength(canReview ? 0 : 1);
     }
-    const whole = partial[0] === 'From' ? 'To' : 'From';
-    await userEvent.type(dialog.getByLabelText(whole), '2010-01-01');
-    await userEvent.type(dialog.getByRole('textbox', {name: 'Reason'}), 'Because');
-    await userEvent.click(dialog.getByRole('button', {name: 'Add'}));
-    expect(dialog.getByRole('alert')).toHaveTextContent(message);
-    expect(dialog.getByLabelText(partial[0])).toBeInvalid();
-    expect(dialog.getByLabelText(partial[0])).toHaveAccessibleDescription(message);
-    expect(dialog.getByLabelText(whole)).toBeValid();
-    expect(dialog.getByLabelText(whole)).not.toHaveAccessibleDescription();
-    await pastTheSave();
-    expect(api.puts).toHaveLength(0);
   });
 
-  it('half a date in the open dialog and half a source in its form are not sent, and a known article added meanwhile is', async () => {
+  it('half a date in the open panel and half a source in its form are not sent, and a known article added meanwhile is', async () => {
     const api = start();
     await press('Add a source');
     await userEvent.type(screen.getByRole('textbox', {name: 'What you took from it'}), 'The terms');
     await userEvent.type(screen.getByRole('textbox', {name: 'Add a PMID or DOI'}), '31452104{Enter}');
-    const dialog = await openLimit('Publication dates');
-    await userEvent.type(dialog.getByLabelText('From'), '2010-01-01');
+    await press('Edit where and when to search');
+    const dialog = within(await screen.findByRole('dialog', {name: 'Where and when to search'}));
+    await userEvent.type(dialog.getByLabelText('Published from'), '2010-01-01');
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
     expect(api.puts[0].document).toMatchObject({
       known_articles: [{kind: 'pmid', value: '31452104'}],
       reused: [],
       limits: {dates: null},
     });
-    expect(dialog.getByLabelText('From')).toHaveValue('2010-01-01');
+    expect(dialog.getByLabelText('Published from')).toHaveValue('2010-01-01');
   });
 
   it('text mode has no limits, and an emptied limits note is sent as null', async () => {

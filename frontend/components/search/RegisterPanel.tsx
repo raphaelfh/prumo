@@ -15,7 +15,7 @@ import {Label} from '@/components/ui/label';
 import {SECTION_HEADING} from '@/components/ui/typography';
 import {useForgetRunOnClose} from '@/hooks/search/useHeldRun';
 import {useRegisterCheck, useRegisterWords, type useRunRegister} from '@/hooks/search/useRegisterSearch';
-import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
+import type {StrategyReading} from '@/hooks/search/useStrategyRead';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur} from '@/lib/dialogOpener';
 import {fill} from '@/lib/reporting/fill';
@@ -37,8 +37,8 @@ const MAX_STUDIES = 9_999;
 
 interface RegisterPanelProps {
   projectId: string;
-  draft: StrategyDraft;
-  /** Switches to the Strategy view. */
+  reading: StrategyReading;
+  /** Opens the Search view of the protocol. */
   onBuild: () => void;
   onLogIctrp: () => void;
   /** Held by the section: a run must not go with the panel. */
@@ -49,12 +49,12 @@ interface RegisterPanelProps {
 }
 
 export function RegisterPanel(props: RegisterPanelProps) {
-  const {draft, run, onBuild, onLogIctrp, onClose} = props;
+  const {reading, run, onBuild, onLogIctrp, onClose} = props;
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
   useForgetRunOnClose(run);
-  const {page, document: strategy, loadError} = draft;
+  const {page, document: strategy, loadError} = reading;
 
   return (
     <section aria-labelledby={`${id}-title`} className="space-y-3 border-b border-border/40 pb-3 wrap-anywhere">
@@ -77,7 +77,7 @@ export function RegisterPanel(props: RegisterPanelProps) {
           <ErrorState
             title={t('strategy', 'loadErrorTitle')}
             message={strategyReadMessage(loadError)}
-            onRetry={draft.reload}
+            onRetry={reading.reload}
           />
         ) : (
           <StrategySkeleton />
@@ -111,7 +111,7 @@ const keyOf = ({strategy_version, concept_ids}: RegisterPick) =>
   JSON.stringify([strategy_version, [...concept_ids].sort()]);
 
 function ConceptSearch(props: RegisterPanelProps & {strategy: BlocksStrategy}) {
-  const {projectId, draft, strategy, run, onBuild, onStarted} = props;
+  const {projectId, reading, strategy, run, onBuild, onStarted} = props;
   const id = useId();
   const [picked, setPicked] = useState<string[]>([]);
   const check = useRegisterCheck(projectId);
@@ -120,7 +120,7 @@ function ConceptSearch(props: RegisterPanelProps & {strategy: BlocksStrategy}) {
   const [askedRest, setAskedRest] = useState(false);
   const resultRegion = useRef<HTMLDivElement>(null);
 
-  const version = draft.saved?.row_version;
+  const version = reading.saved?.row_version;
   // A tick of a concept that is gone does not count.
   const concept_ids = strategy.concepts.filter((concept) => picked.includes(concept.id)).map((concept) => concept.id);
   const pick = version === undefined ? null : {strategy_version: version, concept_ids};
@@ -131,7 +131,7 @@ function ConceptSearch(props: RegisterPanelProps & {strategy: BlocksStrategy}) {
     result !== undefined &&
     (!isOfThePicks(check.variables) || check.variables?.strategy_version === run.refusedVersion);
   const tooMany = result !== undefined && result.count > MAX_STUDIES;
-  const canCheck = !draft.unsaved && concept_ids.length > 0;
+  const canCheck = !reading.unsaved && concept_ids.length > 0;
   const canRun = canCheck && result !== undefined && !outdated && !tooMany;
   const sent = result?.words.map((word) => word.text) ?? [];
   const stoppedAt = (status: 'failed' | 'not_counted') => sent.some((text) => words.countOf(text)?.status === status);
@@ -161,7 +161,7 @@ function ConceptSearch(props: RegisterPanelProps & {strategy: BlocksStrategy}) {
   }, [version]);
 
   const readAgainIfChanged = (error: unknown) => {
-    if (isStrategyChanged(error)) draft.reload();
+    if (isStrategyChanged(error)) reading.reload();
   };
   const toggle = (conceptId: string, on: boolean) => {
     words.stop();
@@ -198,10 +198,10 @@ function ConceptSearch(props: RegisterPanelProps & {strategy: BlocksStrategy}) {
   // A refused expression points into the strategy that was sent by place: once that one is edited
   // or replaced, the place may hold another word.
   const stillHolds = (error: Error | null, asked: RegisterPick | undefined) =>
-    isExpressionRefused(error) && (draft.unsaved || asked?.strategy_version !== version) ? null : error;
+    isExpressionRefused(error) && (reading.unsaved || asked?.strategy_version !== version) ? null : error;
   // How many studies there were is about those picks of that strategy only.
   const runError =
-    isTooLarge(run.error) && (draft.unsaved || !isOfThePicks(run.variables))
+    isTooLarge(run.error) && (reading.unsaved || !isOfThePicks(run.variables))
       ? null
       : stillHolds(run.error, run.variables);
   // A refusal that arrives after the picks changed is not about the ones on screen. That the
@@ -209,10 +209,10 @@ function ConceptSearch(props: RegisterPanelProps & {strategy: BlocksStrategy}) {
   const checkError =
     isStrategyChanged(check.error) || isOfThePicks(check.variables) ? stillHolds(check.error, check.variables) : null;
   const error = runError
-    ? registerErrorMessage(runError, draft, 'run')
+    ? registerErrorMessage(runError, reading, 'run')
     : checkError
-      ? registerErrorMessage(checkError, draft, 'check')
-      : words.error && registerErrorMessage(words.error, draft, 'words');
+      ? registerErrorMessage(checkError, reading, 'check')
+      : words.error && registerErrorMessage(words.error, reading, 'words');
 
   return (
     <div className="max-w-[36em] space-y-3">
@@ -292,13 +292,13 @@ function ConceptSearch(props: RegisterPanelProps & {strategy: BlocksStrategy}) {
             size="sm"
             disabled={!canRun}
             aria-disabled={run.isBusy}
-            aria-describedby={draft.unsaved ? `${id}-unsaved` : tooMany ? `${id}-limit` : undefined}
+            aria-describedby={reading.unsaved ? `${id}-unsaved` : tooMany ? `${id}-limit` : undefined}
             onClick={sendRun}
           >
             {t('register', run.isBusy ? 'running' : 'run')}
           </Button>
         </div>
-        {draft.unsaved && (
+        {reading.unsaved && (
           <p id={`${id}-unsaved`} className="text-muted-foreground">
             {t('register', 'saveFirst')}
           </p>

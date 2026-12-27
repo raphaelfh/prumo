@@ -1,12 +1,14 @@
-/** A run goes on when its panel closes or the other view is on screen: how it ended is told, and nobody is moved. */
-import {screen, waitFor, within} from '@testing-library/react';
+/** A run goes on when its panel closes or Search is on screen: how it ended is told, and nobody is moved. */
+import {act, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
+import {toast} from 'sonner';
 import {describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
 import {
   blocksStrategy,
@@ -285,23 +287,28 @@ describe('what was told of a run that ended', () => {
   });
 });
 
-describe('a run that ends while the Strategy view is on screen', () => {
-  /** Still in Strategy; the row waits for the person to come back. */
-  async function staysInStrategy() {
-    await waitFor(() => expect(newRow()).not.toBeNull());
-    await waitFor(() => expect(param('searchPanel')).toBeNull());
-    expect(param('searchTab')).toBe('strategy');
+describe('a run that ends while Search is on screen', () => {
+  /** Leaves Sources for Search while the run goes on, and comes back once it ended. */
+  async function endsInSearch(saved: () => void, release: () => void) {
+    const said = vi.spyOn(toast, 'error');
+    await press('Strategy view');
+    await screen.findByRole('textbox', {name: 'Add a word or a phrase'});
+    saved();
+    release();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    expect(param('protocolTab')).toBe('search');
+    expect(said).not.toHaveBeenCalled();
     await press('Sources view');
-    await waitFor(() => expect(newRow()).toHaveFocus());
+    await waitFor(() => expect(newRow()).not.toBeNull());
+    await noPanel();
+    expect(screen.queryByRole('textbox', {name: 'PubMed query'})).toBeNull();
+    expect(param('searchPanel')).toBeNull();
   }
 
   it('moves nobody: on ClinicalTrials.gov', async () => {
     const {register, saved} = setUp();
     const release = await runHeld(register);
-    await press('Strategy view');
-    saved();
-    release();
-    await staysInStrategy();
+    await endsInSearch(saved, release);
   });
 
   it('moves nobody: a pasted PubMed query', async () => {
@@ -318,9 +325,6 @@ describe('a run that ends while the Strategy view is on screen', () => {
     await userEvent.type(await screen.findByRole('textbox', {name: 'PubMed query'}), 'asthma');
     await press('Check on PubMed');
     await userEvent.click(await screen.findByRole('button', {name: /Run and import/}));
-    await press('Strategy view');
-    saved();
-    release();
-    await staysInStrategy();
+    await endsInSearch(saved, release);
   });
 });

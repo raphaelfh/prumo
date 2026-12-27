@@ -22,7 +22,7 @@ import {
 } from '@/hooks/protocol/headerFocus';
 import {useGoToField, useGoToFirstError} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi, SaveOutcome} from '@/hooks/protocol/useProtocolDocument';
-import {isDirty, isStarting, openClashKeys, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
+import {isDirty, openClashKeys, useProtocolFact, useStarting} from '@/hooks/protocol/useProtocolFacts';
 import {useMyOAuthConnections} from '@/hooks/user/useOAuthConnections';
 import {t} from '@/lib/copy';
 import {isShown} from '@/lib/isShown';
@@ -52,22 +52,31 @@ const focusSave = () => document.getElementById(SAVE_BUTTON_ID)?.focus();
 
 const ITEM = 'text-[13px] [@media(pointer:coarse)]:min-h-11';
 
+interface ProtocolHeaderActionsProps {
+  doc: ProtocolDocumentApi;
+  projectName: string;
+  /** The view has a filled button of its own. */
+  saveIsSecond: boolean;
+  /** A new object each time the page asks to record an amendment, with what gets the focus back. */
+  amendAsked: {opener: HTMLElement} | null;
+}
+
 /**
  * The page's actions in the top bar slot, and the dialogs they open. Left to right: what is
  * missing, Connect AI agent (who can edit), the final mark's label and Mark as final or Record amendment, Versions, the
  * Export menu (not on the start box), the More actions menu (what the bar has no room for, then
  * Withdraw final mark), Save while there are unsaved edits.
  */
-export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocumentApi; projectName: string}) {
+export function ProtocolHeaderActions({doc, projectName, saveIsSecond, amendAsked}: ProtocolHeaderActionsProps) {
   const {can_edit: canEdit, version} = doc.ledger.read;
   const dirty = useProtocolFact(doc, isDirty);
   const clashing = useProtocolFact(doc, openClashKeys) !== '';
-  const starting = useProtocolFact(doc, isStarting) && canEdit;
+  const starting = useStarting(doc);
   // Of the protocol only: what is left to register is said by its section.
   const left = useProtocolFact(doc, (edits, ledger) => openNeeds(edits, ledger.read).filter((need) => !isToRegister(need)).length);
   const total = left > 0 ? fillCopy(t('protocol', 'outlineLeft'), {n: left}) : t('protocol', 'headerNothingMissing');
-  const goTo = useGoToField();
-  const final = useFinalActions(doc, {goTo, unsaved: dirty});
+  const goTo = useGoToField(doc);
+  const final = useFinalActions(doc, {goTo, unsaved: dirty, amendAsked});
   const [saveOpen, setSaveOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const saveOutcome = useRef<SaveOutcome | null>(null);
@@ -233,6 +242,7 @@ export function ProtocolHeaderActions({doc, projectName}: {doc: ProtocolDocument
         <Button
           id={SAVE_BUTTON_ID}
           size="sm"
+          variant={saveIsSecond ? 'outline' : 'default'}
           className="shrink-0"
           title={t('common', 'save')}
           disabled={doc.saving || clashing}

@@ -12,10 +12,6 @@ export interface SectionView {
 }
 
 const sectionViews: Record<string, SectionView[]> = {
-  search: [
-    { value: 'strategy', label: t('navigation', 'tabStrategy'), urlParam: 'searchTab' },
-    { value: 'sources', label: t('navigation', 'tabSources'), urlParam: 'searchTab', isDefault: true },
-  ],
   extraction: [
     { value: 'extraction', label: t('extraction', 'tabWorklist'), urlParam: 'extractionTab' },
     { value: 'dashboard', label: t('extraction', 'tabDashboard'), urlParam: 'extractionTab' },

@@ -7,31 +7,32 @@ import {RUNNING_LINE_ID} from '@/hooks/protocol/headerFocus';
 import {useGoToField} from '@/hooks/protocol/useGoToField';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {OUTCOME, useDocumentReadFailed, useFocusHandOff} from '@/hooks/protocol/useProtocolDraft';
-import {isDirty, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
+import {useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
 import {fieldLabel, isFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
+import {holdsDraftBack} from '@/lib/protocol/ledger';
 import type {ProtocolDraft} from '@/services/protocolDraftService';
 
 /** A draft that filled fields: how many, what it could not, and whether the page shows them yet. */
 export function DoneLine({doc, draft, onCheckAgain}: {doc: ProtocolDocumentApi; draft: ProtocolDraft; onCheckAgain: () => void}) {
-  const dirty = useProtocolFact(doc, isDirty);
+  const holdsBack = useProtocolFact(doc, holdsDraftBack);
   const unread = useDocumentReadFailed(doc.projectId);
-  const goTo = useGoToField();
+  const goTo = useGoToField(doc);
   const keptId = useId();
   const {version, labels} = doc.ledger.read;
   const drafted = draft.version ?? 0;
   // Saved over since, by me or anyone: the news is old.
   if ((version ?? 0) > drafted) return null;
   if ((version ?? 0) < drafted) {
-    if (dirty) {
+    if (holdsBack) {
       return (
         <p role="status" {...OUTCOME} className={`${LINE} ${OUTCOME_CLASS}`}>
           {t('protocolStart', 'noticePending')}
         </p>
       );
     }
-    // With nothing edited the page is about to read it, unless that read failed.
+    // With nothing that holds it back the page is about to read it, unless that read failed.
     if (!unread) return null;
     return (
       <div role="status" className={LINE}>

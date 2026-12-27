@@ -7,6 +7,7 @@ import {Choice} from '@/components/search/strategy/Choice';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {useFindHeadings, useMeshHeading} from '@/hooks/search/useMesh';
+import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
@@ -38,9 +39,10 @@ interface MeshPickerProps {
   reasonId?: string;
   inputRef: React.RefObject<HTMLInputElement | null>;
   onPick: (heading: MeshHeadingRead) => void;
+  onUnfinished: OnUnfinished;
 }
 
-export function MeshPicker({projectId, disabled, reasonId, inputRef: boxRef, onPick}: MeshPickerProps) {
+export function MeshPicker({projectId, disabled, reasonId, inputRef: boxRef, onPick, onUnfinished}: MeshPickerProps) {
   const errorId = useId();
   const [text, setText] = useState('');
   const [headings, setHeadings] = useState<string[] | null>(null);
@@ -49,6 +51,7 @@ export function MeshPicker({projectId, disabled, reasonId, inputRef: boxRef, onP
   const root = useRef<HTMLDivElement>(null);
   const find = useFindHeadings(projectId);
   const lookup = useMeshHeading(projectId);
+  useUnfinished(text.trim() !== '', onUnfinished);
 
   // An abandoned lookup still holds the next press back.
   const pending = find.isBusy || lookup.isBusy;

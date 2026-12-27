@@ -2,6 +2,7 @@ import {AiMark, describedBy, FieldError} from '@/components/protocol/FieldNotes'
 import {CriteriaField} from '@/components/protocol/CriteriaField';
 import {ElementLabel} from '@/components/protocol/ElementLabel';
 import {ReviewTypeField} from '@/components/protocol/ReviewTypeField';
+import {StrategyFieldLine} from '@/components/protocol/search/StrategyFieldLine';
 import {StageField} from '@/components/protocol/StageField';
 import {StartingTextMenu} from '@/components/protocol/StartingTextMenu';
 import {TryAnother} from '@/components/protocol/TryAnother';
@@ -42,22 +43,29 @@ function isRealDate(text: string): boolean {
 const NO_TAGS: string[] = [];
 const READ_ONLY = 'read-only:bg-muted';
 
+interface ProtocolFieldProps {
+  doc: ProtocolDocumentApi;
+  fieldKey: ProtocolFieldKey;
+  /** Before the ids of a field drawn a second time, outside the document. Only the fields of one value take it. */
+  idPrefix?: string;
+}
+
 /** One field of the page, by what kind of value it holds. */
-export function ProtocolField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: ProtocolFieldKey}) {
+export function ProtocolField({doc, fieldKey, idPrefix}: ProtocolFieldProps) {
   const control = PROTOCOL_FIELDS[fieldKey].control;
   if (control === 'criteria') return <CriteriaField doc={doc} fieldKey={fieldKey} />;
   if (control === 'stage') return <StageField doc={doc} fieldKey={fieldKey} />;
   if (control === 'reviewType') return <ReviewTypeField doc={doc} />;
-  return <ValueField doc={doc} fieldKey={fieldKey} />;
+  return <ValueField doc={doc} fieldKey={fieldKey} idPrefix={idPrefix} />;
 }
 
-function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: ProtocolFieldKey}) {
+function ValueField({doc, fieldKey, idPrefix}: ProtocolFieldProps) {
   const {value, setValue, onBlur, aiDraft, error} = useProtocolField<FieldValue>(doc, fieldKey);
   // Only a tag list has one; for any other field it stays empty.
   const tags = useListDraft(Array.isArray(value) ? value : NO_TAGS, setValue, {unique: true});
   const spec = PROTOCOL_FIELDS[fieldKey];
   const {labels, can_edit: canEdit, document} = doc.ledger.read;
-  const id = fieldId(fieldKey);
+  const id = fieldId(fieldKey, idPrefix);
   const label = fieldLabel(fieldKey, labels);
   // A question invites an answer: a reader, who cannot give one, reads that the field is empty.
   const ask = !canEdit ? t('protocol', 'notSpecified') : spec.ask ? t('protocolFields', spec.ask) : undefined;
@@ -206,6 +214,7 @@ function ValueField({doc, fieldKey}: {doc: ProtocolDocumentApi; fieldKey: Protoc
           <FieldError id={id} message={error} />
           {/* `aiDraft` is false while the question has an unsaved edit. */}
           {fieldKey === 'protocol_metadata.review_question' && <TryAnother doc={doc} offered={aiDraft} />}
+          {fieldKey === 'search_strategy' && !idPrefix && <StrategyFieldLine doc={doc} />}
         </div>
       );
     default: {

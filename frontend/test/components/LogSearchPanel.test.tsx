@@ -76,14 +76,14 @@ async function fill(name: string, outcome: string) {
 const nothingFound = () => fill('Embase', 'It found nothing');
 
 describe('opening the panel', () => {
-  it('the empty state and the header offer to log a search', async () => {
+  it('the empty state offers to log a search, once: the header does with a list', async () => {
     serveSearches(() => []);
     renderSearch();
     const empty = (await screen.findByText('No search yet')).parentElement!;
     const header = within(screen.getByRole('banner'));
     for (const name of ['Paste a PubMed query', OPEN]) {
       expect(within(empty).getByRole('button', {name})).toBeInTheDocument();
-      expect(header.getByRole('button', {name})).toBeInTheDocument();
+      expect(header.queryByRole('button', {name})).toBeNull();
     }
     await userEvent.click(within(empty).getByRole('button', {name: OPEN}));
     expect(panelParam()).toBe('log');

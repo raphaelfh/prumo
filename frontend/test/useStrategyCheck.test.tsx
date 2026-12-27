@@ -1,4 +1,4 @@
-/** When the strategy is checked and counted on PubMed, through the Strategy view. */
+/** When the strategy is checked and counted on PubMed, through the Search view. */
 import {act, fireEvent, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {afterEach, describe, expect, it, vi} from 'vitest';
@@ -6,6 +6,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
 import {
   blocksStrategy,

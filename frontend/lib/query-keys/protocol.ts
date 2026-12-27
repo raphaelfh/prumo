@@ -6,4 +6,9 @@ export const protocolKeys = {
   draft: (projectId: string) => [...protocolKeys.project(projectId), 'draft'] as const,
   versions: (projectId: string) => [...protocolKeys.project(projectId), 'versions'] as const,
   version: (projectId: string, number: number) => [...protocolKeys.versions(projectId), number] as const,
+  /** Every read of the query the protocol holds. */
+  searchQueries: (projectId: string) => [...protocolKeys.project(projectId), 'search-query'] as const,
+  /** Of one protocol and one version of the strategy; `null` before the first save. */
+  searchQuery: (projectId: string, baseVersion: number, strategyVersion: number | null) =>
+    [...protocolKeys.searchQueries(projectId), baseVersion, strategyVersion] as const,
 } as const;

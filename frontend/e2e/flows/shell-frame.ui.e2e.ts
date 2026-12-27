@@ -26,7 +26,7 @@ const SIZES = [
 const SECTIONS = [
   ["Overview", "overview"],
   ["Configuration", "settings"],
-  ["Search", "search"],
+  ["Sources", "search"],
   ["Articles", "articles"],
   ["Screening", "screening"],
   ["Data extraction", "extraction"],
@@ -577,7 +577,8 @@ test("every sidebar entry opens", async ({ page }) => {
     await nav.locator("button:not([aria-expanded])").nth(index).click();
     const tab = known.get(label) ?? "protocol";
     await expect(page, label).toHaveURL(new RegExp(`[?&]tab=${tab}(&|$)`));
-    await expect(trail(page), label).toContainText(tab === "protocol" ? "Protocol" : label);
+    // Search is a view of its own; the other parts are places in the protocol.
+    await expect(trail(page), label).toContainText(tab === "protocol" && label !== "Search" ? "Protocol" : label);
     await expect(page.locator("main").first(), label).not.toBeEmpty();
     await settled(page);
     await expect(page.getByText("Something went wrong"), label).toHaveCount(0);

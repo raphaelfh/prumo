@@ -277,6 +277,8 @@ test.describe("Starting texts", () => {
     await saveOnPage(page);
     expect(saves).toEqual([{ protocol_metadata: { databases: [PUBMED, "Embase"], other_id_methods: protocolTexts.dbShortText } }]);
     await page.reload();
+    // Only the search is planned, so the start box is still offered.
+    await page.getByRole("button", { name: "Fill it in myself" }).click();
     await expect(databases(page)).toHaveText([PUBMED, "Embase"]);
     await expect(other).toHaveValue(protocolTexts.dbShortText);
   });

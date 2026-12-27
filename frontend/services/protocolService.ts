@@ -15,6 +15,7 @@ import type {components} from '@/types/api/schema';
 
 export type ProtocolVersionPage = components['schemas']['ProtocolVersionPage'];
 export type ProtocolVersionDetail = components['schemas']['ProtocolVersionDetail'];
+export type ProtocolSearchSave = components['schemas']['ProtocolSearchSave'];
 export type ProtocolMarkRequest = components['schemas']['ProtocolMarkRequest'];
 
 const base = (projectId: string): string => `/api/v1/projects/${projectId}/protocol`;
@@ -79,6 +80,15 @@ export function markProtocol(projectId: string, body: ProtocolMarkRequest): Prom
   );
 }
 
+/** Writes the strategy, as saved under the version named, into the protocol, with the edits of its search fields. */
+export function saveSearchToProtocol(projectId: string, body: ProtocolSearchSave): Promise<ErrorResult<ProtocolRead>> {
+  return toResult(
+    () => apiClient<ProtocolRead>(`${base(projectId)}/search`, {method: 'POST', body}),
+    'protocolService.saveSearchToProtocol',
+    (error) => conflictOf(error) !== null,
+  );
+}
+
 /** The saved protocol as a Word file, with the name the server gives it. Given up after 60 seconds. */
 export function downloadProtocolWord(projectId: string): Promise<ErrorResult<{blob: Blob; filename: string}>> {
   return toResult(
@@ -100,8 +110,26 @@ export function conflictOf(error: Error): string | null {
 /** The clashes of a save refused with 409 `FIELD_CLASH`, or null for any other outcome. */
 export function clashesOf(error: Error): ProtocolClash[] | null {
   if (!(error instanceof ApiError) || error.status !== 409 || error.code !== 'FIELD_CLASH') return null;
-  const clashes = error.details?.clashes;
+  return knownClashes(error);
+}
+
+function knownClashes({details}: ApiError): ProtocolClash[] {
+  const clashes = details?.clashes;
   return Array.isArray(clashes) ? (clashes as ProtocolClash[]).filter((clash) => isFieldKey(clash.key)) : [];
+}
+
+/** What a refused search save says, by its code; null when it is none of the three. */
+export function searchRefusalOf(
+  error: Error,
+):
+  | {code: 'STRATEGY_CHANGED'}
+  | {code: 'STRATEGY_TEXT_TYPED' | 'FIELD_CLASH'; base: number; clashes: ProtocolClash[]}
+  | null {
+  const code = conflictOf(error);
+  if (code === 'STRATEGY_CHANGED') return {code};
+  if ((code !== 'STRATEGY_TEXT_TYPED' && code !== 'FIELD_CLASH') || !(error instanceof ApiError)) return null;
+  const seen = error.details?.base_version;
+  return typeof seen === 'number' ? {code, base: seen, clashes: knownClashes(error)} : null;
 }
 
 /** A restore refused because the protocol changed since the page read it. */

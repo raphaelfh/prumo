@@ -1,5 +1,5 @@
-/** The Strategy view: the ways in, the document, how its saving goes, a conflict, and PubMed beside it. */
-import {useRef, useState} from 'react';
+/** The search strategy: the ways in, the document, how its saving goes, a conflict, and PubMed beside it. */
+import {useRef, useState, type ReactNode} from 'react';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {ConceptList} from '@/components/search/strategy/ConceptList';
@@ -23,24 +23,28 @@ import {t} from '@/lib/copy';
 import {focusableUntilBlur, focusedOpener, returnFocus} from '@/lib/dialogOpener';
 import {runErrorMessage, splitAdvice, strategyReadMessage, strategySaveMessage} from '@/lib/search/searchErrors';
 import {newBlocksStrategy} from '@/lib/search/strategyDocument';
-import type {SearchStarted} from '@/services/searchService';
 
 interface StrategyViewProps {
   projectId: string;
   draft: StrategyDraft;
   visible: boolean;
-  onLogSearch: () => void;
-  /** A run made a search of the project. */
-  onStarted: (started: SearchStarted) => void;
+  /** Opens the protocol's own field, to write the strategy there. Absent for who cannot edit the protocol. */
+  onWrite?: () => void;
+  /** The protocol page has a review question that is not saved yet. */
+  questionUnsaved: boolean;
   /** A box here holds a text that cannot be saved yet, or no longer does. */
   onUnfinished: OnUnfinished;
+  /** What the protocol has of it: under the total, or under the start screen while there is no strategy. */
+  protocolSlot?: ReactNode;
+  /** Beside a strategy the slot holds the filled button of the view. */
+  primaryInSlot?: boolean;
 }
 
 /** Outside the component: there the React Compiler reads a call named `use...` as a hook. */
 const takeTheirs = (draft: StrategyDraft) => draft.useTheirs();
 
 export function StrategyView(props: StrategyViewProps) {
-  const {projectId, draft, visible, onLogSearch, onStarted, onUnfinished} = props;
+  const {projectId, draft, visible, onWrite, questionUnsaved, onUnfinished, protocolSlot, primaryInSlot} = props;
   const {page, document: strategyDocument, saved, state, conflict, revision} = draft;
   // *Paste a PubMed query*: an editor with no document until a good query is in it.
   const [pasting, setPasting] = useState<number | null>(null);
@@ -53,6 +57,7 @@ export function StrategyView(props: StrategyViewProps) {
   const opener = useRef<HTMLElement | null>(null);
   const run = useRunPubmedQuery(projectId, {
     why: (error) => runErrorMessage(error, splitAdvice(strategyDocument)),
+    visible,
   });
 
   // Only the stored version is checked, counted and run: never a half-saved draft. A viewer asks nothing.
@@ -77,7 +82,7 @@ export function StrategyView(props: StrategyViewProps) {
 
   if (!page) {
     return (
-      <div hidden={!visible} className="p-2 text-[13px]">
+      <div className="p-2 text-[13px]">
         {draft.loadError ? (
           <ErrorState
             title={t('strategy', 'loadErrorTitle')}
@@ -106,7 +111,7 @@ export function StrategyView(props: StrategyViewProps) {
 
   return (
     // Long text without spaces wraps anywhere, so that no column grows past the view.
-    <div ref={root} hidden={!visible} className="@container/strategy space-y-3 p-2 text-[13px] wrap-anywhere">
+    <div ref={root} className="@container/strategy space-y-3 p-2 text-[13px] wrap-anywhere">
       {!canReview && <p className="max-w-[36em] text-muted-foreground">{t('strategy', 'readOnly')}</p>}
       {conflict && (
         <div role="status" className="flex max-w-[36em] flex-wrap items-center gap-x-2 text-destructive">
@@ -124,7 +129,9 @@ export function StrategyView(props: StrategyViewProps) {
             focusRoot()?.focus();
           }}
           onPaste={() => setPasting(revision)}
-          onLogSearch={onLogSearch}
+          onWrite={onWrite}
+          fromQuestion={page.concepts.length > 0}
+          questionUnsaved={questionUnsaved}
         />
       ) : (
         <>
@@ -174,7 +181,9 @@ export function StrategyView(props: StrategyViewProps) {
                   queryText={queryText}
                   counts={counts}
                   canReview={canReview}
-                  onStarted={onStarted}
+                  onUnfinished={onUnfinished}
+                  protocolSlot={protocolSlot}
+                  primaryInSlot={primaryInSlot}
                 />
               )
             }
@@ -192,6 +201,7 @@ export function StrategyView(props: StrategyViewProps) {
                   state === 'conflict' || state === 'failed' ? state : state !== 'saved' || draft.unsaved ? 'saving' : null
                 }
                 locked={conflict !== null}
+                visible={visible}
                 onEdit={draft.edit}
                 onUnfinished={onUnfinished}
               />
@@ -226,11 +236,16 @@ export function StrategyView(props: StrategyViewProps) {
             )}
             {strategyDocument?.mode === 'blocks' && (
               <LimitsSection
-                key={`limits-${revision}`}
+                // Not with `revision`: a limit half written waits for the answer to a conflict.
+                key={`limits-${draft.restarts}`}
                 document={strategyDocument}
+                saved={saved}
+                revision={revision}
                 canReview={canReview}
                 locked={conflict !== null}
+                visible={visible}
                 onEdit={draft.edit}
+                onUnfinished={onUnfinished}
               />
             )}
             {strategyDocument && (
@@ -246,8 +261,10 @@ export function StrategyView(props: StrategyViewProps) {
           </StrategyColumns>
         </>
       )}
+      {!strategyDocument && protocolSlot}
       <StartOverDialog
-        open={startingOver}
+        // A dialog is not hidden with the view: it waits.
+        open={visible && startingOver}
         onClose={() => setStartingOver(false)}
         onConfirm={() => {
           setStartingOver(false);

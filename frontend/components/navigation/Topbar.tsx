@@ -55,14 +55,13 @@ const VIEWS_START = {
 };
 
 /**
- * The same slot on a phone. Search has two header actions, so its slot is only as
- * wide as the menu button and its own name, or the view's name is cut at 390. Screening's
- * views have a count and Setup beside them: its crumb is only read out, and the slot holds
- * the menu button, and the way back's icon when there is one, with no pixel to spare at 390 on touch.
+ * The same slot on a phone. Screening's views have a count and Setup beside them: its crumb is only
+ * read out, and the slot holds the menu button, and the way back's icon when there is one, with no
+ * pixel to spare at 390 on touch.
  */
 function narrowStart(section: string, hasBack: boolean): string {
   if (hasWideViews(section)) return hasBack ? 'w-[4.875rem] gap-0 @[31rem]/headerbar:gap-2' : 'w-auto';
-  return section === 'search' ? 'w-28' : 'w-[36%]';
+  return 'w-[36%]';
 }
 
 export const Topbar: React.FC<TopbarProps> = ({className}) => {

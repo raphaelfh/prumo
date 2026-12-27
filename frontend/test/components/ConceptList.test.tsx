@@ -7,6 +7,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
+vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
 import {
   renderSearch,
@@ -84,7 +85,7 @@ describe('ConceptList', () => {
   it('the suggested concepts are blocks, the others are one press away', async () => {
     const api = start(null, {concepts: PROPOSALS});
     await screen.findByText('Start a search strategy');
-    await press('Build a search');
+    await press('Build from your question');
     expect(concept('Population').getByText(/Adults with heart failure/)).toBeInTheDocument();
     expect(wordBox(concept('Population'))).toHaveValue('');
     expect(screen.queryByRole('group', {name: 'Outcomes'})).toBeNull();

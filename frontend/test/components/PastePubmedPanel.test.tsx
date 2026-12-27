@@ -73,24 +73,15 @@ function post(url: string, answer: () => Response | Promise<Response>) {
 const box = () => screen.getByRole('textbox', {name: 'PubMed query'});
 const noBox = () => screen.queryByRole('textbox', {name: 'PubMed query'});
 const button = (name: string | RegExp) => screen.getByRole('button', {name});
-const headerButton = async () => within(screen.getByRole('banner')).findByRole('button', {name: OPEN});
-/**
- * The header's button, then the empty state's. The header is filled by an effect, one render
- * after the list: the list on screen does not mean both are there.
- */
-async function bothButtons() {
-  await screen.findByText('No search yet');
-  await headerButton();
-  const buttons = screen.getAllByRole('button', {name: OPEN});
-  expect(buttons).toHaveLength(2);
-  return buttons;
-}
+const inHeader = () => within(screen.getByRole('banner'));
+/** The one button that opens the panel: in the empty state, or in the header once there is a search. */
+const openButton = () => screen.findByRole('button', {name: OPEN});
 const panelParam = () => new URLSearchParams(window.location.search).get('searchPanel');
 const back = () => act(async () => window.history.back());
 
-/** Opens the panel from the header and types `text`. */
+/** Opens the panel and types `text`. */
 async function openAndType(text = 'asthma') {
-  await userEvent.click(await headerButton());
+  await userEvent.click(await openButton());
   await userEvent.type(box(), text);
 }
 /** Types a query, checks it and waits for the result. */
@@ -101,10 +92,11 @@ async function check(text = 'asthma', shown = /records on /) {
 }
 
 describe('opening the panel', () => {
-  it('the empty state and the header offer to paste a query', async () => {
+  it('the empty state offers to paste a query, once: the header does with a list', async () => {
     serveSearches(() => []);
     renderSearch();
-    const [, inEmptyState] = await bothButtons();
+    const inEmptyState = await openButton();
+    expect(inHeader().queryByRole('button', {name: OPEN})).toBeNull();
 
     await userEvent.click(inEmptyState);
     expect(panelParam()).toBe('paste');
@@ -535,7 +527,7 @@ describe('from one panel straight to another', () => {
     [
       'Forward',
       async () => {
-        await userEvent.click(await headerButton());
+        await userEvent.click(await openButton());
         await another();
         await back();
         await userEvent.type(await screen.findByRole('textbox', {name: 'PubMed query'}), 'asthma');
@@ -566,7 +558,7 @@ describe('from one panel straight to another', () => {
       await userEvent.click(await screen.findByRole('button', {name: 'Leave without saving'}));
       await waitFor(() => expect(noBox()).toBeNull());
       expect(panelParam()).toBe('log');
-      await userEvent.click(await headerButton());
+      await userEvent.click(await openButton());
       expect(box()).toHaveValue('');
     });
   });
@@ -676,7 +668,7 @@ describe.each([
     expect(panelParam()).not.toBe('paste');
     // The text is gone with the panel.
     if (new URLSearchParams(window.location.search).get('tab') === 'search') {
-      await userEvent.click(await headerButton());
+      await userEvent.click(await openButton());
       expect(box()).toHaveValue('');
     }
   });
@@ -686,7 +678,7 @@ describe('no question', () => {
   it('with an empty box', async () => {
     serveSearches(() => []);
     renderSearch();
-    await userEvent.click(await headerButton());
+    await userEvent.click(await openButton());
     await userEvent.click(button('Close'));
     await waitFor(() => expect(noBox()).toBeNull());
     expect(screen.queryByRole('alertdialog')).toBeNull();
@@ -700,7 +692,7 @@ describe('no question', () => {
     await back();
     await waitFor(() => expect(noBox()).toBeNull());
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    await userEvent.click(await headerButton());
+    await userEvent.click(await openButton());
     expect(box()).toHaveValue('');
   });
 
@@ -720,12 +712,13 @@ describe('no question', () => {
 
 describe('focus', () => {
   it.each([
-    ['the header button', headerButton],
-    ['the empty state button', async () => (await bothButtons())[1]],
-  ])('returns to %s on closing', async (_name, find) => {
-    serveSearches(() => []);
+    ['the header button', [searchRow()], true],
+    ['the empty state button', [], false],
+  ])('returns to %s on closing', async (_name, rows, header) => {
+    serveSearches(() => rows);
     renderSearch();
-    const opener = await find();
+    const opener = await openButton();
+    expect(screen.getByRole('banner').contains(opener)).toBe(header);
     await userEvent.click(opener);
     expect(box()).toHaveFocus();
     await userEvent.click(button('Close'));
@@ -734,9 +727,9 @@ describe('focus', () => {
 });
 
 it('returns the focus to the header button after unsaved text is left', async () => {
-  serveSearches(() => []);
+  serveSearches(() => [searchRow()]);
   renderSearch();
-  const opener = await headerButton();
+  const opener = await openButton();
   await openAndType();
   await userEvent.click(button('Close'));
   await userEvent.click(await screen.findByRole('button', {name: 'Leave without saving'}));

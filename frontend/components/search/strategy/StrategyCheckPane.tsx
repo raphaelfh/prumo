@@ -1,10 +1,11 @@
 /** What PubMed says of the saved query, all concepts together, and the run of it as a search of the project. */
 import {ChevronRight} from 'lucide-react';
-import {useEffect, useEffectEvent, useId, useRef} from 'react';
+import {useEffect, useEffectEvent, useId, useRef, type ReactNode} from 'react';
 
 import {PubmedCheckResult} from '@/components/search/PubmedCheckResult';
 import {PubmedCredit} from '@/components/search/PubmedCredit';
 import {KnownArticles} from '@/components/search/strategy/KnownArticles';
+import {LINE_LINK} from '@/components/protocol/draftCopy';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {SECTION_HEADING} from '@/components/ui/typography';
@@ -12,12 +13,13 @@ import type {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
 import type {StrategyCheck} from '@/hooks/search/useStrategyCheck';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
+import type {OnUnfinished} from '@/hooks/search/useUnfinished';
+import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur} from '@/lib/dialogOpener';
 import {checkFailureMessage, isStrategyChanged, runErrorMessage, splitAdvice} from '@/lib/search/searchErrors';
 import {runLabel} from '@/lib/search/sources';
 import {hasQuery} from '@/lib/search/strategyDocument';
-import type {SearchStarted} from '@/services/searchService';
 
 interface StrategyCheckPaneProps {
   projectId: string;
@@ -29,11 +31,15 @@ interface StrategyCheckPaneProps {
   canReview: boolean;
   /** Held by the view: a run must not go with the pane. */
   run: ReturnType<typeof useRunPubmedQuery>;
-  onStarted: (started: SearchStarted) => void;
+  onUnfinished: OnUnfinished;
+  /** Drawn under the total, above the run. */
+  protocolSlot?: ReactNode;
+  /** The slot holds the filled button: the run is the second one. */
+  primaryInSlot?: boolean;
 }
 
 export function StrategyCheckPane(props: StrategyCheckPaneProps) {
-  const {projectId, draft, check, queryText, counts, canReview, run, onStarted} = props;
+  const {projectId, draft, check, queryText, counts, canReview, run, onUnfinished, protocolSlot, primaryInSlot} = props;
   const titleId = useId();
   const reasonId = useId();
   const limitId = useId();
@@ -42,11 +48,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
   const {result, failed, checking} = check;
   const blocks = document?.mode === 'blocks';
   const split = splitAdvice(document);
-  // The answer outlives the render that sent the run: it goes to the latest handler.
-  const started = useRef(onStarted);
-  useEffect(() => {
-    started.current = onStarted;
-  });
+  const guardedNavigate = useGuardedNavigate();
 
   // What was said of a run is over once the person starts to edit again. Never while it is
   // in flight: `reset` would drop its outcome.
@@ -77,7 +79,6 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
     run.mutate(
       {query: saved.query_text, strategyVersion: saved.row_version},
       {
-        onSuccess: (search) => started.current(search),
         onError: (error) => {
           if (isStrategyChanged(error)) draft.reload();
         },
@@ -90,12 +91,13 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
       ref={pane}
       aria-labelledby={titleId}
       // First in one column; second and in sight beside the concepts, never taller than the
-      // window under its 48px header. The padding keeps focus rings inside what scrolls.
-      className="order-first min-w-0 max-w-[36em] space-y-2 @[56.25rem]/strategy:sticky @[56.25rem]/strategy:top-2 @[56.25rem]/strategy:order-none @[56.25rem]/strategy:-ml-2 @[56.25rem]/strategy:max-h-[calc(100dvh-4rem)] @[56.25rem]/strategy:overflow-y-auto @[56.25rem]/strategy:py-1 @[56.25rem]/strategy:pl-2 @[56.25rem]/strategy:pr-1"
+      // view it scrolls in. The padding keeps focus rings inside what scrolls.
+      className="order-first min-w-0 max-w-[36em] space-y-2 @[56.25rem]/strategy:sticky @[56.25rem]/strategy:top-2 @[56.25rem]/strategy:order-none @[56.25rem]/strategy:-ml-2 @[56.25rem]/strategy:max-h-[calc(100cqh-1rem)] @[56.25rem]/strategy:overflow-y-auto @[56.25rem]/strategy:py-1 @[56.25rem]/strategy:pl-2 @[56.25rem]/strategy:pr-1"
     >
       <h2 id={titleId} className={SECTION_HEADING}>
         {t('strategy', blocks ? 'paneTitle' : 'paneTitleText')}
       </h2>
+      {!canReview && <p className="text-muted-foreground">{t('protocolSearch', 'onlyReviewers')}</p>}
       {canReview && queryText === null && !hasQuery(document) && (
         <p className="text-muted-foreground">{t('strategy', 'nothingToCheck')}</p>
       )}
@@ -123,6 +125,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
           </Button>
         </div>
       )}
+      {protocolSlot}
       {canReview && counts.canCountAgain && (
         <Button variant="ghost" size="xs" onClick={() => askAgain(counts.countAgain)}>
           {t('strategy', 'countAgain')}
@@ -154,6 +157,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
         <div className="space-y-1">
           <Button
             size="sm"
+            variant={primaryInSlot ? 'outline' : 'default'}
             disabled={reason !== null || tooMany}
             // aria-disabled while busy: a disabled button would drop the focus it holds.
             aria-disabled={run.isBusy}
@@ -169,7 +173,17 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
           )}
         </div>
       )}
-      <KnownArticles projectId={projectId} draft={draft} canReview={canReview} />
+      {canReview && run.data && (
+        <div className="flex flex-wrap items-center gap-x-2">
+          <p role="status" className="text-foreground">
+            {run.data.import_status === 'failed' ? t('search', 'savedNotStarted') : t('protocolSearch', 'searchSaved')}
+          </p>
+          <Button variant="link" size="xs" className={LINE_LINK} onClick={() => guardedNavigate(`/projects/${projectId}?tab=search`)}>
+            {t('protocolSearch', 'goToSources')}
+          </Button>
+        </div>
+      )}
+      <KnownArticles projectId={projectId} draft={draft} canReview={canReview} onUnfinished={onUnfinished} />
       {canReview && (
         <>
           <p className="text-muted-foreground">{t('search', 'sentToPubmed')}</p>

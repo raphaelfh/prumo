@@ -15,7 +15,7 @@ import {useStrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import type {StrategyDocument} from '@/lib/search/strategyDocument';
 import {clearAllStartText} from '@/stores/protocolStartText';
-import {clearAllStrategyDrafts, useStrategyDrafts} from '@/stores/strategyDrafts';
+import {clearAllStrategyDrafts, patchStrategyDraft, useStrategyDrafts} from '@/stores/strategyDrafts';
 import {lostAnswer, serveStrategy, strategyRead, STRATEGY_URL, textStrategy} from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 
@@ -37,11 +37,14 @@ const settle = async () => {
   for (let i = 0; i < 20; i += 1) await tick(1);
 };
 
-/** `enabled: false` is a visit that stays on *Sources*. */
-async function start(options: {read?: boolean; client?: QueryClient; projectId?: string; enabled?: boolean} = {}) {
+/** `enabled: false` is a visit that stays on *Sources*; `visible: false` one that went there after the strategy. */
+async function start(
+  options: {read?: boolean; client?: QueryClient; projectId?: string; enabled?: boolean; visible?: boolean} = {},
+) {
   const client = options.client ?? new QueryClient({defaultOptions: {queries: {retry: false}}});
   const invalidated = vi.spyOn(client, 'invalidateQueries');
-  const view = renderHook(() => useStrategyDraft(options.projectId ?? 'p1', options.enabled ?? true, options.enabled ?? true), {
+  const enabled = options.enabled ?? true;
+  const view = renderHook(() => useStrategyDraft(options.projectId ?? 'p1', enabled, options.visible ?? enabled), {
     wrapper: ({children}: {children: ReactNode}) => (
       <QueryClientProvider client={client}>
         <MemoryRouter>{children}</MemoryRouter>
@@ -541,10 +544,10 @@ describe('useStrategyDraft', () => {
     return {client: first.client, id};
   };
 
-  it('the not-saved message goes once a later save succeeds, without the strategy being opened', async () => {
+  it('the not-saved message goes once a later save succeeds, with the strategy off screen', async () => {
     const api = serveStrategy(strategyRead());
     const {client, id} = await leftUnsaved(api);
-    const sources = await start({client, enabled: false});
+    const sources = await start({client, visible: false});
     expect(toast.dismiss).not.toHaveBeenCalled();
     sources.view.unmount();
     await settle();
@@ -555,7 +558,7 @@ describe('useStrategyDraft', () => {
   it('the not-saved message goes once the draft is discarded', async () => {
     const api = serveStrategy(strategyRead());
     const {client, id} = await leftUnsaved(api);
-    const sources = await start({client, enabled: false});
+    const sources = await start({client, visible: false});
     act(() => sources.draft().abandon());
     sources.view.unmount();
     await settle();
@@ -718,6 +721,34 @@ describe('useStrategyDraft', () => {
     view.unmount();
     await settle();
     expect(api.puts).toHaveLength(2);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('replace saves like an edit and restarts the editors', async () => {
+    const api = serveStrategy(strategyRead());
+    const {draft} = await start();
+    const {revision} = draft();
+    act(() => void expect(draft().replace(textStrategy('from the protocol'))).toBe(true));
+    expect(draft().revision).toBe(revision + 1);
+    expect(draft().state).toBe('waiting');
+    api.stored = strategyRead(textStrategy('theirs'), 2);
+    await tick(800);
+    await settle();
+    expect(api.puts).toMatchObject([{row_version: 1, document: {query_text: 'from the protocol'}}]);
+    expect(draft().state).toBe('conflict');
+    act(() => void expect(draft().replace(textStrategy('again'))).toBe(false));
+    expect(draft().revision).toBe(revision + 1);
+  });
+
+  it('never opened, it neither sends nor drops on unmount', async () => {
+    const api = serveStrategy(strategyRead());
+    patchStrategyDraft('p1', {local: {document: textStrategy('mine'), base: strategyRead()}});
+    const left = useStrategyDrafts.getState().p1;
+    const {view} = await start({enabled: false});
+    view.unmount();
+    await settle();
+    expect(api.puts).toHaveLength(0);
+    expect(useStrategyDrafts.getState().p1).toBe(left);
     expect(toast.error).not.toHaveBeenCalled();
   });
 });

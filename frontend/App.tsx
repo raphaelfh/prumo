@@ -12,6 +12,7 @@ import {ProtectedRoute} from "./components/ProtectedRoute";
 import {ErrorBoundary} from "./components/ErrorBoundary";
 import {AppShell} from "./components/layout/AppShell";
 import {LeaveGuardDialog} from "./components/layout/LeaveGuardDialog";
+import {OldLinks} from "./components/navigation/OldLinks";
 import {RunWorkspaceShell} from "@/components/runs/RunWorkspaceShell";
 import {ShellSkeleton} from "@/components/layout/RouteSkeleton";
 import {t} from "@/lib/copy";
@@ -73,39 +74,41 @@ const App = () => {
                     <Routes>
                   <Route path="/auth" element={<Auth />} />
                         <Route path={RESET_PASSWORD_PATH} element={<ResetPassword/>}/>
-                  <Route
-                    element={
-                      <ProtectedRoute>
-                        <AppShell />
-                      </ProtectedRoute>
-                    }
-                  >
+                  <Route element={<OldLinks />}>
                     <Route
-                      path="/"
                       element={
-                        <ErrorBoundary context={t('common', 'errorContextDashboard')}>
-                          <Dashboard />
-                        </ErrorBoundary>
+                        <ProtectedRoute>
+                          <AppShell />
+                        </ProtectedRoute>
                       }
-                    />
-                    <Route
-                      path="/projects/:projectId"
-                      element={
-                        <ErrorBoundary context={t('common', 'errorContextProjectView')}>
-                          <ProjectProvider>
-                            <ProjectView />
-                          </ProjectProvider>
-                        </ErrorBoundary>
-                      }
-                    />
-                    <Route
-                      path="/settings"
-                      element={
-                        <ErrorBoundary context={t('common', 'errorContextUserSettings')}>
-                          <UserSettings />
-                        </ErrorBoundary>
-                      }
-                    />
+                    >
+                      <Route
+                        path="/"
+                        element={
+                          <ErrorBoundary context={t('common', 'errorContextDashboard')}>
+                            <Dashboard />
+                          </ErrorBoundary>
+                        }
+                      />
+                      <Route
+                        path="/projects/:projectId"
+                        element={
+                          <ErrorBoundary context={t('common', 'errorContextProjectView')}>
+                            <ProjectProvider>
+                              <ProjectView />
+                            </ProjectProvider>
+                          </ErrorBoundary>
+                        }
+                      />
+                      <Route
+                        path="/settings"
+                        element={
+                          <ErrorBoundary context={t('common', 'errorContextUserSettings')}>
+                            <UserSettings />
+                          </ErrorBoundary>
+                        }
+                      />
+                    </Route>
                   </Route>
                   <Route
                     path="/projects/:projectId/extraction/:articleId"
