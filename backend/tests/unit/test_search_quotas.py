@@ -19,6 +19,7 @@ from app.services.pubmed_client import PubMedSearch
 from app.services.search import preview
 from app.services.search.quotas import (
     CHECKS,
+    RECORDS,
     REGISTER_CHECKS,
     REGISTER_WORDS,
     RUNS,
@@ -102,6 +103,20 @@ def test_searches_have_a_quota_of_their_own() -> None:
     assert refused.value.details["retry_after"] >= 1
     spend(CHECKS, "check", person)
     spend(RUNS, "run", uuid4())
+
+
+def test_record_lists_have_a_quota_of_their_own() -> None:
+    person = uuid4()
+    for _ in range(RECORDS.amount):
+        spend(RECORDS, "records", person)
+
+    with pytest.raises(RateLimitError) as refused:
+        spend(RECORDS, "records", person)
+
+    assert (RECORDS.amount, RECORDS.get_expiry()) == (20, 60)
+    assert refused.value.message == "Too many record lists. Try again in a minute."
+    spend(CHECKS, "check", person)
+    spend(RUNS, "run", person)
 
 
 def test_register_checks_have_a_quota_of_their_own() -> None:

@@ -585,3 +585,22 @@ test("every sidebar entry opens", async ({ page }) => {
   }
   expect(crashes).toEqual([]);
 });
+
+test("only the page body scrolls: the frame and the document stay where they are", async ({ page }) => {
+  await loginViaUi(page);
+  // The start page of an empty protocol is taller than this window, hidden labels included.
+  const projectId = await createProject(page, uniqueName("frame scroll"));
+  await page.setViewportSize({ width: 1210, height: 400 });
+  await open(page, projectId, "protocol");
+  await expect(page.getByRole("button", { name: "Fill it in myself" })).toBeAttached();
+
+  // What focus or a soft keyboard does to a box that clips but can still be scrolled.
+  const moved = await page.evaluate(() => {
+    const frame = document.querySelector('[data-testid="app-shell"]')!;
+    frame.scrollTop = 1_000;
+    window.scrollTo(0, 1_000);
+    return { frame: frame.scrollTop, document: window.scrollY };
+  });
+  expect(moved).toEqual({ frame: 0, document: 0 });
+  await expect(header(page)).toBeInViewport({ ratio: 1 });
+});

@@ -53,9 +53,9 @@ class DayCache:
         except UnicodeDecodeError:
             return None
 
-    async def put(self, kind: str, text: str, value: str) -> None:
+    async def put(self, kind: str, text: str, value: str, *, lifetime_s: int = _LIFETIME_S) -> None:
         try:
-            await self._redis.set(self._key(kind, text), value, ex=_LIFETIME_S)
+            await self._redis.set(self._key(kind, text), value, ex=lifetime_s)
         except RedisError as exc:
             _unavailable(exc)
 

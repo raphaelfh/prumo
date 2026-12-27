@@ -21,7 +21,7 @@ function ShellInner({ projectId, activeTab, children }: RunWorkspaceShellProps) 
   useKeyboardShortcuts({ bindings, enabled: true });
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-background">
+    <div className="relative flex h-dvh flex-col overflow-clip bg-background">
       <div className="flex flex-1 overflow-hidden">
         {/* projectName is intentionally omitted: ProjectSidebar is unmounted
             while collapsed (the focus default), and SidebarHeader fetches the

@@ -199,6 +199,7 @@ guard that drifted or was never made.
 - **Counting a query in a source** → `search.preview.preview_search`
   (`docs/reference/search-preview.md`); it checks the reviewer role and the person's quota
   itself, and never commits the caller's session.
+- **Reading records of a query** → `search.records.read_records`; never EFetch from a route.
 - **The search strategy** is read and written only through `search.strategy`
   (`docs/reference/current-strategy.md`); its query text is made only by
   `search/render/pubmed.py`. Where a query stands in the protocol comes only from
