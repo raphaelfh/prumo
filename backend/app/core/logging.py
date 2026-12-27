@@ -48,7 +48,11 @@ def configure_logging() -> None:
         # Development: colored logs
         processors: list[Processor] = [
             *shared_processors,
-            structlog.dev.ConsoleRenderer(colors=True),
+            # The default traceback draws every frame with its local values. That takes
+            # seconds, on the event loop: one error, and no request is answered meanwhile.
+            structlog.dev.ConsoleRenderer(
+                colors=True, exception_formatter=structlog.dev.plain_traceback
+            ),
         ]
     else:
         # Production: JSON logs

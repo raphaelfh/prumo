@@ -31,6 +31,7 @@ import {
   recordTitle,
   setupButton,
   storedAnswers,
+  watchPresses,
 } from "../_fixtures/screening-title";
 import { settled } from "../_fixtures/settled";
 
@@ -89,15 +90,20 @@ export function titleTests() {
       expect(config.reviewer_count).toBe(1); // the first answer set one person
     });
 
-    test("one answer every 400 ms stores twelve of twelve", async ({ browser }) => {
+    test("one answer every 400 ms stores twelve of twelve, and no press is lost", async ({ browser }) => {
       const page = await ownerPage(browser);
       const { projectId } = await reading(page, "pace", 12);
       const sent = countAnswers(page);
-      for (let pressed = 0; pressed < 12; pressed++) {
+      const presses = await watchPresses(page);
+      // As a person does: the same pace to the last record, whatever the app says meanwhile.
+      for (let pressed = 0; pressed < 60 && !(await headline(page).isVisible()); pressed++) {
         await page.waitForTimeout(400);
         await page.keyboard.press("i");
       }
       await expect(headline(page)).toHaveText("12 screened.");
+      const seen = await presses();
+      const lost = seen.filter(({ title, due }, at) => due && seen[at + 1]?.title === title);
+      expect(lost, "presses on a record that could be answered, which stayed open").toEqual([]);
       expect(sent()).toBe(12);
       expect((await storedAnswers(projectId)).map(({ decision }) => decision)).toEqual(Array(12).fill("include"));
     });
@@ -213,8 +219,8 @@ export function titleTests() {
       const page = await ownerPage(browser);
       const { projectId } = await reading(page, "go to", 2);
       const sent = countAnswers(page);
-      // Data extraction completes its own address when it opens, which would undo a Back sent before it.
-      for (const [key, address] of [["e", /[?&]extractionTab=/], ["r", /[?&]tab=prisma\b/]] as const) {
+      // Back at once: a section that writes its own address as it opens would undo it.
+      for (const [key, address] of [["e", /[?&]tab=extraction\b/], ["r", /[?&]tab=prisma\b/]] as const) {
         await pastKeyGuard(page);
         await page.keyboard.press("g");
         await page.keyboard.press(key);
@@ -498,7 +504,8 @@ export function titleTests() {
         const lefts = ({ answers: boxes }: typeof open) => boxes.slice(0, fixed).map(({ left }) => left);
         expect(lefts(closed)).toEqual(lefts(open));
         await page.reload();
-        await expect(answers(page)).toBeVisible();
+        // The bar stands before the text, which is what is measured below.
+        await expect(recordTitle(page, queue[1])).toBeVisible({ timeout: 30_000 });
         await expect(criteria).toBeHidden(); // remembered
         await page.keyboard.press("Control+Shift+B");
         await expect(criteria).toBeVisible();

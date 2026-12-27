@@ -5,6 +5,8 @@ mocked collaborators) so every branch — including the error paths the
 integration tests cannot exercise through the ASGI transport — is covered.
 """
 
+import asyncio
+import threading
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
@@ -242,7 +244,9 @@ async def test_register_uploaded_file_commits_before_enqueue() -> None:
 
 
 @pytest.mark.asyncio
-async def test_register_uploaded_file_enqueue_failure_marks_parse_failed() -> None:
+async def test_register_uploaded_file_enqueue_failure_marks_parse_failed(
+    _no_storage_sweep_enqueue: MagicMock,
+) -> None:
     svc, db = _make_service()
     with patch(_INGEST) as ingest:
         ingest.return_value.enqueue_parse_at_ingest.side_effect = RuntimeError("broker down")
@@ -262,6 +266,62 @@ async def test_register_uploaded_file_enqueue_failure_marks_parse_failed() -> No
     assert article_file.extraction_status == "parse_failed"
     # commit happened twice: once before enqueue, once after marking parse_failed
     assert db.commit.await_count == 2
+    # a queue that just refused one task is not asked again: the person would wait for it
+    _no_storage_sweep_enqueue.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_with_the_queue_away_nothing_is_published(
+    _queue_answers: MagicMock,
+) -> None:
+    """A publish without a broker tries again for about 20 seconds before it says so."""
+    _queue_answers.return_value = False
+    svc, _ = _make_service()
+    af = _fake_article_file(uuid4(), uuid4())
+    svc._repo.get_by_id = AsyncMock(return_value=af)
+    with patch(_INGEST) as ingest, pytest.raises(ParseEnqueueError):
+        await svc.reparse(article_file_id=af.id, project_id=uuid4(), user_id="u", trace_id=None)
+    ingest.return_value.enqueue_parse_at_ingest.assert_not_called()
+    assert af.extraction_status == "parse_failed"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("blocks", ["probe", "parse", "sweep"])
+async def test_a_broker_that_does_not_answer_stalls_no_other_request(
+    blocks: str, _no_storage_sweep_enqueue: MagicMock, _queue_answers: MagicMock
+) -> None:
+    """A call to the broker blocks while it is away: the event loop goes on meanwhile."""
+    other_served = threading.Event()
+    served_meanwhile: list[bool] = []
+
+    def publish(**_kwargs: object) -> bool:
+        served_meanwhile.append(other_served.wait(timeout=2))
+        return True
+
+    async def other_request() -> None:
+        other_served.set()
+
+    svc, _ = _make_service()
+    with patch(_INGEST) as ingest:
+        parse = ingest.return_value.enqueue_parse_at_ingest
+        call = {"probe": _queue_answers, "parse": parse, "sweep": _no_storage_sweep_enqueue}
+        call[blocks].side_effect = publish
+        await asyncio.gather(
+            svc.register_uploaded_file(
+                project_id=uuid4(),
+                article_id=uuid4(),
+                storage_key="p/a/f.pdf",
+                file_type="PDF",
+                original_filename="f.pdf",
+                bytes_=1,
+                file_role="MAIN",
+                user_id="u",
+                trace_id=None,
+                storage=_storage(1),
+            ),
+            other_request(),
+        )
+    assert served_meanwhile == [True]
 
 
 @pytest.mark.asyncio

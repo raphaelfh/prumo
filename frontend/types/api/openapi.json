@@ -35055,6 +35055,9 @@
             },
             "description": "Successful Response"
           },
+          "404": {
+            "description": "Project not found"
+          },
           "422": {
             "content": {
               "application/json": {

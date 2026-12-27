@@ -338,6 +338,20 @@ async def test_a_different_filename_is_imported_alongside_existing_files(
         assert await svc._import_pdf(uuid4(), uuid4(), "ITEM") is True
 
 
+async def test_a_broker_slow_to_answer_does_not_leave_an_imported_pdf_unread(
+    service: ZoteroImportService,
+) -> None:
+    """The import runs in the worker, where no request waits: it publishes without a probe,
+    whose quarter second would leave the file ``pending`` with nothing to say so."""
+    svc = _pdf_service(service, "new.pdf")
+    with (
+        patch("app.worker.queue_health._redis", side_effect=TimeoutError),
+        patch("app.services.article_file_ingest_service.parse_article_file_task") as task,
+    ):
+        assert await svc._import_pdf(uuid4(), uuid4(), "ITEM") is True
+    task.delay.assert_called_once()
+
+
 async def test_a_pdf_the_article_already_has_is_not_downloaded_again(
     service: ZoteroImportService,
 ) -> None:
