@@ -21,7 +21,7 @@ _GUIDE = mcp_guide_surface.BACKEND / "app" / "api" / "mcp" / "skill" / "SKILL.md
 # Fields of a tool result that the guide tells the agent to read.
 _RESULT_FIELDS = {"peer_values_hidden", "next_step", "next_cursor"}
 _BACKTICKED = re.compile(r"`([^`\n]+)`")
-_SNAKE = re.compile(r"\b[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+\b")
+_SNAKE = re.compile(r"\b\w*[A-Za-z0-9]_+[A-Za-z0-9]\w*")
 
 
 def _unknown_names(guide: str, registered: set[str]) -> set[str]:
@@ -51,6 +51,19 @@ async def test_a_changed_description_is_noticed(monkeypatch: pytest.MonkeyPatch)
     }
 
 
+async def test_a_changed_prompt_description_is_noticed(monkeypatch: pytest.MonkeyPatch) -> None:
+    before = await surface()
+    prompt = server.mcp._prompt_manager.get_prompt("run_ai_extraction")
+    assert prompt is not None
+    monkeypatch.setattr(prompt, "description", f"{prompt.description} Changed.")
+
+    assert changes(before, await surface()) == {
+        "added": [],
+        "removed": [],
+        "changed": ["prompt:run_ai_extraction"],
+    }
+
+
 async def test_guide_names_only_what_exists() -> None:
     registered = {key.split(":", 1)[1] for key in await surface()}
 
@@ -61,3 +74,8 @@ def test_a_made_up_name_in_the_guide_is_noticed() -> None:
     guide = "Call `get_project`, then `frobnicate`, then delete_everything (see next_cursor)."
 
     assert _unknown_names(guide, {"get_project"}) == {"frobnicate", "delete_everything"}
+
+
+@pytest.mark.parametrize("name", ["get__article", "mcp__prumo__get_projct", "_get_projct"])
+def test_a_misspelled_name_outside_backticks_is_noticed(name: str) -> None:
+    assert _unknown_names(f"Call {name} first.", {"get_article", "get_project"}) == {name}

@@ -121,11 +121,13 @@ async def test_older_protocol_has_no_skills_method(
     mcp_http_client: AsyncClient, pat_primary_read: SeededPat
 ) -> None:
     listed = await rpc(mcp_http_client, "skills/list", headers=pat_primary_read.headers)
+    got = await rpc(mcp_http_client, "skills/get", {"uri": _URI}, headers=pat_primary_read.headers)
     initialized = await rpc(
         mcp_http_client, "initialize", INIT_PARAMS, headers=pat_primary_read.headers
     )
 
     assert listed.json()["error"]["code"] == -32601
+    assert got.json()["error"]["code"] == -32601
     assert initialized.json()["result"]["instructions"] == server.INSTRUCTIONS
 
 
