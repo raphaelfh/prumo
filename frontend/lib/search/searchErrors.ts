@@ -33,6 +33,10 @@ export const isExpressionRefused = (error: unknown): boolean =>
 export const isTooLarge = (error: unknown): boolean =>
   error instanceof ApiError && error.code === 'SEARCH_TOO_LARGE';
 
+/** The search has more records than PubMed lists, so none can be drawn at random. */
+export const isRandomTooLarge = (error: unknown): error is ApiError =>
+  error instanceof ApiError && error.code === 'RANDOM_TOO_LARGE';
+
 /** A 5xx with one of these is the server's answer: it knows nothing was saved. */
 const ANSWERED = ['EXTERNAL_SERVICE_ERROR', 'SERVICE_UNAVAILABLE', 'NCBI_EMAIL_NOT_CONFIGURED'];
 

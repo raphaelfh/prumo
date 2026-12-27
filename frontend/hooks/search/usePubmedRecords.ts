@@ -8,6 +8,9 @@ import {useState} from 'react';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {readPubmedRecords, type PubmedRecordsRead, type RecordsOrder} from '@/services/searchService';
 
+/** The last page the server takes, counted from 0. */
+export const LAST_PAGE = 99;
+
 interface Answer {
   read: PubmedRecordsRead;
   askedText: string;
@@ -26,11 +29,21 @@ interface PubmedRecordsState {
   failed: Error | null;
   /** The first ten of an order. */
   show(order: RecordsOrder): void;
+  /** The next ten of the same order. Nothing after the last page. */
+  another(): void;
   again(): void;
 }
 
-/** `askedText`: the saved query, or `null` while it has no checked count above 0. Nothing is asked while not `visible`. */
-export function usePubmedRecords(projectId: string, askedText: string | null, visible: boolean): PubmedRecordsState {
+/**
+ * `askedText`: the saved query, or `null` while it has no checked count above 0. Nothing is asked while
+ * not `visible`. `randomClosed`: the query has too many records for a random order, which is then not asked.
+ */
+export function usePubmedRecords(
+  projectId: string,
+  askedText: string | null,
+  visible: boolean,
+  randomClosed: boolean,
+): PubmedRecordsState {
   const [chosen, setChosen] = useState<{order: RecordsOrder | null; page: number; text: string | null}>({
     order: null,
     page: 0,
@@ -49,7 +62,7 @@ export function usePubmedRecords(projectId: string, askedText: string | null, vi
       if (!answer.ok) throw answer.error;
       return {read: answer.data, ...asked};
     },
-    enabled: visible && order !== null && askedText !== null,
+    enabled: visible && order !== null && askedText !== null && !(order === 'random' && randomClosed),
     // As the check: asked when the query, the order or the page changes, never because time passed.
     staleTime: Infinity,
     refetchOnWindowFocus: false,
@@ -67,6 +80,9 @@ export function usePubmedRecords(projectId: string, askedText: string | null, vi
     loading: records.isFetching,
     failed: askedText === null ? null : records.error,
     show: (next) => setChosen({order: next, page: 0, text: askedText}),
+    another: () => {
+      if (page < LAST_PAGE) setChosen({order, page: page + 1, text: askedText});
+    },
     again: () => void records.refetch(),
   };
 }

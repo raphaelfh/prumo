@@ -8,7 +8,7 @@ import {StructuredAbstract} from '@/components/screening/StructuredAbstract';
 import {Button} from '@/components/ui/button';
 import {COARSE_HIT} from '@/components/ui/touch';
 import {SECTION_HEADING} from '@/components/ui/typography';
-import {usePubmedRecords} from '@/hooks/search/usePubmedRecords';
+import {LAST_PAGE, usePubmedRecords} from '@/hooks/search/usePubmedRecords';
 import type {StrategyCheck} from '@/hooks/search/useStrategyCheck';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
@@ -16,7 +16,7 @@ import {focusableUntilBlur} from '@/lib/dialogOpener';
 import {doiUrl} from '@/lib/doi';
 import {fill} from '@/lib/reporting/fill';
 import {pubmedUrl} from '@/lib/screening/recordMeta';
-import {isAnswerLost, isRouteMissing, searchErrorMessage} from '@/lib/search/searchErrors';
+import {isAnswerLost, isRandomTooLarge, isRouteMissing, searchErrorMessage} from '@/lib/search/searchErrors';
 import {cn} from '@/lib/utils';
 import type {PubmedRecordsRead, RecordsOrder} from '@/services/searchService';
 
@@ -38,14 +38,28 @@ function failureMessage(error: Error): string {
   return unanswered ? t('strategy', 'recordsFailed') : searchErrorMessage(error);
 }
 
-function rangeText(page: number, count: number): string {
-  const shown = (n: number) => n.toLocaleString('en-US');
-  return fill(t('strategy', 'recordsRange'), {
-    from: shown(page * 10 + 1),
-    to: shown(Math.min(page * 10 + 10, count)),
-    total: shown(count),
+const shownNumber = (n: number) => n.toLocaleString('en-US');
+
+/** `null` past the end: PubMed may have fewer records now than when the page before was read. */
+function rangeText(order: RecordsOrder, page: number, count: number): string | null {
+  if (page * 10 >= count) return null;
+  return fill(t('strategy', order === 'random' ? 'randomRange' : 'recordsRange'), {
+    from: shownNumber(page * 10 + 1),
+    to: shownNumber(Math.min(page * 10 + 10, count)),
+    total: shownNumber(count),
   });
 }
+
+/** Why no ten follow these. */
+function endText(page: number, count: number): string | null {
+  if ((page + 1) * 10 >= count) return t('strategy', 'recordsEnd');
+  return page >= LAST_PAGE ? t('strategy', 'recordsLastPage') : null;
+}
+
+const ORDERS = [
+  {order: 'best', label: 'bestMatch'},
+  {order: 'random', label: 'random10'},
+] as const;
 
 const LINK = cn(
   QUIET_LINK,
@@ -103,29 +117,48 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
   const id = useId();
   const titleId = `${id}-title`;
   const earlierId = `${id}-earlier`;
+  const lineId = `${id}-line`;
+  const endId = `${id}-end`;
   const section = useRef<HTMLElement>(null);
   const count = check.result?.count ?? 0;
-  const records = usePubmedRecords(projectId, !outdated && count > 0 ? queryText : null, visible);
-  const list = count > 0 ? records.shown : null;
+  const limit = check.result?.limit ?? 0;
+  const randomClosed = count > limit;
+  const records = usePubmedRecords(projectId, !outdated && count > 0 ? queryText : null, visible, randomClosed);
+  const closed = records.order === 'random' && randomClosed;
+  const refused = isRandomTooLarge(records.failed) ? records.failed.details : undefined;
+  // No random ten of so many records: known from the check, or told by the server.
+  const tooLarge = closed ? {count, limit} : refused;
+  const list = count > 0 && !tooLarge ? records.shown : null;
   // Of another query than the one now saved and counted.
   const earlier = list !== null && (outdated || list.askedText !== queryText);
-  const dimmed = earlier || records.loading || records.failed !== null;
   const off = outdated || earlier;
   // Why the buttons are off: the sentence over the list, else the one beside the total.
   const offReason = earlier ? earlierId : outdated ? outdatedId : undefined;
+
+  const waiting = records.loading || records.failed !== null;
+  // Said under the range, so only while there is one to say it of.
+  const end = list && list.read.count > 0 && !earlier && !waiting ? endText(list.page, list.read.count) : null;
+  const anotherOff = off || waiting || end !== null;
 
   const show = (order: RecordsOrder) => {
     if (!off) records.show(order);
   };
   const nothingFound = check.result !== undefined && count === 0 && !outdated;
-  const line = records.loading
-    ? t('strategy', 'checkingPubmed')
-    : records.failed
-      ? failureMessage(records.failed)
-      : // PubMed may have fewer records now than when they were counted.
-        nothingFound || list?.read.count === 0
-        ? t('strategy', 'recordsNone')
-        : list && rangeText(list.page, list.read.count);
+  const line = tooLarge
+    ? // The count of an earlier query says nothing of the one now saved.
+      !outdated &&
+      fill(t('strategy', 'randomTooLarge'), {
+        limit: shownNumber(Number(tooLarge.limit)),
+        count: shownNumber(Number(tooLarge.count)),
+      })
+    : records.loading
+      ? t('strategy', 'checkingPubmed')
+      : records.failed
+        ? failureMessage(records.failed)
+        : // PubMed may have fewer records now than when they were counted.
+          nothingFound || list?.read.count === 0
+          ? t('strategy', 'recordsNone')
+          : list && rangeText(list.order, list.page, list.read.count);
 
   return (
     <section ref={section} aria-labelledby={check.result && titleId} className="space-y-2">
@@ -135,14 +168,34 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
         </h3>
       )}
       {count > 0 && (
-        <div role="group" aria-label={t('strategy', 'recordsOrder')} className="flex flex-wrap gap-1">
-          <ArticleViewButton
-            active={records.order === 'best'}
-            disabled={off}
-            describedById={offReason}
-            label={t('strategy', 'bestMatch')}
-            onClick={() => show('best')}
-          />
+        // On touch the rows stand apart, so that two targets never overlap once it wraps.
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 [@media(pointer:coarse)]:gap-y-2.5">
+          <div role="group" aria-label={t('strategy', 'recordsOrder')} className="flex flex-wrap gap-1">
+            {ORDERS.map(({order, label}) => (
+              <ArticleViewButton
+                key={order}
+                active={records.order === order}
+                disabled={off}
+                describedById={offReason}
+                label={t('strategy', label)}
+                onClick={() => show(order)}
+              />
+            ))}
+          </div>
+          {list !== null && list.read.count > 0 && (
+            <Button
+              variant="ghost"
+              size="xs"
+              // Never `disabled`: it would drop the focus it holds.
+              aria-disabled={anotherOff}
+              aria-describedby={offReason ?? (waiting ? lineId : end ? endId : undefined)}
+              onClick={() => {
+                if (!anotherOff) records.another();
+              }}
+            >
+              {t('strategy', 'another10')}
+            </Button>
+          )}
         </div>
       )}
       <div className="flex flex-wrap items-center gap-x-2">
@@ -153,12 +206,17 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
               {t('strategy', 'resultOutdated')}
             </p>
           )}
-          {line && <p className="tabular-nums">{line}</p>}
+          {line && (
+            <p id={lineId} className="tabular-nums">
+              {line}
+            </p>
+          )}
+          {end && <p id={endId}>{end}</p>}
           {list !== null && list.read.not_shown > 0 && (
             <p>{fill(t('strategy', 'recordsNotShown'), {n: list.read.not_shown})}</p>
           )}
         </div>
-        {records.failed && (
+        {records.failed && !tooLarge && (
           <Button
             variant="ghost"
             size="xs"
@@ -172,12 +230,15 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
           </Button>
         )}
       </div>
+      {list !== null && list.order === 'random' && list.read.records.length > 0 && (
+        <p className="text-muted-foreground">{t('strategy', 'randomExpected')}</p>
+      )}
       {list !== null && list.read.records.length > 0 && (
         <ul
           // Another ten start closed.
           key={`${list.order}:${list.page}:${list.askedText}`}
           role="list"
-          className={cn('divide-y divide-border/40', dimmed && 'opacity-60')}
+          className={cn('divide-y divide-border/40', (earlier || waiting) && 'opacity-60')}
         >
           {list.read.records.map((record) => (
             <RecordRow key={record.pmid} record={record} />
