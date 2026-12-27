@@ -35,6 +35,7 @@ const initialData: ViewerData = {
   pageSizes: {},
   loadStatus: 'idle',
   error: null,
+  loadAttempt: 0,
   currentPage: 1,
   zoom: 1,
   // Every document opens at fit width.
@@ -91,6 +92,10 @@ export function createViewerStore(
           loadStatus: status,
           error: status === 'error' ? (error ?? null) : null,
         });
+      },
+
+      retryLoad() {
+        set({loadAttempt: get().loadAttempt + 1});
       },
 
       setPageSize(pageNumber: number, size: PageSize) {

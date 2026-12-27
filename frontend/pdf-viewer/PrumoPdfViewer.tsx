@@ -1,6 +1,8 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 import type {StoreApi} from 'zustand';
-import {Viewer} from './primitives/Viewer';
+import {t} from '@/lib/copy';
+import {cn} from '@/lib/utils';
+import {SCROLL_BOX_FOCUS, Viewer} from './primitives/Viewer';
 import {CanvasLayer} from './primitives/CanvasLayer';
 import {TextLayer} from './primitives/TextLayer';
 import {Reader, type ReaderTextBlock} from './primitives/Reader';
@@ -126,7 +128,7 @@ function ViewerContent({
   readerLoading?: boolean;
 }) {
   const status = useViewerStore((s) => s.loadStatus);
-  const error = useViewerStore((s) => s.error);
+  const retryLoad = useViewerStore((s) => s.actions.retryLoad);
   const mode = useViewerStore((s) => s.mode);
 
   // Reader view is decoupled from the engine load lifecycle — it renders
@@ -134,7 +136,13 @@ function ViewerContent({
   // loading yet (or fails).
   if (mode === 'reader') {
     return (
-      <div className="flex-1 overflow-auto bg-muted/30" data-reader-scroll="">
+      <div
+        role="region"
+        aria-label={t('pdf', 'viewerTextRegion')}
+        tabIndex={0}
+        className={cn('flex-1 overflow-auto bg-muted/30', SCROLL_BOX_FOCUS)}
+        data-reader-scroll=""
+      >
         <Reader blocks={readerBlocks ?? []} loading={readerLoading} />
       </div>
     );
@@ -153,7 +161,7 @@ function ViewerContent({
   if (status === 'error') {
     return (
       <div className="flex-1">
-        <ErrorState error={error ?? new Error('Unknown error')} />
+        <ErrorState onRetry={retryLoad} />
       </div>
     );
   }

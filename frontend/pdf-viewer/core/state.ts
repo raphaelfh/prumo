@@ -4,8 +4,8 @@ import type {PDFSource} from './source';
 /**
  * Document load status.
  *
- * Transitions: idle → loading → (ready | error). After error, calling
- * `setSource` with a new source resets to loading.
+ * Transitions: idle → loading → (ready | error). After error, a new source
+ * or `retryLoad` resets to loading.
  */
 export type LoadStatus = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -89,6 +89,8 @@ export interface ViewerState {
   pageSizes: Readonly<Record<number, PageSize>>;
   loadStatus: LoadStatus;
   error: Error | null;
+  /** Grows with each `retryLoad`: the loader loads the same source again. */
+  loadAttempt: number;
 
   // Navigation
   /** 1-indexed current page. */
@@ -131,6 +133,8 @@ export interface ViewerActions {
   setSource(source: PDFSource | null): void;
   setDocument(doc: PDFDocumentHandle | null): void;
   setLoadStatus(status: LoadStatus, error?: Error | null): void;
+  /** Load the current source again, after it failed. */
+  retryLoad(): void;
   /** Record a page's displayed size; a no-op when unchanged. */
   setPageSize(pageNumber: number, size: PageSize): void;
 

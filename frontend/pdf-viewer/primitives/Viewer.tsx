@@ -1,5 +1,7 @@
 import {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode} from 'react';
 import type {StoreApi} from 'zustand';
+import {t} from '@/lib/copy';
+import {cn} from '@/lib/utils';
 import {ViewerProvider, useViewerStore} from '../core/context';
 import type {PDFSource} from '../core/source';
 import type {ViewerState} from '../core/state';
@@ -12,6 +14,10 @@ import {layoutPageLocator, usePageLayout} from '../viewport/usePageLayout';
 import {useVirtualPages} from '../viewport/useVirtualPages';
 import {useViewerShortcuts} from '../viewport/useViewerShortcuts';
 import {PlannedPageProvider, usePageRenderPlan} from './pageRenderPlan';
+
+/** Inside the box: its edges touch the toolbar and the window. */
+export const SCROLL_BOX_FOCUS =
+  'outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring';
 
 /** The scroll container `Viewer.Body` renders, for the `Viewer.Pages` inside it. */
 const ScrollerContext = createContext<HTMLElement | null>(null);
@@ -64,7 +70,10 @@ function Body({children, className}: {children: ReactNode; className?: string}) 
       {/* pan-x pan-y: one finger still scrolls; the browser's own pinch-zoom is off so the pinch reaches useGestureZoom. */}
       <div
         ref={attach}
-        className={className}
+        role="region"
+        aria-label={t('pdf', 'viewerPagesRegion')}
+        tabIndex={0}
+        className={cn(SCROLL_BOX_FOCUS, className)}
         data-pdf-viewer-body=""
         style={{overflow: 'auto', position: 'relative', height: '100%', touchAction: 'pan-x pan-y'}}
       >
