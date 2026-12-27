@@ -438,6 +438,11 @@ every record it added, so it does not make the previous image safe.
 **After the saved search strategies** (migration 0116), roll forward: an older web image
 exits at boot. An older image also answers 503 for a strategy with a peer review.
 
+**Rolling back past translated titles** (migration 0117) takes one schema step: the previous
+image cannot read a waiting pair with that label, and its Duplicates page fails. Stop web and
+worker, run `alembic downgrade 0116_search_strategy_versions` with the **new** image, then
+start the previous one. The waiting pairs with the label go; every answer stays.
+
 ## Backups
 
 The Supabase free plan has no downloadable backups, so the Coolify service

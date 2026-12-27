@@ -17,14 +17,14 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
-from itertools import combinations
+from itertools import combinations, product
 from typing import cast, get_args
 from uuid import UUID
 
 from app.repositories.duplicate_repository import CandidateSource, LatestVerdict
 from app.schemas.duplicates import DuplicateBasis, MatchLabel, Work
 
-RULE_VERSION = 2
+RULE_VERSION = 3
 
 BASIS: dict[MatchLabel, DuplicateBasis] = {
     "pmid": "pmid",
@@ -32,6 +32,7 @@ BASIS: dict[MatchLabel, DuplicateBasis] = {
     "doi_only": "doi",
     "title": "title",
     "similar_title": "title",
+    "translated_title": "title",
 }
 _LABEL_RANK = {label: rank for rank, label in enumerate(BASIS)}
 # The most advanced work first, no work last.
@@ -42,6 +43,11 @@ _DOI_TITLE_SIMILARITY = 0.90
 # Whole percentages: the join counts trigrams with them, free of rounding.
 _ALONE_PERCENT = 95
 _SAME_AUTHOR_PERCENT = 85
+# Of the records with one title and those with it as a translated title: past this many pairs
+# each record keeps one (``_translated_pairs``).
+_TRANSLATED_CROWD = 10_000
+# Stands for every PMID, or every DOI, the unknown one too.
+_ANY = object()
 
 _CONFERENCE_WORDS = ("congress", "conference", "meeting", "protocol")
 _CONFERENCE_RIS_TAGS = frozenset({"CONF", "CPAPER", "ABST"})
@@ -184,6 +190,8 @@ class _Record:
 
     source: CandidateSource
     title: str
+    translated: frozenset[str]
+    """The translated titles as ``title`` is, without those too short to match."""
     grams: frozenset[str]
     first_author: frozenset[str]
     journal: str
@@ -198,6 +206,11 @@ def _record(source: CandidateSource) -> _Record:
     return _Record(
         source=source,
         title=normalize_title(source.title),
+        translated=frozenset(
+            title
+            for title in map(normalize_title, source.translated_titles)
+            if len(title) >= _MIN_TITLE_LENGTH
+        ),
         grams=_trigrams(source.title),
         first_author=_first_author(source.authors),
         journal=normalize_title(source.journal_title),
@@ -258,6 +271,22 @@ def _title_finding(a: _Record, b: _Record, score: float) -> Finding | None:
     return None
 
 
+def _translated_match(a: _Record, b: _Record) -> bool:
+    """The title of one is a whole translated title of the other, and nothing known differs.
+
+    Two records that only share a translated title do not match.
+    """
+    x, y = a.source, b.source
+    return (
+        (a.title in b.translated or b.title in a.translated)
+        and x.publication_year is not None
+        and x.publication_year == y.publication_year
+        and not a.first_author.isdisjoint(b.first_author)
+        and not _conflict(x.pmid, y.pmid)
+        and not _conflict(x.doi_key, y.doi_key)
+    )
+
+
 def _classify(a: _Record, b: _Record) -> Finding | None:
     if a.notice != b.notice:
         return None
@@ -277,6 +306,8 @@ def _classify(a: _Record, b: _Record) -> Finding | None:
         finding = _doi_finding(a, b, score, years_fit=years_fit)
     else:
         finding = _title_finding(a, b, score)
+        if finding is None and _translated_match(a, b):
+            finding = Finding(False, "translated_title", score)
     if finding is not None and (mixed or a.conference):
         return Finding(False, finding.label, finding.score)
     return finding
@@ -349,7 +380,8 @@ def _order(pair: FoundPair) -> tuple[bool, float, UUID, UUID, int]:
         -finding.score,
         pair.article_id,
         pair.kept_article_id,
-        _LABEL_RANK[finding.label],
+        # A stored label of newer rules comes last.
+        _LABEL_RANK.get(finding.label, len(_LABEL_RANK)),
     )
 
 
@@ -401,8 +433,66 @@ def _similar(
             index[gram].append(record)
 
 
+def _first_matches(
+    records: Iterable[_Record], others: Iterable[_Record]
+) -> Iterable[tuple[_Record, _Record]]:
+    """For each of ``records`` the first of ``others`` that no known PMID or DOI tells from it.
+
+    Of its own kind, since a notice, a preprint or a conference abstract pairs with another kind
+    only by an identifier. One look at each record, however many of them match nothing.
+    """
+
+    def kind(record: _Record) -> Hashable:
+        return record.notice, record.preprint, record.conference
+
+    first: dict[Hashable, tuple[int, _Record]] = {}
+    for place, other in enumerate(others):
+        for pmid in {other.source.pmid, _ANY}:
+            for doi in {other.source.doi_key, _ANY}:
+                first.setdefault((kind(other), pmid, doi), (place, other))
+    for record in records:
+        # A known identifier goes with an equal or an unknown one, an unknown one with any.
+        pmids = (record.source.pmid, None) if record.source.pmid else (_ANY,)
+        dois = (record.source.doi_key, None) if record.source.doi_key else (_ANY,)
+        keys = [(kind(record), pmid, doi) for pmid in pmids for doi in dois]
+        found = [first[key] for key in keys if key in first]
+        if found:
+            yield record, min(found, key=lambda match: match[0])[1]
+
+
+def _translated_pairs(records: Iterable[_Record]) -> Iterable[tuple[_Record, _Record]]:
+    """The pairs that match by a translated title: the records with a title meet those that name
+    it as a translated one. These never meet each other: thousands may name the same.
+
+    Where both sides are a crowd, not every pair is given: each record keeps the first one it
+    matches in the keep order. The groups stay whole, with the same kept record and the same
+    direct copies: the records with that title and year are pairs of the title rule already.
+    """
+    titled: defaultdict[Hashable, list[_Record]] = defaultdict(list)
+    naming: defaultdict[Hashable, list[_Record]] = defaultdict(list)
+    for record in sorted(records, key=lambda r: keep_rank(r.source)):
+        year = record.source.publication_year
+        if year is None:
+            continue
+        for token in record.first_author:
+            titled[record.title, year, token].append(record)
+            # One that names its own title is among those with it.
+            for title in record.translated - {record.title}:
+                naming[title, year, token].append(record)
+    for key, named in titled.items():
+        holders = naming.get(key, [])
+        if len(named) * len(holders) <= _TRANSLATED_CROWD:
+            yield from product(named, holders)
+        else:
+            yield from _first_matches(named, holders)
+            yield from _first_matches(holders, named)
+
+
 def find_pairs(sources: Sequence[CandidateSource]) -> list[FoundPair]:
-    """Every pair of ``sources`` that ``classify`` accepts: certain first, then by score, then ids."""
+    """Every pair of ``sources`` that ``classify`` accepts: certain first, then by score, then ids.
+
+    All but some of a crowd of translated titles, see ``_translated_pairs``.
+    """
     records = [_record(source) for source in sources]
     titled = [r for r in records if len(r.title) >= _MIN_TITLE_LENGTH and r.grams]
     frequency = Counter(gram for record in titled for gram in record.grams)
@@ -417,6 +507,7 @@ def find_pairs(sources: Sequence[CandidateSource]) -> list[FoundPair]:
         yield from _similar(titled, rarest_first, _ALONE_PERCENT)
         for block in _grouped(titled, lambda r: r.first_author):
             yield from _similar(block, rarest_first, _SAME_AUTHOR_PERCENT)
+        yield from _translated_pairs(records)
 
     seen: set[frozenset[UUID]] = set()
     pairs: list[FoundPair] = []

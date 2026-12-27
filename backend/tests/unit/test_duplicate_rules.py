@@ -13,6 +13,8 @@ from uuid import UUID
 import pytest
 
 from app.repositories.duplicate_repository import CandidateSource
+from app.services import duplicate_rules
+from app.services.duplicate_groups import groups
 from app.services.duplicate_rules import (
     BASIS,
     Finding,
@@ -64,6 +66,11 @@ SAME_ARTICLE: dict[str, Any] = {
     "volume": "12",
     "pages": "123-30",
 }
+# One article under its title in each of two languages, as a portal gives it.
+PORTUGUESE = "Aprendizado de máquina para prever sepse em adultos"
+SPANISH = "Aprendizaje automático y sepsis: estudio en hospitales"
+TRANSLATED: dict[str, Any] = {"title": PORTUGUESE, "authors": ("Silva, Ana",)}
+IN_ENGLISH: dict[str, Any] = {"title": TITLE, "authors": ("Silva A",)}
 
 
 def _id(n: int) -> UUID:
@@ -83,6 +90,7 @@ def _source(n: int, **fields: Any) -> CandidateSource:
         "authors": (),
         "volume": None,
         "pages": None,
+        "translated_titles": (),
         "work": None,
         "protected": False,
         "has_pdf": False,
@@ -271,6 +279,106 @@ _GOLDEN: list[tuple[str, Side, Side, Expected]] = [
         {**SAME_ARTICLE, "title": f"{TITLE}: Part 2", "doi_key": "10.1/b"},
         (P, "similar_title"),
     ),
+    # The title of one is a translated title (TT) of the other
+    (
+        "translated_title",
+        {**TRANSLATED, "translated_titles": (TITLE.upper() + ".",)},
+        IN_ENGLISH,
+        (P, "translated_title"),
+    ),
+    (
+        "translated_title_one_of_several",
+        {**TRANSLATED, "translated_titles": (SPANISH, TITLE)},
+        IN_ENGLISH,
+        (P, "translated_title"),
+    ),
+    (
+        "translated_title_each_names_the_other",
+        {**TRANSLATED, "translated_titles": (TITLE,)},
+        {**IN_ENGLISH, "translated_titles": (PORTUGUESE,)},
+        (P, "translated_title"),
+    ),
+    (
+        "translated_title_only_shared",
+        {**TRANSLATED, "translated_titles": (SPANISH,)},
+        {**IN_ENGLISH, "translated_titles": (SPANISH,)},
+        None,
+    ),
+    (
+        "translated_title_is_never_split",
+        {**TRANSLATED, "translated_titles": (f"{TITLE}; {SPANISH}",)},
+        IN_ENGLISH,
+        None,
+    ),
+    (
+        "translated_title_contained",
+        {**TRANSLATED, "translated_titles": (TITLE.removesuffix(" in adults"),)},
+        IN_ENGLISH,
+        None,
+    ),
+    *(
+        (
+            f"translated_title_{n}_characters",
+            {**TRANSLATED, "translated_titles": (short,)},
+            {**IN_ENGLISH, "title": short},
+            expected,
+        )
+        for n, short, expected in [
+            (19, "abcdefghij klmnopqrs", None),
+            (20, "abcdefghij klmnopqrst", (P, "translated_title")),
+        ]
+    ),
+    (
+        "translated_title_of_a_record_with_a_short_title",
+        {**TRANSLATED, "title": "Sepse", "translated_titles": (TITLE,)},
+        IN_ENGLISH,
+        (P, "translated_title"),
+    ),
+    *(
+        (
+            f"translated_title_{name}",
+            {**TRANSLATED, "translated_titles": (TITLE,), **left},
+            {**IN_ENGLISH, **right},
+            expected,
+        )
+        for name, left, right, expected in [
+            ("year_one_apart", {}, {"publication_year": 2021}, None),
+            ("year_unknown", {}, {"publication_year": None}, None),
+            ("years_both_unknown", *({"publication_year": None},) * 2, None),
+            ("author_differs", {}, {"authors": ("Jones A",)}, None),
+            ("author_unknown", {}, {"authors": ()}, None),
+            ("author_only_initials", {}, {"authors": ("SA",)}, None),
+            ("other_pmid", {"pmid": "1"}, {"pmid": "2"}, None),
+            ("other_doi", {"doi_key": "10.1/a"}, {"doi_key": "10.1/b"}, None),
+            ("same_doi_other_pmid", {**_DOI, "pmid": "1"}, {**_DOI, "pmid": "2"}, (P, "doi_only")),
+            (
+                "one_identifier_each",
+                {"pmid": "1"},
+                {"doi_key": "10.1/b"},
+                (P, "translated_title"),
+            ),
+            ("same_pmid_wins", {"pmid": "1"}, {"pmid": "1"}, (C, "pmid")),
+            ("same_doi_wins", _DOI, _DOI, (P, "doi_only")),
+            ("same_title_wins", {"title": TITLE}, {}, (P, "title")),
+            ("similar_title_wins", {"title": f"{TITLE} a"}, {}, (P, "similar_title")),
+            ("notice", {"article_type": "Erratum"}, {}, None),
+            ("preprint", {"article_type": "Preprint"}, {}, None),
+            ("conference", {"article_type": "CONF"}, {}, None),
+            (
+                "conference_twice",
+                {"article_type": "CONF"},
+                {"article_type": "CONF"},
+                (P, "translated_title"),
+            ),
+            # Everything a certain title needs, but the titles themselves differ.
+            (
+                "never_certain",
+                {"journal_title": "J Med", "volume": "1", "pages": "1"},
+                {"journal_title": "J Med", "volume": "1", "pages": "1"},
+                (P, "translated_title"),
+            ),
+        ]
+    ),
     # Notices
     ("erratum_title", {**_DOI, "title": f"Erratum: {TITLE}"}, _DOI, None),
     (
@@ -378,6 +486,7 @@ def test_basis_of_each_label() -> None:
         "doi_only": "doi",
         "title": "title",
         "similar_title": "title",
+        "translated_title": "title",
     }
 
 
@@ -478,6 +587,10 @@ def _random_sources(seed: int, n: int) -> list[CandidateSource]:
                 words.append(rng.choice(["a", "new", "part"]))
         else:
             words = rng.sample(_WORDS, rng.randint(2, 16))
+        if sources and rng.random() < 0.3:
+            fields["translated_titles"] = tuple(
+                s.title.upper() for s in rng.sample(sources, min(2, len(sources)))
+            )
         if rng.random() < 0.1:
             fields["pmid"] = str(rng.randint(1, 30))
         if rng.random() < 0.1:
@@ -497,7 +610,12 @@ def test_find_pairs_equals_comparing_all_pairs(seed: int) -> None:
 
     pairs = find_pairs(sources)
 
-    assert {f.label for f in expected.values()} >= {"pmid", "title", "similar_title"}
+    assert {f.label for f in expected.values()} >= {
+        "pmid",
+        "title",
+        "similar_title",
+        "translated_title",
+    }
     assert len(pairs) == len(expected)
     assert {frozenset({p.article_id, p.kept_article_id}): p.finding for p in pairs} == expected
     by_id = {s.article_id: s for s in sources}
@@ -506,6 +624,118 @@ def test_find_pairs_equals_comparing_all_pairs(seed: int) -> None:
         for p in pairs
     )
     assert find_pairs(sources[::-1]) == pairs
+
+
+def _holder(n: int, **fields: Any) -> CandidateSource:
+    """A record that has TITLE as a translated title, under a title like no other."""
+    own = " ".join(f"{chr(97 + n % 26) * 3}{chr(97 + k) * 4}" for k in range(8))
+    return _source(n, **{**TRANSLATED, "title": own, "translated_titles": (TITLE,), **fields})
+
+
+def _titled(n: int, **fields: Any) -> CandidateSource:
+    """A record of that title, at times with it as a translated title too."""
+    return _source(n, **{**IN_ENGLISH, "translated_titles": (TITLE,) * (n % 2), **fields})
+
+
+def _asked(sources: list[CandidateSource]) -> tuple[int, list[tuple[UUID, set[UUID], set[UUID]]]]:
+    """How many pairs, and each group's (kept record, records, direct copies)."""
+    by_id = {s.article_id: s for s in sources}
+    pairs = find_pairs(sources)
+    waiting = waiting_pairs(by_id, pairs, removed_into={}, closed=set())
+    return len(pairs), [
+        (
+            group.copies[0].article_id,
+            {c.article_id for c in group.copies},
+            {c.article_id for c in group.copies if c.direct},
+        )
+        for group in groups(by_id, waiting, [])
+    ]
+
+
+@pytest.mark.parametrize(
+    "sources",
+    [
+        [
+            *(_source(n, **IN_ENGLISH, pmid="1" if n == 2 else None) for n in range(1, 13)),
+            # The first ones do not match record 2, which the keep order puts first.
+            *(_holder(n, pmid="9" if n < 23 else None) for n in range(20, 32)),
+        ],
+        [
+            *(_source(n, **IN_ENGLISH, pmid=str(n)) for n in range(1, 13)),
+            *(_holder(n, has_pdf=n == 25) for n in range(20, 32)),
+        ],
+        # Each titled record matches one holder and the last one, no other.
+        [
+            *(_source(n, **IN_ENGLISH, pmid=str(n)) for n in range(1, 13)),
+            *(_holder(n, pmid=str(n - 19), doi_key=f"10.1/{n}") for n in range(20, 32)),
+            _holder(40),
+        ],
+    ],
+    ids=["the_kept_one_is_titled", "the_kept_one_is_a_holder", "every_identifier_differs"],
+)
+def test_a_crowd_of_translated_titles_is_cut_without_changing_its_group(
+    monkeypatch: pytest.MonkeyPatch, sources: list[CandidateSource]
+) -> None:
+    """The group a person is asked about, its kept record and its direct copies stay."""
+    every, expected = _asked(sources)
+    monkeypatch.setattr(duplicate_rules, "_TRANSLATED_CROWD", 100)
+    cut, got = _asked(sources)
+
+    assert len(expected) == 1
+    assert got == expected
+    assert cut < every
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_the_cut_changes_no_group_of_a_random_crowd(
+    monkeypatch: pytest.MonkeyPatch, seed: int
+) -> None:
+    """Records of every kind, with a few identifiers that agree or differ; some have the title
+    as their own translated title too."""
+    rng = random.Random(seed)
+    sources = [
+        make(
+            n,
+            authors=(rng.choice(["Silva, Ana", "Silva B", "Souza, Ana"]),),
+            pmid=rng.choice([None, "1", "2", "3"]),
+            doi_key=rng.choice([None, "10.1/a", "10.1/b", "10.1/c"]),
+            article_type=rng.choice([None, None, "Preprint", "CONF", "Erratum"]),
+            publication_year=rng.choice([2020, 2020, 2021]),
+            has_pdf=rng.random() < 0.1,
+        )
+        for n in range(1, 61)
+        for make in [rng.choice([_titled, _holder])]
+    ]
+    every, expected = _asked(sources)
+    monkeypatch.setattr(duplicate_rules, "_TRANSLATED_CROWD", 0)
+    cut, got = _asked(sources)
+
+    assert got == expected
+    assert cut < every
+
+
+def test_a_crowd_whose_identifiers_all_differ_is_not_compared_pair_by_pair(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Every record of a file may have a DOI of its own: nothing matches, and that is found
+    without looking at each of the pairs."""
+    monkeypatch.setattr(duplicate_rules, "_TRANSLATED_CROWD", 100)
+    looked = 0
+    real = duplicate_rules._translated_match
+
+    def counted(a: Any, b: Any) -> bool:
+        nonlocal looked
+        looked += 1
+        return real(a, b)
+
+    monkeypatch.setattr(duplicate_rules, "_translated_match", counted)
+    sources = [
+        *(_source(n, **IN_ENGLISH, doi_key=f"10.1/{n}") for n in range(1, 21)),
+        *(_holder(n, doi_key=f"10.1/{n}") for n in range(30, 60)),
+    ]
+
+    assert {p.finding.label for p in find_pairs(sources)} == {"title"}
+    assert looked <= len(sources)
 
 
 # The plan

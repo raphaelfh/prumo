@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -25,7 +26,9 @@ from app.models.extraction_instance import ExtractionInstance
 from app.models.screening import ScreeningAssignment
 from app.models.study import Study, StudyReport
 from app.schemas.duplicates import DuplicateAnswerRefusalResponse
+from app.services import duplicate_check_service, duplicate_rules
 from app.services.duplicate_check_service import DuplicateCheckService
+from app.worker.tasks import duplicate_tasks
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as, run_in_extract_at
@@ -44,6 +47,9 @@ BOSS = SEED.primary_profile
 JAN_1 = datetime(2026, 1, 1, tzinfo=UTC)
 TITLE = "Machine learning for sepsis prediction in adults"
 OTHER_TITLE = "Deep networks that forecast delirium after cardiac surgery"
+PORTUGUESE = "Aprendizado de máquina para prever sepse em adultos"
+SPANISH = "Aprendizaje automático y sepsis: estudio en hospitales"
+FRENCH = "Apprentissage automatique et choc septique chez l'adulte"
 
 Group = dict[str, Any]
 
@@ -784,6 +790,163 @@ async def test_undo_gives_back_what_was_there(
     _refused(again, "DUPLICATE_UNDO_CLOSED")
 
 
+async def _waiting(db: AsyncSession, project_id: UUID) -> list[tuple[Any, ...]]:
+    pair = ArticleDuplicatePair
+    stmt = select(
+        pair.article_id, pair.kept_article_id, pair.certain, pair.label, pair.score
+    ).where(pair.project_id == project_id)
+    return [tuple(row) for row in (await db.execute(stmt)).all()]
+
+
+@pytest.mark.parametrize("checked", [False, True])
+@pytest.mark.parametrize("answer", ["same", "different"])
+async def test_a_translated_title_of_an_import_is_asked_answered_and_taken_back(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, answer: str, checked: bool
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    monkeypatch.setattr(duplicate_tasks, "kick_duplicate_check", MagicMock())
+    records = [
+        {
+            "title": title,
+            "authors": ["Silva, Ana"],
+            "publication_year": 2020,
+            "ris_fields": {"TI": [title], "TT": [other]},
+        }
+        for title, other in ((TITLE, PORTUGUESE), (PORTUGUESE, TITLE))
+    ]
+    file = {"name": "a.ris", "sha256": "a" * 64, "total_records": 2, "import_id": str(uuid4())}
+    body = {"records": records, "first_index": 0, "file": file}
+    try:
+        async with client_as(str(BOSS), db) as client:
+            url = f"/api/v1/projects/{project_id}/articles/import/ris"
+            assert _ok(await client.post(url, json=body))["created"] == 2
+    finally:
+        app.dependency_overrides.clear()
+
+    await _check(db, project_id)
+
+    stored = await _waiting(db, project_id)
+    ((copy, kept, certain, label, _score),) = stored
+    assert (certain, label) == (False, "translated_title")
+    group = await _group(db, project_id)
+    assert _ids(group) == [kept, copy]
+    assert [c["match_label"] for c in group["copies"]] == [None, "translated_title"]
+    assert await _rows(db, project_id) == []  # no rule removed it
+
+    result = await _answer(db, project_id, group, **{answer: [copy]})
+    (verdict,) = await _rows(db, project_id)
+    assert (verdict.basis, verdict.rule) == ("title", None)
+    if checked:
+        await _check(db, project_id)
+        assert await _waiting(db, project_id) == []
+    assert await _groups(db, project_id) == []
+
+    _ok(await _undo(db, project_id, result["verdict_ids"]))
+
+    assert await _waiting(db, project_id) == stored
+    assert await _group(db, project_id) == group
+
+
+async def _translations(db: AsyncSession, project_id: UUID, *titles: tuple[str, str]) -> list[UUID]:
+    """One record for each (title, translated title), created a day apart: the first is kept."""
+    return [
+        await make_screening_article(
+            db,
+            project_id,
+            title=title,
+            authors=["Silva, Ana"],
+            publication_year=2020,
+            source_payload={"ris_fields": {"TT": [other]}},
+            created_at=JAN_1 + timedelta(days=n),
+        )
+        for n, (title, other) in enumerate(titles)
+    ]
+
+
+async def test_a_translated_title_is_restored_and_the_restore_taken_back(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    kept, copy = await _translations(db, project_id, (TITLE, PORTUGUESE), (PORTUGUESE, TITLE))
+    await _check(db, project_id)
+    await _answer(db, project_id, same=[copy])
+    await _check(db, project_id)
+
+    restored = await _restore(db, project_id, copy)
+
+    for _ in range(2):
+        assert await _removed_ids(db, project_id) == set()
+        assert await _groups(db, project_id) == []
+        await _check(db, project_id)
+    _ok(await _undo(db, project_id, [restored]))
+    await _check(db, project_id)
+    assert await _removed_ids(db, project_id) == {copy}
+    assert await _groups(db, project_id) == []
+
+
+async def test_four_translations_are_one_group(db_session: AsyncSession) -> None:
+    """The French one names the Portuguese title only, so it is asked against the kept one
+    once the Portuguese one is gone."""
+    db = db_session
+    project_id = await make_project(db)
+    english, portuguese, spanish, french = await _translations(
+        db,
+        project_id,
+        (TITLE, "A title that no record has"),
+        (PORTUGUESE, TITLE),
+        (SPANISH, TITLE),
+        (FRENCH, PORTUGUESE),
+    )
+    await _check(db, project_id)
+
+    group = await _group(db, project_id)
+    assert _ids(group) == [english, portuguese, spanish, french]
+    label = "translated_title"
+    assert [c["match_label"] for c in group["copies"]] == [None, label, label, None]
+    assert group["copies"][3]["joined_through"]["article_id"] == str(portuguese)
+
+    result = await _answer(db, project_id, group, same=[portuguese, spanish])
+    assert [_ids(g) for g in result["remaining"]] == [[english, french]]
+    _ok(await _undo(db, project_id, result["verdict_ids"]))
+    assert await _group(db, project_id) == group
+
+    await _answer(db, project_id, group, same=[portuguese, spanish])
+    await _answer(db, project_id, different=[french])
+    await _check(db, project_id)
+    assert await _groups(db, project_id) == []
+
+
+async def test_a_project_checked_by_version_2_gets_the_new_question_and_keeps_its_answers(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    kept, copy = await _translations(db, project_id, (TITLE, PORTUGUESE), (PORTUGUESE, TITLE))
+    same = await _articles(db, project_id, 2, title=OTHER_TITLE)
+    apart = await _articles(db, project_id, 2, title="Fluid balance and kidney injury in shock")
+    waits = await _articles(db, project_id, 2, title="Early antibiotics for septic children")
+    with monkeypatch.context() as older:
+        older.setattr(duplicate_rules, "_translated_match", lambda *_: False)
+        older.setattr(duplicate_check_service, "RULE_VERSION", 2)
+        await _check(db, project_id)
+        groups = {_ids(g)[0]: g for g in await _groups(db, project_id)}
+        assert groups.keys() == {same[0], apart[0], waits[0]}
+        await _answer(db, project_id, groups[same[0]], same=[same[1]])
+        await _answer(db, project_id, groups[apart[0]], different=[apart[1]])
+    answers = await _rows(db, project_id)
+    assert (await DuplicateCheckService(db).read(project_id)).outdated is True
+
+    await _check(db, project_id)
+
+    assert (await DuplicateCheckService(db).read(project_id)).outdated is False
+    asked = await _groups(db, project_id)
+    assert {frozenset(_ids(g)) for g in asked} == {frozenset(waits), frozenset({kept, copy})}
+    assert await _rows(db, project_id) == answers
+    assert await _removed_ids(db, project_id) == {same[1]}
+
+
 async def test_undo_stores_no_likeness_that_never_was(db_session: AsyncSession) -> None:
     db = db_session
     project_id = await make_project(db)
@@ -827,6 +990,8 @@ async def test_undo_stores_a_pair_that_a_rule_once_removed(db_session: AsyncSess
 
     _ok(await _undo(db, project_id, result["verdict_ids"]))
 
+    # The label is the one of the rule that removed it: the records say nothing today.
+    group["copies"][1]["match_label"] = "pmid"
     assert await _group(db, project_id) == group
 
 

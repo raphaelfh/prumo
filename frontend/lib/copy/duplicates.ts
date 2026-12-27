@@ -55,6 +55,8 @@ export const duplicates = {
   whyLooksLikeCopy: 'Looks like copy {{n}}, not like the kept one',
   whyLooksLikeRemoved: "Looks like '{{title}}', already removed, not like the kept one",
   whyLooksLike: "Looks like '{{title}}', not like the kept one",
+  whyTranslatedTitle: 'The translated title is the same',
+  whyMayBeCopy: 'This may be a copy of the kept one',
 
   // Its fields
   fieldTitle: 'Title',

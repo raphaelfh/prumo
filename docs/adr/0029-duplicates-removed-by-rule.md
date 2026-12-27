@@ -1,6 +1,6 @@
 ---
 status: accepted
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-27
 owner: '@raphaelfh'
 adr_number: '0029'
 ---
@@ -43,6 +43,10 @@ A project is checked whole, after each import and when a manager opens Screening
 
 A weaker match waits for a person. A correction or retraction notice is never paired with its article. A preprint and its article, or a conference abstract and its article, are never paired, except when the PMID or DOI is the same, and then they wait. Two conference records are never certain.
 
+A portal such as LILACS gives one record for each language of the title. Two records wait, and are never certain, when the normalised title of one, of at least 20 characters, equals one whole translated title (RIS tag TT) of the other, the years are known and equal, the first authors share a name, and no known PMID or DOI differs. Two records that only share a translated title are not paired. The card says so, since the titles shown differ.
+
+This was measured on 2026-12-27 on one LILACS export of 15,899 records. Of 599 such pairs with different links, 593 were true (99.0%, 95% interval 97.8 to 99.5). Splitting a TT value (0 of 11 true) and looking for one title inside another (2 of 22) were left out. One file is no proof for other portals. On that file the rule asks up to 723 questions; a quicker way to answer them would be a separate step.
+
 A removal writes a verdict. It deletes nothing and merges no fields: the record, its files and its fields stay as they were.
 
 ### What a rule may never touch
@@ -80,7 +84,7 @@ Every step appends a verdict; no row is edited or deleted.
 
 ### Rule versions
 
-Each removal stores the rule that matched, the rule version and the title similarity. Any change to what the rules answer raises `RULE_VERSION`. Version 2 changed the order that chooses the kept record, so each project is checked once more and its waiting pairs are stored with their original records. A check made under another version reads as outdated, and is run again when a manager opens Screening. A new version does not take back an earlier removal. Methods counts removals by rule and by a person, and names the newest rule version among the removals in force. PRISMA counts both as duplicate records removed.
+Each removal stores the rule that matched, the rule version and the title similarity. Any change to what the rules answer raises `RULE_VERSION`. Version 2 changed the order that chooses the kept record, so each project is checked once more and its waiting pairs are stored with their original records. Version 3 (2026-12-27) reads translated titles, so each project is checked once more and may offer pairs that were not seen before; a pair a person settled stays settled. A check made under another version reads as outdated, and is run again when a manager opens Screening. A new version does not take back an earlier removal. Methods counts removals by rule and by a person, and names the newest rule version among the removals in force. PRISMA counts both as duplicate records removed.
 
 ### Consequences
 
@@ -92,6 +96,8 @@ Each removal stores the rule that matched, the rule version and the title simila
 - Good: extraction work, an answer, an external selection, a study link and an overlap flag are safe both ways. Work started before a check keeps its record; work started after it is refused on a record the check just removed. A removed record that already has a run or an instance still opens.
 - Bad: the protection of a restored record ends when the other record of that ruling is deleted, since the ruling is deleted with it.
 - Bad: calibration withholds the AI's verdict on a record in a waiting group, because merging a copy that was answered differently reopens it. A copy imported later can still reopen a record whose verdict a manager already read.
+- Bad: a translated title is known only for a RIS import, and is compared as the file wrote it: an HTML character reference in it matches nothing.
+- Bad: when one translated title is shared by a crowd and is the title of another (more than 10,000 pairs), each record is paired with the first one it matches instead of all. The group is the same, but a record told apart from the one it was paired with can leave the group unasked against the rest.
 - A check that fails, or is lost for 30 minutes, reads as failed. Nothing retries it; a manager asks again.
 
 ## More Information

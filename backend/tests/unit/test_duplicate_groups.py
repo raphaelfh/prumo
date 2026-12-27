@@ -11,9 +11,16 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from app.models.article_duplicate import ArticleDuplicatePair
 from app.repositories.duplicate_repository import CandidateSource, LatestVerdict
 from app.schemas.duplicates import Work
-from app.services.duplicate_groups import Group, groups, held_for, held_in_phase
+from app.services.duplicate_groups import (
+    Group,
+    groups,
+    held_for,
+    held_in_phase,
+    stored_finding,
+)
 from app.services.duplicate_rules import Finding, FoundPair, WaitingPair, waiting_pairs
 
 JAN_1 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -39,6 +46,7 @@ def _source(n: int, **fields: Any) -> CandidateSource:
         "authors": (),
         "volume": None,
         "pages": None,
+        "translated_titles": (),
         "work": None,
         "protected": fields.get("work") is not None,
         "has_pdf": False,
@@ -107,6 +115,35 @@ def test_a_pair_is_a_group_with_the_kept_copy_first() -> None:
 
     assert _shape(group) == [(2, True, None), (1, True, None)]
     assert [c.told_apart for c in group.copies] == [None, None]
+
+
+def test_only_a_copy_that_matches_the_kept_one_itself_says_how() -> None:
+    translated = Finding(certain=False, label="translated_title", score=0.1)
+
+    (group,) = _groups(4, [(1, 2, translated), (2, 3), (1, 4)])
+
+    assert {c.article_id.int: c.label for c in group.copies} == {
+        1: None,
+        2: "translated_title",
+        3: None,
+        4: "similar_title",
+    }
+
+
+def test_a_label_of_later_rules_is_grouped_and_ordered_like_any_other() -> None:
+    """A worker on newer rules may have stored it while this one still serves the page."""
+    later = [
+        ArticleDuplicatePair(
+            article_id=_id(b), kept_article_id=_id(a), certain=False, label="isbn", score=0.96
+        )
+        for a, b in ((1, 2), (3, 4))
+    ]
+    edges = [(p.kept_article_id.int, p.article_id.int, stored_finding(p)) for p in later]
+
+    got = _groups(4, [*edges, (1, 2)])
+
+    assert _members(got) == [[1, 2], [3, 4]]
+    assert [g.copies[1].label for g in got] == ["similar_title", "isbn"]
 
 
 def test_no_waiting_pair_no_group() -> None:

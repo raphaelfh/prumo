@@ -111,7 +111,7 @@ class DuplicateAnswerService:
                     article_id=copy,
                     kept_article_id=kept,
                     verdict=verdict,
-                    basis="manual" if finding is None else BASIS[finding.label],
+                    basis="manual" if finding is None else BASIS.get(finding.label, "manual"),
                     decided_by=user_id,
                 )
             )

@@ -182,6 +182,26 @@ describe('DuplicatesView: the Same button', () => {
   });
 });
 
+describe('DuplicatesView: how a copy matches', () => {
+  it.each([
+    ['translated_title', 'The translated title is the same'],
+    ['a_label_of_a_newer_server', 'This may be a copy of the kept one'],
+  ])('%s: says it once, on the copy, without a number', async (match_label, words) => {
+    await start([group('k', [groupCopy('a', {match_label})])]);
+    expect(screen.getAllByText(words)).toHaveLength(1);
+    expect(document.body.textContent).not.toMatch(/\d\s*%/);
+    expect(document.body.textContent).not.toContain(match_label);
+    expect(button('Same record')).toBeEnabled();
+  });
+
+  it('a ruling that the copy is different is said instead', async () => {
+    const told_apart = {at: '2026-11-03T12:00:00Z', by_name: 'Bea'};
+    await start([group('k', [groupCopy('a', {match_label: 'translated_title', told_apart})])]);
+    expect(screen.getByText('Bea said different on 3 Nov')).toBeInTheDocument();
+    expect(screen.queryByText('The translated title is the same')).toBeNull();
+  });
+});
+
 describe('DuplicatesView: one press, one group', () => {
   it('a double S answers one group, with the call open and after it returned', async () => {
     const {api} = await start([PAIR, LAST]);

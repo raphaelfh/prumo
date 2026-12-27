@@ -165,6 +165,7 @@ class DuplicateReadService:
                         {
                             **fields[copy.article_id],
                             "direct": copy.direct,
+                            "match_label": copy.label,
                             "joined_through": {
                                 "article_id": through,
                                 "title": fields[through]["title"],

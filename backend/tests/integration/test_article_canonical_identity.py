@@ -137,6 +137,26 @@ async def test_fill_only_upsert_fills_blanks_and_keeps_provenance(
         assert existing.id in {z.id for z in zotero}
 
 
+async def test_a_zotero_sync_leaves_the_tags_of_a_ris_record(db_session: AsyncSession) -> None:
+    """A Zotero item is matched by its key alone, so the same DOI does not reach the RIS record,
+    whose payload the duplicate rules read."""
+    tags = {"ris_fields": {"TT": ["A translated title"]}}
+    imported = await _article(
+        db_session, doi="10.1/abc", ingestion_source="RIS", source_payload=tags
+    )
+
+    for _ in range(2):
+        synced, _created = await ArticleRepository(db_session).upsert_by_canonical_identity(
+            project_id=P,
+            payload={"title": "T", "zotero_item_key": "K9", "source_payload": {"key": "K9"}},
+            canonical_identity={"zotero_item_key": "K9", "doi": "10.1/abc"},
+        )
+        assert synced.id != imported.id
+
+    await db_session.refresh(imported)
+    assert imported.source_payload == tags
+
+
 async def test_fill_only_upsert_inserts_on_no_match(db_session: AsyncSession) -> None:
     payload = {
         "title": "New",

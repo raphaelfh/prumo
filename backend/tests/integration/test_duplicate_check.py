@@ -537,7 +537,7 @@ async def test_a_finished_check_reads_done_until_the_rules_change(
     assert (read.status, read.outdated, read.records) == ("done", False, 2)
     assert read.finished_at is not None
 
-    assert RULE_VERSION == 2  # 1 did not order the kept copy by its work
+    assert RULE_VERSION == 3  # 2 did not read translated titles
     await _set_row(db, project_id, rule_version=RULE_VERSION - 1)
     assert (await service.read(project_id)).outdated is True
 
