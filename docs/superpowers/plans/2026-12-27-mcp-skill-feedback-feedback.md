@@ -141,7 +141,7 @@ async def test_source_check_refuses_other_values(db_session): ...    # Integrity
   `forward_feedback_to_linear_task.delay` in the tool module with a recorder:
 
 ```python
-async def test_a_read_only_credential_can_send(...): ...      # PAT and OAuth; status "received"; row source "mcp"; one delay(report_id)
+async def test_a_read_only_credential_can_send(...): ...      # PAT and OAuth; status "received"; row source "mcp"; one delay(report_id), called outside the event-loop thread
 async def test_a_viewer_can_send(...): ...
 async def test_the_same_report_twice_is_queued_once(...): ... # "already_received", same id, one delay
 async def test_extra_arguments_are_never_stored(...): ...     # project_id sent: the row's project_id is None
