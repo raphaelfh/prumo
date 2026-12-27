@@ -21,7 +21,7 @@ describe('FieldHint', () => {
   it('shows the hint as its tooltip on a fine pointer', async () => {
     renderNow(<FieldHint label="Project name" hint={HINT} />);
     await userEvent.hover(trigger());
-    expect(screen.getByRole('tooltip')).toHaveTextContent(HINT);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(HINT);
   });
 
   describe('on a coarse pointer', () => {
