@@ -1,0 +1,75 @@
+{
+  "why": "the quote that speaks against the record is not in the text",
+  "record": {
+    "title": "Asthma care",
+    "abstract": "A cohort of adults with asthma.",
+    "publication_year": null,
+    "language": null,
+    "article_type": null
+  },
+  "criteria": [
+    {
+      "id": "1-aaaa",
+      "kind": "inclusion",
+      "text": "Randomised controlled trial"
+    },
+    {
+      "id": "1-bbbb",
+      "kind": "inclusion",
+      "text": "Adults with asthma"
+    },
+    {
+      "id": "1-cccc",
+      "kind": "inclusion",
+      "text": "Published in 2010 or later"
+    },
+    {
+      "id": "1-dddd",
+      "kind": "exclusion",
+      "text": "Animal study"
+    }
+  ],
+  "reply": {
+    "findings": [
+      {
+        "n": 1,
+        "quotes": [
+          "this was not a randomised trial"
+        ],
+        "verdict": "not_met"
+      },
+      {
+        "n": 2,
+        "quotes": [
+          "adults with asthma"
+        ],
+        "verdict": "met"
+      },
+      {
+        "n": 3,
+        "quotes": [],
+        "verdict": "unclear"
+      },
+      {
+        "n": 4,
+        "quotes": [],
+        "verdict": "not_mentioned"
+      }
+    ],
+    "rating": 15,
+    "side": "exclude",
+    "sentence": "Not a trial."
+  },
+  "expect": {
+    "verdicts": [
+      "unclear",
+      "met",
+      "unclear",
+      "not_mentioned"
+    ],
+    "lost": [
+      "1-aaaa"
+    ],
+    "mean": 67
+  }
+}
