@@ -41,6 +41,7 @@ import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
 import type {ScreeningConfigRead, ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
 import {group} from '@/test/helpers/duplicateGroups';
+import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
 
 import {
@@ -55,6 +56,8 @@ import {
   row,
   VIEWER,
 } from './screeningWorkspace.fixtures';
+
+settleRequestsBetweenTests();
 
 const PROJECT = '*/api/v1/projects/:projectId';
 const CONFIG_URL = `${PROJECT}/screening/config`;
@@ -214,12 +217,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
 });
-afterEach(async () => {
+afterEach(() => {
   cleanup(); // first: a screen still there would read again, in the next test
   clearAnswerQueues();
-  // A request still on its way would be counted by the next test's handler.
-  await waitFor(() => expect(client.isMutating() + client.isFetching()).toBe(0));
-  client.clear();
 });
 
 describe('ScreeningTab: addresses', () => {

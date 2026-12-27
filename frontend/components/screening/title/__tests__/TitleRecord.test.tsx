@@ -6,7 +6,7 @@ import {QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {SlidersHorizontal} from 'lucide-react';
-import {delay, http, HttpResponse} from 'msw';
+import {http, HttpResponse} from 'msw';
 import {MemoryRouter, useLocation, useSearchParams} from 'react-router';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -47,7 +47,12 @@ import {SidebarProvider} from '@/contexts/SidebarContext';
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {ScreeningAssignmentRead, ScreeningConfigRead, ScreeningDecisionCreate} from '@/services/screeningService';
+import {quiet, stopAnswerClock} from '@/test/helpers/answerClock';
+import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
+
+settleRequestsBetweenTests();
+stopAnswerClock();
 
 const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
 const UNDO_URL = '*/api/v1/projects/:projectId/screening/undo';
@@ -85,8 +90,9 @@ function backend(size = NAMES.length) {
     bodies: [] as Array<ScreeningDecisionCreate & {id: string}>,
     /** What the next saves meet, one each. */
     saves: [] as Array<() => HttpResponse<never> | ReturnType<typeof fail>>,
-    saveMs: 0,
-    readMs: 0,
+    /** The saves, or the reads of a record, wait for it: see `held`. */
+    holdSaves: null as Promise<void> | null,
+    holdReads: null as Promise<void> | null,
     chosen: true,
     gone: new Set<string>(),
     broken: new Set<string>(),
@@ -140,14 +146,14 @@ function backend(size = NAMES.length) {
     }),
     http.get(ASSIGNMENT_URL, async ({params}) => {
       const id = params.assignmentId as string;
-      if (state.readMs) await delay(state.readMs);
+      await state.holdReads;
       if (state.gone.has(id)) return fail(404, 'NOT_FOUND');
       return state.broken.has(id) ? fail(400, 'BROKEN') : ok(read(id));
     }),
     http.post(DECIDE_URL, async ({params, request}) => {
       const id = params.assignmentId as string;
       const body = (await request.json()) as ScreeningDecisionCreate;
-      if (state.saveMs) await delay(state.saveMs);
+      await state.holdSaves;
       const refused = state.saves.shift();
       if (refused) return refused();
       state.bodies.push({id, ...body});
@@ -169,6 +175,13 @@ function backend(size = NAMES.length) {
     }),
   );
   return state;
+}
+function held() {
+  let release = () => {};
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return {hold, release};
 }
 const offline = () => HttpResponse.error();
 const stored = (state: ReturnType<typeof backend>) => state.bodies.map(({id, decision}) => `${id}:${decision}`);
@@ -233,7 +246,7 @@ const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(reso
 /** The record is on screen and its quiet has passed. */
 const reading = async (name: string) => {
   const heading = await screen.findByRole('heading', {name: `${name} title`});
-  await pause(370);
+  quiet();
   return heading;
 };
 /** It takes the focus from code only and is no control: neither the browser's frame nor one of ours. */
@@ -254,7 +267,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup(); // first: a screen still there would read the list again, in the next test
   clearAnswerQueues();
-  client.clear();
 });
 
 describe('TitleRecord: reading and answering', () => {
@@ -299,12 +311,14 @@ describe('TitleRecord: reading and answering', () => {
 
   it('an answer before the text is there is refused', async () => {
     const state = backend();
-    state.readMs = 300;
+    const {hold, release} = held();
+    state.holdReads = hold;
     mount();
     await screen.findByRole('button', {name: 'Include'});
     await pause(50);
     key('i');
     await userEvent.click(button('Include'));
+    release();
     await reading('Barros');
     expect(stored(state)).toEqual([]);
   });
@@ -373,8 +387,9 @@ describe('TitleRecord: a save that fails', () => {
     key('e');
     await waitFor(() => expect(button('Retry')).toHaveFocus());
     key('i'); // within the quiet of its return
-    await pause(370);
+    await pause(50);
     expect(stored(state)).toEqual([]);
+    quiet();
     key('i');
     await reading('Costa');
     expect(stored(state)).toEqual(['a1:include']);
@@ -382,7 +397,8 @@ describe('TitleRecord: a save that fails', () => {
 
   it('a note typed on the next record is still there after a failed save', async () => {
     const state = backend();
-    state.saveMs = 500;
+    const {hold, release} = held();
+    state.holdSaves = hold;
     state.saves = [offline];
     mount();
     await reading('Barros');
@@ -390,6 +406,7 @@ describe('TitleRecord: a save that fails', () => {
     await screen.findByRole('heading', {name: 'Costa title'});
     await userEvent.click(button('Note'));
     await userEvent.type(noteField(), 'Small');
+    release();
     // It does not switch under the typing: the line says it.
     expect(await screen.findByText('Not saved:')).toBeInTheDocument();
     expect(screen.getByText('Barros 2020')).toBeInTheDocument();
@@ -399,7 +416,6 @@ describe('TitleRecord: a save that fails', () => {
     act(() => noteField().blur());
     await waitFor(() => expect(button('Retry')).toHaveFocus());
     expect(screen.getByRole('heading', {name: 'Barros title'})).toBeInTheDocument();
-    state.saveMs = 0;
     await userEvent.keyboard('{Enter}');
     // Its note is open, and the title has the focus: nobody is put in the field.
     expect(await reading('Costa')).toHaveFocus();
@@ -447,25 +463,29 @@ describe('TitleRecord: the home after the last answer', () => {
     key('e');
     await waitFor(() => expect(stored(state)).toHaveLength(1));
     await reading('Costa');
-    state.saveMs = 500;
+    const {hold, release} = held();
+    state.holdSaves = hold;
     key('i');
     expect(await screen.findByRole('button', {name: 'Undo'})).toBeInTheDocument();
     await waitFor(() => expect(address()).not.toContain('read=1'));
     expect(screen.getByText('Costa 2020.')).toBeInTheDocument();
     expect(screen.queryByText('Barros 2020.')).toBeNull();
     await userEvent.click(button('Undo'));
+    release();
     expect(await reading('Costa')).toHaveFocus();
     expect([...state.answers.keys()]).toEqual(['a1']);
   });
 
   it('shows why that answer was refused', async () => {
     const state = backend(1);
-    state.saveMs = 300;
+    const {hold, release} = held();
+    state.holdSaves = hold;
     state.saves = [() => fail(409, 'SCREENING_REVIEWER_CAP')];
     mount();
     await reading('Barros');
     key('i');
     await waitFor(() => expect(address()).not.toContain('read=1'));
+    release();
     expect(
       await within(screen.getByRole('main')).findByText('Barros 2020: This record already has all its reviewers.'),
     ).toBeInTheDocument();
@@ -475,7 +495,8 @@ describe('TitleRecord: the home after the last answer', () => {
 describe('TitleRecord: a press belongs to the record it began on', () => {
   it('a slow press does not answer the record that came back meanwhile', async () => {
     const state = backend();
-    state.saveMs = 500;
+    const {hold, release} = held();
+    state.holdSaves = hold;
     state.saves = [offline];
     mount();
     await reading('Barros');
@@ -483,10 +504,10 @@ describe('TitleRecord: a press belongs to the record it began on', () => {
     await reading('Costa');
     const user = userEvent.setup();
     await user.pointer({keys: '[MouseLeft>]', target: button('Include')});
-    await screen.findByRole('heading', {name: 'Barros title'});
-    await pause(400);
+    release();
+    await reading('Barros');
     await user.pointer({keys: '[/MouseLeft]', target: button('Include')});
-    await pause(700);
+    await pause(100);
     expect(stored(state)).toEqual([]);
     expect(button('Exclude')).toHaveAccessibleDescription('Not saved.');
   });
@@ -496,13 +517,15 @@ describe('TitleRecord: the note', () => {
   it('nothing is typed on a record that is about to close: the letters would answer the next one', async () => {
     const state = backend();
     state.chosen = false;
-    state.saveMs = 300;
+    const {hold, release} = held();
+    state.holdSaves = hold;
     mount({cfg: config({reviewer_count: null})});
     await reading('Barros');
     await userEvent.click(button('Note'));
     await userEvent.type(noteField(), 'Small');
     await userEvent.click(button('Exclude'));
     expect(noteField()).toBeDisabled();
+    release();
     await reading('Costa');
     expect(state.bodies).toMatchObject([{id: 'a1', rationale: 'Small'}]);
     expect(button('Note')).toBeEnabled();
@@ -579,17 +602,19 @@ describe('TitleRecord: undo', () => {
 describe('TitleRecord: what is said', () => {
   it('with a slow save and two answers the live region names each saved record, never the next', async () => {
     const state = backend();
-    state.saveMs = 600;
+    const {hold, release} = held();
+    state.holdSaves = hold;
     mount();
     await screen.findByRole('heading', {name: 'Barros title'});
     const said: string[] = [];
     const observer = new MutationObserver(() => said.push(live().textContent));
     observer.observe(live(), {childList: true, characterData: true, subtree: true});
-    await pause(370);
+    quiet();
     key('e');
     await screen.findByRole('heading', {name: 'Costa title'});
-    await pause(370);
+    quiet();
     key('i');
+    release();
     await waitFor(() => expect(stored(state)).toHaveLength(2));
     await waitFor(() => expect([...new Set(said)]).toEqual(['Barros 2020: Exclude saved', 'Costa 2020: Include saved']));
     observer.disconnect();
@@ -718,7 +743,7 @@ describe('TitleRecord: Criteria and the other views', () => {
     await waitFor(() => expect(screen.queryByText(/^Answer keys wait/)).toBeNull());
     key('i');
     await reading('Costa');
-    expect(stored(state)).toEqual(['a1:include']);
+    await waitFor(() => expect(stored(state)).toEqual(['a1:include']));
   });
 
   it('? shows the keys', async () => {
@@ -731,13 +756,14 @@ describe('TitleRecord: Criteria and the other views', () => {
   });
 
   it('the focus stays in the panel when a record is answered from there', async () => {
-    backend();
+    const state = backend();
     mount();
     await reading('Barros');
     const inPanel = document.querySelector<HTMLElement>('[id^="side-panel:"] button')!;
     inPanel.focus();
     key('i');
     await reading('Costa');
+    await waitFor(() => expect(stored(state)).toHaveLength(1));
     expect(inPanel).toHaveFocus();
   });
 
@@ -759,7 +785,7 @@ describe('TitleRecord: Criteria and the other views', () => {
 
     await userEvent.click(button('Include'));
     await reading('Costa');
-    expect(stored(state)).toEqual(['a1:include']);
+    await waitFor(() => expect(stored(state)).toEqual(['a1:include']));
     expect(screen.getByRole('region', {name: 'Criteria'})).toBeInTheDocument();
     await userEvent.click(within(sheet).getByRole('button', {name: 'Close'}));
     expect(screen.queryByRole('region', {name: 'Criteria'})).toBeNull();

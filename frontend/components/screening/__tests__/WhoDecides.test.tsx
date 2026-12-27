@@ -23,7 +23,10 @@ import type {
   ScreeningPolicyRead,
   ScreeningConfigRead,
 } from '@/services/screeningService';
+import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
+
+settleRequestsBetweenTests();
 
 const POLICY_URL = '*/api/v1/projects/:projectId/screening/policy';
 const PREVIEW_URL = `${POLICY_URL}/preview`;
@@ -259,7 +262,16 @@ describe('WhoDecides', () => {
 
   it('holds Save until the preview arrives', async () => {
     serve({reads: [stored()]});
-    server.use(http.post(PREVIEW_URL, () => new Promise<never>(() => {})));
+    let arrive = () => {};
+    const held = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    server.use(
+      http.post(PREVIEW_URL, async () => {
+        await held;
+        return ok(preview());
+      }),
+    );
     const user = userEvent.setup();
     renderWho();
 
@@ -267,6 +279,8 @@ describe('WhoDecides', () => {
 
     expect(await screen.findByText('Checking what would change…')).toBeInTheDocument();
     expect(save()).toHaveAttribute('aria-disabled', 'true');
+    arrive();
+    await saveReady();
   });
 
   it('offers a retry when the preview fails, and saves once it works', async () => {

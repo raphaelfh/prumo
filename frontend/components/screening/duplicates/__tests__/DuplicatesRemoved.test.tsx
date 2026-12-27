@@ -13,8 +13,13 @@ vi.mock('@/hooks/hitl/useProjectMembers', () => ({
 }));
 
 import type {DuplicateRemovedRead} from '@/services/duplicateGroupsService';
-import {BASE, ok, fail, PAIR, quiet, press, button, said, start} from '@/test/helpers/duplicatesView';
+import {quiet, stopAnswerClock} from '@/test/helpers/answerClock';
+import {BASE, ok, fail, PAIR, press, button, said, start} from '@/test/helpers/duplicatesView';
+import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
+
+settleRequestsBetweenTests();
+stopAnswerClock();
 
 const removedRecord = (id: string, over: Partial<DuplicateRemovedRead['items'][number]> = {}) => ({
   article_id: id,

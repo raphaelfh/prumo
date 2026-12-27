@@ -20,6 +20,8 @@ import {config, fail, VIEWER} from '@/components/screening/__tests__/screeningWo
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {ScreeningAssignmentRead, ScreeningConfigRead} from '@/services/screeningService';
 
+import {quiet, stopAnswerClock} from '@/test/helpers/answerClock';
+import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {
   ONE,
   TWO,
@@ -34,6 +36,7 @@ import {
   mount,
   pause,
   reading,
+  notSaved,
   key,
   button,
   answers,
@@ -46,6 +49,9 @@ import {
   closingAsks,
 } from '@/test/helpers/openedRecord';
 
+settleRequestsBetweenTests();
+stopAnswerClock();
+
 beforeEach(() => {
   localStorage.clear();
   signOut.mockClear();
@@ -53,7 +59,6 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   clearAnswerQueues();
-  client.clear();
 });
 
 describe('OpenedRecord: look again', () => {
@@ -90,7 +95,7 @@ describe('OpenedRecord: look again', () => {
     await reading('Barros');
     key('i');
     expect(await screen.findByText('Saving…')).toBeInTheDocument();
-    await pause(370);
+    quiet();
     key('m'); // nothing is given on a record whose answer is on its way
     expect(address()).toBe('all_records&article=art1');
     release();
@@ -124,9 +129,8 @@ describe('OpenedRecord: look again', () => {
     if (by === 'Enter') key('Enter');
     else await userEvent.click(button('Keep Exclude'));
     // Not saved, it is still that note that Keep sends.
-    await screen.findByRole('button', {name: 'Retry'});
+    await notSaved();
     expect(state.decisions).toEqual([]);
-    await pause(370);
     await userEvent.click(button('Keep Exclude'));
     await waitFor(() => expect(address()).toBe('all_records'));
     expect(state.decisions).toMatchObject([{decision: 'exclude', rationale: 'Wrong population'}]);
@@ -274,6 +278,7 @@ describe('OpenedRecord: settling', () => {
     backend({1: DIFFER}, {fullText: [listRow(3, {phase: 'full_text', assignment_id: 'f3', status: 'conflict'})]});
     mount(TWO, 'second_look&article=art1');
     await reading('Barros');
+    await waitFor(() => expect(client.isFetching()).toBe(0)); // what comes next is in the full-text list
     key('i');
     await waitFor(() => expect(address()).toBe('full_text&article=art3'));
   });
@@ -343,14 +348,14 @@ describe('OpenedRecord: settling', () => {
       },
     ];
     mount(TWO, 'second_look&article=art1');
-    await reading('Barros');
-    key('i');
+    const heading = await reading('Barros');
+    await userEvent.click(button('Include'));
     expect(
       await screen.findByText('The answers changed since you opened this record. It has been reloaded.'),
     ).toBeInTheDocument();
+    await notSaved(() => heading);
     expect(screen.getByText('Ana').parentElement).toHaveTextContent('Ana: Maybe');
     expect(button('Include')).toHaveAccessibleDescription('Not saved.');
-    await pause(370);
     key('i');
     await waitFor(() => expect(address()).toBe('second_look'));
     expect(state.rulings).toMatchObject([{decision: 'include', ruled_on_decision_ids: ['d1', 'd3']}]);
@@ -382,8 +387,7 @@ describe('OpenedRecord: what was not stored stays', () => {
     mount(ONE, 'all_records&article=art1');
     await reading('Barros');
     key('i');
-    await screen.findByRole('button', {name: 'Retry'});
-    await pause(370);
+    await notSaved();
     await userEvent.click(screen.getByRole('button', {name: /^Keep Exclude/}));
     await waitFor(() => expect(address()).toBe('all_records'));
     expect(state.decisions).toEqual([]);
@@ -398,9 +402,8 @@ describe('OpenedRecord: what was not stored stays', () => {
     await userEvent.type(noteField(), 'Wrong dose');
     act(() => noteField().blur());
     await userEvent.click(button('Exclude'));
-    await screen.findByRole('button', {name: 'Retry'});
+    await notSaved();
     patch('a1', {outcome: outcome('arbitrated', 'exclude', true)}); // read only when it is sent again
-    await pause(370);
     await userEvent.click(screen.getByRole('button', {name: /^Keep Include/}));
     await waitFor(() => expect(state.rulings).toHaveLength(1));
     expect(state.rulings[0].decision).toBe('include');
@@ -422,7 +425,7 @@ describe('OpenedRecord: what was not stored stays', () => {
     act(() => noteField().blur());
     await userEvent.click(button('Include'));
     await waitFor(() => expect(button('Retry')).toHaveFocus());
-    await pause(100); // and once the record is read again
+    await waitFor(() => expect(client.isFetching()).toBe(0)); // and once the record is read again
     expect(answers()).toEqual(['Include']);
     expect(button('Include')).toHaveAccessibleDescription('Not saved.');
     expect(noteField()).toHaveValue('Small');
@@ -451,6 +454,7 @@ describe('OpenedRecord: what was not stored stays', () => {
       await userEvent.click(button('Retry')); // the other record's
       await screen.findByText('Another answer had to be saved first. Send this one again.');
     } else await screen.findByText('This record already has all its reviewers.');
+    await notSaved();
 
     expect(closingAsks()).toBe(true);
     await userEvent.click(button('Sign out'));
@@ -476,16 +480,15 @@ describe('OpenedRecord: what was not stored stays', () => {
       mount(TWO, 'second_look&article=art1');
       await reading('Barros');
       key('e'); // my own answer was Exclude too
-      await screen.findByRole('button', {name: 'Retry'});
+      await notSaved();
       patch('a1', {can_resolve: false});
       await act(() => client.invalidateQueries());
       await waitFor(() => expect(answers()).toEqual(['Exclude']));
-      await pause(370);
       const press = () => userEvent.click(button(by === 'Retry' ? 'Retry' : 'Exclude'));
       await press();
       await waitFor(() => expect(state.refusals).toEqual([]));
       expect(state.decisions).toEqual([]);
-      await pause(400);
+      await notSaved();
       await press();
       await waitFor(() => expect(state.rulings).toMatchObject([{decision: 'exclude', ruled_on_decision_ids: ['d1', 'd2']}]));
       expect(state.decisions).toEqual([]);
@@ -555,9 +558,9 @@ describe('OpenedRecord: what was not stored stays', () => {
     mount(TWO, 'second_look&article=art2');
     await reading('Costa');
     key('i');
-    await pause(50);
+    await waitFor(() => expect(button('Include')).toHaveAccessibleDescription(/Not saved/));
     expect(screen.getByText('Barros 2020')).toBeInTheDocument();
-    expect(button('Include')).toHaveAccessibleDescription(/Not saved/);
+    await pause(50);
     expect(state.rulings).toEqual([]);
     await userEvent.click(button('Retry'));
     expect(await screen.findByText('Another answer had to be saved first. Send this one again.')).toBeInTheDocument();
@@ -609,6 +612,7 @@ describe('OpenedRecord: what was not stored stays', () => {
     expect(
       await screen.findByText('A colleague settled this record the same way. Your note was not stored.'),
     ).toBeInTheDocument();
+    await notSaved();
     expect(live()).toHaveTextContent('A colleague settled this record the same way.');
     expect(state.rulings).toEqual([]);
     expect(address()).toBe('second_look&article=art1');
@@ -627,18 +631,19 @@ describe('OpenedRecord: a colleague settles the record differently meanwhile', (
     const {state, patch} = backend({1: DIFFER, 2: DIFFER});
     if (sent === 'Retry') state.refusals = [offline];
     mount(TWO, 'second_look&article=art1');
-    await reading('Barros');
+    const heading = await reading('Barros');
     await userEvent.click(button('Note'));
     await userEvent.type(noteField(), 'We talked');
     act(() => noteField().blur());
     if (sent === 'Retry') {
       await userEvent.click(button('Include'));
-      await screen.findByRole('button', {name: 'Retry'});
+      await notSaved();
     }
     patch('a1', theirs);
     await userEvent.click(button(sent === 'Retry' ? 'Retry' : 'Include'));
 
     expect(await screen.findByText(SAID)).toBeInTheDocument();
+    await notSaved(() => heading);
     expect(live()).toHaveTextContent(SAID);
     expect(state.rulings).toEqual([]);
     expect(address()).toBe('second_look&article=art1');
@@ -648,7 +653,6 @@ describe('OpenedRecord: a colleague settles the record differently meanwhile', (
     expect(screen.queryByRole('button', {name: 'Retry'})).toBeNull();
 
     // Decided again with theirs in view.
-    await pause(370);
     await userEvent.click(button('Include'));
     await waitFor(() =>
       expect(state.rulings).toMatchObject([{decision: 'include', rationale: 'We talked', seen_ruling_id: 'r9'}]),
@@ -658,11 +662,11 @@ describe('OpenedRecord: a colleague settles the record differently meanwhile', (
   it('…and Keep takes theirs, and sends nothing', async () => {
     const {state, patch} = backend({1: DIFFER});
     mount(TWO, 'second_look&article=art1');
-    await reading('Barros');
+    const heading = await reading('Barros');
     patch('a1', theirs);
-    key('i');
+    await userEvent.click(button('Include'));
     await screen.findByText(SAID);
-    await pause(370);
+    await notSaved(() => heading);
     await userEvent.click(screen.getByRole('button', {name: /^Keep Exclude/}));
     await waitFor(() => expect(address()).toBe('second_look'));
     expect(state.rulings).toEqual([]);
@@ -679,7 +683,7 @@ describe('OpenedRecord: a colleague settles the record differently meanwhile', (
     mount(TWO, 'second_look&article=art2');
     await reading('Costa');
     key('i');
-    await pause(50);
+    await waitFor(() => expect(button('Include')).toHaveAccessibleDescription(/Not saved/));
     await userEvent.click(button('Retry')); // the other record's
     await screen.findByText('Another answer had to be saved first. Send this one again.');
     patch('a2', theirs);

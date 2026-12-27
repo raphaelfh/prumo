@@ -16,9 +16,14 @@ vi.mock('@/hooks/hitl/useProjectMembers', () => ({
 }));
 
 import {invalidateScreening} from '@/lib/query-keys/screening';
+import {quiet, stopAnswerClock} from '@/test/helpers/answerClock';
 import {group, groupCopy} from '@/test/helpers/duplicateGroups';
-import {BASE, ok, fail, PAIR, THREE, LAST, check, quiet, press, place, onGroup, button, said, tick, cover, start, serve, show} from '@/test/helpers/duplicatesView';
+import {BASE, ok, fail, PAIR, THREE, LAST, check, press, place, onGroup, button, said, tick, cover, start, serve, show} from '@/test/helpers/duplicatesView';
+import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
+
+settleRequestsBetweenTests();
+stopAnswerClock();
 
 describe('DuplicatesView: a pair', () => {
   it('asks one question, with Different on the left and Same record on the right, both neutral', async () => {

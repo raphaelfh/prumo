@@ -22,6 +22,7 @@ vi.mock('@/components/runs/RunPdfContent', () => ({RunPdfContent: () => <div dat
 import {toast} from 'sonner';
 
 import {screeningKeys} from '@/lib/query-keys/screening';
+import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
 
 import {
@@ -52,6 +53,8 @@ import {
 // The screening toolbar's "Open included reports" link reads the review scope.
 vi.mock('@/services/articleScopeService', async () => (await import('@/test/helpers/scopeMocks')).scopeServiceMock([]));
 
+settleRequestsBetweenTests();
+
 beforeEach(() => {
   vi.mocked(toast).mockClear();
   vi.mocked(toast.success).mockClear();
@@ -60,11 +63,21 @@ beforeEach(() => {
 
 describe('ScreeningWorkspace — list-level states', () => {
   it('shows skeleton rows while the records load', async () => {
-    server.use(http.get(RECORDS_URL, () => new Promise(() => {})));
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.get(RECORDS_URL, async () => {
+        await held;
+        return ok(records([], 'full_text'));
+      }),
+    );
     renderWorkspace();
     const busy = await screen.findByRole('region', {name: 'Loading screening…'});
     expect(busy).toHaveAttribute('aria-busy', 'true');
     expect(busy.querySelectorAll('[data-slot="skeleton-row"]')).toHaveLength(6);
+    release();
   });
 
   it('shows an error with retry', async () => {

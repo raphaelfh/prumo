@@ -1,6 +1,6 @@
 /** One record opened by its address, with the real screens around it, and a server that holds what was stored. */
 import {QueryClientProvider} from '@tanstack/react-query';
-import {act, fireEvent, render, screen, within} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {http, HttpResponse} from 'msw';
 import {MemoryRouter, useLocation, useSearchParams} from 'react-router';
 import {expect, vi} from 'vitest';
@@ -36,6 +36,7 @@ import type {
   ScreeningDecisionCreate,
   ScreeningRecordRow,
 } from '@/services/screeningService';
+import {quiet} from '@/test/helpers/answerClock';
 import {server} from '@/test/mocks/server';
 const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
 const UNDO_URL = '*/api/v1/projects/:projectId/screening/undo';
@@ -225,10 +226,19 @@ export function mount(cfg: ScreeningConfigRead, path: string) {
 }
 
 export const pause = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+/** The record is on screen and its quiet has passed. */
 export const reading = async (name: string) => {
   const heading = await screen.findByRole('heading', {name: `${name} title`});
-  await pause(370);
+  quiet();
   return heading;
+};
+/**
+ * An answer was not saved: the message comes first, then the focus moves and the quiet starts again.
+ * It goes to Retry, or to the title of the record where the answer has to be given again.
+ */
+export const notSaved = async (focused = () => button('Retry')) => {
+  await waitFor(() => expect(focused()).toHaveFocus());
+  quiet();
 };
 export const key = (name: string) => fireEvent.keyDown(document.activeElement ?? document.body, {key: name});
 export const button = (name: string) => screen.getByRole('button', {name});
