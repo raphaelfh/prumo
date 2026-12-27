@@ -208,13 +208,11 @@ describe('what a term may be', () => {
   });
 
   it('termProblem holds the bounds of the server', () => {
-    expect(termProblem('heart failure', 'nearby')).toBeNull();
-    expect(termProblem('sepsis', 'word')).toBeNull();
-    expect(termProblem('  - ', 'word')).toBe('empty');
-    expect(termProblem('a'.repeat(200), 'word')).toBeNull();
-    expect(termProblem('a'.repeat(201), 'word')).toBe('long');
-    for (const value of ['"heart"', 'heart [mh]']) expect(termProblem(value, 'word')).toBe('characters');
-    for (const value of ['sepsis', 'heart fail*', 'heart -']) expect(termProblem(value, 'nearby')).toBe('nearby');
+    expect(termProblem('sepsis')).toBeNull();
+    expect(termProblem('  - ')).toBe('empty');
+    expect(termProblem('a'.repeat(200))).toBeNull();
+    expect(termProblem('a'.repeat(201))).toBe('long');
+    for (const value of ['"heart"', 'heart [mh]']) expect(termProblem(value)).toBe('characters');
   });
 });
 

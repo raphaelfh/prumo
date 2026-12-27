@@ -193,7 +193,7 @@ describe('the state line', () => {
     await wait(1200);
     // A missing route is not asked again by itself.
     expect(protocol.query.gets).toBe(1);
-    await userEvent.type(screen.getByRole('textbox', {name: 'Add a word or a phrase'}), 'wheeze{Enter}');
+    await userEvent.type(screen.getByRole('textbox', {name: 'Add a term'}), 'wheeze{Enter}');
     await waitFor(() => expect(api.puts).toHaveLength(1));
     expect(await screen.findByRole('button', {name: /^Run and import/})).toBeInTheDocument();
   });

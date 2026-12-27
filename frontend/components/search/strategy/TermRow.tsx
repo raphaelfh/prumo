@@ -6,13 +6,40 @@ import {X} from 'lucide-react';
 import {useRef} from 'react';
 
 import {IconButton} from '@/components/patterns/IconButton';
-import {MatchAs} from '@/components/search/strategy/AddTerm';
 import {Button} from '@/components/ui/button';
 import {Checkbox} from '@/components/ui/checkbox';
+import {ToggleGroup, ToggleGroupItem} from '@/components/ui/toggle-group';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {canBeNearby, type Term} from '@/lib/search/strategyDocument';
+
+/** How a text is matched. */
+function MatchAs({
+  kind,
+  disabled,
+  onChange,
+}: {
+  kind: 'word' | 'nearby';
+  disabled: boolean;
+  onChange: (kind: 'word' | 'nearby') => void;
+}) {
+  return (
+    <ToggleGroup
+      type="single"
+      aria-label={t('strategy', 'matchAs')}
+      value={kind}
+      disabled={disabled}
+      // Pressing the chosen one asks for nothing.
+      onValueChange={(next) => {
+        if (next === 'word' || next === 'nearby') onChange(next);
+      }}
+    >
+      <ToggleGroupItem value="word">{t('strategy', 'exactPhrase')}</ToggleGroupItem>
+      <ToggleGroupItem value="nearby">{t('strategy', 'tagNearby')}</ToggleGroupItem>
+    </ToggleGroup>
+  );
+}
 
 interface TermRowProps {
   term: Term;

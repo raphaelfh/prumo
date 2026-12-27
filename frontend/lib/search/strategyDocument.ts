@@ -97,19 +97,17 @@ const PROBLEM_COPY = {
   empty: 'termEmpty',
   long: 'termLong',
   characters: 'termCharacters',
-  nearby: 'nearbyRefused',
 } as const;
 type TermProblem = keyof typeof PROBLEM_COPY;
 
 /** What the person reads under the box of a refused term. */
 export const termProblemMessage = (problem: TermProblem): string => t('strategy', PROBLEM_COPY[problem]);
 
-export function termProblem(text: string, kind: 'word' | 'nearby'): TermProblem | null {
+export function termProblem(text: string): TermProblem | null {
   const term = collapse(text);
   if (/["[\]]/.test(term)) return 'characters';
   if (!/[\p{L}\p{N}]/u.test(term)) return 'empty';
-  if (tooLong(term)) return 'long';
-  return kind === 'nearby' && !canBeNearby(term) ? 'nearby' : null;
+  return tooLong(term) ? 'long' : null;
 }
 
 /** A heading is its descriptor, with or without the narrower ones; a text has no case in PubMed. */

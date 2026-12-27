@@ -120,7 +120,7 @@ describe('the counts of the terms', () => {
     const {pubmed} = start(blocksStrategy(...terms(3)));
     await waitFor(() => expect(pubmed.counted).toHaveLength(1));
     await removeTerm('term 1');
-    await userEvent.type(screen.getByRole('textbox', {name: 'Add a word or a phrase'}), 'sepsis{Enter}');
+    await userEvent.type(screen.getByRole('textbox', {name: 'Add a term'}), 'sepsis{Enter}');
     await waitFor(() => expect(pubmed.counted).toHaveLength(2), {timeout: 3000});
     expect(pubmed.counted[1]).toEqual(['sepsis']);
   });

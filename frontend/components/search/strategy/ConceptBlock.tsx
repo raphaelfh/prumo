@@ -7,13 +7,12 @@ import {Trash2} from 'lucide-react';
 import {useEffect, useId, useRef, useState} from 'react';
 
 import {IconButton} from '@/components/patterns/IconButton';
-import {AddTerm} from '@/components/search/strategy/AddTerm';
-import {MeshPicker} from '@/components/search/strategy/MeshPicker';
+import {AddTermBox} from '@/components/search/strategy/AddTermBox';
 import {SuggestTerms, type Closed} from '@/components/search/strategy/SuggestTerms';
-import {SynonymList} from '@/components/search/strategy/SynonymList';
 import {TermRow} from '@/components/search/strategy/TermRow';
 import {Input} from '@/components/ui/input';
 import type {Suggestions} from '@/hooks/search/useSuggestions';
+import {useTermBox} from '@/hooks/search/useTermBox';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
 import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
@@ -27,7 +26,6 @@ import {
   renameConcept,
   replaceTerm,
   sameTerm,
-  termProblem,
   type BlocksStrategy,
   type Term,
 } from '@/lib/search/strategyDocument';
@@ -46,6 +44,8 @@ interface ConceptBlockProps {
   concept: Concept;
   /** The protocol's own words for its element: shown, never made a term. */
   protocolText: string;
+  /** The keywords of the protocol, each once. */
+  keywords: string[];
   saved: StrategyRead | null;
   countOf: TermCounts['countOf'];
   suggestions: Suggestions;
@@ -77,14 +77,13 @@ export function ConceptBlock(props: ConceptBlockProps) {
   const errorId = useId();
   const fullId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
-  const wordRef = useRef<HTMLInputElement>(null);
-  const meshRef = useRef<HTMLInputElement>(null);
+  const boxRef = useRef<HTMLInputElement>(null);
+  const boxRoot = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const [name, setName] = useState(concept.name);
   /** The name the box already accounts for, and the version it came from. */
   const [seen, setSeen] = useState({name: concept.name, saved});
   const [typing, setTyping] = useState(false);
-  const [offered, setOffered] = useState<string[] | null>(null);
 
   const problem = nameProblem(name);
   // An empty one needs no question: the last name comes back as the box is left.
@@ -107,10 +106,10 @@ export function ConceptBlock(props: ConceptBlockProps) {
     setSeen({name: next, saved: stale ? seen.saved : saved});
   };
 
-  /** Onto the removal of the row at `index`, or the word box when there is none. Before the edit: rows keep their nodes. */
+  /** Onto the removal of the row at `index`, or the box when there is none. Before the edit: rows keep their nodes. */
   const focusRow = (index: number) => {
     const buttons = list.current?.querySelectorAll<HTMLElement>('[data-remove-term]');
-    (buttons?.[index] ?? wordRef.current)?.focus();
+    (buttons?.[index] ?? boxRef.current)?.focus();
   };
   const remove = (index: number) => {
     focusRow(index + 1 < concept.terms.length ? index + 1 : index - 1);
@@ -124,11 +123,15 @@ export function ConceptBlock(props: ConceptBlockProps) {
   };
   const add = (term: Term) => onChange((document) => addTerm(document, concept.id, term));
 
-  const synonyms = offered?.filter(
-    (synonym) =>
-      !termProblem(synonym, 'word') && !concept.terms.some((term) => sameTerm(term, {kind: 'word', text: synonym})),
-  );
   const full = concept.terms.length >= MAX_TERMS;
+  const box = useTermBox(projectId, {
+    disabled: locked || full,
+    boxRef,
+    rootRef: boxRoot,
+    // A term the concept has is taken too: there is nothing left to add.
+    onAdd: (term) => concept.terms.some((other) => sameTerm(other, term)) || add(term),
+    onUnfinished: props.onUnfinished,
+  });
   const keys = rowKeys(concept.terms);
   const reasonId = full ? fullId : undefined;
 
@@ -190,39 +193,15 @@ export function ConceptBlock(props: ConceptBlockProps) {
               {fill(t('strategy', 'termsFull'), {n: MAX_TERMS})}
             </p>
           )}
-          <AddTerm
-            inputRef={wordRef}
+          <AddTermBox
+            box={box}
+            concept={concept}
+            keywords={props.keywords}
             disabled={locked || full}
             reasonId={reasonId}
-            onAdd={add}
-            onUnfinished={props.onUnfinished}
+            boxRef={boxRef}
+            rootRef={boxRoot}
           />
-          <MeshPicker
-            projectId={projectId}
-            inputRef={meshRef}
-            disabled={locked || full}
-            reasonId={reasonId}
-            onPick={(found) => {
-              add({kind: 'mesh', heading: found.heading, descriptor: found.descriptor, narrower: true});
-              setOffered(found.synonyms);
-            }}
-            onUnfinished={props.onUnfinished}
-          />
-          {synonyms && synonyms.length > 0 && (
-            <SynonymList
-              synonyms={synonyms}
-              disabled={locked || full}
-              onAdd={(synonym) => {
-                // The last one closes the list.
-                if (synonyms.length === 1) meshRef.current?.focus();
-                add({kind: 'word', text: synonym});
-              }}
-              onDismiss={() => {
-                setOffered(null);
-                meshRef.current?.focus();
-              }}
-            />
-          )}
           <SuggestTerms
             projectId={projectId}
             concept={concept}

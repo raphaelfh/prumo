@@ -91,7 +91,7 @@ describe('StrategyCheckPane', () => {
     await screen.findByText('Add a term to see how many records PubMed has.');
     api.next = {response: lostAnswer};
     const answer = api.hold();
-    await userEvent.type(screen.getByRole('textbox', {name: 'Add a word or a phrase'}), 'asthma{Enter}');
+    await userEvent.type(screen.getByRole('textbox', {name: 'Add a term'}), 'asthma{Enter}');
     expect(within(row('asthma')).getByText('Counting...')).toBeInTheDocument();
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
     answer();
@@ -107,7 +107,7 @@ describe('StrategyCheckPane', () => {
     const {api, pubmed} = start(blocksStrategy(word('asthma')), (p) => (p.countsFail = () => refusal(429, 'RATE_LIMIT_EXCEEDED')));
     expect(await screen.findByRole('button', {name: 'Count again'})).toBeInTheDocument();
     api.next = {response: lostAnswer};
-    await userEvent.type(screen.getByRole('textbox', {name: 'Add a word or a phrase'}), 'sepsis{Enter}');
+    await userEvent.type(screen.getByRole('textbox', {name: 'Add a term'}), 'sepsis{Enter}');
     await screen.findByText('Not saved', {}, {timeout: 3000});
     expect(within(row('asthma')).getByText('Not counted')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Count again'})).toBeNull();

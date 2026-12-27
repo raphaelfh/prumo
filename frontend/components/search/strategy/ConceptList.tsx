@@ -1,6 +1,6 @@
 /**
- * The concepts of a strategy, joined by AND, with what the protocol offers: the
- * concepts not used and its keywords, each of which goes in by a press.
+ * The concepts of a strategy, joined by AND, and those of the protocol not
+ * used, each of which goes in by a press.
  */
 import {useEffect, useId, useRef, useState} from 'react';
 import {toast} from 'sonner';
@@ -8,9 +8,7 @@ import {toast} from 'sonner';
 import {Choice} from '@/components/search/strategy/Choice';
 import {ConceptBlock, type ChangeBlocks} from '@/components/search/strategy/ConceptBlock';
 import type {Closed} from '@/components/search/strategy/SuggestTerms';
-import {ViewMenu} from '@/components/search/strategy/ViewMenu';
 import {Button} from '@/components/ui/button';
-import {DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import type {Suggestions} from '@/hooks/search/useSuggestions';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
@@ -19,14 +17,9 @@ import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {
   addConcept,
-  addTerm,
-  collapse,
   MAX_CONCEPTS,
-  MAX_TERMS,
   removeConcept,
   restoreConcept,
-  termProblem,
-  termProblemMessage,
   type BlocksStrategy,
 } from '@/lib/search/strategyDocument';
 import type {StrategyPageRead} from '@/services/strategyService';
@@ -51,11 +44,11 @@ interface ConceptListProps {
 }
 
 export function ConceptList(props: ConceptListProps) {
-  const {projectId, document, page, saved, countOf, locked, visible, onEdit, onUnfinished} = props;
+  const {projectId, document, page, saved, countOf, locked, onEdit, onUnfinished} = props;
   const canReview = page.can_review;
   const [added, setAdded] = useState<string | null>(null);
-  const [refused, setRefused] = useState<ReturnType<typeof termProblem>>(null);
   const fullId = useId();
+  const keywords = [...new Set(page.keywords)];
   const root = useRef<HTMLDivElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   /** What an answer arriving late is applied to: a lookup outlives the render that sent it. */
@@ -110,12 +103,6 @@ export function ConceptList(props: ConceptListProps) {
     if (document.concepts[index].terms.length > 0) offerUndo(index);
     change((current) => removeConcept(current, document.concepts[index].id));
   };
-  const addKeyword = (keyword: string, conceptId: string) => {
-    const problem = termProblem(keyword, 'word');
-    setRefused(problem);
-    if (!problem) change((current) => addTerm(current, conceptId, {kind: 'word', text: collapse(keyword)}));
-  };
-
   const unused = page.concepts.filter(
     (proposal) => !document.concepts.some((concept) => concept.element === proposal.element),
   );
@@ -137,6 +124,7 @@ export function ConceptList(props: ConceptListProps) {
               projectId={projectId}
               concept={concept}
               protocolText={page.concepts.find((p) => p.element === concept.element)?.description ?? ''}
+              keywords={keywords}
               saved={saved}
               countOf={countOf}
               suggestions={props.suggestions}
@@ -199,55 +187,6 @@ export function ConceptList(props: ConceptListProps) {
                   );
                 })}
               </div>
-            </div>
-          )}
-          {page.keywords.length > 0 && (
-            <div className="grid gap-1">
-              <p className="text-muted-foreground">{t('strategy', 'keywords')}</p>
-              <div className="flex flex-wrap gap-1">
-                {[...new Set(page.keywords)].map((keyword) => {
-                  const name = fill(t('strategy', 'addKeywordTo'), {keyword});
-                  return (
-                    <ViewMenu key={keyword} visible={visible}>
-                      <Choice text={keyword} compact={keyword} short={t('strategy', 'add')} name={name}>
-                        {(face) => (
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              variant="outline"
-                              size="xs"
-                              className="max-w-full"
-                              disabled={locked || document.concepts.length === 0}
-                              {...face}
-                              aria-label={name}
-                            />
-                          </DropdownMenuTrigger>
-                        )}
-                      </Choice>
-                      {/* Drawn outside the view: it does not inherit its wrapping. */}
-                      <DropdownMenuContent align="start" className="wrap-anywhere">
-                        {document.concepts.map((concept) => (
-                          <DropdownMenuItem
-                            key={concept.id}
-                            className="flex-col items-start"
-                            disabled={concept.terms.length >= MAX_TERMS}
-                            onSelect={() => addKeyword(keyword, concept.id)}
-                          >
-                            {concept.name}
-                            {concept.terms.length >= MAX_TERMS && (
-                              <span className="text-xs">{fill(t('strategy', 'termsFull'), {n: MAX_TERMS})}</span>
-                            )}
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </ViewMenu>
-                  );
-                })}
-              </div>
-              {refused && (
-                <p role="alert" className="text-destructive">
-                  {termProblemMessage(refused)}
-                </p>
-              )}
             </div>
           )}
           <p className="text-xs text-muted-foreground">{t('strategy', 'sentTo')}</p>

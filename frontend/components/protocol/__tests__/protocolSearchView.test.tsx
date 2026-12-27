@@ -36,7 +36,7 @@ const empty = (stored: ProtocolRead): ProtocolRead => ({...stored, is_empty: tru
 const press = async (name: string | RegExp) => userEvent.click(await screen.findByRole('button', {name}));
 const title = () => screen.findByLabelText('Title');
 const editTitle = async (text = 'A new title') => fireEvent.change(await title(), {target: {value: text}});
-const findTerm = () => screen.findByRole('textbox', {name: 'Add a word or a phrase'});
+const findTerm = () => screen.findByRole('textbox', {name: 'Add a term'});
 const back = () => act(async () => window.history.back());
 const forward = () => act(async () => window.history.forward());
 const address = () => window.location.pathname + window.location.search;

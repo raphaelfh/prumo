@@ -71,7 +71,7 @@ describe('Search view', () => {
     renderSearch(STRATEGY_PATH, {read: readOnly});
     expect(await term()).toBeVisible();
     expect(screen.getByText(/Only reviewers and managers can change it/)).toBeVisible();
-    expect(screen.queryByRole('textbox', {name: 'Add a word or a phrase'})).toBeNull();
+    expect(screen.queryByRole('textbox', {name: 'Add a term'})).toBeNull();
     for (const name of ['Start over', 'Add a limit', 'Remove asthma', /^Run and import/, /^Suggest/]) {
       expect(screen.queryByRole('button', {name})).toBeNull();
     }

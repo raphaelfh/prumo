@@ -367,7 +367,7 @@ describe('SuggestTerms: asking', () => {
     const {api, strategy} = start();
     await findButton();
     strategy.next = {response: lostAnswer};
-    await userEvent.type(screen.getByRole('textbox', {name: 'Add a word or a phrase'}), 'sepsis{Enter}');
+    await userEvent.type(screen.getByRole('textbox', {name: 'Add a term'}), 'sepsis{Enter}');
     expect(button()).toHaveAttribute('aria-disabled', 'true');
     expect(button()).not.toHaveAccessibleDescription(/Save your changes first/);
     await screen.findByText('Not saved', {}, LATER);
@@ -700,11 +700,8 @@ describe('SuggestTerms: deciding', () => {
   it('a candidate typed by hand meanwhile goes', async () => {
     const {api} = start(withRun());
     await findBox();
-    await userEvent.click(screen.getAllByRole('radio', {name: 'Nearby words'}).at(-1)!);
-    await userEvent.type(
-      screen.getByRole('textbox', {name: 'Add a word or a phrase'}),
-      'Bronchial  Spasm{Enter}',
-    );
+    await userEvent.type(screen.getByRole('textbox', {name: 'Add a term'}), 'Bronchial  Spasm');
+    await press('Add as nearby words');
     // As nearby words it is the same text.
     expect(within(box()).queryByText('bronchial spasm')).toBeNull();
     expect(within(box()).getByText('wheeze')).toBeInTheDocument();
@@ -746,7 +743,7 @@ describe('SuggestTerms: deciding', () => {
     const {api} = start();
     await userEvent.click(await findButton());
     await group().findByText('Asking the AI, then checking each term...');
-    const words = screen.getByRole('textbox', {name: 'Add a word or a phrase'});
+    const words = screen.getByRole('textbox', {name: 'Add a term'});
     await userEvent.type(words, 'half');
     api.state = {...api.state, runs: [suggestionRun()]};
     await screen.findByText('wheeze', {}, {timeout: 4000});

@@ -68,8 +68,15 @@ function serveMesh(headings = [{descriptor: 'D006333', heading: 'Heart Failure'}
 const concept = (name: string) => within(screen.getByRole('group', {name}));
 const findConcept = async (name: string) => within(await screen.findByRole('group', {name}));
 type Scope = ReturnType<typeof concept>;
-const wordBox = (scope: Scope) => scope.getByRole('textbox', {name: 'Add a word or a phrase'});
-const meshBox = (scope: Scope) => scope.getByRole('textbox', {name: 'Find a MeSH heading'});
+const termBox = (scope: Scope) => scope.getByRole('textbox', {name: 'Add a term'});
+/** The line of the box that says what MeSH does; the concept has other status lines. */
+const boxStatus = (scope: Scope) =>
+  within(termBox(scope).closest<HTMLElement>('[data-term-box]')!).getByRole('status');
+/** Types in the box and asks MeSH. */
+const lookUp = async (scope: Scope, text: string) => {
+  await userEvent.type(termBox(scope), text);
+  await press('Look up in MeSH', scope);
+};
 const nameBox = (scope: Scope) => scope.getByRole('textbox', {name: 'Concept name'});
 const press = (name: string, scope: Scope | typeof screen = screen) =>
   userEvent.click(scope.getByRole('button', {name}));
@@ -87,7 +94,7 @@ describe('ConceptList', () => {
     await screen.findByText('Start a search strategy');
     await press('Build from your question');
     expect(concept('Population').getByText(/Adults with heart failure/)).toBeInTheDocument();
-    expect(wordBox(concept('Population'))).toHaveValue('');
+    expect(termBox(concept('Population'))).toHaveValue('');
     expect(screen.queryByRole('group', {name: 'Outcomes'})).toBeNull();
     expect(screen.getByText('Not used in the query')).toBeInTheDocument();
     await press('Use Outcomes');
@@ -113,28 +120,15 @@ describe('ConceptList', () => {
     await saved(api, [{name: 'Concept 1'}]);
   });
 
-  it('a keyword goes in only when it is pressed', async () => {
-    const api = start(blocks(['People', []], ['Test', []]), {keywords: ['sepsis']});
-    await findConcept('People');
-    expect(screen.getByText('Keywords of the protocol')).toBeInTheDocument();
-    expect(concept('Test').queryByRole('button', {name: 'Remove sepsis'})).toBeNull();
-    await afterDelay();
-    expect(api.puts).toHaveLength(0);
-    await press('Add sepsis to a concept');
-    await userEvent.click(screen.getByRole('menuitem', {name: 'Test'}));
-    await saved(api, [{terms: []}, {terms: [{kind: 'word', text: 'sepsis'}]}]);
-    await waitFor(() => expect(screen.getByRole('button', {name: 'Add sepsis to a concept'})).toHaveFocus());
-  });
-
   it('a heading is added with its narrower headings, and can be used without them', async () => {
     const asked = serveMesh();
     const api = start(blocks(['People', []]));
     const people = await findConcept('People');
-    await userEvent.type(meshBox(people), 'heart failure{Enter}');
+    await lookUp(people, 'heart failure');
     await userEvent.click(await people.findByRole('button', {name: 'Heart Failure'}));
     await saved(api, [{terms: [HEART]}]);
     expect(asked).toEqual([{text: 'heart failure'}, {heading: 'Heart Failure'}]);
-    expect(meshBox(people)).toHaveFocus();
+    expect(termBox(people)).toHaveFocus();
     expect(people.getByText('Subject heading (MeSH)')).toBeInTheDocument();
     await userEvent.click(people.getByRole('checkbox', {name: 'With narrower headings'}));
     await saved(api, [{terms: [{...HEART, narrower: false}]}]);
@@ -144,7 +138,7 @@ describe('ConceptList', () => {
     serveMesh([]);
     const api = start(blocks(['People', []]));
     const people = await findConcept('People');
-    await userEvent.type(meshBox(people), 'Heart Failurez{Enter}');
+    await lookUp(people, 'Heart Failurez');
     expect(await people.findByText('MeSH has no heading with this name.')).toBeInTheDocument();
     server.use(
       http.post(MESH_HEADING, () =>
@@ -152,8 +146,8 @@ describe('ConceptList', () => {
       ),
     );
     // Too short for a search: the name is looked up as it is.
-    await userEvent.clear(meshBox(people));
-    await userEvent.type(meshBox(people), 'Zq{Enter}');
+    await userEvent.clear(termBox(people));
+    await lookUp(people, 'Zq');
     expect(await people.findByText('MeSH has no heading with this name.')).toBeInTheDocument();
     await afterDelay();
     expect(api.puts).toHaveLength(0);
@@ -163,7 +157,7 @@ describe('ConceptList', () => {
     serveMesh();
     const api = start(blocks(['People', []]));
     const people = await findConcept('People');
-    await userEvent.type(meshBox(people), 'heart failure{Enter}');
+    await lookUp(people, 'heart failure');
     await userEvent.click(await people.findByRole('button', {name: 'Heart Failure'}));
     expect(await people.findByText('Synonyms from MeSH')).toBeInTheDocument();
     await press('Add Cardiac Failure', people);
@@ -172,17 +166,17 @@ describe('ConceptList', () => {
     expect(people.getByRole('button', {name: 'Add Myocardial Failure'})).toHaveFocus();
     await press('Dismiss', people);
     expect(people.queryByText('Synonyms from MeSH')).toBeNull();
-    expect(meshBox(people)).toHaveFocus();
+    expect(termBox(people)).toHaveFocus();
   });
 
   it('typing sends nothing to MeSH', async () => {
     const asked = serveMesh();
     start(blocks(['People', []]));
     const people = await findConcept('People');
-    await userEvent.type(meshBox(people), 'heart failure');
+    await userEvent.type(termBox(people), 'heart failure');
     await afterDelay();
     expect(asked).toEqual([]);
-    await press('Find a MeSH heading', people);
+    await press('Look up in MeSH', people);
     await waitFor(() => expect(asked).toEqual([{text: 'heart failure'}]));
   });
 
@@ -194,19 +188,20 @@ describe('ConceptList', () => {
     );
     const api = start(blocks(['People', []]));
     const people = await findConcept('People');
-    await userEvent.type(meshBox(people), 'sepsis{Enter}');
+    await lookUp(people, 'sepsis');
     expect(await people.findByText(/MeSH did not answer/)).toBeInTheDocument();
-    await userEvent.type(wordBox(people), 'sepsis{Enter}');
+    // The same box: its text stays, and Enter takes it as a phrase.
+    await userEvent.type(termBox(people), '{Enter}');
     await saved(api, [{terms: [word('sepsis')]}]);
-    expect(wordBox(people)).toHaveValue('');
+    expect(termBox(people)).toHaveValue('');
   });
 
   it('a word with a quotation mark is refused with the reason', async () => {
     const api = start(blocks(['People', []]));
     const people = await findConcept('People');
-    await userEvent.type(wordBox(people), '"sepsis{Enter}');
+    await userEvent.type(termBox(people), '"sepsis{Enter}');
     expect(people.getByRole('alert')).toHaveTextContent('Leave out quotation marks and square brackets.');
-    expect(wordBox(people)).toHaveValue('"sepsis');
+    expect(termBox(people)).toHaveValue('"sepsis');
     await afterDelay();
     expect(api.puts).toHaveLength(0);
   });
@@ -219,7 +214,7 @@ describe('ConceptList', () => {
     await press('Remove three', people);
     expect(people.getByRole('button', {name: 'Remove one'})).toHaveFocus();
     await press('Remove one', people);
-    expect(wordBox(people)).toHaveFocus();
+    expect(termBox(people)).toHaveFocus();
     await saved(api, [{terms: []}]);
   });
 
@@ -235,7 +230,7 @@ describe('ConceptList', () => {
     expect(people.getByText('With narrower headings')).toBeInTheDocument();
     for (const role of ['textbox', 'button', 'checkbox', 'radio'])
       expect(people.queryAllByRole(role)).toEqual([]);
-    for (const name of ['Add a concept', 'Use Outcomes', 'Add sepsis to a concept'])
+    for (const name of ['Add a concept', 'Use Outcomes', 'Keywords of the protocol', 'Add sepsis'])
       expect(screen.queryByRole('button', {name})).toBeNull();
     expect(screen.queryByText(/goes to the U\.S\. National Library/)).toBeNull();
   });
@@ -257,17 +252,6 @@ describe('ConceptList', () => {
     expect(api.puts).toEqual([]);
   });
 
-  it('a phrase is added as nearby words', async () => {
-    const api = start(blocks(['People', []]));
-    const people = await findConcept('People');
-    await userEvent.click(people.getByRole('radio', {name: 'Nearby words'}));
-    expect(people.getByText('Finds the words next to each other, in any order.')).toBeInTheDocument();
-    await userEvent.type(wordBox(people), 'heart   failure');
-    await press('Add', people);
-    await saved(api, [{terms: [{kind: 'nearby', text: 'heart failure'}]}]);
-    expect(wordBox(people)).toHaveFocus();
-  });
-
   it('a phrase already added is switched to nearby words and back', async () => {
     const api = start(blocks(['People', [word('heart failure')]]));
     const people = await findConcept('People');
@@ -277,22 +261,6 @@ describe('ConceptList', () => {
     expect(row().getByRole('radio', {name: 'Nearby words'})).toBeChecked();
     await userEvent.click(row().getByRole('radio', {name: 'Exact phrase'}));
     await saved(api, [{terms: [word('heart failure')]}]);
-  });
-
-  it('one word or a wildcard cannot be added as nearby words, with the reason', async () => {
-    const api = start(blocks(['People', []]));
-    const people = await findConcept('People');
-    await userEvent.click(people.getByRole('radio', {name: 'Nearby words'}));
-    for (const text of ['sepsis', 'heart fail*']) {
-      await userEvent.clear(wordBox(people));
-      await userEvent.type(wordBox(people), `${text}{Enter}`);
-      expect(people.getByRole('alert')).toHaveTextContent(
-        'Nearby words need a phrase of two words or more, without *.',
-      );
-    }
-    await afterDelay();
-    expect(api.puts).toHaveLength(0);
-    expect(people.queryByRole('listitem')).toBeNull();
   });
 
   it('the row of one word, of a wildcard and of a heading offers no nearby words', async () => {
@@ -306,15 +274,15 @@ describe('ConceptList', () => {
   it('a name cleared and a term half typed stay in their boxes while another term is saved', async () => {
     const api = start(blocks(['People', []], ['Test', []]));
     const people = await findConcept('People');
-    await userEvent.type(wordBox(concept('Test')), 'half a te');
-    await userEvent.type(wordBox(people), 'sepsis{Enter}');
+    await userEvent.type(termBox(concept('Test')), 'half a te');
+    await userEvent.type(termBox(people), 'sepsis{Enter}');
     await userEvent.clear(nameBox(people));
     await saved(api, [
       {name: 'People', terms: [word('sepsis')]},
       {name: 'Test', terms: []},
     ]);
     expect(nameBox(people)).toHaveValue('');
-    expect(wordBox(concept('Test'))).toHaveValue('half a te');
+    expect(termBox(concept('Test'))).toHaveValue('half a te');
     await userEvent.tab();
     expect(nameBox(people)).toHaveValue('People');
     expect(api.puts).toHaveLength(1);
@@ -359,28 +327,28 @@ describe('ConceptList', () => {
     );
     const api = start(blocks(['People', []]));
     const people = await findConcept('People');
-    await userEvent.type(meshBox(people), 'heart failure{Enter}');
+    await lookUp(people, 'heart failure');
     await userEvent.click(await people.findByRole('button', {name: 'Heart Failure'}));
-    await userEvent.type(wordBox(people), 'sepsis{Enter}');
-    await userEvent.type(wordBox(people), 'half a wo');
+    await userEvent.type(nameBox(people), ' adults');
     answer();
-    await saved(api, [{terms: [word('sepsis'), HEART]}]);
-    expect(wordBox(people)).toHaveFocus();
-    expect(wordBox(people)).toHaveValue('half a wo');
+    await saved(api, [{name: 'People adults', terms: [HEART]}]);
+    // Who went elsewhere while MeSH answered keeps the focus there.
+    expect(nameBox(screen)).toHaveFocus();
+    expect(termBox(concept('People adults'))).toHaveValue('');
   });
 
-  it('a lookup started with the find button keeps the focus in the picker', async () => {
+  it('a lookup started with the find button keeps the focus in the box', async () => {
     const asked = serveMesh();
     start(blocks(['People', []]));
     const people = await findConcept('People');
-    await userEvent.type(meshBox(people), 'heart failure');
-    await press('Find a MeSH heading', people);
+    await userEvent.type(termBox(people), 'heart failure');
+    await press('Look up in MeSH', people);
     expect(await people.findByRole('button', {name: 'Heart Failure'})).toBeInTheDocument();
     expect(asked).toHaveLength(1);
-    expect(meshBox(people)).toHaveFocus();
+    expect(termBox(people)).toHaveFocus();
   });
 
-  it('a heading lookup that fails leaves the focus in the picker', async () => {
+  it('a heading lookup that fails leaves the focus in the box', async () => {
     serveMesh();
     server.use(
       http.post(MESH_HEADING, () =>
@@ -389,10 +357,10 @@ describe('ConceptList', () => {
     );
     start(blocks(['People', []]));
     const people = await findConcept('People');
-    await userEvent.type(meshBox(people), 'heart failure{Enter}');
+    await lookUp(people, 'heart failure');
     await userEvent.click(await people.findByRole('button', {name: 'Heart Failure'}));
     expect(await people.findByText(/MeSH did not answer/)).toBeInTheDocument();
-    expect(meshBox(people)).toHaveFocus();
+    expect(termBox(people)).toHaveFocus();
   });
 
   /** Holds the heading lookup until the returned function is called. */
@@ -415,13 +383,13 @@ describe('ConceptList', () => {
     const {asked, answer} = holdHeading();
     const api = start(blocks(['People', []]));
     const people = await findConcept('People');
-    const find = () => people.getByRole('button', {name: 'Find a MeSH heading'});
-    await userEvent.type(meshBox(people), 'heart failure{Enter}');
+    const find = () => people.getByRole('button', {name: 'Look up in MeSH'});
+    await lookUp(people, 'heart failure');
     await userEvent.click(await people.findByRole('button', {name: 'Heart Failure'}));
     await userEvent.keyboard('{Escape}');
     expect(people.queryByRole('button', {name: 'Heart Failure'})).toBeNull();
     expect(find()).toBeDisabled();
-    expect(meshBox(people)).toHaveAttribute('readonly');
+    expect(termBox(people)).toHaveAttribute('readonly');
     answer();
     await waitFor(() => expect(find()).toBeEnabled());
     await userEvent.click(find());
@@ -438,37 +406,38 @@ describe('ConceptList', () => {
     const {answer} = holdHeading();
     start(blocks(['People', []]));
     const people = await findConcept('People');
-    const status = people.getByRole('status');
+    const status = boxStatus(people);
     expect(status).toBeEmptyDOMElement();
-    await userEvent.type(meshBox(people), 'heart failure{Enter}');
+    await lookUp(people, 'heart failure');
     await waitFor(() => expect(status).toHaveTextContent('1 heading found.'));
     await userEvent.click(people.getByRole('button', {name: 'Heart Failure'}));
     expect(status).toHaveTextContent('Looking up in MeSH...');
     answer();
     await waitFor(() => expect(status).toHaveTextContent('Found Heart Failure.'));
-    await userEvent.type(meshBox(people), 'x');
+    await userEvent.type(termBox(people), 'x');
     expect(status).toBeEmptyDOMElement();
   });
 
-  it('the MeSH box is described by its message, and invalid when the text is the reason', async () => {
+  it('the box is described by its message, and invalid when the text is the reason', async () => {
     serveMesh([]);
     start(blocks(['People', []]));
     const people = await findConcept('People');
-    const box = meshBox(people);
+    const box = termBox(people);
     expect(box).toHaveAttribute('aria-invalid', 'false');
-    await userEvent.type(box, 'zzzz{Enter}');
+    await userEvent.type(box, 'zzzz');
+    await press('Look up in MeSH', people);
     await people.findByRole('alert');
     expect(box).toHaveAttribute('aria-invalid', 'true');
-    expect(box).toHaveAccessibleDescription('MeSH has no heading with this name.');
+    expect(box).toHaveAccessibleDescription(/MeSH has no heading with this name\./);
     await userEvent.type(box, 'z');
     expect(box).toHaveAttribute('aria-invalid', 'false');
-    expect(box).not.toHaveAccessibleDescription();
+    expect(box).not.toHaveAccessibleDescription(/MeSH/);
     server.use(
       http.post(MESH_SEARCH, () =>
         HttpResponse.json({ok: false, error: {code: 'EXTERNAL_SERVICE_ERROR', message: 'x'}}, {status: 502}),
       ),
     );
-    await userEvent.type(box, '{Enter}');
+    await press('Look up in MeSH', people);
     await people.findByRole('alert');
     expect(box).toHaveAccessibleDescription(/MeSH did not answer/);
     // The text is not at fault.
@@ -492,7 +461,7 @@ describe('ConceptList', () => {
     serveMesh(LONG.map((heading, i) => ({descriptor: `D00000${i}`, heading})));
     const api = start(blocks(['People', []]));
     const people = await findConcept('People');
-    await userEvent.type(meshBox(people), 'ventricular{Enter}');
+    await lookUp(people, 'ventricular');
     await people.findByRole('button', {name: `Add ${LONG[1]}`});
     beside(LONG[1], `Add ${LONG[1]}`, 'Add');
     await userEvent.click(beside(LONG[0], `Add ${LONG[0]}`, 'Add'));
@@ -503,7 +472,7 @@ describe('ConceptList', () => {
     serveMesh(undefined, LONG);
     const api = start(blocks(['People', []]));
     const people = await findConcept('People');
-    await userEvent.type(meshBox(people), 'heart failure{Enter}');
+    await lookUp(people, 'heart failure');
     await userEvent.click(await people.findByRole('button', {name: 'Heart Failure'}));
     await people.findByText('Synonyms from MeSH');
     beside(LONG[1], `Add ${LONG[1]}`, 'Add');
@@ -518,8 +487,8 @@ describe('ConceptList', () => {
       keywords: [LONG[0]],
     });
     await findConcept('People');
-    await userEvent.click(beside(LONG[0], `Add ${LONG[0]} to a concept`, 'Add'));
-    await userEvent.click(screen.getByRole('menuitem', {name: 'People'}));
+    await press('Keywords of the protocol');
+    await userEvent.click(beside(LONG[0], `Add ${LONG[0]}`, 'Add'));
     await saved(api, [{terms: [word(LONG[0])]}]);
     await userEvent.click(beside(LONG[1], `Use ${LONG[1]}`, 'Use'));
     await saved(api, [{name: 'People'}, {element: 'outcomes'}]);
@@ -528,15 +497,9 @@ describe('ConceptList', () => {
   it('a short one stays a button with its own words', async () => {
     start(blocks(['People', []]), {concepts: PROPOSALS, keywords: ['sepsis']});
     await findConcept('People');
-    expect(screen.getByRole('button', {name: 'Add sepsis to a concept'})).toHaveTextContent(/^sepsis$/);
+    await press('Keywords of the protocol');
+    expect(screen.getByRole('button', {name: 'Add sepsis'})).toHaveTextContent(/^sepsis$/);
     expect(screen.getByRole('button', {name: 'Use Outcomes'})).toHaveTextContent(/^Use Outcomes$/);
-  });
-
-  it('a long concept name wraps in the menu of a keyword, which is drawn outside the view', async () => {
-    start(blocks([LONG[0], []]), {keywords: ['sepsis']});
-    await findConcept(LONG[0]);
-    await press('Add sepsis to a concept');
-    expect(screen.getByRole('menu')).toHaveClass('wrap-anywhere');
   });
 
   const toasts = () => render(<Toaster />);
@@ -550,7 +513,7 @@ describe('ConceptList', () => {
     await findConcept('People');
     await press('Remove concept', concept('People'));
     expect(await screen.findByText('People removed')).toBeInTheDocument();
-    await userEvent.type(wordBox(concept('Test')), 'sepsis{Enter}');
+    await userEvent.type(termBox(concept('Test')), 'sepsis{Enter}');
     await saved(api, [{name: 'Test'}, {name: 'Extra'}]);
     await press('Undo');
     await saved(api, [
@@ -600,12 +563,9 @@ describe('ConceptList', () => {
     const people = await findConcept('People');
     const why = 'A concept takes up to 100 terms. Remove one to add another.';
     expect(people.getByText(why)).toBeInTheDocument();
-    expect(wordBox(people)).toHaveAccessibleDescription(why);
-    expect(meshBox(people)).toHaveAccessibleDescription(why);
+    expect(termBox(people)).toHaveAccessibleDescription(why);
+    expect(termBox(people)).toHaveAttribute('readonly');
     expect(concept('Test').queryByText(why)).toBeNull();
-    await press('Add sepsis to a concept');
-    const item = screen.getByRole('menuitem', {name: /People/});
-    expect(item).toHaveAttribute('aria-disabled', 'true');
-    expect(item).toHaveTextContent(why);
+    expect(people.getByRole('button', {name: 'Keywords of the protocol'})).toBeDisabled();
   });
 });
