@@ -27,7 +27,7 @@ import {isStarting, useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
 import {fieldLabel, PROTOCOL_KEYS, readValue, type FieldValue, type ProtocolFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
-import {editsOutsideSearches, isUnstarted} from '@/lib/protocol/ledger';
+import {editsOutsideSearches, holdsDraftBack, isUnstarted} from '@/lib/protocol/ledger';
 import {QUESTION_LIMIT} from '@/lib/protocol/rules';
 import {protocolKeys} from '@/lib/query-keys/protocol';
 import type {ProtocolDraftState} from '@/services/protocolDraftService';
@@ -177,10 +177,10 @@ function DraftNotices({doc, keptText}: {doc: ProtocolDocumentApi; keptText: stri
   const busy = start.isPending || chosen.isPending;
   const data = state.data;
   const draft = data?.draft;
-  const edited = useProtocolFact(doc, editsOutsideSearches);
+  const heldBack = useProtocolFact(doc, holdsDraftBack);
   const unread = useDocumentReadFailed(doc.projectId);
   // Done, but the page is still reading what it wrote: the same line waits, so focus has where to stay.
-  const arriving = draft?.status === 'done' && (doc.ledger.read.version ?? 0) < (draft.version ?? 0) && !edited && !unread;
+  const arriving = draft?.status === 'done' && (doc.ledger.read.version ?? 0) < (draft.version ?? 0) && !heldBack && !unread;
   const running = draft?.status === 'running' || arriving;
   // The panel under the review question says my own suggestion, while it is there and open.
   const offeredUnderQuestion = useProtocolFact(doc, (edits, ledger) => !(QUESTION in edits) && ledger.read.ai_fields.includes(QUESTION));

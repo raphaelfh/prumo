@@ -11,12 +11,12 @@ import {useProtocolFact} from '@/hooks/protocol/useProtocolFacts';
 import {t} from '@/lib/copy';
 import {fieldLabel, isFieldKey} from '@/lib/protocol/fields';
 import {fillCopy} from '@/lib/protocol/fillCopy';
-import {editsOutsideSearches} from '@/lib/protocol/ledger';
+import {holdsDraftBack} from '@/lib/protocol/ledger';
 import type {ProtocolDraft} from '@/services/protocolDraftService';
 
 /** A draft that filled fields: how many, what it could not, and whether the page shows them yet. */
 export function DoneLine({doc, draft, onCheckAgain}: {doc: ProtocolDocumentApi; draft: ProtocolDraft; onCheckAgain: () => void}) {
-  const holdsBack = useProtocolFact(doc, editsOutsideSearches);
+  const holdsBack = useProtocolFact(doc, holdsDraftBack);
   const unread = useDocumentReadFailed(doc.projectId);
   const goTo = useGoToField();
   const keptId = useId();
@@ -32,7 +32,7 @@ export function DoneLine({doc, draft, onCheckAgain}: {doc: ProtocolDocumentApi; 
         </p>
       );
     }
-    // With no edit that holds it back the page is about to read it, unless that read failed.
+    // With nothing that holds it back the page is about to read it, unless that read failed.
     if (!unread) return null;
     return (
       <div role="status" className={LINE}>

@@ -62,6 +62,14 @@ export const editsOutsideSearches = (edits: Edits): boolean =>
   keys(edits).some((key) => PROTOCOL_FIELDS[key].section !== 'searches');
 
 /**
+ * Whether a finished AI draft waits for the person: an edit outside the section Searches, or an edit
+ * there with a clash or a refused save still to settle. What the page does with the draft and what it
+ * says about it both ask this.
+ */
+export const holdsDraftBack = (edits: Edits, ledger: Ledger): boolean =>
+  editsOutsideSearches(edits) || (keys(edits).length > 0 && (ledger.clashes.length > 0 || ledger.refused !== null));
+
+/**
  * What the form holds that is not stored: the leaves that differ from the read, plus every field in
  * a clash or kept (whatever its value: choosing over a stored text is an edit even when the text is
  * the one the page was read with), plus every field `sent` by a write in flight whose form value is

@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 
 import {protocolReadWith} from '@/test/helpers/protocolFixtures';
 import {applyEdits, readValue, type Edits} from './fields';
-import {adopt, editsIn, editsOutsideSearches, isUnstarted, keep, newLedger, rebase, refuse, saveBody, settle} from './ledger';
+import {adopt, editsIn, editsOutsideSearches, holdsDraftBack, isUnstarted, keep, newLedger, rebase, refuse, saveBody, settle} from './ledger';
 
 const FUNDING = 'protocol_metadata.funding';
 
@@ -30,6 +30,21 @@ describe('editsOutsideSearches', () => {
     ['the title and the strategy', {review_title: 'x', search_strategy: 'x'}, true],
   ])('%s', (_name, edits, expected) => {
     expect(editsOutsideSearches(edits)).toBe(expected);
+  });
+});
+
+describe('holdsDraftBack', () => {
+  const free = newLedger(at(1));
+  const clashing = refuse(free, [{key: 'search_strategy', current: 'theirs'}], '');
+  it.each<[string, Edits, typeof free, boolean]>([
+    ['no edit', {}, free, false],
+    ['the strategy', {search_strategy: 'x'}, free, false],
+    ['the title', {review_title: 'x'}, free, true],
+    ['the strategy, in an open clash', {search_strategy: 'x'}, {...clashing, refused: null}, true],
+    ['the strategy, kept over a refusal that was not sent again', {search_strategy: 'x'}, keep(clashing), true],
+    ['a refusal with no edit left', {}, {...free, refused: {note: ''}}, false],
+  ])('%s', (_name, edits, ledger, expected) => {
+    expect(holdsDraftBack(edits, ledger)).toBe(expected);
   });
 });
 

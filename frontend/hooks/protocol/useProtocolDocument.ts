@@ -20,7 +20,7 @@ import {fillCopy} from '@/lib/protocol/fillCopy';
 import {
   adopt,
   editsIn,
-  editsOutsideSearches,
+  holdsDraftBack,
   isUnstarted,
   keep,
   needsNewBase,
@@ -166,15 +166,12 @@ export function useProtocolDocument(projectId: string, initial: ProtocolRead): P
 
   /** The start box shows over unsaved edits of Searches: a draft started there lands, and they stay edits or clash. */
   const draftLands = (newest: ProtocolRead, edited: Edits): boolean => {
-    const {read, clashes, refused} = latest.current;
     const drafted = finishedNow.current ?? 0;
     return (
-      drafted > (read.version ?? 0) &&
+      drafted > (latest.current.read.version ?? 0) &&
       (newest.version ?? 0) >= drafted &&
       Object.keys(edited).length > 0 &&
-      !editsOutsideSearches(edited) &&
-      clashes.length === 0 &&
-      refused === null
+      !holdsDraftBack(edited, latest.current)
     );
   };
 

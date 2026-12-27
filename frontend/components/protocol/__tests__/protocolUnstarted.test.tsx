@@ -163,4 +163,51 @@ describe('a draft that ends over unsaved edits', () => {
     await act(async () => release());
     await landed(view);
   });
+
+  /** A colleague stored other databases: the save from the box is refused, and the choice waits. */
+  async function refusedInTheBox(): Promise<Page> {
+    const view = await draftOverDatabases();
+    view.page.externalWrite({'protocol_metadata.databases': ['Embase']});
+    await userEvent.click(screen.getByRole('button', {name: 'save page'}));
+    await screen.findByRole('list', CLASHES);
+    return view;
+  }
+
+  /** The box, then the document, say that the draft is in and waits; neither says that the AI works. */
+  async function saysItWaits() {
+    expect(await screen.findByText(PENDING)).toBeInTheDocument();
+    expect(screen.queryByText(WAIT)).toBeNull();
+    expect(document.querySelector('.animate-spin')).toBeNull();
+    await userEvent.click(screen.getByRole('button', {name: 'Fill it in myself'}));
+    expect(await screen.findByLabelText('Title')).toHaveValue('');
+    expect(screen.getByText(PENDING)).toBeInTheDocument();
+    expect(screen.queryByText(RUNNING)).toBeNull();
+  }
+
+  it('with a clash on the databases open, the page says that the draft waits, and the choice lands it', async () => {
+    const view = await refusedInTheBox();
+    write(view);
+    await readDraft(view);
+    await saysItWaits();
+    await userEvent.click(screen.getByRole('button', {name: 'Keep mine'}));
+    await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('AI title'));
+    expect(view.page.stored('protocol_metadata.databases')).toEqual(['PubMed']);
+    expect(screen.queryByText(PENDING)).toBeNull();
+  });
+
+  it('after a Keep mine whose resend fails, the page says that the draft waits, and a save lands it', async () => {
+    const view = await refusedInTheBox();
+    server.use(
+      http.patch(ROUTE, () => HttpResponse.json({ok: false, error: {code: 'INTERNAL', message: 'boom'}}, {status: 500}), {once: true}),
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Keep mine'}));
+    await waitFor(() => expect(screen.queryByRole('list', CLASHES)).toBeNull());
+    write(view);
+    await readDraft(view);
+    await saysItWaits();
+    await userEvent.click(screen.getByRole('button', {name: 'save page'}));
+    await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue('AI title'));
+    expect(view.page.stored('protocol_metadata.databases')).toEqual(['PubMed']);
+    expect(screen.queryByText(PENDING)).toBeNull();
+  });
 });
