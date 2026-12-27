@@ -37,9 +37,10 @@ colour in Screening (next, with the same tokens); a PRESS workflow with roles; c
 **R1 Working strategy.** `search_strategies` stays as it is: autosaved, edited by reviewers and managers.
 
 **R2 Save to protocol.** Managers only, enforced on the server (`require_project_manager`: outsiders 403, as `PATCH
-/protocol`). `POST /projects/{id}/protocol/search`, body = `ProtocolSave` (`base_version`, `fields`, `keep`) +
+/protocol`). `POST /projects/{id}/protocol/search`, body = `ProtocolSave` (`base_version`, `fields`, `note`, `keep`) +
 `strategy_version` + `placement: "replace" | "append" | null`. `fields` holds only keys of the section `searches`, never
-`search_strategy`; dates and languages only when the strategy is text (R4). Otherwise 422. In ONE `versioned_write`,
+`search_strategy`; dates and languages only when the strategy is text (R4); `keep` holds only keys of the section. Otherwise 422,
+whose answer never repeats a key the caller sent unless it is a known one (`*` stands for it). In ONE `versioned_write`,
 locks in the order project, strategy:
 1. the strategy row's version is not `strategy_version` → 409 `STRATEGY_CHANGED`; empty query → 422;
 2. compute the protocol text (R3) and the limit fields (R4) from the locked rows;
@@ -48,15 +49,21 @@ locks in the order project, strategy:
    computed value equals the base**, unless `keep` names the stored value;
 4. insert the frozen row (R5), write the columns through `write_project_columns`.
 Returns the same `ProtocolRead` as `PATCH /protocol`. It never records an amendment, never writes outside the section, and
-no term or query text reaches a log, a span or an error message (the 409 details carry the text to the manager only).
+no term or query text reaches a log, a span or an error message (the 409 details carry the text to the manager only). The same
+request sent again after a lost answer, old `base_version` included, answers 200 and adds nothing.
 
 **R3 Protocol text.** Let P be the protocol's `search_strategy` now and Q the rendered query. The **query block** of P is a
 query text found in P exactly once as whole lines (it starts at the start of P or of a line and ends at the end of P or of a line).
+Among all candidates that have a block (the project's frozen rows and the working query), one whose block lies strictly inside another
+candidate's block is dropped, then the newest frozen row wins, else the working query.
 - P blank → Q.
-- P has the query block of a frozen row (newest first) or of the working query → only that block becomes Q; everything before
+- P has the query block of a frozen row or of the working query, chosen as above → only that block becomes Q; everything before
   and after it stays, so notes and the strategies of other databases written there survive.
 - otherwise P was typed: `replace` → Q; `append` → P, a blank line, `PubMed strategy:`, a line break, Q; `null` → 409
   `STRATEGY_TEXT_TYPED` with the current text, nothing written.
+- P also counts as typed when the text with its block replaced would not make R6 answer Q once Q's row is the newest (P also holds Q
+  elsewhere, or Q would complete an older, longer query). An older query elsewhere in P does not matter. `append` answers
+  `STRATEGY_TEXT_TYPED` too only when P with Q added would not make R6 answer Q either.
 
 **R4 Limits are edited once.** With a concept strategy, dates and languages are the strategy's limits and fill the protocol
 on save: ISO dates; language names in English joined by commas. An existing limit is written. A limit that does not exist, which
@@ -74,14 +81,15 @@ when the newest row has another `strategy_version`; it then cuts no protocol ver
 **R6 The protocol's query.** ONE resolver, `services/search/protocol_query.py`:
 | `origin` | when | query and document |
 |---|---|---|
-| `saved` | P has the query block of a frozen row, newest first; else of the working query | that row's, or the working one |
+| `saved` | P has the query block of a frozen row of this project; else of the working query | that row's, or the working one |
 | `typed` | else P is not blank (it may be prose) | none |
 | `none` | P is blank | none |
-A restore of an old protocol version therefore finds its frozen row again. `GET /projects/{id}/search-strategy/protocol`
+The candidates are chosen as in R3: a block strictly inside another candidate's block is dropped, then the newest wins. A restore of an old
+protocol version therefore finds its frozen row again. `GET /projects/{id}/search-strategy/protocol`
 (members; stranger 404) returns `origin`, `query_text`, `strategy_version`, `document`, `saved_at`, `saved_by_name`, `written` (R4's three
 values of that document), `databases`, `protocol_text`, `protocol_version`, `question_changed`. `protocol_version` = the
 newest version whose changed fields include `search_strategy`, else the baseline when it holds text; null before any version
-and while the stored text differs from the latest version (`stale`). `question_changed` = a later version changed the
+and while the stored `search_strategy` differs from the latest version (`stale`; other fields do not count). `question_changed` = a later version changed the
 question or a PICOTS element. The page asks again after every protocol write, restore, end of an AI draft and adoption of a
 newer protocol: the protocol's `base_version` is part of its query key.
 
@@ -89,13 +97,15 @@ newer protocol: the protocol's `base_version` is part of its query key.
 accept the stored version, whose text must equal the rendered document, or else a frozen row of that project with that
 `strategy_version`, whose text must equal **that row's `query_text`** and is not rendered again. `strategy_snapshot` also
 records `protocol_version` when the run is the protocol's, else null: for PubMed the text equals the resolver's; for a register
-the document used gives the resolver's query. Both are read before the source is asked. No column is added to `search_runs`.
+the document used equals the resolver's document, or gives its query. Both are read before the source is asked. No column is added to `search_runs`.
 
 **R8 "Same" and "different" compare query text**, never version numbers: the saved strategy's `query_text` against the
 resolver's. The search list compares each run with the resolver's query when `origin` is `saved`, else with the working one; the statement
 count stays fixed; the row says "Query differs from the protocol's" or "Query differs from the strategy in Search", never
-"earlier". Word asks the resolver too: the working query is printed, as "Working strategy, not in the protocol", only when it differs from
-the resolver's query or `origin` is not `saved`.
+"earlier". Word asks the resolver too: the working query is printed, as "Working strategy, not in the protocol", unless it equals
+the resolver's query, stands in P as whole lines beside it (not only inside a longer known query), or the whole field equals it
+apart from spacing. So no query that stands in P as rendered is printed twice; one typed with other spacing within a note is other
+text, as in R3, and the working query is then printed.
 
 **R9 Start box.** New pure rule `protocol_is_unstarted`: every field outside the section `searches` is empty. It decides
 the start box and the AI draft's question step (both places in `protocol_draft_runner`), and the "start with your
@@ -248,6 +258,10 @@ are the only ones), ROADMAP lines that still say searches stay outside prumo.
 
 - The protocol's query is found by its text, not by a link. Wrong: a hand edit inside the query makes the text "typed" and the next save asks; an edit around it does not.
 - A save keeps what a person wrote around the query. Wrong: an old note stays in the protocol until edited.
+- A query that stands inside a longer known query is not the protocol's. Wrong: a note line that happens to complete an older query makes that older one the protocol's until the next save.
+- A very short query, one word alone on a line of a note, still counts as the block. Wrong: that note line is replaced by the new query.
+- `question_changed` stays on after a save that changes nothing, because it cuts no version. Wrong: the notice stays until the query changes.
+- A register run is the protocol's by its document too, not only by its text. Wrong: none known; without it a new printing of the same document would lose the badge.
 - Typed text is never run directly. Wrong: one more click for people who typed a valid query.
 - The Import menu stays in Articles beside Sources. Wrong: two ways to the same dialog.
 - Random is refused above 9,999: PubMed lists no more, so the draw would not be random.
