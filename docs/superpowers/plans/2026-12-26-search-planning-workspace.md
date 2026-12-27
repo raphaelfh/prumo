@@ -21,6 +21,14 @@ owner: '@raphaelfh'
   - The items of the menu **Add a limit** (`LimitsSection.tsx`) get `[@media(pointer:coarse)]:min-h-11` in Task 6, as in `ProtocolState.tsx`.
   - `pubmedRoute`: add `**/api/v1/projects/*/searches/pubmed/**` to `OUTSIDE` (whichever of `workspace` and `titles` is built first), so that an unknown PubMed route fails the test; the specific routes are registered later and answer first.
   - End-to-end runs on this machine use the installed browser through `pw.local.config.ts`, `e2e-env.sh` and `e2e-up.sh` of the rollout ledger (`.superpowers/ledgers/2026-12-26-search-planning-rollout/e2e/`), copied into the slice's workspace; never a download.
+- **Rulings of the final review (they win over the text below).**
+  - A figure is `earlier` also beside an unsaved edit that changes what it is about: `count` by the concept's own terms, `without` by the other concepts and the limits. A rename or a reason dims nothing.
+  - The peer-review form says every change it finds, the review and the query, in one alert. What it was opened on moves on only for what it looked at.
+  - After a 409 on the counts, **Count again** is off with `countClosedReading` while the other version is read, and on again if that reading fails.
+  - Keywords never show beside MeSH headings. With text in the box they stand under `keywords`; both lists have a name. Keywords that differ only in case or spaces show once, as first written.
+  - `nearbyHelp` is a line on screen while **Add as nearby words** is offered.
+  - The names of a heading go as another heading is asked. "MeSH gives no other name to add." after the last one was added is accepted.
+  - A closed concept says `closedBox` when its empty box holds a problem, and `closedNames` when names from MeSH wait. A lookup that found no name is not said there.
 - **Start gate.** Slices `server` and `place` are in `origin/dev`, and `dev` is merged into this branch: `test -f frontend/components/protocol/search/ProtocolSearchView.tsx && test -f frontend/e2e/_fixtures/pubmed-route.ts && grep -q "ConceptCountsRequest" frontend/types/api/schema.d.ts` exits 0. Else stop.
 - **Before Task 1**, copy this plan and the spec from `/Users/agent/claude-remote/Apps/prumo/.claude/worktrees/search-query` over the same paths here, then see that "Checked against the code of `place`" below still holds.
 - Work only in this worktree. `npm ci --prefer-offline` if `node_modules` is empty. Never a bare `git stash`. The local database is shared: never `make db-fresh` or `reset-db`, no migration. Never print `backend/.env`.
@@ -65,6 +73,8 @@ Expected: exit 0 and no line with `FAIL`. Never `scripts/fitness/run_all.sh`. "R
 2. The bar says `strategy.checkingPubmed`, as the pane then does, instead of `search.checking`.
 3. The tests of `titles` that read the total from the whole screen are scoped to the pane: `StrategyCheckPane.test.tsx` "a check that fails keeps the last total" and "while the total is asked it says Checking PubMed".
 4. A new test in `StrategyNarrow.test.tsx`, "a check that fails keeps the last total in the bar too": 812, an edit, a 502 → bar "812 records · earlier", dimmed.
+5. In `StrategyCheckPane.tsx`, both `visible` (`titles`) and `paneRef` (this slice) stay in the prop list and in the destructuring; `const pane = useRef` goes and `outdatedId` stays. The rule of an outdated total is `isOutdated` of `useStrategyCheck.ts`, for the pane and the bar. `counts` has `closed`.
+6. `StrategyNarrow.test.tsx`, "the bar: %s", row "the first check": `Checking...` becomes `Checking PubMed` (with item 2).
 
 If `titles` is second, the PR text of this slice hands it the list.
 
@@ -95,7 +105,7 @@ If `dev` differs from this when Task 1 starts, adapt the step that names it and 
 - **In sight.** Opening a concept closes a longer one above it, and the pressed header could jump off the screen. After a press, Use X, Undo or a removal, the header of the concept that opened is kept inside the scroll pane, moved as little as needed and without animation. Arrival and another version scroll nothing.
 - **Closed** is the `hidden` attribute on the panel: everything stays mounted, nothing in it is reached by Tab or reader.
 - **Header:** `h3 > button[aria-expanded][aria-controls]` with chip, name, "3 terms", figure, chevron. Under it, outside the button, one `role="status"` line that is always mounted, empty while open, and tied to the button by `aria-describedby`.
-- **What the line says when closed**, each only when true, joined by " · ", in this order: Name not saved; Term not added; Looking up in MeSH; Choose a MeSH heading; Suggesting; N suggestions; No other term suggested; Suggestions need a look (unread, refused, failed, or a choice not recorded). A refused text is "Term not added": it is still in the box.
+- **What the line says when closed**, each only when true, joined by " · ", in this order: Name not saved; Term not added; Looking up in MeSH; Choose a MeSH heading; Add a term needs a look; Names from MeSH; Suggesting; N suggestions; No other term suggested; Suggestions need a look (unread, refused, failed, or a choice not recorded). A refused text is "Term not added": it is still in the box.
 - **The box.** Enter adds the text as a phrase. While it has text, the ways to add stand under it as plain buttons: they are reached by Tab, by Down from the box, and by touch. With no text, the keywords of the protocol are behind one button. A pasted list or query becomes one line, as today, and is refused with today's reasons, still in the box.
 - **Nearby words** is offered only for a text that can be nearby (two words or more, no `*`): the refusal sentence goes.
 - **Keywords:** those the concept does not have; with text in the box, only those that contain it, in any case.
@@ -126,6 +136,7 @@ If `dev` differs from this when Task 1 starts, adapt the step that names it and 
 | `recordsOne` `recordsMany` `earlier` | 1 record · {{n}} records · earlier | 4 |
 | `alone` | alone, without the limits (read out, not drawn) | 4 |
 | `without` `withoutNotCounted` | Without this concept: {{records}} · Without this concept: not counted | 4 |
+| `closedBox` `closedNames` `meshHeadings` `countClosedReading` | Add a term needs a look · Names from MeSH · MeSH headings · The strategy was changed elsewhere and is being read again. | final review |
 | `countsQuota` | Too many counts. Wait a minute, then press Count again. | 4 |
 | `review` `reviewHelp` | Peer review · Optional. Somebody else reads the query before it is run. | 5 |
 | `addReview` `newReview` `editReview` `removeReview` | Record a review · Record a new review · Edit · Remove the review | 5 |
@@ -312,7 +323,7 @@ export function scrollIntoPane(el: HTMLElement, block?: 'start' | 'center' | 'ne
   - `ConceptAccordion.test.tsx`:
     - "the first is open on arrival, and opening one closes the other"; "pressing the open one closes it"; "the header has number, name, terms" (accessible name holds "Concept 2", the name, "1 term"; "3 terms").
     - "what is half typed survives closing and is said in the header": type `hea` in c1, open c2 → c1 says "Term not added"; reopen → box holds `hea`, line empty.
-    - `it.each` "closed, it says: %s": Name not saved (over 200 characters); Term not added (a refused quote, whose alert is there on reopening); Looking up in MeSH (held); Choose a MeSH heading; Suggesting; 1 suggestion; 2 suggestions; No other term suggested; Suggestions need a look (failed run; unread; choice not recorded).
+    - `it.each` "closed, it says: %s": Name not saved (over 200 characters); Term not added (a refused quote, whose alert is there on reopening); Looking up in MeSH (held); Choose a MeSH heading; Add a term needs a look; Names from MeSH; Suggesting; 1 suggestion; 2 suggestions; No other term suggested; Suggestions need a look (failed run; unread; choice not recorded).
     - "two things at once are both said": "Term not added · 2 suggestions".
     - "a suggestion that arrives in a closed concept is said there": start in c1, open c2, the poll answers → `conceptStatus` of c1 is the same node as before and says "2 suggestions"; focus and open concept unchanged; opened, the list is there.
     - "a heading picked before closing goes in, and the focus stays where the person is".
