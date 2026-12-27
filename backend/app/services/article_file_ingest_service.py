@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
+from app.worker.queue_health import QueueUnavailableError, is_queue_available
 from app.worker.tasks.parsing_tasks import parse_article_file_task
 
 
@@ -27,9 +28,18 @@ class ArticleFileIngestService:
     ) -> str:
         """Enqueue parse_article_file_task for a freshly created ArticleFile.
 
+        Blocking, so the API calls it through ``asyncio.to_thread``. The probe comes first
+        because its timeouts are short: with the broker away, a publish tries again for
+        about 20 seconds before it raises.
+
         Returns:
             The Celery task id.
+
+        Raises:
+            QueueUnavailableError: the broker did not answer; nothing was published.
         """
+        if not is_queue_available():
+            raise QueueUnavailableError("the queue did not answer")
         async_result = parse_article_file_task.delay(
             article_file_id=str(article_file_id),
             project_id=str(project_id),

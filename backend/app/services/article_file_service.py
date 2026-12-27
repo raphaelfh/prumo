@@ -10,6 +10,7 @@ scheduling.
 
 from __future__ import annotations
 
+import asyncio
 from uuid import UUID
 
 from fastapi import status
@@ -155,13 +156,16 @@ class ArticleFileService:
         # Commit BEFORE enqueue: the Celery task loads the row in its own session.
         await self._db.commit()
         await self._db.refresh(article_file)
-        await self._enqueue_or_mark_failed(
+        if not await self._enqueue_or_mark_failed(
             article_file, project_id=project_id, user_id=user_id, trace_id=trace_id
-        )
+        ):
+            return article_file  # the queue is away: the next upload sweeps
         # Clean up this article's older unregistered uploads. Best effort: it can
         # never change the answer for the file that was just registered.
         try:
-            enqueue_storage_sweep(project_id=project_id, article_id=article_id)
+            await asyncio.to_thread(
+                enqueue_storage_sweep, project_id=project_id, article_id=article_id
+            )
         except Exception as exc:
             logger.warning(
                 "article_storage_sweep_enqueue_failed",
@@ -208,7 +212,9 @@ class ArticleFileService:
     ) -> bool:
         """Enqueue the parse; True when queued, else the row is committed ``parse_failed``."""
         try:
-            ArticleFileIngestService().enqueue_parse_at_ingest(
+            # A publish blocks while the broker is away: on the event loop, every request would wait.
+            await asyncio.to_thread(
+                ArticleFileIngestService().enqueue_parse_at_ingest,
                 article_file_id=article_file.id,
                 project_id=project_id,
                 user_id=user_id,
