@@ -3,23 +3,26 @@ import {X} from 'lucide-react';
 import {useId, useRef, useState} from 'react';
 
 import {IconButton} from '@/components/patterns/IconButton';
-import {LIMIT_COPY, LimitDialog, type LimitKind} from '@/components/search/strategy/LimitDialog';
+import {LIMIT_COPY, LimitDialog, type LimitKind, type LimitValues} from '@/components/search/strategy/LimitDialog';
 import {Button} from '@/components/ui/button';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import {SECTION_HEADING} from '@/components/ui/typography';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
-import type {OnUnfinished} from '@/hooks/search/useUnfinished';
+import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
 import {fill} from '@/lib/reporting/fill';
 import type {BlocksStrategy} from '@/lib/search/strategyDocument';
 
 const KINDS: LimitKind[] = ['dates', 'languages', 'types', 'humans'];
+const NOTHING_WRITTEN: LimitValues = {from: '', to: '', chosen: [], reason: ''};
 
 interface LimitsSectionProps {
   document: BlocksStrategy;
   canReview: boolean;
   locked: boolean;
+  /** The view is on screen: its dialog waits while it is not. */
+  visible: boolean;
   onEdit: StrategyDraft['edit'];
   onUnfinished: OnUnfinished;
 }
@@ -32,17 +35,24 @@ function detailOf(kind: LimitKind, limits: NonNullable<BlocksStrategy['limits']>
   return [from && `${t('strategy', 'from')} ${from}`, to && `${t('strategy', 'to')} ${to}`].filter(Boolean).join(' ');
 }
 
-export function LimitsSection({document, canReview, locked, onEdit, onUnfinished}: LimitsSectionProps) {
+export function LimitsSection({document, canReview, locked, visible, onEdit, onUnfinished}: LimitsSectionProps) {
   const titleId = useId();
   const section = useRef<HTMLElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   /** The kind picked in the menu: its dialog opens once the menu has closed. */
   const picked = useRef<LimitKind | null>(null);
   const [dialog, setDialog] = useState<{kind: LimitKind; open: boolean}>({kind: 'dates', open: false});
+  // Held here, not by the dialog: hidden with the view, it comes back as it was written.
+  const [values, setValues] = useState(NOTHING_WRITTEN);
+  const {from, to, chosen, reason} = values;
+  useUnfinished(dialog.open && [from, to, ...chosen, reason].some((value) => value.trim() !== ''), onUnfinished);
   const limits = document.limits ?? {};
   const applied = KINDS.filter((kind) => limits[kind]);
   const unset = KINDS.filter((kind) => !limits[kind]);
-  const close = () => setDialog((shown) => ({...shown, open: false}));
+  const close = () => {
+    setDialog((shown) => ({...shown, open: false}));
+    setValues(NOTHING_WRITTEN);
+  };
   const fallback = () => addButton.current ?? focusableUntilBlur(section.current);
 
   return (
@@ -112,7 +122,9 @@ export function LimitsSection({document, canReview, locked, onEdit, onUnfinished
       {canReview && (
         <LimitDialog
           kind={dialog.kind}
-          open={dialog.open}
+          open={visible && dialog.open}
+          values={values}
+          onChange={(change) => setValues((now) => ({...now, ...change}))}
           locked={locked}
           onClose={close}
           onAdd={(limit) => {
@@ -120,7 +132,6 @@ export function LimitsSection({document, canReview, locked, onEdit, onUnfinished
             close();
           }}
           onCloseAutoFocus={(event) => returnFocus(event, addButton.current, fallback)}
-          onUnfinished={onUnfinished}
         />
       )}
     </section>

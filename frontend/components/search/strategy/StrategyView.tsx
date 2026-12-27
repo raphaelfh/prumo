@@ -231,6 +231,7 @@ export function StrategyView(props: StrategyViewProps) {
                 document={strategyDocument}
                 canReview={canReview}
                 locked={conflict !== null}
+                visible={visible}
                 onEdit={draft.edit}
                 onUnfinished={onUnfinished}
               />
@@ -249,7 +250,8 @@ export function StrategyView(props: StrategyViewProps) {
         </>
       )}
       <StartOverDialog
-        open={startingOver}
+        // A dialog is not hidden with the view: it waits.
+        open={visible && startingOver}
         onClose={() => setStartingOver(false)}
         onConfirm={() => {
           setStartingOver(false);

@@ -14,7 +14,6 @@ import {
 } from '@/components/ui/dialog';
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
-import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
 import {oneLine, type BlocksStrategy} from '@/lib/search/strategyDocument';
@@ -65,18 +64,27 @@ const FIRST_DAY = '1800-01-01';
 const LAST_DAY = '3000-12-31';
 const MAX_REASON_LENGTH = 300;
 
+/** What is written in the dialog. Its holder keeps it, so it is still there when the dialog comes back on screen. */
+export interface LimitValues {
+  from: string;
+  to: string;
+  chosen: string[];
+  reason: string;
+}
+
 const PROBLEM_COPY = {reason: 'needReason', choice: 'needChoice', date: 'needDate', part: 'partDate'} as const;
 type Problem = keyof typeof PROBLEM_COPY;
 
 interface LimitDialogProps {
   kind: LimitKind;
   open: boolean;
+  values: LimitValues;
+  onChange: (change: Partial<LimitValues>) => void;
   /** A conflict waits for its answer: nothing can be added. */
   locked: boolean;
   onClose: () => void;
   onAdd: (limit: Partial<Limits>) => void;
   onCloseAutoFocus: (event: Event) => void;
-  onUnfinished: OnUnfinished;
 }
 
 export function LimitDialog({kind, open, onClose, onCloseAutoFocus, ...form}: LimitDialogProps) {
@@ -88,26 +96,26 @@ export function LimitDialog({kind, open, onClose, onCloseAutoFocus, ...form}: Li
         // Only *Humans* has a description.
         {...(kind !== 'humans' && {'aria-describedby': undefined})}
       >
-        <LimitForm kind={kind} open={open} onClose={onClose} {...form} />
+        <LimitForm kind={kind} onClose={onClose} {...form} />
       </DialogContent>
     </Dialog>
   );
 }
 
-/** Mounted with the dialog's content, so each opening starts empty. */
-function LimitForm({kind, open, locked, onClose, onAdd, onUnfinished}: Omit<LimitDialogProps, 'onCloseAutoFocus'>) {
+/** Mounted with the dialog's content: what it said of a problem goes with it. */
+function LimitForm({kind, values, onChange, locked, onClose, onAdd}: Omit<LimitDialogProps, 'open' | 'onCloseAutoFocus'>) {
   const id = useId();
   const fromRef = useRef<HTMLInputElement>(null);
   const toRef = useRef<HTMLInputElement>(null);
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [chosen, setChosen] = useState<string[]>([]);
-  const [reason, setReason] = useState('');
+  const {from, to, chosen, reason} = values;
   const [problem, setProblem] = useState<Problem | null>(null);
   /** The date boxes typed in part, when that is the problem. */
   const [partial, setPartial] = useState<('from' | 'to')[]>([]);
-  // A closed dialog may stay mounted while it fades: it holds nothing any more.
-  useUnfinished(open && [from, to, ...chosen, reason].some((value) => value.trim() !== ''), onUnfinished);
+
+  const change = (written: Partial<LimitValues>) => {
+    onChange(written);
+    setProblem(null);
+  };
 
   const badDates = () =>
     (!from && !to) ||
@@ -150,8 +158,8 @@ function LimitForm({kind, open, locked, onClose, onAdd, onUnfinished}: Omit<Limi
   const badBox = (name: 'from' | 'to') => problem === 'date' || (problem === 'part' && partial.includes(name));
   const choices = kind === 'languages' ? LANGUAGES : kind === 'types' ? TYPES : [];
   const dates = [
-    {name: 'from', ref: fromRef, value: from, set: setFrom},
-    {name: 'to', ref: toRef, value: to, set: setTo},
+    {name: 'from', ref: fromRef, value: from},
+    {name: 'to', ref: toRef, value: to},
   ] as const;
 
   return (
@@ -170,7 +178,7 @@ function LimitForm({kind, open, locked, onClose, onAdd, onUnfinished}: Omit<Limi
       <DialogBody className="space-y-3 text-[13px]">
         {kind === 'dates' && (
           <div className="grid grid-cols-2 gap-2">
-            {dates.map(({name, ref, value, set}) => (
+            {dates.map(({name, ref, value}) => (
               <div key={name} className="grid gap-2">
                 <Label htmlFor={`${id}-${name}`}>{t('strategy', name)}</Label>
                 <Input
@@ -183,10 +191,7 @@ function LimitForm({kind, open, locked, onClose, onAdd, onUnfinished}: Omit<Limi
                   aria-invalid={badBox(name)}
                   aria-describedby={badBox(name) ? `${id}-problem` : undefined}
                   value={value}
-                  onChange={(event) => {
-                    set(event.target.value);
-                    setProblem(null);
-                  }}
+                  onChange={(event) => change({[name]: event.target.value})}
                 />
               </div>
             ))}
@@ -203,10 +208,9 @@ function LimitForm({kind, open, locked, onClose, onAdd, onUnfinished}: Omit<Limi
               <label key={choice} className="flex items-center gap-1.5">
                 <Checkbox
                   checked={chosen.includes(choice)}
-                  onCheckedChange={(checked) => {
-                    setChosen((now) => (checked === true ? [...now, choice] : now.filter((n) => n !== choice)));
-                    setProblem(null);
-                  }}
+                  onCheckedChange={(checked) =>
+                    change({chosen: checked === true ? [...chosen, choice] : chosen.filter((name) => name !== choice)})
+                  }
                 />
                 {kind === 'languages' ? t('strategy', choice as Language) : choice}
               </label>
@@ -222,10 +226,7 @@ function LimitForm({kind, open, locked, onClose, onAdd, onUnfinished}: Omit<Limi
             aria-invalid={problem === 'reason'}
             aria-describedby={describedBy('reason')}
             value={reason}
-            onChange={(event) => {
-              setReason(oneLine(event.target.value));
-              setProblem(null);
-            }}
+            onChange={(event) => change({reason: oneLine(event.target.value)})}
           />
         </div>
         {problem && (
