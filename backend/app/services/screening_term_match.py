@@ -64,7 +64,7 @@ _Kind = Literal["run", "solo", "mark", "join", "other"]
 _Gap = Literal["none", "join", "break"]
 
 
-@dataclass(slots=True)
+@dataclass(frozen=True, slots=True)
 class _Word:
     cased: str
     solo: bool  # a letter of a script without spaces
@@ -125,7 +125,8 @@ def _kind_of(char: str) -> _Kind:
 
 
 def _split(text: str) -> list[_Word]:
-    words: list[_Word] = []
+    # The letters are joined once at the end: a pasted file can be one word of 100,000.
+    words: list[tuple[list[str], bool, _Gap]] = []
     gap: _Gap = "none"
     inside = False  # the character before belongs to the last word
     for char in text:
@@ -134,12 +135,12 @@ def _split(text: str) -> list[_Word]:
                 gap = "break" if kind == "other" else ("join" if gap == "none" else gap)
                 inside = False
                 continue
-            if inside and (kind == "mark" or (kind == "run" and not words[-1].solo)):
-                words[-1].cased += folded
+            if inside and (kind == "mark" or (kind == "run" and not words[-1][1])):
+                words[-1][0].append(folded)
                 continue
-            words.append(_Word(folded, solo=kind == "solo", gap=gap))
+            words.append(([folded], kind == "solo", gap))
             gap, inside = "none", True
-    return words
+    return [_Word("".join(letters), solo, gap) for letters, solo, gap in words]
 
 
 @lru_cache(maxsize=4096)
