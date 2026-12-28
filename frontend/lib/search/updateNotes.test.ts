@@ -63,6 +63,11 @@ describe('updateNotes', () => {
     expect(updateNotes(offer(), null, last('asthma[tiab]'), TODAY, who)).toEqual([]);
   });
 
+  it('names nobody while it is not known who can save it', () => {
+    const who = {unsaved: false, canSave: null};
+    expect(updateNotes(offer({from: 'working'}), null, last('asthma[tiab]'), TODAY, who)).toEqual(['Not in the protocol yet.']);
+  });
+
   it('says that the strategy in Search has unsaved changes, of the working strategy only', () => {
     expect(updateNotes(offer({from: 'working'}), null, last('wheeze'), TODAY, {unsaved: true, canSave: false})).toEqual([NOT_SAVED, UNSAVED, DIFFERS]);
     expect(updateNotes(offer(), null, last('wheeze'), TODAY, {unsaved: true, canSave: false})).toEqual([DIFFERS]);

@@ -132,6 +132,7 @@ New keys in `lib/copy/search.ts` unless another module is named; **T** = task.
 | `typedByHand` | The protocol's text was typed by hand | 3 |
 | `checkTyped` | Check it as a PubMed query | 3 |
 | `runWorking` | Run the working strategy | 3 |
+| `workingNotThere` (not known yet who can save to the protocol) | Not in the protocol yet. | 3 |
 | `workingNotSaved` | Not in the protocol yet. A manager saves it in Search. | 3 |
 | `workingSaveIt` (who can save to the protocol) | Not in the protocol yet. Save it to the protocol in Search. | 3 |
 | `workingTooMany` | Strategy in Search: {{count}} records. One search can bring in {{limit}}. | 3 |

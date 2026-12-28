@@ -223,7 +223,8 @@ Section **Searches** keeps its fields. `search_strategy` shows its text, "Same a
 - PubMed planned: **Run and import N** with the protocol's query (`saved`); `typed`: "The protocol's text was typed by hand"
   with **Check it as a PubMed query** (opens the paste box filled) and, when there is a working strategy, **Run the working
   strategy** with "Not in the protocol yet. Save it to the protocol in Search." for who can save to the protocol (as **Save to
-  protocol** in Search), else "Not in the protocol yet. A manager saves it in Search."; `none`: **Run the working strategy** when there is
+  protocol** in Search), else "Not in the protocol yet. A manager saves it in Search."; while it is not known who can save, only
+  "Not in the protocol yet.", also in the box of **Update search**, whose line follows the answer; `none`: **Run the working strategy** when there is
   one, else **Build a search**. Above 9,999 the run is off, says why, and offers **Split and run in parts**: the paste box with
   the protocol's query and the existing advice. No text tells the person to change the strategy's own dates to split it.
 - A count names its strategy when it is not the protocol's ("Strategy in Search: 812 records"), also above the limit and when
@@ -234,7 +235,8 @@ Section **Searches** keeps its fields. `search_strategy` shows its text, "Same a
   (`saved`) or a stored working strategy, never for a typed text. The line on what is sent to PubMed stands under the row.
 - On each return to the view, when the window is looked at again and after a refused or lost run, the protocol's query and the list of searches are
   both read again, and Run is off until both have answered. When a press sends nothing (R7), the row is drawn again and says why: the query
-  changed, PubMed was searched meanwhile, or the two could not be read, with **Try again**, which reads and never runs.
+  changed, PubMed was searched meanwhile, or what could not be read (the protocol, the searches, or both, also in the toast of a person
+  who left), with **Try again**, which reads and never runs.
 - One run of a source at a time in a project: a person who leaves Articles during a run and comes back finds it under way, in the row, the
   paste box and the ClinicalTrials.gov panel, and nothing sends a second one.
 - What could not be read is named alone (the protocol, the searches, or both) and said once on the page, with one **Try again**: by the open panel that needs it, else by PubMed's row while it

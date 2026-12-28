@@ -37,6 +37,7 @@ export const search = {
     runWorking: 'Run the working strategy',
     workingCount: 'Strategy in Search: {{records}}',
     workingTooMany: 'Strategy in Search: {{count}} records. One search can bring in {{limit}}.',
+    workingNotThere: 'Not in the protocol yet.',
     workingNotSaved: 'Not in the protocol yet. A manager saves it in Search.',
     workingSaveIt: 'Not in the protocol yet. Save it to the protocol in Search.',
     workingUnsaved: 'The strategy in Search has changes that are not saved.',

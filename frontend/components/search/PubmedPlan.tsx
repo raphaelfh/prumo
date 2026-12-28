@@ -23,6 +23,7 @@ import {
   tooLargeMessage,
 } from '@/lib/search/searchErrors';
 import {runLabel} from '@/lib/search/sources';
+import {notInProtocolYet} from '@/lib/search/updateNotes';
 import {cn} from '@/lib/utils';
 
 /** What could not be read. One place of the page says it, under `id`; every other one points there. */
@@ -41,8 +42,8 @@ export interface PubmedPlanSource extends Pick<FreshSources, 'sources' | 'state'
   /** The strategy in Search; it is only read here. */
   reading: StrategyReading;
   offer: QueryOnOffer | null;
-  /** The person may save the strategy to the protocol. */
-  canSave: boolean;
+  /** The person may save the strategy to the protocol; `null`: not known. */
+  canSave: boolean | null;
   /** Held by the section: what a press said outlives the offer it was made on. */
   run: Pick<ReturnType<typeof useRunPubmedQuery>, 'isBusy' | 'error' | 'variables'>;
   /** A pasted query is running. */
@@ -187,7 +188,7 @@ export function PubmedPlan(props: PubmedPlanProps) {
             </p>
           )}
           {offers && offer?.from === 'working' && (
-            <p className="text-muted-foreground">{t('search', canSave ? 'workingSaveIt' : 'workingNotSaved')}</p>
+            <p className="text-muted-foreground">{notInProtocolYet(canSave)}</p>
           )}
           {unsaved && <p id={unsavedId}>{t('search', 'workingUnsaved')}</p>}
         </div>

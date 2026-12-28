@@ -53,20 +53,21 @@ import type {SearchStarted, SearchRow} from '@/services/searchService';
 import {usePubmedImportRuns, type RunFrom} from '@/stores/pubmedImportRuns';
 
 /**
- * What is in the paste box. `seed` is the text a row put there, `notes` its lines on why; `load` remounts
- * the panel. `version`: the seed is the query on offer, and runs as such for as long as it is not edited.
+ * What is in the paste box. `seed` is the text a row put there, `notes` its lines on why, for who may save to
+ * the protocol as it is known by then; `load` remounts the panel. `version`: the seed is the query on offer,
+ * and runs as such for as long as it is not edited.
  */
 interface Box {
   text: string;
   seed: string;
   load: number;
   title: BoxTitle;
-  notes: string[];
+  notes: (canSave: boolean | null) => string[];
   version: number | null;
   /** The PubMed runs known as an update was opened: one more since then stops it once. `null`: those shown. */
   seen: string[] | null;
 }
-const EMPTY_BOX: Box = {text: '', seed: '', load: 0, title: 'pasteOpen', notes: [], version: null, seen: null};
+const EMPTY_BOX: Box = {text: '', seed: '', load: 0, title: 'pasteOpen', notes: () => [], version: null, seen: null};
 
 /** The log panel besides its form. `session` remounts it; `saved` is the search its first file made. */
 const EMPTY_LOG = {session: 0, saved: null as LoggedSearch | null, lostAt: null as number | null};
@@ -118,9 +119,9 @@ export function SearchSection({projectId}: {projectId: string}) {
   const working = reading.document ? reading.saved : null;
   // Until the protocol was read nobody knows whether it holds a query of its own.
   const offer = sources.answered ? queryOnOffer(sources.read, working) : null;
-  // Who may save to the protocol, as Search decides it: asked only when a line depends on it.
+  // Who may save to the protocol, as Search decides it: asked only when a line depends on it, `null` until answered.
   const asksWho = data?.can_review === true && offer?.from === 'working';
-  const canSave = useProtocolRead(projectId, asksWho).data?.can_edit ?? false;
+  const canSave = useProtocolRead(projectId, asksWho).data?.can_edit ?? null;
   const differs = working !== null && sources.read !== null && searchState(sources.read, working.query_text) === 'different';
   const pubmedReady = reading.document !== null || (sources.read !== null && sources.read.origin !== 'none');
   const groups = sourceGroups(data?.searches ?? [], sources.read?.databases ?? [], pubmedReady);
@@ -377,7 +378,10 @@ export function SearchSection({projectId}: {projectId: string}) {
     if (row.source === 'clinicaltrials') return openRegister();
     if (!offer) return;
     const strategy = offer.from === 'protocol' ? sources.read?.document : working?.document;
-    const notes = updateNotes(offer, strategy ?? null, row, localToday(), {unsaved: reading.unsaved, canSave});
+    const today = localToday();
+    const {unsaved: notStored} = reading;
+    const notes: Box['notes'] = (maySave) =>
+      updateNotes(offer, strategy ?? null, row, today, {unsaved: notStored, canSave: maySave});
     openBox(offer.query, 'updateSearch', {notes, version: offer.version, seen: shownRuns()});
   };
 
@@ -483,7 +487,7 @@ export function SearchSection({projectId}: {projectId: string}) {
           projectId={projectId}
           text={box.text}
           title={box.title}
-          notes={box.notes}
+          notes={box.notes(canSave)}
           update={box.version === null ? null : {hold: updateHold}}
           unread={unread}
           rowBusy={planRun.isBusy}
@@ -664,7 +668,7 @@ export function SearchSection({projectId}: {projectId: string}) {
               onRun: runOffer,
               onSearch,
               onOpenBox: (text, title) =>
-                openBox(text, title, title === 'splitAndRun' ? {notes: [t('search', 'tooManySplit')]} : {}),
+                openBox(text, title, title === 'splitAndRun' ? {notes: () => [t('search', 'tooManySplit')]} : {}),
             }}
             onSearchRegister={openRegister}
             onLog={logSource}
