@@ -18,6 +18,7 @@ import {focusableUntilBlur} from '@/lib/dialogOpener';
 import {fill} from '@/lib/reporting/fill';
 import {checkFailureMessage} from '@/lib/search/searchErrors';
 import {hasQuery} from '@/lib/search/strategyDocument';
+import {cn} from '@/lib/utils';
 
 interface StrategyCheckPaneProps {
   projectId: string;
@@ -73,9 +74,12 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
       ref={paneRef}
       aria-labelledby={titleId}
       // Under the concepts in one column; beside them it stays in sight, never taller than the
-      // view it scrolls in. The padding keeps focus rings inside what scrolls. In one column it fills the
-      // pane, so that *See them* always brings its title to the top.
-      className="min-h-[100cqh] min-w-0 max-w-[36em] space-y-6 @[56rem]/strategy:sticky @[56rem]/strategy:min-h-0 @[56rem]/strategy:top-2 @[56rem]/strategy:-ml-2 @[56rem]/strategy:max-h-[calc(100cqh-1rem)] @[56rem]/strategy:overflow-y-auto @[56rem]/strategy:py-1 @[56rem]/strategy:pl-2 @[56rem]/strategy:pr-1"
+      // view it scrolls in. The padding keeps focus rings inside what scrolls. In one column, with the bar
+      // (`TotalBar`), it fills the pane, so that *See them* always brings its title to the top.
+      className={cn(
+        canReview && 'min-h-[100cqh]',
+        'min-w-0 max-w-[36em] space-y-6 @[56rem]/strategy:sticky @[56rem]/strategy:min-h-0 @[56rem]/strategy:top-2 @[56rem]/strategy:-ml-2 @[56rem]/strategy:max-h-[calc(100cqh-1rem)] @[56rem]/strategy:overflow-y-auto @[56rem]/strategy:py-1 @[56rem]/strategy:pl-2 @[56rem]/strategy:pr-1',
+      )}
     >
       <div className="space-y-2 [@media(pointer:coarse)]:space-y-3">
         <h2 id={titleId} className={SECTION_HEADING}>
@@ -161,8 +165,8 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
             visible={visible}
           />
           <div className="space-y-1">
-            <p className="text-muted-foreground">{t('strategy', 'sentToPubmed')}</p>
-            <PubmedCredit />
+            <p className="text-muted-foreground">{t('strategy', blocks ? 'sentToBoth' : 'sentToPubmed')}</p>
+            <PubmedCredit mesh={blocks} />
           </div>
         </>
       )}

@@ -237,6 +237,7 @@ test("a text and a date typed in the protocol are asked about", async ({ page })
   await expect(text).toHaveCount(0);
   await expect(line(page, "Saved to the protocol.")).toBeVisible();
   expect(sent).toHaveLength(2);
+  await expectAccessible(page, "saved over a typed text");
 
   await entry(page, /^Research question/).click();
   await expect(page.getByLabel("Search from", { exact: true })).toHaveValue("2015-01-01");
@@ -267,6 +268,7 @@ test("a run stays, and Go to Sources asks about a title edit", async ({ page }) 
   await expect(ask).toHaveCount(0);
   await expect(page).toHaveURL(/protocolTab=search/);
   await expect(line(page, "Search saved")).toBeVisible();
+  await expectAccessible(page, "after a run");
   await expectNothingLeaked(page);
 
   await entry(page, /^Research question/).click();
@@ -423,6 +425,7 @@ test("the old link opens Search", async ({ page }) => {
   await expect(page.getByRole("group", { name: CONCEPT, exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page).toHaveURL(/tab=protocol&protocolTab=search$/);
   await expect(entry(page, /^Search/)).toHaveAttribute("aria-current", "page");
+  await expectAccessible(page, "from the old link");
   await expectNothingLeaked(page);
 
   await page.goto(`/projects/${seat.projectId}?tab=search&searchPanel=paste`);
@@ -483,6 +486,23 @@ const outside = (target: Locator, within: "window" | "pane"): Promise<string[]> 
       .filter(([, by]) => by > 0.5)
       .map(([side, by]) => `${side} by ${Math.round(by)}`);
   }, within);
+
+/** How far an element is under the top of the box that scrolls it: 16 where `scrollIntoPane` brings it to the top. */
+const belowTheTop = (target: Locator): Promise<number> =>
+  target.evaluate((element) => {
+    let pane = element.parentElement!;
+    while (getComputedStyle(pane).overflowY !== "auto" || pane.scrollHeight <= pane.clientHeight) pane = pane.parentElement!;
+    return Math.round(element.getBoundingClientRect().top - pane.getBoundingClientRect().top);
+  });
+
+/** Where a finger is taken by Close, sent to each point 1px inside and 1px outside a box of 44px at the corner of the message. */
+const closeAt = (message: Locator): Promise<Record<string, boolean>> =>
+  message.evaluate((element) => {
+    const close = element.querySelector("[data-close-button]");
+    const { left, top } = element.getBoundingClientRect();
+    const hit = (x: number, y: number) => document.elementFromPoint(left + x, top + y) === close;
+    return { "far corner": hit(43, 43), above: hit(30, -2), beside: hit(-2, 30) };
+  });
 
 /** The text boxes are measured by their own box: nothing grows it for a finger. */
 async function expectTallBoxes(boxes: Locator[]): Promise<void> {
@@ -562,14 +582,14 @@ test("by keyboard alone, and on a phone", async ({ page, browser }) => {
   await windowOf(phone, seat.projectId);
   await phone.goto(`/projects/${seat.projectId}?tab=protocol&protocolTab=search`);
   const seeThem = phone.getByRole("button", { name: "See them", exact: true });
-  const bar = seeThem.locator("..");
+  const bar = phone.getByTestId("total-bar");
   await expect(bar.getByText("1,234 records", { exact: true })).toBeVisible({ timeout: 30_000 });
   expect(await outside(bar, "window")).toEqual([]);
   const results = phone.getByRole("complementary", { name: "PubMed, all concepts together" });
   await expect(results.getByRole("heading", { name: "PubMed, all concepts together" })).not.toBeInViewport();
   await seeThem.tap();
   await expect(results).toBeFocused();
-  await expect(results.getByRole("heading", { name: "PubMed, all concepts together" })).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => belowTheTop(results.getByRole("heading", { name: "PubMed, all concepts together" }))).toBe(16);
 
   await header(phone, 2).scrollIntoViewIfNeeded();
   await header(phone, 2).tap();
@@ -583,6 +603,7 @@ test("by keyboard alone, and on a phone", async ({ page, browser }) => {
   await settled(phone);
   await expect.poll(() => outside(message, "window")).toEqual([]);
   expect(await outside(bar, "window")).toEqual([]);
+  expect(await closeAt(message)).toEqual({ "far corner": true, above: false, beside: false });
   const [above, below] = [(await message.boundingBox())!, (await bar.boundingBox())!];
   expect(above.y + above.height, "the message stands above the bar").toBeLessThanOrEqual(below.y);
   // From far below, so that the header has to be brought back.
@@ -604,7 +625,7 @@ test("by keyboard alone, and on a phone", async ({ page, browser }) => {
     form.getByLabel("Reviewed on", { exact: true }),
     form.getByRole("textbox", { name: "Note (optional)", exact: true }),
   ]);
-  // The keyboard of the phone takes half of the window.
+  // The window becomes short.
   await termBox(phone, SECOND).tap();
   await phone.setViewportSize({ width: 390, height: 420 });
   await expect.poll(() => outside(termBox(phone, SECOND), "pane"), "the box being written in").toEqual([]);

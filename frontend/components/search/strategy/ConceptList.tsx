@@ -240,15 +240,8 @@ export function ConceptList(props: ConceptListProps) {
           )}
         </>
       )}
-      {/* One notice: what is sent, and whose the headings are. */}
-      <p className="text-xs text-muted-foreground">
-        {canReview && (
-          <>
-            <span>{t('strategy', 'sentTo')}</span>{' '}
-          </>
-        )}
-        <span>{t('strategy', 'meshCredit')}</span>
-      </p>
+      {/* For who can review, the notice of the results pane says it, with what is sent. */}
+      {!canReview && <p className="text-xs text-muted-foreground">{t('strategy', 'meshCredit')}</p>}
     </div>
   );
 }

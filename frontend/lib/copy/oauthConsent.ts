@@ -9,6 +9,8 @@ export const oauthConsent = {
     returnsTo: 'Returns you to',
     accessAll: 'Access to every prumo project you belong to; your project role still applies.',
     readItem: 'Read your projects',
+    readHint:
+        "It can also send a problem report to prumo's developers; it is told to show you the text and ask first.",
     editLabel: 'Edit project setup',
     editHint:
         'Works only in projects you manage. Changes to the protocol and project details apply at once; each protocol change is saved as a version you can restore; the project name and description are not versioned. Changes to extraction forms stay a draft until a manager publishes them in prumo.',

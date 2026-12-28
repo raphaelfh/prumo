@@ -1,4 +1,8 @@
-/** The keyboard of a phone takes the lower half of the window: the box being written in stays in the pane it shortens. */
+/**
+ * When the window really becomes short (a computer's window made smaller, a tablet turned or split), the box being
+ * written in stays in the pane. Not for the keyboard of a phone: Safari and Chrome leave the layout as it is, move the
+ * visual viewport and bring the focused box into it by themselves.
+ */
 import {useEffect, type RefObject} from 'react';
 
 import {scrollIntoPane} from '@/lib/runs/paneScroll';

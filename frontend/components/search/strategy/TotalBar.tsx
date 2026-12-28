@@ -51,6 +51,7 @@ export function TotalBar({check, outdated, onSee}: TotalBarProps) {
     // No live region: the results pane says the same already.
     <div
       ref={bar}
+      data-testid="total-bar"
       className="border-t border-border bg-background px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[13px] @[56rem]/strategy:hidden"
     >
       {/* As wide as the column above it. */}
