@@ -28,7 +28,8 @@ Members read `search_runs`; only the backend writes it.
 - the source, its platform and the date (`searched_on`);
 - the query as it was run (`query_text`) and where that text comes from (`query_origin`);
 - what the source reported (`reported_count`), and why its records were not imported, when somebody said so;
-- its limits: in `strategy_snapshot` for a search that ran the strategy, else in `limits_note`;
+- its limits: in `strategy_snapshot` for a search that ran the strategy, else in `limits_note`. A ClinicalTrials.gov run
+  in prumo sent none: the limits in its snapshot are the strategy's, and the report says `not_sent`;
 - what the source answered (`source_detail`): how PubMed read the query and what it left out;
 - every correction (`corrections`), and who withdrew it and when. A search is not deleted by its team.
 

@@ -61,7 +61,7 @@ function Row({heading: Heading, title, summary, attention, onOpenChange, childre
             type="button"
             className={cn(
               DISCLOSURE_TRIGGER,
-              'flex w-[calc(100%+0.5rem)] items-start gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] font-normal hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center',
+              'flex w-[calc(100%+0.5rem)] items-start gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] font-normal hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:py-3',
             )}
           >
             <ChevronRight

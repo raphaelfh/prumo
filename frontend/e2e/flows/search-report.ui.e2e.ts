@@ -41,6 +41,15 @@ const report = (page: Page): Locator => page.getByRole("region", { name: "Search
 /** A closed or open row of the report, by the start of its name. */
 const reportRow = (page: Page, name: RegExp): Locator => report(page).getByRole("button", { name });
 
+/** The report as it reads with every row open, those inside a row too. */
+async function readWhole(page: Page): Promise<string> {
+  const closed = report(page).getByRole("button", { expanded: false, name: /^(?!(Copy|Copied)$)/ });
+  await expect(closed).not.toHaveCount(0);
+  for (let left = await closed.count(); left > 0; left = await closed.count()) await closed.first().click();
+  await page.mouse.move(0, 0);
+  return report(page).innerText();
+}
+
 async function openReport(page: Page): Promise<void> {
   await entry(page, /^Reporting/).click();
   await view(page, "Search report").click();
@@ -166,24 +175,27 @@ async function asViewer(browser: Browser, projectId: string) {
 }
 
 test("a viewer reads the same report", async ({ page, browser }) => {
+  const watcher = watchConsoleErrors(page);
   const seat = await searchedProject(page, "report viewer");
   await openReport(page);
-  const read = await report(page).innerText();
   const text = await copied(page, "text");
-  expect(text).toContain(await protocolQuery(seat));
+  const query = await protocolQuery(seat);
+  expect(text).toContain(query);
+  const read = await readWhole(page);
+  expect(read).toContain(query);
+  expect(read).toContain("Jan 10, 2026");
 
   const viewer = await asViewer(browser, seat.projectId);
-  expect(await report(viewer.page).innerText()).toBe(read);
   expect(await copied(viewer.page, "text")).toBe(text);
+  expect(await readWhole(viewer.page)).toBe(read);
   // Every button opens a row or the Copy menu.
   for (const button of await report(viewer.page).getByRole("button").all()) {
     expect(await button.getAttribute("aria-expanded"), await button.innerText()).not.toBeNull();
   }
   await expect(report(viewer.page).locator("input, textarea, select, [contenteditable='true']")).toHaveCount(0);
-  await reportRow(viewer.page, /^PubMed/).click();
-  await viewer.page.mouse.move(0, 0);
   await expectAccessible(viewer.page, "a viewer in the report");
   expect(viewer.asked()).toEqual({ runs: [], checks: [], sent: [] });
   await expectNothingLeaked(viewer.page);
   viewer.watcher.assertNone();
+  watcher.assertNone();
 });
