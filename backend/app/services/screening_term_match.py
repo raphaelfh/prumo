@@ -28,6 +28,8 @@ _NEW_PARAGRAPH = frozenset("\n\r\u2028\u2029")
 #: The apostrophes and the minus sign; every dash (``Pd``), space and control character
 #: joins a phrase too.
 _JOINS = frozenset("'\u2018\u2019\uff07\u2212")
+#: What stands inside one number.
+_IN_NUMBER = frozenset(".,\u00b7")
 #: Scripts written without spaces, where each letter is one word.
 _NO_SPACES = (
     (0x0E01, 0x0EDF),  # Thai, Lao
@@ -70,6 +72,8 @@ class _Word:
     # Between it and the word before, without what only joins: "" for a space or a dash.
     punctuation: str
     touches: bool  # nothing at all stands before it
+    # It goes on with the number of the word before: the "5" of "2.5", the "000" of "1,000".
+    in_number: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -79,6 +83,7 @@ class Words:
     cased: tuple[str, ...]
     lower: tuple[str, ...]
     punctuation: tuple[str, ...]  # before each word
+    in_number: tuple[bool, ...]
     forms: frozenset[str]
 
 
@@ -133,7 +138,7 @@ def _kind_of(char: str) -> _Kind:
 
 def _split(text: str) -> list[_Word]:
     # Each string is joined once at the end: a pasted file can be one word of 100,000.
-    words: list[tuple[list[str], bool, list[str], bool]] = []
+    words: list[tuple[list[str], bool, list[str], bool, bool]] = []
     punctuation: list[str] = []
     joined = False  # a space or a dash stands there too
     inside = False  # the character before belongs to the last word
@@ -154,13 +159,15 @@ def _split(text: str) -> list[_Word]:
                 continue
             touches = not joined and not punctuation
             # "2.5" is one number and "2. 5" two: only between numbers the space counts.
-            if joined and punctuation and _is_number(before) and _is_number(folded):
+            between_numbers = bool(punctuation) and _is_number(before) and _is_number(folded)
+            if joined and between_numbers:
                 punctuation.append(" ")
-            words.append(([folded], kind == "solo", punctuation, touches))
+            in_number = between_numbers and len(punctuation) == 1 and punctuation[0] in _IN_NUMBER
+            words.append(([folded], kind == "solo", punctuation, touches, in_number))
             punctuation, joined, inside, before = [], False, True, folded
     return [
-        _Word("".join(letters), solo, "".join(between), touches)
-        for letters, solo, between, touches in words
+        _Word("".join(letters), solo, "".join(between), touches, in_number)
+        for letters, solo, between, touches, in_number in words
     ]
 
 
@@ -270,6 +277,7 @@ def read_words(text: str) -> Words:
         cased=tuple(word.cased for word in words),
         lower=lower,
         punctuation=tuple(word.punctuation for word in words),
+        in_number=tuple(word.in_number for word in words),
         forms=frozenset(form for word in set(lower) for form in _forms(word)),
     )
 
@@ -278,15 +286,25 @@ def holds_term(words: Words, term: str) -> bool:
     """Whether the text holds the term, by the rule the page marks with."""
     wanted = _parsed(term)
     if wanted.capitals is not None:
-        return not {wanted.capitals, wanted.capitals + "s"}.isdisjoint(words.cased)
+        cased = {wanted.capitals, wanted.capitals + "s"}
+        return not cased.isdisjoint(words.cased) and any(
+            word in cased and _is_whole(words, at, 1) for at, word in enumerate(words.cased)
+        )
     if not (wanted.lower and wanted.one_text) or _forms(wanted.lower[0]).isdisjoint(words.forms):
         return False
     return any(_matches_at(words, at, wanted) for at in range(len(words.lower)))
 
 
+def _is_whole(words: Words, at: int, size: int) -> bool:
+    """No number is cut: the end of "2.5 mg" is no "5 mg", and the start of "30.5" no "30"."""
+    return not (words.in_number[at] or any(words.in_number[at + size : at + size + 1]))
+
+
 def _matches_at(words: Words, at: int, wanted: _Term) -> bool:
     size = len(wanted.lower)
     if words.punctuation[at + 1 : at + size] != wanted.punctuation[1:]:
+        return False
+    if not _is_whole(words, at, size):
         return False
     if wanted.exact:
         return words.lower[at : at + size] == wanted.lower

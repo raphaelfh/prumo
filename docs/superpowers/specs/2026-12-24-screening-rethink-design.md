@@ -552,7 +552,8 @@ wave. The rest run one after the other: they share the screening page, the Metho
 - Whole words match, whatever their accents, case, spelling or plural. Punctuation between them must
   be that of the term: "2.5 mg" and "diabetes, type 2" are found as written, and a term without any
   crosses none. What could never be marked is not stored. The browser and the server each have the
-  rule and read the same test cases.
+  rule and read the same test cases. No number is cut: "5 mg" does not
+  mark the end of "2.5 mg".
 - Protocol terms are only short texts and plain lists; a sentence gives none. Nothing is stored for them.
 - A PDF has no marks, no digits that find a criterion and no words to select: a find instead (3.2.1).
 - "Both have answered" is what frees a word: once the wait of 3.4 is over, beside a revealed record.

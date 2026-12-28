@@ -41,6 +41,16 @@ describe('findTerms', () => {
 });
 
 describe('wholeWords', () => {
+  it.each([
+    ['5 mg', '2.5 mg'],
+    ['BMI 30', 'BMI 30.5'],
+    ['000 beds', '1,000 beds'],
+    ['5 mg, 10', '5 mg, 10'],
+  ])('takes the whole number: %s', (selected, whole) => {
+    const start = whole.indexOf(selected);
+    expect(wholeWords(whole, start, start + selected.length)).toBe(whole);
+  });
+
   it('takes a selection of any number of words', () => {
     const text = 'ab '.repeat(200_000);
     expect(wholeWords(text, 1, text.length - 2)).toBe(text.trim());

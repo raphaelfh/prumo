@@ -138,6 +138,10 @@
   {"name": "a sign does not find it struck", "text": "dose ≠ 5", "terms": ["dose = 5"], "found": []},
   {"name": "a sign struck by a separate mark", "text": "dose =\u0338 5", "terms": ["dose ≠ 5", "dose = 5"], "found": [{"start": 0, "end": 9, "term": "dose ≠ 5"}]},
   {"name": "the minus sign is a dash", "text": "PD−1", "terms": ["PD-1"], "found": [{"start": 0, "end": 4, "term": "PD-1"}]},
+  {"name": "the end of a number is no number", "text": "2.5 mg, 1,000 beds and 2·5 mg", "terms": ["5 mg", "000 beds"], "found": []},
+  {"name": "the start of a number is no number", "text": "BMI 30.5 and dose 1,000", "terms": ["BMI 30", "dose 1"], "found": []},
+  {"name": "a number that ends a sentence or stands in a list is whole", "text": "BMI 30. 5 mg, 10 mg", "terms": ["BMI 30", "5 mg", "10 mg"], "found": [{"start": 0, "end": 6, "term": "BMI 30"}, {"start": 8, "end": 12, "term": "5 mg"}, {"start": 14, "end": 19, "term": "10 mg"}]},
+  {"name": "an abbreviation cut from a number", "text": "T2.5 and T2", "terms": ["T2"], "found": [{"start": 9, "end": 11, "term": "T2"}]},
   {"name": "nothing in an empty text", "text": "", "terms": ["placebo"], "found": []}
  ],
  "terms": [

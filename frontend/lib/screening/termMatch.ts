@@ -33,6 +33,8 @@ interface Word {
   punctuation: string;
   /** Nothing at all stands before it. */
   touches: boolean;
+  /** It goes on with the number of the word before: the "5" of "2.5", the "000" of "1,000". */
+  inNumber: boolean;
   start: number;
   end: number;
 }
@@ -56,6 +58,8 @@ const NEW_PARAGRAPH = /[\n\r\u2028\u2029]/;
 /** Spaces and control characters, dashes, the minus sign and the apostrophes. */
 const JOIN = /[ \p{Cc}\p{Pd}\u2212'\u2018\u2019\uff07]/u;
 const NUMBER = /\p{N}/u;
+/** What stands inside one number. */
+const IN_NUMBER = /^[.,\u00b7]$/;
 /**
  * Scripts where each letter is one word: Thai, Lao, Burmese, Khmer, Han, Hiragana and
  * Katakana. The ranges are those of the server, which has no table of scripts.
@@ -122,8 +126,10 @@ function split(text: string): Word[] {
       } else {
         const touches = !isJoined && punctuation === '';
         // "2.5" is one number and "2. 5" two: only between numbers the space counts.
-        if (isJoined && punctuation !== '' && NUMBER.test(before) && NUMBER.test(folded)) punctuation += ' ';
-        words.push({cased: folded, solo: kind === 'solo', punctuation, touches, start, end: at});
+        const isBetweenNumbers = punctuation !== '' && NUMBER.test(before) && NUMBER.test(folded);
+        if (isJoined && isBetweenNumbers) punctuation += ' ';
+        const inNumber = isBetweenNumbers && IN_NUMBER.test(punctuation);
+        words.push({cased: folded, solo: kind === 'solo', punctuation, touches, inNumber, start, end: at});
         punctuation = '';
         isJoined = false;
         inside = true;
@@ -204,10 +210,17 @@ export function fitsLimits(term: string): boolean {
   return size >= 2 && size <= MAX_TERM_CHARS && count >= 1 && count <= MAX_TERM_WORDS && parse(term).isOneText;
 }
 
-/** The part of `text` from `start` to `end`, wider where it cuts a word: a part of one marks nothing. */
+/** The part of `text` from `start` to `end`, wider where it cuts a word or a number: a part of
+ * one marks nothing. */
 export function wholeWords(text: string, start: number, end: number): string {
-  const cut = split(text).filter((word) => word.start < end && word.end > start);
-  return text.slice(Math.min(start, cut[0]?.start ?? start), Math.max(end, cut.at(-1)?.end ?? end));
+  const words = split(text);
+  let first = words.findIndex((word) => word.start < end && word.end > start);
+  if (first < 0) return text.slice(start, end);
+  let last = first;
+  while (words[last + 1]?.start < end) last += 1;
+  while (words[first].inNumber) first -= 1;
+  while (words[last + 1]?.inNumber) last += 1;
+  return text.slice(Math.min(start, words[first].start), Math.max(end, words[last].end));
 }
 
 /** Whether two paragraphs meet in `text`: no term reaches over that. */
@@ -252,13 +265,17 @@ export function findTerms(text: string, terms: readonly string[]): FoundTerm[] {
 
   const matches: (Omit<FoundTerm, 'fits' | 'covers'> & {order: number})[] = [];
   words.forEach((word, from) => {
-    const add = (order: number, size: number) =>
+    // The end of "2.5 mg" is no "5 mg", and the start of "30.5" no "30".
+    if (word.inNumber) return;
+    const add = (order: number, size: number) => {
+      if (words[from + size]?.inNumber) return;
       matches.push({
         start: word.start,
         end: words[from + size - 1].end,
         term: parsed[order].term,
         order,
       });
+    };
     for (const cased of [word.cased, word.cased.replace(/s$/, '')]) {
       const order = byCapitals.get(cased);
       if (order !== undefined) {
