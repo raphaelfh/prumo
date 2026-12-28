@@ -124,7 +124,7 @@ the list. Inactive = muted text on nothing; hover = faint fill; active = stronge
 fill, foreground text. Same weight in every state, so selecting never shifts the
 row. The phone strip is text only; icons return in the desktop rail. Selection is
 a fill, focus is a ring: keep them distinct (§ 4.6). In forced colours the active one
-takes the system's `Highlight`.
+takes the system's `Highlight`, and all inside it `HighlightText`: an icon there needs no class for it.
 
 **Tooltip**: small, `rounded-lg`, popover surface with a hairline border, never
 shown on a coarse pointer.
