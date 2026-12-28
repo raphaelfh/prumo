@@ -16,6 +16,10 @@ from app.worker.celery_app import celery_app
 
 logger = get_logger(__name__)
 
+# How long an answer waits for its kick. The publish has no limit of its own: a broker that
+# answers the probe and then stalls would hold the answer for minutes.
+_KICK_SECONDS = 2.0
+
 
 # Its own rate: the default of 10 a minute would hold up a team.
 @celery_app.task(bind=True, max_retries=0, time_limit=120, rate_limit="60/m", ignore_result=True)
@@ -57,7 +61,8 @@ def kick_sorting(project_id: UUID, person_id: UUID) -> None:
 async def sort_if_due(db: AsyncSession, project_id: UUID, person_id: UUID) -> None:
     """Ask, commit, kick, after an answer that is already committed.
 
-    Never raises: an answer must not fail because of its sorting.
+    Never raises, and waits for the broker ``_KICK_SECONDS`` at most: an answer must neither
+    fail nor hang because of its sorting. A kick given up may still arrive, and does no harm.
     """
     from app.services.screening_order_service import ScreeningOrderService
 
@@ -71,5 +76,10 @@ async def sort_if_due(db: AsyncSession, project_id: UUID, person_id: UUID) -> No
         except Exception:
             logger.exception("screening_order.rollback_failed", project_id=str(project_id))
         return
-    if must_kick:
-        await asyncio.to_thread(kick_sorting, project_id, person_id)
+    if not must_kick:
+        return
+    try:
+        async with asyncio.timeout(_KICK_SECONDS):
+            await asyncio.to_thread(kick_sorting, project_id, person_id)
+    except Exception:
+        logger.exception("screening_order.kick_given_up", project_id=str(project_id))

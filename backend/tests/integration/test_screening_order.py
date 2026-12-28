@@ -578,6 +578,38 @@ async def test_the_publish_runs_outside_the_event_loop(
     assert threading.get_ident() not in threads
 
 
+async def test_a_broker_that_stalls_after_the_probe_does_not_hold_the_answer(
+    order: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A publish has no time limit of its own: it can wait for minutes."""
+    broker_answers = threading.Event()
+    monkeypatch.setattr(screening_order_tasks, "_KICK_SECONDS", 0.05, raising=False)
+    monkeypatch.setattr(
+        screening_order_tasks.sort_records_task,
+        "apply_async",
+        MagicMock(side_effect=lambda **_: broker_answers.wait(10)),
+    )
+    try:
+        async with asyncio.timeout(5):
+            await screening_order_tasks.sort_if_due(_db(order), PROJECT, ME)
+    finally:
+        broker_answers.set()
+
+    assert order == ["ask", "commit"]
+
+
+async def test_no_thread_for_the_kick_raises_nothing(
+    order: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    no_thread = AsyncMock(side_effect=RuntimeError("can't start new thread"))
+    monkeypatch.setattr(asyncio, "to_thread", no_thread)
+
+    await screening_order_tasks.sort_if_due(_db(order), PROJECT, ME)
+
+    no_thread.assert_awaited_once()
+    assert order == ["ask", "commit"]
+
+
 def test_the_task_has_its_own_rate_and_is_never_retried() -> None:
     task = screening_order_tasks.sort_records_task
     assert (task.max_retries, task.time_limit, task.rate_limit) == (0, 120, "60/m")
