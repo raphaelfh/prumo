@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 
 import {startingTexts} from '@/lib/protocol/startingTexts';
-import {sourceOfName} from './sourceNames';
+import {namesHeldIn, sourceOfName} from './sourceNames';
 
 const TYPES = ['', 'interventional', 'predictive_model', 'diagnostic', 'prognostic', 'qualitative', 'scoping', 'other'];
 const other = (label: string) => ({source: 'other', label});
@@ -63,4 +63,18 @@ describe('sourceOfName', () => {
   it('the label is the trimmed name', () => {
     expect(sourceOfName('  IEEE Xplore ')).toEqual(other('IEEE Xplore'));
   });
+});
+
+describe('namesHeldIn', () => {
+  it.each([
+    ['Embase (Ovid)', ['embase']],
+    ['Ovid MEDLINE', ['pubmed']],
+    ['Web of Science (Clarivate)', ['wos']],
+    ['MEDLINE and Embase via Ovid', ['pubmed', 'embase']],
+    ['ClinicalTrials.gov (US)', ['clinicaltrials']],
+    ['PubMed Central', ['pubmed', 'central']],
+  ])('the known names inside "%s"', (name, sources) => expect(namesHeldIn(name)).toEqual(sources));
+
+  // "two systems" has the letters of WoS, but not its word.
+  it.each(['CINAHL', 'Two Systems', '', 'constructor'])('none inside "%s"', (name) => expect(namesHeldIn(name)).toEqual([]));
 });

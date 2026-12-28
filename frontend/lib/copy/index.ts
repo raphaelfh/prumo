@@ -46,6 +46,7 @@ import {overview} from './overview';
 import {analysis} from './analysis';
 import {reviewTypes} from './reviewTypes';
 import {search} from './search';
+import {searchReport} from './searchReport';
 import {register} from './register';
 import {searchGuide} from './searchGuide';
 import {protocolFrames} from './protocolFrames';
@@ -114,6 +115,7 @@ const copy = {
     analysis,
     reviewTypes,
     search,
+    searchReport,
     register,
     searchGuide,
     protocolFrames,

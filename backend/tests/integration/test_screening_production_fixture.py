@@ -134,6 +134,9 @@ def _prisma(total: int, **counts: Any) -> dict[str, Any]:
         "last_searched_on": None,
         "first_imported": "2026-01-02T03:01:00Z",
         "last_imported": f"2026-01-02T03:{total:02d}:00Z",
+        "unsearched_count": total,
+        "first_unsearched_import": "2026-01-02T03:01:00Z",
+        "last_unsearched_import": f"2026-01-02T03:{total:02d}:00Z",
     }
     nothing = dict.fromkeys(
         (

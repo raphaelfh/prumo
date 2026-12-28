@@ -1,7 +1,8 @@
 """Which query the protocol's search text holds, and the text after a save.
 
 The one place that derives where a query stands in the protocol: the page, the save, the
-runs, the list and the Word file ask it, and nothing else looks for a query in that text.
+runs, the list, the report and the Word file ask it, and nothing else looks for a query in
+that text.
 A run also asks it which strategy a version number names, and whether it ran the protocol's.
 It checks no membership: the caller has passed the project's gate. No query or protocol
 text goes into a message or a log.
@@ -20,9 +21,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
 from app.models.search_strategy_version import SearchStrategyVersion
+from app.schemas.protocol import ProtocolFieldValue
 from app.schemas.protocol_query import ProtocolQueryOrigin, ProtocolQueryRead
 from app.schemas.search_run import MAX_QUERY_CHARS
-from app.schemas.search_strategy import StrategyDocument
+from app.schemas.search_strategy import PeerReview, ReusedSource, StrategyDocument
 from app.services.profile_names import profile_names
 from app.services.protocol_fields import field_values
 from app.services.protocol_history import changed_since
@@ -35,6 +37,7 @@ from app.services.search.strategy import (
     StrategyUnreadableError,
     current_strategy,
     parse_document,
+    saved_document,
     saved_row,
 )
 
@@ -50,6 +53,7 @@ _BREAKS = "\r\n"
 
 _TEXT = "search_strategy"
 _QUESTION = "protocol_metadata.review_question"
+_DATABASES = "protocol_metadata.databases"
 
 
 # =================== where a query stands ===================
@@ -374,6 +378,10 @@ def _question_changed(state: LiveState, number: int | None) -> bool:
     )
 
 
+def _names(value: ProtocolFieldValue) -> list[str]:
+    return value if isinstance(value, list) else []
+
+
 async def read_protocol_query(db: AsyncSession, project_id: UUID) -> ProtocolQueryRead:
     """The query the protocol holds, with its document and the version that wrote the text."""
     state = await live_state(db, project_id)
@@ -383,7 +391,6 @@ async def read_protocol_query(db: AsyncSession, project_id: UUID) -> ProtocolQue
     document = document_of_source(source) if source else None
     saved_by = source.saved_by if source else None
     names = await profile_names(db, {saved_by}) if saved_by else {}
-    databases = field_values(state.snapshot)["protocol_metadata.databases"]
     number = version_holding(state)
     return ProtocolQueryRead(
         origin=found.origin,
@@ -393,8 +400,79 @@ async def read_protocol_query(db: AsyncSession, project_id: UUID) -> ProtocolQue
         saved_at=source.saved_at if source else None,
         saved_by_name=names.get(saved_by) if saved_by else None,
         written=limit_fields(document) if document else None,
-        databases=databases if isinstance(databases, list) else [],
+        databases=_names(field_values(state.snapshot)[_DATABASES]),
         protocol_text=text if text.strip() else "",
         protocol_version=number,
         question_changed=source is not None and _question_changed(state, number),
+    )
+
+
+# =================== the report ===================
+
+
+@dataclass(frozen=True)
+class StrategyFacts:
+    """What the strategy tells beside its query."""
+
+    known_articles: int
+    reused: list[ReusedSource] = field(repr=False)
+    reused_from: Literal["protocol", "working"]
+    peer_review: PeerReview | None = field(repr=False)
+
+
+@dataclass(frozen=True)
+class ReportStrategy:
+    """What the protocol and the strategy say of the search, for the search report."""
+
+    title: str
+    databases: list[str]
+    other_methods: str | None = field(repr=False)
+    unpublished_studies: str | None = field(repr=False)
+    strategy: StrategyFacts | None  # None: there is none, or it is ``unreadable``
+    unreadable: bool
+
+
+async def _strategy_facts(db: AsyncSession, project_id: UUID, text: str) -> StrategyFacts | None:
+    """The strategy's facts, each from where the Search view takes it.
+
+    Known articles and a peer review are often added after the save to the protocol, so the
+    working document is asked first, also while it has nothing to search.
+    """
+    saved = await saved_document(db, project_id)
+    working = saved[0] if saved else None
+    source = (await find_query(db, project_id, text, await current_strategy(db, project_id))).source
+    held = document_of_source(source) if source else None
+    first, printed = working or held, held or working
+    if first is None or printed is None:
+        return None
+    return StrategyFacts(
+        known_articles=len(first.known_articles),
+        reused=printed.reused,
+        reused_from="protocol" if held else "working",
+        peer_review=first.peer_review or (held.peer_review if held else None),
+    )
+
+
+async def report_strategy(db: AsyncSession, project_id: UUID) -> ReportStrategy:
+    """What the protocol holds for the report. A strategy that cannot be read is told as such,
+    and the protocol's own fields still come."""
+    state = await live_state(db, project_id)
+    values = field_values(state.snapshot)
+
+    def written(key: str) -> str | None:
+        value = values[key]
+        return value if isinstance(value, str) and value.strip() else None
+
+    strategy, unreadable = None, False
+    try:
+        strategy = await _strategy_facts(db, project_id, protocol_text(state))
+    except StrategyUnreadableError:
+        unreadable = True
+    return ReportStrategy(
+        title=written("review_title") or state.project.name,
+        databases=_names(values[_DATABASES]),
+        other_methods=written("protocol_metadata.other_id_methods"),
+        unpublished_studies=written("protocol_metadata.unpublished_studies"),
+        strategy=strategy,
+        unreadable=unreadable,
     )

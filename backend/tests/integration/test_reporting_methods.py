@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.article_duplicate import ArticleDuplicateVerdict
 from app.models.screening import ScreeningOrder, ScreeningPolicy
 from app.models.screening_term import ScreeningTerm, ScreeningTermRun
+from app.repositories.search_suggestion_repository import SearchSuggestionRepository
 from app.schemas.external_selection import ExternalSelectionWrite
 from app.services import external_selection_service as selection
 from app.services.duplicate_check_service import DuplicateCheckService
@@ -859,3 +860,66 @@ async def test_methods_counts_the_register_as_a_source(db_session: AsyncSession)
         "clinicaltrials", 1, "register",
     )  # fmt: skip
     assert register["first_searched_on"] == "2026-03-05"
+
+
+async def test_methods_tell_the_terms_that_ai_offered(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    _, body = await _facts(db, project_id)
+    assert body["data"]["search_term_suggestions"] == []
+
+    runs = SearchSuggestionRepository(db)
+    engine = {"provider": "openai", "model": "zz-model"}
+    run_id = await runs.add(
+        project_id=project_id,
+        created_by=MANAGER,
+        request_id=uuid4(),
+        concept_id="c1",
+        strategy_version=1,
+        sends_question=False,
+        engine=engine,
+        prompt={"name": "p", "version": "v"},
+        queue_seconds=300,
+    )
+    assert run_id is not None
+    assert await runs.finish(
+        project_id,
+        run_id,
+        outcome="done",
+        candidates=[{"term": {"kind": "word", "text": "sepsis"}, "count": None}],
+        snapshot={"engine": engine, "question_sent": False},
+    )
+
+    _, body = await _facts(db, project_id)
+    assert body["data"]["search_term_suggestions"] == [
+        {
+            "model": "zz-model",
+            "question_sent": False,
+            "offered": 1,
+            "accepted": 0,
+            "dismissed": 0,
+            "undecided": 1,
+        }
+    ]
+
+
+async def test_methods_say_whether_every_live_search_holds_its_query(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+
+    async def told() -> bool:
+        _, body = await _facts(db, project_id)
+        return body["data"]["every_search_has_query"]
+
+    await add_search(db, project_id, "embase", withdrawn=True)
+    await add_search(db, project_id, "pubmed", query="asthma", withdrawn=True)
+    await add_search(db, await make_project(db), "pubmed", query="asthma")
+    assert await told() is False
+
+    await add_search(db, project_id, "pubmed", query="asthma")
+    assert await told() is True
+
+    await add_search(db, project_id, "embase")
+    assert await told() is False

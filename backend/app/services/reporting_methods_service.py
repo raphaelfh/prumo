@@ -41,7 +41,8 @@ from app.services.protocol_history import eligibility_changes_since
 from app.services.screening_assignment_states import LoadedAssignments, load_assignments
 from app.services.screening_policy import ProjectPolicy, load_policy, screening_began_at
 from app.services.screening_term_service import one_person_decides
-from app.services.search.listing import searches_without_records
+from app.services.search.listing import every_search_has_query, searches_without_records
+from app.services.search.suggestions import ai_use
 
 MATCHED_AT_IMPORT = "matched_at_import"
 
@@ -218,4 +219,6 @@ async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
         term_suggestions=await _term_suggestions(
             db, project_id, policy, waiting=title_abstract.waiting + full_text.waiting
         ),
+        search_term_suggestions=await ai_use(db, project_id),
+        every_search_has_query=await every_search_has_query(db, project_id),
     )
