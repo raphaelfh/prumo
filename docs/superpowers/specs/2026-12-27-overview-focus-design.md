@@ -16,13 +16,17 @@ Fifteen lines of the same 13px text: "9 to screen" (your work) looks like "5 exc
 
 | Card | Lead | Bar | Muted lines | Link |
 |---|---|---|---|---|
-| Protocol | "1 field left", or "All needed fields filled" | filled of needed | criteria and reasons (or "No eligibility criteria yet"); "3 to register" when above 0 | `?tab=protocol` |
+| Protocol | "1 field left", or "All needed fields filled" | filled of needed | under the bar, while some are missing, "Needed fields: 13 of 16 filled"; criteria and reasons (or "No eligibility criteria yet"); "3 to register" when above 0 | `?tab=protocol` |
 | References | "25 references" | none | removed as duplicates | `?tab=articles` |
 | Screening | "9 to screen"; at 0 with conflicts, "3 for a second look"; at 0, "Nothing to screen"; viewer: "12 of 25 decided" | decided of enrolled | the figures the lead does not show | `?tab=screening&screeningTab=title_abstract` |
 | Full text | the same | the same | the same, plus missing PDFs | `?tab=screening&screeningTab=full_text` |
 | Data extraction, Quality | "0 of 5 published"; "No included reports yet"; "No template yet" | published of included | included reports when the lead does not show them | `?tab=extraction`, `?tab=quality` |
 
 A state that is a sentence ("Screening has not started.") stays 13px: only figures are large. No bar when the whole is 0.
+
+When the figure a reason counts is null or 0, the panel says only "Next step", with no second line.
+
+The screening bar is the team's: it sits in the team group, above "12 of 25 decided" (under it for a viewer); the PDF note has its own line below.
 
 | Action | Reason |
 |---|---|

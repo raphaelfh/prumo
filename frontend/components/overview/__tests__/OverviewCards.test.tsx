@@ -260,6 +260,27 @@ describe('OverviewCards waiting on you', () => {
   });
 });
 
+describe('OverviewCards needed fields', () => {
+  const protocol = (needed_missing: number, needed_total: number) => ({
+    protocol: {inclusion_criteria: 1, exclusion_reasons: 1, needed_missing, needed_total, to_register: 0},
+  });
+
+  it('says how many of the needed fields are filled', () => {
+    renderCards(protocol(3, 16));
+
+    expect(within(card('Protocol')).getByText('Needed fields: 13 of 16 filled')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['nothing is missing', 0, 16],
+    ['nothing is needed', 3, 0],
+  ])('has no such line when %s', (_name, missing, total) => {
+    renderCards(protocol(missing, total));
+
+    expect(screen.queryByText(/Needed fields:/)).toBeNull();
+  });
+});
+
 describe('OverviewCards bars', () => {
   it('fills each bar from the part and the whole the server gives', () => {
     renderCards();
@@ -270,6 +291,38 @@ describe('OverviewCards bars', () => {
     expect(filled('Data extraction')).toBeCloseTo((4 / 12) * 100);
     expect(bar('References')).toBeNull();
     expect(bar('Quality assessment')).toBeNull();
+  });
+
+  it('hides each bar from assistive technology: the words beside it carry the figures', () => {
+    renderCards();
+
+    for (const element of screen.getAllByRole('progressbar', {hidden: true})) {
+      expect(element).toHaveAttribute('aria-hidden', 'true');
+    }
+    expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
+  it.each([
+    ['a reviewer', {to_screen: 2, conflicts_for_you: 0}],
+    ['a viewer', null],
+  ])('keeps the screening bar inside the team group for %s', (_name, personal) => {
+    renderCards(screeningWith(personal));
+
+    const team = screen.getByRole('group', {name: 'Title and abstract: team progress'});
+    expect(within(team).getByRole('progressbar', {hidden: true})).toBeInTheDocument();
+  });
+
+  it('puts the bar above the decided line, and under it when that line is the lead', () => {
+    const order = () => {
+      const team = screen.getByRole('group', {name: 'Title and abstract: team progress'});
+      return Array.from(team.children, (child) => child.getAttribute('role') ?? child.textContent);
+    };
+    const {unmount} = renderCards(screeningWith({to_screen: 2, conflicts_for_you: 0}));
+    expect(order()).toEqual(['progressbar', '5 of 9 decided']);
+    unmount();
+
+    renderCards(screeningWith(null));
+    expect(order()).toEqual(['5 of 9 decided', 'progressbar']);
   });
 
   it('has no bar and no NaN when the whole is 0', () => {

@@ -40,7 +40,7 @@ export function Bar({part, whole}: {part: number; whole: number}) {
 
 type Phase = NonNullable<ProjectOverviewRead['screening']['title_abstract']>;
 
-/** `note` is one more muted fact about the phase, printed beside the team's progress. */
+/** `note` is one more muted fact about the phase, printed under the team's progress. */
 export function OverviewPhaseGroups({phaseLabel, phase, note}: {phaseLabel: string; phase: Phase; note?: string}) {
   const {team, personal} = phase;
   const decided = t('overview', 'teamDecided')
@@ -67,29 +67,25 @@ export function OverviewPhaseGroups({phaseLabel, phase, note}: {phaseLabel: stri
           )}
         </div>
       )}
-      {/* Without personal work the team's progress is the lead, above its bar. */}
-      {personal !== null && bar}
-      <div className="flex flex-wrap items-center gap-x-1.5">
-        <div
-          role="group"
-          aria-label={t('overview', 'groupTeam').replace('{{phase}}', phaseLabel)}
-          className="flex w-fit flex-col gap-1"
-        >
-          {personal === null ? <Lead>{decided}</Lead> : <Muted>{decided}</Muted>}
-        </div>
-        {personal !== null && note !== undefined && (
+      {/* The bar measures the team. Without personal work its words are the lead, above it. */}
+      <div
+        role="group"
+        aria-label={t('overview', 'groupTeam').replace('{{phase}}', phaseLabel)}
+        className="flex flex-col gap-2"
+      >
+        {personal === null ? (
           <>
-            <span aria-hidden className="text-[13px] text-muted-foreground">·</span>
-            <Muted>{note}</Muted>
+            <Lead>{decided}</Lead>
+            {bar}
+          </>
+        ) : (
+          <>
+            {bar}
+            <Muted>{decided}</Muted>
           </>
         )}
       </div>
-      {personal === null && (
-        <>
-          {bar}
-          {note !== undefined && <Muted>{note}</Muted>}
-        </>
-      )}
+      {note !== undefined && <Muted>{note}</Muted>}
     </>
   );
 }

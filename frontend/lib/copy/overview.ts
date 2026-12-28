@@ -44,6 +44,7 @@ export const overview = {
   fieldsLeft: '{{n}} fields left',
   fieldsLeftOne: '{{n}} field left',
   neededComplete: 'All needed fields filled',
+  neededFilled: 'Needed fields: {{filled}} of {{total}} filled',
   toRegister: '{{n}} to register',
   referencesTotal: '{{n}} references',
   referencesTotalOne: '{{n}} reference',

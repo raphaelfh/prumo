@@ -110,6 +110,7 @@ describe('OverviewTab next action', () => {
 
     expect(link).toHaveAttribute('href', expect.stringContaining('tab=screening&screeningTab=title_abstract'));
     expect(within(nextStep()).getAllByRole('link')).toEqual([link]);
+    expect(nextStep()).toHaveClass('bg-info/10');
   });
 
   const LABELS: Record<NonNullable<ProjectOverviewRead['next_action']>['label_key'], string> = {
@@ -204,8 +205,19 @@ describe('OverviewTab next step reason', () => {
   ])('says why for %s with %i', async (labelKey, n, reason, context) => {
     const panel = await serveReason(labelKey, figures(n));
 
-    expect(panel.getByText(reason)).toHaveClass('text-base');
+    expect(panel.getByRole('heading', {level: 3, name: reason})).toHaveClass('text-base');
     expect(panel.getByText(context)).toHaveClass('text-muted-foreground');
+  });
+
+  it.each<[string, Key, Partial<ProjectOverviewRead>]>([
+    ['null', 'attach_missing_pdfs', {full_text: {enabled: true, missing_pdfs: null, progress: null}}],
+    ['0', 'screen_full_text', figures(0)],
+  ])('says only "Next step" when the figure is %s', async (_name, labelKey, over) => {
+    const panel = await serveReason(labelKey, over);
+
+    expect(panel.getByRole('heading', {level: 3, name: 'Next step'})).toBeInTheDocument();
+    expect(panel.getAllByText('Next step')).toHaveLength(1);
+    expect(panel.queryByText(/full text|PDF|\b0\b/i, {selector: 'p, h3'})).toBeNull();
   });
 
   it('counts the title and abstract conflicts when full text has none', async () => {

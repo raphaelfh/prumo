@@ -17,7 +17,7 @@ function Card({title, search, phase, children}: {title: string; search: string; 
   const personal = phase?.personal;
   const waiting = personal != null && (personal.to_screen > 0 || personal.conflicts_for_you > 0);
   return (
-    <section aria-label={title} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border/40 p-4">
+    <section aria-label={title} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border p-4">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-foreground">
           <Link
@@ -62,6 +62,13 @@ function ProtocolLines({protocol}: {protocol: ProjectOverviewRead['protocol']}) 
         <Lead>{count('fieldsLeft', missing, 'fieldsLeftOne')}</Lead>
       )}
       <Bar part={total - missing} whole={total}/>
+      {missing > 0 && total > 0 && (
+        <Muted>
+          {t('overview', 'neededFilled')
+            .replace('{{filled}}', String(total - missing))
+            .replace('{{total}}', String(total))}
+        </Muted>
+      )}
       <Muted>{facts.join(' · ')}</Muted>
     </>
   );
