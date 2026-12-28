@@ -416,6 +416,8 @@ describe('what is said', () => {
   it.each([
     ['refused', () => refusal(502, 'EXTERNAL_SERVICE_ERROR'), 'PubMed did not answer. Nothing was saved.'],
     ['lost', lostAnswer, 'The search may have been saved'],
+    ['forbidden', () => refusal(403, 'Words of the server'), 'Words of the server'],
+    ['missing', () => refusal(404, 'NOT_FOUND'), 'NOT_FOUND'],
   ])('a %s run is an alert', async (_, answer, message) => {
     const {runs} = start();
     const run = await runReady();

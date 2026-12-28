@@ -11,7 +11,7 @@ import {useForgetRunOnClose} from '@/hooks/search/useHeldRun';
 import {useCheckPubmedQuery, type useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
-import {isAnswerLost, RunNotSent, searchErrorMessage} from '@/lib/search/searchErrors';
+import {isAnswerLost, runErrorMessage, RunNotSent, searchErrorMessage} from '@/lib/search/searchErrors';
 import {MAX_QUERY_LENGTH, runLabel} from '@/lib/search/sources';
 
 /** Why the unedited query of *Update search* cannot run now. */
@@ -52,7 +52,7 @@ export function PastePubmedPanel(props: PastePubmedPanelProps) {
   const runError = heldSays ? null : run.error;
   // A check saves nothing, so a lost answer to it has nothing to look for in the list.
   const error = runError
-    ? searchErrorMessage(runError)
+    ? runErrorMessage(runError)
     : check.error && (isAnswerLost(check.error) ? t('search', 'errGeneric') : searchErrorMessage(check.error));
 
   return (

@@ -15,7 +15,7 @@ import {t} from '@/lib/copy';
 import {sameQuery} from '@/lib/protocol/searchState';
 import {invalidateScreening} from '@/lib/query-keys/screening';
 import {isLivePubmed, queryOnOffer} from '@/lib/search/queryOnOffer';
-import {RunNotSent, searchErrorMessage, type RunSource} from '@/lib/search/searchErrors';
+import {RunNotSent, runErrorMessage, type RunSource} from '@/lib/search/searchErrors';
 import {
   checkPubmedQuery,
   retrySearchImport,
@@ -134,7 +134,7 @@ async function sendRun(
 export function useRunPubmedQuery(
   projectId: string,
   {
-    why = searchErrorMessage,
+    why = runErrorMessage,
     onRefused,
   }: {why?: (error: Error) => string} & Pick<SearchWriteEnds<PubmedRun>, 'onRefused'> = {},
 ) {

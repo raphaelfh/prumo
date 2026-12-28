@@ -84,6 +84,12 @@ export function searchErrorMessage(error: unknown): string {
   return error.status === 409 ? error.message : t('search', 'errGeneric');
 }
 
+/** Why a PubMed run did not happen. Who may not, and what is not there, in the server's own words. */
+export function runErrorMessage(error: unknown): string {
+  if (isRouteMissing(error)) return t('search', 'errUnavailable');
+  return error instanceof ApiError && [403, 404].includes(error.status) ? error.message : searchErrorMessage(error);
+}
+
 /** The count, now above the limit, for which the server refused a run. */
 export function refusedCount(error: unknown): Pick<PubmedCheckRead, 'count' | 'limit'> | null {
   if (!(error instanceof ApiError) || !isTooLarge(error)) return null;
@@ -97,7 +103,7 @@ export function refusedCount(error: unknown): Pick<PubmedCheckRead, 'count' | 'l
 export function plannedRunMessage(error: unknown): string {
   if (isStrategyChanged(error)) return t('search', 'protocolChanged');
   const over = refusedCount(error);
-  return over ? tooLargeMessage(over.count, over.limit) : searchErrorMessage(error);
+  return over ? tooLargeMessage(over.count, over.limit) : runErrorMessage(error);
 }
 
 /** A check saves nothing: an unanswered one is only not checked. */

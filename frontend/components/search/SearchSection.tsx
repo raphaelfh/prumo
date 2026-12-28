@@ -38,8 +38,8 @@ import {
   plannedRunMessage,
   registerErrorMessage,
   runEndedMessage,
+  runErrorMessage,
   RunNotSent,
-  searchErrorMessage,
 } from '@/lib/search/searchErrors';
 import {emptyLogValues, logSearchSchema, logValuesOf, type LogSearchForm} from '@/lib/search/searchForm';
 import {sourceGroups} from '@/lib/search/sourceGroups';
@@ -220,7 +220,7 @@ export function SearchSection({projectId}: {projectId: string}) {
       panel: 'paste',
       run: pasteRun,
       source: 'pubmed',
-      why: (error: Error) => searchErrorMessage(error),
+      why: runErrorMessage,
     },
     {
       panel: 'register',
