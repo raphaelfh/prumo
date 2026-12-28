@@ -232,6 +232,30 @@ describe('while the protocol is read', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('The strategy was changed.');
   });
 
+  it.each([
+    ['refused', () => refusal(502, 'EXTERNAL_SERVICE_ERROR')],
+    ['lost', lostAnswer],
+  ])('a %s run reads the protocol and the searches again, and Run is off until both answered', async (_, answer) => {
+    const {protocol, register, list, open} = setUp();
+    open();
+    await checkBoth();
+    register.started = answer;
+    const [reads, lists] = [protocol.query.gets, list.count];
+    let release = () => {};
+    protocol.query.hold = new Promise<void>((resolve) => (release = resolve));
+    await press('Run');
+    await (await panel()).findByRole('alert');
+    await waitFor(() => expect(protocol.query.gets).toBeGreaterThan(reads));
+    await settle();
+    expect(list.count).toBeGreaterThan(lists);
+    expect(await button('Run')).toHaveAttribute('aria-disabled', 'true');
+    await press('Run');
+    expect(register.runs).toHaveLength(1);
+    release();
+    await ready();
+    expect(await button('Run')).toHaveAttribute('aria-disabled', 'false');
+  });
+
   it.each(['the second read answers', 'it fails'])('a tick outlives a window focus, %s', async (how) => {
     const {protocol, register, open} = setUp();
     open();

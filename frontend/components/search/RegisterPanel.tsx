@@ -225,7 +225,8 @@ function ConceptSearch(props: ConceptSearchProps) {
   };
   const sendRun = () => {
     if (!pick || held || run.isBusy) return;
-    run.mutate(pick, {onSuccess: onStarted, onError: readAgainIfChanged});
+    // Refused or lost: what was read may be old.
+    run.mutate(pick, {onSuccess: onStarted, onError: () => void reading.reload()});
   };
 
   const askRest = () => {

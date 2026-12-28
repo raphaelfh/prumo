@@ -31,7 +31,7 @@ export function registerReading(
   }
   const {read} = sources;
   if (read?.origin !== 'saved' || read.document === null || read.strategy_version === null) {
-    return {reading: working, from: 'working', held};
+    return {reading: {...working, reload}, from: 'working', held};
   }
   const saved: StrategyRead = {
     row_version: read.strategy_version,

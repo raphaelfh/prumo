@@ -231,6 +231,8 @@ Section **Searches** keeps its fields. `search_strategy` shows its text, "Same a
 - On each return to the view, when the window is looked at again and after a refused or lost run, the protocol's query and the list of searches are
   both read again, and Run is off until both have answered. When a press sends nothing (R7), the row is drawn again and says why: the query
   changed, PubMed was searched meanwhile, or the two could not be read, with **Try again**, which reads and never runs.
+- One run of a source at a time in a project: a person who leaves Articles during a run and comes back finds it under way, in the row, the
+  paste box and the ClinicalTrials.gov panel, and nothing sends a second one.
 - Other databases: "Planned · needs its own query", **Log a search** with the source chosen. ClinicalTrials.gov and WHO
   ICTRP always have a row; the ClinicalTrials.gov panel offers the concepts of the protocol's document when `origin` is
   `saved`, else of the working strategy, and says which.

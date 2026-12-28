@@ -24,6 +24,8 @@ interface PastePubmedPanelProps {
   notes: string[];
   /** The box was opened by *Update search*: what holds its run back, and what reads the two again. */
   update: {hold: UpdateHold | null; onAskAgain: () => void} | null;
+  /** PubMed's row is running: one run of PubMed at a time. */
+  rowBusy: boolean;
   onTextChange: (text: string) => void;
   /** Held by the section: a run must not go with the panel. */
   run: ReturnType<typeof useRunPubmedQuery>;
@@ -32,7 +34,7 @@ interface PastePubmedPanelProps {
 }
 
 export function PastePubmedPanel(props: PastePubmedPanelProps) {
-  const {projectId, text, notes, update, onTextChange, run, onRun, onClose} = props;
+  const {projectId, text, notes, update, rowBusy, onTextChange, run, onRun, onClose} = props;
   const id = useId();
   const box = useRef<HTMLTextAreaElement>(null);
   const check = useCheckPubmedQuery(projectId);
@@ -45,7 +47,7 @@ export function PastePubmedPanel(props: PastePubmedPanelProps) {
   // Counted in code points, as the server does.
   const tooLong = [...text].length > MAX_QUERY_LENGTH;
   const canRun = result !== undefined && !outdated && !tooLong && result.count <= result.limit;
-  const hold = (!run.isBusy && update?.hold) || null;
+  const hold = run.isBusy ? null : (update?.hold ?? (rowBusy ? 'running' : null));
   const holdId = `${id}-hold`;
   // That the two could not be read is said by the line on what holds the run back, for as long as it is true.
   const heldSays = run.error instanceof RunNotSent && (hold === 'unread' || run.error.reason === 'unread');
@@ -165,9 +167,9 @@ export function PastePubmedPanel(props: PastePubmedPanelProps) {
             {runLabel(result?.count ?? 0, run.isBusy)}
           </Button>
         )}
-        {result && hold === 'asking' && (
+        {result && (hold === 'asking' || hold === 'running') && (
           <p id={holdId} className="text-muted-foreground">
-            {t('search', 'checking')}
+            {t('search', hold === 'asking' ? 'checking' : 'running')}
           </p>
         )}
       </div>

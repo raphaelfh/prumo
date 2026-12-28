@@ -46,7 +46,7 @@ import {sourceGroups} from '@/lib/search/sourceGroups';
 import {localToday, searchSourceLabel, type ImportSearch, type SearchSource} from '@/lib/search/sources';
 import {updateNotes} from '@/lib/search/updateNotes';
 import type {SearchStarted, SearchRow} from '@/services/searchService';
-import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
+import {usePubmedImportRuns, type RunFrom} from '@/stores/pubmedImportRuns';
 
 /**
  * What is in the paste box. `seed` is the text a row put there, `notes` its lines on why; `load` remounts
@@ -62,9 +62,6 @@ interface Box {
   seen: string[] | null;
 }
 const EMPTY_BOX: Box = {text: '', seed: '', load: 0, notes: [], version: null, seen: null};
-
-/** What starts a run here: a panel, or PubMed's row. */
-type RunFrom = 'paste' | 'register' | 'plan';
 
 /** The log panel besides its form. `session` remounts it; `saved` is the search its first file made. */
 const EMPTY_LOG = {session: 0, saved: null as LoggedSearch | null, lostAt: null as number | null};
@@ -153,7 +150,15 @@ export function SearchSection({projectId}: {projectId: string}) {
   });
   const registerRun = useRunRegister(projectId);
   // The run of PubMed's row. A refused one keeps no text for the box: the protocol has it.
-  const planRun = useRunPubmedQuery(projectId, {why: plannedRunMessage});
+  const planRun = useRunPubmedQuery(projectId, {why: plannedRunMessage, from: 'plan'});
+  // One sent before the person left and came back: a toast tells how it ended, and what was read may be old.
+  const isElsewhere = pasteRun.isElsewhere || registerRun.isElsewhere || planRun.isElsewhere;
+  const wasElsewhere = useRef(isElsewhere);
+  const askNow = useEffectEvent(ask);
+  useEffect(() => {
+    if (wasElsewhere.current && !isElsewhere) askNow();
+    wasElsewhere.current = isElsewhere;
+  }, [isElsewhere]);
 
   // The text of a run under way was sent: closing its panel loses nothing.
   const sent = pasteRun.isPending ? pasteRun.variables : null;
@@ -292,7 +297,7 @@ export function SearchSection({projectId}: {projectId: string}) {
     pasteRun.mutate(updateVersion === null ? {query} : {query, strategyVersion: updateVersion, checked}, {
       onSuccess: (started) => latestRunSaved.current('paste', started),
       onError: (error) => {
-        if (updateVersion === null) return;
+        // As after a run of the row.
         if (!(error instanceof RunNotSent)) ask();
         // Said once: a person who read it may still want the run.
         else if (error.reason === 'ran') setBox((current) => ({...current, seen: null}));
@@ -424,6 +429,7 @@ export function SearchSection({projectId}: {projectId: string}) {
           text={box.text}
           notes={box.notes}
           update={box.version === null ? null : {hold: updateHold, onAskAgain: ask}}
+          rowBusy={planRun.isBusy}
           onTextChange={(text) => setBox((current) => ({...current, text}))}
           run={pasteRun}
           onRun={runBox}
