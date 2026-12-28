@@ -64,8 +64,10 @@ async function warmDevServer(config: FullConfig, baseURL: string, projectId: str
     await loginViaUi(page);
     await page.goto(`/projects/${projectId}?tab=protocol`);
     await page.getByRole("main").waitFor();
-    await page.evaluate(async (runPage) => {
+    // Not `evaluate`: it has no timeout, and a load that never ends would hold the whole run.
+    await page.waitForFunction(async (runPage) => {
       await import(runPage);
+      return true;
     }, "/frontend/pages/ExtractionFullScreen.tsx");
   } finally {
     await browser.close();
