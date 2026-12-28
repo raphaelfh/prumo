@@ -41,11 +41,10 @@ export function assignHues(
   for (const {id, element} of concepts) {
     const own = element && OWN[element];
     if (!own || of.has(id)) continue;
-    // A second concept of one element waits, and is as a custom one.
-    if (concepts.some((other) => other.element === element && of.has(other.id))) continue;
     const holder = [...of.keys()].find((other) => of.get(other) === own);
     if (holder !== undefined && present.has(holder)) {
-      // Neither that one's colour moves, nor does this one take the colour of another element.
+      // A custom one, or the first of this element. Neither that one's colour moves, nor does this
+      // one take the colour of another element.
       of.set(id, null);
       continue;
     }

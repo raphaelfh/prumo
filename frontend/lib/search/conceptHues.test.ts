@@ -62,7 +62,13 @@ describe('assignHues', () => {
     it('and a later Undo of the old one moves nothing', () => {
       const again = after([p1], [p2]);
       expect(again.of.get('p2')).toBe('population');
-      expect(huesOf(assignHues(again, 0, [p1, p2]), [p1, p2])).toEqual(['outcomes', 'population']);
+      expect(huesOf(assignHues(again, 0, [p1, p2]), [p1, p2])).toEqual([null, 'population']);
+    });
+
+    it('and the old one takes no colour that another element needs later', () => {
+      const [index, outcomes] = [PICO[1], PICO[3]];
+      const known = after([p1, index], [index], [index, p2], [p1, index, p2], [p1, index], [p1, index, outcomes]);
+      expect(huesOf(known, [p1, index, outcomes])).toEqual([null, 'index', 'outcomes']);
     });
 
     it('with no hue free, the old one comes back neutral', () => {
@@ -89,11 +95,11 @@ describe('assignHues', () => {
     expect(huesOf(known, [custom('a'), of('o', 'outcomes')])).toEqual(['outcomes', null]);
   });
 
-  it('a second concept of one element is as a custom one', () => {
+  it('a second concept of one element is neutral: the colour of another element would lie', () => {
     const two = [of('p1', 'population'), of('p2', 'population'), of('o', 'outcomes')];
-    expect(huesOf(after(two), two)).toEqual(['population', 'comparator', 'outcomes']);
+    expect(huesOf(after(two), two)).toEqual(['population', null, 'outcomes']);
     // Also when the first is known already.
-    expect(after([two[0]], [two[1], two[0]]).of.get('p2')).toBe('outcomes');
+    expect(after([two[0]], [two[1], two[0]]).of.get('p2')).toBeNull();
   });
 
   describe('another revision forgets what is gone and keeps what stays', () => {

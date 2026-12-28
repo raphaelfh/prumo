@@ -132,7 +132,7 @@ describe('the colour of a concept', () => {
     expect(['Population', 'Extra', 'Adults'].map(fillOf)).toEqual([
       'bg-pico-population-soft',
       'bg-pico-outcomes-soft',
-      'bg-pico-comparator-soft',
+      'bg-muted',
     ]);
   });
 
