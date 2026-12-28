@@ -57,7 +57,7 @@ The strategy's PubMed run is started only from Sources. `frontend/lib/search/que
   `GET /search-strategy/protocol` returned;
 - else, **Run the working strategy**: the working strategy's query text and its `row_version`.
 
-The colour of a concept is drawn by the page and never stored.
+The color of a concept is drawn by the page and never stored.
 
 The protocol's search text is free text that may hold a query printed by prumo.
 `backend/app/services/search/protocol_query.py` is the one place that says which. It
