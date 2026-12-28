@@ -256,9 +256,13 @@ describe('BatchPdfAttachDialog', () => {
     expect(keys).toContainEqual(articleKeys.files('art2'));
   });
   it('shows a loading state while matching and disables confirmation', async () => {
+    let release = () => {};
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     server.use(
       http.post(MATCH_URL, async () => {
-        await delay(150);
+        await hold;
         return HttpResponse.json({
           ok: true,
           data: {results: [{index: 0, filename: 'a.pdf', ...{status: 'matched', candidates: [candidate('art1', 'Alpha')]}}]},
@@ -273,6 +277,7 @@ describe('BatchPdfAttachDialog', () => {
     expect(await screen.findByText('Matching 1 files…')).toBeInTheDocument();
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.getByRole('button', {name: /^Add \d|^Add PDFs/, hidden: false})).toBeDisabled();
+    release();
 
     expect(await screen.findByRole('combobox', {name: 'Report for a.pdf'})).toHaveTextContent('Alpha');
     expect(screen.queryByText('Matching 1 files…')).toBeNull();
