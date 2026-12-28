@@ -37,7 +37,12 @@ from tests.integration.helpers.ai_match import (
     views,
 )
 from tests.integration.helpers.ai_walk import OF_THE_AI, blanked, seen, walk, without_the_ai
-from tests.integration.helpers.screening_ai_fixtures import add_suggestion, make_run, request
+from tests.integration.helpers.screening_ai_fixtures import (
+    add_suggestion,
+    add_view,
+    make_run,
+    request,
+)
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
@@ -482,13 +487,36 @@ async def test_an_outdated_reading_gives_its_words_and_no_number_in_the_list(
     assert (await findings(db, MANAGER, record))["findings"][0]["text"] == "Adults"
 
 
+async def test_new_criteria_alone_make_a_reading_outdated_and_the_newest_of_today_is_shown(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project, (record,), run = await reading_project(db, [ABSTRACT])
+    await store_reading(db, run, record, match=12)
+    await store_reading(db, await new_run(db, project), record, match=34)
+    await add_decision(db, record, MANAGER, "include")
+    await db.commit()
+    (listed,) = await results(db, MANAGER, project, record)
+    assert (listed["state"], listed["match"]) == ("shown", 34)
+
+    await set_criteria(db, project, {"inclusion": ["Children"], "exclusion": []})
+    await db.commit()
+    (listed,) = await results(db, MANAGER, project, record)
+    assert (listed["state"], listed["outdated_by"], listed["match"]) == (
+        "outdated",
+        "criteria",
+        None,
+    )
+
+
 async def test_place_counts_the_lower_ones_from_twenty_readings_on(
     db_session: AsyncSession,
 ) -> None:
     db = db_session
-    project, records, run = await reading_project(db, [ABSTRACT] * 20)
+    project, records, run = await reading_project(db, [ABSTRACT] * 21)
     for i, record in enumerate(records[:19]):
         await store_reading(db, run, record, match=10 if i < 15 else 71)
+    await store_reading(db, run, records[20], outcome="failed")  # no reading to be placed among
     await add_decision(db, records[18], MANAGER, "include")
     await db.commit()
     assert (await findings(db, MANAGER, records[18]))["place"] is None
@@ -741,6 +769,17 @@ async def test_show_now_marks_the_answer_and_is_refused_with_two_people(
     assert (await findings(db, me, later))["state"] == "hidden"
     assert (await save_choice(db, project, {"match": False})).status_code == 200
     assert (await ask_findings(db, me, later, show_now=True)).status_code == 409
+
+
+async def test_only_a_view_that_was_asked_for_opens_an_unanswered_record(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project, (record,), run = await reading_project(db, [ABSTRACT])
+    reading = await store_reading(db, run, record)
+    await add_view(db, reading, record, MANAGER, what="match")
+    await db.commit()
+    assert (await findings(db, MANAGER, record))["state"] == "hidden"
 
 
 async def test_a_view_after_my_answer_is_no_show_now(db_session: AsyncSession) -> None:
