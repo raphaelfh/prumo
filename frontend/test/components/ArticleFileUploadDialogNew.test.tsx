@@ -146,6 +146,8 @@ describe('ArticleFileUploadDialogNew by keyboard', () => {
             wrapper: createQueryWrapper().wrapper,
         });
         const select = await screen.findByRole('button', {name: 'uploadSelectFiles'});
+        // Browsers call a file input a button too: only one of the two may be offered.
+        expect(document.querySelector('input[type="file"]')).toHaveClass('hidden');
         const chooser = vi.fn((event: Event) => event.preventDefault());
         document.querySelector('input[type="file"]')!.addEventListener('click', chooser);
         for (let presses = 0; presses < 4 && document.activeElement !== select; presses += 1) await user.tab();
