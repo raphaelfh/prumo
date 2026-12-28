@@ -2,9 +2,9 @@
 suggestions, and use or dismiss them.
 
 Auth and envelope only; the work lives in ``app.services.screening_term_service`` and
-``screening_term_suggestions``. Every line exists at two addresses with the same bodies: the project's, for the home and the lists,
-and the record's, whenever a record is open. The record's project is the record's own, so
-there is no second id to compare.
+``screening_term_suggestions``. Every line exists at two addresses with the same bodies: the
+project's, for the home and the lists, and the record's, whenever a record is open. The
+record's project is the record's own, so there is no second id to compare.
 """
 
 from __future__ import annotations
