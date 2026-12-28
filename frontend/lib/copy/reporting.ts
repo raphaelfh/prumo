@@ -128,7 +128,7 @@ export const reporting = {
   mChangedFullText: 'Who decides at full text was changed on {{dates}} (UTC).',
   mOrderRandom: 'Records were listed in random order.',
   mOrderSorted:
-    "Records were first listed in random order. After a person had kept (Include or Maybe) 5 and excluded 5, and again after every 25 answers, prumo sorted the rest of that person's list, likely relevant first, with a word-based classifier (naive Bayes, {{versions}}) that learned only from that person's own answers. {{brought}} Sorting excluded no record.",
+    "Records were first listed in random order. After a person had kept (Include or Maybe) 5 and excluded 5, and again after every 25 answers, prumo sorted the rest of that person's list, likely relevant first, with a word-based classifier (naive Bayes, {{versions}}) that learned only from that person's own answers. Each person could turn this sorting off. {{brought}} Sorting excluded no record.",
   mOrderCouldBeSorted:
     "Records were first listed in random order. After a person had kept (Include or Maybe) 5 and excluded 5, and again after every 25 answers, that person's list could be sorted, likely relevant first, with a word-based classifier (naive Bayes) that learned only from that person's own answers. Sorting excluded no record.",
   mOrderVersion: 'version {{v}}',

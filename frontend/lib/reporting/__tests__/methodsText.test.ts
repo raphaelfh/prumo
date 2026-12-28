@@ -315,7 +315,9 @@ describe('the order of the records', () => {
   const METHOD =
     'Records were first listed in random order. After a person had kept (Include or Maybe) 5 and excluded 5, ' +
     "and again after every 25 answers, prumo sorted the rest of that person's list, likely relevant first, with " +
-    "a word-based classifier (naive Bayes, version 1) that learned only from that person's own answers.";
+    "a word-based classifier (naive Bayes, version 1) that learned only from that person's own answers. " +
+    // Else the text would claim it of a person who turned sorting off.
+    'Each person could turn this sorting off.';
 
   /** The lines the field adds to the text. */
   function added(sorting: Sorting | null): string[] {
