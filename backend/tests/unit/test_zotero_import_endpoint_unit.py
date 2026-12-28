@@ -179,12 +179,13 @@ async def test_a_started_sync_answers_the_search_it_was_tied_to(
     assert data["searchRunId"] == (str(search_run_id) if search_run_id else None)
 
 
-async def test_a_retry_passes_the_search_of_its_source_run(harness: _Harness) -> None:
+async def test_a_retry_names_its_source_run(harness: _Harness) -> None:
     await harness.call(ep.ZoteroAction.SYNC_RETRY_FAILED, {"syncRunId": str(SOURCE_RUN)})
 
-    harness.service.create_sync_run.assert_awaited_once_with(
-        project_id=PROJECT, collection_key="ABC", search_run_id=SEARCH
-    )
+    harness.service.create_sync_run.assert_awaited_once()
+    asked = harness.service.create_sync_run.await_args.kwargs
+    assert (asked["project_id"], asked["collection_key"]) == (PROJECT, "ABC")
+    assert (asked["retry_of"].id, asked["retry_of"].search_run_id) == (SOURCE_RUN, SEARCH)
 
 
 @pytest.mark.parametrize(

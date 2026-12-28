@@ -7,6 +7,7 @@ export const user = {
     tabProfile: 'Profile',
     tabSecurity: 'Security',
     tabIntegrations: 'Integrations',
+    tabAbout: 'About',
     tabProfileDesc: 'Personal information and avatar',
     tabIntegrationsDesc: 'External services and APIs',
 

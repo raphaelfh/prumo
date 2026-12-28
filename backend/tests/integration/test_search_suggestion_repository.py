@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.search_suggestion import SearchSuggestionDecision, SearchSuggestionRun
 from app.repositories.search_suggestion_repository import (
     CLAIM_MARGIN_SECONDS,
+    ModelUse,
     SearchSuggestionRepository,
     SuggestionWriteError,
 )
@@ -297,6 +298,28 @@ async def test_accepted_wins_over_dismissed(repo: SearchSuggestionRepository) ->
         (1, "dismissed", PERSON),
     ]
     assert await repo.verdicts([]) == {}
+
+
+async def test_use_by_model_counts_a_candidate_once(repo: SearchSuggestionRepository) -> None:
+    """Over the runs of one model; what two people decided differently counts as accepted."""
+    project_id = await make_project(repo.db)
+    other = await add_member(repo.db, project_id, "reviewer")
+    for _ in range(2):
+        run_id = await _add(repo, project_id)
+        await repo.finish(
+            project_id, run_id, outcome="done", candidates=CANDIDATES, snapshot=SNAPSHOT
+        )
+        for person, verdict in ((PERSON, "accepted"), (other, "dismissed")):
+            await repo.decide(
+                project_id, run_id, decided_by=person, decisions=_decisions((0, verdict))
+            )
+    unsent = await _add(repo, project_id)
+    await repo.finish(project_id, unsent, outcome="failed", error_code="TIMEOUT")
+
+    assert await repo.use_by_model(project_id) == [
+        ModelUse("openai", "m", question_sent=True, offered=4, accepted=2, dismissed=0)
+    ]
+    assert await repo.use_by_model(await make_project(repo.db)) == []
 
 
 async def test_a_run_of_another_project_is_not_found(repo: SearchSuggestionRepository) -> None:

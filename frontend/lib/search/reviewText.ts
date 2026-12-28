@@ -15,7 +15,8 @@ function termText(term: Term): string {
 const conceptLine = ({name, terms}: BlocksStrategy['concepts'][number], index: number): string =>
   `${index + 1}. ${name}: ${terms.map(termText).join('; ') || t('strategy', 'notUsed')}`;
 
-const limitLines = (limits: NonNullable<BlocksStrategy['limits']>): string[] =>
+/** One line for each limit, with its reason. */
+export const limitLines = (limits: NonNullable<BlocksStrategy['limits']>): string[] =>
   LIMIT_KINDS.flatMap((kind) => {
     const limit = limits[kind];
     if (!limit) return [];

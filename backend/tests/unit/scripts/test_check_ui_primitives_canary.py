@@ -91,6 +91,16 @@ VIOLATIONS = [
         "frontend/components/settings/x.ts",
         "export const box = cn('flex border-dashed rounded-lg');",
     ),
+    (
+        "settings-frame",
+        "frontend/components/user/X.tsx",
+        '<div className="rounded-xl border border-border bg-card" />',
+    ),
+    (
+        "settings-frame",
+        "frontend/components/user/AboutSection.tsx",
+        "import {Card} from '@/components/ui/card';",
+    ),
     ("field-affordance", "frontend/components/a/X.tsx", '<Input variant="quiet" />'),
     ("field-affordance", "frontend/components/a/X.tsx", "<SelectTrigger variant={'quiet'} />"),
     ("field-affordance", "frontend/components/a/X.tsx", '<Input className="focus:ring-0" />'),
@@ -147,6 +157,10 @@ ALLOWED = [
     ("frontend/components/quality/X.tsx", "import {Card} from '@/components/ui/card';"),
     ("frontend/components/articles/X.tsx", 'import {Alert} from "../ui/alert";'),
     ("frontend/components/quality/X.tsx", '<div className="rounded-md border p-3" />'),
+    (
+        "frontend/components/user/AboutSection.tsx",
+        '<div className="rounded-xl border border-border bg-card" />',
+    ),
     (
         "frontend/components/project/settings/X.tsx",
         '<div className="border-t border-border/40 rounded-md pt-4" />',

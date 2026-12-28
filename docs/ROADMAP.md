@@ -6,7 +6,7 @@ owner: '@raphaelfh'
 
 # Roadmap
 
-> **Status:** Stable · Last reviewed: 2026-12-27 · Owner: @raphaelfh
+> **Status:** Stable · Last reviewed: 2026-12-28 · Owner: @raphaelfh
 
 The day-to-day roadmap with status, priority, owner, and target dates lives
 on the GitHub Project:
@@ -67,7 +67,7 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
 
 - [x] **Protocol versions with comparison and restore** — shipped with the one-page Protocol (2026-12-22): every save is a version, two views of what changed, restore as a new version.
 
-- [x] **Database search and query builder** — shipped 2026-12: the search strategy is built one concept at a time in Planning > Search, with counts and real records from PubMed, and saved to the protocol; Articles > Sources runs it in PubMed, searches ClinicalTrials.gov, and shows the other planned databases, where each search is logged with its files. Designed in
+- [x] **Database search and query builder** — shipped 2026-12: the search strategy is built one concept at a time in Planning > Search, with counts and real records from PubMed, and saved to the protocol; Articles > Sources runs it in PubMed, searches ClinicalTrials.gov, and shows the other planned databases, where each search is logged with its files; Reporting > Search report says what was searched, where, when and how, to copy as text or Markdown. Designed in
   [`docs/superpowers/specs/2026-12-26-search-planning-design.md`](superpowers/specs/2026-12-26-search-planning-design.md).
 
 - [x] **Review continuity roadmap** — shipped 2026-12-20 → 2026-12-21: walk a
@@ -89,7 +89,8 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
   verifies the links, then the number with the date. Outputs: the PRISMA
   section is now Reporting, with an accessible PRISMA 2020 flow diagram (SVG and
   PNG export, replaced by a warning when the counts do not add up), a Methods
-  draft assembled only from stored facts, and a manager-only audit log of
+  draft assembled only from stored facts, a search report built from the log of
+  searches (added 2026-12), and a manager-only audit log of
   connected-client actions and AI passes with CSV and JSON export; Quality
   gains a Summary view of the finalized consensus judgments, with a
   traffic-light plot for PROBAST, PROBAST+AI and QUADAS-2. Analysis:

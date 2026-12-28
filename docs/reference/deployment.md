@@ -44,7 +44,7 @@ region `sa-east-1`, São Paulo). The frontend stays on Vercel at
 
 | Service | Builder | Start | Public | Healthcheck | Limits |
 | --- | --- | --- | --- | --- | --- |
-| `prumo-web` | Coolify Dockerfile build of `backend/Dockerfile` (base directory `/backend`, branch `main`) | Dockerfile `CMD`: `python -m app.migrate && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn -k UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000}` | yes — `https://prumo-api.healthnumbers.com.br` (port 8000 behind Traefik) | Coolify HTTP probe on `GET /health` (see below) | 1 GB, 1.5 CPU |
+| `prumo-web` | Coolify Dockerfile build of `backend/Dockerfile` (base directory `/backend`, branch `main`) | Dockerfile `CMD`: `python -m app.migrate && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn --logger-class app.utils.gunicorn_logger.JsonLogger -k UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000}` | yes — `https://prumo-api.healthnumbers.com.br` (port 8000 behind Traefik) | Coolify HTTP probe on `GET /health` (see below) | 1 GB, 1.5 CPU |
 | `prumo-worker` | same build, same image | `celery -A app.worker.celery_app worker --loglevel=info --queues=extractions,imports,exports,celery`, set with the Custom Docker Option `--entrypoint` (it replaces the Dockerfile `CMD`) | no | none (Celery serves no HTTP) | 2 GB, 2 CPU |
 | `prumo-redis` | Coolify database `redis:8.2` | no persistence (broker only: `task_acks_late` + `task_reject_on_worker_lost` cover a restart) | no — internal network only | Coolify default | — |
 
@@ -122,6 +122,29 @@ Errors are logged (`article_storage_sweep_failed`, `article_storage_cleanup_fail
 and never reach the request; a removal logs `article_storage_sweep` or
 `article_storage_cleanup` with counts and keys. A failed enqueue only skips that
 cleanup.
+
+## Observability — log lines
+
+With `DEBUG=false` web and worker print one JSON object per line on stdout
+(`app/utils/json_logs.py`), whoever wrote it: the app, uvicorn, gunicorn, Celery,
+SQLAlchemy. With `DEBUG=true` the same lines are a readable console.
+`configure_logging` (`app/core/logging.py`) sets this up in each web worker,
+in the Celery parent and its children, and in `app.migrate`; gunicorn's master
+does not load the app and has `--logger-class app.utils.gunicorn_logger.JsonLogger`.
+
+- Always: `event`, `level`, `logger`, `timestamp` (UTC); `trace_id` in a
+  request; then the fields of the event.
+- `exception` is the traceback: no local values, at most 50 frames per error.
+  Any text in a field is cut to 7,000 characters, start and end kept, because
+  Docker cuts a line at 16 KB.
+- The access lines of uvicorn and gunicorn are off: they hold the raw path and
+  query. `request_started` and `request_completed` replace them.
+- The arguments that Celery attaches to its records are never printed.
+- The level is INFO; Celery's `--loglevel` is not read. In DEBUG the app's own
+  lines go down to DEBUG, a library's do not.
+- Not JSON: what `app.infrastructure.privileges` and `app.seed` print at boot,
+  the traceback of a failed migration (stderr), Celery's `Warm shutdown`
+  notice, and what Python itself writes to stderr.
 
 ## Observability — task-registry alerts
 
@@ -447,12 +470,19 @@ schema step: this image reads the pairs, and its next check replaces them.
 **Rolling back past migration 0118** always takes one schema step: the image before it does not
 boot on this schema, and could not read a pair with the label. Stop web and worker, run
 `alembic downgrade 0117_feedback_report_source` with the **new** image, then start the previous
-one. The waiting pairs with the label go; every answer stays.
+one. The waiting pairs with the label go; every answer stays. The step now also undoes 0120 and
+0119, with the losses named below.
 
 **After sorting** (migration 0119), roll forward: an older web image exits at boot, and going
-back past 0119, which the step above now also does, loses every person's order and the mark of
-which answers a sorted list brought. The answers stay. A worker that does not know the task yet
-drops it; an answer asks again after five minutes.
+back past 0119, which the step to 0117 above now also does, loses every person's order and the
+mark of which answers a sorted list brought. The answers stay. A worker that does not know the
+task yet drops it; an answer asks again after five minutes.
+
+**After the key terms** (migration 0120), roll forward: an older web image exits at boot, and
+going back past 0120, which every step above now does first, drops every key term that people
+added, hid or used and every run of suggested ones. The answers and the protocol, with the terms
+read from it, stay. A worker that does not know the task yet drops it; the run reads as stopped
+after five minutes and can be asked for again.
 
 ## Backups
 

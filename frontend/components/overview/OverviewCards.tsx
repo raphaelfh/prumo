@@ -1,90 +1,155 @@
-/** The Overview's stage cards: read-only summaries; the single next action lives above them. */
+/** The Overview's stage cards: one lead figure each, titled by a link to its section. */
+import {ArrowRight} from 'lucide-react';
 import type {ReactNode} from 'react';
+import {Link} from 'react-router';
 
+import {COARSE_HIT} from '@/components/ui/touch';
 import {t} from '@/lib/copy';
+import {cn} from '@/lib/utils';
 import type {ProjectOverviewRead} from '@/services/projectOverviewService';
 
-import {count, OverviewPhaseGroups} from './OverviewPhaseGroups';
+import {Bar, count, Lead, Muted, OverviewPhaseGroups, State} from './OverviewPhaseGroups';
 
-function Card({title, children}: {title: string; children: ReactNode}) {
+type Phase = ProjectOverviewRead['screening']['title_abstract'];
+
+/** `phase` is the screening phase the card shows: it says whether the caller has work there. */
+function Card({title, search, phase, children}: {title: string; search: string; phase?: Phase; children: ReactNode}) {
+  const personal = phase?.personal;
+  const waiting = personal != null && (personal.to_screen > 0 || personal.conflicts_for_you > 0);
   return (
-    <section aria-label={title} className="flex flex-col gap-1.5 rounded-lg border border-border/40 p-4">
-      <h3 className="text-xs font-medium text-muted-foreground">{title}</h3>
+    <section aria-label={title} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-foreground">
+          <Link
+            to={{search}}
+            className={cn(
+              'relative inline-flex items-center gap-1.5 rounded-sm hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring',
+              COARSE_HIT,
+            )}
+          >
+            {title}
+            <ArrowRight aria-hidden className="h-4 w-4 text-muted-foreground" strokeWidth={1.5}/>
+          </Link>
+        </h3>
+        {waiting && (
+          <span className="shrink-0 rounded-md bg-warning/10 px-2 py-0.5 text-xs font-medium text-foreground">
+            {t('overview', 'waitingOnYou')}
+          </span>
+        )}
+      </div>
       {children}
     </section>
   );
 }
 
-const Line = ({children}: {children: ReactNode}) => <p className="text-[13px] text-foreground">{children}</p>;
-
-function StageLines({stage}: {stage: ProjectOverviewRead['extraction']}) {
+function ProtocolLines({protocol}: {protocol: ProjectOverviewRead['protocol']}) {
+  const {inclusion_criteria: criteria, needed_missing: missing, needed_total: total} = protocol;
+  const facts = [
+    ...(criteria === 0
+      ? [t('overview', 'noEligibility')]
+      : [
+          count('inclusionCriteria', criteria, 'inclusionCriteriaOne'),
+          count('exclusionReasons', protocol.exclusion_reasons, 'exclusionReasonsOne'),
+        ]),
+    // The previous API sends no `to_register`: nothing is said about it.
+    ...(protocol.to_register > 0 ? [count('toRegister', protocol.to_register)] : []),
+  ];
   return (
     <>
-      <Line>
-        {stage.in_scope === 0 ? t('overview', 'noIncludedReports') : count('includedReports', stage.in_scope, 'includedReportsOne')}
-      </Line>
-      <Line>
-        {stage.active_templates === 0 ? t('overview', 'noTemplate') : count('publishedReports', stage.published)}
-      </Line>
+      {missing === 0 ? (
+        <State>{t('overview', 'neededComplete')}</State>
+      ) : (
+        <Lead>{count('fieldsLeft', missing, 'fieldsLeftOne')}</Lead>
+      )}
+      <Bar part={total - missing} whole={total}/>
+      {missing > 0 && total > 0 && (
+        <Muted>
+          {t('overview', 'neededFilled')
+            .replace('{{filled}}', String(total - missing))
+            .replace('{{total}}', String(total))}
+        </Muted>
+      )}
+      <Muted>{facts.join(' · ')}</Muted>
+    </>
+  );
+}
+
+function StageLines({stage}: {stage: ProjectOverviewRead['extraction']}) {
+  const {in_scope: included, published} = stage;
+  const reports =
+    included === 0 ? t('overview', 'noIncludedReports') : count('includedReports', included, 'includedReportsOne');
+  if (stage.active_templates === 0) {
+    return (
+      <>
+        <State>{t('overview', 'noTemplate')}</State>
+        <Muted>{reports}</Muted>
+      </>
+    );
+  }
+  if (included === 0) return <State>{reports}</State>;
+  return (
+    <>
+      <Lead>
+        {t('overview', 'publishedOfIncluded')
+          .replace('{{published}}', String(published))
+          .replace('{{included}}', String(included))}
+      </Lead>
+      <Bar part={published} whole={included}/>
     </>
   );
 }
 
 export function OverviewCards({data}: {data: ProjectOverviewRead}) {
   const {protocol, references, screening, full_text: fullText} = data;
+  const missingPdfs = fullText.missing_pdfs;
   return (
     <div className="grid gap-3 md:grid-cols-2">
-      <Card title={t('overview', 'cardProtocol')}>
-        {protocol.inclusion_criteria === 0 ? (
-          <Line>{t('overview', 'noEligibility')}</Line>
-        ) : (
-          <>
-            <Line>{count('inclusionCriteria', protocol.inclusion_criteria, 'inclusionCriteriaOne')}</Line>
-            <Line>{count('exclusionReasons', protocol.exclusion_reasons, 'exclusionReasonsOne')}</Line>
-          </>
-        )}
-        <Line>
-          {protocol.needed_missing === 0
-            ? t('overview', 'neededComplete')
-            : t('overview', 'neededMissing')
-                .replace('{{missing}}', String(protocol.needed_missing))
-                .replace('{{total}}', String(protocol.needed_total))}
-        </Line>
-        {/* The previous API sends no `to_register`: no line, and the one above shows its numbers. */}
-        {protocol.to_register > 0 && <Line>{t('overview', 'toRegister').replace('{{n}}', String(protocol.to_register))}</Line>}
+      <Card title={t('overview', 'cardProtocol')} search="?tab=protocol">
+        <ProtocolLines protocol={protocol}/>
       </Card>
-      <Card title={t('overview', 'cardReferences')}>
-        <Line>{count('referencesTotal', references.total, 'referencesTotalOne')}</Line>
-        <Line>{count('referencesRemoved', references.removed_duplicates)}</Line>
+      <Card title={t('overview', 'cardReferences')} search="?tab=articles">
+        <Lead>{count('referencesTotal', references.total, 'referencesTotalOne')}</Lead>
+        <Muted>{count('referencesRemoved', references.removed_duplicates)}</Muted>
       </Card>
-      <Card title={t('overview', 'cardScreening')}>
+      <Card
+        title={t('overview', 'cardScreening')}
+        search="?tab=screening&screeningTab=title_abstract"
+        phase={screening.configured ? screening.title_abstract : null}
+      >
         {!screening.configured || screening.title_abstract === null ? (
-          <Line>{t('overview', 'screeningOff')}</Line>
+          <State>{t('overview', 'screeningOff')}</State>
         ) : (
           <OverviewPhaseGroups phaseLabel={t('overview', 'phaseTitleAbstract')} phase={screening.title_abstract}/>
         )}
       </Card>
-      <Card title={t('overview', 'cardFullText')}>
+      <Card
+        title={t('overview', 'cardFullText')}
+        search="?tab=screening&screeningTab=full_text"
+        phase={screening.configured ? fullText.progress : null}
+      >
         {/* Before a choice the server sends the default, which has a full-text step: nobody has turned it on or off. */}
         {!screening.configured ? (
-          <Line>{t('overview', 'fullTextNotChosen')}</Line>
+          <State>{t('overview', 'fullTextNotChosen')}</State>
         ) : fullText.progress === null ? (
-          <Line>{t('overview', 'fullTextOff')}</Line>
+          <State>{t('overview', 'fullTextOff')}</State>
         ) : (
-          <>
-            <OverviewPhaseGroups phaseLabel={t('overview', 'cardFullText')} phase={fullText.progress}/>
-            {fullText.missing_pdfs !== null && (
-              <Line>
-                {fullText.missing_pdfs > 0 ? count('missingPdfs', fullText.missing_pdfs, 'missingPdfsOne') : t('overview', 'noMissingPdfs')}
-              </Line>
-            )}
-          </>
+          <OverviewPhaseGroups
+            phaseLabel={t('overview', 'cardFullText')}
+            phase={fullText.progress}
+            note={
+              missingPdfs === null
+                ? undefined
+                : missingPdfs > 0
+                  ? count('missingPdfs', missingPdfs, 'missingPdfsOne')
+                  : t('overview', 'noMissingPdfs')
+            }
+          />
         )}
       </Card>
-      <Card title={t('overview', 'cardExtraction')}>
+      <Card title={t('overview', 'cardExtraction')} search="?tab=extraction">
         <StageLines stage={data.extraction}/>
       </Card>
-      <Card title={t('overview', 'cardQuality')}>
+      <Card title={t('overview', 'cardQuality')} search="?tab=quality">
         <StageLines stage={data.quality}/>
       </Card>
     </div>

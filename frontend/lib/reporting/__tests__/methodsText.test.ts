@@ -89,7 +89,7 @@ describe('buildMethodsText', () => {
     const source = {...EMBASE, source: 'other', label: 'PsycINFO', first_searched_on: '2026-02-20',
       last_searched_on: '2026-03-01', last_imported: '2026-03-05T00:00:00Z'};
     expect(sourcesSentence(source)).toBe(
-      'Sources and import dates: PsycINFO (n = 812, searched Feb 20, 2026 to Mar 1, 2026, imported Mar 2, 2026 to Mar 5, 2026).',
+      'Sources and import dates: PsycINFO (n = 812, first search with records Feb 20, 2026, last search with records Mar 1, 2026, imported Mar 2, 2026 to Mar 5, 2026).',
     );
   });
 
@@ -104,7 +104,46 @@ describe('buildMethodsText', () => {
       last_searched_on: '2026-03-01'};
     expect(sourcesSentence(source)).toBe('Sources and import dates: Embase (n = 812, searched Mar 1, 2026).');
     expect(sourcesSentence({...source, last_searched_on: '2026-03-04'})).toBe(
-      'Sources and import dates: Embase (n = 812, searched Mar 1, 2026 to Mar 4, 2026).',
+      'Sources and import dates: Embase (n = 812, first search with records Mar 1, 2026, last search with records Mar 4, 2026).',
+    );
+  });
+
+  const BOTH = {
+    source: 'pubmed', count: 10, first_searched_on: '2026-11-01', last_searched_on: '2026-11-01',
+    first_imported: '2026-11-01T00:00:00Z', last_imported: '2026-11-03T00:00:00Z', unsearched_count: 3,
+    first_unsearched_import: '2026-11-03T00:00:00Z', last_unsearched_import: '2026-11-03T08:00:00Z',
+  };
+
+  it('a source with both says how many records have no search', () => {
+    expect(sourcesSentence(BOTH)).toBe(
+      'Sources and import dates: PubMed (n = 10, searched Nov 1, 2026, imported Nov 1, 2026 to Nov 3, 2026; ' +
+        '3 of them with no search recorded, imported Nov 3, 2026).',
+    );
+    expect(sourcesSentence({...BOTH, first_unsearched_import: '2026-11-02T00:00:00Z'})).toContain(
+      '; 3 of them with no search recorded, imported Nov 2, 2026 to Nov 3, 2026).',
+    );
+    expect(sourcesSentence({...BOTH, last_imported: BOTH.first_imported})).toContain(
+      'imported Nov 1, 2026; 3 of them with no search recorded, imported Nov 3, 2026).',
+    );
+  });
+
+  it('a count without dates ends the clause after "recorded"', () => {
+    const undated = {...BOTH, unsearched_count: 1, first_unsearched_import: null, last_unsearched_import: null};
+    expect(sourcesSentence(undated)).toContain('to Nov 3, 2026; 1 of them with no search recorded).');
+    expect(sourcesSentence({...undated, first_imported: null, last_imported: null})).toBe(
+      'Sources and import dates: PubMed (n = 10, searched Nov 1, 2026; 1 of them with no search recorded).',
+    );
+  });
+
+  it('a source with no search at all reads as before', () => {
+    expect(sourcesSentence({...BOTH, unsearched_count: 10, first_searched_on: null, last_searched_on: null})).toBe(
+      'Sources and import dates: PubMed (n = 10, imported Nov 1, 2026 to Nov 3, 2026).',
+    );
+  });
+
+  it.each([['an older server sends no such figure', undefined], ['a search found them all', 0]])('%s', (_name, n) => {
+    expect(sourcesSentence({...BOTH, unsearched_count: n})).toBe(
+      'Sources and import dates: PubMed (n = 10, searched Nov 1, 2026, imported Nov 1, 2026 to Nov 3, 2026).',
     );
   });
 
@@ -207,6 +246,50 @@ describe('buildMethodsText', () => {
   it('keeps the AI statement paragraphs as given', () => {
     const text = buildMethodsText(FACTS, 'First paragraph.\n\nSecond paragraph.', null);
     expect(text).toContain('AI use: First paragraph.\n\nSecond paragraph.');
+  });
+
+  const aiLines = (search_term_suggestions: MethodsFacts['search_term_suggestions'], ai = NO_AI) =>
+    buildMethodsText({...FACTS, search_term_suggestions}, ai, null).split('\n').filter((l) => /\bAI\b/.test(l));
+  const asked = (model: string, offered: number, accepted: number, question_sent = true) => ({
+    model, question_sent, offered, accepted, dismissed: 0, undecided: offered - accepted,
+  });
+
+  it('has one AI line with the pre-screening and the terms', () => {
+    expect(aiLines([asked('GPT-5', 12, 7), asked('Claude', 4, 0)])).toEqual([
+      `AI use: ${NO_AI} For the search, AI offered terms (GPT-5): 7 of 12 were accepted. ` +
+        'For the search, AI offered terms (Claude): 0 of 4 were accepted.',
+    ]);
+  });
+
+  it('names a model once, asked with the question and without it', () => {
+    expect(aiLines([asked('GPT-5', 0, 0, false), asked('GPT-5', 12, 7), asked('Claude', 4, 1)])).toEqual([
+      `AI use: ${NO_AI} For the search, AI offered terms (GPT-5): 7 of 12 were accepted. ` +
+        'For the search, AI offered terms (Claude): 1 of 4 was accepted.',
+    ]);
+  });
+
+  it('says that no term was offered', () => {
+    expect(aiLines([asked('GPT-5', 0, 0)])).toEqual([
+      `AI use: ${NO_AI} AI was asked for search terms (GPT-5); no term was offered.`,
+    ]);
+  });
+
+  it.each([[[]], [undefined]])('says nothing of terms when there was no run: %o', (none) => {
+    expect(aiLines(none)).toEqual([`AI use: ${NO_AI}`]);
+  });
+
+  it('points to the search report only when every search holds its query', () => {
+    const pointer = 'The search strategies are in the search report (supplement).';
+    const searches_without_records = [
+      {source: 'lilacs', label: null, searched_on: '2026-12-20', reported_count: 0, reason: null},
+    ];
+    const lines = (every_search_has_query: boolean | undefined) =>
+      buildMethodsText({...FACTS, searches_without_records, every_search_has_query} as MethodsFacts, NO_AI, null).split('\n');
+    expect(lines(true)[1]).toMatch(/^Also searched/);
+    expect(lines(true)[2]).toBe(pointer);
+    expect(lines(true)[3]).toBe('Records identified: 10.');
+    expect(lines(false)).not.toContain(pointer);
+    expect(lines(undefined)).not.toContain(pointer);
   });
 
   it('counts what waits as one number: nothing tells a held record from a disagreement', () => {
