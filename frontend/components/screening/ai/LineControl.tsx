@@ -18,6 +18,8 @@ interface LineControlProps {
   line: ScreeningAiLineRead;
   /** A manager, while the AI's reading holds. */
   canSet: boolean;
+  /** False while the reading waits for its own button: there is one at a time. */
+  canStart?: boolean;
   isSaving: boolean;
   /** Null: back to the suggested one. */
   onSet: (value: number | null) => void;
@@ -29,7 +31,7 @@ function lineText({value, by_hand: byHand, kept, kept_above: above}: ScreeningAi
   return byHand ? t('screeningAi', 'lineByHand') : '';
 }
 
-export function LineControl({line, canSet, isSaving, onSet}: LineControlProps) {
+export function LineControl({line, canSet, canStart = true, isSaving, onSet}: LineControlProps) {
   const id = useId();
   const focusSlider = () => document.getElementById(id)?.focus();
   /** Where the slider was moved to and not stored, with the line it was moved from. */
@@ -49,7 +51,7 @@ export function LineControl({line, canSet, isSaving, onSet}: LineControlProps) {
 
   let step = null;
   if (canSet && shown === null) {
-    step = {
+    step = canStart && {
       label: t('screeningAi', 'lineStart'),
       run: () => {
         flushSync(() => setMoved({from: null, to: MIDDLE}));

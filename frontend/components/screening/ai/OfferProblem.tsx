@@ -21,16 +21,14 @@ export function CriteriaLink() {
 interface OfferProblemProps {
   projectId: string;
   error: Error;
+  /** The reason is already said beside it: only the way on is left to give. */
+  isSaid?: boolean;
   onRetry: () => void;
 }
 
-export function OfferProblem({projectId, error, onRetry}: OfferProblemProps) {
+export function OfferProblem({projectId, error, isSaid = false, onRetry}: OfferProblemProps) {
   const code = error instanceof ApiError ? error.code : null;
-  let way = (
-    <Button type="button" variant="outline" size="xs" onClick={onRetry}>
-      {t('screeningHome', 'retry')}
-    </Button>
-  );
+  let way = null;
   if (code === 'SCREENING_AI_NO_PROTOCOL') way = <CriteriaLink />;
   else if (code === 'MISSING_API_KEY') {
     way = (
@@ -47,8 +45,12 @@ export function OfferProblem({projectId, error, onRetry}: OfferProblemProps) {
   }
   return (
     <div className="flex flex-col items-start gap-1 text-[13px]">
-      <p className="text-foreground">{screeningErrorMessage(error)}</p>
-      {way}
+      {!(isSaid && way) && <p className="text-foreground">{screeningErrorMessage(error)}</p>}
+      {way ?? (
+        <Button type="button" variant="outline" size="xs" onClick={onRetry}>
+          {t('screeningHome', 'retry')}
+        </Button>
+      )}
     </div>
   );
 }

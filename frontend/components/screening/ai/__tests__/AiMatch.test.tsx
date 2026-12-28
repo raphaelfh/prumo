@@ -138,12 +138,26 @@ describe('the reading', () => {
     const ai = serveAi({state: 'stopped', why: 'key_lost'});
     ai.refuseOffer = () => refused('LLM_ENGINE_RETIRED');
     show();
-    expect(await screen.findByText('The AI model of this project is no longer available.')).toBeVisible();
-    expect(screen.getByRole('link', {name: 'AI settings'})).toHaveAttribute(
+    expect(await screen.findByRole('link', {name: 'AI settings'})).toHaveAttribute(
       'href',
       '/projects/p1?tab=settings&section=ai-engine',
     );
+    // One sentence with the reason, not two.
+    expect(screen.getByText('The AI has stopped reading: the key or the model no longer works.')).toBeVisible();
+    expect(screen.queryByText('The AI model of this project is no longer available.')).toBeNull();
     expect(buttons()).toEqual([]);
+  });
+
+  it('a line is not started by hand beside a reading that waits for a button', async () => {
+    const none = {...LINE, value: null, suggested: null, kept: 4, kept_above: null};
+    const ai = serveAi({state: 'stopped', why: 'no_progress', read: 312, line: none});
+    const {client} = show();
+    await screen.findByText('No line yet. It appears after you keep 10 records.');
+    await pause();
+    expect(buttons()).toEqual(['Continue']);
+    ai.progress = progress({state: 'reading', read: 313, line: none});
+    await client.invalidateQueries();
+    await waitFor(() => expect(buttons()).toEqual(['Set one by hand']));
   });
 
   it('says that it did not load, and tries again', async () => {

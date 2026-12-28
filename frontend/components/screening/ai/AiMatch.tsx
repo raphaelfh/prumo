@@ -63,6 +63,8 @@ export function AiMatch({projectId, config}: AiMatchProps) {
       // The person went on meanwhile.
       if (panel && active !== document.body && !panel.contains(active)) return;
       (section?.querySelector<HTMLElement>('input[type="range"]') ?? section)?.focus();
+      // With the button under the slider, not only the slider.
+      section?.scrollIntoView?.({block: 'nearest'});
     });
   }, [isOpen, isSettled, lineAsked]);
 
@@ -89,7 +91,7 @@ export function AiMatch({projectId, config}: AiMatchProps) {
       ref={sectionRef}
       tabIndex={-1}
       aria-label={t('screeningAi', 'title')}
-      className="rounded-sm border-t border-border/40 pt-3 focus-visible:outline-2 focus-visible:outline-ring"
+      className="rounded-sm border-t border-border/40 pt-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
     >
       <SettingsGroup title={t('screeningAi', 'title')}>
         <div className="flex flex-col gap-3 text-[13px] text-foreground">
@@ -107,6 +109,14 @@ export function AiMatch({projectId, config}: AiMatchProps) {
               <p role="status" className="empty:hidden">
                 {stateLine(progress, offer.data)}
               </p>
+              {canManage && mayRead && offer.isError && (
+                <OfferProblem
+                  projectId={projectId}
+                  error={offer.error}
+                  isSaid={progress.why === 'key_lost'}
+                  onRetry={() => void offer.refetch()}
+                />
+              )}
               {step?.kind !== 'consent' && <p className="empty:hidden">{countLine(progress.no_abstract, 'noAbstract')}</p>}
               {step?.kind !== 'consent' && (
                 <p className="empty:hidden">
@@ -114,9 +124,6 @@ export function AiMatch({projectId, config}: AiMatchProps) {
                 </p>
               )}
               {step?.kind === 'consent' && <ConsentOffer offer={step.offer} />}
-              {canManage && mayRead && offer.isError && (
-                <OfferProblem projectId={projectId} error={offer.error} onRetry={() => void offer.refetch()} />
-              )}
               {step && (
                 <Button
                   type="button"
@@ -134,17 +141,19 @@ export function AiMatch({projectId, config}: AiMatchProps) {
           {progress && whoDecides(config).title_abstract === 'two_people' && <p>{t('screeningAi', 'whenBoth')}</p>}
           {progress?.line && (progress.read > 0 || progress.line.value !== null) && (
             <div className="flex flex-col gap-1">
+              <p className="text-xs text-muted-foreground">{t('screeningAi', 'means')}</p>
               {moved && <p>{moved}</p>}
               <LineControl
                 line={progress.line}
                 canSet={canManage && policyId !== undefined && !refusesLine(progress)}
+                canStart={step === null}
                 isSaving={moveLine.isBusy}
                 onSet={(value) => {
                   if (policyId !== undefined) moveLine.mutate({value, policyId});
                 }}
               />
               <p className="text-xs text-muted-foreground">
-                {t('screeningAi', 'means')} {t('screeningAi', 'lineRule')}
+                {t('screeningAi', 'lineRule')}
                 {canManage && progress.line.by_hand && ` ${t('screeningAi', 'lineEnds')}`}
               </p>
             </div>
