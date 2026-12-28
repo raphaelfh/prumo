@@ -28,8 +28,9 @@ from app.repositories.article_repository import (
 from app.schemas.search_run import ImportSearch
 from app.schemas.zotero import ZoteroSyncErrorCode
 from app.services.article_file_ingest_service import ArticleFileIngestService
+from app.services.article_file_service import mark_parse_not_queued
 from app.services.article_source_normalization import normalize_zotero_item
-from app.services.queued_import_service import logged_search_id
+from app.services.queued_import_service import LIVE_RUN_STATUSES, logged_search_id
 from app.services.zotero_service import ZOTERO_PAGE_SIZE, ZoteroService, is_article_item
 
 # Below the task's soft time limit, which a blocking call or a broad ``except``
@@ -172,6 +173,19 @@ class ZoteroImportService(LoggerMixin):
         run = await self._ensure_run(
             project_id=project_id, collection_key=collection_key, sync_run_id=sync_run_id
         )
+        if sync_run_id is not None:
+            # Locked and read again: the endpoint fails a run whose message it gave up.
+            locked = await self._sync_runs.run_in_project(
+                run.id, project_id=project_id, for_update=True
+            )
+            if locked is not None and locked.status not in LIVE_RUN_STATUSES:
+                self.logger.info(
+                    "zotero_import_already_over", trace_id=self.trace_id, sync_run_id=str(run.id)
+                )
+                await self.db.commit()  # nothing written: lets the lock go
+                return ZoteroImportResult(
+                    total_items=0, imported=0, failed=0, skipped=0, sync_run_id=str(sync_run_id)
+                )
         run.status = "running"
         await self.db.flush()
         await self.db.commit()
@@ -568,10 +582,10 @@ class ZoteroImportService(LoggerMixin):
 
             await self._article_files.create(article_file)
             # Enqueue parse-at-ingest best-effort: broker down must not
-            # fail the import — the PDF is already stored and a future
-            # backfill will re-enqueue any orphaned ArticleFile records.
+            # fail the import — the PDF is already stored. The row says so, as an
+            # upload's does, and its parse can be asked for again.
             try:
-                ArticleFileIngestService().enqueue_parse_at_ingest(
+                await ArticleFileIngestService().enqueue_parse_at_ingest(
                     article_file_id=article_file.id,
                     project_id=project_id,
                     user_id=str(self.user_id),
@@ -585,6 +599,7 @@ class ZoteroImportService(LoggerMixin):
                     article_file_id=str(article_file.id),
                     error=str(enqueue_exc),
                 )
+                mark_parse_not_queued(article_file)
             return True
         except Exception as exc:
             self.logger.warning(

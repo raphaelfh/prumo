@@ -59,7 +59,7 @@ class _World:
         self.db = MagicMock()
         self.db.commit = AsyncMock(side_effect=lambda: self.events.append("commit"))
 
-    def _kick(self, run_id: object) -> None:
+    async def _kick(self, run_id: object) -> None:
         self.events.append(f"kick:{run_id}")
 
 

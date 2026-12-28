@@ -10,7 +10,7 @@ import asyncio
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -146,7 +146,7 @@ async def test_a_certain_copy_from_an_import_leaves_the_queue(
 ) -> None:
     db = db_session
     project_id = await make_project(db)
-    kick = MagicMock()
+    kick = AsyncMock()
     monkeypatch.setattr(duplicate_tasks, "kick_duplicate_check", kick)
     record = {**SAME_ARTICLE, "ris_fields": {}}
     try:
@@ -644,7 +644,7 @@ async def test_only_a_manager_asks_for_a_check(
     project_id = await make_project(db)
     reviewer = await add_member(db, project_id, "reviewer")
     outsider = await add_member(db, await make_project(db), "manager")
-    kick = MagicMock()
+    kick = AsyncMock()
     monkeypatch.setattr("app.api.v1.endpoints.duplicates.kick_duplicate_check", kick)
 
     for caller in (reviewer, outsider):
@@ -704,7 +704,7 @@ async def _status(factory: Factory, project_id: UUID) -> str:
 async def test_the_task_checks_a_committed_project(
     session_factory: Factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    kick = MagicMock()
+    kick = AsyncMock()
     monkeypatch.setattr(duplicate_tasks, "kick_duplicate_check", kick)
     async with throwaway_project(session_factory) as project_id:
         await _committed_twins(session_factory, project_id)
@@ -720,7 +720,7 @@ async def test_the_task_checks_a_committed_project(
 async def test_the_task_kicks_itself_when_asked_again(
     session_factory: Factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    kick = MagicMock()
+    kick = AsyncMock()
     monkeypatch.setattr(duplicate_tasks, "kick_duplicate_check", kick)
     async with throwaway_project(session_factory) as project_id:
         await _committed_twins(session_factory, project_id)
@@ -741,7 +741,7 @@ async def test_the_task_kicks_itself_when_asked_again(
 async def test_a_check_that_breaks_reads_failed_and_removes_nothing(
     session_factory: Factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    kick = MagicMock()
+    kick = AsyncMock()
     monkeypatch.setattr(duplicate_tasks, "kick_duplicate_check", kick)
     async with throwaway_project(session_factory) as project_id:
         await _committed_twins(session_factory, project_id)
@@ -762,7 +762,7 @@ async def test_a_check_that_breaks_reads_failed_and_removes_nothing(
 async def test_a_run_that_breaks_after_it_was_replaced_leaves_the_newer_one_running(
     session_factory: Factory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(duplicate_tasks, "kick_duplicate_check", MagicMock())
+    monkeypatch.setattr(duplicate_tasks, "kick_duplicate_check", AsyncMock())
     later = datetime.now(UTC) + timedelta(seconds=30)
     async with throwaway_project(session_factory) as project_id:
         await _committed_twins(session_factory, project_id)

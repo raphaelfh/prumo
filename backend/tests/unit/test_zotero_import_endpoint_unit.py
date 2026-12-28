@@ -18,9 +18,11 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import HTTPException
 
+from app.api.v1.endpoints import pubmed_import
 from app.api.v1.endpoints import zotero_import as ep
 from app.core.error_handler import AuthorizationError
 from app.schemas.search_run import ImportSearch
+from app.worker.off_loop import QueueNotAnsweringError
 
 _handler = ep.zotero_action.__wrapped__
 
@@ -62,17 +64,19 @@ class _Harness:
         )
         self.is_member = AsyncMock(return_value=True)
         self.is_reviewer = AsyncMock(return_value=True)
-        self.tasks = {
-            name: MagicMock()
-            for name in ("import_zotero_collection_task", "retry_failed_zotero_sync_task")
-        }
+        self.publish = AsyncMock()
+        self.mark_failed = AsyncMock(return_value="failed")
+        monkeypatch.setattr(pubmed_import, "publish", self.publish)
+        monkeypatch.setattr(
+            pubmed_import,
+            "PubmedImportService",
+            lambda _db: SimpleNamespace(mark_failed=self.mark_failed),
+        )
         monkeypatch.setattr(ep, "ZoteroService", MagicMock())
         monkeypatch.setattr(ep, "ZoteroImportService", lambda **_: self.service)
         monkeypatch.setattr(ep, "create_storage_adapter", MagicMock())
         monkeypatch.setattr(ep, "is_project_member", self.is_member)
         monkeypatch.setattr(ep, "is_project_reviewer", self.is_reviewer)
-        for name, task in self.tasks.items():
-            monkeypatch.setattr(ep, name, task)
 
     async def call(self, action: ep.ZoteroAction, body: dict[str, Any]) -> Any:
         return await _handler(
@@ -92,7 +96,10 @@ def harness(monkeypatch: pytest.MonkeyPatch) -> _Harness:
 
 @pytest.mark.parametrize(("action", "body", "task"), IMPORT_ACTIONS, ids=["sync", "retry"])
 async def test_a_viewer_is_refused_before_any_run(
-    harness: _Harness, action: ep.ZoteroAction, body: dict[str, Any], task: str
+    harness: _Harness,
+    action: ep.ZoteroAction,
+    body: dict[str, Any],
+    task: str,  # noqa: ARG001
 ) -> None:
     harness.is_reviewer.return_value = False
 
@@ -103,7 +110,7 @@ async def test_a_viewer_is_refused_before_any_run(
     assert isinstance(exc_info.value.__cause__, AuthorizationError)
     assert (exc_info.value.status_code, exc_info.value.detail) == (403, "Reviewer role required")
     harness.service.create_sync_run.assert_not_awaited()
-    harness.tasks[task].delay.assert_not_called()
+    harness.publish.assert_not_awaited()
 
 
 @pytest.mark.parametrize(("action", "body", "task"), IMPORT_ACTIONS, ids=["sync", "retry"])
@@ -114,7 +121,28 @@ async def test_a_reviewer_reaches_the_task(
 
     assert response.status_code == 202
     harness.is_reviewer.assert_awaited_once_with(harness.db, PROJECT, CALLER)
-    harness.tasks[task].delay.assert_called_once()
+    harness.publish.assert_awaited_once()
+    assert harness.publish.await_args.args == (getattr(ep, task),)
+
+
+@pytest.mark.parametrize(("action", "body", "task"), IMPORT_ACTIONS, ids=["sync", "retry"])
+async def test_a_run_that_cannot_be_queued_is_failed_and_503(
+    harness: _Harness,
+    action: ep.ZoteroAction,
+    body: dict[str, Any],
+    task: str,  # noqa: ARG001
+) -> None:
+    """The run is committed before the publish: ``pending`` would be for ever."""
+    harness.publish.side_effect = QueueNotAnsweringError
+
+    with pytest.raises(HTTPException) as exc_info:
+        await harness.call(action, body)
+
+    assert exc_info.value.status_code == 503
+    harness.mark_failed.assert_awaited_once_with(
+        project_id=PROJECT, sync_run_id=NEW_RUN, unstarted=True
+    )
+    assert harness.db.commit.await_count == 2
 
 
 @pytest.mark.parametrize(

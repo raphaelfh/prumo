@@ -82,7 +82,7 @@ async def start_extraction_batch(
             ) from exc
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     await db.commit()
-    kick_batch(started.batch_id)
+    await kick_batch(started.batch_id)
     detail = await _detail(db, current_user_sub, started.batch_id)
     return JSONResponse(
         status_code=status.HTTP_202_ACCEPTED,
@@ -146,7 +146,7 @@ async def resume_extraction_batch(
 ) -> JSONResponse | ApiResponse[ExtractionBatchDetail]:
     trace_id = _trace_id(request)
     detail = await _detail(db, current_user_sub, batch_id)
-    if not queue_health.is_queue_available():
+    if not await queue_health.queue_available():
         return queue_unavailable_response(trace_id)
-    kick_batch(batch_id, reenqueue_stale=True)
+    await kick_batch(batch_id, reenqueue_stale=True)
     return ApiResponse.success(detail, trace_id=trace_id)

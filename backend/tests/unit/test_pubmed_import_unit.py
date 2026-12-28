@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -33,6 +33,7 @@ from app.services.queued_import_service import (
     ImportRunNotFoundError,
     run_counts,
 )
+from app.worker.off_loop import QueueNotAnsweringError
 
 _import = pubmed_import.import_pubmed.__wrapped__
 _poll = pubmed_import.get_import_run.__wrapped__
@@ -108,11 +109,11 @@ class _Harness:
             mark_failed=AsyncMock(side_effect=lambda **_: self.order.append("mark_failed")),
             get_run=AsyncMock(),
         )
-        self.delay = MagicMock(side_effect=lambda **_: self.order.append("delay"))
+        self.publish = AsyncMock(side_effect=lambda *_, **__: self.order.append("publish"))
         self.ensure_reviewer = AsyncMock()
         monkeypatch.setattr(pubmed_import, "ensure_project_reviewer", self.ensure_reviewer)
         monkeypatch.setattr(pubmed_import, "PubmedImportService", lambda _db: self.service)
-        monkeypatch.setattr(pubmed_import, "import_pubmed_task", SimpleNamespace(delay=self.delay))
+        monkeypatch.setattr(pubmed_import, "publish", self.publish)
 
     async def post(self, body: PubmedImportRequest, response: Response) -> Any:
         return await _import(
@@ -149,7 +150,7 @@ async def test_handler_dry_run_returns_counts(harness: _Harness) -> None:
     harness.ensure_reviewer.assert_awaited_once_with(harness.db, PROJECT, CALLER)
     harness.service.dry_run.assert_awaited_once_with(PROJECT, ["1", "2", "2"])
     harness.service.start.assert_not_awaited()
-    harness.delay.assert_not_called()
+    harness.publish.assert_not_awaited()
 
 
 async def test_handler_passes_the_search_to_the_start(harness: _Harness) -> None:
@@ -170,9 +171,15 @@ async def test_handler_started_is_202(harness: _Harness) -> None:
     assert envelope.data.sync_run_id == RUN
     assert envelope.data.status == "pending"
     harness.service.start.assert_awaited_once_with(PROJECT, CALLER, None)
-    assert harness.order == ["commit", "delay"]
-    harness.delay.assert_called_once_with(
-        project_id=str(PROJECT), sync_run_id=str(RUN), pmids=["42908551"], trace_id="trace-1"
+    assert harness.order == ["commit", "publish"]
+    harness.publish.assert_awaited_once_with(
+        pubmed_import.import_pubmed_task,
+        kwargs={
+            "project_id": str(PROJECT),
+            "sync_run_id": str(RUN),
+            "pmids": ["42908551"],
+            "trace_id": "trace-1",
+        },
     )
 
 
@@ -183,26 +190,41 @@ async def test_handler_queue_unavailable_propagates(harness: _Harness) -> None:
         await harness.post(PubmedImportRequest(pmids=["1"]), Response())
 
     harness.db.commit.assert_not_awaited()
-    harness.delay.assert_not_called()
+    harness.publish.assert_not_awaited()
 
 
 async def test_handler_failed_enqueue_marks_run_failed(harness: _Harness) -> None:
-    def broken_delay(**_: Any) -> None:
-        harness.order.append("delay")
+    def broken_publish(*_: Any, **__: Any) -> None:
+        harness.order.append("publish")
         raise ConnectionError("broker down")
 
-    harness.delay.side_effect = broken_delay
+    harness.publish.side_effect = broken_publish
 
     with pytest.raises(ImportQueueUnavailableError):
         await harness.post(PubmedImportRequest(pmids=["1"]), Response())
 
-    harness.service.mark_failed.assert_awaited_once_with(project_id=PROJECT, sync_run_id=RUN)
-    assert harness.order == ["commit", "delay", "mark_failed", "commit"]
+    harness.service.mark_failed.assert_awaited_once_with(
+        project_id=PROJECT, sync_run_id=RUN, unstarted=True
+    )
+    assert harness.order == ["commit", "publish", "mark_failed", "commit"]
+
+
+async def test_a_message_that_was_given_up_and_arrived_counts_as_queued(
+    harness: _Harness,
+) -> None:
+    """The worker already has the run: a 503 would invite a second import."""
+    harness.publish.side_effect = QueueNotAnsweringError
+    harness.service.mark_failed.side_effect = None
+    harness.service.mark_failed.return_value = "running"
+
+    envelope = await harness.post(PubmedImportRequest(pmids=["1"]), Response())
+
+    assert envelope.data.sync_run_id == RUN
 
 
 async def test_handler_a_run_that_cannot_be_failed_raises(harness: _Harness) -> None:
     """The plain import has no saved search to report: the error is the answer."""
-    harness.delay.side_effect = ConnectionError("broker down")
+    harness.publish.side_effect = ConnectionError("broker down")
     harness.service.mark_failed.side_effect = OSError("database gone")
 
     with pytest.raises(OSError, match="database gone"):

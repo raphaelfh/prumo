@@ -243,7 +243,7 @@ class ExtractionBatchService:
         await engine_credentials.assert_engine_ready(
             self.db, project_id=request.project_id, user_id=owner_id, allow_global=agent is None
         )
-        if not queue_health.is_queue_available():
+        if not await queue_health.queue_available():
             raise QueueUnavailableError
         if agent is not None:
             used = await self.batches.agent_articles_since(

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import io
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -68,9 +68,8 @@ async def test_foreign_article_is_404_on_an_async_request(
     )
     with (
         patch("app.worker.queue_health.is_queue_available", return_value=True),
-        patch(f"{_EP}.export_extraction_task") as task,
+        patch(f"{_EP}.publish", new=AsyncMock(return_value="job-1")) as publish,
     ):
-        task.delay.return_value.id = "job-1"
         res = await db_client.post(
             _URL.format(pid=SEED.primary_project),
             json={
@@ -83,7 +82,7 @@ async def test_foreign_article_is_404_on_an_async_request(
     assert res.status_code == 404, res.text
     assert res.json()["error"]["code"] == "NOT_FOUND"
     assert "FOREIGN-SENTINEL-TITLE" not in res.text
-    task.delay.assert_not_called()
+    publish.assert_not_awaited()
 
 
 async def test_foreign_template_is_404_on_an_async_request(
@@ -92,15 +91,14 @@ async def test_foreign_template_is_404_on_an_async_request(
     assert auth_as_profile == SEED.primary_profile
     with (
         patch("app.worker.queue_health.is_queue_available", return_value=True),
-        patch(f"{_EP}.export_extraction_task") as task,
+        patch(f"{_EP}.publish", new=AsyncMock(return_value="job-1")) as publish,
     ):
-        task.delay.return_value.id = "job-1"
         res = await db_client.post(
             _URL.format(pid=SEED.secondary_project), json={**_BODY, "mode": "all_users"}
         )
     assert res.status_code == 404, res.text
     assert res.json()["error"]["code"] == "NOT_FOUND"
-    task.delay.assert_not_called()
+    publish.assert_not_awaited()
 
 
 @pytest.mark.parametrize("shape", ["complete", "publication"])

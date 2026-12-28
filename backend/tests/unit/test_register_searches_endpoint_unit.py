@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -133,18 +133,17 @@ async def test_a_saved_run_is_queued_or_said_to_have_failed(
 
 
 @pytest.mark.parametrize(
-    ("source", "task", "other", "ids_name"),
+    ("source", "task", "ids_name"),
     [
-        ("pubmed", "import_pubmed_task", "import_register_task", "pmids"),
-        ("clinicaltrials", "import_register_task", "import_pubmed_task", "nct_ids"),
+        ("pubmed", "import_pubmed_task", "pmids"),
+        ("clinicaltrials", "import_register_task", "nct_ids"),
     ],
 )
 async def test_the_source_picks_the_task(
-    monkeypatch: pytest.MonkeyPatch, source: str, task: str, other: str, ids_name: str
+    monkeypatch: pytest.MonkeyPatch, source: str, task: str, ids_name: str
 ) -> None:
-    picked, left = MagicMock(), MagicMock()
-    monkeypatch.setattr(pubmed_import, task, picked)
-    monkeypatch.setattr(pubmed_import, other, left)
+    publish = AsyncMock()
+    monkeypatch.setattr(pubmed_import, "publish", publish)
     project_id, sync_run_id = uuid4(), uuid4()
 
     assert await pubmed_import.enqueue_import(
@@ -156,10 +155,12 @@ async def test_the_source_picks_the_task(
         trace_id="t-1",
     )
 
-    picked.delay.assert_called_once_with(
-        project_id=str(project_id),
-        sync_run_id=str(sync_run_id),
-        trace_id="t-1",
-        **{ids_name: ["1"]},
+    publish.assert_awaited_once_with(
+        getattr(pubmed_import, task),
+        kwargs={
+            "project_id": str(project_id),
+            "sync_run_id": str(sync_run_id),
+            "trace_id": "t-1",
+            ids_name: ["1"],
+        },
     )
-    left.delay.assert_not_called()

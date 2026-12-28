@@ -89,7 +89,7 @@ class ScreeningAiRunService:
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_AI_RUN_ACTIVE, "An AI pre-screen is already running."
             )
-        if not queue_health.is_queue_available():
+        if not await queue_health.queue_available():
             raise QueueUnavailableError
         prompt = RunPrompt(
             name=prompt_module.NAME,

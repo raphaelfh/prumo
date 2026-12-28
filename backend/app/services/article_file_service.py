@@ -10,7 +10,6 @@ scheduling.
 
 from __future__ import annotations
 
-import asyncio
 from uuid import UUID
 
 from fastapi import status
@@ -25,12 +24,10 @@ from app.models.article import ArticleFile
 from app.repositories.article_repository import ArticleFileRepository
 from app.services.article_file_ingest_service import ArticleFileIngestService
 from app.services.article_storage_sweep_service import enqueue_storage_sweep
-from app.worker.queue_health import QueueUnavailableError, is_queue_available
 
 logger = get_logger(__name__)
 
 
-PARSE_NOT_QUEUED_ERROR = "Parsing could not be scheduled; retry the parse."
 ARTICLES_BUCKET = "articles"
 
 
@@ -67,6 +64,15 @@ class UploadedObjectMissingError(AppError):
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             details={"storage_key": storage_key},
         )
+
+
+PARSE_NOT_QUEUED_ERROR = "Parsing could not be scheduled; retry the parse."
+
+
+def mark_parse_not_queued(article_file: ArticleFile) -> None:
+    """Say so on the row: ``pending`` would be for ever, for nothing asks for the parse again."""
+    article_file.extraction_status = "parse_failed"
+    article_file.extraction_error = PARSE_NOT_QUEUED_ERROR
 
 
 class ParseEnqueueError(Exception):
@@ -164,9 +170,7 @@ class ArticleFileService:
         # Clean up this article's older unregistered uploads. Best effort: it can
         # never change the answer for the file that was just registered.
         try:
-            await asyncio.to_thread(
-                enqueue_storage_sweep, project_id=project_id, article_id=article_id
-            )
+            await enqueue_storage_sweep(project_id=project_id, article_id=article_id)
         except Exception as exc:
             logger.warning(
                 "article_storage_sweep_enqueue_failed",
@@ -213,15 +217,10 @@ class ArticleFileService:
     ) -> bool:
         """Enqueue the parse; True when queued, else the row is committed ``parse_failed``.
 
-        Both broker calls block, so they run in a thread: on the event loop every request
-        would wait. The probe comes first because its timeouts are short: with the broker
-        away, a publish tries again for about 20 seconds before it raises.
+        A parse that was given up and arrives after all overwrites that with its result.
         """
         try:
-            if not await asyncio.to_thread(is_queue_available):
-                raise QueueUnavailableError("the queue did not answer")
-            await asyncio.to_thread(
-                ArticleFileIngestService().enqueue_parse_at_ingest,
+            await ArticleFileIngestService().enqueue_parse_at_ingest(
                 article_file_id=article_file.id,
                 project_id=project_id,
                 user_id=user_id,
@@ -234,8 +233,7 @@ class ArticleFileService:
                 article_file_id=str(article_file.id),
                 error=str(exc),
             )
-            article_file.extraction_status = "parse_failed"
-            article_file.extraction_error = PARSE_NOT_QUEUED_ERROR
+            mark_parse_not_queued(article_file)
             await self._db.commit()
             await self._db.refresh(article_file)
             return False
