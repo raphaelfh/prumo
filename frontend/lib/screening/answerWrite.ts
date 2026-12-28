@@ -37,21 +37,27 @@ export function rationaleOf(note: string | undefined): {rationale?: string} {
   return rationale ? {rationale} : {};
 }
 
-export function bodyOf({decision, note, aiSuggestionId}: GivenAnswer): ScreeningDecisionCreate {
+export function bodyOf({decision, exclusionReason, note, aiSuggestionId}: GivenAnswer): ScreeningDecisionCreate {
   return {
     decision,
+    ...(exclusionReason ? {exclusion_reason: exclusionReason} : {}),
     ...rationaleOf(note),
     ...(aiSuggestionId ? {ai_suggestion_id: aiSuggestionId} : {}),
   };
 }
 
+type Answered = Pick<ScreeningDecisionCreate, 'decision' | 'exclusion_reason'>;
+
+/** The same answer, with the same main reason or none. */
+const isSame = (one: Answered, other: Answered) =>
+  one.decision === other.decision && (one.exclusion_reason ?? null) === (other.exclusion_reason ?? null);
+
+/** The ruling that stands has the outcome of this one. A reason counts only where this one gives it: title/abstract does not. */
+const settlesAs = (outcome: Answered, body: Answered) =>
+  body.exclusion_reason ? isSame(outcome, body) : outcome.decision === body.decision;
+
 export function isStored(body: ScreeningDecisionCreate, {my_decision: mine}: ScreeningAssignmentRead): boolean {
-  return (
-    mine !== null &&
-    mine.decision === body.decision &&
-    mine.rationale === (body.rationale ?? null) &&
-    mine.exclusion_reason === null
-  );
+  return mine !== null && isSame(mine, body) && mine.rationale === (body.rationale ?? null);
 }
 
 export function hasArrived(write: Write, read: ScreeningAssignmentRead): boolean {
@@ -60,19 +66,22 @@ export function hasArrived(write: Write, read: ScreeningAssignmentRead): boolean
   // Settled again the same way with a note: the ruling that stood says nothing about this one.
   if (!write.keeps && seen && read.ruling_id === seen) return false;
   // Any other with the same outcome is this one, or a colleague's.
-  return read.outcome?.kind === 'arbitrated' && read.outcome.decision === write.body.decision;
+  return read.outcome?.kind === 'arbitrated' && settlesAs(read.outcome, write.body);
 }
 
 /** What to say when a colleague has settled the record and this ruling was given without seeing it. */
 export function settledByColleague(write: Write, {outcome, ruling_id}: ScreeningAssignmentRead): ApiError | null {
   if (write.kind !== 'ruling' || outcome?.kind !== 'arbitrated' || outcome.settled_by_me !== false) return null;
   if (ruling_id && ruling_id === write.body.seen_ruling_id) return null;
-  return outcome.decision === write.body.decision
+  return settlesAs(outcome, write.body)
     ? new ApiError(SETTLED_BY_COLLEAGUE, 'settled the same way', 409, undefined, {
         note: Boolean(write.body.rationale),
         ruling: ruling_id,
       })
-    : new ApiError(SETTLED_DIFFERENTLY, 'settled differently', 409, undefined, {decision: outcome.decision});
+    : new ApiError(SETTLED_DIFFERENTLY, 'settled differently', 409, undefined, {
+        decision: outcome.decision,
+        reason: outcome.exclusion_reason,
+      });
 }
 
 export function canTake(write: Write, read: ScreeningAssignmentRead): boolean {

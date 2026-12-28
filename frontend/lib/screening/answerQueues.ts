@@ -1,17 +1,23 @@
 /**
- * The answer queues of the account signed in, one per person and project, and whether any answer
- * would be lost: what signing out, closing the window and the toasts of a refusal ask.
+ * The answer queues of the account signed in, one per person, project and phase, and whether any
+ * answer would be lost: what signing out, closing the window and the toasts of a refusal ask.
  */
 import type {AnswerNotice, AnswerQueue, AnswerRefusal} from '@/lib/screening/answerQueue';
+import type {ScreeningPhase} from '@/services/screeningService';
 
-/** The queues of the account signed in, by person and project. */
+/** The queues of the account signed in, by person, project and phase. */
 const queues = new Map<string, AnswerQueue>();
 const watchers = new Set<() => void>();
 const refusalWatchers = new Set<(refusal: AnswerRefusal) => void>();
 const tell = () => watchers.forEach((watcher) => watcher());
 
-export function answerQueueOf(userId: string, projectId: string, make: () => AnswerQueue): AnswerQueue {
-  const key = `${userId}:${projectId}`;
+export function answerQueueOf(
+  userId: string,
+  projectId: string,
+  phase: ScreeningPhase,
+  make: () => AnswerQueue,
+): AnswerQueue {
+  const key = `${userId}:${projectId}:${phase}`;
   const held = queues.get(key);
   if (held) return held;
   const queue = make();

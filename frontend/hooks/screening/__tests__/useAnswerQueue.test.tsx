@@ -26,7 +26,7 @@ import {
   records,
   RECORDS_URL,
   row,
-} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+} from '@/components/screening/__tests__/screening.fixtures';
 import {useAnswerQueue, useQueueRecord} from '@/hooks/screening/useAnswerQueue';
 import type {AnswerQueue} from '@/lib/screening/answerQueue';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
@@ -140,7 +140,7 @@ let queue: AnswerQueue;
 let client: AppQueryClient;
 
 function Reader() {
-  const held = useAnswerQueue('p1');
+  const held = useAnswerQueue('p1', 'title_abstract');
   useEffect(() => {
     queue = held.queue; // for the test
   });

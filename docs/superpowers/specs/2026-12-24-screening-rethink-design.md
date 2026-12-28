@@ -1,6 +1,6 @@
 ---
 status: approved
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-27
 owner: '@raphaelfh'
 ---
 
@@ -95,10 +95,11 @@ places, whether the panel is open or not and also in Look again, where the curre
 - **Title & abstract**, left to right: `E` Exclude, `M` Maybe, `I` Include **[owner]**.
 - **Full text:** the PDF. `I` Include; `E` turns the criteria in the panel into the question
   "Which criterion rules it out?", and their own digit picks the one main reason (required;
-  the last one is "Other reason"). One list, one numbering. A bare digit never excludes. Exclude and Include keep
+  the last one is "Other"). One list, one numbering. A bare digit never excludes. Exclude and Include keep
   their sides and the middle stays empty. Without a PDF only **Add PDF** and **Not retrieved**
   (`N`) show, neutral, sharing the full width on a phone, and `E` and `I` do nothing; `J` skips. One line repeats the person's own
-  answer of the first phase, without its match.
+  answer of the first phase, without its match. Adding a PDF answers nothing: the record stays open, now
+  with `E` and `I`, and an outcome of Not retrieved stays until a person changes it.
 - **Last record**, a reserved place in the bar, always with its name so it is not read as the
   open one: "Barros 2022. You: Exclude. AI match 71" and, when the findings do not fit the
   answer, why, with **Look again** (`B`). The large number belongs only to the open record.
@@ -511,7 +512,23 @@ wave. The rest run one after the other: they share the screening page, the Metho
   unsaved, and a failed one brings its record back.
 - The same answer, reason and note as the person's current one stores nothing.
 - Calibration belongs to Title & abstract and is reached from Setup, by managers, until `ai_match`.
-- Full text keeps its screen until `fulltext_screen`; its Setup button opens the home with Setup.
+- Full text kept its screen until `fulltext_screen`.
+
+`fulltext_screen`, built 2026-12-27, settled at planning:
+
+- Full text uses the screens of `title_screen`, told which phase they serve. A person has one answer
+  queue per project and phase, so a save that waits in one phase never holds the other.
+- The criteria in the panel are the numbered list before `E` too; `E` only makes its rows buttons. With
+  the panel closed, or where it would cover the page, the list rises above the bar.
+- Without exclusion criteria the seven usual reasons follow the inclusion criteria, numbered from 1.
+- The PDF has at least 60% of the window's height at 1280x720 with the panel open, and 55% at 390x844.
+- `J` at the end goes on to the first record skipped. Skips are not stored.
+- Settling offers Exclude, Not retrieved and Include, with a PDF or without: one of the two may have
+  had the file. Two people who exclude for different reasons go to Second look, which names both.
+- Without a PDF a first answer can only be Not retrieved. This is a rule of the screen; the server
+  takes any full-text answer.
+- No AI on these screens until `ai_fulltext`.
+- The old count fields stay in the API until the first release after this one.
 
 `entry`, settled at planning:
 

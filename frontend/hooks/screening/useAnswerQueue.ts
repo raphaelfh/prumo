@@ -1,7 +1,8 @@
 /**
- * Joins the answer queue (`lib/screening/answerQueue`) to the services and the query cache. The
- * title/abstract screens write only through it. The queue outlives them, and so does this bridge:
- * it ends with the account.
+ * Joins the answer queue (`lib/screening/answerQueue`) of a phase to the services and the query
+ * cache. The screens on it write only through it. The queue outlives them, and so does this bridge:
+ * it ends with the account. Each phase has its own queue, fed only by its own list; a record read
+ * goes to both, and moves nothing in the one that does not list it.
  *
  * The cached reads are kept true by what the writes return. A read that began before a write knows
  * nothing of it, so the write is put on top of what that read brings.
@@ -12,6 +13,7 @@ import {toast} from 'sonner';
 
 import {useAuth} from '@/contexts/AuthContext';
 import {assignmentQueryOptions} from '@/hooks/screening/useScreeningAssignment';
+import {screeningConfigQueryOptions} from '@/hooks/screening/useScreeningConfig';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {ApiError} from '@/integrations/api/client';
@@ -20,7 +22,8 @@ import type {ErrorResult} from '@/lib/error-utils';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {createAnswerQueue, type AnswerQueue, type AnswerQueueState, type RecordChange} from '@/lib/screening/answerQueue';
 import {answerQueueOf} from '@/lib/screening/answerQueues';
-import {answerErrorMessage} from '@/lib/screening/errors';
+import {answerErrorMessage, LEFT_FULL_TEXT} from '@/lib/screening/errors';
+import {hasFullTextStep} from '@/lib/screening/home';
 import {noticeText} from '@/lib/screening/notices';
 import {recordStatus} from '@/lib/screening/recordMode';
 import {inMyQueue} from '@/lib/screening/records';
@@ -31,11 +34,11 @@ import {
   submitDecision,
   undoAnswer,
   type ScreeningAssignmentRead,
+  type ScreeningPhase,
   type ScreeningRecordRow,
   type ScreeningRecordsRead,
 } from '@/services/screeningService';
 
-const PHASE = 'title_abstract';
 /** A record read less than this ago is not read again when it opens. */
 const FRESH_MS = 30_000;
 
@@ -46,6 +49,10 @@ async function unwrap<T>(call: Promise<ErrorResult<T>>): Promise<T> {
 }
 
 const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
+
+/** At full text a write, or the read made for one, finds no record once that left the step: the server knows it at title/abstract only. */
+const asLeft = (error: unknown) =>
+  error instanceof ApiError && isGone(error) ? new ApiError(LEFT_FULL_TEXT, error.message, 404, error.traceId) : error;
 
 /** The list row as `read` has the record. */
 function rowOf(row: ScreeningRecordRow, read: ScreeningAssignmentRead): ScreeningRecordRow {
@@ -64,19 +71,20 @@ function rowOf(row: ScreeningRecordRow, read: ScreeningAssignmentRead): Screenin
   };
 }
 
-/** What a write returned, by the mark of when it did. */
+/** What the writes of a phase returned, by the mark of when they did. */
 interface Written {
+  phase: ScreeningPhase;
   reads: Map<string, {read: ScreeningAssignmentRead; at: number}>;
   undoable: {value: ScreeningRecordsRead['undoable']; at: number} | null;
 }
 
 /** `data` with every write that ended after its read began; the same object when there is none. */
-function withWrites(data: ScreeningRecordsRead, {reads, undoable}: Written, begun: number): ScreeningRecordsRead {
+function withWrites(data: ScreeningRecordsRead, {phase, reads, undoable}: Written, begun: number): ScreeningRecordsRead {
   const missed = (id: string) => {
     const written = reads.get(id);
     return written && written.at > begun ? written.read : null;
   };
-  const undoes = data.phase === PHASE && undoable !== null && undoable.at > begun;
+  const undoes = data.phase === phase && undoable !== null && undoable.at > begun;
   if (!undoes && !data.rows.some((row) => missed(row.assignment_id))) return data;
   return {
     ...data,
@@ -96,20 +104,39 @@ interface Visits {
 }
 const visits = new WeakMap<AnswerQueue, Visits>();
 
-function connect(queryClient: QueryClient, projectId: string): AnswerQueue {
+function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPhase): AnswerQueue {
   const cache = queryClient.getQueryCache();
   const recordsKey = screeningKeys.records(projectId);
-  const listKey = screeningKeys.records(projectId, PHASE);
-  const written: Written = {reads: new Map(), undoable: null};
+  const listKey = screeningKeys.records(projectId, phase);
+  /** Of every record read, in any project. */
+  const assignmentsKey = screeningKeys.assignment('').slice(0, -1);
+  const written: Written = {phase, reads: new Map(), undoable: null};
   /** When the read of a query began, by its hash. */
   const begun = new Map<string, number>();
   const listHash = cache.build(queryClient, {queryKey: listKey}).queryHash;
 
+  const reach = <T>(call: Promise<ErrorResult<T>>) =>
+    unwrap(call).catch((error: unknown) => Promise.reject(phase === 'full_text' ? asLeft(error) : error));
+
+  /** Refused because the protocol's reasons changed: every other record was read with the old ones. The queue reads `id` itself. */
+  const readReasonsAgain = (id: string, error: unknown) => {
+    if (!(error instanceof ApiError) || error.code !== 'SCREENING_UNKNOWN_EXCLUSION_REASON') return;
+    void queryClient.invalidateQueries({
+      queryKey: assignmentsKey,
+      predicate: ({queryKey}) => queryKey.at(-1) !== id,
+    });
+  };
+  const answered = (id: string, call: Promise<ErrorResult<ScreeningAssignmentRead>>) =>
+    reach(call).catch((error: unknown) => {
+      readReasonsAgain(id, error);
+      throw error;
+    });
+
   const queue = createAnswerQueue({
-    send: (id, body) => unwrap(submitDecision(id, body)),
-    check: (id) => unwrap(fetchAssignment(id)),
-    undo: (decisionId) => unwrap(undoAnswer(projectId, {phase: PHASE, decision_id: decisionId})),
-    rule: (id, body) => unwrap(submitArbitration(id, body)),
+    send: (id, body) => answered(id, submitDecision(id, body)),
+    check: (id) => reach(fetchAssignment(id)),
+    undo: (decisionId) => unwrap(undoAnswer(projectId, {phase, decision_id: decisionId})),
+    rule: (id, body) => answered(id, submitArbitration(id, body)),
     now: () => Date.now(),
     wrote({read, undoable}: RecordChange) {
       const before = queue.mark();
@@ -152,7 +179,7 @@ function connect(queryClient: QueryClient, projectId: string): AnswerQueue {
     const {query, action} = event;
     const {queryHash, queryKey} = query;
     const isRecords = startsWith(queryKey, recordsKey);
-    if (!isRecords && !startsWith(queryKey, screeningKeys.assignment('').slice(0, -1))) return;
+    if (!isRecords && !startsWith(queryKey, assignmentsKey)) return;
     if (action.type === 'fetch') begun.set(queryHash, queue.mark(queryHash === listHash));
     if (action.type === 'error') {
       if (queryHash === listHash) queue.unread();
@@ -179,7 +206,7 @@ function connect(queryClient: QueryClient, projectId: string): AnswerQueue {
   const cached = queryClient.getQueryData<ScreeningRecordsRead>(listKey);
   if (cached) feed(cached, queue.mark());
 
-  const toastId = `answer-not-saved-${projectId}`;
+  const toastId = `answer-not-saved-${projectId}-${phase}`;
   let mounted = 0;
   let openAddress: ((to: string) => void) | null = null;
   /** The failure the toast has told. */
@@ -200,7 +227,7 @@ function connect(queryClient: QueryClient, projectId: string): AnswerQueue {
         onClick: (event) => {
           // The page there may ask first: the message goes once Screening is open.
           event.preventDefault();
-          openAddress?.(`/projects/${projectId}?tab=screening&screeningTab=${PHASE}&${place}`);
+          openAddress?.(`/projects/${projectId}?tab=screening&screeningTab=${phase}&${place}`);
         },
       },
     });
@@ -226,17 +253,23 @@ function connect(queryClient: QueryClient, projectId: string): AnswerQueue {
   return queue;
 }
 
-/** The person's queue in this project, and its state. Every title/abstract screen asks for it. */
-export function useAnswerQueue(projectId: string): {queue: AnswerQueue; state: AnswerQueueState} {
+/**
+ * The person's queue in this phase of the project, and its state. It reads the list of full text only
+ * where the config, as the tab has read it, has that step: else the server refuses the list.
+ */
+export function useAnswerQueue(projectId: string, phase: ScreeningPhase): {queue: AnswerQueue; state: AnswerQueueState} {
   const queryClient = useQueryClient();
   const {user} = useAuth();
   const navigate = useGuardedNavigate();
-  const queue = answerQueueOf(user?.id ?? '', projectId, () => connect(queryClient, projectId));
+  const queue = answerQueueOf(user?.id ?? '', projectId, phase, () => connect(queryClient, projectId, phase));
   const state = useSyncExternalStore(queue.subscribe, queue.snapshot);
+  const {data: config} = useQuery({...screeningConfigQueryOptions(projectId), enabled: false});
+  const reads = phase === 'title_abstract' || (config !== undefined && hasFullTextStep(config));
   // The queue hears the list through the cache.
-  useScreeningRecords(projectId, PHASE, true);
+  useScreeningRecords(projectId, phase, reads);
   useEffect(() => visits.get(queue)?.enter((to) => navigate(to)), [queue, navigate]);
-  return {queue, state};
+  // A list that is asked for no more is not out of date.
+  return {queue, state: reads || !state.listStale ? state : {...state, listStale: false}};
 }
 
 /** What was refused since this screen opened, in words: it may be an answer given on another one. */

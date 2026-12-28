@@ -24071,6 +24071,17 @@
             "title": "Decision",
             "type": "string"
           },
+          "exclusion_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclusion Reason"
+          },
           "mine": {
             "title": "Mine",
             "type": "boolean"

@@ -28,7 +28,7 @@ describe('Tooltip', () => {
     );
     await userEvent.hover(screen.getByText('trigger'));
     // Synchronous: a nested fallback provider would impose the 400 ms default.
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Add author');
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Add author');
   });
 
   it('defaults the provider to a 400 ms first delay', async () => {

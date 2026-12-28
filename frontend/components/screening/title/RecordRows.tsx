@@ -16,9 +16,10 @@ import {useAnswerQueue, useNewRefusal} from '@/hooks/screening/useAnswerQueue';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {useRecordWindow} from '@/hooks/useRecordWindow';
 import {t} from '@/lib/copy';
+import {PLACE_PARAMS} from '@/lib/screening/place';
 import {TABLE_CELL_CLASS} from '@/lib/table-constants';
 import {cn} from '@/lib/utils';
-import type {ScreeningRecordRow} from '@/services/screeningService';
+import type {ScreeningPhase, ScreeningRecordRow} from '@/services/screeningService';
 
 const HEAD_CLASS = cn(TABLE_CELL_CLASS, 'h-8 text-[11px] font-medium uppercase tracking-wider text-muted-foreground');
 const CELL_CLASS = cn(TABLE_CELL_CLASS, 'py-1.5 text-[13px]');
@@ -33,29 +34,48 @@ const CARD_HEIGHT = 80;
 /** The row last opened from each list, until that list shows again. */
 const opened = new Map<string, string>();
 
-/** Opens a record with a history step, so that the browser's Back returns to the list. */
-export function useOpenRecord(projectId: string, list: 'all_records' | 'second_look') {
+/**
+ * Opens a record with a history step, so that the browser's Back returns to the list. Second look holds
+ * both phases, so its address says which one the row is of. `full_text` is All records of that phase.
+ */
+export function useOpenRecord(projectId: string, list: 'all_records' | 'full_text' | 'second_look') {
   const [, setSearchParams] = useSearchParams();
-  return (
-    row: ScreeningRecordRow,
-    view: 'all_records' | 'second_look' | 'full_text' = list,
-    options?: {replace: boolean},
-  ) => {
+  return (row: ScreeningRecordRow, options?: {replace: boolean}) => {
     opened.set(`${projectId}:${list}`, row.assignment_id);
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
-      next.set('screeningTab', view);
+      // All records keeps which list it is, so that Back returns to the same one.
+      const stays: readonly string[] = list === 'second_look' ? [] : ['list', 'pdf'];
+      PLACE_PARAMS.filter((name) => !stays.includes(name)).forEach((name) => next.delete(name));
+      next.set('screeningTab', list);
+      if (list === 'full_text') next.set('list', '1');
       next.set('article', row.article_id);
-      next.delete('status');
-      next.delete('read');
+      if (list === 'second_look' && row.phase === 'full_text') next.set('phase', row.phase);
       return next;
     }, options);
   };
 }
 
-/** "1 answer not saved": Retry opens the record, where it can be sent again. `Announcer` reads it out. */
-export function UnsavedLine({projectId, className}: {projectId: string; className?: string}) {
-  const {state} = useAnswerQueue(projectId);
+interface UnsavedLineProps {
+  projectId: string;
+  /** Only this phase: where the screen itself shows what became of the answers of its own. */
+  only?: ScreeningPhase;
+  className?: string;
+}
+
+/** The answer of each phase that is not saved, or was refused, one line per phase. */
+export function UnsavedLine({only, ...props}: UnsavedLineProps) {
+  return (
+    <>
+      {only !== 'full_text' && <PhaseLine phase="title_abstract" {...props} />}
+      {only !== 'title_abstract' && <PhaseLine phase="full_text" {...props} />}
+    </>
+  );
+}
+
+/** "Full text, not saved: Barros 2022." Retry opens the record, where it can be sent again. `Announcer` reads it out. */
+function PhaseLine({projectId, phase, className}: Omit<UnsavedLineProps, 'only'> & {phase: ScreeningPhase}) {
+  const {state} = useAnswerQueue(projectId, phase);
   const refusal = useNewRefusal(state);
   const [, setSearchParams] = useSearchParams();
   const {failed} = state;
@@ -63,16 +83,18 @@ export function UnsavedLine({projectId, className}: {projectId: string; classNam
   const open = () =>
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
-      next.set('screeningTab', 'title_abstract');
+      next.set('screeningTab', phase);
       // A queue answer comes back in the queue; a change or a ruling on its own record.
-      ['article', 'status', 'read'].forEach((name) => next.delete(name));
+      PLACE_PARAMS.forEach((name) => next.delete(name));
       if (failed.kind === 'answer') next.set('read', '1');
       else next.set('article', failed.record.articleId);
       return next;
     });
   return (
     <p className={cn('flex shrink-0 items-center gap-2 text-[13px] text-foreground', className)}>
-      {t('screeningLists', 'notSaved')}
+      {t('screeningLists', 'notSaved')
+        .replace('{{phase}}', phase === 'full_text' ? t('screeningLists', 'fullText') : t('navigation', 'tabTitleAbstract'))
+        .replace('{{record}}', () => failed.record.name)}
       <Button type="button" size="xs" variant="outline" onClick={open}>
         {t('screeningLists', 'retry')}
       </Button>
