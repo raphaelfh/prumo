@@ -42,7 +42,9 @@ class OrderState:
     """Where a person's order stands, without the list."""
 
     is_on: bool
+    learned_at: datetime | None
     learned_through: datetime | None
+    learned_from: int | None
     version: int | None
 
 
@@ -90,10 +92,38 @@ class ScreeningOrderRepository:
 
     async def state(self, *, project_id: UUID, person_id: UUID) -> OrderState | None:
         stmt = select(
-            ScreeningOrder.is_on, ScreeningOrder.learned_through, ScreeningOrder.version
+            ScreeningOrder.is_on,
+            ScreeningOrder.learned_at,
+            ScreeningOrder.learned_through,
+            ScreeningOrder.learned_from,
+            ScreeningOrder.version,
         ).where(_own(project_id, person_id))
         row = (await self.db.execute(stmt)).one_or_none()
         return None if row is None else OrderState(*row)
+
+    async def learned_list(
+        self, *, project_id: UUID, person_id: UUID
+    ) -> tuple[datetime, list[UUID]] | None:
+        """When the person's order was learned, and the order; ``None`` while sorting is off or
+        nothing was learned."""
+        stmt = select(ScreeningOrder.learned_at, ScreeningOrder.assignment_ids).where(
+            _own(project_id, person_id), ScreeningOrder.is_on
+        )
+        row = (await self.db.execute(stmt)).one_or_none()
+        if row is None or row.learned_at is None or row.assignment_ids is None:
+            return None
+        return row.learned_at, row.assignment_ids
+
+    async def set_on(self, *, project_id: UUID, person_id: UUID, is_on: bool) -> None:
+        """Turn the person's sorting on or off; what was learned stays."""
+        stmt = insert(ScreeningOrder).values(
+            project_id=project_id, person_id=person_id, is_on=is_on
+        )
+        await self.db.execute(
+            stmt.on_conflict_do_update(
+                index_elements=["project_id", "person_id"], set_={"is_on": is_on}
+            )
+        )
 
     async def count_rows_since(self, *, person_id: UUID, since: datetime) -> int:
         """The person's rows after ``since``, of any project and withdrawn or not: never fewer

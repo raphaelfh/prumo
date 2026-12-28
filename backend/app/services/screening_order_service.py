@@ -7,7 +7,10 @@ colleague's answers, and no response gives one person's order or state to anothe
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from itertools import count
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +20,7 @@ from app.repositories.screening_order_repository import (
     RecordText,
     ScreeningOrderRepository,
 )
+from app.schemas.screening import ScreeningOrderRead
 from app.services.screening_sorting import (
     AGAIN_EVERY,
     MIN_EACH,
@@ -32,16 +36,65 @@ def _words(record: RecordText) -> frozenset[str]:
     return words(record.title, record.abstract, record.keywords, record.mesh_terms)
 
 
+def _groups(answers: Sequence[MyAnswer]) -> tuple[int, int]:
+    """How many were kept, and how many excluded."""
+    kept = sum(answer.kept for answer in answers)
+    return kept, len(answers) - kept
+
+
 def _enough(answers: Sequence[MyAnswer]) -> bool:
     """Every order needs both groups, a later one too: without them the starting order would
     pass for sorted."""
-    kept = sum(answer.kept for answer in answers)
-    return min(kept, len(answers) - kept) >= MIN_EACH
+    return min(_groups(answers)) >= MIN_EACH
+
+
+@dataclass(frozen=True, slots=True)
+class MyOrder:
+    """The stored list of one person, for that person's own reads only."""
+
+    learned_at: datetime
+    assignment_ids: Sequence[UUID]
+
+    def places(self, live: Iterable[UUID]) -> dict[UUID, int]:
+        """The place of each ``live`` record, given in ``QUEUE_ORDER``.
+
+        Its position in the stored list, where a record no longer live leaves its gap, so no
+        place moves while the list is the same. Records imported since come after the list, in
+        the order given.
+        """
+        stored = {record: place for place, record in enumerate(self.assignment_ids)}
+        later = count(len(stored))
+        return {record: stored[record] if record in stored else next(later) for record in live}
 
 
 class ScreeningOrderService:
     def __init__(self, db: AsyncSession) -> None:
         self.repo = ScreeningOrderRepository(db)
+
+    async def order_for(self, project_id: UUID, person_id: UUID) -> MyOrder | None:
+        """THE read of a person's order, for that person only; ``None`` while sorting is off or
+        nothing was learned."""
+        found = await self.repo.learned_list(project_id=project_id, person_id=person_id)
+        return None if found is None else MyOrder(*found)
+
+    async def read(self, project_id: UUID, person_id: UUID) -> ScreeningOrderRead:
+        """The person's own switch and state. ``kept`` and ``excluded`` are today's answers;
+        ``learned_from`` is how many the stored order learned from."""
+        state = await self.repo.state(project_id=project_id, person_id=person_id)
+        answers = await self.repo.my_answers(project_id=project_id, person_id=person_id)
+        kept, excluded = _groups(answers)
+        return ScreeningOrderRead(
+            is_on=state is None or state.is_on,
+            learned_at=None if state is None else state.learned_at,
+            learned_from=None if state is None else state.learned_from,
+            kept=kept,
+            excluded=excluded,
+        )
+
+    async def set_on(self, project_id: UUID, person_id: UUID, is_on: bool) -> ScreeningOrderRead:
+        """Turn the person's own sorting on or off; flush only."""
+        await self.repo.set_on(project_id=project_id, person_id=person_id, is_on=is_on)
+        return await self.read(project_id, person_id)
 
     async def stored_version(self, project_id: UUID, person_id: UUID) -> int:
         """The version that sorted the person's stored order, on or off now; 0 without one."""

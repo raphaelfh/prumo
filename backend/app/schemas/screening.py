@@ -152,6 +152,8 @@ class ScreeningRecordRow(BaseModel):
     of a full-text row. ``phase`` is the phase the row's status and decisions
     come from. ``queue_rank`` is the 0-based position in the returned list: the
     phase's queue order, or the merged list's order on a read without ``phase``.
+    ``my_place`` is the record's place in the caller's own sorted list, on a title/abstract
+    read only: set on every row or on none. The places are not consecutive.
     ``held_as_duplicate`` is a ``to_screen`` record that may be a copy of another one, so
     it waits outside the queue until a manager settles it; it can still be answered.
     ``selected_elsewhere`` is a title/abstract record without an outcome that is selected
@@ -164,6 +166,7 @@ class ScreeningRecordRow(BaseModel):
     assignment_id: UUID
     phase: ScreeningPhase
     queue_rank: int
+    my_place: int | None = None
     title: str
     first_author: str | None
     publication_year: int | None
@@ -195,7 +198,9 @@ class ScreeningRecordsRead(BaseModel):
     order, the full-text row replacing the title/abstract one once the article is
     in full text; ``reviewer_count`` is the title/abstract count (null while nobody has
     chosen who decides), and the removed duplicates are listed by id only in ``removed_duplicate_ids`` (empty on a
-    phased read). ``undoable`` belongs to a phase: null without one.
+    phased read). ``undoable`` belongs to a phase: null without one. ``my_order_at`` is when
+    the caller's own sorted list, which the rows' ``my_place`` belong to, was learned; null
+    when the rows have no place.
     """
 
     phase: ScreeningPhase | None
@@ -205,6 +210,30 @@ class ScreeningRecordsRead(BaseModel):
     rows: list[ScreeningRecordRow]
     removed_duplicate_ids: list[UUID] = []
     undoable: ScreeningUndoable | None = None
+    my_order_at: datetime | None = None
+
+
+class ScreeningOrderRead(BaseModel):
+    """The caller's own sorting of the title/abstract records, likely relevant first.
+
+    ``kept`` and ``excluded`` count the caller's answers as they are now; ``learned_from`` is
+    the number of answers the stored order learned from. ``learned_at`` and ``learned_from``
+    are null until the first order.
+    """
+
+    is_on: bool
+    learned_at: datetime | None
+    learned_from: int | None
+    kept: int
+    excluded: int
+
+
+class ScreeningOrderWrite(BaseModel):
+    """Turn the caller's own sorting on or off."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    is_on: bool
 
 
 class ScreeningDecisionCreate(BaseModel):

@@ -1,5 +1,5 @@
 """One person's own order of the title/abstract records: when it is asked for, what it learns
-from, the mark it leaves on an answer, and that nothing of a colleague enters it. On real
+from, the mark it leaves on an answer, the places and the switch, and that nothing of a colleague enters it. On real
 Postgres.
 
 ``ScreeningOrderService`` is called directly, the routes over HTTP; the last tests run the
@@ -725,6 +725,235 @@ async def test_the_answer_that_makes_it_due_kicks_once(records: Records, kicks: 
     await _post(records.db, after)
 
     kicks.assert_called_once_with(records.project_id, ME)
+
+
+# --- The personal place and the switch --------------------------------------------
+
+
+async def _call(
+    db: AsyncSession, method: str, project_id: UUID, path: str, *, by: UUID = ME, **body: Any
+) -> dict[str, Any]:
+    url = f"/api/v1/projects/{project_id}/screening/{path}"
+    response = await request(db, by, method, url, body or None)
+    assert response.status_code == 200, response.text
+    data: dict[str, Any] = response.json()["data"]
+    return data
+
+
+async def _listed(records: Records, *, by: UUID = ME) -> dict[str, Any]:
+    path = "records?phase=title_abstract"
+    return await _call(records.db, "GET", records.project_id, path, by=by)
+
+
+def _places(listed: dict[str, Any]) -> dict[UUID, int | None]:
+    return {UUID(row["assignment_id"]): row["my_place"] for row in listed["rows"]}
+
+
+async def _sorting(records: Records, *, by: UUID = ME) -> dict[str, Any]:
+    return await _call(records.db, "GET", records.project_id, "order", by=by)
+
+
+async def _switch(records: Records, is_on: bool, *, by: UUID = ME) -> dict[str, Any]:
+    return await _call(records.db, "PUT", records.project_id, "order", by=by, is_on=is_on)
+
+
+async def test_each_row_has_my_place_and_nothing_else_moves(records: Records) -> None:
+    likely = await records.add(6, "Sepsis prediction")
+    unlikely = await records.add(6, "Mice")
+    await records.answer(likely[:5], "include")
+    await records.answer(unlikely[:5], "exclude")
+    before = await _listed(records)
+    assert before["my_order_at"] is None
+    assert set(_places(before).values()) == {None}
+
+    assert await records.ask()
+    await records.learn()
+
+    after = await _listed(records)
+    row = await records.row()
+    assert row is not None and row.assignment_ids and row.learned_at
+    assert _places(after) == {i: place for place, i in enumerate(row.assignment_ids)}
+    assert max(_places(after)[i] or 0 for i in likely) < min(
+        _places(after)[i] or 0 for i in unlikely
+    )
+    assert datetime.fromisoformat(after["my_order_at"]) == row.learned_at
+    assert [r["queue_rank"] for r in after["rows"]] == list(range(12))
+    for listed in (before, after):
+        del listed["my_order_at"]
+        for r in listed["rows"]:
+            del r["my_place"]
+    assert before == after
+
+
+async def test_places_stand_while_records_come_and_go(records: Records) -> None:
+    """Also after an undo that leaves fewer than five kept: the order there is stays."""
+    kept = await records.add(5)
+    answers = await records.answer(kept, "include")
+    await records.answered(5, "exclude")
+    left, gone = await records.add(2)
+    assert await records.ask()
+    await records.learn()
+    before = _places(await _listed(records))
+
+    imported = queue_order(await records.add(4))
+    await remove_duplicate(
+        records.db, records.project_id, records.articles[gone], records.articles[left]
+    )
+    await withdraw_decision(records.db, kept[0], ME, answers[0])
+
+    after = _places(await _listed(records))
+    gap = before.pop(gone)
+    assert gap not in after.values()
+    assert after == before | {i: 12 + n for n, i in enumerate(imported)}
+
+
+async def test_no_place_at_full_text_or_without_a_phase(records: Records) -> None:
+    await set_policy(
+        records.db, records.project_id, title_abstract="one_person", full_text="one_person"
+    )
+    await records.first_order()
+
+    for path in ("records?phase=full_text", "records"):
+        listed = await _call(records.db, "GET", records.project_id, path)
+        assert listed["rows"]
+        assert listed["my_order_at"] is None
+        assert set(_places(listed).values()) == {None}
+
+
+async def test_nobody_else_reads_my_order_or_that_there_is_one(records: Records) -> None:
+    """Everything a colleague and the manager read is the same with my order and without it."""
+    reviewer = await add_member(records.db, records.project_id, "reviewer")
+    colleague = await add_member(records.db, records.project_id, "reviewer")
+    await records.answer(await records.add(MIN_EACH), "include", by=reviewer)
+    await records.answer(await records.add(MIN_EACH), "exclude", by=reviewer)
+
+    async def read_by_others() -> list[dict[str, Any]]:
+        return [
+            answer
+            for person in (colleague, ME)
+            for answer in (await _listed(records, by=person), await _sorting(records, by=person))
+        ]
+
+    before = await read_by_others()
+    assert await records.ask(by=reviewer)
+    await records.learn(by=reviewer)
+
+    assert (await _listed(records, by=reviewer))["my_order_at"] is not None
+    assert await read_by_others() == before
+    await _switch(records, False, by=reviewer)
+    assert await read_by_others() == before
+    nothing = {"is_on": True, "learned_at": None, "learned_from": None, "kept": 0, "excluded": 0}
+    assert before[1] == before[3] == nothing
+
+
+async def test_a_viewer_and_a_stranger_have_no_order(records: Records) -> None:
+    """A viewer who reviewed before still has a stored order: it is not shown."""
+    person = await add_member(records.db, records.project_id, "reviewer")
+    await records.answer(await records.add(MIN_EACH), "include", by=person)
+    await records.answer(await records.add(MIN_EACH), "exclude", by=person)
+    assert await records.ask(by=person)
+    await records.learn(by=person)
+    await records.db.execute(
+        text("UPDATE public.project_members SET role = 'viewer' WHERE user_id = :u"),
+        {"u": str(person)},
+    )
+
+    listed = await _listed(records, by=person)
+    assert listed["my_order_at"] is None
+    assert set(_places(listed).values()) == {None}
+    path = f"/api/v1/projects/{records.project_id}/screening/order"
+    for who in (person, SEED.outsider_profile):
+        assert (await request(records.db, who, "GET", path)).status_code == 403
+        put = await request(records.db, who, "PUT", path, {"is_on": False})
+        assert put.status_code == 403
+    row = await records.row(by=person)
+    assert row is not None and row.is_on
+
+
+async def test_off_and_on_again_keeps_the_stored_order(records: Records, kicks: MagicMock) -> None:
+    await records.first_order()
+    sorted_list = await _listed(records)
+
+    off = await _switch(records, False)
+    assert off["is_on"] is False
+    assert await _sorting(records) == off
+    unsorted = await _listed(records)
+    assert unsorted["my_order_at"] is None
+    assert set(_places(unsorted).values()) == {None}
+    kicks.assert_not_called()
+
+    on = await _switch(records, True)
+    assert on == off | {"is_on": True}
+    assert await _listed(records) == sorted_list
+    kicks.assert_not_called()  # nothing newer to learn from
+
+
+async def test_on_again_asks_for_a_new_order_when_one_is_due(
+    records: Records, kicks: MagicMock
+) -> None:
+    await records.first_order()
+    await _switch(records, False)
+    await records.answered(AGAIN_EVERY - 1, "exclude")
+    [last] = await records.add(1)
+    await _post(records.db, last, "exclude")
+    kicks.assert_not_called()
+
+    await _switch(records, True)
+
+    kicks.assert_called_once_with(records.project_id, ME)
+
+
+async def test_off_before_the_first_order_learns_nothing(
+    records: Records, kicks: MagicMock
+) -> None:
+    await _switch(records, False)
+    await records.answered(5, "exclude")
+    await records.answered(4, "include")
+    [fifth] = await records.add(1)
+    await _post(records.db, fifth)
+    await records.learn()
+
+    kicks.assert_not_called()
+    state = await _sorting(records)
+    assert (state["is_on"], state["learned_at"]) == (False, None)
+    assert (state["kept"], state["excluded"]) == (5, 5)
+
+
+@pytest.mark.usefixtures("kicks")
+async def test_the_switch_changes_my_row_only(records: Records) -> None:
+    colleague = await add_member(records.db, records.project_id, "reviewer")
+    elsewhere = Records(records.db, await make_project(records.db))
+    await _switch(records, True, by=colleague)
+    await _switch(elsewhere, True)
+
+    await _switch(records, False)
+
+    assert (await _sorting(records))["is_on"] is False
+    assert (await _sorting(records, by=colleague))["is_on"] is True
+    assert (await _sorting(elsewhere))["is_on"] is True
+
+
+async def test_the_state_tells_todays_counts_and_what_the_order_learned_from(
+    records: Records,
+) -> None:
+    nothing = {"is_on": True, "learned_at": None, "learned_from": None, "kept": 0, "excluded": 0}
+    assert await _sorting(records) == nothing
+    assert await records.row() is None, "reading stores nothing"
+
+    await records.answered(2, "include")
+    await records.answered(1, "maybe")
+    await records.answered(5, "exclude")
+    assert await _sorting(records) == nothing | {"kept": 3, "excluded": 5}
+
+    await records.answered(2, "include")
+    assert await records.ask()
+    await records.learn()
+    await records.answered(3, "exclude")
+    state = await _sorting(records)
+    row = await records.row()
+    assert row is not None
+    assert datetime.fromisoformat(state["learned_at"]) == row.learned_at
+    assert (state["learned_from"], state["kept"], state["excluded"]) == (10, 5, 8)
 
 
 # --- The task, on a committed project ------------------------------------------

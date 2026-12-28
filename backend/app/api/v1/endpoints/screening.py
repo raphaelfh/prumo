@@ -21,6 +21,8 @@ from app.schemas.screening import (
     ScreeningAssignmentRead,
     ScreeningConfigRead,
     ScreeningDecisionCreate,
+    ScreeningOrderRead,
+    ScreeningOrderWrite,
     ScreeningPhase,
     ScreeningPolicyChange,
     ScreeningPolicyPreview,
@@ -32,6 +34,7 @@ from app.schemas.screening import (
 )
 from app.services.project_ai_context import ProjectNotFoundError
 from app.services.screening_config_service import ScreeningConfigService
+from app.services.screening_order_service import ScreeningOrderService
 from app.services.screening_policy_service import ScreeningPolicyService
 from app.services.screening_review_service import (
     AssignmentNotFoundError,
@@ -146,6 +149,45 @@ async def get_screening_records(
             status_code=status.HTTP_404_NOT_FOUND, detail="Project not found"
         ) from exc
     return ApiResponse.success(records, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.get(
+    "/projects/{project_id}/screening/order",
+    responses={403: {"description": "Reviewer role required in the project"}},
+)
+@limiter.limit("60/minute")
+async def get_screening_order(
+    request: Request,
+    project_id: UUID,
+    db: DbSession,
+    user_sub: UUID = Depends(get_current_user_sub),
+) -> ApiResponse[ScreeningOrderRead]:
+    """The caller's own sorting; nobody else's can be asked for."""
+    await ensure_project_reviewer(db, project_id, user_sub)
+    order = await ScreeningOrderService(db).read(project_id, user_sub)
+    return ApiResponse.success(order, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.put(
+    "/projects/{project_id}/screening/order",
+    responses={403: {"description": "Reviewer role required in the project"}},
+)
+@limiter.limit("30/minute")
+async def put_screening_order(
+    request: Request,
+    project_id: UUID,
+    body: ScreeningOrderWrite,
+    db: DbSession,
+    user_sub: UUID = Depends(get_current_user_sub),
+) -> ApiResponse[ScreeningOrderRead]:
+    """Turn the caller's own sorting on or off. Off keeps the order for when it is on again."""
+    await ensure_project_reviewer(db, project_id, user_sub)
+    order = await ScreeningOrderService(db).set_on(project_id, user_sub, body.is_on)
+    await db.commit()
+    response = ApiResponse.success(order, trace_id=getattr(request.state, "trace_id", None))
+    if body.is_on:
+        await sort_if_due(db, project_id, user_sub)
+    return response
 
 
 @router.post(

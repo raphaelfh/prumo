@@ -74,7 +74,7 @@ from app.services.screening_assignment_states import (
     selected_without_outcome,
 )
 from app.services.screening_errors import ScreeningStateError, not_configured
-from app.services.screening_order_service import ScreeningOrderService
+from app.services.screening_order_service import MyOrder, ScreeningOrderService
 from app.services.screening_outcome import (
     CurrentDecision,
     CurrentRuling,
@@ -250,8 +250,13 @@ class ScreeningReviewService:
         roles = await screening_roles(self.db, project_id, viewer_id)
         # Only who reviews has a queue.
         held = await held_copies(self.db, project_id) if roles.can_review else {}
+        mine = (
+            await ScreeningOrderService(self.db).order_for(project_id, viewer_id)
+            if phase == TITLE_ABSTRACT and roles.can_review
+            else None
+        )
         rows = await self._phase_rows(
-            project_id, viewer_id, phase or TITLE_ABSTRACT, policy, roles, held
+            project_id, viewer_id, phase or TITLE_ABSTRACT, policy, roles, held, mine
         )
         removed: list[UUID] = []
         if phase is None:
@@ -275,6 +280,7 @@ class ScreeningReviewService:
             ),
             rows=rows,
             removed_duplicate_ids=removed,
+            my_order_at=None if mine is None else mine.learned_at,
         )
 
     async def _phase_rows(
@@ -285,8 +291,10 @@ class ScreeningReviewService:
         policy: ProjectPolicy,
         roles: ScreeningRoles,
         held: dict[UUID, UUID],
+        mine: MyOrder | None = None,
     ) -> list[ScreeningRecordRow]:
-        """The ``phase`` rows in queue order, from that phase's own snapshots."""
+        """The ``phase`` rows in queue order, from that phase's own snapshots. ``mine``, the
+        viewer's own order, gives each its ``my_place`` and moves none."""
         snapshots = await assignment_states(
             self.db, project_id=project_id, phase=phase, policy=policy
         )
@@ -312,6 +320,7 @@ class ScreeningReviewService:
         ta_outcomes: dict[UUID, tuple[Outcome, int]] = {}
         if phase == FULL_TEXT:
             ta_outcomes = await self._title_abstract_outcomes(project_id, policy)
+        places = mine.places(source.assignment_id for source in sources) if mine else {}
         return [
             record_row(
                 rank,
@@ -324,6 +333,7 @@ class ScreeningReviewService:
                 selected,
                 names,
                 ta_outcomes.get(source.article_id),
+                places.get(source.assignment_id),
             )
             for rank, source in enumerate(sources)
         ]
