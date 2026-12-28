@@ -10080,6 +10080,11 @@ export interface components {
             /** First Searched On */
             first_searched_on?: string | null;
             /**
+             * First Unsearched Import
+             * @description Earliest import of an article with no search recorded.
+             */
+            first_unsearched_import?: string | null;
+            /**
              * Kind
              * @description Null when no logged search names this source.
              */
@@ -10096,8 +10101,15 @@ export interface components {
             last_imported?: string | null;
             /** Last Searched On */
             last_searched_on?: string | null;
+            /** Last Unsearched Import */
+            last_unsearched_import?: string | null;
             /** Source */
             source: string;
+            /**
+             * Unsearched Count
+             * @description Of `count`, the records that no logged search of this source found.
+             */
+            unsearched_count?: number;
         };
         /**
          * ProjectArchiveRead

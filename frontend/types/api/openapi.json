@@ -16065,6 +16065,19 @@
             ],
             "title": "First Searched On"
           },
+          "first_unsearched_import": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Earliest import of an article with no search recorded.",
+            "title": "First Unsearched Import"
+          },
           "kind": {
             "anyOf": [
               {
@@ -16118,9 +16131,26 @@
             ],
             "title": "Last Searched On"
           },
+          "last_unsearched_import": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Unsearched Import"
+          },
           "source": {
             "title": "Source",
             "type": "string"
+          },
+          "unsearched_count": {
+            "description": "Of `count`, the records that no logged search of this source found.",
+            "title": "Unsearched Count",
+            "type": "integer"
           }
         },
         "required": [

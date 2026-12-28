@@ -126,7 +126,7 @@ for c in copy_keys react_query_keys frontend_data_path ui_primitives button_scal
 
 **Files:**
 - Modify: `backend/app/schemas/prisma.py`, `backend/app/services/search/identified.py`, `frontend/types/api/{openapi.json,schema.d.ts}`
-- Test: `backend/tests/integration/test_identified_by_source.py`
+- Test: `backend/tests/integration/test_identified_by_source.py`; `backend/tests/integration/test_screening_production_fixture.py` (its literal PRISMA row gains the three fields)
 
 **Interfaces, produces:** three fields of `PrismaSourceCount`, optional in the generated type, so that an answer of an older server and the old fixtures still fit. `default=0` would make the number required there (`arbitrators`, `screening_began`); a factory does not (`SearchListRead.compared_with`). A default of null is optional already.
 
@@ -150,17 +150,17 @@ The statement stays one and joins no two sets of the project's size:
 4. `parts` gains the three columns: from `origin`, `count(*) FILTER (WHERE NOT searched)` and the min and max of `created_at` under the same filter; from the other parts 0 or the count of point 3, and null dates.
 5. The outer query sums the count and takes min and max.
 
-- [ ] **Step 1: Failing tests.**
+- [x] **Step 1: Failing tests.**
   - `test_the_read_returns_every_field` gains the three fields: PubMed without a search → 1 and its dates; Embase → 0, null, null; manual → 1.
   - `test_a_source_with_searched_and_unsearched_records`: PubMed, two articles of a run without a search and three of a logged run → `count` 5, `unsearched_count` 2, dates of those two only.
   - `test_a_later_search_of_the_same_source_covers_the_record`: one article by a run without a search, then found by a logged PubMed search → 0.
   - `test_a_search_of_another_source_does_not_cover_it`: the later search is Embase → PubMed 1, Embase 0.
   - `test_a_withdrawn_search_covers_nothing`: → its article is unsearched.
   - `test_a_further_id_of_a_run_without_a_search_is_unsearched`: one article, two PMIDs, no search → `count` 2, `unsearched_count` 2.
-  - `test_unsearched_is_never_above_the_count`, over every fixture of the file through `_rows`.
-- [ ] **Step 2: Run red.** `pg uv run pytest -q tests/integration/test_identified_by_source.py` in `backend`. Expected: FAIL, `PrismaSourceCount` has no `unsearched_count`.
-- [ ] **Step 3: Implement. Run green.** All old cases pass unedited, but for the one that lists every field. `PRISMA_STATEMENTS` stays 14 and `BUDGET_MS` 1,500: if the large project is over it, the shape is wrong, not the budget.
-- [ ] **Step 4:** `npm run generate:api-types`; `grep -c 'unsearched_count?: number' frontend/types/api/schema.d.ts` prints 1 or more. `pg uv run pytest -q tests/integration/test_reporting_methods.py tests/unit/test_prisma_endpoint_unit.py tests/unit/test_prisma_invariants.py`. Expected: pass. Gates, `flow.test.ts` unedited. Commit `feat(search): PRISMA tells the records that no search found`.
+  - `unsearched_count` is never negative nor above `count`: an assertion of `_rows`, so every case of the file checks it.
+- [x] **Step 2: Run red.** `pg uv run pytest -q tests/integration/test_identified_by_source.py` in `backend`. Expected: FAIL, `PrismaSourceCount` has no `unsearched_count`.
+- [x] **Step 3: Implement. Run green.** All old cases pass unedited, but for the one that lists every field. `PRISMA_STATEMENTS` stays 14 and `BUDGET_MS` 1,500: if the large project is over it, the shape is wrong, not the budget.
+- [x] **Step 4:** `npm run generate:api-types`; `grep -c 'unsearched_count?: number' frontend/types/api/schema.d.ts` prints 1 or more. `pg uv run pytest -q tests/integration/test_reporting_methods.py tests/unit/test_prisma_endpoint_unit.py tests/unit/test_prisma_invariants.py`. Expected: pass. Gates, `flow.test.ts` unedited. Commit `feat(search): PRISMA tells the records that no search found`.
 
 ---
 

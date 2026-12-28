@@ -14,6 +14,9 @@ missing or made here (``fp:`` a fingerprint of the row, ``zotero:`` an item key)
 a strong id names one record of its source, while a weak one only tells apart
 the rows of one import. A run without a search counts only on the PubMed
 channel, as it did before searches were logged.
+
+A record is *unsearched* when no live logged search of the source it counts
+under found it, whatever the order of the imports.
 """
 
 from __future__ import annotations
@@ -99,17 +102,27 @@ owned AS (
     WHERE art_chan IS NOT NULL
     WINDOW article AS (PARTITION BY article_id)
 ),
-origin AS (
-    SELECT coalesce(max(src) FILTER (WHERE n = own_n), max(art_chan)) AS src,
-           coalesce(max(lbl) FILTER (WHERE n = own_n), '') AS lbl, max(created_at) AS created_at
+-- The source that event names, on every row of the article.
+sourced AS (
+    SELECT *, max(src) FILTER (WHERE n = own_n) OVER article AS own_src,
+           max(lbl) FILTER (WHERE n = own_n) OVER article AS own_lbl
     FROM owned
+    WINDOW article AS (PARTITION BY article_id)
+),
+origin AS (
+    SELECT coalesce(max(own_src), max(art_chan)) AS src, coalesce(max(own_lbl), '') AS lbl,
+           max(created_at) AS created_at,
+           coalesce(bool_or(live AND logged AND src = coalesce(own_src, art_chan)
+                            AND lbl = coalesce(own_lbl, '')), false) AS searched
+    FROM sourced
     GROUP BY article_id
 ),
 -- The distinct ids each live run holds for an article. ``rid`` is null when it gave none, and so
 -- is ``weak`` then: neither ``weak`` nor ``NOT weak`` holds, so a match without an id is no record.
 held AS (
     SELECT article_id, art_chan, own_n, src, lbl, run_id, rid, min(n) AS n,
-           bool_or(n = own_n) AS owns, rid LIKE 'fp:%' OR rid LIKE 'zotero:%' AS weak
+           bool_or(n = own_n) AS owns, bool_or(logged) AS logged,
+           rid LIKE 'fp:%' OR rid LIKE 'zotero:%' AS weak
     FROM owned
     WHERE live
     GROUP BY article_id, art_chan, own_n, src, lbl, run_id, rid
@@ -134,15 +147,18 @@ ranked AS (
     FROM placed
 ),
 parts AS (
-    SELECT src, lbl, count(*) AS records, min(created_at) AS first_at, max(created_at) AS last_at
+    SELECT src, lbl, count(*) AS records, min(created_at) AS first_at, max(created_at) AS last_at,
+           count(*) FILTER (WHERE NOT searched) AS unsearched,
+           min(created_at) FILTER (WHERE NOT searched) AS first_unsearched_at,
+           max(created_at) FILTER (WHERE NOT searched) AS last_unsearched_at
     FROM origin
     GROUP BY src, lbl
     UNION ALL
     -- Distinct ids no article has for its origin: the strong ones, and the fullest run's
     -- where a source holds the article by weak ids only.
-    SELECT src, lbl, count(*), NULL, NULL
+    SELECT src, lbl, count(*), NULL, NULL, count(*) FILTER (WHERE NOT logged), NULL, NULL
     FROM (
-        SELECT src, lbl
+        SELECT src, lbl, bool_or(logged) AS logged
         FROM ranked
         WHERE NOT weak OR (weak AND first_strong IS NULL AND run_id = fullest_run)
         GROUP BY src, lbl, rid
@@ -151,8 +167,9 @@ parts AS (
     ) further
     GROUP BY src, lbl
     UNION ALL
-    -- Rows of one run that shared an article, beyond the strong ids already counted.
-    SELECT src, lbl, sum(more), NULL, NULL
+    -- Rows of one run that shared an article, beyond the strong ids already counted. Only a
+    -- logged run gives weak ids, so none of these is unsearched.
+    SELECT src, lbl, sum(more), NULL, NULL, 0, NULL, NULL
     FROM (
         SELECT src, lbl,
                greatest(0, max(run_ids) - count(DISTINCT rid) FILTER (WHERE NOT weak)) AS more
@@ -163,7 +180,7 @@ parts AS (
     GROUP BY src, lbl
     UNION ALL
     -- Dates only: a run without a search never lends its own.
-    SELECT src, lbl, 0, min(processed_at), max(processed_at)
+    SELECT src, lbl, 0, min(processed_at), max(processed_at), 0, NULL, NULL
     FROM owned
     WHERE live AND logged
     GROUP BY src, lbl
@@ -185,10 +202,13 @@ searched AS (
     GROUP BY src, lbl
 )
 SELECT p.src AS source, p.count, s.label, s.kind, s.first_on AS first_searched_on,
-       s.last_on AS last_searched_on, p.first_imported, p.last_imported
+       s.last_on AS last_searched_on, p.first_imported, p.last_imported, p.unsearched_count,
+       p.first_unsearched_import, p.last_unsearched_import
 FROM (
     SELECT src, lbl, CAST(sum(records) AS bigint) AS count, min(first_at) AS first_imported,
-           max(last_at) AS last_imported
+           max(last_at) AS last_imported, CAST(sum(unsearched) AS bigint) AS unsearched_count,
+           min(first_unsearched_at) AS first_unsearched_import,
+           max(last_unsearched_at) AS last_unsearched_import
     FROM parts
     GROUP BY src, lbl
     HAVING sum(records) > 0
