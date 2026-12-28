@@ -19,11 +19,11 @@ function UrlProbe() {
   return <output data-testid="url">{`${location.pathname}${location.search}`}</output>;
 }
 
-async function openMenu() {
+async function openMenu(onNavigate?: () => void) {
   const user = userEvent.setup();
   render(
     <MemoryRouter initialEntries={['/projects/p1']}>
-      <UserMenu />
+      <UserMenu onNavigate={onNavigate} />
       <UrlProbe />
     </MemoryRouter>,
   );
@@ -77,5 +77,27 @@ describe('UserMenu', () => {
     expect(link).toHaveAttribute('href', 'https://github.com/raphaelfh/prumo');
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it.each(['Back to projects', 'Settings', 'Cite or contribute'])(
+    'tells the drawer it navigated from "%s"',
+    async (item) => {
+      const onNavigate = vi.fn();
+      const user = await openMenu(onNavigate);
+
+      await user.click(screen.getByRole('menuitem', {name: new RegExp(`^${item}`)}));
+
+      expect(onNavigate).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('leaves the drawer open under the feedback form', async () => {
+    const onNavigate = vi.fn();
+    const user = await openMenu(onNavigate);
+
+    await user.click(screen.getByRole('menuitem', {name: 'Report a problem or suggest an idea'}));
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(onNavigate).not.toHaveBeenCalled();
   });
 });

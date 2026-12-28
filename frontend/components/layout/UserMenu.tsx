@@ -25,9 +25,11 @@ import {t} from '@/lib/copy';
 
 interface UserMenuProps {
   collapsed?: boolean;
+  /** Runs after one of the menu's items has navigated, not when it is asked to. */
+  onNavigate?: () => void;
 }
 
-export const UserMenu: React.FC<UserMenuProps> = ({collapsed}) => {
+export const UserMenu: React.FC<UserMenuProps> = ({collapsed, onNavigate}) => {
   const {user} = useUserProfile();
   const navigate = useGuardedNavigate();
   const handleSignOut = useSignOut();
@@ -83,7 +85,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({collapsed}) => {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator className="bg-border/30" />
-        <DropdownMenuItem onClick={() => navigate('/')} className="px-2 py-1.5 rounded-md text-[13px] focus:bg-muted/60">
+        <DropdownMenuItem onClick={() => navigate('/', undefined, onNavigate)} className="px-2 py-1.5 rounded-md text-[13px] focus:bg-muted/60">
           <Folder className="mr-2 h-4 w-4" strokeWidth={1.5} />
           {t('layout', 'backToProjects')}
         </DropdownMenuItem>
@@ -91,7 +93,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({collapsed}) => {
           <UserIcon className="mr-2 h-4 w-4" strokeWidth={1.5} />
           {t('layout', 'profile')}
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => navigate('/settings')} className="px-2 py-1.5 rounded-md text-[13px] focus:bg-muted/60">
+        <DropdownMenuItem onClick={() => navigate('/settings', undefined, onNavigate)} className="px-2 py-1.5 rounded-md text-[13px] focus:bg-muted/60">
           <Settings className="mr-2 h-4 w-4" strokeWidth={1.5} />
           <span className="flex-1">{t('layout', 'settings')}</span>
           <KbdBadge keys={['mod', ',']} />
@@ -105,7 +107,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({collapsed}) => {
           <MessageSquare className="mr-2 h-4 w-4 shrink-0" strokeWidth={1.5} />
           {t('layout', 'reportOrSuggest')}
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => navigate('/settings?tab=about')} className="px-2 py-1.5 rounded-md text-[13px] focus:bg-muted/60">
+        <DropdownMenuItem onClick={() => navigate('/settings?tab=about', undefined, onNavigate)} className="px-2 py-1.5 rounded-md text-[13px] focus:bg-muted/60">
           <Quote className="mr-2 h-4 w-4 shrink-0" strokeWidth={1.5} />
           {t('layout', 'citeOrContribute')}
         </DropdownMenuItem>

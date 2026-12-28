@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useFeedback } from '@/hooks/useFeedback';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
+import { focusedOpener, returnFocus } from '@/lib/dialogOpener';
 import { checkFeedbackMedia, FEEDBACK_MEDIA_ACCEPT, type FeedbackMediaSpec } from '@/lib/feedback-media';
 import { FeedbackService } from '@/services/feedbackService';
 import { t } from '@/lib/copy';
@@ -48,9 +49,8 @@ export function FeedbackDialog({ open, onOpenChange, initialType = 'bug' }: Feed
   // failed submit then retries the API call instead of re-sending up to 50 MB.
   const [uploaded, setUploaded] = useState<{file: File; input: FeedbackAttachmentInput} | null>(null);
   const fileInputId = useId();
-  // Every caller mounts the dialog to open it, so this is the control that asked
-  // for it. Without a DialogTrigger, Radix would drop focus on the body.
-  const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  // Every caller mounts the dialog to open it.
+  const [opener] = useState(focusedOpener);
 
   // Revoke the preview object URL when the attachment is replaced, cleared,
   // or the dialog unmounts, so blob URLs don't leak.
@@ -121,10 +121,7 @@ export function FeedbackDialog({ open, onOpenChange, initialType = 'bug' }: Feed
     <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(o) : resetAndClose())}>
       <DialogContent
         size="md"
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          opener?.focus();
-        }}
+        onCloseAutoFocus={(event) => returnFocus(event, opener)}
       >
         <form onSubmit={handleSubmit} className="contents">
           <DialogHeader>

@@ -61,14 +61,29 @@ describe('CITATION.cff', () => {
 
   it('holds the same values as the app', () => {
     expect(value('title')).toBe(SOFTWARE.title);
-    expect(value('family-names')).toBe(SOFTWARE.familyName);
-    expect(value('given-names')).toBe(SOFTWARE.givenNames);
     expect(value('license')).toBe(SOFTWARE.license);
     expect(value('repository-code')).toBe(SOFTWARE.url);
     expect(value('url')).toBe(SOFTWARE.url);
   });
 
+  it('names the one author the app cites, and nobody else', () => {
+    const authors = cff.match(/^authors:\n((?:[ -].*\n)*)/m)?.[1];
+
+    expect(authors).toBe(
+      `  - family-names: ${SOFTWARE.familyName}\n    given-names: ${SOFTWARE.givenNames}\n`,
+    );
+  });
+
   it('claims no version and no DOI', () => {
-    expect(cff).not.toMatch(/^\s*(version|doi):/m);
+    expect(cff).not.toMatch(/^[ -]*(version|doi|identifiers):/m);
+  });
+});
+
+describe('README', () => {
+  it('cites the same author, title and year', () => {
+    const readme = readFileSync(resolve(__dirname, '../../README.md'), 'utf8');
+    const [authorTitleYear] = citation('vancouver', DAY).split(' [cited');
+
+    expect(readme).toContain(`> ${authorTitleYear}.`);
   });
 });

@@ -204,7 +204,7 @@ promptly — see the [security policy](.github/SECURITY.md) for how to reach us.
 
 > Haddad RF. prumo [software]. 2025. Available from: <https://github.com/raphaelfh/prumo>
 
-For BibTeX or RIS, use **Cite this repository** on GitHub, or **Settings → About** in the app.
+For BibTeX or RIS, open **Settings → About** in the app. GitHub's **Cite this repository** gives APA and BibTeX.
 
 ## 🤝 Contributing
 
