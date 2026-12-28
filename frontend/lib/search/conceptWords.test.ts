@@ -71,6 +71,28 @@ describe('the words of a concept in a text', () => {
     expect(marks(nearby('heart U.S.'), 'The U.S. heart')).toEqual(['U.S. heart']);
   });
 
+  it('a term with another sign inside it marks the same text', () => {
+    for (const term of ['CD4+ T cells', 'HER2+ breast cancer', 'research & development', 'p(a) test']) {
+      expect(marks(term, `On ${term} today`)).toEqual([term]);
+    }
+    expect(marks('CD4+ T cells', 'CD4+  T-cells')).toEqual(['CD4+  T-cells']);
+    // The sign is the term's own, at its place: no other sign, and none that the term lacks.
+    expect(marks('CD4+ T cells', 'CD4: T cells')).toEqual([]);
+    expect(marks('CD4+ T cells', 'CD4 T+ cells')).toEqual([]);
+    expect(marks('CD4 T cells', 'CD4+ T cells')).toEqual([]);
+    expect(marks(nearby('HER2+ cancer'), 'Cancer HER2+ and HER2+ cancer')).toEqual(['Cancer HER2', 'HER2+ cancer']);
+  });
+
+  it('a part of a decimal number is not marked', () => {
+    expect(marks('5 mg', 'given 0.5 mg daily')).toEqual([]);
+    expect(marks('5 mg', 'given 0·5 mg daily')).toEqual([]);
+    expect(marks('IL-1', 'IL-1.5')).toEqual([]);
+    expect(marks(nearby('mg 5'), 'given 0.5 mg daily')).toEqual([]);
+    expect(marks('0.5 mg', 'given 0.5 mg daily')).toEqual(['0.5 mg']);
+    expect(marks('5 mg', 'Given 5 mg. 5 mg again.')).toEqual(['5 mg', '5 mg']);
+    expect(marks('IL-1', 'On IL-1. 5 adults')).toEqual(['IL-1']);
+  });
+
   it('wildcards', () => {
     expect(marks('cardi*', 'Cardiology')).toEqual(['Cardiology']);
     expect(marks('cardi*', 'a cardi')).toEqual(['cardi']);

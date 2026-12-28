@@ -13,15 +13,17 @@ const WORDS = /[\p{L}\p{N}\p{M}]+/gu;
 /** As `WORDS`, with the `*` of a term kept inside its word. */
 const TERM_WORDS = /[\p{L}\p{N}\p{M}*]+/gu;
 /** What may stand between two words of a match: spaces, hyphens, slashes, commas, apostrophes, quotes. */
-const JOINING = /^[\s\-\u2010-\u2013/,'\u2018\u2019\u201a\u201b"\u201c-\u201f\u00ab\u00bb]*$/u;
+const JOINING = /[\s\-\u2010-\u2013/,'\u2018\u2019\u201a\u201b"\u201c-\u201f\u00ab\u00bb]+/gu;
+/** The point of a decimal number, as "0.5" and "0·5" have it. */
+const DECIMAL_POINT = /^[.\u00b7]$/u;
 /** PubMed drops the `*` of a term with fewer characters than this before it. */
 const MIN_STEM = 4;
 
 interface TermWord {
   /** The fixed parts around each `*`, folded; one part: the whole word. */
   parts: string[];
-  /** A full stop follows it in the term, so one may follow it in the text. */
-  stop: boolean;
+  /** The other signs after it in the term, as the `+` of "CD4+ T": the same ones may follow it in the text. */
+  signs: string;
 }
 interface CompiledTerm {
   /** The place of its concept. */
@@ -33,10 +35,13 @@ interface TextWord {
   start: number;
   end: number;
   folded: string;
-  /** What stands before the next word: signs that join, those and one full stop, or an end. */
-  after: 'joins' | 'stop' | 'ends';
+  /** The signs before the next word that do not join: with any, a match goes on only if its term has the same. */
+  signs: string;
+  /** A decimal point and more digits follow it: it is a part of a number. */
+  cutNumber: boolean;
 }
 
+const signsIn = (between: string) => between.replace(JOINING, '');
 const fold = (word: string) => word.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 function compile(term: Term, concept: number): CompiledTerm | null {
@@ -46,7 +51,7 @@ function compile(term: Term, concept: number): CompiledTerm | null {
   const found = [...text.matchAll(TERM_WORDS)].filter(([word]) => fold(word).replaceAll('*', '') !== '');
   const words = found.map((match, n) => ({
     parts: fold(match[0]).split('*'),
-    stop: text.slice(match.index + match[0].length, found[n + 1]?.index).includes('.'),
+    signs: signsIn(text.slice(match.index + match[0].length, found[n + 1]?.index)),
   }));
   if (words.length === 0) return null;
   // Signs before the word made up its four characters: the index has no place for it.
@@ -75,27 +80,28 @@ function cut(text: string): TextWord[] {
     .filter(({folded}) => folded !== '');
   return found.map((word, n) => {
     const between = text.slice(word.end, found[n + 1]?.start);
-    if (JOINING.test(between)) return {...word, after: 'joins'};
-    return {...word, after: JOINING.test(between.replace('.', '')) ? 'stop' : 'ends'};
+    const cutNumber =
+      DECIMAL_POINT.test(between) && /\p{Nd}$/u.test(word.folded) && /^\p{Nd}/u.test(found[n + 1]?.folded ?? '');
+    return {...word, signs: signsIn(between), cutNumber};
   });
 }
 
 /** Whether the words of the term are those of the text from `from` on. */
 function matchesAt({words, anyOrder}: CompiledTerm, text: TextWord[], from: number): boolean {
-  if (from + words.length > text.length) return false;
+  const end = from + words.length - 1;
+  if (end >= text.length || text[end].cutNumber || text[from - 1]?.cutNumber) return false;
   const left = [...words];
   for (let n = 0; n < words.length; n += 1) {
-    const {folded, after} = text[from + n];
-    const isLast = n === words.length - 1;
-    if (!isLast && after === 'ends') return false;
-    const needsStop = !isLast && after === 'stop';
+    const {folded} = text[from + n];
+    // What stands after the last word is not of the match.
+    const signs = from + n === end ? '' : text[from + n].signs;
     let taken = 0;
     if (anyOrder) {
-      // Of two equal words, the one with the full stop is kept for where the text has it.
-      taken = left.findIndex((word) => word.stop === needsStop && fits(word, folded));
-      if (taken < 0 && !needsStop) taken = left.findIndex((word) => fits(word, folded));
+      // Of two equal words, the one with signs is kept for where the text has them.
+      taken = left.findIndex((word) => word.signs === signs && fits(word, folded));
+      if (taken < 0 && signs === '') taken = left.findIndex((word) => fits(word, folded));
       if (taken < 0) return false;
-    } else if (!fits(words[n], folded) || (needsStop && !words[n].stop)) {
+    } else if (!fits(words[n], folded) || (signs !== '' && words[n].signs !== signs)) {
       return false;
     }
     if (anyOrder) left.splice(taken, 1);
