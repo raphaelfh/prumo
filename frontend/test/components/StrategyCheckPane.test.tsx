@@ -1,4 +1,5 @@
 /** The pane beside the strategy: what PubMed says of it, and its terms' counts. It imports nothing. */
+import {focusManager} from '@tanstack/react-query';
 import {act, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {describe, expect, it, onTestFinished, vi} from 'vitest';
@@ -28,6 +29,7 @@ import {
 import {server} from '@/test/mocks/server';
 import {formatLocalDate} from '@/lib/format-date';
 import type {BlocksStrategy, StrategyDocument} from '@/lib/search/strategyDocument';
+import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
 
 const box = () => screen.getByRole('textbox', {name: 'PubMed query'});
 const press = (name: string) => userEvent.click(screen.getByRole('button', {name}));
@@ -143,6 +145,31 @@ describe('StrategyCheckPane', () => {
       expect(query().textContent).toBe('asthma');
       expect(screen.getByText(SAVED)).toBeInTheDocument();
       expect(screen.queryByText(LAST_READ)).toBeNull();
+    });
+
+    it.each([
+      ['a save that failed', false],
+      ['a text that the server refuses', true],
+    ])('over %s, once a newer version was read the open query is no longer called the saved one', async (_, refused) => {
+      const {api} = start();
+      await userEvent.click(await screen.findByRole('button', {name: 'Show the query'}));
+      if (refused) await userEvent.clear(box());
+      else {
+        api.next = {response: () => refusal(429, 'RATE_LIMIT_EXCEEDED')};
+        await userEvent.type(box(), ' mine');
+      }
+      await screen.findByText(SAVED, {}, {timeout: 3000});
+      api.stored = strategyRead(textStrategy('theirs'), 2);
+      act(() => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      onTestFinished(() => focusManager.setFocused(undefined));
+      expect(await screen.findByText(LAST_READ)).toBeInTheDocument();
+      expect(screen.queryByText(SAVED)).toBeNull();
+      expect(query().textContent).toBe('asthma');
+      // Unmounting would send the unsaved draft, into the next test's server.
+      act(() => clearAllStrategyDrafts());
     });
 
     it.each([

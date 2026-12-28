@@ -166,8 +166,8 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
                   during an ordinary save: a line that comes and goes with each edit moves the page. */}
               {draft.held && (
                 <p className="font-medium text-foreground">
-                  {/* In a conflict the saved one is the other version. */}
-                  {t('strategy', draft.conflict ? 'queryLastRead' : 'queryIsSaved')}
+                  {/* Once a newer version was read, as in a conflict, the saved one is that. */}
+                  {t('strategy', saved.row_version < (draft.page?.strategy?.row_version ?? 0) ? 'queryLastRead' : 'queryIsSaved')}
                 </p>
               )}
               <p className="max-h-64 overflow-y-auto whitespace-pre-wrap print:max-h-none">
