@@ -16,7 +16,6 @@ from uuid import UUID
 
 from sqlalchemy import (
     ColumnElement,
-    Lateral,
     Text,
     cast,
     func,
@@ -30,6 +29,7 @@ from sqlalchemy.dialects.postgresql import JSONPATH
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
+from sqlalchemy.sql.selectable import LateralFromClause
 
 from app.llm.prompts.screening_match import (
     MAX_ABSTRACT_CHARS,
@@ -183,7 +183,7 @@ class ScreeningAiRepository:
 
     async def _newest(
         self, project_id: UUID, phase: ScreeningPhase, identity: str | None
-    ) -> Lateral:
+    ) -> LateralFromClause:
         """The newest row under one identity of the assignment it is joined to, one lookup for
         each: ``.join(newest, true())``. It compares no text."""
         row, run = ScreeningAiSuggestion, ScreeningAiRun
