@@ -45,14 +45,17 @@ async def off_loop(call: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T
     """The answer of ``call``, run in the queue's threads; its own errors come through.
 
     Raises ``QueueNotAnsweringError`` after ``CALL_SECONDS``. The thread is not stopped:
-    a publish that was given up may still arrive.
+    a publish that was given up may still arrive. A caller that is cancelled leaves the call
+    where it is, even one that waits for a thread: what it queues is for a committed row.
     """
     in_context = partial(copy_context().run, partial(call, *args, **kwargs))
+    running = asyncio.get_running_loop().run_in_executor(_pool, in_context)
     limit = asyncio.timeout(CALL_SECONDS)
     try:
         async with limit:
-            return await asyncio.get_running_loop().run_in_executor(_pool, in_context)
+            return await asyncio.shield(running)
     except TimeoutError as exc:
         if limit.expired():
+            running.cancel()
             raise QueueNotAnsweringError from exc
         raise

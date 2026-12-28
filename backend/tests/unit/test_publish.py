@@ -16,9 +16,11 @@ from unittest.mock import AsyncMock, patch
 from uuid import UUID, uuid4
 
 import pytest
+from celery._state import _task_stack
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from kombu import Connection
+from kombu.exceptions import EncodeError, OperationalError
 
 from app.core.config import settings
 from app.worker import off_loop as off_loop_module
@@ -50,6 +52,19 @@ def no_time_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     """The broker waits until the test lets go: nothing here depends on a clock."""
     monkeypatch.setattr(off_loop_module, "CALL_SECONDS", 120)
     monkeypatch.setitem(publish_module._ONE_TRY, "socket_timeout", 120)
+
+
+@pytest.fixture
+def in_a_worker(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
+    """The code under test is called from a task that a worker runs."""
+    monkeypatch.setattr(publish_module, "_WORKER_PAUSES", (0, 0))
+    run_protocol_draft_task.push_request(called_directly=False)
+    _task_stack.push(run_protocol_draft_task)
+    try:
+        yield
+    finally:
+        _task_stack.pop()
+        run_protocol_draft_task.pop_request()
 
 
 @pytest.mark.usefixtures("no_time_limit")
@@ -106,6 +121,29 @@ async def test_reading_or_cancelling_a_job_that_cannot_be_reached_is_503() -> No
     ):
         await read_job(str(uuid4()))
     assert cancelled.value.status_code == read.value.status_code == 503
+
+
+async def test_a_silent_broker_ends_a_cancel_by_itself(broker: SilentBroker) -> None:
+    """As a publish does, and it is tried once: Celery's own mailbox would try again."""
+    with pytest.raises(Exception, match="(?i)time"):
+        await asyncio.to_thread(publish_module._revoke_now, "job-1")
+    assert broker.unanswered == [b"PUBLISH"]
+
+
+async def test_a_cancel_stops_a_job_that_already_runs() -> None:
+    with patch("app.worker.publish.Control.revoke") as revoke:
+        await revoke_job("job-1")
+    assert revoke.call_args.args == ("job-1",)
+    assert revoke.call_args.kwargs["terminate"] is True
+
+
+@pytest.mark.parametrize(("state", "result"), [("SUCCESS", {"a": 1}), ("STARTED", None)])
+async def test_a_job_has_its_result_once_it_is_over(state: str, result: object) -> None:
+    with patch("celery.result.AsyncResult") as found:
+        found.return_value.state = state
+        found.return_value.result = {"a": 1}
+        job = await read_job("job-1")
+    assert (job.state, job.result) == (state, result)
 
 
 def test_the_result_store_has_time_limits() -> None:
@@ -182,3 +220,70 @@ async def test_the_call_sees_the_context_and_its_own_errors_come_through() -> No
 
     with pytest.raises(TimeoutError, match="its own"):
         await off_loop(refuse, reason="x")
+
+
+async def test_a_request_that_is_cancelled_still_queues_its_work(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Its row is committed, and nobody is left to say that the work was not queued."""
+    pool = ThreadPoolExecutor(max_workers=1)
+    monkeypatch.setattr(off_loop_module, "_pool", pool)
+    monkeypatch.setattr(off_loop_module, "CALL_SECONDS", 120)
+    release, queued = threading.Event(), threading.Event()
+    try:
+        pool.submit(release.wait, 60)  # every thread is busy
+        request = asyncio.create_task(off_loop(queued.set))
+        await asyncio.sleep(0)
+        request.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await request
+    finally:
+        release.set()
+        pool.shutdown(wait=True)
+    assert queued.is_set()
+
+
+@pytest.mark.usefixtures("in_a_worker")
+@pytest.mark.parametrize("error", [OperationalError("restarting"), QueueNotAnsweringError()])
+async def test_a_worker_outlives_a_short_outage_of_the_queue(error: Exception) -> None:
+    """No request waits there, and a lost message stops a whole batch until somebody looks."""
+    with patch.object(
+        run_protocol_draft_task, "apply_async", side_effect=[error, error, None]
+    ) as apply_async:
+        job_id = await publish(run_protocol_draft_task, ("draft",))
+    assert [call.kwargs["task_id"] for call in apply_async.call_args_list] == [job_id] * 3
+
+
+@pytest.mark.usefixtures("in_a_worker")
+async def test_a_worker_gives_up_too() -> None:
+    with (
+        patch.object(
+            run_protocol_draft_task, "apply_async", side_effect=OperationalError("away")
+        ) as apply_async,
+        pytest.raises(OperationalError),
+    ):
+        await publish(run_protocol_draft_task, ("draft",))
+    assert apply_async.call_count == 3
+
+
+@pytest.mark.usefixtures("in_a_worker")
+async def test_a_message_that_cannot_be_written_is_not_tried_again() -> None:
+    with (
+        patch.object(
+            run_protocol_draft_task, "apply_async", side_effect=EncodeError("a set")
+        ) as apply_async,
+        pytest.raises(EncodeError),
+    ):
+        await publish(run_protocol_draft_task, ("draft",))
+    apply_async.assert_called_once()
+
+
+async def test_a_request_tries_once() -> None:
+    with (
+        patch.object(
+            run_protocol_draft_task, "apply_async", side_effect=OperationalError("away")
+        ) as apply_async,
+        pytest.raises(OperationalError),
+    ):
+        await publish(run_protocol_draft_task, ("draft",))
+    apply_async.assert_called_once()

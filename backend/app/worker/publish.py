@@ -4,6 +4,8 @@ Each is a blocking network call, so async code awaits the functions here
 (``scripts/fitness/check_queue_calls.py``). A publish takes a connection of its own whose
 every step has a time limit, and is tried once: Celery's default waits for minutes on a
 broker that accepts and then says nothing, and tries again, which can queue the work twice.
+A worker does try again: no request waits there, and a restart of the broker must not stop
+a batch.
 """
 
 from __future__ import annotations
@@ -19,12 +21,15 @@ from celery import Task
 from celery.app.control import Control
 from celery.states import READY_STATES
 from kombu import Connection, Producer
+from kombu.exceptions import OperationalError
 
 from app.worker.celery_app import celery_app
 from app.worker.off_loop import QueueNotAnsweringError, off_loop
 
 #: Per step of a publish, on a connection of its own. ``max_retries``: of the connection.
 _ONE_TRY = {"socket_connect_timeout": 1.0, "socket_timeout": 1.0, "max_retries": 0}
+#: Seconds between the tries of a publish made inside a task.
+_WORKER_PAUSES = (1, 2, 4, 8)
 
 
 def _connection() -> Connection:
@@ -72,7 +77,14 @@ async def publish(
 
     Raises what the broker raises, or ``QueueNotAnsweringError``. After either the message
     may still arrive: the task must bear that, whatever the caller stored about the failure.
+    Inside a task it is tried again, under the same id, before it raises.
     """
+    options["task_id"] = options.get("task_id") or str(uuid4())
+    for pause in _WORKER_PAUSES if celery_app.current_worker_task is not None else ():
+        try:
+            return await off_loop(publish_now, task, args, kwargs, **options)
+        except (OperationalError, QueueNotAnsweringError):
+            await asyncio.sleep(pause)
     return await off_loop(publish_now, task, args, kwargs, **options)
 
 
@@ -103,7 +115,7 @@ async def read_job(job_id: str) -> Job:
 
 
 class _OneTryProducer(Producer):
-    """Celery's mailbox publishes with ``retry=True``: without end while the broker is away."""
+    """Celery's mailbox publishes with ``retry=True``: a second wait on a broker that hangs."""
 
     def publish(self, *args: Any, **options: Any) -> Any:
         return super().publish(*args, **{**options, "retry": False})
