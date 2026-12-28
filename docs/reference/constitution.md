@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-10-15
+last_reviewed: 2026-12-28
 owner: '@raphaelfh'
 ---
 
@@ -156,6 +156,7 @@ Every AI-assisted value MUST be explainable and every human choice MUST be audit
 - A **genuine unresolved state** — no proposal, an unaccepted proposal, or a rejected decision — carries no disposition and is **not** a silent drop: the proposal trail records that the run examined the field.
 - Every human selection of an AI version is **append-only**: the `ExtractionReviewerDecision` trail records who chose which `proposal_record_id` and when; switching versions never rewrites history.
 - Surfacing provenance is **data-driven and forward-compatible**: new provenance fields render without a UI change, so adding traceability never requires a schema or component migration first.
+- **Screening**: an AI may take part in a screening outcome only in a role the team chose and stored; its result is never shown as a person's answer; it is hidden until the person answers unless the team chose otherwise, and then every such answer is marked; it is always reversible and counted apart in every report. ([ADR-0032](../adr/0032-ai-takes-part-in-screening.md))
 
 **Rationale**: AI-assisted extraction is only trustworthy when a reviewer can see what produced a value and an auditor can reconstruct every human decision. Provenance-by-default and append-only selection make the system's reasoning legible and its review trail tamper-evident.
 
@@ -240,8 +241,12 @@ This constitution is the authoritative reference for all architectural and proce
 - Added complexity beyond what a principle prescribes MUST be justified in the PR description.
 - Use `AGENTS.md` as the runtime development guidance companion to this constitution.
 
-**Version**: 2.4.0 | **Ratified**: 2026-02-16 | **Last Amended**: 2026-10-15
+**Version**: 2.5.0 | **Ratified**: 2026-02-16 | **Last Amended**: 2026-12-28
 
+> 2.5.0: §IX gains the screening clause (ADR-0032): the role an AI may have
+> in a screening outcome, when its result is hidden, and how it is reported.
+> A new rule beside the ones there were, so it is a MINOR.
+>
 > 2.4.0: §IV and §VIII materially expanded for OAuth on `/mcp` (ADR 0022) —
 > prumo-issued OAuth access tokens accepted only on that route, codes and
 > tokens hashed at rest, the OAuth routes rate-limited through the
