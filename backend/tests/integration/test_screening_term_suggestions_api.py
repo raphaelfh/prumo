@@ -6,6 +6,7 @@ Nothing reaches a model or a queue.
 
 from __future__ import annotations
 
+import asyncio
 import threading
 from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from typing import Any
@@ -23,6 +24,7 @@ from app.core.deps import get_db
 from app.main import app
 from app.repositories.screening_term_repository import ScreeningTermRunRepository
 from app.schemas.llm_connection import UserConnectionCreateRequest
+from app.schemas.screening_terms import TermSuggestionChoice
 from app.services import screening_term_suggestions as suggestions
 from app.services.llm_connection_service import LlmConnectionService
 from app.services.search.quotas import KEY_TERMS, KEY_TERMS_HOURLY, spend
@@ -500,6 +502,25 @@ async def test_dismiss_and_undo_are_the_persons_own_and_stored_once(api: _Api) -
     assert await open_after("used") == [1]
     assert await open_after("dismissed") == [1]
     assert await api.kinds() == ["dismissed", "undismissed", "used"]
+
+
+async def test_dismissals_at_the_same_moment_are_stored_once(api: _Api) -> None:
+    run_id = await api.done()
+
+    async def dismiss() -> None:
+        async with api.scene.factory() as db:
+            await suggestions.choose(
+                db,
+                project_id=api.scene.project_id,
+                person_id=api.scene.ana,
+                ref=None,
+                run_id=run_id,
+                body=TermSuggestionChoice(candidate=0, choice="dismissed"),
+            )
+            await db.commit()
+
+    await asyncio.gather(*(dismiss() for _ in range(4)))
+    assert await api.kinds() == ["dismissed"]
 
 
 async def test_a_candidate_the_run_does_not_have_is_422(api: _Api) -> None:

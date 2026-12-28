@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.main import app
 from app.models.screening import FULL_TEXT
 from app.repositories.screening_term_repository import ScreeningTermRepository
-from app.schemas.screening_terms import KeyTermAdd
+from app.schemas.screening_terms import KeyTermAdd, KeyTermUse
 from app.services import screening_term_service as service
 from app.services.protocol_facts_service import criterion_id
 from tests.integration.conftest import SEED
@@ -339,6 +339,25 @@ async def _ref(scene: _Scene, record: UUID | None) -> Any:
     return None if record is None else await get_assignment_ref(scene.db, record)
 
 
+async def test_a_conflict_shows_the_words_to_those_who_may_rule_on_it(pair: _Scene) -> None:
+    record = pair.records[0]
+    await pair.add(pair.ana, "ischaemia", record)
+    await pair.answer(pair.ana, record, "include")
+    await pair.answer(pair.bia, record, "exclude")
+    arbitrator = await add_member(pair.db, pair.project_id, "consensus")
+    third = await add_member(pair.db, pair.project_id, "reviewer")
+    for who in (arbitrator, pair.bia):
+        assert await pair.words(who, record) == [*PROTOCOL, "ischaemia"]
+    assert await pair.words(third, record) == PROTOCOL
+
+    # Who answered and may no longer review reads a conflict as any other waiting record.
+    await pair.db.execute(
+        text("UPDATE public.project_members SET role = 'viewer' WHERE user_id = :u"),
+        {"u": str(pair.bia)},
+    )
+    assert await pair.words(pair.bia, record) == PROTOCOL
+
+
 async def test_a_record_that_left_hides_its_words_until_it_is_back(pair: _Scene) -> None:
     first, second, _ = pair.records
     await pair.add(pair.ana, "ischaemia", first)
@@ -397,6 +416,12 @@ async def test_one_person_decides_and_the_team_shares(single: _Scene) -> None:
     for who in (single.bia, MANAGER, viewer):
         for at in (None, single.records[0], single.records[1]):
             assert await single.words(who, at) == [*PROTOCOL, "ischaemia"]
+
+
+async def test_one_person_decides_and_a_record_that_left_keeps_its_words(single: _Scene) -> None:
+    await single.add(single.ana, "ischaemia", single.records[0])
+    await move_article(single.db, single.articles[0], await make_project(single.db))
+    assert await single.words(single.bia) == [*PROTOCOL, "ischaemia"]
 
 
 async def test_a_change_of_who_decides_counts_at_the_next_read(single: _Scene) -> None:
@@ -485,7 +510,7 @@ async def test_one_word_is_one_term(single: _Scene) -> None:
     assert await single.kinds() == ["added"] * 4
 
 
-async def test_two_requests_at_the_same_moment_make_one_term(
+async def test_requests_at_the_same_moment_are_stored_once(
     session_factory: async_sessionmaker[AsyncSession],
 ) -> None:
     async with throwaway_project(session_factory) as project_id:
@@ -506,6 +531,22 @@ async def test_two_requests_at_the_same_moment_make_one_term(
         assert len(set(ids)) == 1
         async with session_factory() as db:
             assert len(await ScreeningTermRepository(db).rows(project_id)) == 1
+
+        async def remove() -> None:
+            async with session_factory() as db:
+                await service.change_term(
+                    db,
+                    project_id=project_id,
+                    person_id=MANAGER,
+                    ref=None,
+                    change=KeyTermUse(kind="removed", term_id=ids[0]),
+                )
+                await db.commit()
+
+        await asyncio.gather(*(remove() for _ in range(4)))
+        async with session_factory() as db:
+            rows = await ScreeningTermRepository(db).rows(project_id)
+        assert [row.kind for row in rows] == ["added", "removed"]
 
 
 @pytest.mark.parametrize(
