@@ -49,8 +49,8 @@ function clip(label: string): string {
 }
 
 /**
- * A box line. A clipped one carries the full text for the text alternative; a
- * `wrap` one is drawn whole, over as many rows as the box needs.
+ * A box line. `full` is what the text alternative says instead, where the two
+ * differ; a `wrap` one is drawn whole, over as many rows as the box needs.
  */
 type Line = string | {box: string; full: string} | {wrap: string; full: string};
 
@@ -80,6 +80,36 @@ function sourceLine(source: string, n: number): Line {
   return {wrap: full, full};
 }
 
+type Identified = PrismaCountsRead['identified'];
+
+const GROUPS = [
+  ['database', 'groupDatabases'],
+  ['register', 'groupRegisters'],
+  ['other', 'groupOther'],
+] as const;
+
+/** The group of a source that no logged search names; the rest go under Other. */
+const UNLOGGED_GROUP = new Map<string, (typeof GROUPS)[number][0]>([
+  ['pubmed', 'database'],
+  ['ris', 'database'],
+  ['zotero', 'database'],
+  ['clinicaltrials', 'register'],
+]);
+
+/** One line per source, under a heading per kind once a logged search names a source of the project. */
+function identifiedLines(identified: Identified): Line[] {
+  const lines = (rows: Identified) => rows.map((s) => sourceLine(prismaSourceLabel(s.source, s.label), s.count));
+  // An older server sends no kind.
+  if (!identified.some((s) => s.kind)) return lines(identified);
+  return GROUPS.flatMap(([group, key]) => {
+    const rows = identified.filter((s) => (s.kind ?? UNLOGGED_GROUP.get(s.source) ?? 'other') === group);
+    if (rows.length === 0) return [];
+    const heading = t('reporting', key);
+    // The text alternative ends each line with a full stop, so its heading has no colon.
+    return [{box: heading, full: heading.replace(/:$/, '')}, ...lines(rows)];
+  });
+}
+
 function specs(c: PrismaCountsRead): Spec[] {
   const ftOn = c.reports_assessed !== null;
   const inProgress = c.full_text_in_progress === true;
@@ -97,7 +127,7 @@ function specs(c: PrismaCountsRead): Spec[] {
     {
       id: 'identification', title: t('reporting', 'boxIdentification'), col: 'left', row: 0,
       lines: [
-        ...c.identified.map((s) => sourceLine(prismaSourceLabel(s.source, s.label), s.count)),
+        ...identifiedLines(c.identified),
         fill(t('reporting', 'lineTotal'), {n: c.identified_total}),
       ],
     },

@@ -128,6 +128,49 @@ describe('buildFlow', () => {
     expect(buildFlow(c).alt[0]).toContain('Embase: 5. PsycINFO: 4');
   });
 
+  const identified = (rows: PrismaCountsRead['identified']): PrismaCountsRead => ({...BASE, identified: rows, identified_total: 99});
+
+  it('groups the sources by kind once a search is logged', () => {
+    const c = identified([
+      {source: 'pubmed', kind: null, count: 9},
+      {source: 'clinicaltrials', kind: null, count: 8},
+      {source: 'embase', kind: 'database', count: 7},
+      {source: 'ictrp', kind: 'register', count: 6},
+      {source: 'manual', kind: null, count: 5},
+      {source: 'other', label: 'PsycINFO', kind: 'database', count: 4},
+      {source: 'other', label: 'ReBEC', kind: 'register', count: 3},
+      {source: 'ris', kind: null, count: 2},
+      {source: 'zotero', count: 1},
+    ]);
+    expect(byId(c).identification.lines).toEqual([
+      'Databases:', 'PubMed: 9', 'Embase: 7', 'PsycINFO: 4', 'RIS: 2', 'Zotero: 1',
+      'Registers:', 'ClinicalTrials.gov: 8', 'ICTRP: 6', 'ReBEC: 3',
+      'Other sources:', 'Manual: 5',
+      'Total: 99',
+    ]);
+  });
+
+  it('a project with no search reads as today', () => {
+    const c = identified([
+      {source: 'pubmed', count: 4}, {source: 'manual', count: 3}, {source: 'ris', count: 2}, {source: 'zotero', kind: null, count: 1},
+    ]);
+    expect(byId(c).identification.lines).toEqual(['PubMed: 4', 'Manual: 3', 'RIS: 2', 'Zotero: 1', 'Total: 99']);
+  });
+
+  it('has no heading without rows', () => {
+    const c = identified([{source: 'ictrp', kind: 'register', count: 6}]);
+    expect(byId(c).identification.lines).toEqual(['Registers:', 'ICTRP: 6', 'Total: 99']);
+  });
+
+  it('the alternative text has the headings', () => {
+    const c = identified([
+      {source: 'embase', kind: 'database', count: 7}, {source: 'ictrp', kind: 'register', count: 6}, {source: 'manual', count: 5},
+    ]);
+    expect(buildFlow(c).alt[0]).toBe(
+      'Identification. Databases. Embase: 7. Registers. ICTRP: 6. Other sources. Manual: 5. Total: 99.',
+    );
+  });
+
   const sourceRows = (name: string) => {
     const c = {...BASE, identified: [{source: 'other', label: name, count: 3}]};
     const flow = buildFlow(c);

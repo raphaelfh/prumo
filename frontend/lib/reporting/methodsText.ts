@@ -39,18 +39,30 @@ function searchedClause({first_searched_on: first, last_searched_on: last}: Meth
   return `, ${clause}`;
 }
 
+/** Of a searched source, the records that no logged search found; an older server sends no such figure. */
+function unsearchedClause(s: MethodsFacts['sources'][number]): string {
+  const n = s.unsearched_count ?? 0;
+  if (!s.first_searched_on || !s.last_searched_on || n === 0) return '';
+  if (!s.first_unsearched_import || !s.last_unsearched_import) return fill(t('reporting', 'mUnsearchedUndated'), {n});
+  const from = formatLocalDate(s.first_unsearched_import);
+  const to = formatLocalDate(s.last_unsearched_import);
+  const dates = from === to ? from : fill(t('reporting', 'mDateRange'), {from, to});
+  return fill(t('reporting', 'mUnsearched'), {n, dates});
+}
+
 function sourceItem(s: MethodsFacts['sources'][number]): string {
   const source = prismaSourceLabel(s.source, s.label);
   const searched = searchedClause(s);
+  const unsearched = unsearchedClause(s);
   if (!s.first_imported || !s.last_imported) {
-    return fill(t('reporting', 'mSourceItemUndated'), {source, n: s.count, searched});
+    return fill(t('reporting', 'mSourceItemUndated'), {source, n: s.count, searched, unsearched});
   }
   // Imports are moments, so their days are the reader's own; a searched day is already a date.
   const from = formatLocalDate(s.first_imported);
   const to = formatLocalDate(s.last_imported);
   return from === to
-    ? fill(t('reporting', 'mSourceItemDay'), {source, n: s.count, searched, date: from})
-    : fill(t('reporting', 'mSourceItem'), {source, n: s.count, searched, from, to});
+    ? fill(t('reporting', 'mSourceItemDay'), {source, n: s.count, searched, date: from, unsearched})
+    : fill(t('reporting', 'mSourceItem'), {source, n: s.count, searched, from, to, unsearched});
 }
 
 function reports(n: number): string {
@@ -232,11 +244,27 @@ function externalLines(facts: MethodsFacts): string[] {
   return [fill(t('reporting', n === 1 ? 'mExternalOne' : 'mExternal'), {n, list})];
 }
 
+/** One sentence per model, which the server lists apart by whether the review question went with the request. */
+function termSentences(facts: MethodsFacts): string[] {
+  const byModel = new Map<string, {offered: number; accepted: number}>();
+  // An older server sends no such field.
+  for (const {model, offered, accepted} of facts.term_suggestions ?? []) {
+    const sum = byModel.get(model) ?? {offered: 0, accepted: 0};
+    byModel.set(model, {offered: sum.offered + offered, accepted: sum.accepted + accepted});
+  }
+  return [...byModel].map(([model, {offered, accepted}]) =>
+    offered === 0
+      ? fill(t('reporting', 'mTermsNone'), {model})
+      : fill(t('reporting', 'mTermsOffered'), {model, accepted, offered}),
+  );
+}
+
 /** `aiText` is the AI-use statement, or the sentence saying none is recorded: the caller decides, after both AI reads succeeded. */
 export function buildMethodsText(facts: MethodsFacts, aiText: string, screeningBeganAt: string | null): string {
   return [
     sourcesLine(facts),
     ...noRecordsLines(facts),
+    ...(facts.has_search_queries ? [t('reporting', 'mSearchReport')] : []),
     fill(t('reporting', 'mIdentified'), {n: facts.counts.identified_total}),
     dedupLine(facts),
     fill(t('reporting', 'mScreened'), {n: facts.counts.screened}),
@@ -246,6 +274,6 @@ export function buildMethodsText(facts: MethodsFacts, aiText: string, screeningB
     ...eligibilityLines(facts, screeningBeganAt),
     ...retrievalLines(facts),
     ...externalLines(facts),
-    fill(t('reporting', 'mAi'), {text: aiText}),
+    fill(t('reporting', 'mAi'), {text: [aiText, ...termSentences(facts)].join(' ')}),
   ].join('\n');
 }
