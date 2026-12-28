@@ -94,6 +94,11 @@ class Reading:
             for f, c in self.findings
         )
 
+    @property
+    def lost(self) -> bool:
+        """A verdict lost its quotes, so the reading as a whole says neither."""
+        return any(f.lost for f, _ in self.findings)
+
 
 async def readings_of(
     db: AsyncSession, project_id: UUID, phase: ScreeningPhase, assignment_ids: Sequence[UUID]

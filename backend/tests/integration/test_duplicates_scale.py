@@ -363,6 +363,9 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
             "ai_results": lambda: ai.results(project_id, TITLE_ABSTRACT, assignments),
             "ai_texts": lambda: ai.input_hashes(project_id, TITLE_ABSTRACT, assignments),
             "ai_views": lambda: ai.views(project_id, TITLE_ABSTRACT, assignments),
+            "ai_kept": lambda: ai.kept_candidates(project_id, TITLE_ABSTRACT, _IDENTITY),
+            "ai_answers": lambda: ai.given_answers(project_id, TITLE_ABSTRACT, assignments),
+            "ai_earlier": lambda: ai.earlier_runs(project_id),
             "ai_place": lambda: ai.place(project_id, TITLE_ABSTRACT, _IDENTITY, 50),
             "ever_answered": lambda: screening.ever_answered(
                 **whole, reviewer_id=SEED.primary_profile, assignment_ids=assignments

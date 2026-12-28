@@ -103,14 +103,6 @@ guard that drifted or was never made.
   (`exports/extraction/run.resolve_request_ids`) and batch start
   (`ExtractionBatchService.create`) re-resolve it; the export `scope` and
   batch `scope` fields are the only client inputs.
-- **"Nobody can still change this outcome"** →
-  `screening_assignment_states.outcome_is_final`: decided, in no waiting group
-  of duplicates, `may_rule` closed to an
-  arbitrator, and more than one answer (a single answer may be re-decided whenever one
-  person decides, so it is open whatever the current choice). Anything that shows a
-  manager AI-derived data about a decided record (calibration disagreements)
-  asks it; never re-derive it. Blind review: a record a manager can still
-  re-decide must not have shown them the AI verdict.
 - **Who decides** is read through `screening_policy.load_policy` and written only by
   `ScreeningPolicyService.set` and, for the default, by the first title/abstract answer
   (`ScreeningReviewService.decide`). "Screening has begun" is
@@ -250,12 +242,22 @@ guard that drifted or was never made.
   A new free-text path parameter fails `test_request_trace_privacy.py`.
 - **What a protocol still needs** → `protocol_needs.protocol_needs`, by review type, asked
   by the page and the Overview; never re-derive it.
-- **"May THIS caller see the AI suggestion for this assignment"** →
-  `screening_ai_service.visible_suggestion` (title/abstract only, `ai_visible`
-  on, only `ok` rows, a manager who can review is blinded on a record they have
-  never answered, a withdrawn answer counting as answered; no manager bypass). The assignment read, `decide` and `arbitrate`
-  ask it and `ai_visible_at_decision` is derived from its answer; never
-  re-derive it from the settings or the suggestion tables.
+- **"May THIS person see an AI result of this record"** → `screening_ai_results.may_see`
+  (title/abstract; the choice in force, their own answers, `caller_status`; no manager bypass).
+  The result rows are read for people only by `screening_ai_results.readings_of`, and which row
+  is today's is `standing`. No other reply holds an AI value, or differs by one: not the queue,
+  a record, an answer, a refusal, an export or an MCP tool. Methods alone counts them.
+- **What was shown is stored before it is sent**: `ScreeningAiRepository.store_views`, then
+  commit, then the reply. "After seeing the AI" is `screening_ai_differences.had_seen` over
+  those marks; never a flag on the answer.
+- **The line of the AI match** → `screening_ai_line.line_now`, for one person deciding; by hand
+  written only by `ScreeningPolicyService.set_line`.
+- **An exclusion the AI found nothing for** →
+  `screening_ai_differences.speaking_against_the_exclusion`; who is asked, and through which
+  door, is `differences_for`. `decide` and `arbitrate` open that door only for `shown_difference`;
+  `may_rule`, `may_redecide` and `can_resolve` know nothing of it, and nobody else is told.
+- **What Methods says of the AI** → `screening_ai_methods.methods_counts`, a recount of rows
+  on records with an outcome; `test_screening_ai_methods.py` counts them a second way.
 - **"May THIS person see a colleague's key term"** → `screening_term_service.visible_terms`,
   the only reader of `screening_terms` for a page. It asks `assignment_states`' loader and
   `reveals_peers` for the records the rows name, and runs the same queries whether or not a
@@ -268,12 +270,6 @@ guard that drifted or was never made.
   (`ensure_answered`, `answer_first`), and no record, answer or colleague's term is sent.
   Their count in Methods (`reporting_methods_service._term_suggestions`) is null for everybody
   while two people decide and a record waits.
-- **"The outcome was made with the AI hidden"** →
-  `screening_ai_calibration.hidden_outcome` (decided; the ruling's flag for an
-  arbitrated outcome, else every current decision's). The calibration prefix is
-  the longest run of the queue for which it holds, and also ends at the first record with a
-  current decision of `sorting_version` 1 or more; calibration figures are
-  managers only. Nothing re-derives it.
 - **The request coordinate** for an AI kickoff endpoint →
   `api/deps/scope.assert_kickoff_scope` (`POST /extraction/sections`). A new
   kickoff endpoint imports it: the retired `/extraction/models` shipped
@@ -296,8 +292,7 @@ guard that drifted or was never made.
   force, the person's role, the limit, what the AI is asked and whose key it is; it holds no
   transaction while the model answers.
 - **The screening queue order** → `screening_repository.QUEUE_ORDER`, the shared starting
-  order: the queue, the AI run selection and the calibration prefix all use it; never
-  re-derive it. A person's own order is read only through
+  order: the queue and the AI run selection use it; never re-derive it. A person's own order is read only through
   `screening_order_service.order_for`, learned only from `my_answers`; no response gives it to
   anyone else.
 - **"Selected elsewhere, so nobody is asked about it"** →

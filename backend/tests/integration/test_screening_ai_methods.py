@@ -1,0 +1,566 @@
+"""What Methods says of the AI in screening, against a slow count of the rows."""
+
+from __future__ import annotations
+
+import random
+from collections import Counter
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from unittest.mock import AsyncMock
+from uuid import UUID
+
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
+from app.repositories.screening_ai_repository import ScreeningAiRepository
+from app.services.screening_ai_reading import identity_now
+from app.services.screening_assignment_states import AssignmentSnapshot, load_assignments
+from app.services.screening_policy import load_policy
+from app.utils.rate_limiter import limiter
+from app.worker.tasks import screening_ai_tasks
+from tests.integration.helpers.ai_match import (
+    ABSTRACT,
+    CRITERIA,
+    MANAGER,
+    answer,
+    findings,
+    match_project,
+    new_run,
+    reading_project,
+    ready_to_read,
+    results,
+    runs,
+    save_choice,
+    set_criteria,
+    store_reading,
+    turn_on,
+    url,
+)
+from tests.integration.helpers.screening_ai_fixtures import add_suggestion, make_run, request
+from tests.integration.helpers.screening_fixtures import add_decision, add_member, set_policy
+
+LONG_AGO = datetime.now(UTC) - timedelta(days=2)
+
+
+@pytest.fixture(autouse=True)
+def kicks(monkeypatch: pytest.MonkeyPatch) -> None:
+    ready_to_read(monkeypatch)
+    monkeypatch.setattr(screening_ai_tasks, "kick_ai_reading", AsyncMock())
+
+
+async def _facts(db: AsyncSession, project: UUID, who: UUID = MANAGER) -> dict[str, Any] | None:
+    path = f"/api/v1/projects/{project}/reporting/methods"
+    response = await request(db, who, "GET", path)
+    assert response.status_code == 200, response.text
+    return response.json()["data"]["screening_ai"]
+
+
+async def _match(db: AsyncSession, project: UUID, who: UUID = MANAGER) -> dict[str, Any]:
+    facts = await _facts(db, project, who)
+    assert facts is not None
+    return facts["title_abstract"]
+
+
+# --- the slow count ---------------------------------------------------------------------------
+
+
+async def _table(db: AsyncSession, project: UUID, sql: str) -> list[Any]:
+    joined = (
+        f"SELECT x.*, {sql} JOIN screening_assignments a ON a.id = x.assignment_id "
+        "WHERE a.project_id = :p AND a.phase = 'title_abstract' ORDER BY x.at"
+    )
+    return list((await db.execute(text(joined), {"p": str(project)})).all())
+
+
+def _against(row: Any, *, was: bool = False) -> bool:
+    """A criterion speaks against the record; with ``was`` also by a verdict since lost."""
+    kinds = {c["id"]: c["kind"] for c in row.asked}
+    return any(
+        verdict == ("not_met" if kinds[f["id"]] == "inclusion" else "met")
+        for f in row.criteria
+        for verdict in ([f["verdict"], f["said"]] if was else [f["verdict"]])
+    )
+
+
+async def _recount(db: AsyncSession, project: UUID) -> dict[str, Any]:
+    """Decision 34 from the stored rows. Only the outcomes come from the app."""
+    loaded = await load_assignments(db, project_id=project, phase=FULL_TEXT, every_phase=True)
+    policy = await load_policy(db, project)
+    records = loaded.states(TITLE_ABSTRACT, policy)
+    reports = loaded.states(FULL_TEXT, policy)
+    decided = {i: s for i, s in records.items() if s.state.outcome is not None}
+    identity = await identity_now(db, project, TITLE_ABSTRACT)
+    texts = {
+        t.assignment_id: t.input_hash
+        for t in await ScreeningAiRepository(db).phase_texts(project, TITLE_ABSTRACT)
+    }
+    rows = [
+        r
+        for r in await _table(
+            db,
+            project,
+            "a.id AS record FROM (SELECT s.*, s.created_at AS at, r.identity, r.consent_id, "
+            "r.prompt -> 'criteria' AS asked FROM screening_ai_suggestions s "
+            "JOIN screening_ai_runs r ON r.id = s.run_id) x",
+        )
+        if r.consent_id is not None
+    ]
+    views = await _table(
+        db, project, "a.id AS record FROM (SELECT *, first_seen_at AS at FROM screening_ai_views) x"
+    )
+    answers = await _table(
+        db, project, "a.id AS record FROM (SELECT *, created_at AS at FROM screening_decisions) x"
+    )
+    rulings = await _table(
+        db,
+        project,
+        "a.id AS record FROM (SELECT *, created_at AS at FROM screening_arbitrations) x",
+    )
+    undone = {a.withdraws_id for a in answers if a.withdraws_id}
+
+    def saw(record: UUID, person: UUID, at: datetime, what: str | None = None) -> bool:
+        return any(
+            v.record == record and v.person_id == person and v.at <= at and what in (None, v.what)
+            for v in views
+        )
+
+    n: Counter[str] = Counter()
+    for record in records:
+        mine = [r for r in rows if r.record == record]
+        now = [r for r in mine if r.identity == identity and r.input_hash == texts[record]]
+        read = [r for r in mine if r.outcome == "read"]
+        read_now = [r for r in now if r.outcome == "read"]
+        if read_now:
+            n["read"] += 1
+        elif now:
+            n[now[-1].outcome] += 1
+        elif read:
+            n["outdated"] += 1
+        if record not in decided:
+            continue
+
+        s: AssignmentSnapshot = decided[record]
+        given = [a for a in answers if a.record == record and a.withdraws_id is None]
+        ruled = [r for r in rulings if r.record == record]
+        for d in s.decisions:
+            if not saw(record, d.reviewer_id, d.created_at):
+                n["before"] += 1
+                continue
+            n["after"] += 1
+            first = [
+                g.decision
+                for g in given
+                if g.reviewer_id == d.reviewer_id and not saw(record, g.reviewer_id, g.at)
+            ]
+            n["changed_after"] += bool(first) and first[-1] != d.decision
+        if s.ruling is not None:
+            n["rulings_after"] += saw(record, s.ruling.decided_by, s.ruling.created_at)
+
+        behind = (
+            [(s.ruling.decided_by, s.ruling.created_at)]
+            if s.ruling is not None
+            else [(d.reviewer_id, d.created_at) for d in s.decisions if d.decision == "exclude"]
+        )
+        further = any(
+            r.article_id == s.article_id and (r.decisions or r.ruling) for r in reports.values()
+        )
+        reached = max(at for _, at in behind) if behind else None
+        waits = False
+        if s.state.outcome.decision == "exclude" and not further:
+            older = [r for r in read if r.at <= reached]
+            could = older[-1:] + [r for r in read if r.at > reached]
+            waits = any(not _against(r, was=True) for r in could) and not any(
+                saw(record, person, at) for person, at in behind
+            )
+        n["waiting"] += waits
+        if not waits:
+            acted = [(g.at, g.decision, g.reviewer_id) for g in given if g.id not in undone]
+            acted += [(r.at, r.decision, r.decided_by) for r in ruled]
+            acted = sorted(a for a in acted if saw(record, a[2], a[0], "second_look"))
+            if acted:
+                n["kept" if acted[0][1] == "exclude" else "changed"] += 1
+
+        ends = s.ruling.created_at if s.ruling else max(d.created_at for d in s.decisions)
+        if read_now and not any(v.record == record and v.at <= ends for v in views):
+            last = read_now[-1]
+            if any(f["lost"] for f in last.criteria):
+                n["lost"] += 1
+            else:
+                excluded = s.state.outcome.decision == "exclude"
+                n["fitted" if excluded == _against(last) else "not_fitted"] += 1
+
+    of_article = {s.article_id: i for i, s in records.items()}
+    return {
+        "read": n["read"],
+        "not_scored": {"no_abstract": n["no_abstract"], "failed": n["failed"]},
+        "outdated": n["outdated"],
+        "answers": {k: n[k] for k in ("before", "after", "changed_after")},
+        "rulings_after": n["rulings_after"],
+        "second_look": {k: n[k] for k in ("kept", "changed", "waiting")},
+        "full_text_answers_after": sum(
+            saw(of_article[r.article_id], d.reviewer_id, d.created_at)
+            for r in reports.values()
+            if r.state.outcome is not None
+            for d in r.decisions
+        ),
+        "agreement": {
+            "fitted": n["fitted"],
+            "not_fitted": n["not_fitted"],
+            "lost_finding": n["lost"],
+        },
+    }
+
+
+# --- any order of changes -----------------------------------------------------------------------
+
+READINGS: list[dict[str, Any]] = [
+    {"verdicts": ("met", "not_mentioned")},
+    {"verdicts": ("met", "unclear")},
+    {"verdicts": ("not_met", "not_mentioned")},
+    {"verdicts": ("met", "met")},
+    {"verdicts": ("unclear", "not_mentioned"), "said": ("not_met", None)},
+    {"outcome": "failed"},
+    {"outcome": "no_abstract"},
+]
+
+
+class _Story:
+    """One project and what its people do to it, in an order the seed gives."""
+
+    def __init__(self, db: AsyncSession, seed: int) -> None:
+        self.db, self.chance = db, random.Random(seed)
+        self.hand: list[int | None] = []
+
+    async def begin(self) -> None:
+        self.project, self.records = await match_project(self.db, [ABSTRACT] * 7, decides=None)
+        await set_policy(self.db, self.project, title_abstract="one_person", full_text="one_person")
+        self.record, self.people = self.records[0], [MANAGER]
+        self.people += [await add_member(self.db, self.project, "reviewer") for _ in range(2)]
+        await self.db.commit()
+        await turn_on(self.db, self.project)
+        self.run = (await runs(self.db, self.project))[0].id
+        for record in self.records[:5]:
+            await store_reading(self.db, self.run, record, **self.chance.choice(READINGS))
+        await self.db.commit()
+
+    async def step(self) -> str:
+        limiter.reset()
+        steps = [self.answer] * 6 + [self.second_look] * 3 + [self.look, self.show_now] * 2
+        steps += [self.read, self.undo, self.rule, self.full_text] * 2
+        steps += [self.rule, self.rule, self.decides, self.decides]
+        steps += [self.tick, self.criteria, self.line, self.leave]
+        step = self.chance.choice(steps)
+        await step()
+        return step.__name__
+
+    async def _post(self, who: UUID, path: str, body: dict[str, Any]) -> Any:
+        """Any of these may be refused in the state the story is in; none may break."""
+        response = await request(self.db, who, "POST", path, body)
+        assert response.status_code < 500, response.text
+        return response.json().get("data")
+
+    def _one(self) -> tuple[UUID, str]:
+        """Half the time the record of the step before, so that one record sees many things."""
+        if self.chance.random() < 0.5:
+            self.record = self.chance.choice(self.records)
+        return self.chance.choice(self.people), f"/api/v1/screening/assignments/{self.record}"
+
+    def _decision(self) -> str:
+        return self.chance.choice(["exclude", "exclude", "include", "maybe"])
+
+    async def answer(self) -> None:
+        who, path = self._one()
+        await self._post(who, f"{path}/decisions", {"decision": self._decision()})
+
+    async def look(self) -> None:
+        who = self.chance.choice(self.people)
+        await results(self.db, who, self.project, *self.records)
+
+    async def show_now(self) -> None:
+        who, path = self._one()
+        await self._post(who, f"{path}/ai-findings", {"show_now": self.chance.random() < 0.5})
+
+    async def second_look(self) -> None:
+        who = self.chance.choice(self.people)
+        path = url(self.project, "ai/differences")
+        for row in await self._post(who, path, {"phase": TITLE_ABSTRACT}) or []:
+            record, settle = f"/api/v1/screening/assignments/{row['assignment_id']}", row["settle"]
+            if self.chance.random() < 0.4:
+                continue
+            body: dict[str, Any] = {"decision": self._decision()}
+            if settle["by"] == "answer":
+                body["confirms_decision_id"] = settle["confirms_decision_id"]
+                await self._post(who, f"{record}/decisions", body)
+            else:
+                await self._rule(who, record, body["decision"])
+
+    async def rule(self) -> None:
+        """Two people differ on an open record, some time ago, and one of the team rules."""
+        who, path = self._one()
+        read = (await request(self.db, MANAGER, "GET", path)).json()["data"]
+        if read["outcome"] is None and read["my_decision"] is None:
+            for person, said in zip(self.people, ("exclude", "include"), strict=False):
+                await add_decision(self.db, self.record, person, said)
+            await self.db.commit()
+        if self.chance.random() < 0.5:
+            await self._post(who, f"{path}/ai-findings", {"show_now": False})
+        await self._rule(who, path, self._decision())
+
+    async def _rule(self, who: UUID, path: str, decision: str) -> None:
+        read = (await request(self.db, who, "GET", path)).json()["data"]
+        given = [read["my_decision"], *(read["peer_decisions"] or [])]
+        ruled_on = [d["id"] for d in given if d]
+        if ruled_on:
+            body = {"ruled_on_decision_ids": ruled_on, "decision": decision}
+            body["seen_ruling_id"] = read["ruling_id"]
+            await self._post(who, f"{path}/arbitration", body)
+
+    async def undo(self) -> None:
+        who, path = self._one()
+        mine = (await request(self.db, who, "GET", path)).json()["data"]["my_decision"]
+        if mine:
+            await self._post(
+                who, url(self.project, "undo"), {"phase": TITLE_ABSTRACT, "decision_id": mine["id"]}
+            )
+
+    async def read(self) -> None:
+        run = await new_run(self.db, self.project)
+        for record in self.chance.sample(self.records, 3):
+            await store_reading(self.db, run, record, **self.chance.choice(READINGS))
+        await self.db.commit()
+
+    async def full_text(self) -> None:
+        found = await self.db.execute(
+            text(
+                "SELECT id FROM screening_assignments "
+                "WHERE project_id = :p AND phase = 'full_text' ORDER BY md5(id::text)"
+            ),
+            {"p": str(self.project)},
+        )
+        reports = list(found.scalars())
+        if reports:
+            path = f"/api/v1/screening/assignments/{self.chance.choice(reports)}/decisions"
+            await self._post(self.chance.choice(self.people), path, {"decision": "include"})
+
+    async def tick(self) -> None:
+        policy = await load_policy(self.db, self.project)
+        if policy.title_abstract.ai_match:
+            assert (await save_choice(self.db, self.project, {"match": False})).status_code == 200
+        else:
+            await turn_on(self.db, self.project)
+
+    async def decides(self) -> None:
+        now = (await load_policy(self.db, self.project)).title_abstract.current
+        other = "two_people" if now == "one_person" else "one_person"
+        assert (await save_choice(self.db, self.project, decides=other)).status_code == 200
+
+    async def criteria(self) -> None:
+        inclusion = [self.chance.choice(["Adults", "Children"])]
+        await set_criteria(self.db, self.project, CRITERIA | {"inclusion": inclusion})
+        await self.db.commit()
+        if (await load_policy(self.db, self.project)).title_abstract.ai_match:
+            await turn_on(self.db, self.project)
+
+    async def line(self) -> None:
+        stored = await request(self.db, MANAGER, "GET", url(self.project, "policy"))
+        before = stored.json()["data"]["title_abstract"]["id"]
+        value = self.chance.choice([None, 20, 60])
+        body = {
+            "phase": TITLE_ABSTRACT,
+            "value": value,
+            "expected_policy_id": before,
+        }
+        response = await request(self.db, MANAGER, "PUT", url(self.project, "ai/line"), body)
+        assert response.status_code < 500, response.text
+        latest = (await load_policy(self.db, self.project)).title_abstract.latest
+        if latest is not None and str(latest.id) != before:
+            self.hand.append(value)
+
+    async def leave(self) -> None:
+        if len(self.people) > 2:
+            gone = self.people.pop()
+            await self.db.execute(
+                text("DELETE FROM project_members WHERE project_id = :p AND user_id = :u"),
+                {"p": str(self.project), "u": str(gone)},
+            )
+            await self.db.commit()
+
+
+@pytest.mark.parametrize("seed", range(10))
+async def test_methods_equal_a_recount_of_the_rows(db_session: AsyncSession, seed: int) -> None:
+    story = _Story(db_session, seed)
+    await story.begin()
+    told: list[str] = []
+    for _ in range(45):
+        told.append(await story.step())
+        facts = await _match(db_session, story.project)
+        counted = await _recount(db_session, story.project)
+        assert {k: facts[k] for k in counted} == counted, (seed, told)
+        assert [m["value"] for m in facts["line"]["moves"]] == story.hand, (seed, told)
+
+
+async def test_the_answers_after_the_match_are_told_from_those_before(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project, records, run = await reading_project(db, [ABSTRACT] * 3)
+    for record in records:
+        await store_reading(db, run, record, verdicts=("not_met", "not_mentioned"))
+    await db.commit()
+    await answer(db, MANAGER, records[0], "include")
+    await findings(db, MANAGER, records[0])
+    await answer(db, MANAGER, records[0], "exclude")  # changed after it
+    await findings(db, MANAGER, records[1], show_now=True)
+    await answer(db, MANAGER, records[1], "exclude")  # the first answer, after it
+    await answer(db, MANAGER, records[2], "exclude")
+    facts = await _match(db, project)
+    assert facts["answers"] == {"before": 1, "after": 2, "changed_after": 1}
+    assert facts["agreement"] == {"fitted": 1, "not_fitted": 0, "lost_finding": 0}
+
+
+async def test_second_look_and_full_text_are_told(db_session: AsyncSession) -> None:
+    db = db_session
+    project, records = await match_project(db, [ABSTRACT] * 3, decides=None)
+    await set_policy(db, project, title_abstract="one_person", full_text="one_person")
+    await db.commit()
+    await turn_on(db, project)
+    (run,) = await runs(db, project)
+    for record in records:
+        await store_reading(db, run.id, record)
+    await db.commit()
+    for record in records:
+        await answer(db, MANAGER, record, "exclude")
+    path, body = url(project, "ai/differences"), {"phase": TITLE_ABSTRACT}
+    assert (await _match(db, project))["second_look"] == {"kept": 0, "changed": 0, "waiting": 3}
+    doors = {
+        row["assignment_id"]: row["settle"]["confirms_decision_id"]
+        for row in (await request(db, MANAGER, "POST", path, body)).json()["data"]
+    }
+    confirms = doors[str(records[0])]
+    await answer(db, MANAGER, records[0], "exclude", confirms_decision_id=confirms)
+    await answer(db, MANAGER, records[1], "include")
+    facts = await _match(db, project)
+    assert facts["second_look"] == {"kept": 1, "changed": 1, "waiting": 1}
+    assert facts["full_text_answers_after"] == 0
+    report = await db.scalar(
+        text("SELECT id FROM screening_assignments WHERE project_id = :p AND phase = 'full_text'"),
+        {"p": str(project)},
+    )
+    await answer(db, MANAGER, report, "include")
+    assert (await _match(db, project))["full_text_answers_after"] == 1
+
+
+async def test_a_ruling_by_somebody_who_had_seen_it_is_told(db_session: AsyncSession) -> None:
+    db = db_session
+    project, (record,), run = await reading_project(db, [ABSTRACT], decides="two_people")
+    people = [await add_member(db, project, "reviewer") for _ in range(2)]
+    await store_reading(db, run, record)
+    await db.commit()
+    path = f"/api/v1/screening/assignments/{record}"
+    for who, said in zip(people, ("exclude", "include"), strict=True):
+        await add_decision(db, record, who, said)
+    await db.commit()
+    read = (await request(db, people[0], "GET", path)).json()["data"]
+    assert (await findings(db, people[0], record))["state"] == "shown"
+    given = [read["my_decision"]["id"], read["peer_decisions"][0]["id"]]
+    body = {"ruled_on_decision_ids": given, "decision": "include"}
+    ruled = await request(db, people[0], "POST", f"{path}/arbitration", body)
+    assert ruled.status_code == 200, ruled.text
+    facts = await _match(db, project)
+    assert (facts["rulings_after"], facts["line"]["value"]) == (1, None)
+    assert facts["answers"] == {"before": 2, "after": 0, "changed_after": 0}
+    # Somebody had seen it before the outcome was reached: no word on agreement.
+    assert facts["agreement"] == {"fitted": 0, "not_fitted": 0, "lost_finding": 0}
+
+
+# --- what it tells ------------------------------------------------------------------------------
+
+
+async def test_no_ai_no_facts(db_session: AsyncSession) -> None:
+    project, _records = await match_project(db_session, [ABSTRACT])
+    assert await _facts(db_session, project) is None
+
+
+async def test_nothing_tells_that_a_colleague_answered(db_session: AsyncSession) -> None:
+    db = db_session
+    project, (record, _other), run = await reading_project(db, [ABSTRACT] * 2, decides="two_people")
+    first, second = [await add_member(db, project, "reviewer") for _ in range(2)]
+    await store_reading(db, run, record)
+    await db.commit()
+    before = await _match(db, project, second)
+    await add_decision(db, record, first, "exclude")
+    await db.commit()
+    assert await _match(db, project, second) == before
+    await add_decision(db, record, second, "include")  # they differ: no outcome yet
+    await db.commit()
+    assert (await findings(db, first, record))["state"] == "shown"
+    assert await _match(db, project, MANAGER) == before
+
+
+async def test_not_scored_records_are_named_by_reason(db_session: AsyncSession) -> None:
+    db = db_session
+    project, records, run = await reading_project(db, [ABSTRACT, ABSTRACT, None, ABSTRACT])
+    await store_reading(db, run, records[0])
+    await store_reading(db, run, records[1], outcome="failed")
+    await store_reading(db, run, records[2], outcome="no_abstract")
+    await db.commit()
+    facts = await _match(db, project)
+    assert (facts["read"], facts["outdated"]) == (1, 0)
+    assert facts["not_scored"] == {"no_abstract": 1, "failed": 1}
+    assert len(facts["models"]) == len(facts["prompt_versions"]) == 1
+    assert facts["first_read_at"] == facts["last_read_at"] is not None
+    # Read again and scored, it is named no more.
+    await store_reading(db, await new_run(db, project), records[1])
+    await db.commit()
+    assert (await _match(db, project))["not_scored"] == {"no_abstract": 1, "failed": 0}
+
+
+async def test_old_pre_screens_are_named_once(db_session: AsyncSession) -> None:
+    db = db_session
+    project, records = await match_project(db, [ABSTRACT] * 3)
+    old = await make_run(db, project, MANAGER, records, created_at=LONG_AGO)
+    for record in records[:2]:
+        await add_suggestion(db, old, record)
+    await add_suggestion(db, old, records[2], outcome="failed")
+    await add_decision(db, records[0], MANAGER, "exclude")
+    await db.commit()
+    facts = await _facts(db, project)
+    assert facts is not None and facts["title_abstract"] is None
+    (run,) = facts["earlier_runs"]
+    assert (run["records"], datetime.fromisoformat(run["ran_at"])) == (2, LONG_AGO)
+    # The match counts none of it.
+    await turn_on(db, project)
+    facts = await _facts(db, project)
+    assert facts is not None and facts["earlier_runs"] == [run]
+    match = facts["title_abstract"]
+    assert (match["read"], match["outdated"], match["models"]) == (0, 0, [])
+    assert match["agreement"] == {"fitted": 0, "not_fitted": 0, "lost_finding": 0}
+    assert match["second_look"]["waiting"] == 0
+
+
+async def test_every_member_reads_the_same_facts(db_session: AsyncSession) -> None:
+    db = db_session
+    project, records, run = await reading_project(db, [ABSTRACT] * 2)
+    for record in records:
+        await store_reading(db, run, record)
+    await db.commit()
+    await answer(db, MANAGER, records[0], "exclude")
+    await findings(db, MANAGER, records[0])
+    facts = await _facts(db, project)
+    for role in ("reviewer", "viewer"):
+        assert await _facts(db, project, await add_member(db, project, role)) == facts
+
+
+async def test_it_stays_told_after_the_tick_is_off(db_session: AsyncSession) -> None:
+    db = db_session
+    project, records, run = await reading_project(db, [ABSTRACT])
+    await store_reading(db, run, records[0])
+    await db.commit()
+    await answer(db, MANAGER, records[0], "include")
+    on = await _match(db, project)
+    assert (await save_choice(db, project, {"match": False})).status_code == 200
+    off = await _match(db, project)
+    assert on["agreement"] == {"fitted": 1, "not_fitted": 0, "lost_finding": 0}
+    assert off | {"line": None} == on | {"line": None}

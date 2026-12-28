@@ -52,6 +52,7 @@ from app.models.screening_ai import (
 )
 from app.repositories.row_lookup import looked_up, rows_of
 from app.repositories.screening_repository import (
+    ANSWER,
     LIVE_ARTICLE,
     QUEUE_ORDER,
     answered,
@@ -137,6 +138,28 @@ class ViewRow:
     what: str
     show_now: bool
     first_seen_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class GivenAnswer:
+    """An answer or a ruling, whether or not it still counts."""
+
+    assignment_id: UUID
+    person_id: UUID
+    decision: str
+    at: datetime
+    withdrawn: bool = False
+    ruling: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class EarlierRun:
+    """A run of the old pre-screen that gave suggestions."""
+
+    created_at: datetime
+    provider: str
+    model: str
+    records: int
 
 
 def _input_hash(article: type[Article]) -> ColumnElement[str]:
@@ -496,6 +519,59 @@ class ScreeningAiRepository:
             .where(any_of(ScreeningAssignment.id, assignment_ids))
         )
         return [ViewRow(*found) for found in (await self.db.execute(stmt)).all()]
+
+    async def given_answers(
+        self, project_id: UUID, phase: ScreeningPhase, assignment_ids: Sequence[UUID]
+    ) -> list[GivenAnswer]:
+        """Every answer and ruling ever given on these records, oldest first."""
+        ruling = rows_of(ScreeningArbitration, "assignment_id", ScreeningAssignment.id)
+        records = live_assignments(project_id, phase).where(
+            any_of(ScreeningAssignment.id, assignment_ids)
+        )
+        answers = records.join(ANSWER, true()).with_only_columns(
+            ANSWER.assignment_id,
+            ANSWER.reviewer_id,
+            ANSWER.decision,
+            ANSWER.created_at,
+            ~counted_answer(ANSWER),
+        )
+        rulings = records.join(ruling, true()).with_only_columns(
+            ruling.assignment_id, ruling.decided_by, ruling.decision, ruling.created_at
+        )
+        given = [
+            GivenAnswer(record, person, decision, at, withdrawn=withdrawn)
+            for record, person, decision, at, withdrawn in (
+                await self.db.execute(answers.where(ANSWER.decision != "withdrawn"))
+            ).tuples()
+        ]
+        given += [
+            GivenAnswer(record, person, decision, at, ruling=True)
+            for record, person, decision, at in (await self.db.execute(rulings)).tuples()
+        ]
+        return sorted(given, key=lambda g: g.at)
+
+    async def earlier_runs(self, project_id: UUID) -> list[EarlierRun]:
+        """The runs of the old pre-screen with the records each gave a suggestion for, oldest
+        first."""
+        run = ScreeningAiRun
+        given = rows_of(ScreeningAiSuggestion, "run_id", run.id)
+        stmt = (
+            select(
+                run.created_at,
+                run.engine["provider"].astext,
+                run.engine["model"].astext,
+                func.count(),
+            )
+            .join(given, true())
+            .where(
+                run.project_id == project_id,
+                run.consent_id.is_(None),
+                given.outcome == "ok",
+            )
+            .group_by(run.id)
+            .order_by(run.created_at, run.id)
+        )
+        return [EarlierRun(*row) for row in (await self.db.execute(stmt)).all()]
 
     async def next_unread(self, run: ScreeningAiRun) -> UUID | None:
         """The run's first record, in its own order, that is still live (article in the

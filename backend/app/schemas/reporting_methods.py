@@ -86,6 +86,91 @@ class MethodsTermSuggestions(BaseModel):
     used: int = Field(description="Those of them that somebody put in use.")
 
 
+class MethodsAiNotScored(BaseModel):
+    no_abstract: int
+    failed: int
+
+
+class MethodsAiAnswers(BaseModel):
+    """The answers that count now on records with an outcome."""
+
+    before: int = Field(description="Given before the person had seen a result of the record.")
+    after: int = Field(description="Given after it.")
+    changed_after: int = Field(
+        description="Those of `after` that differ from what the person last answered before it."
+    )
+
+
+class MethodsAiSecondLook(BaseModel):
+    """Excluded records in which the AI found nothing that speaks against them, by what became
+    of each."""
+
+    kept: int = Field(description="Excluded again by somebody who had seen it there.")
+    changed: int = Field(description="Answered otherwise by somebody who had seen it there.")
+    waiting: int = Field(description="Nobody has settled it since, seen or not.")
+
+
+class MethodsAiLineMove(BaseModel):
+    at: datetime
+    value: int | None = Field(description="Null: back to the suggested line.")
+
+
+class MethodsAiLine(BaseModel):
+    value: int | None
+    by_hand: bool
+    kept: int = Field(description="Kept records read with today's criteria and model.")
+    kept_above: int | None = Field(description="Null without a line, and while few are kept.")
+    moves: list[MethodsAiLineMove] = Field(description="Each one by hand, oldest first.")
+
+
+class MethodsAiAgreement(BaseModel):
+    """Records whose outcome was reached before anybody had seen a result, against today's
+    findings: kept fits nothing against, excluded fits something against."""
+
+    fitted: int
+    not_fitted: int
+    lost_finding: int = Field(
+        description="In neither: a finding lost its quote, so what the AI found is not known."
+    )
+
+
+class MethodsAiPhase(BaseModel):
+    models: list[str] = Field(description="By their names, in the order of first use.")
+    prompt_versions: list[str]
+    first_read_at: datetime | None
+    last_read_at: datetime | None
+    read: int = Field(description="Records read with today's criteria, model and text.")
+    not_scored: MethodsAiNotScored
+    outdated: int = Field(description="Records read only with earlier criteria, model or text.")
+    answers: MethodsAiAnswers
+    rulings_after: int = Field(
+        description="Rulings that stand on records with an outcome, made by somebody who had "
+        "seen a result of the record."
+    )
+    second_look: MethodsAiSecondLook
+    full_text_answers_after: int = Field(
+        description="Answers on reports with an outcome, by a person who had seen the title and "
+        "abstract result of the record."
+    )
+    line: MethodsAiLine
+    agreement: MethodsAiAgreement
+
+
+class MethodsAiEarlierRun(BaseModel):
+    """A run of the earlier AI pre-screen. None of it is in the figures of the AI match."""
+
+    ran_at: datetime
+    model: str
+    records: int
+
+
+class MethodsScreeningAi(BaseModel):
+    title_abstract: MethodsAiPhase | None = Field(
+        description="Null while the AI match was never turned on."
+    )
+    earlier_runs: list[MethodsAiEarlierRun]
+
+
 class MethodsSearchWithoutRecords(BaseModel):
     """A live search that brought no records: zero results, or records left out for a reason.
 
@@ -147,4 +232,7 @@ class MethodsFactsRead(BaseModel):
         description="Null when the AI suggested no key term, while nobody has chosen who "
         "decides, and while two people decide and any record waits: the count would move with "
         "what one of them does.",
+    )
+    screening_ai: MethodsScreeningAi | None = Field(
+        default=None, description="Null while no AI read a record for screening here."
     )
