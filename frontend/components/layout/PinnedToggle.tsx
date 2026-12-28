@@ -28,7 +28,7 @@ export function PinnedToggle({side, ref, children}: PinnedToggleProps) {
       data-sidebar-control={side === 'left' ? '' : undefined}
       onMouseDown={side === 'left' ? keepFocus : undefined}
       className={cn(
-        'absolute top-0 h-12 items-center z-[calc(var(--z-header)+1)]',
+        'absolute top-0 h-12 items-center print:hidden z-[calc(var(--z-header)+1)]',
         side === 'left' ? 'left-3 hidden lg:flex' : 'right-3 flex',
       )}
     >

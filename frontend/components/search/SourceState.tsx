@@ -9,7 +9,7 @@ const LOOK: Record<SourceTone, {icon: LucideIcon; ink: string; fill: string}> = 
   running: {icon: LoaderCircle, ink: 'text-info', fill: 'bg-info/10'},
   done: {icon: Check, ink: 'text-success', fill: 'bg-success/10'},
   attention: {icon: TriangleAlert, ink: 'text-warning', fill: 'bg-warning/10'},
-  failed: {icon: CircleX, ink: 'text-destructive', fill: 'bg-destructive/10'},
+  failed: {icon: CircleX, ink: 'text-destructive', fill: 'bg-destructive-text/10'},
   plain: {icon: Minus, ink: 'text-muted-foreground', fill: 'bg-muted'},
 };
 

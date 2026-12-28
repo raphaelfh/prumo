@@ -133,6 +133,14 @@ describe.each(Object.entries(themes))('%s theme contrast', (name, t) => {
     });
   });
 
+  // Its tint is of the ink: the dark fill at 10% is nearly the page.
+  it('the pill of a failed source stands out as those of the other states do, and holds its words and icon', () => {
+    const pill = tint(t['destructive-text'], t.background, 0.1);
+    expect(ratio(pill, t.background)).toBeGreaterThanOrEqual(1.09);
+    expect(ratio(t.foreground, pill)).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(t['destructive-text'], pill)).toBeGreaterThanOrEqual(3);
+  });
+
   it('muted-foreground is >= 4.5:1 on background, card, muted and the tints', () => {
     for (const surface of ['background', 'card', 'muted', 'popover']) {
       expect(ratio(t['muted-foreground'], t[surface])).toBeGreaterThanOrEqual(4.5);

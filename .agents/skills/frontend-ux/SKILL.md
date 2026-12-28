@@ -107,6 +107,8 @@ do not pass `absolute`/`fixed`/`sticky` or your own `after:` to it.
 | `outline` | Cancel or secondary beside the primary. |
 | `ghost` | Every chrome and row action. Nothing at rest; hover a faint `foreground/6` fill, pressed/open (`aria-pressed`, `aria-expanded`, `data-state=open|on`) `foreground/10`. |
 
+A filled variant has a transparent border: forced colours drop the fill and show the border.
+
 `aria-disabled=true` dims like `disabled`. Dialog footers: outline cancel, then
 exactly one filled primary, same order and size everywhere.
 
@@ -121,7 +123,8 @@ screening status tabs): `rounded-full`, no border, no underline, no box around
 the list. Inactive = muted text on nothing; hover = faint fill; active = stronger
 fill, foreground text. Same weight in every state, so selecting never shifts the
 row. The phone strip is text only; icons return in the desktop rail. Selection is
-a fill, focus is a ring: keep them distinct (§ 4.6).
+a fill, focus is a ring: keep them distinct (§ 4.6). In forced colours the active one
+takes the system's `Highlight`.
 
 **Tooltip**: small, `rounded-lg`, popover surface with a hairline border, never
 shown on a coarse pointer.
@@ -398,8 +401,9 @@ without saying so. Each rule is checkable; the gates are named.
     keep their hue; `text-<status>` resolves, with no call-site change, to a
     darker `--<status>-text` token (`--text-color-*` in `@theme`) that is >= 4.5:1
     on background, card and muted. The destructive fill carries white at >= 4.5:1.
-    Chips on tinted fills (`bg-success/10`, `bg-destructive/10`) use
-    `text-foreground`. A placeholder is `text-placeholder` (quieter than
+    Chips on tinted fills (`bg-success/10`, `bg-destructive-text/10`) use
+    `text-foreground`; `bg-destructive/10` cannot be seen on the dark page. A print
+    has the light theme: `.dark` and `dark:` hold on a screen only. A placeholder is `text-placeholder` (quieter than
     `text-muted-foreground`, still >= 4.5:1), so it never reads like a value or a
     label; an empty native date shows its hint in the same color. A PICO hue
     (`pico-*`) names a concept, wherever that concept appears, and nothing else. It always

@@ -89,8 +89,9 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
       // view it scrolls in. The padding keeps focus rings inside what scrolls. In one column, with the bar
       // (`TotalBar`), it fills the pane, so that *See them* always brings its title to the top.
       className={cn(
-        canReview && 'min-h-[100cqh]',
+        canReview && 'min-h-[100cqh] print:min-h-0',
         'min-w-0 max-w-[36em] space-y-6 @[56rem]/strategy:sticky @[56rem]/strategy:min-h-0 @[56rem]/strategy:top-2 @[56rem]/strategy:-ml-2 @[56rem]/strategy:max-h-[calc(100cqh-1rem)] @[56rem]/strategy:overflow-y-auto @[56rem]/strategy:py-1 @[56rem]/strategy:pl-2 @[56rem]/strategy:pr-1',
+        '@[56rem]/strategy:print:static @[56rem]/strategy:print:max-h-none @[56rem]/strategy:print:overflow-visible',
       )}
     >
       <div className="space-y-2 [@media(pointer:coarse)]:space-y-3">
@@ -159,11 +160,12 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
                 {t('search', 'showQuery')}
               </Button>
             </CollapsibleTrigger>
-            <CollapsibleContent>
+            {/* Clear of the grey fill that the open button has. */}
+            <CollapsibleContent className="pt-2">
               {/* Its numbers are those of the saved concepts, which the headers may no longer have. Not said
                   during an ordinary save: a line that comes and goes with each edit moves the page. */}
               {draft.held && <p className="font-medium text-foreground">{t('strategy', 'queryIsSaved')}</p>}
-              <p className="max-h-64 overflow-y-auto whitespace-pre-wrap">
+              <p className="max-h-64 overflow-y-auto whitespace-pre-wrap print:max-h-none">
                 <QueryText document={saved.document} queryText={saved.query_text} signs={savedSigns} />
               </p>
             </CollapsibleContent>

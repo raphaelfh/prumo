@@ -338,7 +338,7 @@ describe('the state of a source', () => {
     ['importing', [row({import_run: run({status: 'running'})})], 'Databases', 'Embase', 'Importing 1,200 of 4,310', 'bg-info/10', 'text-info'],
     ['all imported', [row({})], 'Databases', 'Embase', '812 imported', 'bg-success/10', 'text-success'],
     ['part', [row({imported: 500})], 'Databases', 'Embase', '500 of 812 imported', 'bg-warning/10', 'text-warning'],
-    ['failed', [row({import_run: failed})], 'Databases', 'Embase', 'The import stopped at 1,200 of 4,310', 'bg-destructive/10', 'text-destructive'],
+    ['failed', [row({import_run: failed})], 'Databases', 'Embase', 'The import stopped at 1,200 of 4,310', 'bg-destructive-text/10', 'text-destructive'],
     ['not searched', [], 'Registers', 'WHO ICTRP', 'Not searched', 'bg-muted', 'text-muted-foreground'],
   ])('each state has icon, words and tint: %s', async (_case, searches, group, name, words, tint, colour) => {
     start(searches, ['Embase', 'PubMed']);
