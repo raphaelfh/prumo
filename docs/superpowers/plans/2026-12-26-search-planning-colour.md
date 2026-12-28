@@ -1,6 +1,6 @@
 ---
-status: approved
-last_reviewed: 2026-12-27
+status: in_progress
+last_reviewed: 2026-12-28
 owner: '@raphaelfh'
 ---
 
@@ -21,10 +21,10 @@ owner: '@raphaelfh'
 Read on 2026-12-27: `place` as built (`feat/search-planning-place`, `23b5c7bd`), and the plans of `workspace`, `titles` and `sources`, which are not built. **Look again** marks what only their code can settle. Where the code differs, the code wins for names and the spec for behaviour. Write each difference in the ledger, with the task it touches.
 
 1. `ConceptHeader`: the plan of `workspace` produces these props, `{number, name, terms, open, panelId, notes, onToggle, figure?}`, the chip `bg-muted text-foreground`, "Concept 2" `sr-only`, the status line outside the button and `[data-concept-header]`. **Look again.**
-2. An earlier figure is `opacity-60` with "· earlier" (plan of `workspace`). The text colour of count and figure is not said there. **Look again.**
+2. An earlier figure says "· earlier" and is not dimmed; count and figure are `text-foreground` on the fill. Seen in the code of `workspace`.
 3. `StrategyView` is above `key={revision}` of `ConceptList` and stays mounted while hidden. It hands the whole `draft` to `StrategyCheckPane`, and the pane draws `KnownArticles` (with `draft`) and, in the plan of `titles`, `PubmedRecords`, which gets the query text and no document.
 4. `restoreConcept` puts back the same concept and id; rename keeps it; Start over makes new ids. Undo is offered only for a concept that had terms. Nothing on the page reorders concepts: only another version does. `revision` grows on Start over, `replace` and Use the other version, on no edit, and the Undo messages go with `ConceptList`. New beside it: `restarts`, which does not grow on Use the other version; not used here.
-5. Plan of `titles`: the title is a text node inside a button over the whole row, the abstract is a `StructuredAbstract`, and the `ul` takes `opacity-60`. **Look again.**
+5. Plan of `titles`: the title is a text node inside a button over the whole row, the abstract is a `StructuredAbstract`, and the `ul` of an earlier query takes `EARLIER` (`lib/search/earlier.ts`), which mutes every text in it and uses no opacity. Seen in the code of `titles`.
 6. As written: one `<p>` in the pane; `StructuredAbstract` takes only `{abstract}`, used by `ScreeningParts` and `title/RecordFrame`.
 7. As in "The query" and Task 4. `render_concepts` is new there: the concepts joined by ` AND `, that is `core`.
 8. `statusText(read, document)` gives one string, drawn in a `span` of the `li`, in no live region. It takes the names from `draft.document`, not from the saved one.
@@ -63,7 +63,7 @@ for c in copy_keys react_query_keys frontend_data_path ui_primitives button_scal
 | 2 | The query shown or copied differs from the server's text by one character | Task 4, `queryParts.test.ts` |
 | 3 | A mark splits an accent or a surrogate pair, changes a title, or runs long on a hostile term | Task 3, `conceptWords.test.ts` |
 | 4 | A reader hears numbers inside every title | Task 3, "the title button is named by the title" |
-| 5 | Text or number under 4.5:1 on a fill, in one theme only or only in a dimmed list | Task 1, `tokens.contrast.test.ts` |
+| 5 | Text or number under 4.5:1 on a fill, in one theme only or only in a list of an earlier query | Task 1, `tokens.contrast.test.ts`; Task 3, `PubmedRecords.words.test.tsx` |
 
 ## How it behaves, and what we decide
 
@@ -85,7 +85,7 @@ for c in copy_keys react_query_keys frontend_data_path ui_primitives button_scal
 - Each word belongs to the first concept that matches it. Nothing is marked twice.
 - A title without a mark says nothing. No text says why PubMed returned a record. The MeSH line and labels of abstract sections are not marked.
 
-**A mark** is a `mark` with `role="none"`, the soft fill and a 2px underline in the ink. **The first mark of each concept in one title, and in one abstract** (all its sections together), also has the concept's number after it, a small raised figure; later marks have none, so that the page stays calm. The figure is CSS content with an empty text alternative: not in the DOM text, not copied, not read. It is in the text colour, not the ink, because in a dimmed list the ink falls to 2.41:1. A neutral concept has `bg-muted` and a grey underline, and its number in the same places. Above the records one line, the key, names the concepts that have terms: chip and name. The pane has no other key.
+**A mark** is a `mark` with `role="none"`, the soft fill and a 2px underline in the ink. **The first mark of each concept in one title, and in one abstract** (all its sections together), also has the concept's number after it, a small raised figure; later marks have none, so that the page stays calm. The figure is CSS content with an empty text alternative: not in the DOM text, not copied, not read. It is in the text colour, not the ink, because it stands on the fill in a list of an earlier query too, where all else is muted. A neutral concept has `bg-muted` and a grey underline, and its number in the same places. Above the records one line, the key, names the concepts that have terms: chip and name. The pane has no other key.
 
 **The query.** `saved.query_text`, untouched, in slices. Each concept is printed as the server prints it only to look for it. The parts must stand joined by ` AND `, after 0, 1 or 2 opening brackets that the limits explain, and nothing may be left over that a limit does not explain. Else one plain text. Limits stay plain. Each part has its number, drawn as in a first mark; it refers to the headers and to the key above the records.
 
@@ -94,10 +94,10 @@ for c in copy_keys react_query_keys frontend_data_path ui_primitives button_scal
 | Tone | When | Icon | Colour |
 |---|---|---|---|
 | `planned` | Planned, Planned · needs its own query | `CalendarClock` | info |
-| `running` | waiting to import, importing | `LoaderCircle`, still | info |
+| `running` | waiting to import, importing; also with notes | `LoaderCircle`, still | info |
 | `done` | all imported, no note | `Check` | success |
-| `attention` | part imported, more than shown, or any note (refused, file open, not returned, not readable) | `TriangleAlert` | warning |
-| `failed` | import stopped or stopped answering | `CircleX` | destructive |
+| `attention` | part imported, more than shown, or any note (refused, file open, not returned, not readable) on a run that is not `running`, `failed` or withdrawn | `TriangleAlert` | warning |
+| `failed` | import stopped or stopped answering; also with notes | `CircleX` | destructive |
 | `plain` | 0 results, not imported with its reason, not searched, withdrawn | `Minus` | `bg-muted` |
 
 Green says that the import ended whole, never that the search was good: 0 results has no colour.
@@ -143,27 +143,26 @@ Green says that the import ended whole, never that the search was good: 0 result
 | `--pico-comparator-soft` | `322 75% 95%` | `317 30% 21%` |
 | `--pico-outcomes-soft` | `54 70% 85%` | `54 45% 15%` |
 
-Ratios, computed on 2026-12-27 from `index.css` with the WCAG formula. "Selected" = page text under the 10% selection; "earlier" = page text at 60% on the fill; "hover" = the fill at 70% over the page.
+Ratios, computed on 2026-12-27 from `index.css` with the WCAG formula. "Selected" = page text under the 10% selection; "hover" = the fill at 70% over the page.
 
-| | Text | Ink | Muted grey | Focus ring | Selected | Earlier | Hover text | Ink on page (chip) |
-|---|---|---|---|---|---|---|---|---|
-| population, light | 16.07 | 5.96 | **4.36** | 14.30 | 13.18 | 4.94 | 17.16 | 7.38 |
-| index, light | 16.67 | 5.03 | 4.52 | 14.84 | 13.66 | 5.00 | 17.59 | 6.00 |
-| comparator, light | 17.12 | 5.84 | 4.65 | 15.24 | 14.02 | 5.05 | 17.92 | 6.79 |
-| outcomes, light | 16.89 | 5.31 | 4.58 | 15.04 | 13.84 | 5.03 | 17.75 | 6.26 |
-| population, dark | 11.82 | 6.08 | 5.49 | 8.14 | 8.79 | 5.33 | 13.66 | 9.10 |
-| index, dark | 11.83 | 7.08 | 5.49 | 8.14 | 8.83 | 5.31 | 13.69 | 10.58 |
-| comparator, dark | 12.31 | 6.59 | 5.72 | 8.47 | 9.19 | 5.46 | 14.08 | 9.47 |
-| outcomes, dark | 11.77 | 7.76 | 5.47 | 8.10 | 8.74 | 5.33 | 13.65 | 11.65 |
+| | Text | Ink | Muted grey | Focus ring | Selected | Hover text | Ink on page (chip) |
+|---|---|---|---|---|---|---|---|
+| population, light | 16.07 | 5.96 | **4.36** | 14.30 | 13.18 | 17.16 | 7.38 |
+| index, light | 16.67 | 5.03 | 4.52 | 14.84 | 13.66 | 17.59 | 6.00 |
+| comparator, light | 17.12 | 5.84 | 4.65 | 15.24 | 14.02 | 17.92 | 6.79 |
+| outcomes, light | 16.89 | 5.31 | 4.58 | 15.04 | 13.84 | 17.75 | 6.26 |
+| population, dark | 11.82 | 6.08 | 5.49 | 8.14 | 8.79 | 13.66 | 9.10 |
+| index, dark | 11.83 | 7.08 | 5.49 | 8.14 | 8.83 | 13.69 | 10.58 |
+| comparator, dark | 12.31 | 6.59 | 5.72 | 8.47 | 9.19 | 14.08 | 9.47 |
+| outcomes, dark | 11.77 | 7.76 | 5.47 | 8.10 | 8.74 | 13.65 | 11.65 |
 
-In a dimmed list text and fill both fade to 60% over the page. Page text on the fill is then 4.66 (population, light) or more, 5.50 or more in dark; the ink would be 2.41 to 2.75 in light and 3.20 to 3.88 in dark. So a number on a fill in the records is page text.
+A list of an earlier query is muted by `EARLIER`, which reaches every element in it. Muted grey is 4.36:1 on Population in light, so a mark keeps `text-foreground!` and its fill; the rest of the title is muted. The number of a mark is page text too.
 
 Error text on a fill also fails (4.38 light, 3.94 dark): none is put there. In simulated deuteranopia the Index and Comparator fills are almost one colour (colour difference 2.0 light, 3.3 dark), so the number is not optional.
 
 - [ ] **Step 1: Failing tests** in `tokens.contrast.test.ts`, a describe "concept fills", for each theme and each of the four:
-  - "page text on the %s fill is >= 4.5:1", also at opacity 0.6 and under `primary` at 0.1 (use `tint`).
+  - "page text on the %s fill is >= 4.5:1", also under `primary` at 0.1 (use `tint`), and on `muted`, the neutral fill.
   - "the %s ink on its fill is >= 4.5:1", and "the ring on the %s fill is >= 3:1".
-  - "the number on the %s fill is >= 4.5:1 in a dimmed list": `foreground` and fill, both at 0.6 over the page; the same for `muted`, the neutral fill.
   - "the %s fill is a utility": `index.css` holds its `--color-pico-…-soft` line.
 - [ ] **Step 2: Run red.** `npm run test:run -- tokens.contrast`. Expected: FAIL, no triple `--pico-population-soft`.
 - [ ] **Step 3: Implement.** Rewrite the comment above the PICO tokens in `index.css`: the ink is the letter of `ElementLabel` and, in Search, the number of a concept in its chip and the underline of its words; `-soft` is the fill under page text; never muted grey or error text on it. In rule 11 of `frontend-ux`:
@@ -205,7 +204,7 @@ export function ConceptChip(props: { sign: Pick<ConceptSign, 'number' | 'hue'>; 
 - `StrategyView`, beside `chosen`, before the first `return`: `const [hues, setHues] = useState(NO_HUES)`; while rendering, `const next = assignHues(hues, revision, concepts ?? [])` and `if (next !== hues) setHues(next)`. It passes `signs` of the draft to `ConceptList`, and `signs` of `saved.document` to `StrategyCheckPane`, which hands them to `KnownArticles` here, to `PubmedRecords` in Task 3 and to `QueryText` in Task 4.
 - No reset per project is needed: `ProjectView` draws `<ProtocolPage key={projectId}>`, so `StrategyView` starts anew.
 - Chip: `size-5 rounded-md text-[11px] font-semibold tabular-nums`. On a page: soft fill, ink. On a fill: `bg-background`, ink. Neutral: `bg-muted text-foreground`, on a neutral fill `bg-background text-foreground`.
-- Header: the fill goes on the button, with `rounded-md`, bottom corners square while open. `numberedConcept` stays as the `sr-only` text. Count and figure become `text-foreground`; the earlier figure keeps `opacity-60` and its word. Focus keeps the app's ring, drawn outside the fill.
+- Header: the fill goes on the button, with `rounded-md`, bottom corners square while open. `numberedConcept` stays as the `sr-only` text. Count and figure become `text-foreground`; an earlier figure has its word, "· earlier", and no other look. Focus keeps the app's ring, drawn outside the fill.
 - `KnownArticles`: `missedBy` is split at `{{concepts}}` and the concepts are put in as nodes: chip on page, name, a comma between. Order and words as today. Found, limits and not in PubMed stay as they are, without colour.
 - `assignHues` follows "Hues" above, in this order: forget on another `revision`; new PICO concepts (an absent holder of the hue is deleted from the map; a second concept of one element waits); then the others and those second ones, in document order, with a hue that no id in the map holds, absent ids counted.
 
@@ -261,7 +260,7 @@ interface StructuredAbstractProps { abstract: string; renderText?: (text: string
 - Terms are cut the same way, `*` kept inside a word. A term word followed in the term by a full stop, before its next word, keeps that as a flag: only after such a word may a full stop stand in the text, in a nearby term too. A term with no word left, or with under four characters before its first `*`, is dropped.
 - Terms are indexed by their first folded word (a nearby term by each of its words); terms that start with a `*` word are indexed by the first four characters of it. So each word of the text looks up few terms, and work grows with the length of the text. A `*` word is tested by looking for its fixed parts from left to right with `startsWith`, `indexOf`, `endsWith`: no pattern, no going back.
 - A match gives its words to the concept if no earlier concept has them. Neighbouring words of one match and one owner become one piece, with what stands between them.
-- `mark`: `fill`, `border-b-2` and `line` of `classesOf`, `text-inherit rounded-t-[3px] px-0.5 box-decoration-clone`, `role="none"`. `data-n={number}` and the class `concept-number` only on the first mark of the concept: none in `earlier`, none before it in `text`. `MarkedText` works that out from its props while rendering; nothing is written to a ref or shared between sections.
+- `mark`: `fill`, `border-b-2` and `line` of `classesOf`, `text-foreground! rounded-t-[3px] px-0.5 box-decoration-clone` (important: `EARLIER` would mute it), `role="none"`. `data-n={number}` and the class `concept-number` only on the first mark of the concept: none in `earlier`, none before it in `text`. `MarkedText` works that out from its props while rendering; nothing is written to a ref or shared between sections.
 - `index.css`, one rule used by Tasks 3 and 4, **outside every `@layer`**, after `@layer utilities`:
 
 ```css
@@ -270,7 +269,7 @@ interface StructuredAbstractProps { abstract: string; renderText?: (text: string
 ```
 
   Inside a layer, any Tailwind `after:` utility on the element would replace its `content` and the number would be gone; so the rule is outside, it holds the colour itself, and no `after:` utility stands on these elements.
-- The finder is built from `saved.document`, once per document, in `StrategyCheckPane`: `PubmedRecords` has no document, so it gets `find`, `signs` and the key's concepts as new props. While the list is of an earlier query it stays dimmed as today, and marks follow the saved strategy.
+- The finder is built from `saved.document`, once per document, in `StrategyCheckPane`: `PubmedRecords` has no document, so it gets `find`, `signs` and the key's concepts as new props. While the list is of an earlier query it stays muted as today, and marks follow the saved strategy.
 - `ConceptKey`: the only key of the pane, one wrapping line above the records, outside the `ul` that dims, a `ul` named `strategy.conceptsKey`, chip on page and name, only concepts with a term. None for a text strategy, no rows or no concept with terms.
 
 - [ ] **Step 1: Failing tests.** `conceptWords.test.ts`, each also asserting that the pieces join to the input:
@@ -288,7 +287,7 @@ interface StructuredAbstractProps { abstract: string; renderText?: (text: string
   - "the words of a concept are marked in the title and the abstract": two concepts; each `mark` has its soft fill and its underline; an opened abstract too, its section labels not.
   - "the number stands at the first mark only": a title with concept 1 twice and concept 2 once → `data-n` and `concept-number` on the first of each, fill and underline on all three; the abstract starts again: a structured one with concept 1 in two sections has it in the first section only, and a neutral concept follows the same rule.
   - "the title button is named by the title": the accessible name holds the title as sent, with no number; no element has the role `mark`.
-  - "a title with no word of the search is plain and says nothing", "a pasted query marks nothing and has no key", "the key names the concepts that have terms", and it is not inside the dimmed `ul`.
+  - "a title with no word of the search is plain and says nothing", "a pasted query marks nothing and has no key", "the key names the concepts that have terms", and it is not inside the muted `ul`.
   - "a title with markup is shown as text" stays, and now also has a mark beside the markup, with no `img`.
   - Add to the abstract's own test, or create it beside the component: "without the prop nothing changes" (the DOM of a structured and a plain abstract equals a stored string).
 - [ ] **Step 2: Run red.** `npm run test:run -- conceptWords PubmedRecords StructuredAbstract`. Expected: FAIL, `conceptWords` cannot be resolved; no `mark`.

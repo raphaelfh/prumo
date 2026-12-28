@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 owner: '@raphaelfh'
 ---
 
@@ -62,10 +62,13 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
   where its search is logged with its files), and direct OSF/PRISMA-P
   registration integrations) is deferred to a future cycle. The current Protocol is
   one page: every field of the PROSPERO set in one document with a rail that says what is
-  missing, versions with comparison and restore, a final mark with amendments, and Word and Markdown export. Its
+  missing, Search as a view of it where the search strategy is built, versions with comparison and restore, a final mark with amendments, and Word and Markdown export. Its
   sidebar routing fix shipped (#1104, #1106; background in the [Puraite UX review](./reference/puraite-ux-review.md)).
 
 - [x] **Protocol versions with comparison and restore** — shipped with the one-page Protocol (2026-12-22): every save is a version, two views of what changed, restore as a new version.
+
+- [x] **Database search and query builder** — shipped 2026-12: the search strategy is built one concept at a time in Planning > Search, with counts and real records from PubMed, and saved to the protocol; Articles > Sources runs it in PubMed, searches ClinicalTrials.gov, and shows the other planned databases, where each search is logged with its files. Designed in
+  [`docs/superpowers/specs/2026-12-26-search-planning-design.md`](superpowers/specs/2026-12-26-search-planning-design.md).
 
 - [x] **Review continuity roadmap** — shipped 2026-12-20 → 2026-12-21: walk a
   review from protocol to reporting without losing the thread. All eleven
@@ -98,7 +101,7 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
 Recorded so they are not mistaken for omissions (spec §2). None is scheduled.
 
 - [ ] **Open Access retrieval** — fetching full texts automatically; needs a source policy first.
-- [ ] **Direct database search and query builder** — PubMed and ClinicalTrials.gov are searched in prumo; the other databases stay outside, and their records come in as PubMed IDs, RIS or Zotero. Those the protocol plans show in Articles > Sources, where each search is logged with its files.
+- [ ] **Running searches in other databases** — only PubMed and ClinicalTrials.gov are searched in prumo.
 - [ ] **Protocol document import** — reading a protocol from a file into the page. A pasted text is read; a file is not.
 - [ ] **Further risk-of-bias instruments** — RoB 2, ROBINS-I, NOS and JBI.
 - [ ] **GRADE certainty assessment.**

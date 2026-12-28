@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 owner: '@raphaelfh'
 ---
 
@@ -49,6 +49,8 @@ of the protocol; **Sources**, the second view of Articles (`?tab=articles&articl
 searches list, which says of each run whether its query is still the protocol's. The strategy's PubMed run
 is started only from Sources, with the query and the `strategy_version` that
 `GET /search-strategy/protocol` returned. No other code matches the protocol's text by itself.
+
+The colour of a concept is drawn by the page and never stored.
 
 The protocol's search text is free text that may hold a query printed by prumo.
 `backend/app/services/search/protocol_query.py` is the one place that says which. It

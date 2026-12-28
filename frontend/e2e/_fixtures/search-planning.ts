@@ -30,6 +30,11 @@ export const options = (page: Page, term: string): Locator => page.getByRole("bu
 export const saveToProtocol = (page: Page): Locator => page.getByRole("button", { name: "Save to protocol", exact: true });
 export const total = (page: Page, count = "1,234"): Locator => page.getByText(new RegExp(`^${count} records on `));
 export const line = (page: Page, text: string): Locator => page.getByText(text, { exact: true });
+export const records = (page: Page): Locator => page.getByRole("region", { name: "Records", exact: true });
+export const press = (page: Page, name: string): Locator => records(page).getByRole("button", { name, exact: true });
+/** The row of the record with this number; its accessible name goes on with the rest of the title, the journal and the year. */
+export const row = (page: Page, n: number, order: "best" | "random"): Locator =>
+  records(page).getByRole("button", { name: new RegExp(`^Record ${n}, ${order} order`) });
 /** A view of the section that is open, in the top bar. */
 export const view = (page: Page, name: string): Locator => page.locator("header").getByRole("tab", { name, exact: true });
 export const databases = (page: Page): Locator => page.getByRole("region", { name: "Databases", exact: true });
@@ -55,6 +60,17 @@ export async function expectAccessible(page: Page, where: string): Promise<void>
     await setTheme(page, scheme);
     expect(await violations(page, PAGE), `${where}, ${scheme}`).toEqual([]);
   }
+}
+
+/** The strategy as the server has it. */
+export async function readStrategy({ page, token, projectId }: Seat): Promise<Strategy> {
+  const response = await page.request.get(`${loadE2EEnv().apiUrl}/api/v1/projects/${projectId}/search-strategy`, {
+    headers: authHeaders(token, createTraceId("e2e-search")),
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  const { data } = (await response.json()) as { data: components["schemas"]["StrategyPageRead"] };
+  expect(data.strategy).not.toBeNull();
+  return data.strategy!;
 }
 
 /** A strategy saved through the real API, of one concept when none is given; `from` limits it to later dates. Then the page is loaded
