@@ -84,6 +84,18 @@ describe('the home', () => {
     expect(await theSwitch()).toBeChecked();
   });
 
+  it('says so when an order was learned while the person was on another screen', async () => {
+    const state = backend();
+    state.order = sorting({kept: 5, excluded: 5});
+    open();
+    await screen.findByRole('button', {name: /^Reading order Random for now/});
+    await userEvent.click(screen.getByRole('button', {name: /^All records/}));
+    await SCREENS['all records']();
+    state.order = SORTED;
+    await userEvent.click(screen.getByRole('button', {name: /^Back/}));
+    expect(await screen.findByRole('button', {name: /^Reading order Likely relevant first/})).toBeInTheDocument();
+  });
+
   it('has no row with nothing left', async () => {
     const state = backend();
     state.order = SORTED;

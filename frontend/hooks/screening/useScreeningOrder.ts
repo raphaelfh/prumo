@@ -31,9 +31,8 @@ export function useSetScreeningOrder(projectId: string) {
       if (!result.ok) throw result.error;
       return result.data;
     },
-    // A read that began before the save was stored, or while it was, would put the old switch back.
-    onMutate: () => queryClient.cancelQueries({queryKey: orderKey}),
     onSuccess: async (read) => {
+      // A read that began before the save was stored would put the old switch back.
       await queryClient.cancelQueries({queryKey: orderKey});
       queryClient.setQueryData(orderKey, read);
     },

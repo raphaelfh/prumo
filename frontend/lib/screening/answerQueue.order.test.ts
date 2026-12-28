@@ -162,6 +162,18 @@ describe('K after a new order', () => {
     expect(open()).toBe('r1');
   });
 
+  it('from an undone record at the start of the same order it does not go forward', async () => {
+    press('exclude');
+    await pass(300);
+    queue.step(1);
+    queue.step(1);
+    void queue.undo();
+    await pass(300);
+    expect(open()).toBe('r1');
+    queue.step(-1);
+    expect(open()).toBe('r1');
+  });
+
   it('in one order it stops at the first record, as before', () => {
     queue.step(1);
     queue.step(1);
