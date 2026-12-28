@@ -222,10 +222,12 @@ Section **Searches** keeps its fields. `search_strategy` shows its text, "Same a
   search has the label, case ignored.
 - PubMed planned: **Run and import N** with the protocol's query (`saved`); `typed`: "The protocol's text was typed by hand"
   with **Check it as a PubMed query** (opens the paste box filled) and, when there is a working strategy, **Run the working
-  strategy** with "Not in the protocol yet. A manager saves it in Search."; `none`: **Run the working strategy** when there is
+  strategy** with "Not in the protocol yet. Save it to the protocol in Search." for who can save to the protocol (as **Save to
+  protocol** in Search), else "Not in the protocol yet. A manager saves it in Search."; `none`: **Run the working strategy** when there is
   one, else **Build a search**. Above 9,999 the run is off, says why, and offers **Split and run in parts**: the paste box with
   the protocol's query and the existing advice. No text tells the person to change the strategy's own dates to split it.
-- A count names its strategy when it is not the protocol's ("Strategy in Search: 812 records"); the protocol's is on Run. While the
+- A count names its strategy when it is not the protocol's ("Strategy in Search: 812 records"), also above the limit and when
+  a run is refused as too large; the protocol's is on Run. While the
   paste box is open it alone has Run and the line on what is sent; the box is titled by the action that opened it.
 - PubMed also has a row when it is not planned but the protocol holds a query or a working strategy exists, because the workspace runs nothing.
 - For reviewers and managers, opening Sources asks PubMed for the count by itself, once per version, and only for the protocol's query

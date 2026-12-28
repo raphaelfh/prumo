@@ -96,7 +96,7 @@ describe('SearchSection', () => {
       http.get(URL, () => HttpResponse.json({ok: false, error: {code: 'INTERNAL_ERROR', message: 'x'}}, {status: 500})),
     );
     renderSearch();
-    expect(await screen.findByText('Could not load the searches')).toBeInTheDocument();
+    expect(await screen.findByText('Could not read the searches. Nothing runs until they are read.')).toBeInTheDocument();
     serve(() => [row({})]);
     await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
     expect(await screen.findByRole('region', {name: 'Databases'})).toBeInTheDocument();
@@ -206,7 +206,7 @@ describe('SearchSection', () => {
     await refocus();
 
     const line = await screen.findByRole('alert');
-    expect(line).toHaveTextContent('Could not load the searches');
+    expect(line).toHaveTextContent('Could not read the searches. Nothing runs until they are read.');
     expect(rows('Databases')).toHaveLength(1);
 
     serve(() => [row({}), row({id: 's2', source: 'scopus'})]);

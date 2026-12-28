@@ -66,7 +66,7 @@ const UPDATE = 'Update search';
 const REPEAT = 'Repeat the exact query';
 const STALE = 'The query changed after this box was opened. Close it and choose Update search again.';
 const DIFFERS = 'This query differs from the one of the last run.';
-const NOT_SAVED = 'Not in the protocol yet. A manager saves it in Search.';
+const NOT_SAVED = 'Not in the protocol yet. Save it to the protocol in Search.';
 const UNREAD = 'Could not read the searches. Nothing runs until they are read.';
 
 const ran = (over: Partial<SearchRow> = {}) =>

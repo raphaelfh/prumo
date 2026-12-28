@@ -31,6 +31,12 @@ import {
 import {server} from '@/test/mocks/server';
 
 const FAILURE = /Could not (read|load)/;
+/** What is said, by what could not be read. */
+const UNREAD = {
+  'the list': 'Could not read the searches. Nothing runs until they are read.',
+  'the protocol': 'Could not read the protocol. Nothing runs until it is read.',
+  both: 'Could not read the protocol and the searches. Nothing runs until both are read.',
+};
 const lookAgain = async () => {
   await act(() => focusManager.setFocused(false));
   await act(() => focusManager.setFocused(true));
@@ -38,11 +44,12 @@ const lookAgain = async () => {
 afterEach(() => focusManager.setFocused(undefined));
 
 /** One sentence on the failure, in one live region, and one way to try again. */
-async function saidOnce(): Promise<HTMLElement> {
+async function saidOnce(sentence?: string): Promise<HTMLElement> {
   await waitFor(() => expect(screen.queryAllByText(FAILURE).length).toBeGreaterThan(0), {timeout: 4000});
   await settle();
   const said = screen.getAllByText(FAILURE);
   expect(said).toHaveLength(1);
+  if (sentence) expect(said[0]).toHaveTextContent(new RegExp(`^${sentence}$`));
   expect(said[0].closest('[role="alert"], [role="status"]')).not.toBeNull();
   const again = screen.getAllByRole('button', {name: 'Try again'});
   expect(again).toHaveLength(1);
@@ -88,12 +95,12 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
     return {protocol, list};
   }
 
-  it.each(['the list', 'the protocol', 'both'])('%s cannot be read again: said once, and Try again keeps the focus', async (what) => {
+  it.each(['the list', 'the protocol', 'both'] as const)('%s cannot be read again: said once, and Try again keeps the focus', async (what) => {
     const {protocol, list} = await start();
     if (what !== 'the protocol') list.fail = lostAnswer;
     if (what !== 'the list') protocol.query.fail = lostAnswer;
     await lookAgain();
-    const again = await saidOnce();
+    const again = await saidOnce(UNREAD[what]);
     list.fail = null;
     protocol.query.fail = null;
     await pressed(again);
@@ -103,7 +110,7 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
     const {list} = await start();
     list.fail = lostAnswer;
     await lookAgain();
-    (await saidOnce()).focus();
+    (await saidOnce(UNREAD['the list'])).focus();
     list.fail = null;
     await lookAgain();
     await waitFor(() => expect(screen.queryByText(FAILURE)).toBeNull());
@@ -129,18 +136,23 @@ it('an update whose press could not read the two, its box closed by then: said o
   await userEvent.click(run);
   await userEvent.click(panel.getByRole('button', {name: 'Close'}));
   release();
-  const again = await saidOnce();
+  const again = await saidOnce(UNREAD['the list']);
   list.fail = null;
   await pressed(again);
 }, 10_000);
 
-it('the list was never read: Try again keeps the focus', async () => {
+it.each(['the list', 'both'] as const)('%s was never read: said, and Try again keeps the focus', async (what) => {
+  const protocol = protocolHolding();
+  if (what === 'both') protocol.query.fail = lostAnswer;
+  servePubmed();
   const list = serveSearches(() => []);
   list.fail = lostAnswer;
   serveStrategy(null);
-  renderSearch();
-  const again = await saidOnce();
+  renderSearch(LIST_PATH, {protocol});
+  await screen.findByText(UNREAD[what], {}, {timeout: 4000});
+  const again = await saidOnce(UNREAD[what]);
   list.fail = null;
+  protocol.query.fail = null;
   await pressed(again);
 });
 
@@ -152,7 +164,7 @@ it('the protocol was never read, with the register panel open: said once', async
   serveSearches(() => []);
   serveStrategy(strategyRead(blocksStrategy(word('asthma'))));
   renderSearch(`${LIST_PATH}&searchPanel=register`, {protocol});
-  const again = await saidOnce();
+  const again = await saidOnce(UNREAD['the protocol']);
   protocol.query.fail = null;
   await pressed(again);
 }, 10_000);

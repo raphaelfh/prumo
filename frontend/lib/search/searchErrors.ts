@@ -3,6 +3,7 @@ import type {StrategyReading} from '@/hooks/search/useStrategyRead';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
+import type {QueryOnOffer} from '@/lib/search/queryOnOffer';
 import type {PubmedCheckRead} from '@/services/searchService';
 
 /** The press read the protocol and the searches again, and for this reason sent nothing. */
@@ -99,11 +100,14 @@ export function refusedCount(error: unknown): Pick<PubmedCheckRead, 'count' | 'l
   return Number.isFinite(count) && Number.isFinite(limit) ? {count, limit} : null;
 }
 
-/** Why a run started from PubMed's row did not happen. The row itself offers what to do about too many records. */
-export function plannedRunMessage(error: unknown): string {
+/**
+ * Why a run started from PubMed's row did not happen. The row itself offers what to do about too many records.
+ * `from`: whose query it was; the count of one that is not the protocol's says so.
+ */
+export function plannedRunMessage(error: unknown, from: QueryOnOffer['from'] = 'protocol'): string {
   if (isStrategyChanged(error)) return t('search', 'protocolChanged');
   const over = refusedCount(error);
-  return over ? tooLargeMessage(over.count, over.limit) : runErrorMessage(error);
+  return over ? tooLargeMessage(over.count, over.limit, from) : runErrorMessage(error);
 }
 
 /** A check saves nothing: an unanswered one is only not checked. */
@@ -111,8 +115,8 @@ export function checkFailureMessage(error: unknown, otherwise = searchErrorMessa
   return isPubmedUnanswered(error) ? t('strategy', 'notChecked') : otherwise(error);
 }
 
-export function tooLargeMessage(count: number, limit: number): string {
-  return fill(t('search', 'tooMany'), {count: count.toLocaleString('en-US'), limit: limit.toLocaleString('en-US')});
+export function tooLargeMessage(count: number, limit: number, from: QueryOnOffer['from'] = 'protocol'): string {
+  return fill(t('search', from === 'working' ? 'workingTooMany' : 'tooMany'), {count: count.toLocaleString('en-US'), limit: limit.toLocaleString('en-US')});
 }
 
 const isUnavailable = (error: unknown): error is ApiError =>

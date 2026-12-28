@@ -125,8 +125,10 @@ test("build, save to protocol, run from Sources", async ({ page }) => {
 
   await page.getByRole("button", { name: "Edit where and when to search" }).click();
   const panel = page.getByRole("dialog", { name: "Where and when to search" });
-  await panel.getByRole("textbox", { name: "Databases" }).fill("Embase");
-  await page.keyboard.press("Enter");
+  for (const name of ["PubMed", "Embase"]) {
+    await panel.getByRole("textbox", { name: "Databases" }).fill(name);
+    await page.keyboard.press("Enter");
+  }
   await panel.getByRole("button", { name: "Done" }).click();
   await expect(panel).toHaveCount(0);
   await expect(page.getByRole("definition").filter({ hasText: "Embase" })).toBeVisible();
@@ -155,10 +157,10 @@ test("build, save to protocol, run from Sources", async ({ page }) => {
 
   await entry(page, /^Search/).click();
   await expect(line(page, "Same as the protocol")).toBeVisible();
-  await entry(page, /^Articles/).click();
-  await view(page, "Sources").click();
+  await page.getByRole("button", { name: "Go to Sources", exact: true }).click();
   await expect(page).toHaveURL(/tab=articles&articlesTab=sources$/);
   await expectSources(page);
+  await expect(source(page, "PubMed").getByText("Planned", { exact: true })).toBeVisible();
   await expect(source(page, "Embase")).toContainText("Planned · needs its own query");
   await expect(source(page, "PubMed")).toContainText("812 records");
   await expectAccessible(page, "Sources before a run");

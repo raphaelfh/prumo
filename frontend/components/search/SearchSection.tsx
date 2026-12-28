@@ -20,6 +20,7 @@ import {WithdrawSearchDialog} from '@/components/search/WithdrawSearchDialog';
 import {Button} from '@/components/ui/button';
 import {useSetHeaderActions} from '@/contexts/HeaderActionsContext';
 import {useViewActive} from '@/contexts/ViewActiveContext';
+import {useProtocolRead} from '@/hooks/protocol/useProtocolDocument';
 import {useFreshSources} from '@/hooks/search/useFreshSources';
 import {forgetRun} from '@/hooks/search/useHeldRun';
 import {usePanelGuard} from '@/hooks/search/usePanelGuard';
@@ -116,6 +117,9 @@ export function SearchSection({projectId}: {projectId: string}) {
   const working = reading.document ? reading.saved : null;
   // Until the protocol was read nobody knows whether it holds a query of its own.
   const offer = sources.answered ? queryOnOffer(sources.read, working) : null;
+  // Who may save to the protocol, as Search decides it: asked only when a line depends on it.
+  const asksWho = data?.can_review === true && offer?.from === 'working';
+  const canSave = useProtocolRead(projectId, asksWho).data?.can_edit ?? false;
   const differs = working !== null && sources.read !== null && searchState(sources.read, working.query_text) === 'different';
   const pubmedReady = reading.document !== null || (sources.read !== null && sources.read.origin !== 'none');
   const groups = sourceGroups(data?.searches ?? [], sources.read?.databases ?? [], pubmedReady);
@@ -159,7 +163,10 @@ export function SearchSection({projectId}: {projectId: string}) {
   });
   const registerRun = useRunRegister(projectId);
   // The run of PubMed's row. A refused one keeps no text for the box: the protocol has it.
-  const planRun = useRunPubmedQuery(projectId, {why: plannedRunMessage, from: 'plan'});
+  const planRun = useRunPubmedQuery(projectId, {
+    why: (error, sent) => plannedRunMessage(error, sent.from),
+    from: 'plan',
+  });
   // One sent before the person left and came back: a toast tells how it ended, and what was read may be old.
   const isElsewhere = pasteRun.isElsewhere || registerRun.isElsewhere || planRun.isElsewhere;
   const wasElsewhere = useRef(isElsewhere);
@@ -244,7 +251,7 @@ export function SearchSection({projectId}: {projectId: string}) {
       why: (error: Error) => registerErrorMessage(error, sameStrategy ? register.reading : {document: null}, 'run'),
     },
     // No panel: PubMed's row says it, for as long as there is one.
-    {panel: 'plan', run: planRun, source: 'pubmed', why: plannedRunMessage},
+    {panel: 'plan', run: planRun, source: 'pubmed', why: (error: Error) => plannedRunMessage(error, planRun.variables?.from)},
   ] as const;
   // Another search is started or saved: what was told of an earlier run is over. Opening a panel is
   // neither for PubMed's row: what its press said stands until the next press or the next saved search.
@@ -305,13 +312,17 @@ export function SearchSection({projectId}: {projectId: string}) {
 
   // One failure is said in one place, with one Try again: what is open and needs it, else PubMed's row, else here.
   const unreadId = useId();
+  const sourcesUnread = t(
+    'search',
+    sources.error === null ? 'searchesUnread' : isError ? 'sourcesUnread' : 'protocolUnread',
+  );
   const needsStrategy = sources.answered && sources.read?.origin !== 'saved';
   const failure = state === 'failed' ? 'sources' : strategyFailed && needsStrategy ? 'strategy' : null;
   const unread = failure && {
     id: unreadId,
     text:
       failure === 'sources'
-        ? t('search', sources.error === null ? 'searchesUnread' : isError ? 'sourcesUnread' : 'protocolUnread')
+        ? sourcesUnread
         : `${t('strategy', 'loadErrorTitle')}. ${strategyReadMessage(reading.loadError)}`,
     onRetry: () => {
       // First: it asks for the list too, and the last to ask is the one waited for.
@@ -341,9 +352,9 @@ export function SearchSection({projectId}: {projectId: string}) {
   };
 
   /** The press of PubMed's row. */
-  const runOffer = ({query, version}: QueryOnOffer) => {
+  const runOffer = ({from, query, version}: QueryOnOffer) => {
     const taken = planRun.mutate(
-      {query, strategyVersion: version, checked: {seen: shownRuns(), working}},
+      {query, strategyVersion: version, checked: {seen: shownRuns(), working}, from},
       {
         onSuccess: (run) => latestRunSaved.current('plan', run),
         onError: (error) => {
@@ -368,7 +379,7 @@ export function SearchSection({projectId}: {projectId: string}) {
     if (row.source === 'clinicaltrials') return openRegister();
     if (!offer) return;
     const strategy = offer.from === 'protocol' ? sources.read?.document : working?.document;
-    const notes = updateNotes(offer, strategy ?? null, row, localToday(), reading.unsaved);
+    const notes = updateNotes(offer, strategy ?? null, row, localToday(), {unsaved: reading.unsaved, canSave});
     openBox(offer.query, 'updateSearch', {notes, version: offer.version, seen: shownRuns()});
   };
 
@@ -617,7 +628,7 @@ export function SearchSection({projectId}: {projectId: string}) {
           {/* The rows on screen are the last good read: say that the latest one failed. */}
           {unread && saysUnread === 'section' && (
             <div role="alert" className="flex flex-wrap items-center gap-x-2 text-destructive">
-              <p id={unread.id}>{isError ? t('search', 'loadErrorTitle') : unread.text}</p>
+              <p id={unread.id}>{unread.text}</p>
               <MayGo onGone={focusSection}>
                 <Button variant="ghost" size="xs" onClick={unread.onRetry}>
                   {t('search', 'retry')}
@@ -648,6 +659,7 @@ export function SearchSection({projectId}: {projectId: string}) {
               saysUnread: saysUnread === 'row',
               reading,
               offer,
+              canSave,
               run: planRun,
               pasteBusy: pasteRun.isBusy,
               panel: shown === 'paste' || shown === 'register' || shown === 'log' ? shown : null,
@@ -674,7 +686,7 @@ export function SearchSection({projectId}: {projectId: string}) {
         <div role="alert">
           <MayGo onGone={focusSection} className="block">
             <ErrorState
-              title={t('search', 'loadErrorTitle')}
+              title={sourcesUnread}
               message={t('search', 'loadErrorMessage')}
               onRetry={ask}
             />

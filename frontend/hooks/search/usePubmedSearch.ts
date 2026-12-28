@@ -14,7 +14,7 @@ import type {ErrorResult} from '@/lib/error-utils';
 import {t} from '@/lib/copy';
 import {sameQuery} from '@/lib/protocol/searchState';
 import {invalidateScreening} from '@/lib/query-keys/screening';
-import {isLivePubmed, queryOnOffer} from '@/lib/search/queryOnOffer';
+import {isLivePubmed, queryOnOffer, type QueryOnOffer} from '@/lib/search/queryOnOffer';
 import {RunNotSent, runErrorMessage, type RunSource} from '@/lib/search/searchErrors';
 import {
   checkPubmedQuery,
@@ -43,7 +43,7 @@ interface SearchWriteEnds<TInput> {
   /** Told at once; the error itself shows once the list is read again. */
   onRefused?: (error: Error, input: TInput) => void;
   /** Says how it ended once the component that sent it is gone, or its view hidden (`ViewActive`). `why` names no word of the search. */
-  whenGone?: {source: RunSource; why: (error: Error) => string};
+  whenGone?: {source: RunSource; why: (error: Error, input: TInput) => string};
   /** A run of a source: one at a time in the project, whatever sent it. */
   run?: {source: RunSource; from: RunFrom};
 }
@@ -87,10 +87,10 @@ export function useSearchWrite<TInput>(
     onError: (error, input, signIn) => {
       if (isStillTheirs(signIn)) onRefused?.(error, input);
     },
-    onSettled: async (started, error, _input, signIn) => {
+    onSettled: async (started, error, input, signIn) => {
       const tell = () => {
         if (!whenGone || !isStillTheirs(signIn)) return;
-        if (error) toastRunEnded(whenGone.source, whenGone.why(error));
+        if (error) toastRunEnded(whenGone.source, whenGone.why(error, input));
         else if (started?.import_status === 'failed') toastRunEnded(whenGone.source, t('search', 'savedNotStarted'));
         else return;
         setTold(true);
@@ -132,12 +132,14 @@ interface RowRun extends PubmedRun {
    * press reads the protocol and the searches again and sends only when both still allow this run.
    */
   checked?: {seen: string[]; working: StrategyRead | null};
+  /** Whose query it is, of a run of the row. */
+  from?: QueryOnOffer['from'];
 }
 
 async function sendRun(
   client: QueryClient,
   projectId: string,
-  {checked, ...run}: RowRun,
+  {checked, from: _from, ...run}: RowRun,
 ): Promise<ErrorResult<SearchStarted>> {
   if (!checked) return runPubmedQuery(projectId, run);
   const now = await readAgain(client, projectId).catch(() => null);
@@ -157,7 +159,7 @@ export function useRunPubmedQuery(
     why = runErrorMessage,
     from = 'paste',
     onRefused,
-  }: {why?: (error: Error) => string; from?: 'paste' | 'plan'} & Pick<SearchWriteEnds<PubmedRun>, 'onRefused'> = {},
+  }: {why?: (error: Error, run: RowRun) => string; from?: 'paste' | 'plan'} & Pick<SearchWriteEnds<PubmedRun>, 'onRefused'> = {},
 ) {
   const client = useQueryClient();
   return useSearchWrite(projectId, (run: RowRun) => sendRun(client, projectId, run), {

@@ -41,6 +41,8 @@ export interface PubmedPlanSource extends Pick<FreshSources, 'sources' | 'state'
   /** The strategy in Search; it is only read here. */
   reading: StrategyReading;
   offer: QueryOnOffer | null;
+  /** The person may save the strategy to the protocol. */
+  canSave: boolean;
   /** Held by the section: what a press said outlives the offer it was made on. */
   run: Pick<ReturnType<typeof useRunPubmedQuery>, 'isBusy' | 'error' | 'variables'>;
   /** A pasted query is running. */
@@ -65,7 +67,7 @@ interface PubmedPlanProps extends PubmedPlanSource {
 }
 
 export function PubmedPlan(props: PubmedPlanProps) {
-  const {projectId, sources, state, unread, saysUnread, reading, offer, run, pasteBusy, panel, onRun, onSearch, onOpenBox} = props;
+  const {projectId, sources, state, unread, saysUnread, reading, offer, canSave, run, pasteBusy, panel, onRun, onSearch, onOpenBox} = props;
   const {waiting, words, canReview, nameId} = props;
   const {read} = sources;
   const id = useId();
@@ -171,7 +173,7 @@ export function PubmedPlan(props: PubmedPlanProps) {
                 )}
               >
                 {over
-                  ? tooLargeMessage(counted.count, counted.limit)
+                  ? tooLargeMessage(counted.count, counted.limit, offer?.from)
                   : offer?.from === 'working'
                     ? fill(t('search', 'workingCount'), {records: recordsText(counted.count, false)})
                     : recordsText(counted.count, false)}
@@ -181,11 +183,11 @@ export function PubmedPlan(props: PubmedPlanProps) {
           </div>
           {run.error && !notSent && (
             <p role="alert" id={alertId} className="wrap-anywhere text-destructive">
-              {plannedRunMessage(run.error)}
+              {plannedRunMessage(run.error, run.variables?.from)}
             </p>
           )}
           {offers && offer?.from === 'working' && (
-            <p className="text-muted-foreground">{t('search', 'workingNotSaved')}</p>
+            <p className="text-muted-foreground">{t('search', canSave ? 'workingSaveIt' : 'workingNotSaved')}</p>
           )}
           {unsaved && <p id={unsavedId}>{t('search', 'workingUnsaved')}</p>}
         </div>

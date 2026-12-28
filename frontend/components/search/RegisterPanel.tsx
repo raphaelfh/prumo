@@ -7,7 +7,6 @@
 import {ChevronRight} from 'lucide-react';
 import {useEffect, useEffectEvent, useId, useRef, useState, type RefObject} from 'react';
 
-import {ErrorState} from '@/components/patterns/ErrorState';
 import {LINE_LINK} from '@/components/protocol/draftCopy';
 import {MayGo} from '@/components/search/MayGo';
 import type {Unread} from '@/components/search/PubmedPlan';
@@ -31,7 +30,6 @@ import {
   isTooLarge,
   registerErrorMessage,
   registerTooManyMessage,
-  strategyReadMessage,
 } from '@/lib/search/searchErrors';
 import type {BlocksStrategy} from '@/lib/search/strategyDocument';
 import {cn} from '@/lib/utils';
@@ -66,7 +64,7 @@ export function RegisterPanel(props: RegisterPanelProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
   useForgetRunOnClose(run);
-  const {page, document: strategy, loadError} = reading;
+  const {page, document: strategy} = reading;
   // A button that goes gives the title the focus it held.
   const focusTitle = () => heading.current?.focus();
 
@@ -92,19 +90,8 @@ export function RegisterPanel(props: RegisterPanelProps) {
       )}
 
       {!page ? (
-        loadError ? (
-          <div role="alert" id={unread?.id}>
-            <MayGo onGone={focusTitle} className="block">
-              <ErrorState
-                title={t('strategy', 'loadErrorTitle')}
-                message={strategyReadMessage(loadError)}
-                onRetry={reading.reload}
-              />
-            </MayGo>
-          </div>
-        ) : (
-          <StrategySkeleton />
-        )
+        // What could not be read is said below.
+        unread ? null : <StrategySkeleton />
       ) : strategy?.mode === 'blocks' ? (
         <ConceptSearch {...props} strategy={strategy} unreadId={unread?.id} />
       ) : strategy ? (
@@ -117,7 +104,7 @@ export function RegisterPanel(props: RegisterPanelProps) {
           </Button>
         </div>
       )}
-      {unread && (page || !loadError) && (
+      {unread && (
         <div role="alert" className="flex max-w-[36em] flex-wrap items-center gap-x-2 text-destructive">
           <p id={unread.id}>{unread.text}</p>
           <MayGo onGone={focusTitle}>
