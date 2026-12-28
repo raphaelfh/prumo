@@ -109,7 +109,7 @@ def run_section_extraction_task(self, payload_json: dict, user_id: str, trace_id
 - Never `asyncio.run` or the app-wide engine inside a task: a pooled engine reused across per-task loops raises "attached to a different loop". Build Supabase and DB clients inside the coroutine.
 - A new task module is registered in three places: `include=` and `task_routes` in `celery_app.py`, and its queue in the worker's `--queues`, documented in `docs/reference/deployment.md` § Services and set on the Coolify `prumo-worker` entrypoint. `tests/unit/test_celery_app_task_registry.py` and `test_celery_routes_drift.py` guard them. A worker started without `--queues` consumes only `celery`, so extractions, imports and exports never run: `cd backend && uv run celery -A app.worker.celery_app worker --loglevel=info --queues=extractions,imports,exports,celery`.
 - Arguments are primitives (uuid strings, dicts), never ORM objects. Tasks are idempotent: a retry re-enters with the same payload. `task_acks_late` is global, so each task's hard `time_limit` stays under the broker `visibility_timeout` (3600 s).
-- `.delay()` is synchronous; a failed enqueue answers 503 `SERVICE_UNAVAILABLE` (`endpoints/section_extraction.py`).
+- `.delay()` blocks: publish with `await publish(task, args, kwargs)` (`app/worker/publish.py`, gate `check_queue_calls.py`). It raises after 3 s at most and the message may still arrive, so the task leaves alone a row the caller failed. A failed enqueue answers 503 `SERVICE_UNAVAILABLE` (`endpoints/section_extraction.py`).
 
 ## Logging and config
 
