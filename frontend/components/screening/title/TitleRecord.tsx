@@ -51,8 +51,14 @@ function QueueRecord(props: RecordScreenProps) {
   useSetHeaderBack({label: home, onBack: goHome});
 
   const gone = useRecordGone();
-  // The home says that nothing is left. The empty queue is no place to come back to.
-  const leaves = state.loaded && open === null;
+  /** As this screen opened. */
+  const [arrived] = useState({notice, turn, open});
+  // The home says that nothing is left. The empty queue is no place to come back to. After a record
+  // was open here that is known at once. Before, the list may be an older one: its read, on its way
+  // since this screen opened, is waited for.
+  const hadRecord = arrived.open !== null || turn !== arrived.turn;
+  const isListRead = records.isSuccess && records.fetchStatus === 'idle';
+  const leaves = state.loaded && open === null && (hadRecord || isListRead);
   const leaveDone = useRef(goHome);
   useEffect(() => {
     leaveDone.current = () => go(phase, {}, {replace: true, state: gone});
@@ -62,7 +68,6 @@ function QueueRecord(props: RecordScreenProps) {
   }, [leaves]);
 
   // A record that was not there led here: said until the next step.
-  const [arrived] = useState({notice, turn});
   let refusal = notice?.kind === 'refused' || notice?.kind === 'gone' ? noticeText(notice) : null;
   if (gone && notice === arrived.notice && turn === arrived.turn) refusal = goneText(gone);
 
@@ -122,8 +127,9 @@ function QueueRecord(props: RecordScreenProps) {
   let unread;
   if (open !== null && record.isError) {
     unread = {text: t('screeningRead', 'recordNotLoaded'), focus: true, onRetry: () => void record.refetch()};
-  } else if (!state.loaded && records.isError) {
-    unread = {text: t('screeningHome', 'loadError'), onRetry: () => void records.refetch()};
+  } else if (open === null && !leaves && (records.isError || records.isPaused)) {
+    // Offline the read is paused, and goes on by itself.
+    unread = {text: t('screeningHome', 'loadError'), isList: true, onRetry: () => void records.refetch()};
   }
 
   return (
