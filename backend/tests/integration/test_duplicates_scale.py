@@ -382,7 +382,8 @@ _AUTHORS = [f"Surname{n} AB" for n in range(8)]
 
 def _translated_rows(project_id: UUID, case: str) -> list[dict[str, Any]]:
     """20,000 records of one year, each with a title of its own and a TT; one author has all of
-    them, or those that share a TT."""
+    them, or those that share a TT. Each is younger than the one before, so the first is kept."""
+    first = datetime(2026, 1, 1, tzinfo=UTC)
     rng = random.Random(1)
     words = ["".join(rng.choices("abcdefghijklmnopqrstuvwxyz", k=8)) for _ in range(5_000)]
     titles = [" ".join(rng.choices(words, k=9)) for _ in range(_RECORDS)]
@@ -404,11 +405,34 @@ def _translated_rows(project_id: UUID, case: str) -> list[dict[str, Any]]:
             "title": title,
             "authors": [author],
             "publication_year": 2020,
+            "created_at": first + timedelta(seconds=n),
             "doi": f"10.1/{n}" if n < with_doi else None,
             "source_payload": {"ris_fields": {"TI": [title], "TT": [other], "AB": [_ABSTRACT]}},
         }
         for n, (title, other, author) in enumerate(zip(titles, named, authors, strict=True))
     ]
+
+
+async def _answer(db: AsyncSession, articles: list[UUID]) -> None:
+    """One include for each of ``articles``, on title and abstract."""
+    assignments = await db.scalars(
+        select(ScreeningAssignment.id).where(
+            ScreeningAssignment.article_id.in_(articles),
+            ScreeningAssignment.phase == TITLE_ABSTRACT,
+        )
+    )
+    await db.execute(
+        insert(ScreeningDecision),
+        [
+            {
+                "id": uuid4(),
+                "assignment_id": assignment,
+                "reviewer_id": SEED.primary_profile,
+                "decision": "include",
+            }
+            for assignment in assignments
+        ],
+    )
 
 
 @pytest.mark.performance
@@ -428,6 +452,16 @@ def _translated_rows(project_id: UUID, case: str) -> list[dict[str, Any]]:
             },
         ),
         (
+            # Each keep order gives its own pairs; the two that join both first records are shared.
+            "and_the_last_of_each_side_is_answered",
+            {
+                "title": _TITLED * (_TITLED - 1) // 2,
+                "translated_title": 2 * (_CROWD + _TITLED - 1)
+                - 2
+                + (_RECORDS - _CROWD - _TITLED) // 2,
+            },
+        ),
+        (
             "and_every_doi_differs",
             {
                 "title": _TITLED * (_TITLED - 1) // 2,
@@ -441,15 +475,19 @@ async def test_translated_titles_at_20k(
 ) -> None:
     """Time and memory grow with the records, not with the pairs of those that share a TT.
 
-    In the last two cases 3 million pairs share the title: one for each record is given, or none
-    when each has a DOI of its own, as in most files. The thousand equal titles are half a million
-    pairs of the title rule, which has no limit: they take the time.
+    In the last three cases 3 million pairs share the title: one or two for each record are given
+    (two when an answer changes which record is kept), or none when each has a DOI of its own, as
+    in most files. The thousand equal titles are half a million pairs of the title rule, which has
+    no limit: they take the time.
     In the first the title rule compares 20,000 records of one author: 9 tenths of the time.
     """
     slowed = 3 if os.environ.get("CI") or Coverage.current() else 1
     db = db_session
     project_id = await make_project(db)
-    await db.execute(insert(Article), _translated_rows(project_id, case))
+    rows = _translated_rows(project_id, case)
+    await db.execute(insert(Article), rows)
+    if case == "and_the_last_of_each_side_is_answered":
+        await _answer(db, [rows[_CROWD - 1]["id"], rows[_CROWD + _TITLED - 1]["id"]])
     await db.flush()
     started = time.perf_counter()
     sources = await DuplicateRepository(db).article_sources(project_id=project_id)
