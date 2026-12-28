@@ -1,6 +1,7 @@
 """Queuing the sweeps: bounded publish, batches, and a broker outage that never raises."""
 
-from unittest.mock import patch
+from collections.abc import Generator
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
@@ -9,40 +10,39 @@ from app.services import article_storage_sweep_service as svc
 from app.worker.tasks import storage_sweep_tasks as tasks
 
 
-def test_a_sweep_is_published_without_publish_retries() -> None:
+@pytest.fixture
+def publish() -> Generator[AsyncMock, None, None]:
+    with patch("app.worker.publish.publish", new=AsyncMock()) as published:
+        yield published
+
+
+async def test_a_sweep_is_published(publish: AsyncMock) -> None:
     pid, aid = uuid4(), uuid4()
-    with patch.object(tasks.sweep_unregistered_objects_task, "apply_async") as publish:
-        svc.enqueue_storage_sweep(project_id=pid, article_id=aid)
-    publish.assert_called_once_with(args=(str(pid), str(aid)), retry=False)
+    await svc.enqueue_storage_sweep(project_id=pid, article_id=aid)
+    publish.assert_awaited_once_with(tasks.sweep_unregistered_objects_task, (str(pid), str(aid)))
 
 
-def test_deleted_articles_are_queued_in_batches_without_publish_retries() -> None:
+async def test_deleted_articles_are_queued_in_batches(publish: AsyncMock) -> None:
     pid = uuid4()
     ids = [uuid4() for _ in range(250)]
-    with patch.object(tasks.cleanup_deleted_articles_task, "apply_async") as publish:
-        svc.enqueue_deleted_article_cleanup(project_id=pid, article_ids=ids)
-    sizes = [len(c.kwargs["args"][1]) for c in publish.call_args_list]
-    assert sizes == [svc.CLEANUP_BATCH, svc.CLEANUP_BATCH, 50]
+    await svc.enqueue_deleted_article_cleanup(project_id=pid, article_ids=ids)
+    batches = [c.args[1][1] for c in publish.await_args_list]
+    assert [len(batch) for batch in batches] == [svc.CLEANUP_BATCH, svc.CLEANUP_BATCH, 50]
     assert svc.CLEANUP_BATCH == 100
-    assert all(c.kwargs["retry"] is False for c in publish.call_args_list)
-    flat = [i for c in publish.call_args_list for i in c.kwargs["args"][1]]
-    assert flat == [str(i) for i in ids]
+    assert [i for batch in batches for i in batch] == [str(i) for i in ids]
 
 
-def test_a_broker_outage_stops_the_batches_and_never_raises() -> None:
-    with patch.object(
-        tasks.cleanup_deleted_articles_task, "apply_async", side_effect=OSError("redis down")
-    ) as publish:
-        svc.enqueue_deleted_article_cleanup(
-            project_id=uuid4(), article_ids=[uuid4() for _ in range(250)]
-        )
-    assert publish.call_count == 1  # no point retrying 2 more times against a dead broker
+async def test_a_broker_outage_stops_the_batches_and_never_raises(publish: AsyncMock) -> None:
+    publish.side_effect = OSError("redis down")
+    await svc.enqueue_deleted_article_cleanup(
+        project_id=uuid4(), article_ids=[uuid4() for _ in range(250)]
+    )
+    assert publish.await_count == 1  # no point retrying 2 more times against a dead broker
 
 
-def test_no_deleted_articles_queue_nothing() -> None:
-    with patch.object(tasks.cleanup_deleted_articles_task, "apply_async") as publish:
-        svc.enqueue_deleted_article_cleanup(project_id=uuid4(), article_ids=[])
-    publish.assert_not_called()
+async def test_no_deleted_articles_queue_nothing(publish: AsyncMock) -> None:
+    await svc.enqueue_deleted_article_cleanup(project_id=uuid4(), article_ids=[])
+    publish.assert_not_awaited()
 
 
 @pytest.mark.parametrize("limit", [tasks._SOFT_TIME_LIMIT_SECONDS_CLEANUP])

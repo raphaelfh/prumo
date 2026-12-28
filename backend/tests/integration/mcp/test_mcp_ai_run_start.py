@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
@@ -50,7 +51,7 @@ def _ready(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def kicks(monkeypatch: pytest.MonkeyPatch) -> list[UUID]:
     seen: list[UUID] = []
-    monkeypatch.setattr(ai_runs, "kick_batch", seen.append)
+    monkeypatch.setattr(ai_runs, "kick_batch", AsyncMock(side_effect=seen.append))
     return seen
 
 
@@ -139,7 +140,9 @@ async def test_the_kick_runs_after_the_commit(
         events.append("commit")
 
     monkeypatch.setattr(AsyncSession, "commit", commit)
-    monkeypatch.setattr(ai_runs, "kick_batch", lambda _batch_id: events.append("kick"))
+    monkeypatch.setattr(
+        ai_runs, "kick_batch", AsyncMock(side_effect=lambda _batch_id: events.append("kick"))
+    )
 
     structured(await _start(mcp_client, pat_primary_rw_ai_run, plan))
 

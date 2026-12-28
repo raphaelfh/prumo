@@ -165,6 +165,7 @@ function ReaderInteractions({
   const caseSensitive = useViewerStore((s) => s.search.options.caseSensitive);
   const wholeWords = useViewerStore((s) => s.search.options.wholeWords);
   const activeIndex = useViewerStore((s) => s.search.activeIndex);
+  const request = useViewerStore((s) => s.searchRequest);
 
   const rangesRef = useRef<Range[]>([]);
   // The reader mounts every page section, so the DOM knows where pages are.
@@ -177,7 +178,7 @@ function ReaderInteractions({
   });
 
   // Find-in-document: recompute matches when the query, options, mode, or the
-  // rendered blocks change. Highlights live in the CSS Custom Highlight registry
+  // rendered blocks change, or a find is asked for again. Highlights live in the CSS Custom Highlight registry
   // (no-op where unsupported); the count flows to the store so the shared search
   // bar shows "n / N".
   useEffect(() => {
@@ -205,7 +206,7 @@ function ReaderInteractions({
       }
     }, 200);
     return () => clearTimeout(timer);
-  }, [rootRef, mode, query, caseSensitive, wholeWords, blocks, storeApi, scrollTo]);
+  }, [rootRef, mode, query, caseSensitive, wholeWords, request, blocks, storeApi, scrollTo]);
 
   // Move the active highlight + reveal it as the user steps through matches
   // (next/prev). Re-anchors first if a re-render detached the stored Ranges

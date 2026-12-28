@@ -77,7 +77,8 @@ export function PrumoPdfViewer({
   onRetried,
   quiet,
 }: PrumoPdfViewerProps) {
-  const [searchOpen, setSearchOpen] = useState(false);
+  /** `asked`: opened by the store's `openSearch`, so the focus is elsewhere. */
+  const [find, setFind] = useState<'closed' | 'typed' | 'asked'>('closed');
   const [searchFocusRequest, setSearchFocusRequest] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -92,7 +93,7 @@ export function PrumoPdfViewer({
       const root = rootRef.current;
       if (!root || !root.isConnected || root.offsetParent === null) return;
       e.preventDefault();
-      setSearchOpen(true);
+      setFind('typed');
       // Every press claims the find box, not just the one that opens it: a
       // reviewer whose caret is back in the form hits ⌘F again to type a new
       // query, and the browser's own find is suppressed either way.
@@ -109,14 +110,20 @@ export function PrumoPdfViewer({
           <Toolbar
             leading={toolbarLeading}
             center={toolbarCenter}
-            onSearchToggle={() => setSearchOpen((v) => !v)}
+            onSearchToggle={() => setFind((was) => (was === 'typed' ? 'closed' : 'typed'))}
             externalLink={externalLink}
             menuItems={toolbarMenuItems}
             expanded={expanded}
             onToggleExpand={onToggleExpand}
           />
         )}
-        <SearchBar open={searchOpen} focusRequest={searchFocusRequest} onClose={() => setSearchOpen(false)} />
+        <SearchBar
+          open={find !== 'closed'}
+          asked={find === 'asked'}
+          focusRequest={searchFocusRequest}
+          onAsked={() => setFind('asked')}
+          onClose={() => setFind('closed')}
+        />
         <ViewerContent
           readerBlocks={readerBlocks}
           readerLoading={readerLoading}

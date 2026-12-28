@@ -253,14 +253,7 @@ async def db_client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, Non
 
 
 @pytest.fixture(autouse=True)
-def _queue_answers() -> Generator[MagicMock, None, None]:
-    """An upload asks the queue before it publishes; the tests run without a broker."""
-    with patch("app.services.article_file_service.is_queue_available", return_value=True) as probe:
-        yield probe
-
-
-@pytest.fixture(autouse=True)
-def _no_storage_sweep_enqueue() -> Generator[MagicMock, None, None]:
+def _no_storage_sweep_enqueue() -> Generator[AsyncMock, None, None]:
     """A registration queues a storage sweep: never reach a broker from a test.
 
     Tests of the enqueue itself read this mock or patch the name again.

@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 owner: '@raphaelfh'
 ---
 
@@ -125,6 +125,7 @@ All shortcut handlers MUST use the shared `useKeyboardShortcuts` hook so input-f
 - **Single keys off:** a person can switch off every key pressed without `⌘` or `Ctrl` that types a character, and the `G` sequences (WCAG 2.1.4). Enter, Esc, arrows and mod chords stay. `lib/singleKeys.ts` keeps it in the browser as `prumo:single-keys`; `KbdBadge` and `IconButton` then drop the hint of such a key; a control that says its key in text or sets `aria-keyshortcuts` itself reads `useSingleKeys()`.
 - **One press, one answer:** keys that store an answer also pass `useAnswerGuard(subject, {sameKeyMs, burstMs})`, which refuses them for 350 ms after a new subject, while there is none, and in a burst of the same key.
 - **A key that asks first:** at full text `E` opens the question for the main reason and a digit picks it, so a bare digit stores nothing. While it is asked only the digits, Esc (cancels), `?` and the focused control's own Enter work. The question takes the focus on its heading, so Enter picks nothing by accident. `N` is Not retrieved, only where it is offered; `J` skips.
+- **Key terms:** at title and abstract `1` to `9` light the words of that criterion, and again to turn them off; they answer nothing, and at full text, where a digit is a reason, they are not bound. While the menu "Add as key term to" is open its digits pick the criterion: it listens in the capture phase and stops the key. `W` opens and closes the Key terms view beside any other, on the home too; with words selected it opens that menu. `H` shows and hides the underlines while reading.
 - **Reading keys:** Space, Shift+Space, Page Up and Down, Up, Down, Home and End scroll the PDF while the focus is on the record's title or the page itself, so nobody has to press Tab or click first. They store nothing and work with single keys off; a field, a button or the panel keeps its own.
 
 ## 8. Accessibility

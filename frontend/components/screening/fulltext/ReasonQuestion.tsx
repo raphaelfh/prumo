@@ -1,6 +1,7 @@
 /**
  * Criteria at full text, which is also the question for the main reason of an Exclude. The reasons
- * are numbered from the start; `asked` makes the rows buttons. Nothing moves and no number changes.
+ * are numbered from the start; `asked` makes the rows buttons and takes the key terms away. No number
+ * changes.
  * The place it stands in has the one heading over it, and puts `QuestionHeading` there while it is
  * asked. It only draws: `useAnswerKeys` holds the question and its digits.
  */
@@ -9,9 +10,12 @@ import {useLayoutEffect, useRef} from 'react';
 import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
 import {NOT_MET, reasonGroups, type GivenReason, type ReasonGroup} from '@/lib/screening/reasons';
+import type {CriterionSide, TermsInRecord} from '@/lib/screening/termMarks';
 import {cn} from '@/lib/utils';
 
+import {AlsoUnderlined, FoundTerms} from '../terms/FoundTerms';
 import type {ScreeningCriteria} from '../title/CriteriaView';
+import {CRITERION_BUTTON, CRITERION_ROW} from '../title/criterionRow';
 
 export interface ReasonQuestionProps {
   criteria: ScreeningCriteria;
@@ -23,9 +27,13 @@ export interface ReasonQuestionProps {
   /** The id of its `QuestionHeading`, which names the group while it is asked. */
   headingId: string;
   onPick: (reason: string) => void;
+  /** The key terms in title and abstract, listed under their criterion while nothing is asked. */
+  found?: TermsInRecord | null;
 }
 
 const NONE: readonly GivenReason[] = [];
+/** The groups that hold criteria of the protocol. */
+const SIDES: Partial<Record<ReasonGroup['under'], CriterionSide>> = {include: 'include', exclude: 'exclude'};
 
 /** `Other` closes the list without a heading. */
 function headingOf(under: ReasonGroup['under']): string | null {
@@ -34,9 +42,6 @@ function headingOf(under: ReasonGroup['under']): string | null {
   if (under === 'usual') return t('screeningRead', 'reasonsUsual');
   return under === 'gone' ? t('screeningRead', 'reasonsGone') : null;
 }
-
-const ROW =
-  'flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left leading-5 text-foreground [@media(pointer:coarse)]:py-3';
 
 /** The question, in the place of the heading "Criteria". It takes the focus, so that a second Enter picks nothing. */
 export function QuestionHeading({id, criteria}: {id: string; criteria: ScreeningCriteria}) {
@@ -49,7 +54,16 @@ export function QuestionHeading({id, criteria}: {id: string; criteria: Screening
   );
 }
 
-export function ReasonQuestion({criteria, reasons, given = NONE, asked, headingId, onPick}: ReasonQuestionProps) {
+export function ReasonQuestion({criteria, reasons, given = NONE, asked, headingId, onPick, found}: ReasonQuestionProps) {
+  const termsOf = (under: ReasonGroup['under'], text: string) => {
+    const side = SIDES[under];
+    const terms = asked || !side ? undefined : found?.of(side, text)?.terms;
+    return terms && terms.length > 0 && (
+      <div className="pb-1.5 pl-9 pr-2 leading-5">
+        <FoundTerms terms={terms} />
+      </div>
+    );
+  };
   return (
     <div role={asked ? 'group' : undefined} aria-labelledby={asked ? headingId : undefined} className="flex flex-col gap-3 text-[13px]">
       {reasonGroups(criteria, reasons, given).map(({under, lines, rows}) => {
@@ -84,26 +98,29 @@ export function ReasonQuestion({criteria, reasons, given = NONE, asked, headingI
                         type="button"
                         onKeyDown={refuseHeldEnter}
                         onClick={() => onPick(reason)}
-                        className={cn(ROW, 'hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring')}
+                        className={cn(CRITERION_ROW, CRITERION_BUTTON)}
                       >
                         {row}
                       </button>
                     ) : (
-                      <div className={ROW}>{row}</div>
-                    )}
+                      <div className={CRITERION_ROW}>{row}</div>
+                    )}{' '}
+                    {termsOf(under, isUnmet ? reason.slice(NOT_MET.length) : reason)}
                   </li>
                 );
               })}
               {lines.map((line) => (
                 // Under the text of the numbered rows.
-                <li key={line} className="py-1.5 pl-9 pr-2 leading-5 text-foreground">
-                  {line}
+                <li key={line}>
+                  <p className="py-1.5 pl-9 pr-2 leading-5 text-foreground">{line}</p>
+                  {termsOf(under, line)}
                 </li>
               ))}
             </ul>
           </section>
         );
       })}
+      {!asked && found && <AlsoUnderlined terms={found.others} />}
     </div>
   );
 }

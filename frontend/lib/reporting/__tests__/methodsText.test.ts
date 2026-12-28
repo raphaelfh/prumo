@@ -309,6 +309,30 @@ describe('buildMethodsText: eligibility changes after screening began', () => {
   });
 });
 
+describe('the key terms the AI suggested', () => {
+  const PLACE = /^At full text, /;
+  const lines = (term_suggestions?: MethodsFacts['term_suggestions']) =>
+    buildMethodsText({...FACTS, term_suggestions}, NO_AI, null).split('\n');
+  const said = (suggested: number, used: number) =>
+    lines({suggested, used}).filter((line) => !lines().includes(line));
+
+  it.each([
+    [12, 5, 'The AI suggested 12 key terms to underline in the text; 5 were used.'],
+    [1, 1, 'The AI suggested 1 key term to underline in the text; 1 was used.'],
+    [2, 0, 'The AI suggested 2 key terms to underline in the text; 0 were used.'],
+    [1200, 1, 'The AI suggested 1,200 key terms to underline in the text; 1 was used.'],
+  ])('%i suggested and %i used is one sentence before full text', (suggested, used, text) => {
+    expect(said(suggested, used)).toEqual([text]);
+    const all = lines({suggested, used});
+    expect(all[all.indexOf(text) + 1]).toMatch(PLACE);
+  });
+
+  it('is left out when held back, and with a server that has no such field', () => {
+    expect(lines(null)).toEqual(lines());
+    expect(lines().join()).not.toContain('key term');
+  });
+});
+
 describe('the order of the records', () => {
   type Sorting = NonNullable<MethodsFacts['sorting']>;
   const RANDOM = 'Records were listed in random order.';

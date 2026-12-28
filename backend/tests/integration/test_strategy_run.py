@@ -30,6 +30,7 @@ from app.services.search.render.pubmed import render_query
 from app.services.search.strategy import save_strategy
 from app.utils.opaque_cursor import INT4_MAX
 from app.worker import queue_health
+from tests.fakes.queue import published
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.protocol_search import (
     commit_frozen,
@@ -115,7 +116,7 @@ async def project(
 ) -> AsyncIterator[_Project]:
     monkeypatch.setattr(settings, "NCBI_EMAIL", "dev@prumo.test")
     monkeypatch.setattr(queue_health, "is_queue_available", lambda: True)
-    monkeypatch.setattr(pubmed_import.import_pubmed_task, "delay", MagicMock())
+    monkeypatch.setattr(pubmed_import.import_pubmed_task, "apply_async", published(MagicMock()))
     during: list[Callable[[], Awaitable[None]]] = []
 
     async def while_pubmed_answers() -> None:

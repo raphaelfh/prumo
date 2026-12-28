@@ -77,7 +77,7 @@ class ScreeningAiRunner:
         llm: StructuredCall,
         sink: UsageSink,
         model_for: ModelFor,
-        enqueue: Callable[[UUID], None],
+        enqueue: Callable[[UUID], Awaitable[None]],
         lock_timeout_ms: int = 5000,
     ) -> None:
         self.db = db
@@ -97,7 +97,7 @@ class ScreeningAiRunner:
                 return StepResult.CONTENDED
             result, remaining = await self._step(run_id)
         if result is StepResult.PROCESSED and remaining:
-            self.enqueue(run_id)  # after the lock is released: the next step takes it
+            await self.enqueue(run_id)  # after the lock is released: the next step takes it
         return result
 
     async def _step(self, run_id: UUID) -> tuple[StepResult, int]:

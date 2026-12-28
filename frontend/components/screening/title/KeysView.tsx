@@ -15,6 +15,9 @@ const TITLE_KEYS = [
   [['B'], 'keyLookAgain'],
   [['J'], 'keyNext'],
   [['K'], 'keyPrevious'],
+  [['1', '9'], 'keyCriterion'],
+  [['H'], 'keyMarks'],
+  [['W'], 'keyTerms'],
   [['Space'], 'keyCheck'],
   [['Enter'], 'keyEnter'],
   [['Esc'], 'keyEsc'],
@@ -30,6 +33,8 @@ const FULL_TEXT_KEYS = [
   [['B'], 'keyLookAgain'],
   [['J'], 'keySkip'],
   [['K'], 'keyPrevious'],
+  [['H'], 'keyMarks'],
+  [['W'], 'keyTerms'],
   [['Space', 'Shift+Space', 'Page Up', 'Page Down', 'Up', 'Down', 'Home', 'End'], 'keyScroll'],
   [['R'], 'keyTurnPage'],
   [['mod+F'], 'keySearchPdf'],
@@ -47,7 +52,7 @@ export function KeysView({phase}: {phase: ScreeningPhase}) {
       <dl className="flex flex-col gap-2">
         {rows.map(([bound, label]) => {
           if (!singleKeys && bound[0].length === 1) return null;
-          const isDigits = label === 'keyReason';
+          const isDigits = label === 'keyReason' || label === 'keyCriterion';
           const keys = bound.map((key) => key.replace('mod', modifierLabel()));
           return (
             <div key={label} className="flex items-center justify-between gap-2">

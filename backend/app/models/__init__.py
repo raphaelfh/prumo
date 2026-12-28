@@ -79,6 +79,7 @@ from app.models.screening import (
     ScreeningPolicy,
 )
 from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
+from app.models.screening_term import ScreeningTerm, ScreeningTermRun
 from app.models.search_run import SearchRun
 from app.models.search_strategy import SearchStrategy
 from app.models.search_strategy_version import SearchStrategyVersion
@@ -151,6 +152,8 @@ __all__ = [
     "ScreeningDecision",
     "ScreeningOrder",
     "ScreeningPolicy",
+    "ScreeningTerm",
+    "ScreeningTermRun",
     "SearchRun",
     "SearchStrategy",
     "SearchStrategyVersion",
