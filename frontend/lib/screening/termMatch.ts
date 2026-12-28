@@ -1,0 +1,256 @@
+/**
+ * Finds key terms in a text: the twin of `backend/app/services/screening_term_match.py`.
+ *
+ * This side marks, that side counts, and `backend/tests/fixtures/screening_term_cases.json`
+ * holds both to the same rule: change one side only and the other one's test fails. No
+ * language is known, so the rules are small and closed: whole words, folded, with one
+ * spelling and a light plural on the last word.
+ */
+import {foldChar} from '@/lib/text/fold';
+
+const MAX_TERM_CHARS = 80;
+const MAX_TERM_WORDS = 8;
+
+export interface FoundTerm {
+  /** Offsets into the text as it was given. */
+  start: number;
+  end: number;
+  term: string;
+}
+
+type Kind = 'run' | 'solo' | 'mark' | 'join' | 'other';
+
+interface Word {
+  cased: string;
+  /** A letter of a script written without spaces. */
+  solo: boolean;
+  /** What stands between it and the word before. */
+  gap: 'none' | 'join' | 'break';
+  start: number;
+  end: number;
+}
+
+interface Term {
+  term: string;
+  lower: string[];
+  /** An abbreviation, which only capitals match. */
+  capitals: string | null;
+  /** Too short for a plural. */
+  exact: boolean;
+}
+
+/** The zero-width characters: unseen in the text, never part of a word. */
+const UNSEEN = /[\u200b-\u200d\u2060\ufeff]/;
+const COMBINING = /[\u0300-\u036f]/;
+const NEW_PARAGRAPH = /[\n\r\u2028\u2029]/;
+/** Spaces, dashes, the minus sign and the apostrophes. */
+const JOIN = /[ \p{Pd}\u2212'\u2018\u2019\uff07]/u;
+/**
+ * Scripts where each letter is one word: Thai, Lao, Burmese, Khmer, Han, Hiragana and
+ * Katakana. The ranges are those of the server, which has no table of scripts.
+ */
+const NO_SPACES =
+  /[\u0e01-\u0edf\u1000-\u109f\u1780-\u17ff\u2e80-\u2fdf\u3005-\u3007\u3021-\u3029\u3038-\u303b\u3041-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\ua9e0-\ua9ff\uaa60-\uaa7f\uf900-\ufaff\uff66-\uff9f\u{20000}-\u{323af}]/u;
+
+const IRREGULAR = new Map([
+  ['women', 'woman'],
+  ['men', 'man'],
+  ['children', 'child'],
+  ['mice', 'mouse'],
+  ['feet', 'foot'],
+  ['teeth', 'tooth'],
+  ['analyses', 'analysis'],
+  ['diagnoses', 'diagnosis'],
+  ['metastases', 'metastasis'],
+  ['criteria', 'criterion'],
+]);
+
+function kindOf(ch: string): Kind {
+  if (/\p{M}/u.test(ch)) return 'mark';
+  if (/\p{L}/u.test(ch)) return NO_SPACES.test(ch) ? 'solo' : 'run';
+  if (/\p{N}/u.test(ch)) return 'run';
+  return JOIN.test(ch) ? 'join' : 'other';
+}
+
+/** The folded characters of `ch` with what each is; empty when it is dropped. */
+function readChar(ch: string): [string, Kind][] {
+  if (UNSEEN.test(ch) || COMBINING.test(ch)) return [];
+  if (NEW_PARAGRAPH.test(ch)) return [[' ', 'other']];
+  return [...foldChar(ch)].map((folded) => [folded, kindOf(folded)]);
+}
+
+function split(text: string): Word[] {
+  const read = new Map<string, [string, Kind][]>();
+  const words: Word[] = [];
+  let gap: Word['gap'] = 'none';
+  let inside = false; // the character before belongs to the last word
+  let at = 0;
+  for (const ch of text) {
+    const start = at;
+    at += ch.length;
+    if (COMBINING.test(ch)) {
+      if (inside) words[words.length - 1].end = at;
+      continue;
+    }
+    let folds = read.get(ch);
+    if (!folds) read.set(ch, (folds = readChar(ch)));
+    for (const [folded, kind] of folds) {
+      if (kind === 'join' || kind === 'other') {
+        if (kind === 'other') gap = 'break';
+        else if (gap === 'none') gap = 'join';
+        inside = false;
+        continue;
+      }
+      const last = words[words.length - 1];
+      if (inside && (kind === 'mark' || (kind === 'run' && !last.solo))) {
+        last.cased += folded;
+        last.end = at;
+        continue;
+      }
+      words.push({cased: folded, solo: kind === 'solo', gap, start, end: at});
+      gap = 'none';
+      inside = true;
+    }
+  }
+  return words;
+}
+
+const sizeOf = (word: string) => [...word].length;
+
+/** The one spelling of a folded word: British and American forms give the same text. */
+function spelled(word: string): string {
+  const size = sizeOf(word);
+  if (size < 5) return word;
+  let out = word.replace(/[ao]e/g, 'e');
+  if (size >= 6) out = out.replace(/our(?=(?:s|al|ed)?$)/, 'or');
+  return out
+    .replace(/is(?=(?:e|ed|es|er|ers|ing|ation|ations)$)/, 'iz')
+    .replace(/ys(?=(?:e|ed|es|er|ers|ing)$)/, 'yz');
+}
+
+/** What `word` may be the plural of, in the one spelling. */
+function singulars(word: string): string[] {
+  const size = sizeOf(word);
+  const found: string[] = [];
+  const irregular = IRREGULAR.get(word);
+  if (irregular) found.push(irregular);
+  if (size >= 4 && /s$/.test(word) && !/(?:ss|us|is)$/.test(word)) found.push(word.slice(0, -1));
+  if ((size >= 6 && /(?:s|x|ch|sh)es$/.test(word)) || (size >= 7 && /[rn]es$/.test(word))) {
+    found.push(word.slice(0, -2));
+  }
+  if (size >= 5 && /ies$/.test(word)) found.push(`${word.slice(0, -3)}y`);
+  return found.map(spelled);
+}
+
+interface Forms {
+  own: string;
+  singular: string[];
+}
+
+const formsOf = (word: string): Forms => ({own: spelled(word), singular: singulars(word)});
+
+const same = (one: Forms, other: Forms, plural: boolean) =>
+  one.own === other.own ||
+  (plural && (other.singular.includes(one.own) || one.singular.includes(other.own)));
+
+function parse(term: string): Term {
+  const words = split(term);
+  const only = words.length === 1 ? words[0].cased : '';
+  return {
+    term,
+    lower: words.map((word) => word.cased.toLowerCase()),
+    // 2 to 5 capitals or digits, one capital at least.
+    capitals: /^[\p{Lu}\p{N}]{2,5}$/u.test(only) && /\p{Lu}/u.test(only) ? only : null,
+    exact: sizeOf(words.map((word) => word.cased).join('')) <= 3,
+  };
+}
+
+/** What makes two typed terms the same term; an abbreviation keeps its capitals. */
+export function termKey(term: string): string {
+  const {capitals, lower} = parse(term);
+  return capitals ?? lower.join(' ');
+}
+
+/** 2 to 80 characters and at most 8 words; a run of letters without spaces is one word. */
+export function fitsLimits(term: string): boolean {
+  const words = split(term);
+  const count = words.filter(
+    (word, at) => !(word.solo && word.gap === 'none' && at > 0 && words[at - 1].solo),
+  ).length;
+  const size = sizeOf(term);
+  return size >= 2 && size <= MAX_TERM_CHARS && count >= 1 && count <= MAX_TERM_WORDS;
+}
+
+/** Every place that is marked, in the order of the text. No letter has two marks: the
+ * longest match wins, then the one that starts first, then the first in `terms`. */
+export function findTerms(text: string, terms: readonly string[]): FoundTerm[] {
+  const words = split(text);
+  const known = new Map<string, Forms>();
+  const forms = (word: string): Forms => {
+    let found = known.get(word);
+    if (!found) known.set(word, (found = formsOf(word)));
+    return found;
+  };
+
+  // Terms by the forms of their first word, so a word of the text costs one look at the map.
+  const byForm = new Map<string, Set<number>>();
+  const byCapitals = new Map<string, number>();
+  const parsed = [...new Set(terms)].map(parse);
+  parsed.forEach(({capitals, lower}, at) => {
+    if (capitals !== null) byCapitals.set(capitals, at);
+    else if (lower.length > 0) {
+      const {own, singular} = forms(lower[0]);
+      for (const form of [own, ...singular]) {
+        const there = byForm.get(form);
+        if (there) there.add(at);
+        else byForm.set(form, new Set([at]));
+      }
+    }
+  });
+
+  const lower = words.map((word) => word.cased.toLowerCase());
+  const holds = ({lower: wanted, exact}: Term, from: number) =>
+    from + wanted.length <= words.length &&
+    wanted.every((word, place) => {
+      const at = from + place;
+      if (place > 0 && words[at].gap === 'break') return false;
+      if (exact) return lower[at] === word;
+      return same(forms(lower[at]), forms(word), place === wanted.length - 1);
+    });
+
+  const matches: (FoundTerm & {order: number})[] = [];
+  words.forEach((word, from) => {
+    const add = (order: number, size: number) =>
+      matches.push({
+        start: word.start,
+        end: words[from + size - 1].end,
+        term: parsed[order].term,
+        order,
+      });
+    for (const cased of [word.cased, word.cased.replace(/s$/, '')]) {
+      const order = byCapitals.get(cased);
+      if (order !== undefined) {
+        add(order, 1);
+        break;
+      }
+    }
+    const {own, singular} = forms(lower[from]);
+    const candidates = new Set([own, ...singular].flatMap((form) => [...(byForm.get(form) ?? [])]));
+    for (const order of candidates) {
+      if (holds(parsed[order], from)) add(order, parsed[order].lower.length);
+    }
+  });
+
+  matches.sort(
+    (a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start || a.order - b.order,
+  );
+  const taken = new Uint8Array(text.length);
+  const found: FoundTerm[] = [];
+  for (const {start, end, term} of matches) {
+    // Every match so far is as long or longer, so an overlap covers one of the two ends.
+    if (taken[start] || taken[end - 1]) continue;
+    taken.fill(1, start, end);
+    found.push({start, end, term});
+  }
+  return found.sort((a, b) => a.start - b.start);
+}

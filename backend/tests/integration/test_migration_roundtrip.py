@@ -1389,7 +1389,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0119_screening_orders"
+    expected_head = "0120_screening_terms"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -4911,3 +4911,120 @@ async def test_0119_screening_orders_roundtrip(
         await session.execute(text(f"DELETE FROM public.projects WHERE id = '{_R119_PROJECT}'"))
         await session.commit()
     assert await shape() == head
+
+
+# --- 0120: key terms of screening -------------------------------------------------
+_R120_TABLES = text(
+    "SELECT c.relname::text, c.relrowsecurity, "
+    "(SELECT array_agg(polname::text) FROM pg_policy WHERE polrelid = c.oid), "
+    "(SELECT array_agg(tgname::text) FROM pg_trigger WHERE tgrelid = c.oid AND NOT tgisinternal), "
+    "(SELECT array_agg(indexname::text ORDER BY indexname) FROM pg_indexes "
+    " WHERE schemaname = 'public' AND tablename = c.relname) "
+    "FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r' "
+    "AND c.relname IN ('screening_terms', 'screening_term_runs') ORDER BY c.relname"
+)
+_R120_PROFILE = "01200000-0000-4000-8000-000000000001"
+_R120_PROJECT = "01200000-0000-4000-8000-000000000002"
+_R120_ARTICLE = "01200000-0000-4000-8000-000000000003"
+_R120_RECORD = "01200000-0000-4000-8000-000000000004"
+_R120_RUN = "01200000-0000-4000-8000-000000000005"
+_R120_PERSON = (
+    "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES "
+    f"('{_R120_PROFILE}', 'terms-0120@integration-test.prumo.local', "
+    "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')",
+    "INSERT INTO public.profiles (id, email, full_name) VALUES "
+    f"('{_R120_PROFILE}', 'terms-0120@integration-test.prumo.local', 'Terms')",
+    "INSERT INTO public.projects (id, name, created_by_id, is_active) VALUES "
+    f"('{_R120_PROJECT}', 'Terms 0120', '{_R120_PROFILE}', true)",
+    "INSERT INTO public.articles (id, project_id, title) VALUES "
+    f"('{_R120_ARTICLE}', '{_R120_PROJECT}', 'Record')",
+    "INSERT INTO public.screening_assignments (id, project_id, article_id, phase) VALUES "
+    f"('{_R120_RECORD}', '{_R120_PROJECT}', '{_R120_ARTICLE}', 'title_abstract') "
+    "ON CONFLICT ON CONSTRAINT uq_screening_assignments_article_phase DO UPDATE SET id = excluded.id",
+)
+_R120_WRITTEN = (
+    "INSERT INTO public.screening_term_runs (id, project_id, created_by, request_id, "
+    f"criteria_hash, engine, prompt, deadline) VALUES ('{_R120_RUN}', '{_R120_PROJECT}', "
+    f"'{_R120_PROFILE}', gen_random_uuid(), '1-hash', '{{}}', '{{}}', clock_timestamp())",
+    "INSERT INTO public.screening_terms (project_id, person_id, kind, term_id, term, term_key, "
+    f"assignment_id) VALUES ('{_R120_PROJECT}', '{_R120_PROFILE}', 'added', "
+    f"gen_random_uuid(), 'Usual care', 'usual care', '{_R120_RECORD}')",
+    "INSERT INTO public.screening_terms (project_id, person_id, kind, run_id, candidate) "
+    f"VALUES ('{_R120_PROJECT}', '{_R120_PROFILE}', 'dismissed', '{_R120_RUN}', 0)",
+)
+_R120_COUNTS = text(
+    "SELECT (SELECT count(*) FROM public.screening_terms), "
+    "(SELECT count(*) FROM public.screening_term_runs), "
+    f"(SELECT count(*) FROM public.screening_assignments WHERE id = '{_R120_RECORD}')"
+)
+
+
+@pytest.mark.asyncio
+async def test_0120_screening_terms_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """The downgrade drops both tables with their rows and leaves the record they name; the
+    re-upgrade restores the head shape, empty and writable."""
+    session = migration_session
+    head = [
+        (
+            "screening_term_runs",
+            True,
+            None,
+            None,
+            [
+                "ix_screening_term_runs_created_by",
+                "screening_term_runs_pkey",
+                "uq_screening_term_runs_open",
+                "uq_screening_term_runs_request",
+            ],
+        ),
+        (
+            "screening_terms",
+            True,
+            None,
+            ["refuse_append_only_change"],
+            [
+                "ix_screening_terms_assignment_id",
+                "ix_screening_terms_person_id",
+                "ix_screening_terms_project_created",
+                "ix_screening_terms_run_id",
+                "screening_terms_pkey",
+            ],
+        ),
+    ]
+
+    async def rows(statement: TextClause = _R120_TABLES) -> list[tuple[object, ...]]:
+        found = [tuple(row) for row in (await session.execute(statement)).all()]
+        await session.rollback()
+        return found
+
+    async def write(statements: tuple[str, ...]) -> None:
+        for statement in statements:
+            await session.execute(text(statement))
+        await session.commit()
+
+    assert await rows() == head
+    try:
+        await write(_R120_PERSON + _R120_WRITTEN)
+        assert await rows(_R120_COUNTS) == [(2, 1, 1)]
+
+        _run_alembic("downgrade", "0120_screening_terms-1", database_url=migration_db_url)
+        assert await rows() == []
+
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        assert await rows() == head
+        assert await rows(_R120_COUNTS) == [(0, 0, 1)]
+        await write(_R120_WRITTEN)
+        assert await rows(_R120_COUNTS) == [(2, 1, 1)]
+    finally:
+        # The scratch database is shared by the whole session.
+        await session.rollback()
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        await write(
+            (
+                f"DELETE FROM public.projects WHERE id = '{_R120_PROJECT}'",
+                f"DELETE FROM public.profiles WHERE id = '{_R120_PROFILE}'",
+                f"DELETE FROM auth.users WHERE id = '{_R120_PROFILE}'",
+            )
+        )

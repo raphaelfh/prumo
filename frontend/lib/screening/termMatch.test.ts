@@ -1,0 +1,36 @@
+import {describe, expect, it} from 'vitest';
+import shared from '../../../backend/tests/fixtures/screening_term_cases.json';
+import {findTerms, fitsLimits, termKey} from './termMatch';
+
+/** The shared file counts Unicode characters; a string counts UTF-16 units. */
+const units = (text: string, characters: number) => [...text].slice(0, characters).join('').length;
+
+describe('findTerms', () => {
+  it.each(shared.cases.map((one) => [one.name, one] as const))('%s', (_name, {text, terms, found}) => {
+    expect(findTerms(text, terms)).toEqual(
+      found.map(({start, end, term}) => ({start: units(text, start), end: units(text, end), term})),
+    );
+  });
+
+  it('points at the letters as they are written', () => {
+    const text = '😀 the ﬁnal cafe\u0301 vi\u00adsit';
+    const written = findTerms(text, ['final', 'café', 'visit']).map(({start, end}) => text.slice(start, end));
+    expect(written).toEqual(['ﬁnal', 'cafe\u0301', 'vi\u00adsit']);
+  });
+
+  it('gives with 400 terms what each gives alone', () => {
+    const word = (n: number) => `w${n}x`;
+    const terms = Array.from({length: 400}, (_, n) => word(n));
+    const text = Array.from({length: 900}, (_, n) => word((n * 7) % 650)).join(' ');
+    const alone = terms.flatMap((term) => findTerms(text, [term])).sort((a, b) => a.start - b.start);
+    expect(alone.length).toBeGreaterThan(300);
+    expect(findTerms(text, terms)).toEqual(alone);
+  });
+});
+
+describe('termKey and fitsLimits', () => {
+  it.each(shared.terms.map((one) => [one.term, one] as const))('%s', (term, {key, fits}) => {
+    expect(termKey(term)).toBe(key);
+    expect(fitsLimits(term)).toBe(fits);
+  });
+});
