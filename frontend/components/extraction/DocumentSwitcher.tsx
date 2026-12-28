@@ -20,6 +20,7 @@ import {
   SelectItem,
   SelectTrigger,
 } from '@/components/ui/select';
+import { COARSE_HIT } from '@/components/ui/touch';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -62,6 +63,10 @@ export interface DocumentSwitcherProps {
   files: ArticleFileListItem[];
   selectedFileId: string | null;
   onSelect: (id: string) => void;
+  /** The menu closed, with or without a choice: the caller takes the focus, which else goes to the trigger. */
+  onClosed?: () => void;
+  /** The dot of each file in the menu says its parse status in words, where nothing announces it. */
+  namesStatus?: boolean;
   className?: string;
 }
 
@@ -71,10 +76,17 @@ function toStatus(s: string): ParseStatus {
   return s === 'parsed' || s === 'pending' || s === 'parse_failed' ? s : 'unknown';
 }
 
+function statusLabel(status: ParseStatus): string {
+  if (status === 'parsed') return t('pdf', 'docStatusReady');
+  return status === 'pending' ? t('pdf', 'docStatusPending') : t('pdf', 'docStatusFailed');
+}
+
 function DocumentSwitcherComponent({
   files,
   selectedFileId,
   onSelect,
+  onClosed,
+  namesStatus = false,
   className,
 }: DocumentSwitcherProps) {
   if (files.length === 0) {
@@ -92,7 +104,10 @@ function DocumentSwitcherComponent({
         size="sm"
         aria-label={t('pdf', 'docSwitcherAria')}
         className={cn(
-          'w-auto min-w-0 max-w-72 justify-center gap-1.5 font-medium data-[state=open]:border-muted-foreground [&>svg]:size-3.5',
+          COARSE_HIT,
+          // It stands in the viewer's 40px bar: painted 36px on touch, as the buttons beside it. It is
+          // no text box, so an iPhone does not zoom to it, and at 13px more of the name is read.
+          'relative w-auto min-w-0 max-w-72 [@media(pointer:coarse)]:min-h-9 [@media(pointer:coarse)]:text-[13px] justify-center gap-1.5 font-medium data-[state=open]:border-muted-foreground [&>svg]:size-3.5 [&>svg]:shrink-0',
           className,
         )}
       >
@@ -101,21 +116,35 @@ function DocumentSwitcherComponent({
         )}
         <span className="min-w-0 truncate">{selected ? fileLabel(selected) : ''}</span>
       </SelectTrigger>
-      <SelectContent>
-        {files.map((file) => (
-          <SelectItem key={file.id} value={file.id} className="text-[13px]">
-            <span className="flex items-center gap-2">
-              <span
-                aria-hidden
-                className={statusDot({ status: toStatus(file.extractionStatus) })}
-              />
-              <span className="truncate">{fileLabel(file)}</span>
-              <span className="ml-1 shrink-0 text-[10px] uppercase tracking-wide text-muted-foreground">
-                {roleLabel(file.fileRole)}
+      <SelectContent
+        onCloseAutoFocus={
+          onClosed &&
+          ((event) => {
+            event.preventDefault();
+            onClosed();
+          })
+        }
+      >
+        {files.map((file) => {
+          const status = toStatus(file.extractionStatus);
+          const named = namesStatus && status !== 'unknown' ? statusLabel(status) : undefined;
+          return (
+            <SelectItem key={file.id} value={file.id} className="text-[13px]">
+              <span className="flex items-center gap-2">
+                <span
+                  role={named && 'img'}
+                  aria-label={named}
+                  aria-hidden={named ? undefined : true}
+                  className={statusDot({ status })}
+                />
+                <span className="truncate">{fileLabel(file)}</span>
+                <span className="ml-1 shrink-0 text-[10px] uppercase tracking-wide text-muted-foreground">
+                  {roleLabel(file.fileRole)}
+                </span>
               </span>
-            </span>
-          </SelectItem>
-        ))}
+            </SelectItem>
+          );
+        })}
       </SelectContent>
     </Select>
   );
@@ -168,10 +197,7 @@ export function useParseStatus(
   return {
     status,
     isAvailable: status !== 'unknown',
-    label:
-      status === 'parsed' ? t('pdf', 'docStatusReady')
-      : status === 'pending' ? t('pdf', 'docStatusPending')
-      : t('pdf', 'docStatusFailed'),
+    label: statusLabel(status),
     hint:
       status === 'parsed' ? t('pdf', 'docReparseHint')
       : status === 'pending' ? t('pdf', 'docReparsePendingHint')
@@ -231,15 +257,15 @@ export function ParseStatusMenuItem({ control }: { control: ParseStatusControl }
 /**
  * The half of the re-parse control that must stay mounted while the ☰ menu
  * opens and closes: the confirm dialog, and the live region that announces the
- * parse status now that no toolbar button shows it.
+ * parse status now that no toolbar button shows it. `quiet` leaves that out.
  */
-export function ParseStatusOverlay({ control }: { control: ParseStatusControl }) {
+export function ParseStatusOverlay({ control, quiet = false }: { control: ParseStatusControl; quiet?: boolean }) {
   if (control.status === 'unknown') {
     return null;
   }
   return (
     <>
-      <span role="status" className="sr-only">{control.label}</span>
+      {!quiet && <span role="status" className="sr-only">{control.label}</span>}
       <AlertDialog open={control.confirmOpen} onOpenChange={control.setConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>

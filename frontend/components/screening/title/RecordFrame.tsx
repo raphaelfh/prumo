@@ -1,10 +1,14 @@
 /**
- * The page of one title/abstract record, for the queue and for a record opened by its address: the
- * text with its details, Criteria and the other panel views, the note, and the answer bar that
- * closes it. The caller says what the bar offers and what became of an answer.
+ * The page of one record, for the queue and for a record opened by its address: the text with its
+ * details, or at full text the PDF (`FullTextBody`), Criteria and the other panel views, the note, and
+ * the answer bar that closes it. The caller says what the bar offers and what became of an answer.
+ *
+ * At full text Criteria is also the question for the reason of an Exclude: asked in the panel where
+ * that is docked and open, else in a list that rises above the bar.
  *
  * The focus goes to the title of each record that opens, or to Retry when its answer was not saved,
- * unless the person is in the panel, Criteria or the note. The live region is `Announcer`.
+ * unless the person is in the panel, Criteria or the note. It goes there too when a question closes
+ * by anything but Cancel. The live region is `Announcer`.
  */
 import {Keyboard, ListChecks} from 'lucide-react';
 import {useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref} from 'react';
@@ -15,31 +19,45 @@ import {Button} from '@/components/ui/button';
 import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useIsPanelCover} from '@/hooks/use-mobile';
+import {useHeldWhile} from '@/hooks/useHeldWhile';
 import {isDialogOpen} from '@/hooks/useKeyboardShortcuts';
 import {useSidePanel} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
 import type {AnswerQueueState} from '@/lib/screening/answerQueue';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
 import {lastRecord} from '@/lib/screening/home';
+import {PLACE_PARAMS} from '@/lib/screening/place';
+import type {GivenReason} from '@/lib/screening/reasons';
 import {recordName} from '@/lib/screening/recordMeta';
-import type {ScreeningAssignmentRead, ScreeningConfigRead, ScreeningRecordsRead} from '@/services/screeningService';
+import {cn} from '@/lib/utils';
+import type {
+  ScreeningAssignmentRead,
+  ScreeningConfigRead,
+  ScreeningPhase,
+  ScreeningRecordsRead,
+} from '@/services/screeningService';
 
 import {AiSuggestionPanel} from '../AiSuggestionPanel';
-import {NoteField, useDecisionNoteForm} from '../DecisionNote';
-import {LoadingState, RecordHeading} from '../ScreeningParts';
+import {NoteField, useDecisionNoteForm} from '../NoteField';
+import {FullTextBody} from '../fulltext/FullTextBody';
+import type {AddPdf} from '../fulltext/NoPdf';
+import {QuestionHeading, ReasonQuestion} from '../fulltext/ReasonQuestion';
+import {decisionLabel, LoadingState, RecordHeading} from '../ScreeningParts';
 import {SetupButton} from '../SetupButton';
-import {StructuredAbstract} from '../StructuredAbstract';
 import {AnswerBar, type AnswerBarProps} from './AnswerBar';
 import type {Answer} from './AnswerMark';
 import {CriteriaView} from './CriteriaView';
 import {KeysView} from './KeysView';
-import {RecordDetails} from './RecordDetails';
+import {AbstractAndDetails, RecordAbstract, RecordDetails} from './RecordDetails';
+import {UnsavedLine} from './RecordRows';
 
 const CRITERIA_VIEW = 'criteria';
 const SETUP_VIEW = 'setup';
 const KEYS_VIEW = 'keys';
 
 export interface RecordScreenProps {
+  /** Left out, title/abstract. */
+  phase?: ScreeningPhase;
   projectId: string;
   config: ScreeningConfigRead;
   /** The panel views of the tab, Setup (`setup`) among them; Criteria and Keys are this screen's own. */
@@ -52,8 +70,8 @@ export function lastAnswered(
   given: AnswerQueueState['given'],
 ) {
   if (given) {
-    const {record, decision} = given;
-    return {name: record.name, articleId: record.articleId, answer: decision as Answer, undo: true};
+    const {record, decision, exclusionReason: reason} = given;
+    return {name: record.name, articleId: record.articleId, answer: decision as Answer, reason, undo: true};
   }
   const last = data ? lastRecord(data.rows, data.undoable) : null;
   return (
@@ -61,44 +79,41 @@ export function lastAnswered(
       name: recordName(last.row.first_author, last.row.publication_year, last.row.title),
       articleId: last.row.article_id,
       answer: last.row.my_decision as Answer,
+      reason: last.row.my_exclusion_reason,
       undo: last.undo,
     }
   );
 }
 
 /** What both record screens stand on: the queue, the list, the panel, the last record and the way to another address. */
-export function useRecordScreen({projectId, config, views}: RecordScreenProps) {
+export function useRecordScreen({phase = 'title_abstract', projectId, config, views}: RecordScreenProps) {
   const [, setSearchParams] = useSearchParams();
-  const {queue, state} = useAnswerQueue(projectId);
-  const records = useScreeningRecords(projectId, 'title_abstract', true);
+  const {queue, state} = useAnswerQueue(projectId, phase);
+  const records = useScreeningRecords(projectId, phase, true);
   const cover = useIsPanelCover();
   const panel = useSidePanel('screening-record', {start: CRITERIA_VIEW, openFirst: true});
 
   const isOpen = (view: string) => panel.open && panel.view === view;
   const toggleView = (view: string) => (isOpen(view) ? panel.close() : panel.show(view));
 
-  const allViews: SidePanelView[] = [
-    {
-      id: CRITERIA_VIEW,
-      label: t('screeningRead', 'criteria'),
-      icon: ListChecks,
-      inPage: true,
-      content: (
-        <div className="p-3">
-          <Criteria inclusion={records.data?.inclusion_criteria} exclusion={config.exclusion_reasons} />
-        </div>
-      ),
-    },
+  // Criteria, the first view, is drawn by `RecordFrame`: at full text it holds the question of the open record.
+  const otherViews: SidePanelView[] = [
     ...views,
-    {id: KEYS_VIEW, label: t('screeningRead', 'keysView'), icon: Keyboard, shortcut: ['?'], content: <KeysView />},
+    {
+      id: KEYS_VIEW,
+      label: t('screeningRead', 'keysView'),
+      icon: Keyboard,
+      shortcut: ['?'],
+      content: <KeysView phase={phase} />,
+    },
   ];
-  const openView = panel.open && !isOpen(CRITERIA_VIEW) ? allViews.find(({id}) => id === panel.view) : undefined;
+  const openView = panel.open ? otherViews.find(({id}) => id === panel.view) : undefined;
 
   /** Another address of Screening: the record, queue and filter of this one are dropped. */
   const go = (view: string, extra: Record<string, string> = {}, options?: {replace?: boolean; state?: unknown}) =>
     setSearchParams((previous) => {
       const next = new URLSearchParams(previous);
-      ['article', 'status', 'read'].forEach((name) => next.delete(name));
+      PLACE_PARAMS.forEach((name) => next.delete(name));
       next.set('screeningTab', view);
       Object.entries(extra).forEach(([name, value]) => next.set(name, value));
       return next;
@@ -106,14 +121,25 @@ export function useRecordScreen({projectId, config, views}: RecordScreenProps) {
 
   const lastShown = lastAnswered(records.data, state.given);
 
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  /** What the scroll keys move: the PDF or its text, while the focus is on the title or nowhere. */
+  const scrollBox = () => {
+    const active = document.activeElement;
+    if (active !== document.body && active !== headingRef.current) return null;
+    return bodyRef.current?.querySelector<HTMLElement>('[data-pdf-viewer-body], [data-reader-scroll]') ?? null;
+  };
+
   return {
+    phase,
+    projectId,
     config,
     queue,
     state,
     records,
     cover,
     panel,
-    allViews,
+    otherViews,
     /** The name of the view that makes the answer keys wait. */
     openView: openView?.label ?? null,
     isOpen,
@@ -121,6 +147,9 @@ export function useRecordScreen({projectId, config, views}: RecordScreenProps) {
     toggleKeys: () => toggleView(KEYS_VIEW),
     go,
     lastShown,
+    headingRef,
+    bodyRef,
+    scrollBox,
   };
 }
 
@@ -132,14 +161,27 @@ interface RecordFrameProps {
   unread?: {text: string; focus?: boolean; onRetry: () => void};
   /** Changes each time a record opens or comes back: then the focus moves, and an opened empty note closes. */
   turn: number;
-  /** Under the text. */
+  /** Under the text; with a PDF, in Abstract and details. */
   children?: ReactNode;
+  /**
+   * Full text only. `titleAnswer`: the person's own of title/abstract. `given`: the reasons in use, which
+   * the question marks. `said`: one sentence over the text. `addPdf`: where the bar does not hold it.
+   */
+  fullText?: {
+    hasPdf: boolean;
+    titleAnswer: Answer | null;
+    given?: readonly GivenReason[];
+    said?: string | null;
+    addPdf?: AddPdf;
+  };
+  /** Full text only: the question for the reason of an Exclude. `isRefused`: see `AnswerBar`. */
+  question?: {asked: boolean; isRefused: boolean; onPick: (reason: string) => void; onCancel: () => void};
   /**
    * Left out where the record takes no answer. `closed`: its answer is being saved and another record
    * may open, whose answer keys would get what is typed. `onTyping`: whether the field has the focus.
    */
   note?: {id: string; text: string; closed: boolean; onTyping?: (typing: boolean) => void};
-  bar: Pick<AnswerBarProps, 'answers' | 'refusal' | 'waits' | 'saving'>;
+  bar: Pick<AnswerBarProps, 'answers' | 'onChangeReason' | 'askRef' | 'onSkip' | 'refusal' | 'waits' | 'saving'>;
   /** The answer that is not saved. No `error`: `reason` says why. */
   notSaved?: {record?: string; error?: unknown; reason?: string; onRetry?: () => void};
   /** What the person decides on, when `line` holds it: it stays in sight while the line says "Not saved". */
@@ -148,13 +190,35 @@ interface RecordFrameProps {
   line: ReactNode;
 }
 
-export function RecordFrame({screen, read, unread, turn, children, note, bar, notSaved, decidesOn, line}: RecordFrameProps) {
-  const {config, queue, state, records, cover, panel, allViews, isOpen, toggleView} = screen;
-  const headingRef = useRef<HTMLHeadingElement>(null);
+export function RecordFrame({
+  screen,
+  read,
+  unread,
+  turn,
+  children,
+  fullText,
+  question,
+  note,
+  bar,
+  notSaved,
+  decidesOn,
+  line,
+}: RecordFrameProps) {
+  const {phase, projectId, config, queue, state, records, cover, panel, otherViews, isOpen, toggleView, headingRef, bodyRef} =
+    screen;
   const retryRef = useRef<HTMLButtonElement>(null);
   const reloadRef = useRef<HTMLButtonElement>(null);
   const noteRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
+
+  const asked = question?.asked === true;
+  const wasAsked = useRef(asked);
+  // Before the effect below, which may choose Retry. Cancel, and a view that was opened, take the focus after it.
+  useLayoutEffect(() => {
+    const isClosed = wasAsked.current && !asked;
+    wasAsked.current = asked;
+    if (isClosed && !isDialogOpen()) (retryRef.current ?? headingRef.current)?.focus();
+  }, [asked, headingRef]);
 
   const reloads = read === null && unread?.focus === true;
   const shown = read !== null || reloads ? turn : null;
@@ -164,7 +228,7 @@ export function RecordFrame({screen, read, unread, turn, children, note, bar, no
     const keeps = [noteRef.current, sheetRef.current, document.getElementById(panel.id)];
     if (keeps.some((place) => place?.contains(active))) return;
     (retryRef.current ?? reloadRef.current ?? headingRef.current)?.focus();
-  }, [shown, reloads, panel.id]);
+  }, [shown, reloads, panel.id, headingRef]);
 
   // The turn at which the person opened the note: the next record does not start in its field.
   const [noteTurn, setNoteTurn] = useState<number | null>(null);
@@ -182,8 +246,70 @@ export function RecordFrame({screen, read, unread, turn, children, note, bar, no
     queue.keepNote(note.id, text);
   };
 
+  const criteria = records.data?.inclusion_criteria && {
+    inclusion: records.data.inclusion_criteria,
+    exclusion: config.exclusion_reasons,
+  };
+  // As `useAnswerKeys` holds its digits: no number changes under the person.
+  const listed = useHeldWhile(asked, {criteria, reasons: read?.exclusion_reasons ?? [], given: fullText?.given});
+  const questionId = useId();
+  const isInPanel = !cover && isOpen(CRITERIA_VIEW);
+  const heading = asked && listed.criteria ? <QuestionHeading id={questionId} criteria={listed.criteria} /> : undefined;
+  const titleAnswer = fullText?.titleAnswer ? <TitleAnswer answer={fullText.titleAnswer} /> : null;
+  /** Criteria in the panel or above the bar. Only one of them asks. */
+  const criteriaIn = (asks: boolean) => {
+    // Nothing while the read is on its way: an empty list would say that the protocol has no criteria.
+    if (!criteria) return null;
+    if (phase === 'title_abstract') return <CriteriaView criteria={criteria} />;
+    return (
+      read &&
+      listed.criteria && (
+        <div className="flex flex-col gap-4">
+          <ReasonQuestion
+            criteria={listed.criteria}
+            reasons={listed.reasons}
+            given={listed.given}
+            asked={asks}
+            headingId={questionId}
+            onPick={(reason) => question?.onPick(reason)}
+          />
+          {fullText?.hasPdf && !asked && (
+            <AbstractAndDetails article={read.article} given={children}>
+              {cover && titleAnswer}
+            </AbstractAndDetails>
+          )}
+        </div>
+      )
+    );
+  };
+  const criteriaView: SidePanelView = {
+    id: CRITERIA_VIEW,
+    label: t('screeningRead', 'criteria'),
+    icon: ListChecks,
+    inPage: true,
+    heading: isInPanel ? heading : undefined,
+    content: <div className="p-3">{criteriaIn(asked && isInPanel)}</div>,
+  };
+
   let body: ReactNode = <LoadingState />;
-  if (read) {
+  if (read && fullText) {
+    body = (
+      <FullTextBody
+        projectId={projectId}
+        read={read}
+        hasPdf={fullText.hasPdf}
+        canRetry={config.can_review}
+        titleAnswer={titleAnswer}
+        isNarrow={cover}
+        asked={asked}
+        headingRef={headingRef}
+        said={fullText.said}
+        addPdf={fullText.addPdf}
+      >
+        {children}
+      </FullTextBody>
+    );
+  } else if (read) {
     body = (
       <Reading read={read} headingRef={headingRef}>
         {children}
@@ -207,15 +333,24 @@ export function RecordFrame({screen, read, unread, turn, children, note, bar, no
           />
         </div>
       )}
-      <div className="@container/record flex min-h-0 flex-1 flex-col">
-        {/* Another record is read from its top. */}
-        <div key={read?.id} className="min-h-0 flex-1 overflow-y-auto">
+      <UnsavedLine
+        projectId={projectId}
+        only={phase === 'full_text' ? 'title_abstract' : 'full_text'}
+        className="border-b border-border/40 px-4 py-2"
+      />
+      <div ref={bodyRef} className="@container/record flex min-h-0 flex-1 flex-col">
+        {/* Another record is read from its top. With a PDF its viewer scrolls, not the page. */}
+        <div key={read?.id} className={cn('min-h-0 flex-1', !(read && fullText?.hasPdf) && 'overflow-y-auto')}>
           {body}
         </div>
       </div>
-      {cover && isOpen(CRITERIA_VIEW) && (
-        <CriteriaSheet ref={sheetRef} onClose={panel.close}>
-          <Criteria inclusion={records.data?.inclusion_criteria} exclusion={config.exclusion_reasons} />
+      {((cover && isOpen(CRITERIA_VIEW)) || (asked && !isInPanel)) && (
+        <CriteriaSheet
+          ref={sheetRef}
+          question={heading && {id: questionId, heading}}
+          onClose={cover && isOpen(CRITERIA_VIEW) ? panel.close : undefined}
+        >
+          {criteriaIn(asked)}
         </CriteriaSheet>
       )}
       {noteOpen && (
@@ -232,6 +367,8 @@ export function RecordFrame({screen, read, unread, turn, children, note, bar, no
       <AnswerBar
         {...bar}
         turn={turn}
+        hasReasons={phase === 'full_text'}
+        asking={question?.asked ? {above: !isInPanel, isRefused: question.isRefused, onCancel: question.onCancel} : undefined}
         note={note && {open: noteOpen, disabled: note.closed, onToggle: toggleNote}}
         onCriteria={cover ? () => toggleView(CRITERIA_VIEW) : undefined}
         notSaved={
@@ -254,7 +391,7 @@ export function RecordFrame({screen, read, unread, turn, children, note, bar, no
       >
         {line}
       </AnswerBar>
-      <SidePanel panel={panel} views={allViews} />
+      <SidePanel panel={panel} views={[criteriaView, ...otherViews]} />
     </div>
   );
 }
@@ -270,14 +407,10 @@ function Reading({read, headingRef, children}: ReadingProps) {
   return (
     <div className="grid gap-x-10 gap-y-6 p-4 min-[50rem]:p-6 @[50rem]/record:grid-cols-[minmax(0,36rem)_10rem]">
       <article className="flex min-w-0 max-w-[36rem] flex-col gap-4 text-base wrap-anywhere">
-        <RecordHeading ref={headingRef} large>
+        <RecordHeading ref={headingRef}>
           {article.title}
         </RecordHeading>
-        {article.abstract ? (
-          <StructuredAbstract abstract={article.abstract} />
-        ) : (
-          <p className="text-muted-foreground">{t('screening', 'noAbstract')}</p>
-        )}
+        <RecordAbstract article={article} />
         {suggestion && <AiSuggestionPanel suggestion={suggestion} />}
         {children}
       </article>
@@ -299,42 +432,51 @@ function NotRead({ref, text, onRetry}: {ref?: Ref<HTMLButtonElement>; text: stri
   );
 }
 
-/** Nothing while the read is on its way: an empty list would say that the protocol has no criteria. */
-function Criteria({inclusion, exclusion}: {inclusion: string[] | undefined; exclusion: string[]}) {
-  return inclusion && <CriteriaView criteria={{inclusion, exclusion}} />;
+function TitleAnswer({answer}: {answer: Answer}) {
+  return <span>{t('screeningRead', 'titleAnswerIs').replace('{{answer}}', decisionLabel(answer))}</span>;
 }
 
-/** Criteria where the panel would cover the page: over the answer bar, which stays in reach. */
-function CriteriaSheet({ref, onClose, children}: {ref: Ref<HTMLElement>; onClose: () => void; children: ReactNode}) {
+interface CriteriaSheetProps {
+  ref: Ref<HTMLElement>;
+  /** While the reason is asked, in the place of the heading and Close. */
+  question?: {id: string; heading: ReactNode};
+  /** Left out where it is there for the question alone. */
+  onClose?: () => void;
+  children: ReactNode;
+}
+
+/** Criteria, or the question, where the panel does not show them: over the answer bar, which stays in reach. */
+function CriteriaSheet({ref, question, onClose, children}: CriteriaSheetProps) {
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const isCriteria = onClose !== undefined;
   useLayoutEffect(() => {
-    const opener = document.activeElement;
     const heading = headingRef.current;
-    const sheet = heading?.closest('section');
-    heading?.focus();
+    if (!isCriteria || !heading) return;
+    const opener = document.activeElement;
+    const sheet = heading.closest('section');
+    heading.focus();
     return () => {
       if (sheet?.contains(document.activeElement) && opener instanceof HTMLElement) opener.focus();
     };
-  }, []);
+  }, [isCriteria]);
   return (
     <section
       ref={ref}
-      aria-labelledby={headingId}
+      aria-labelledby={question?.id ?? headingId}
       className="flex max-h-[60%] shrink-0 flex-col border-t border-border bg-background"
     >
-      <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-2">
-        <h2
-          id={headingId}
-          ref={headingRef}
-          tabIndex={-1}
-          className="text-sm font-semibold outline-hidden"
-        >
-          {t('screeningRead', 'criteria')}
-        </h2>
-        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-          {t('screeningRead', 'closeCriteria')}
-        </Button>
+      <div className="flex min-h-10 shrink-0 items-center justify-between gap-2 px-4 pt-2">
+        {question?.heading ?? (
+          <>
+            <h2 id={headingId} ref={headingRef} tabIndex={-1} className="text-sm font-semibold outline-hidden">
+              {t('screeningRead', 'criteria')}
+            </h2>
+            <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+              {t('screeningRead', 'closeCriteria')}
+            </Button>
+          </>
+        )}
       </div>
       <div className="min-h-0 overflow-y-auto px-4 pb-4 pt-2">{children}</div>
     </section>

@@ -438,6 +438,17 @@ every record it added, so it does not make the previous image safe.
 **After the saved search strategies** (migration 0116), roll forward: an older web image
 exits at boot. An older image also answers 503 for a strategy with a peer review.
 
+**The duplicate label `translated_title`** (migration 0118) is known to every reader before
+any rule writes it, because a web or worker process that meets a label it does not know fails.
+So the release with 0118 must be live on web **and** worker before the release whose rules
+write the label (rule version 3) is deployed. Going back from that one to this one needs no
+schema step: this image reads the pairs, and its next check replaces them.
+
+**Rolling back past migration 0118** always takes one schema step: the image before it does not
+boot on this schema, and could not read a pair with the label. Stop web and worker, run
+`alembic downgrade 0117_feedback_report_source` with the **new** image, then start the previous
+one. The waiting pairs with the label go; every answer stays.
+
 ## Backups
 
 The Supabase free plan has no downloadable backups, so the Coolify service

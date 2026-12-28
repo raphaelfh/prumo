@@ -1,9 +1,9 @@
 /**
- * What the title/abstract home says, from the records read. The numbers use only what the caller
+ * Who decides, and what the screening home says, from the records read. The numbers use only what the caller
  * may already see: a colleague's answer that still waits never moves one.
  */
 import {inMyQueue} from '@/lib/screening/records';
-import type {ScreeningConfigRead, ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
+import type {ScreeningConfigRead, ScreeningPhase, ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
 
 type Row = ScreeningRecordRow;
 
@@ -57,12 +57,19 @@ export function lastRecord(
   return newest ? {row: newest, undo: false} : null;
 }
 
-const doneKey = (userId: string, projectId: string) => `prumo:screening-done:${userId}:${projectId}`;
+// The title/abstract key is the one of before full text had its own, so nobody sees "new records".
+const doneKey = (userId: string, projectId: string, phase: ScreeningPhase) =>
+  `prumo:screening-done:${userId}:${projectId}${phase === 'full_text' ? ':full_text' : ''}`;
 
 /** This browser saw nothing left of `total`; `held` are the possible duplicates that waited then. */
-export function rememberDone(userId: string, projectId: string, {held, total}: {held: string[]; total: number}): void {
+export function rememberDone(
+  userId: string,
+  projectId: string,
+  phase: ScreeningPhase,
+  {held, total}: {held: string[]; total: number},
+): void {
   try {
-    localStorage.setItem(doneKey(userId, projectId), JSON.stringify({held, total}));
+    localStorage.setItem(doneKey(userId, projectId, phase), JSON.stringify({held, total}));
   } catch {
     /* ignore */
   }
@@ -72,9 +79,15 @@ export function rememberDone(userId: string, projectId: string, {held, total}: {
  * Whether what is left arrived after the person finished: no released duplicate is among it, and
  * `total` grew by as much. An answer that was taken back is left again, but is not new.
  */
-export function isNewRecords(userId: string, projectId: string, left: string[], total: number): boolean {
+export function isNewRecords(
+  userId: string,
+  projectId: string,
+  phase: ScreeningPhase,
+  left: string[],
+  total: number,
+): boolean {
   try {
-    const done = JSON.parse(localStorage.getItem(doneKey(userId, projectId)) ?? 'null') as {
+    const done = JSON.parse(localStorage.getItem(doneKey(userId, projectId, phase)) ?? 'null') as {
       held: string[];
       total: number;
     } | null;
@@ -95,4 +108,9 @@ export function whoDecides(config: ScreeningConfigRead): {title_abstract: Decide
     title_abstract: config.title_abstract_decides ?? (ta === null ? null : byCount(ta)),
     full_text: config.full_text_decides ?? (ft !== null ? byCount(ft) : ta === null ? null : 'none'),
   };
+}
+
+export function hasFullTextStep(config: ScreeningConfigRead): boolean {
+  const decides = whoDecides(config).full_text;
+  return decides === 'one_person' || decides === 'two_people';
 }

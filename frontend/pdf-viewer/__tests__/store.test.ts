@@ -15,7 +15,6 @@ describe('createViewerStore', () => {
     expect(state.document).toBeNull();
     expect(state.numPages).toBe(0);
     expect(state.loadStatus).toBe('idle');
-    expect(state.error).toBeNull();
     expect(state.currentPage).toBe(1);
     expect(state.zoom).toBe(1);
     expect(state.fitWidth).toBe(true);
@@ -72,17 +71,8 @@ describe('createViewerStore', () => {
     expect(store.getState().loadStatus).toBe('loading');
     actions.setLoadStatus('ready');
     expect(store.getState().loadStatus).toBe('ready');
-    const err = new Error('boom');
-    actions.setLoadStatus('error', err);
+    actions.setLoadStatus('error');
     expect(store.getState().loadStatus).toBe('error');
-    expect(store.getState().error).toBe(err);
-  });
-
-  it('setLoadStatus to non-error clears any prior error', () => {
-    const store = createViewerStore();
-    store.getState().actions.setLoadStatus('error', new Error('x'));
-    store.getState().actions.setLoadStatus('loading');
-    expect(store.getState().error).toBeNull();
   });
 
   it('goToPage clamps below 1 to 1', () => {

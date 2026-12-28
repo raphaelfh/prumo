@@ -1,7 +1,10 @@
 /**
+ * What a person answered, with the reason of a full-text Exclude: on the open record
+ * (`YourAnswer`), and on the last one (`LastRecord`). A reason is cut to the room there is.
+ *
  * The last record a person answered: its name, their answer, Look again and Undo. It only
- * draws; the answer bar and the home both use it. In the bar's one line the name is cut first,
- * the rest never; with `wrap` the buttons go under it before that.
+ * draws; the answer bar and the home both use it. In the bar's one line only the
+ * reason and the name are cut; with `wrap` the answer, then the buttons, go under it before that.
  */
 import {Button} from '@/components/ui/button';
 import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
@@ -10,10 +13,45 @@ import {cn} from '@/lib/utils';
 import {decisionLabel} from '../ScreeningParts';
 import {AnswerMark, type Answer} from './AnswerMark';
 
+/** `words` has the place of the answer. The answer and what stands before it are never cut. */
+function Said({words, answer, reason}: {words: string; answer: Answer; reason?: string | null}) {
+  const [before, after] = words.split('{{answer}}');
+  const label = decisionLabel(answer);
+  return (
+    <span className={cn('flex items-center gap-1', reason ? 'min-w-0 max-w-full' : 'shrink-0')}>
+      <AnswerMark answer={answer} />
+      {reason ? (
+        <>
+          <span className="shrink-0">{`${before}${label},`}</span> <span className="truncate">{`${reason}${after}`}</span>
+        </>
+      ) : (
+        `${before}${label}${after}`
+      )}
+    </span>
+  );
+}
+
+interface YourAnswerProps {
+  answer: Answer;
+  reason?: string | null;
+  /** What people agreed in a second look, not an answer of mine. */
+  agreed?: boolean;
+}
+
+/** Look again: the answer that stands. */
+export function YourAnswer({answer, reason, agreed = false}: YourAnswerProps) {
+  return (
+    <p className="flex min-w-0 text-[13px]">
+      <Said words={t('screeningRead', agreed ? 'agreedIs' : 'yourAnswerIs')} answer={answer} reason={reason} />
+    </p>
+  );
+}
+
 interface LastRecordProps {
   /** The record's short name, such as "Barros 2022". */
   record: string;
   answer: Answer;
+  reason?: string | null;
   /** Left out on the record itself. */
   onLookAgain?: () => void;
   /** Left out when the answer cannot be taken back. */
@@ -21,16 +59,27 @@ interface LastRecordProps {
   wrap?: boolean;
 }
 
-export function LastRecord({record, answer, onLookAgain, onUndo, wrap = false}: LastRecordProps) {
+export function LastRecord({record, answer, reason, onLookAgain, onUndo, wrap = false}: LastRecordProps) {
   return (
     <div className={cn('flex min-w-0 items-center gap-x-3 text-[13px]', wrap && 'flex-wrap gap-y-1')}>
-      <p className="flex min-w-0 items-center gap-1">
+      <p
+        className={cn(
+          'flex min-w-0 items-center gap-1 overflow-hidden',
+          // On a phone the reason has the second of the bar's two lines, else a word of it would show.
+          reason && (wrap ? 'flex-wrap' : 'flex-col items-start gap-0 leading-5 @[35rem]/answerbar:flex-row @[35rem]/answerbar:items-center @[35rem]/answerbar:gap-1'),
+        )}
+      >
         <span className="sr-only">{t('screeningRead', 'lastRecord')} </span>
-        <span className="truncate">{record}.</span>{' '}
-        <span className="flex shrink-0 items-center gap-1">
-          <AnswerMark answer={answer} />
-          {t('screeningRead', 'lastAnswer').replace('{{answer}}', decisionLabel(answer))}
-        </span>
+        <span
+          className={cn(
+            'truncate',
+            reason && 'max-w-full',
+            reason && !wrap && '@[35rem]/answerbar:max-w-[40%] @[35rem]/answerbar:shrink-0',
+          )}
+        >
+          {record}.
+        </span>{' '}
+        <Said words={t('screeningRead', 'lastAnswer')} answer={answer} reason={reason} />
       </p>
       {/* Back by a button's own padding, so its text lines up when it stands under the name. */}
       <span className="-ml-2 flex shrink-0 items-center empty:hidden [@media(pointer:coarse)]:-ml-3">

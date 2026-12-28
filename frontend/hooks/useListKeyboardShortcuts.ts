@@ -12,8 +12,6 @@ export interface UseListKeyboardShortcutsOptions {
     hasActiveFilters?: boolean;
     selectAll?: () => void;
     selectFiltered?: () => void;
-    /** False registers no listener (a host shell owns the keys), and neither does a hidden view. Default true. */
-    enabled?: boolean;
 }
 
 /**
@@ -31,12 +29,11 @@ export function useListKeyboardShortcuts({
                                              hasActiveFilters = false,
                                              selectAll,
                                              selectFiltered,
-                                             enabled = true,
                                          }: UseListKeyboardShortcutsOptions) {
     const active = useViewActive();
-    const listening = enabled && active;
     useEffect(() => {
-        if (!listening) return;
+        // A hidden view hears no key.
+        if (!active) return;
         const handleKeyDown = (e: KeyboardEvent) => {
             const prefix = prefixBefore(e);
             const target = e.target as HTMLElement;
@@ -64,8 +61,7 @@ export function useListKeyboardShortcuts({
                 return;
             }
             if (e.key === 'Escape') {
-                // ListDetailSplitShell's capture-phase Escape chain already
-                // undid one step on this press (and marked it handled).
+                // Another handler already took this press (and marked it handled).
                 if (e.defaultPrevented) return;
                 if (filterPopoverOpen) {
                     e.preventDefault();
@@ -98,7 +94,7 @@ export function useListKeyboardShortcuts({
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [
-        listening,
+        active,
         searchInputRef,
         setFilterPopoverOpen,
         filterPopoverOpen,

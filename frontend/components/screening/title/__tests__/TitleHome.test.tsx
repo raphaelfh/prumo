@@ -2,11 +2,8 @@
  * The title/abstract home and Setup: the number left, the one button, the last record, the rows
  * and what stands there when nothing is left. Real English copy, the real queue, the API mocked.
  */
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, render, screen, waitFor, within} from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import {http, HttpResponse} from 'msw';
-import {MemoryRouter, useLocation} from 'react-router';
+import {act, screen, waitFor, within} from '@testing-library/react';
+import {http} from 'msw';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -23,6 +20,7 @@ vi.mock('@/hooks/hitl/useProjectMembers', () => ({useProjectMembers: () => membe
 vi.mock('@/services/articleScopeService', async () =>
   (await import('@/test/helpers/scopeMocks')).scopeServiceMock(['art1'], 'configured'),
 );
+vi.mock('@/lib/pdfIdentifiers', () => ({readPdfIdentifiers: async () => ({})}));
 vi.mock('@/components/reporting/MethodsView', () => ({MethodsView: () => <p>Draft methods</p>}));
 
 const phone = vi.hoisted(() => ({value: false}));
@@ -32,153 +30,37 @@ vi.mock('@/hooks/use-mobile', async (original) => ({
 }));
 
 import {SetupView} from '@/components/screening/title/SetupView';
-import {TitleHome} from '@/components/screening/title/TitleHome';
-import {TooltipProvider} from '@/components/ui/tooltip';
-import type {DuplicateCheckRequest} from '@/hooks/screening/useDuplicates';
 import {answerQueueOf, clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
-import type {ScreeningConfigRead, ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
+import {
+  address,
+  answered,
+  ASSIGNMENT_URL,
+  client,
+  config,
+  DECISIONS_URL,
+  fail,
+  heading,
+  held,
+  MANAGER,
+  ok,
+  onMethods,
+  onSetup,
+  POLICY_URL,
+  read,
+  RECORDS_URL,
+  renderHome,
+  request,
+  restartRows,
+  row,
+  serve,
+  UNDO_URL,
+  VIEWER,
+} from '@/test/helpers/titleHome';
 import {server} from '@/test/mocks/server';
 
-const RECORDS_URL = '*/api/v1/projects/:projectId/screening/records';
-const CONFIG_URL = '*/api/v1/projects/:projectId/screening/config';
-const POLICY_URL = '*/api/v1/projects/:projectId/screening/policy';
-const DECISIONS_URL = '*/api/v1/screening/assignments/:assignmentId/decisions';
-const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
-const UNDO_URL = '*/api/v1/projects/:projectId/screening/undo';
-
-const ok = (data: unknown) => HttpResponse.json({ok: true, data});
-const fail = (status: number, code: string) =>
-  HttpResponse.json({ok: false, error: {code, message: code}}, {status});
-
-function config(overrides: Partial<ScreeningConfigRead> = {}): ScreeningConfigRead {
-  return {
-    can_arbitrate: false,
-    can_manage: false,
-    can_review: true,
-    enrolled: 3,
-    exclusion_reasons: ['Animal study'],
-    reviewer_capable: 2,
-    reviewer_count: 1,
-    title_abstract_decides: 'one_person',
-    full_text_decides: 'one_person',
-    full_text_reviewer_count: null,
-    full_text_enrolled: 0,
-    ...overrides,
-  };
-}
-const MANAGER = {can_manage: true, can_review: true, can_arbitrate: true};
-const VIEWER = {can_manage: false, can_review: false, can_arbitrate: false};
-
-let next = 0;
-function row(overrides: Partial<ScreeningRecordRow> = {}): ScreeningRecordRow {
-  next += 1;
-  return {
-    article_id: `art${next}`,
-    assignment_id: `as${next}`,
-    phase: 'title_abstract',
-    doi: null,
-    first_author: 'Barros, Ana',
-    has_pdf: false,
-    held_as_duplicate: false,
-    selected_elsewhere: false,
-    ingestion_source: 'pubmed',
-    journal_title: null,
-    my_decision: null,
-    my_answered_at: null,
-    my_exclusion_reason: null,
-    outcome: null,
-    outcome_exclusion_reason: null,
-    outcome_kind: null,
-    ta_outcome: null,
-    ta_outcome_kind: null,
-    ta_reviewer_count: null,
-    pmid: null,
-    publication_year: 2022,
-    queue_rank: next,
-    status: 'to_screen',
-    title: `Record ${next}`,
-    ...overrides,
-  };
-}
-const answered = (day: number, overrides: Partial<ScreeningRecordRow> = {}) =>
-  row({
-    status: 'included',
-    my_decision: 'include',
-    my_answered_at: `2026-12-${String(day).padStart(2, '0')}T10:00:00Z`,
-    ...overrides,
-  });
-
-function read(rows: ScreeningRecordRow[], overrides: Partial<ScreeningRecordsRead> = {}): ScreeningRecordsRead {
-  return {
-    phase: 'title_abstract',
-    rows,
-    inclusion_criteria: ['Adults'],
-    exclusion_reasons: ['Animal study'],
-    removed_duplicate_ids: [],
-    reviewer_count: 1,
-    undoable: null,
-    ...overrides,
-  };
-}
-
-/** What the server holds now; the handlers read it at each request. */
-let held: {title: ScreeningRecordsRead; config: ScreeningConfigRead; reads: number};
-
-function serve(rows: ScreeningRecordRow[], cfg = config(), overrides: Partial<ScreeningRecordsRead> = {}) {
-  held = {title: read(rows, overrides), config: cfg, reads: 0};
-  server.use(
-    http.get(CONFIG_URL, () => ok(held.config)),
-    http.get(RECORDS_URL, ({request}) => {
-      if (new URL(request.url).searchParams.get('phase') === 'full_text') return ok(read([], {phase: 'full_text'}));
-      held.reads += 1;
-      return ok(held.title);
-    }),
-  );
-}
-
-const onSetup = vi.fn();
-const onMethods = vi.fn();
-const request: DuplicateCheckRequest = {
-  requesting: false,
-  requestFailed: false,
-  request: vi.fn(),
-  stopped: false,
-  retry: vi.fn(),
-};
-
-function LocationProbe() {
-  return <output data-testid="address">{useLocation().search}</output>;
-}
-const address = () => screen.getByTestId('address').textContent;
-let client: QueryClient;
-
-function renderHome({check, stopped = false}: {check?: DuplicateCheckRead; stopped?: boolean} = {}) {
-  client = new QueryClient({defaultOptions: {queries: {retry: false}, mutations: {retry: false}}});
-  const user = userEvent.setup();
-  const view = render(
-    <QueryClientProvider client={client}>
-      <TooltipProvider delayDuration={0}>
-        <MemoryRouter initialEntries={['/projects/p1?tab=screening']}>
-          <TitleHome
-            projectId="p1"
-            config={held.config}
-            check={check}
-            request={{...request, stopped}}
-            onSetup={onSetup}
-            onMethods={onMethods}
-          />
-          <LocationProbe />
-        </MemoryRouter>
-      </TooltipProvider>
-    </QueryClientProvider>,
-  );
-  return {user, ...view};
-}
-const heading = (name: string | RegExp) => screen.findByRole('heading', {level: 1, name});
-
 beforeEach(() => {
-  next = 0;
+  restartRows();
   members.data = [];
   phone.value = false;
   localStorage.clear();
@@ -347,9 +229,10 @@ describe('TitleHome', () => {
         }),
       ),
     );
-    const {user} = renderHome();
+    const {user} = renderHome({at: '&article=a9&phase=full_text&list=1&pdf=missing&status=all'});
     await user.click(await screen.findByRole('button', {name: 'Undo'}));
-    await waitFor(() => expect(address()).toContain('read=1'));
+    // Nothing of the place before stays.
+    await waitFor(() => expect(address()).toBe('?tab=screening&screeningTab=title_abstract&read=1'));
   });
 
   it('a press on Undo counts when the save of that answer ends under it', async () => {
@@ -373,7 +256,7 @@ describe('TitleHome', () => {
     );
     const {user} = renderHome();
     await heading('2 left');
-    const queue = answerQueueOf('u1', 'p1', () => {
+    const queue = answerQueueOf('u1', 'p1', 'title_abstract', () => {
       throw new Error('the home made it');
     });
     act(() => void queue.answer(open.assignment_id, {decision: 'include'}));
@@ -400,7 +283,7 @@ describe('TitleHome', () => {
     const {user} = renderHome();
     await screen.findByRole('button', {name: 'Start screening'});
     act(() => {
-      answerQueueOf('u1', 'p1', () => {
+      answerQueueOf('u1', 'p1', 'title_abstract', () => {
         throw new Error('the home made it');
       }).answer(open.assignment_id, {decision: 'include'});
     });
@@ -485,7 +368,7 @@ describe('TitleHome', () => {
       renderHome();
       await heading('You are done. 1 waits for a second person.');
       act(() => {
-        void answerQueueOf('u1', 'p1', () => {
+        void answerQueueOf('u1', 'p1', 'title_abstract', () => {
           throw new Error('the home made it');
         }).change(
           {id: last.assignment_id, articleId: last.article_id, name: 'Barros 2022', rank: 1},
@@ -596,26 +479,9 @@ describe('TitleHome', () => {
   });
 
   it('keeps the home when a panel view fails', async () => {
-    serve([row()]);
+    serve([row()], config(MANAGER));
     server.use(http.get(POLICY_URL, () => fail(500, 'INTERNAL_ERROR')));
-    client = new QueryClient({defaultOptions: {queries: {retry: false}}});
-    render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter>
-          <TooltipProvider>
-            <TitleHome
-              projectId="p1"
-              config={config(MANAGER)}
-              check={undefined}
-              request={request}
-              onSetup={onSetup}
-              onMethods={onMethods}
-            />
-            <SetupView projectId="p1" config={config(MANAGER)} />
-          </TooltipProvider>
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
+    renderHome({beside: <SetupView projectId="p1" config={config(MANAGER)} />});
     expect(await screen.findByText('Could not load who decides')).toBeInTheDocument();
     expect(await heading('1 left')).toBeInTheDocument();
   });
