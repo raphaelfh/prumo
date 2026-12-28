@@ -14,6 +14,7 @@ import {createViewerStore} from '@/pdf-viewer/core';
 import type {ScreeningAssignmentRead} from '@/services/screeningService';
 
 import {FullTextFileNotice} from '../FullTextFileNotice';
+import {MarkedText} from '../terms/MarkedText';
 import {authorsText} from '../title/RecordDetails';
 import {NoPdf, type AddPdf} from './NoPdf';
 
@@ -78,7 +79,7 @@ export function FullTextBody({
             hasPdf && !isWhole && 'truncate',
           )}
         >
-          {article.title}
+          <MarkedText text={article.title} />
         </h2>
         {hasLine && (
           <p className="flex min-w-0 gap-x-3 text-[13px] text-muted-foreground">

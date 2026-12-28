@@ -16,6 +16,8 @@ export interface FoundTerm {
   start: number;
   end: number;
   term: string;
+  /** Every term that fits this very place, `term` first. */
+  fits: string[];
 }
 
 type Kind = 'run' | 'solo' | 'mark' | 'join' | 'other';
@@ -218,7 +220,7 @@ export function findTerms(text: string, terms: readonly string[]): FoundTerm[] {
       return same(forms(lower[at]), forms(word), place === wanted.length - 1);
     });
 
-  const matches: (FoundTerm & {order: number})[] = [];
+  const matches: (Omit<FoundTerm, 'fits'> & {order: number})[] = [];
   words.forEach((word, from) => {
     const add = (order: number, size: number) =>
       matches.push({
@@ -248,9 +250,14 @@ export function findTerms(text: string, terms: readonly string[]): FoundTerm[] {
   const found: FoundTerm[] = [];
   for (const {start, end, term} of matches) {
     // Every match so far is as long or longer, so an overlap covers one of the two ends.
-    if (taken[start] || taken[end - 1]) continue;
+    if (taken[start] || taken[end - 1]) {
+      // Those of one place follow each other.
+      const last = found[found.length - 1];
+      if (last.start === start && last.end === end) last.fits.push(term);
+      continue;
+    }
     taken.fill(1, start, end);
-    found.push({start, end, term});
+    found.push({start, end, term, fits: [term]});
   }
   return found.sort((a, b) => a.start - b.start);
 }

@@ -112,6 +112,15 @@ describe.each(Object.entries(themes))('%s theme contrast', (name, t) => {
     }
   });
 
+  // 1.4.11: the line under a key term, in the text, in the panel, and on the tint of a lit word.
+  it.each([...PICO.map((element) => `pico-${element}`), 'muted-foreground'])('the line of --%s is >= 3:1 under a word', (line) => {
+    for (const surface of ['background', 'card', 'popover']) {
+      expect(ratio(t[line], t[surface]), surface).toBeGreaterThanOrEqual(3);
+      expect(ratio(t[line], tint(t.foreground, t[surface], 0.15)), `lit on ${surface}`).toBeGreaterThanOrEqual(3);
+      expect(ratio(t.foreground, tint(t.foreground, t[surface], 0.15)), `word on ${surface}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   describe.each(STATUS)('%s', (s) => {
     it.each(['background', 'card', 'muted', 'popover'])('text token is >= 4.5:1 on %s', (surface) => {
       expect(ratio(t[`${s}-text`], t[surface])).toBeGreaterThanOrEqual(4.5);

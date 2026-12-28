@@ -7,7 +7,7 @@ const units = (text: string, characters: number) => [...text].slice(0, character
 
 describe('findTerms', () => {
   it.each(shared.cases.map((one) => [one.name, one] as const))('%s', (_name, {text, terms, found}) => {
-    expect(findTerms(text, terms)).toEqual(
+    expect(findTerms(text, terms).map(({start, end, term}) => ({start, end, term}))).toEqual(
       found.map(({start, end, term}) => ({start: units(text, start), end: units(text, end), term})),
     );
   });
@@ -16,6 +16,14 @@ describe('findTerms', () => {
     const text = '😀 the ﬁnal cafe\u0301 vi\u00adsit';
     const written = findTerms(text, ['final', 'café', 'visit']).map(({start, end}) => text.slice(start, end));
     expect(written).toEqual(['ﬁnal', 'cafe\u0301', 'vi\u00adsit']);
+  });
+
+  it('names every term that fits a place, the one that marks it first', () => {
+    const found = findTerms('Adults in home care', ['adult', 'home care', 'Adults', 'care', 'home-care']);
+    expect(found.map(({term, fits}) => [term, fits])).toEqual([
+      ['adult', ['adult', 'Adults']],
+      ['home care', ['home care', 'home-care']],
+    ]);
   });
 
   it('gives with 400 terms what each gives alone', () => {

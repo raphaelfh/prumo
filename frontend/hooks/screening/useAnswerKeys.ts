@@ -47,6 +47,8 @@ export interface AnswerKeysOptions {
   onPrevious?: () => void;
   onLookAgain?: () => void;
   onBack: () => void;
+  /** Hides the lines under the key terms, or shows them. It answers nothing. */
+  onMarks?: () => void;
   onKeys: () => void;
   /**
    * The box that Space, the arrows, Page Up and Down, Home and End scroll now; null leaves each key to
@@ -159,6 +161,7 @@ export function useAnswerKeys(options: AnswerKeysOptions): AnswerKeys {
     ...bare('j', options.onNext),
     ...bare('k', options.onPrevious),
     ...bare('b', options.onLookAgain),
+    ...bare('h', options.onMarks),
     ...bare('Escape', options.onBack),
     ...bare('Enter', enter).map((binding) => ({...binding, yieldToControls: true})),
   ];

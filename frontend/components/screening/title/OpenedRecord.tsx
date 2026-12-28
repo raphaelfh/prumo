@@ -16,6 +16,7 @@ import {Button} from '@/components/ui/button';
 import {useSetHeaderBack} from '@/contexts/HeaderActionsContext';
 import {useAnswerKeys} from '@/hooks/screening/useAnswerKeys';
 import {useNewRefusal} from '@/hooks/screening/useAnswerQueue';
+import {useRecordTerms} from '@/hooks/screening/useRecordTerms';
 import {useScreeningAssignment} from '@/hooks/screening/useScreeningAssignment';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
@@ -79,6 +80,7 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
   const id = row?.assignment_id ?? null;
   const record = useScreeningAssignment(id);
   const read = id !== null && record.data?.id === id ? record.data : null;
+  const terms = useRecordTerms({projectId, read});
   const inSecondLook = view === 'second_look';
   const titleList = useScreeningRecords(projectId, 'title_abstract', true);
   const textList = useScreeningRecords(projectId, 'full_text', isFullText || (inSecondLook && hasFullTextStep(config)));
@@ -259,6 +261,7 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
     onUndo: undoes ? undo : undefined,
     onLookAgain: lookAgain,
     onBack: back,
+    onMarks: terms.toggleMarks,
     onKeys: screen.toggleKeys,
     scrollBox: isFullText ? screen.scrollBox : undefined,
   });
@@ -353,6 +356,7 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
         read={read}
         unread={unread}
         turn={turn}
+        terms={terms}
         fullText={fullText}
         question={isFullText ? {asked, isRefused: false, onPick: pick, onCancel: cancel} : undefined}
         note={takesAnswer && id ? {id, text: note, closed: saving} : undefined}

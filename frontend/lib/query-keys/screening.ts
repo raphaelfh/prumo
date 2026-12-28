@@ -68,6 +68,11 @@ export const screeningKeys = {
     [...screeningKeys.project(projectId), 'quality-summary', scope, templateId] as const,
   /** The facts the Methods text is built from: under `project`, so every screening write refreshes it. */
   methods: (projectId: string) => [...screeningKeys.project(projectId), 'methods'] as const,
+  /** Key terms: under `project`, so an answer and a change of who decides read them again. */
+  terms: (projectId: string) => [...screeningKeys.project(projectId), 'terms'] as const,
+  /** Beside one record, by where its answer stands: that decides whose terms the person may see. */
+  recordTerms: (projectId: string, assignmentId: string, answer: string) =>
+    [...screeningKeys.terms(projectId), assignmentId, answer] as const,
   duplicates: (projectId: string) => [...screeningKeys.project(projectId), 'duplicates'] as const,
   duplicateStatus: (projectId: string) => [...screeningKeys.duplicates(projectId), 'status'] as const,
   duplicateGroups: (projectId: string, request: DuplicateGroupsRequest) =>

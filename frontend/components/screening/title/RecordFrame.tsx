@@ -17,6 +17,7 @@ import {useSearchParams} from 'react-router';
 import {SidePanel, type SidePanelView} from '@/components/layout/SidePanel';
 import {Button} from '@/components/ui/button';
 import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
+import type {RecordTerms} from '@/hooks/screening/useRecordTerms';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useIsPanelCover} from '@/hooks/use-mobile';
 import {useHeldWhile} from '@/hooks/useHeldWhile';
@@ -44,6 +45,8 @@ import type {AddPdf} from '../fulltext/NoPdf';
 import {QuestionHeading, ReasonQuestion} from '../fulltext/ReasonQuestion';
 import {decisionLabel, LoadingState, RecordHeading} from '../ScreeningParts';
 import {SetupButton} from '../SetupButton';
+import {MarkedText} from '../terms/MarkedText';
+import {MarksContext} from '../terms/termLines';
 import {AnswerBar, type AnswerBarProps} from './AnswerBar';
 import type {Answer} from './AnswerMark';
 import {CriteriaView} from './CriteriaView';
@@ -161,6 +164,7 @@ interface RecordFrameProps {
   unread?: {text: string; focus?: boolean; onRetry: () => void};
   /** Changes each time a record opens or comes back: then the focus moves, and an opened empty note closes. */
   turn: number;
+  terms: RecordTerms;
   /** Under the text; with a PDF, in Abstract and details. */
   children?: ReactNode;
   /**
@@ -190,7 +194,15 @@ interface RecordFrameProps {
   line: ReactNode;
 }
 
-export function RecordFrame({
+export function RecordFrame(props: RecordFrameProps) {
+  return (
+    <MarksContext value={props.terms.drawn}>
+      <Frame {...props} />
+    </MarksContext>
+  );
+}
+
+function Frame({
   screen,
   read,
   unread,
@@ -408,7 +420,7 @@ function Reading({read, headingRef, children}: ReadingProps) {
     <div className="grid gap-x-10 gap-y-6 p-4 min-[50rem]:p-6 @[50rem]/record:grid-cols-[minmax(0,36rem)_10rem]">
       <article className="flex min-w-0 max-w-[36rem] flex-col gap-4 text-base wrap-anywhere">
         <RecordHeading ref={headingRef}>
-          {article.title}
+          <MarkedText text={article.title} />
         </RecordHeading>
         <RecordAbstract article={article} />
         {suggestion && <AiSuggestionPanel suggestion={suggestion} />}
