@@ -10,13 +10,15 @@ import {useEffect, useRef, useState} from 'react';
 
 import type {ScreeningCriteria} from '@/components/screening/title/CriteriaView';
 import {useAuth} from '@/contexts/AuthContext';
+import {useAddedTerms} from '@/hooks/screening/useAddedTerms';
 import {useKeyTerms} from '@/hooks/screening/useKeyTerms';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {scrollIntoPane} from '@/lib/runs/paneScroll';
 import {abstractTexts} from '@/lib/screening/abstract';
 import {announce} from '@/lib/screening/announce';
 import {criterionRows, protocolsDiffer, termsInRecord, type CriterionRow} from '@/lib/screening/termMarks';
-import {toggleMarks, useMarksShown} from '@/lib/screening/termSettings';
+import {endSelectHint, toggleMarks, useMarksShown, useSelectHint} from '@/lib/screening/termSettings';
+import {termTargets, type TermTarget} from '@/lib/screening/termTargets';
 import {criterionText} from '@/lib/screening/termTexts';
 import type {ScreeningAssignmentRead} from '@/services/screeningService';
 
@@ -36,19 +38,24 @@ export function useRecordTerms({projectId, criteria, read, ahead}: RecordTermsOp
   const userId = user?.id ?? '';
   const shown = useMarksShown(userId);
   const {data, isError} = useKeyTerms(projectId, read, ahead);
+  const recordId = read?.id;
+  const {withMine, note, dropNote, add} = useAddedTerms(projectId, recordId);
+  const terms = data && {...data, terms: withMine(data.terms)};
   const found =
-    read && data ? termsInRecord([read.article.title, ...abstractTexts(read.article.abstract)], data) : null;
+    read && terms ? termsInRecord([read.article.title, ...abstractTexts(read.article.abstract)], terms) : null;
+  const canAdd = terms?.can_add === true;
+  const hint = useSelectHint(userId, (canAdd && recordId) || null);
   const rows = criteria ? criterionRows(criteria) : [];
 
   const [lit, setLit] = useState<CriterionRow | null>(null);
   /** The line about it: it goes before the light does. */
   const [isSaid, setSaid] = useState(false);
-  const recordId = read?.id;
   const [seen, setSeen] = useState(recordId);
   if (seen !== recordId) {
     setSeen(recordId);
     setLit(null);
     setSaid(false);
+    dropNote();
   }
 
   const isUnread = isError && !data;
@@ -84,7 +91,7 @@ export function useRecordTerms({projectId, criteria, read, ahead}: RecordTermsOp
   return {
     found,
     isUnread,
-    drawn: found && {marks: found.marks, shown, lit: ofLit?.id ?? null},
+    drawn: found && {marks: found.marks, shown, lit: ofLit?.id ?? null, hint},
     toggleMarks: () => toggleMarks(userId),
     lit,
     /** By its number on the page. The same one again turns the light off. */
@@ -94,9 +101,23 @@ export function useRecordTerms({projectId, criteria, read, ahead}: RecordTermsOp
       const isOff = lit?.side === row.side && lit.text === row.text;
       setLit(isOff ? null : row);
       setSaid(!isOff);
+      dropNote();
     },
-    line: isSaid ? litText : null,
-    dismiss: () => setSaid(false),
+    /** One line at a time: what a write says, else the lit criterion, which Criteria says too. */
+    line: note ?? (isSaid && litText ? {text: litText} : null),
+    /** Only Criteria can stand in for the line about the lit criterion. */
+    isInCriteria: note === null,
+    dismiss: () => {
+      setSaid(false);
+      dropNote();
+    },
+    /** Empty where the person adds nothing. */
+    targets: canAdd && found && terms ? termTargets(rows, found, terms) : [],
+    onAdd: (text: string, target: TermTarget) => {
+      setSaid(false);
+      endSelectHint(userId);
+      add(text, target);
+    },
     isOwnScroll,
   };
 }

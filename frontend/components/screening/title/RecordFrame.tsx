@@ -46,6 +46,7 @@ import {QuestionHeading, ReasonQuestion} from '../fulltext/ReasonQuestion';
 import {decisionLabel, LoadingState, RecordHeading} from '../ScreeningParts';
 import {SetupButton} from '../SetupButton';
 import {MarkedText} from '../terms/MarkedText';
+import {SelectionMenu} from '../terms/SelectionMenu';
 import {TermLine} from '../terms/TermLine';
 import {MarksContext} from '../terms/termLines';
 import {AnswerBar, type AnswerBarProps} from './AnswerBar';
@@ -360,12 +361,18 @@ function Frame({
         <div key={read?.id} className={cn('min-h-0 flex-1', !(read && fullText?.hasPdf) && 'overflow-y-auto')}>
           {body}
         </div>
-        {terms.line && !isOpen(CRITERIA_VIEW) && (
-          <TermLine onGone={terms.dismiss} isOwnScroll={terms.isOwnScroll}>
-            {terms.line}
-          </TermLine>
+        {terms.line && !asked && !(terms.isInCriteria && isOpen(CRITERIA_VIEW)) && (
+          <TermLine
+            note={terms.line}
+            onGone={terms.dismiss}
+            isOwnScroll={terms.isOwnScroll}
+            onDone={() => headingRef.current?.focus()}
+          />
         )}
       </div>
+      {read && !asked && terms.targets.length > 0 && (
+        <SelectionMenu key={`menu-${read.id}`} targets={terms.targets} onPick={terms.onAdd} bodyRef={bodyRef} />
+      )}
       {((cover && isOpen(CRITERIA_VIEW)) || (asked && !isInPanel)) && (
         <CriteriaSheet
           ref={sheetRef}

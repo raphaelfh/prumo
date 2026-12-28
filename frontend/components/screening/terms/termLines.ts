@@ -25,6 +25,8 @@ export interface DrawnMarks {
   shown: boolean;
   /** The id of the criterion whose words are lit. */
   lit: string | null;
+  /** One line under the abstract says how to add a term. */
+  hint: boolean;
 }
 
 /** Null outside a record, and until its terms are read. */

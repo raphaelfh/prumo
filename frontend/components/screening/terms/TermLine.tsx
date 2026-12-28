@@ -3,16 +3,23 @@
  * covers text and moves nothing. It goes with a press elsewhere or a scroll, never by time and not
  * with Tab. It is no menu and no dialog: the answer keys work beside it.
  */
-import {useEffect, useRef, type ReactNode} from 'react';
+import {useEffect, useRef} from 'react';
+
+import {Button} from '@/components/ui/button';
+import type {TermNote} from '@/hooks/screening/useAddedTerms';
+import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
+import {t} from '@/lib/copy';
 
 interface TermLineProps {
+  note: TermNote;
   onGone: () => void;
   /** Whether the page itself scrolled there, to show the words. */
   isOwnScroll: (scrolled: EventTarget | null) => boolean;
-  children: ReactNode;
+  /** Undo or Retry was pressed: the button goes with the line. */
+  onDone: () => void;
 }
 
-export function TermLine({onGone, isOwnScroll, children}: TermLineProps) {
+export function TermLine({note: {text, action}, onGone, isOwnScroll, onDone}: TermLineProps) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onPress = ({target}: Event) => {
@@ -34,7 +41,23 @@ export function TermLine({onGone, isOwnScroll, children}: TermLineProps) {
       data-term-line=""
       className="absolute inset-x-0 bottom-0 z-10 flex min-h-10 items-center gap-2 border-t border-border bg-background px-4 py-1.5 text-[13px] leading-5 text-foreground wrap-anywhere"
     >
-      {children}
+      <p className="min-w-0">{text}</p>
+      {action && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="shrink-0"
+          onKeyDown={refuseHeldEnter}
+          onClick={() => {
+            onDone();
+            action.run();
+          }}
+        >
+          {t('screeningRead', action.kind)}
+          <span className="sr-only">{t('keyTerms', 'aboutTerm').replace('{{term}}', () => action.word)}</span>
+        </Button>
+      )}
     </div>
   );
 }

@@ -5,7 +5,7 @@
  *
  * The title is cut to one line and opens on a click; a screen reader always has the whole of it.
  */
-import {useState, type ReactNode, type RefObject} from 'react';
+import {useState, type MouseEvent, type ReactNode, type RefObject} from 'react';
 
 import {ArticleDocumentsBody} from '@/components/articles/ArticleDocumentsBody';
 import {RunPdfContent} from '@/components/runs/RunPdfContent';
@@ -58,6 +58,12 @@ export function FullTextBody({
   const authors = hasPdf ? authorsText(article.authors) : null;
   const hasLine = !(hasPdf && isNarrow) && (authors !== null || titleAnswer !== null);
 
+  /** The click that ends a selection leaves the title as it was; the first of a double one has turned it. */
+  const onTitleClick = ({detail}: MouseEvent) => {
+    if (getSelection()?.isCollapsed !== false) setIsWhole(!isWhole);
+    else if (detail > 1) setIsWhole(true);
+  };
+
   return (
     <div className={cn('flex flex-col', hasPdf && 'h-full')}>
       <div
@@ -72,7 +78,7 @@ export function FullTextBody({
         <h2
           ref={headingRef}
           tabIndex={-1}
-          onClick={() => setIsWhole(!isWhole)}
+          onClick={onTitleClick}
           className={cn(
             'font-semibold leading-snug text-foreground outline-hidden wrap-anywhere',
             hasPdf ? 'text-base' : 'max-w-[36rem] text-xl',
