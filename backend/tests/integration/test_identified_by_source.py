@@ -43,6 +43,7 @@ from tests.integration.helpers.search_events import (
     withdraw_search,
 )
 from tests.integration.helpers.shared_fixtures import make_project, throwaway_project
+from tests.integration.helpers.statement_limit import read_within
 
 #: ``prisma_counts`` on a project with no choice of who decides: two of them ask whether it
 #: has begun.
@@ -898,9 +899,7 @@ async def test_a_large_project_is_read_in_one_statement(db_session: AsyncSession
     await _fill(db_session, await make_project(db_session), articles=1_000, per_run=50_000)
     # Read before the planner has statistics, as right after an import: a join between two sets
     # of the project's size would run for minutes here.
-    await db_session.execute(text("SET LOCAL statement_timeout = '10s'"))
-    unanalyzed = await identified_by_source(db_session, pid)
-    await db_session.execute(text("SET LOCAL statement_timeout TO DEFAULT"))
+    unanalyzed = await read_within(db_session, "10s", lambda: identified_by_source(db_session, pid))
     for table in ("articles", "article_sync_runs", "article_sync_events", "search_runs"):
         await db_session.execute(text(f"ANALYZE public.{table}"))
 
