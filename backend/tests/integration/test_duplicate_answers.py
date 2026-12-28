@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -28,8 +28,10 @@ from app.models.extraction import ExtractionRun
 from app.models.extraction_instance import ExtractionInstance
 from app.models.screening import ScreeningAssignment
 from app.models.study import Study, StudyReport
-from app.schemas.duplicates import DuplicateAnswerRefusalResponse
+from app.schemas.duplicates import DuplicateAnswerRefusalResponse, MatchLabel
+from app.services import duplicate_answer_service
 from app.services.duplicate_check_service import DuplicateCheckService
+from app.services.duplicate_rules import Finding
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as, run_in_extract_at
@@ -856,6 +858,24 @@ async def test_what_a_check_of_newer_rules_stored_is_read_and_answered(
     status = await _get(db, project_id, "duplicates/check")
     assert (status["groups"], status["check"]["outdated"]) == (0, False)
     assert await held() == set()
+
+
+async def test_an_answer_to_a_label_this_process_does_not_know_is_by_hand(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The next new label. Patched in: the CHECK of this schema refuses to store one."""
+
+    def of_later_rules(pair: ArticleDuplicatePair) -> Finding:
+        return Finding(pair.certain, cast(MatchLabel, "isbn"), pair.score)
+
+    monkeypatch.setattr(duplicate_answer_service, "stored_finding", of_later_rules)
+    db = db_session
+    project_id, _, copy = await _pair(db)
+
+    await _answer(db, project_id, same=[copy])
+
+    (verdict,) = await _rows(db, project_id)
+    assert (verdict.verdict, verdict.basis) == ("duplicate", "manual")
 
 
 async def test_undo_stores_no_likeness_that_never_was(db_session: AsyncSession) -> None:

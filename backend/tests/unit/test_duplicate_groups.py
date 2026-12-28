@@ -349,6 +349,15 @@ def test_the_version_does_not_change_with_order_a_cleared_or_the_row_of_a_verdic
     assert _version(3, _CHAIN, [again]) == ruled
 
 
+def test_the_version_does_not_change_with_the_label_of_a_direct_pair() -> None:
+    """Else a check that names a match differently refuses the answer of every open page."""
+    translated = replace(POSSIBLE, label="translated_title")
+    (before,), (after,) = _groups(2, [(1, 2)]), _groups(2, [(1, 2, translated)])
+
+    assert before.copies[1].label != after.copies[1].label
+    assert before.version == after.version
+
+
 def test_a_chain_of_5000_pairs_is_one_group() -> None:
     edges: list[Edge] = [(n, n + 1) for n in range(1, 5001)]
 
