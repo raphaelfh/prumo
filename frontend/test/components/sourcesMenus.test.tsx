@@ -371,7 +371,7 @@ describe('the menu by role and kind', () => {
     ['a viewer on a run of PubMed', {rows: [ran({can_change: false})], canReview: false}, []],
   ])('%s', async (_name, given, items) => {
     await start(given);
-    const fold = screen.queryByRole('button', {name: '1 withdrawn run, not counted'});
+    const fold = screen.queryByRole('button', {name: '1 withdrawn run, no longer reported as a source'});
     if (fold) await userEvent.click(fold);
     expect(await rowActions('ran')).toEqual(items);
   });

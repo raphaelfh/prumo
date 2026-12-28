@@ -473,7 +473,7 @@ describe('the registers offered in Sources', () => {
 
     rows = [row({}), {...ictrp, withdrawn_at: '2026-12-10T12:00:00Z'}];
     await refocus();
-    expect(await screen.findByRole('button', {name: '1 withdrawn run, not counted'})).toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: '1 withdrawn run, no longer reported as a source'})).toBeInTheDocument();
     expect(registers().getByRole('button', {name: LOG_OFFER})).toBeInTheDocument();
   });
 

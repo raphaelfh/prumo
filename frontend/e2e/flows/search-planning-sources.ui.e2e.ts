@@ -88,7 +88,7 @@ test("two logged searches fold, and PRISMA counts the same", async ({ page }) =>
   await embase.getByRole("button", { name: "More actions", exact: true }).first().click();
   await page.getByRole("menuitem", { name: "Withdraw", exact: true }).click();
   await page.getByRole("alertdialog", { name: "Withdraw this search?" }).getByRole("button", { name: "Withdraw", exact: true }).click();
-  await expect(embase.getByRole("button", { name: "1 withdrawn run, not counted", exact: true })).toBeVisible();
+  await expect(embase.getByRole("button", { name: "1 withdrawn run, no longer reported as a source", exact: true })).toBeVisible();
   await expect(fold).toHaveCount(0);
   expect(await reported()).toEqual({ figures: before.figures, searches: 1 });
   await expectNothingLeaked(page);

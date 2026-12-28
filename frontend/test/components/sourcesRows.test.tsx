@@ -219,7 +219,7 @@ describe('one row per source', () => {
 
 describe('what is folded under a source', () => {
   const OTHERS = '2 other runs, also counted in PRISMA';
-  const GONE = '1 withdrawn run, not counted';
+  const GONE = '1 withdrawn run, no longer reported as a source';
   const many = () => [
     row({id: 'newest', searched_on: '2026-12-20', query_text: 'newest query'}),
     row({id: 'middle', searched_on: '2026-11-10', query_text: 'middle query'}),
@@ -241,7 +241,7 @@ describe('what is folded under a source', () => {
     expect(await screen.findByRole('button', {name: '1 other run, also counted in PRISMA'})).toBeInTheDocument();
   });
 
-  it('withdrawn runs are said to be not counted', async () => {
+  it('withdrawn runs are said to be no longer reported as a source', async () => {
     start([...many(), row({id: 'only', source: 'scopus', ...WITHDRAWN})], ['Scopus']);
     await screen.findByText('Planned · needs its own query');
     const embase = await inRow('Databases', 'Embase');
@@ -257,7 +257,7 @@ describe('what is folded under a source', () => {
   it('two withdrawn runs of a source nobody planned stand under its name', async () => {
     start([row({id: 'a', ...WITHDRAWN}), row({id: 'b', ...WITHDRAWN})]);
     const embase = await inRow('Databases', 'Embase');
-    expect(embase.getAllByRole('button').map((one) => one.textContent)).toEqual(['2 withdrawn runs, not counted']);
+    expect(embase.getAllByRole('button').map((one) => one.textContent)).toEqual(['2 withdrawn runs, no longer reported as a source']);
   });
 
   it('an earlier run that did not import all is said on the row', async () => {
