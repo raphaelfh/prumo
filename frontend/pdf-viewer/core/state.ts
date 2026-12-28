@@ -88,7 +88,6 @@ export interface ViewerState {
    */
   pageSizes: Readonly<Record<number, PageSize>>;
   loadStatus: LoadStatus;
-  error: Error | null;
   /** Grows with each `retryLoad`: the loader loads the same source again. */
   loadAttempt: number;
 
@@ -132,7 +131,7 @@ export interface ViewerActions {
   // Document
   setSource(source: PDFSource | null): void;
   setDocument(doc: PDFDocumentHandle | null): void;
-  setLoadStatus(status: LoadStatus, error?: Error | null): void;
+  setLoadStatus(status: LoadStatus): void;
   /** Load the current source again, after it failed. */
   retryLoad(): void;
   /** Record a page's displayed size; a no-op when unchanged. */
