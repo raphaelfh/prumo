@@ -197,7 +197,7 @@ async def test_a_kick_that_was_given_up_answers_false(monkeypatch: pytest.Monkey
     [
         (duplicate_tasks, lambda: duplicate_tasks.kick_duplicate_check(uuid4())),
         (extraction_batch_tasks, lambda: extraction_batch_tasks.kick_batch(uuid4())),
-        (screening_ai_tasks, lambda: screening_ai_tasks.kick_screening_ai_run(uuid4())),
+        (screening_ai_tasks, lambda: screening_ai_tasks.kick_ai_reading(uuid4())),
         (screening_order_tasks, lambda: screening_order_tasks.kick_sorting(uuid4(), uuid4())),
     ],
 )

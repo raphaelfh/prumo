@@ -22,9 +22,11 @@ def check_duplicates_task(self: Task[Any, Any], project_id: str) -> None:
 
     async def run() -> None:
         from app.services.duplicate_check_service import DuplicateCheckService
+        from app.services.screening_ai_reading import queue_reading
         from app.worker._session import worker_session
+        from app.worker.tasks import screening_ai_tasks
 
-        ask_again = False
+        ask_again, reading = False, None
         async with worker_session() as db:
             try:
                 ask_again = await DuplicateCheckService(db).run(UUID(project_id))
@@ -32,8 +34,22 @@ def check_duplicates_task(self: Task[Any, Any], project_id: str) -> None:
                 logger.exception(
                     "duplicate_check.failed", project_id=project_id, task_id=self.request.id
                 )
+            else:
+                if not ask_again:
+                    # Only now: a copy just removed or waiting for an answer is not paid for.
+                    try:
+                        reading = await queue_reading(db, UUID(project_id))
+                        await db.commit()
+                    except Exception as exc:  # the check stands
+                        logger.error(
+                            "duplicate_check.reading_not_queued",
+                            project_id=project_id,
+                            error_type=type(exc).__name__,
+                        )
         if ask_again:
             await kick_duplicate_check(UUID(project_id))
+        if reading is not None:
+            await screening_ai_tasks.kick_ai_reading(reading)
 
     run_task(run)
 

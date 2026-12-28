@@ -1772,20 +1772,20 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_id}/screening/ai-prescreen": {
+    "/api/v1/projects/{project_id}/screening/ai": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
         /**
-         * Start Screening Ai Prescreen
-         * @description Pin the engine, protocol criteria and selection into a run, commit, then queue its first step.
+         * Get Screening Ai Progress
+         * @description How far the AI is with the phase; never what it found.
          */
-        post: operations["start_screening_ai_prescreen_api_v1_projects__project_id__screening_ai_prescreen_post"];
+        get: operations["get_screening_ai_progress_api_v1_projects__project_id__screening_ai_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1801,31 +1801,11 @@ export interface paths {
         };
         /**
          * Get Screening Ai Run
-         * @description The active run, else the latest, else none, with its progress.
+         * @description For a page from before the AI match: whether a run exists. Never active, never counts.
          */
         get: operations["get_screening_ai_run_api_v1_projects__project_id__screening_ai_run_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/projects/{project_id}/screening/ai-run/cancel": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Cancel Screening Ai Run
-         * @description Stop the active run: the step in flight finishes its one call, the next step stops.
-         */
-        post: operations["cancel_screening_ai_run_api_v1_projects__project_id__screening_ai_run_cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1866,6 +1846,26 @@ export interface paths {
         get: operations["get_screening_ai_offer_api_v1_projects__project_id__screening_ai_offer_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/ai/reading": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Screening Ai Reading
+         * @description Read what is not read yet, or go on with a reading that stopped by itself.
+         */
+        post: operations["start_screening_ai_reading_api_v1_projects__project_id__screening_ai_reading_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5532,6 +5532,23 @@ export interface components {
         ApiResponse_ScreeningAiOfferRead_: {
             /** @description Response data */
             data?: components["schemas"]["ScreeningAiOfferRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ScreeningAiProgressRead] */
+        ApiResponse_ScreeningAiProgressRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["ScreeningAiProgressRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -13575,7 +13592,7 @@ export interface components {
         };
         /**
          * ScreeningAiCountsRead
-         * @description Progress over the run's live assignments: ``unprocessed`` is what is still to do.
+         * @description Always zero: the counts of the old pre-screen.
          */
         ScreeningAiCountsRead: {
             /** Failed */
@@ -13698,6 +13715,38 @@ export interface components {
              */
             match: boolean;
         };
+        /**
+         * ScreeningAiProgressRead
+         * @description How far the AI is in a phase, and never what it found.
+         */
+        ScreeningAiProgressRead: {
+            /** Failed */
+            failed: number;
+            /** Last Read At */
+            last_read_at: string | null;
+            /**
+             * Model
+             * @description The model of the newest consent.
+             */
+            model: string | null;
+            /** No Abstract */
+            no_abstract: number;
+            /** Read */
+            read: number;
+            /**
+             * State
+             * @description done: nothing is being read, though a later record may still be unread.
+             * @enum {string}
+             */
+            state: "off" | "reading" | "stopped" | "done";
+            /** Total */
+            total: number;
+            /**
+             * Why
+             * @description Why it stopped; null for a caller who does not manage the project.
+             */
+            why: ("no_progress" | "criteria_changed" | "limit_met" | "key_lost" | "not_manager") | null;
+        };
         /** ScreeningAiPromptRead */
         ScreeningAiPromptRead: {
             /** Name */
@@ -13708,8 +13757,27 @@ export interface components {
             version: string;
         };
         /**
+         * ScreeningAiReadingWrite
+         * @description ``read``: read what is not read, failed records too, under the consent there is or the
+         *     one sent. ``continue``: go on with a reading that stopped by itself.
+         */
+        ScreeningAiReadingWrite: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "read" | "continue";
+            consent?: components["schemas"]["ScreeningAiOffer"] | null;
+            /**
+             * Phase
+             * @default title_abstract
+             * @enum {string}
+             */
+            phase: "title_abstract" | "full_text";
+        };
+        /**
          * ScreeningAiRunRead
-         * @description One run for the manager's panel. ``created_by`` is deliberately absent.
+         * @description The latest run, never active. ``created_by`` is deliberately absent.
          */
         ScreeningAiRunRead: {
             /** Active */
@@ -13732,9 +13800,7 @@ export interface components {
         };
         /**
          * ScreeningAiStateRead
-         * @description The active run, else the latest, else ``None``, and the visibility switch.
-         *
-         *     ``ai_visible_since`` is when the switch was first turned on; it never turns off again.
+         * @description What a page from before the AI match still asks for: that a run exists, and no more.
          */
         ScreeningAiStateRead: {
             /** Ai Visible */
@@ -20535,9 +20601,11 @@ export interface operations {
             };
         };
     };
-    start_screening_ai_prescreen_api_v1_projects__project_id__screening_ai_prescreen_post: {
+    get_screening_ai_progress_api_v1_projects__project_id__screening_ai_get: {
         parameters: {
-            query?: never;
+            query: {
+                phase: "title_abstract" | "full_text";
+            };
             header?: never;
             path: {
                 project_id: string;
@@ -20552,24 +20620,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse_ScreeningAiStateRead_"];
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiProgressRead_"];
                 };
             };
-            /** @description Only project managers start an AI pre-screen */
+            /** @description Not a member of the project */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Project not found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description No engine credential (MISSING_API_KEY), a pre-screen already running, no protocol criteria, nothing left to run, or more records than one run may cover (the count and the limit are in details) */
+            /** @description The AI does not read this phase (SCREENING_AI_NOT_IN_PHASE) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20584,13 +20645,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
-            };
-            /** @description The background queue is unavailable; nothing was started */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -20616,51 +20670,6 @@ export interface operations {
             };
             /** @description Not a member of the project */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    cancel_screening_ai_run_api_v1_projects__project_id__screening_ai_run_cancel_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                project_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponse_ScreeningAiStateRead_"];
-                };
-            };
-            /** @description Only project managers cancel an AI pre-screen */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description There is no AI pre-screen running */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -20763,6 +20772,55 @@ export interface operations {
                 content?: never;
             };
             /** @description No key of the person or the project (the deployment's is not used), no criterion the AI may read (SCREENING_AI_NO_PROTOCOL), or a phase the AI does not read (SCREENING_AI_NOT_IN_PHASE) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_screening_ai_reading_api_v1_projects__project_id__screening_ai_reading_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningAiReadingWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiProgressRead_"];
+                };
+            };
+            /** @description Only project managers let the AI read */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The AI is not on in this phase (SCREENING_AI_NOT_IN_PHASE), it needs a new consent, or the one sent is not the offer of now, which is then in details (SCREENING_AI_OFFER_CHANGED), or there is nothing to read or to continue (SCREENING_AI_NOTHING_TO_RUN). With a consent also the refusals of the offer */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -47,9 +47,7 @@ ON = {"match": True}
 def kicks(monkeypatch: pytest.MonkeyPatch) -> list[UUID]:
     sent: list[UUID] = []
     ready_to_read(monkeypatch)
-    monkeypatch.setattr(
-        screening_ai_tasks, "kick_ai_reading", AsyncMock(side_effect=sent.append), raising=False
-    )
+    monkeypatch.setattr(screening_ai_tasks, "kick_ai_reading", AsyncMock(side_effect=sent.append))
     return sent
 
 

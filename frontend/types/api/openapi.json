@@ -5312,6 +5312,54 @@
         "title": "ApiResponse[ScreeningAiOfferRead]",
         "type": "object"
       },
+      "ApiResponse_ScreeningAiProgressRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiProgressRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ScreeningAiProgressRead]",
+        "type": "object"
+      },
       "ApiResponse_ScreeningAiStateRead_": {
         "properties": {
           "data": {
@@ -23300,7 +23348,7 @@
         "type": "object"
       },
       "ScreeningAiCountsRead": {
-        "description": "Progress over the run's live assignments: ``unprocessed`` is what is still to do.",
+        "description": "Always zero: the counts of the old pre-screen.",
         "properties": {
           "failed": {
             "title": "Failed",
@@ -23530,6 +23578,93 @@
         "title": "ScreeningAiPhaseConfigRead",
         "type": "object"
       },
+      "ScreeningAiProgressRead": {
+        "description": "How far the AI is in a phase, and never what it found.",
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "last_read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Read At"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The model of the newest consent.",
+            "title": "Model"
+          },
+          "no_abstract": {
+            "title": "No Abstract",
+            "type": "integer"
+          },
+          "read": {
+            "title": "Read",
+            "type": "integer"
+          },
+          "state": {
+            "description": "done: nothing is being read, though a later record may still be unread.",
+            "enum": [
+              "off",
+              "reading",
+              "stopped",
+              "done"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_progress",
+                  "criteria_changed",
+                  "limit_met",
+                  "key_lost",
+                  "not_manager"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it stopped; null for a caller who does not manage the project.",
+            "title": "Why"
+          }
+        },
+        "required": [
+          "state",
+          "why",
+          "model",
+          "total",
+          "read",
+          "no_abstract",
+          "failed",
+          "last_read_at"
+        ],
+        "title": "ScreeningAiProgressRead",
+        "type": "object"
+      },
       "ScreeningAiPromptRead": {
         "properties": {
           "name": {
@@ -23553,8 +23688,46 @@
         "title": "ScreeningAiPromptRead",
         "type": "object"
       },
+      "ScreeningAiReadingWrite": {
+        "additionalProperties": false,
+        "description": "``read``: read what is not read, failed records too, under the consent there is or the\none sent. ``continue``: go on with a reading that stopped by itself.",
+        "properties": {
+          "action": {
+            "enum": [
+              "read",
+              "continue"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "consent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiOffer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "phase": {
+            "default": "title_abstract",
+            "enum": [
+              "title_abstract",
+              "full_text"
+            ],
+            "title": "Phase",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "ScreeningAiReadingWrite",
+        "type": "object"
+      },
       "ScreeningAiRunRead": {
-        "description": "One run for the manager's panel. ``created_by`` is deliberately absent.",
+        "description": "The latest run, never active. ``created_by`` is deliberately absent.",
         "properties": {
           "active": {
             "title": "Active",
@@ -23605,7 +23778,7 @@
         "type": "object"
       },
       "ScreeningAiStateRead": {
-        "description": "The active run, else the latest, else ``None``, and the visibility switch.\n\n``ai_visible_since`` is when the switch was first turned on; it never turns off again.",
+        "description": "What a page from before the AI match still asks for: that a run exists, and no more.",
         "properties": {
           "ai_visible": {
             "title": "Ai Visible",
@@ -36263,10 +36436,10 @@
         ]
       }
     },
-    "/api/v1/projects/{project_id}/screening/ai-prescreen": {
-      "post": {
-        "description": "Pin the engine, protocol criteria and selection into a run, commit, then queue its first step.",
-        "operationId": "start_screening_ai_prescreen_api_v1_projects__project_id__screening_ai_prescreen_post",
+    "/api/v1/projects/{project_id}/screening/ai": {
+      "get": {
+        "description": "How far the AI is with the phase; never what it found.",
+        "operationId": "get_screening_ai_progress_api_v1_projects__project_id__screening_ai_get",
         "parameters": [
           {
             "in": "path",
@@ -36277,6 +36450,19 @@
               "title": "Project Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "phase",
+            "required": true,
+            "schema": {
+              "enum": [
+                "title_abstract",
+                "full_text"
+              ],
+              "title": "Phase",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -36284,20 +36470,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiStateRead_"
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiProgressRead_"
                 }
               }
             },
             "description": "Successful Response"
           },
           "403": {
-            "description": "Only project managers start an AI pre-screen"
-          },
-          "404": {
-            "description": "Project not found"
+            "description": "Not a member of the project"
           },
           "409": {
-            "description": "No engine credential (MISSING_API_KEY), a pre-screen already running, no protocol criteria, nothing left to run, or more records than one run may cover (the count and the limit are in details)"
+            "description": "The AI does not read this phase (SCREENING_AI_NOT_IN_PHASE)"
           },
           "422": {
             "content": {
@@ -36308,9 +36491,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "503": {
-            "description": "The background queue is unavailable; nothing was started"
           }
         },
         "security": [
@@ -36318,7 +36498,7 @@
             "Supabase JWT": []
           }
         ],
-        "summary": "Start Screening Ai Prescreen",
+        "summary": "Get Screening Ai Progress",
         "tags": [
           "screening"
         ]
@@ -36326,7 +36506,7 @@
     },
     "/api/v1/projects/{project_id}/screening/ai-run": {
       "get": {
-        "description": "The active run, else the latest, else none, with its progress.",
+        "description": "For a page from before the AI match: whether a run exists. Never active, never counts.",
         "operationId": "get_screening_ai_run_api_v1_projects__project_id__screening_ai_run_get",
         "parameters": [
           {
@@ -36371,61 +36551,6 @@
           }
         ],
         "summary": "Get Screening Ai Run",
-        "tags": [
-          "screening"
-        ]
-      }
-    },
-    "/api/v1/projects/{project_id}/screening/ai-run/cancel": {
-      "post": {
-        "description": "Stop the active run: the step in flight finishes its one call, the next step stops.",
-        "operationId": "cancel_screening_ai_run_api_v1_projects__project_id__screening_ai_run_cancel_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "project_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Project Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiStateRead_"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "403": {
-            "description": "Only project managers cancel an AI pre-screen"
-          },
-          "409": {
-            "description": "There is no AI pre-screen running"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "Supabase JWT": []
-          }
-        ],
-        "summary": "Cancel Screening Ai Run",
         "tags": [
           "screening"
         ]
@@ -36562,6 +36687,71 @@
           }
         ],
         "summary": "Get Screening Ai Offer",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/ai/reading": {
+      "post": {
+        "description": "Read what is not read yet, or go on with a reading that stopped by itself.",
+        "operationId": "start_screening_ai_reading_api_v1_projects__project_id__screening_ai_reading_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreeningAiReadingWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiProgressRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers let the AI read"
+          },
+          "409": {
+            "description": "The AI is not on in this phase (SCREENING_AI_NOT_IN_PHASE), it needs a new consent, or the one sent is not the offer of now, which is then in details (SCREENING_AI_OFFER_CHANGED), or there is nothing to read or to continue (SCREENING_AI_NOTHING_TO_RUN). With a consent also the refusals of the offer"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Start Screening Ai Reading",
         "tags": [
           "screening"
         ]

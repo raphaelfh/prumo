@@ -377,7 +377,7 @@ local database, and another branch may have moved it ahead.
 
 1. No import is running: no `article_sync_runs` row of `zotero`, `pubmed` or
    `clinicaltrials` is `pending` or `running`.
-2. No AI pre-screen is running on any project.
+2. The AI is not reading records for the screening of any project.
 3. Promote.
 4. `/health` shows the new commit in `commit`, and `checks.worker_ready` is `true`.
    Read it again after 3 minutes: until then the sign may be the previous worker's.

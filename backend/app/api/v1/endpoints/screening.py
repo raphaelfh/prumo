@@ -33,6 +33,7 @@ from app.schemas.screening import (
     ScreeningUndoResult,
 )
 from app.services.project_ai_context import ProjectNotFoundError
+from app.services.screening_ai_reading import queue_reading
 from app.services.screening_config_service import ScreeningConfigService
 from app.services.screening_order_service import ScreeningOrderService
 from app.services.screening_policy_service import ScreeningPolicyService
@@ -42,6 +43,7 @@ from app.services.screening_review_service import (
     ScreeningReviewService,
 )
 from app.utils.rate_limiter import limiter
+from app.worker.tasks import screening_ai_tasks
 from app.worker.tasks.screening_order_tasks import sort_if_due
 
 router = APIRouter()
@@ -116,7 +118,11 @@ async def put_screening_policy(
             allow_global=False,
         )
     policy = await ScreeningPolicyService(db).set(project_id, user_sub, body, engine)
+    # With the consent, or not at all; the worker may see the run only once it is committed.
+    run_id = await queue_reading(db, project_id, retry_failed=True) if engine else None
     await db.commit()
+    if run_id is not None:
+        await screening_ai_tasks.kick_ai_reading(run_id)
     return ApiResponse.success(policy, trace_id=getattr(request.state, "trace_id", None))
 
 

@@ -10,7 +10,6 @@ from app.core.error_handler import ValidationError
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.project_repository import ProjectMemberRepository, ProjectRepository
-from app.repositories.screening_ai_repository import ScreeningAiRepository
 from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.common import ApiErrorCode
@@ -27,7 +26,7 @@ from app.schemas.screening import (
     ScreeningPolicyWrite,
 )
 from app.services.external_selection_service import select_articles
-from app.services.screening_ai_reading import give_consent
+from app.services.screening_ai_reading import end_open_consent, give_consent
 from app.services.screening_assignment_states import load_assignments
 from app.services.screening_errors import ScreeningStateError
 from app.services.screening_policy import REQUIRED, PhasePolicy, ProjectPolicy, load_policy
@@ -173,8 +172,8 @@ class ScreeningPolicyService:
                 seen=body.title_abstract_ai.consent,
             )
         elif not ai_match:
-            await ScreeningAiRepository(self.db).end_consent(
-                project_id=project_id, phase=TITLE_ABSTRACT, why="turned_off"
+            await end_open_consent(
+                self.db, project_id=project_id, phase=TITLE_ABSTRACT, why="turned_off"
             )
         wanted: dict[ScreeningPhase, Decides] = {
             TITLE_ABSTRACT: body.title_abstract,

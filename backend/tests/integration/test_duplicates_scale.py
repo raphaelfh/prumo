@@ -245,7 +245,7 @@ async def _fill_pairs(db: AsyncSession) -> UUID:
         ("records_full_text", _PAIRS),
         ("study_reads", _STUDIES),
         ("external_ids", _PAIRS),
-        ("ai_selection", 0),
+        ("ai_selection", _PAIRS),
         ("ai_queue", 0),
         ("hidden_primary", 1),
     ],
@@ -288,7 +288,7 @@ async def _count(db: AsyncSession, project_id: UUID, read: str) -> int:
     if read == "external_ids":
         return len(await external_selection_service.active_ids(db, project_id))
     if read == "ai_selection":
-        return len(await ScreeningAiRepository(db).eligible_assignment_ids(project_id, _RUN_KEY))
+        return len(await ScreeningAiRepository(db).phase_texts(project_id, TITLE_ABSTRACT))
     if read == "ai_queue":
         return len(await ScreeningAiRepository(db).queue(project_id))
     if read == "live_article_ids":
@@ -345,7 +345,9 @@ async def test_nothing_is_read_whole_for_each_row(_engine: AsyncEngine) -> None:
                 **whole, assignment_ids=ids
             ),
             "selected_elsewhere_ids": lambda: screening.selected_elsewhere_ids(**whole),
-            "ai_selection": lambda: ai.eligible_assignment_ids(project_id, _RUN_KEY),
+            "ai_selection": lambda: ai.phase_texts(project_id, TITLE_ABSTRACT),
+            "ai_progress": lambda: ai.progress(project_id, TITLE_ABSTRACT, None),
+            "ai_readings": lambda: ai.stored_readings(project_id, TITLE_ABSTRACT),
             "ai_queue": lambda: ai.queue(project_id),
             "first_answer_at": lambda: policies.first_answer_at(**whole),
             "full_text_work": lambda: policies.has_full_text_work(**whole),

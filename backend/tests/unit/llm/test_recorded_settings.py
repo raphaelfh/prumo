@@ -19,7 +19,6 @@ from app.llm.catalog import CATALOG
 from app.llm.extractor import CallOptions, LlmUsage, extract_structured
 from app.llm.provider import build_model
 from app.schemas.llm_target import LlmTarget
-from app.schemas.screening_ai import RunPrompt
 from app.services import protocol_draft_question, protocol_draft_runner, screening_ai_runner
 from app.services.ai_usage_metering import UsageContext
 from app.services.proposal_generation_read import _snapshot
@@ -58,9 +57,7 @@ def _snapshots(target: LlmTarget) -> dict[str, dict[str, Any]]:
         "extraction": build_run_provenance(
             ran_by_user_id="u", engine=target, key_scope=None, prompt_name="n", prompt_version="v"
         ),
-        "screening": screening_ai_runner._generation_snapshot(
-            target, RunPrompt.model_construct(name="n", version="v"), "u", LlmUsage()
-        ),
+        "screening": screening_ai_runner._generation_snapshot(target, "u", LlmUsage(), None),
         "draft": protocol_draft_runner._generation_snapshot(
             target, {"name": "n", "version": "v"}, Demo, "u", 300, LlmUsage()
         ),
@@ -97,9 +94,10 @@ async def test_the_snapshot_holds_what_was_sent(
         assert asked.ending == "timeout"
         params = asked.record["params"]
     else:
-        options = (
-            protocol_draft_runner.OPTIONS if feature == "draft" else CallOptions(sdk_retries=False)
-        )
+        options = {
+            "draft": protocol_draft_runner.OPTIONS,
+            "screening": screening_ai_runner.OPTIONS,
+        }.get(feature, CallOptions(sdk_retries=False))
         with pytest.raises(Exception, match=r"(?i)time|connection|no answer"):
             await extract_structured(
                 output_model=Demo,

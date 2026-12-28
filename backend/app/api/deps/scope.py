@@ -93,7 +93,7 @@ async def assert_ai_kickoff(
 ) -> LlmTarget:
     """THE AI kickoff gate: the required role first (403), then the credential
     precheck (409), so a viewer or outsider never learns the project's engine
-    configuration. ``role="manager"`` is the screening pre-screen's gate; every
+    configuration. ``role="manager"`` is the gate of the AI in screening; every
     other kickoff keeps the reviewer default. ``allow_global=False`` also refuses
     an engine whose only key is the deployment's. Fails fast only: the worker
     re-resolves the engine at execution time."""

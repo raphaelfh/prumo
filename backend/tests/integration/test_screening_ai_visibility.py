@@ -10,12 +10,14 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import func
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.project import Project
 from app.schemas.screening_ai import ScreeningAiSuggestionRead
 from app.services.screening_ai_service import Caller, visible_suggestion
 from app.services.screening_review_service import get_assignment_ref
+from app.services.screening_settings import ai_visible_since_of
 from tests.integration.conftest import SEED
 from tests.integration.fixtures.review_scope import build_review_scope
 from tests.integration.helpers.screening_ai_fixtures import add_suggestion, make_run, request
@@ -167,24 +169,20 @@ async def test_only_a_manager_flips_the_switch(db_session: AsyncSession) -> None
     assert (await request(db_session, MANAGER, "PUT", path, {})).status_code == 422
 
 
-async def test_the_state_read_carries_the_flag_for_any_member(db_session: AsyncSession) -> None:
-    project_id, _assignment, reviewer, _ = await _setup(db_session)
-    path = STATE.format(project_id)
-    before = (await request(db_session, reviewer, "GET", path)).json()["data"]
-    assert (before["ai_visible"], before["ai_visible_since"]) == (False, None)
-    await _flip(db_session, project_id, True)
-    after = (await request(db_session, reviewer, "GET", path)).json()["data"]
-    assert after["ai_visible"] is True and after["ai_visible_since"] is not None
+async def _since(db: AsyncSession, project_id: UUID) -> datetime | None:
+    """When the switch was turned on, as stored."""
+    stmt = select(Project.settings).where(Project.id == project_id)
+    return ai_visible_since_of((await db.execute(stmt)).scalar_one())
 
 
-async def test_the_state_read_carries_the_flag_when_there_is_no_run(
+async def test_the_old_state_read_never_says_that_the_switch_is_on(
     db_session: AsyncSession,
 ) -> None:
-    project_id = await make_project(db_session)
-    await db_session.commit()
+    project_id, _assignment, reviewer, _ = await _setup(db_session)
     await _flip(db_session, project_id, True)
-    data = (await request(db_session, MANAGER, "GET", STATE.format(project_id))).json()["data"]
-    assert data["run"] is None and data["ai_visible"] is True
+    assert await _since(db_session, project_id) is not None
+    state = (await request(db_session, reviewer, "GET", STATE.format(project_id))).json()["data"]
+    assert (state["ai_visible"], state["ai_visible_since"]) == (False, None)
 
 
 async def test_saving_who_decides_keeps_ai_visible(db_session: AsyncSession) -> None:
@@ -204,8 +202,7 @@ async def test_saving_who_decides_keeps_ai_visible(db_session: AsyncSession) -> 
         },
     )
     assert save.status_code == 200, save.text
-    state = (await request(db_session, MANAGER, "GET", STATE.format(project_id))).json()["data"]
-    assert state["ai_visible"] is True and state["ai_visible_since"] is not None
+    assert await _since(db_session, project_id) is not None
 
 
 async def test_switching_off_is_refused_once_on(db_session: AsyncSession) -> None:
@@ -213,17 +210,15 @@ async def test_switching_off_is_refused_once_on(db_session: AsyncSession) -> Non
     await db_session.commit()
     assert await _flip(db_session, project_id, False) == 200  # never on: a no-op
     assert await _flip(db_session, project_id, True) == 200
-    since = (await request(db_session, MANAGER, "GET", STATE.format(project_id))).json()["data"][
-        "ai_visible_since"
-    ]
+    since = await _since(db_session, project_id)
+    assert since is not None
     off = await request(
         db_session, MANAGER, "PUT", VISIBILITY.format(project_id), {"ai_visible": False}
     )
     assert off.status_code == 409
     assert off.json()["error"]["code"] == "SCREENING_AI_VISIBLE_LOCKED"
     assert await _flip(db_session, project_id, True) == 200  # idempotent: keeps the first flip
-    state = (await request(db_session, MANAGER, "GET", STATE.format(project_id))).json()["data"]
-    assert state["ai_visible"] is True and state["ai_visible_since"] == since
+    assert await _since(db_session, project_id) == since
 
 
 # ---- the assignment read (Task 5 wiring) and the blind-review guarantees -----------------------

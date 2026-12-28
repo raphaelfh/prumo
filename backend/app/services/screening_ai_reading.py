@@ -1,10 +1,11 @@
-"""What the AI may read of a phase: the offer, the consent, and today's identity.
+"""What the AI may read of a phase: the offer, the consent, the runs, and today's identity.
 
 Nothing is sent without an open consent. A manager is shown an offer and sends it back with
 the save; it holds only when it is still the offer. ``Asked`` is what the model is told of the
 protocol; with the engine it makes the identity (``screening_ai_checks.reading_identity``) that
 says whether a stored reading is of today. Only the offer looks up an engine. Everything else
 takes the one pinned on the newest consent, so nobody's settings change what is read.
+``queue_reading`` is the one maker of runs.
 """
 
 from __future__ import annotations
@@ -12,13 +13,18 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.llm.catalog import find_entry
+from app.llm.prompts import screening_match as prompt
 from app.models.screening import TITLE_ABSTRACT
+from app.models.screening_ai import ScreeningAiConsent
+from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_ai_repository import (
+    ConsentEnd,
     PhaseText,
     ScreeningAiRepository,
     StoredReading,
@@ -27,7 +33,20 @@ from app.schemas.common import ApiErrorCode
 from app.schemas.llm_target import LlmTarget
 from app.schemas.protocol_facts import ProtocolFacts
 from app.schemas.screening import ScreeningPhase
-from app.schemas.screening_ai import ScreeningAiOffer, ScreeningAiOfferRead
+from app.schemas.screening_ai import (
+    ReadingPrompt,
+    ReadingState,
+    ScreeningAiCountsRead,
+    ScreeningAiEngineRead,
+    ScreeningAiOffer,
+    ScreeningAiOfferRead,
+    ScreeningAiProgressRead,
+    ScreeningAiPromptRead,
+    ScreeningAiReadingWrite,
+    ScreeningAiRunRead,
+    ScreeningAiStateRead,
+    StoppedWhy,
+)
 from app.schemas.screening_match import CriterionKind, MatchCriterion
 from app.services.advisory_locks import take_advisory_xact_lock
 from app.services.ai_start import model_label
@@ -50,6 +69,10 @@ SCREENING_AI_RUN_LOCK = UUID("5f0b6a9e-3c4d-4a57-9d1e-7a2c8e41b603")
 TRIES = 2
 #: What one record is expected to take; an estimate for the offer, nothing is held to it.
 TOKENS_IN, TOKENS_OUT = 1_700, 600
+#: One run covers at most so many; the next takes the rest.
+MAX_RECORDS_PER_RUN = 5000
+#: A run that stored nothing for so long reads as stopped. Longer than any call.
+STOPPED_AFTER = timedelta(minutes=10)
 
 _MISSING: dict[Missing, str] = {
     "criteria": "Write at least one criterion in the protocol first.",
@@ -223,8 +246,7 @@ async def read_offer(
         if r.outcome == "read" and r.identity == identity
     }
     ever = {r.assignment_id for r in readings if r.outcome == "read"}
-    consent = await repo.newest_consent(project_id, phase)
-    usable = consent is not None and consent.ended_at is None and consent.identity == identity
+    usable = await _usable_consent(db, project_id, phase) is not None
     return ScreeningAiOfferRead(
         offer=offer,
         outdated=sum(
@@ -239,9 +261,32 @@ async def read_offer(
     )
 
 
+async def _usable_consent(
+    db: AsyncSession, project_id: UUID, phase: ScreeningPhase
+) -> ScreeningAiConsent | None:
+    """The open consent, while the AI would still be asked the same and its limit is not met."""
+    repo = ScreeningAiRepository(db)
+    consent = await repo.newest_consent(project_id, phase)
+    if consent is None or consent.ended_at is not None:
+        return None
+    if consent.identity != await identity_now(db, project_id, phase):
+        return None
+    return consent if await repo.calls_made(consent.id) < consent.record_limit else None
+
+
 def _terms(offer: ScreeningAiOffer) -> dict[str, object]:
     """What a consent is held to: everything but the estimate."""
     return offer.model_dump(exclude={"tokens_in", "tokens_out"})
+
+
+async def end_open_consent(
+    db: AsyncSession, *, project_id: UUID, phase: ScreeningPhase, why: ConsentEnd
+) -> None:
+    """Flush only. The caller holds the project row."""
+    repo = ScreeningAiRepository(db)
+    consent = await repo.newest_consent(project_id, phase)
+    if consent is not None and consent.ended_at is None:
+        await repo.end_consent(consent.id, why)
 
 
 async def give_consent(
@@ -272,7 +317,7 @@ async def give_consent(
             "What the AI would read changed since you saw it.",
             details={"offer": offer.model_dump(mode="json")},
         )
-    await repo.end_consent(project_id=project_id, phase=phase, why="replaced")
+    await end_open_consent(db, project_id=project_id, phase=phase, why="replaced")
     await repo.add_consent(
         project_id=project_id,
         phase=phase,
@@ -282,3 +327,176 @@ async def give_consent(
         identity=offer.identity,
         record_limit=offer.record_limit,
     )
+
+
+# --- runs ----------------------------------------------------------------------------------
+
+
+async def queue_reading(
+    db: AsyncSession, project_id: UUID, *, retry_failed: bool = False
+) -> UUID | None:
+    """The run to kick once the caller has committed: the one being read, or a new one with
+    what is not read yet, unanswered records first. ``None`` when nothing may be read, or
+    nothing is left. ``retry_failed``: a manager asked, so failed records are tried again.
+
+    Takes the project row for share, then the run lock. Flush only; no other function makes
+    a run.
+    """
+    phase: ScreeningPhase = "title_abstract"
+    if await _usable_consent(db, project_id, phase) is None:
+        return None
+    await ProjectRepository(db).settings_for_share(project_id)
+    await take_advisory_xact_lock(db, project_id, SCREENING_AI_RUN_LOCK)
+    consent = await _usable_consent(db, project_id, phase)
+    if consent is None:
+        return None
+    repo = ScreeningAiRepository(db)
+    active = await repo.active_run(consent.id)
+    if active is not None:
+        return active.id
+    asked = await asked_now(db, project_id)
+    records = unread(
+        await readable(db, project_id, phase),
+        await repo.stored_readings(project_id, phase),
+        consent.identity,
+        failed_too=retry_failed,
+    )
+    if asked is None or not records:
+        return None
+    unanswered_first = sorted(records, key=lambda record: record.answered)
+    run = await repo.add_run(
+        project_id=project_id,
+        phase=phase,
+        created_by=consent.created_by,
+        consent_id=consent.id,
+        identity=consent.identity,
+        engine=consent.engine,
+        prompt=ReadingPrompt(
+            name=prompt.NAME,
+            version=prompt.VERSION,
+            protocol_revision=asked.revision,
+            question=asked.question,
+            criteria=asked.criteria,
+            system_prompt=prompt.SYSTEM_PROMPT,
+        ).model_dump(mode="json"),
+        assignment_ids=[record.assignment_id for record in unanswered_first[:MAX_RECORDS_PER_RUN]],
+    )
+    return run.id
+
+
+async def ask_reading(
+    db: AsyncSession,
+    *,
+    project_id: UUID,
+    person_id: UUID,
+    body: ScreeningAiReadingWrite,
+    engine: LlmTarget | None,
+) -> UUID | None:
+    """The run to kick after the commit. ``engine`` is the one the AI kickoff gate let
+    through; a body with a consent needs it, and only that may leave nothing to kick."""
+    refuse_phase(body.phase)
+    if not (await load_policy(db, project_id)).title_abstract.ai_match:
+        raise ScreeningStateError(
+            ApiErrorCode.SCREENING_AI_NOT_IN_PHASE, "The AI is not turned on for this step."
+        )
+    repo = ScreeningAiRepository(db)
+    if body.action == "continue":
+        consent = await repo.newest_consent(project_id, body.phase)
+        stopped = await repo.active_run(consent.id) if consent and not consent.ended_at else None
+        run_id = stopped.id if stopped is not None else None
+    elif body.consent is not None:
+        assert engine is not None  # the endpoint's gate
+        await ProjectRepository(db).settings_for_share(project_id)
+        await give_consent(
+            db,
+            project_id=project_id,
+            phase=body.phase,
+            person_id=person_id,
+            engine=engine,
+            seen=body.consent,
+        )
+        return await queue_reading(db, project_id, retry_failed=True)
+    elif await _usable_consent(db, project_id, body.phase) is None:
+        raise ScreeningStateError(
+            ApiErrorCode.SCREENING_AI_OFFER_CHANGED,
+            "The AI needs a new consent before it reads more.",
+        )
+    else:
+        run_id = await queue_reading(db, project_id, retry_failed=True)
+    if run_id is None:
+        raise ScreeningStateError(
+            ApiErrorCode.SCREENING_AI_NOTHING_TO_RUN, "There is nothing left for the AI to read."
+        )
+    return run_id
+
+
+# --- progress -------------------------------------------------------------------------------
+
+
+async def read_progress(
+    db: AsyncSession, *, project_id: UUID, phase: ScreeningPhase, is_manager: bool
+) -> ScreeningAiProgressRead:
+    """How far the AI is. No text is hashed: it is polled."""
+    refuse_phase(phase)
+    repo = ScreeningAiRepository(db)
+    consent = await repo.newest_consent(project_id, phase)
+    identity = await identity_now(db, project_id, phase)
+    counts = await repo.progress(project_id, phase, identity)
+    on = (await load_policy(db, project_id)).title_abstract.ai_match
+    state, why = await _state(db, consent, identity) if on else ("off", None)
+    engine = LlmTarget.model_validate(consent.engine) if consent is not None else None
+    return ScreeningAiProgressRead(
+        state=state,
+        why=why if is_manager else None,
+        model=model_label(engine.provider, engine.model) if engine else None,
+        total=counts.total,
+        read=counts.read,
+        no_abstract=counts.no_abstract,
+        failed=counts.failed,
+        last_read_at=counts.last_read_at,
+    )
+
+
+async def _state(
+    db: AsyncSession, consent: ScreeningAiConsent | None, identity: str | None
+) -> tuple[ReadingState, StoppedWhy | None]:
+    if consent is None:
+        return "stopped", None
+    if consent.ended_at is not None:
+        lost = consent.ended_why == "key_lost"
+        return "stopped", "key_lost" if lost else "not_manager"
+    if consent.identity != identity:
+        return "stopped", "criteria_changed"
+    repo = ScreeningAiRepository(db)
+    if await repo.calls_made(consent.id) >= consent.record_limit:
+        return "stopped", "limit_met"
+    run = await repo.active_run(consent.id)
+    if run is None:
+        return "done", None
+    if datetime.now(UTC) - await repo.last_active_at(run) > STOPPED_AFTER:
+        return "stopped", "no_progress"
+    return "reading", None
+
+
+async def earlier_run(
+    db: AsyncSession, project_id: UUID, *, ai_visible: bool = False
+) -> ScreeningAiStateRead:
+    """The fixed reply a page from before the AI match asks for: that a run exists, never
+    active, and nothing of what it did."""
+    run = await ScreeningAiRepository(db).latest_run(project_id)
+    if run is None:
+        return ScreeningAiStateRead(run=None, ai_visible=ai_visible, ai_visible_since=None)
+    read = ScreeningAiRunRead(
+        id=run.id,
+        created_at=run.created_at,
+        cancelled_at=run.cancelled_at,
+        active=False,
+        engine=ScreeningAiEngineRead(provider=run.engine["provider"], model=run.engine["model"]),
+        prompt=ScreeningAiPromptRead(
+            name=run.prompt["name"],
+            version=run.prompt["version"],
+            protocol_revision=run.prompt["protocol_revision"],
+        ),
+        counts=ScreeningAiCountsRead(total=0, ok=0, failed=0, no_abstract=0, unprocessed=0),
+    )
+    return ScreeningAiStateRead(run=read, ai_visible=ai_visible, ai_visible_since=None)

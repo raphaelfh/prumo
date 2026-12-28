@@ -3,18 +3,26 @@
 from __future__ import annotations
 
 import json
+import re
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
 import pytest
 from httpx import Response
+from pydantic_ai.models import Model
+from pydantic_ai.models.test import TestModel
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.models.screening_ai import ScreeningAiConsent, ScreeningAiRun, ScreeningAiSuggestion
+from app.schemas.llm_target import LlmTarget
 from app.services import engine_credentials, llm_connection_service
+from app.services.screening_ai_runner import AiReadingRunner, StepResult
 from app.worker import queue_health
+from tests.fakes.recorded_llm import RecordedLlm
+from tests.fakes.usage_sink import RecordingUsageSink
 from tests.integration.conftest import SEED
 from tests.integration.helpers.screening_ai_fixtures import request
 from tests.integration.helpers.screening_fixtures import (
@@ -153,3 +161,91 @@ async def readings(db: AsyncSession, project_id: UUID) -> list[ScreeningAiSugges
         .order_by(ScreeningAiSuggestion.created_at)
     )
     return list(rows.scalars())
+
+
+# --- the worker --------------------------------------------------------------------------
+
+ABSTRACT = "Adults with suspected sepsis were enrolled in two emergency departments."
+
+
+def reply(rating: int = 80, **changed: Any) -> dict[str, Any]:
+    """What a model answers for one record against ``CRITERIA``."""
+    return {
+        "findings": [
+            {"n": 1, "quotes": ["Adults with suspected sepsis"], "verdict": "met"},
+            {"n": 2, "quotes": [], "verdict": "not_mentioned"},
+        ],
+        "rating": rating,
+        "side": "include",
+        "sentence": "Adults with sepsis.",
+    } | changed
+
+
+@dataclass
+class Worker:
+    """The reading task over one session: what it enqueues is run by ``drain``."""
+
+    db: AsyncSession
+    llm: RecordedLlm = field(default_factory=lambda: RecordedLlm(screen_default=reply()))
+    sink: RecordingUsageSink = field(default_factory=RecordingUsageSink)
+    #: Whose key the engine resolves to when the call is prepared, or what it raises.
+    key: str | Exception = "user_byok"
+    queue: list[UUID] = field(default_factory=list)
+
+    async def _model_for(self, _target: LlmTarget, **_who: UUID) -> tuple[Model, str | None]:
+        if isinstance(self.key, Exception):
+            raise self.key
+        return TestModel(), self.key
+
+    async def step(self, run_id: UUID) -> StepResult:
+        async def enqueue(next_run: UUID) -> None:
+            self.queue.append(next_run)
+
+        runner = AiReadingRunner(
+            self.db, llm=self.llm, sink=self.sink, model_for=self._model_for, enqueue=enqueue
+        )
+        return await runner.advance(run_id)
+
+    async def drain(self, *run_ids: UUID, most: int = 60) -> list[StepResult]:
+        """Run every step until nothing is enqueued; ``most`` catches a reading without end."""
+        self.queue.extend(run_ids)
+        results: list[StepResult] = []
+        while self.queue:
+            assert len(results) < most, "the reading does not end"
+            results.append(await self.step(self.queue.pop(0)))
+        return results
+
+    @property
+    def read(self) -> list[str]:
+        """The titles sent, in order."""
+        return [re.findall(r"^Title: (.*)$", c.user_prompt, re.M)[-1] for c in self.llm.calls]
+
+
+async def reading_project(
+    db: AsyncSession, abstracts: list[str | None], *, decides: str = "one_person"
+) -> tuple[UUID, list[UUID], UUID]:
+    """A project whose manager turned the AI on: (project, assignments, first run)."""
+    project_id, assignments = await match_project(db, abstracts, decides=decides)
+    await turn_on(db, project_id)
+    (run,) = await runs(db, project_id)
+    return project_id, assignments, run.id
+
+
+async def progress(db: AsyncSession, project_id: UUID, *, who: UUID = MANAGER) -> dict[str, Any]:
+    response = await request(db, who, "GET", url(project_id, f"ai?phase={TITLE_ABSTRACT}"))
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+async def ask_reading(
+    db: AsyncSession,
+    project_id: UUID,
+    action: str,
+    consent: dict[str, Any] | None = None,
+    *,
+    who: UUID = MANAGER,
+) -> Response:
+    body: dict[str, Any] = {"action": action}
+    if consent is not None:
+        body["consent"] = consent
+    return await request(db, who, "POST", url(project_id, "ai/reading"), body)

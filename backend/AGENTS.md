@@ -280,16 +280,19 @@ guard that drifted or was never made.
   without the binding because the logic lived inline in its sibling.
 - **The AI kickoff gate** (required role 403, then the engine-credential
   precheck 409) → `api/deps/scope.assert_ai_kickoff`; `role="reviewer"` is the
-  default, `role="manager"` is the screening AI pre-screen's gate.
+  default, `role="manager"` is the gate of the AI in screening.
   `assert_kickoff_scope` ends in it. A batch is started only through
   `ExtractionBatchService.start` (engine precheck → queue probe → flush-only
   create): its caller passes `ensure_project_reviewer` first, commits, then
   `kick_batch`. Never re-check the role or credentials inline. A kickoff that must not spend the
   deployment's key passes `assert_ai_kickoff(allow_global=False)`.
-- **The screening AI run is active** → `ScreeningAiRepository.active_run`
-  (not cancelled and something left to do; only the latest run can be). A run is
-  started only through `ScreeningAiRunService.start` (flush only, never kicks): the
-  endpoint passes the manager gate, commits, then kicks `screening_ai_tasks`.
+- **The AI reads records in screening** only under an open consent
+  (`screening_ai_reading.give_consent`). A run is made only by
+  `screening_ai_reading.queue_reading` (project row for share, then the run lock; flush only,
+  never kicks): its caller commits, then kicks `screening_ai_tasks`. The run being read is
+  `ScreeningAiRepository.active_run`. Before each call `screening_ai_runner` asks again for the
+  consent, the person's role, the limit, what the AI is asked and whose key it is; it holds no
+  transaction while the model answers.
 - **The screening queue order** → `screening_repository.QUEUE_ORDER`, the shared starting
   order: the queue, the AI run selection and the calibration prefix all use it; never
   re-derive it. A person's own order is read only through
