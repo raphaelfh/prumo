@@ -8,7 +8,7 @@ import {useId, useState, type ReactNode} from 'react';
 import {Link} from 'react-router';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
-import {QUIET_LINK} from '@/components/protocol/draftCopy';
+import {LINE_LINK, QUIET_LINK} from '@/components/protocol/draftCopy';
 import {CopyReportMenu} from '@/components/reporting/CopyReportMenu';
 import {DISCLOSURE_TRIGGER} from '@/components/search/disclosure';
 import {StateIcon} from '@/components/search/SourceState';
@@ -161,10 +161,11 @@ const PLACES = {
   search: {copy: 'openSearch', link: searchViewLink, state: undefined},
 } as const;
 
+/** With `describedBy` it stands in a line of text, and starts where the line does once it wraps. */
 function PlaceLink({projectId, to, describedBy}: {projectId: string; to: keyof typeof PLACES; describedBy?: string}) {
   const {copy, link, state} = PLACES[to];
   return (
-    <Button asChild variant="link" size="xs" className={cn(QUIET_LINK, 'shrink-0')}>
+    <Button asChild variant="link" size="xs" className={cn(describedBy ? LINE_LINK : QUIET_LINK, 'shrink-0')}>
       <Link to={link(projectId)} state={state} aria-describedby={describedBy}>
         {t('searchReport', copy)}
       </Link>
@@ -179,7 +180,7 @@ function Gaps({projectId, gaps}: {projectId: string; gaps: SearchReport['gaps']}
       <h3 className={SECTION_HEADING}>{t('searchReport', 'gaps')}</h3>
       <ul className="space-y-1 [@media(pointer:coarse)]:space-y-3">
         {gaps.map(({text, to}, index) => (
-          <li key={text} className="flex flex-wrap items-center gap-x-1">
+          <li key={text} className="flex flex-wrap items-center gap-x-2">
             <span id={`${id}-${index}`} className="min-w-0 wrap-anywhere">
               {text}
             </span>
