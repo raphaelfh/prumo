@@ -99,7 +99,8 @@ class _Term:
 
 
 def _is_combining(char: str) -> bool:
-    return "\u0300" <= char <= "\u036f"
+    """A mark that folding drops. Not the stroke U+0338: "≠" is "=" with it, and no "="."""
+    return "\u0300" <= char <= "\u036f" and char != "\u0338"
 
 
 @lru_cache(maxsize=4096)

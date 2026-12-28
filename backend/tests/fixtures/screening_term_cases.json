@@ -134,6 +134,10 @@
   {"name": "an emoji before the match", "text": "😀😀 placebo", "terms": ["placebo"], "found": [{"start": 3, "end": 10, "term": "placebo"}]},
   {"name": "a letter outside the basic plane", "text": "𠮷野家 placebo", "terms": ["placebo"], "found": [{"start": 4, "end": 11, "term": "placebo"}]},
   {"name": "a term with a letter outside the basic plane", "text": "大𠮷野", "terms": ["𠮷野"], "found": [{"start": 1, "end": 3, "term": "𠮷野"}]},
+  {"name": "a struck sign is not the sign", "text": "dose = 5, BMI ≤ 30 and dose ≠ 5", "terms": ["dose ≠ 5", "BMI ≰ 30"], "found": [{"start": 23, "end": 31, "term": "dose ≠ 5"}]},
+  {"name": "a sign does not find it struck", "text": "dose ≠ 5", "terms": ["dose = 5"], "found": []},
+  {"name": "a sign struck by a separate mark", "text": "dose =\u0338 5", "terms": ["dose ≠ 5", "dose = 5"], "found": [{"start": 0, "end": 9, "term": "dose ≠ 5"}]},
+  {"name": "the minus sign is a dash", "text": "PD−1", "terms": ["PD-1"], "found": [{"start": 0, "end": 4, "term": "PD-1"}]},
   {"name": "nothing in an empty text", "text": "", "terms": ["placebo"], "found": []}
  ],
  "terms": [
@@ -146,6 +150,7 @@
   {"term": "diabetes,type 2", "key": "diabetes,type 2", "words": 3, "fits": true},
   {"term": "diabetes type 2", "key": "diabetes type 2", "words": 3, "fits": true},
   {"term": "COVID-19 / SARS", "key": "covid 19/sars", "words": 3, "fits": true},
+  {"term": "dose ≠ 5", "key": "dose=\u03385", "words": 2, "fits": true},
   {"term": "CD4+ cells", "key": "cd4+cells", "words": 2, "fits": true},
   {"term": "usual‎ care", "key": "usual care", "words": 2, "fits": true},
   {"term": "usual\ncare", "key": "usual\ncare", "words": 2, "fits": false},
@@ -165,6 +170,8 @@
   {"term": "a b c d e f g h i", "key": "a b c d e f g h i", "words": 9, "fits": false},
   {"term": "随机对照试验系统评价", "key": "随 机 对 照 试 验 系 统 评 价", "words": 1, "fits": true},
   {"term": "糖尿病 患者", "key": "糖 尿 病 患 者", "words": 2, "fits": true},
+  {"term": "一,二,三,四,五,六,七,八", "key": "一,二,三,四,五,六,七,八", "words": 8, "fits": true},
+  {"term": "一,二,三,四,五,六,七,八,九", "key": "一,二,三,四,五,六,七,八,九", "words": 9, "fits": false},
   {"term": "MRI检查", "key": "mri 检 查", "words": 2, "fits": true},
   {"term": "β", "key": "β", "words": 1, "fits": false},
   {"term": "--", "key": "", "words": 0, "fits": false},

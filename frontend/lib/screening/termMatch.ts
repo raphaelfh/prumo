@@ -7,7 +7,7 @@
  * spelling and a light plural on the last word, and between them the punctuation of the
  * term, no more and no less.
  */
-import {foldChar} from '@/lib/text/fold';
+import {COMBINING, foldChar} from '@/lib/text/fold';
 
 const MAX_TERM_CHARS = 80;
 const MAX_TERM_WORDS = 8;
@@ -52,7 +52,6 @@ interface Term {
 
 /** Zero-width and direction characters: unseen in the text, never part of a word. */
 const UNSEEN = /\p{Cf}/u;
-const COMBINING = /[\u0300-\u036f]/;
 const NEW_PARAGRAPH = /[\n\r\u2028\u2029]/;
 /** Spaces and control characters, dashes, the minus sign and the apostrophes. */
 const JOIN = /[ \p{Cc}\p{Pd}\u2212'\u2018\u2019\uff07]/u;
