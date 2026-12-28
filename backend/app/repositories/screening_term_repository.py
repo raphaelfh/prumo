@@ -178,6 +178,24 @@ class ScreeningTermRunRepository:
         row = (await self.db.execute(_by_id(_found(), project_id, person_id, run_id))).first()
         return None if row is None else FoundTermRun(*row)
 
+    async def counted(self, project_id: UUID) -> tuple[int, int]:
+        """The candidates of the project's finished runs, by anybody, and how many of them
+        somebody put in use; one used twice counts once."""
+        suggested = (
+            select(func.coalesce(func.sum(func.jsonb_array_length(ScreeningTermRun.candidates)), 0))
+            .where(ScreeningTermRun.project_id == project_id, ScreeningTermRun.outcome == "done")
+            .scalar_subquery()
+        )
+        chosen = (
+            select(ScreeningTerm.run_id, ScreeningTerm.candidate)
+            .where(ScreeningTerm.project_id == project_id, ScreeningTerm.kind == "used")
+            .distinct()
+            .subquery()
+        )
+        used = select(func.count()).select_from(chosen).scalar_subquery()
+        found = (await self.db.execute(select(suggested, used))).one()
+        return int(found[0]), int(found[1])
+
     async def claim(self, run_id: UUID, run_seconds: float) -> ScreeningTermRun | None:
         """Take a waiting run, once, and give it its one deadline; ``None`` for any other."""
         claimed = await self._write(

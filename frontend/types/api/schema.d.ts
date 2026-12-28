@@ -9399,6 +9399,8 @@ export interface components {
              * @description The same rows as `counts.identified`.
              */
             sources: components["schemas"]["PrismaSourceCount"][];
+            /** @description Null when the AI suggested no key term, while nobody has chosen who decides, and while two people decide and any record waits: the count would move with what one of them does. */
+            term_suggestions?: components["schemas"]["MethodsTermSuggestions"] | null;
             title_abstract: components["schemas"]["MethodsPhaseFacts"];
             /**
              * Title Abstract Reviewers
@@ -9505,6 +9507,19 @@ export interface components {
              * @description The versions of the sorting behind `sorted_answers`, ascending.
              */
             versions: number[] | null;
+        };
+        /** MethodsTermSuggestions */
+        MethodsTermSuggestions: {
+            /**
+             * Suggested
+             * @description Key terms the AI suggested to underline in the text.
+             */
+            suggested: number;
+            /**
+             * Used
+             * @description Those of them that somebody put in use.
+             */
+            used: number;
         };
         /**
          * NearbyTerm

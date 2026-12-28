@@ -14437,6 +14437,17 @@
             "title": "Sources",
             "type": "array"
           },
+          "term_suggestions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MethodsTermSuggestions"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the AI suggested no key term, while nobody has chosen who decides, and while two people decide and any record waits: the count would move with what one of them does."
+          },
           "title_abstract": {
             "$ref": "#/components/schemas/MethodsPhaseFacts"
           },
@@ -14650,6 +14661,26 @@
           "versions"
         ],
         "title": "MethodsSorting",
+        "type": "object"
+      },
+      "MethodsTermSuggestions": {
+        "properties": {
+          "suggested": {
+            "description": "Key terms the AI suggested to underline in the text.",
+            "title": "Suggested",
+            "type": "integer"
+          },
+          "used": {
+            "description": "Those of them that somebody put in use.",
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "suggested",
+          "used"
+        ],
+        "title": "MethodsTermSuggestions",
         "type": "object"
       },
       "NearbyTerm": {

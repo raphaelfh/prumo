@@ -191,6 +191,18 @@ function orderLines({sorting}: MethodsFacts): string[] {
   return [[method, ...missing].join(' ')];
 }
 
+/** Null while a figure would tell of a colleague's work, and when there was none. An older server sends no such field. */
+function termLines({term_suggestions: terms}: MethodsFacts): string[] {
+  if (!terms) return [];
+  const {suggested, used} = terms;
+  return [
+    [
+      fill(t('reporting', suggested === 1 ? 'mTermsOne' : 'mTerms'), {n: grouped(suggested)}),
+      fill(t('reporting', used === 1 ? 'mTermsUsedOne' : 'mTermsUsed'), {n: grouped(used)}),
+    ].join(' '),
+  ];
+}
+
 function eligibilityLines(facts: MethodsFacts, screeningBeganAt: string | null): string[] {
   const changes = facts.eligibility_changes_after_screening;
   // Null facts: screening has not begun. The caller holds the text back when the two reads disagree.
@@ -242,6 +254,7 @@ export function buildMethodsText(facts: MethodsFacts, aiText: string, screeningB
     fill(t('reporting', 'mScreened'), {n: facts.counts.screened}),
     ...phaseLines(facts.title_abstract, t('reporting', 'mTitleAbstract'), t('reporting', 'mChangedTitleAbstract')),
     ...orderLines(facts),
+    ...termLines(facts),
     ...phaseLines(facts.full_text, t('reporting', 'mFullText'), t('reporting', 'mChangedFullText')),
     ...eligibilityLines(facts, screeningBeganAt),
     ...retrievalLines(facts),
