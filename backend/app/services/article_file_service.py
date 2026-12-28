@@ -217,7 +217,8 @@ class ArticleFileService:
     ) -> bool:
         """Enqueue the parse; True when queued, else the row is committed ``parse_failed``.
 
-        A parse that was given up and arrives after all overwrites that with its result.
+        A parse that was given up may arrive after all. One that is already over keeps its
+        result and counts as queued; a later one overwrites the failure.
         """
         try:
             await ArticleFileIngestService().enqueue_parse_at_ingest(
@@ -233,6 +234,11 @@ class ArticleFileService:
                 article_file_id=str(article_file.id),
                 error=str(exc),
             )
+            await self._db.refresh(article_file, with_for_update=True)
+            if article_file.extraction_status in ("parsed", "parse_failed"):
+                await self._db.commit()
+                await self._db.refresh(article_file)
+                return True
             mark_parse_not_queued(article_file)
             await self._db.commit()
             await self._db.refresh(article_file)

@@ -28,6 +28,7 @@ from app.services.article_file_service import (
 )
 from app.services.article_read_service import ArticleNotFoundError
 from app.services.article_text_block_read_service import ArticleFileNotFoundError
+from app.worker.off_loop import QueueNotAnsweringError
 
 _INGEST = "app.services.article_file_service.ArticleFileIngestService"
 _EP = "app.api.v1.endpoints.article_files"
@@ -266,6 +267,28 @@ async def test_register_uploaded_file_enqueue_failure_marks_parse_failed(
     assert db.commit.await_count == 2
     # a queue that just refused one task is not asked again: the person would wait for it
     _no_storage_sweep_enqueue.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outcome", ["parsed", "parse_failed"])
+async def test_a_parse_that_was_given_up_and_ran_keeps_its_result(outcome: str) -> None:
+    """The message arrived late and a worker was quicker: its answer is the true one."""
+    svc, db = _make_service()
+    af = _fake_article_file(uuid4(), uuid4(), status="parse_failed")
+    svc._repo.get_by_id = AsyncMock(return_value=af)
+
+    async def worker_was_here(row: object, **options: object) -> None:  # noqa: ARG001
+        if options.get("with_for_update"):
+            af.extraction_status, af.extraction_error = outcome, "the worker's"
+
+    db.refresh.side_effect = worker_was_here
+    with patch(_INGEST, autospec=True) as ingest:
+        ingest.return_value.enqueue_parse_at_ingest.side_effect = QueueNotAnsweringError
+        result = await svc.reparse(
+            article_file_id=af.id, project_id=uuid4(), user_id="u", trace_id=None
+        )
+    assert result is af
+    assert (af.extraction_status, af.extraction_error) == (outcome, "the worker's")
 
 
 @pytest.mark.asyncio
