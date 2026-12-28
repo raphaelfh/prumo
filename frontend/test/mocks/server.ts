@@ -26,6 +26,11 @@ const handlers = [
     HttpResponse.json({ok: true, data: {strategy: null, concepts: [], keywords: [], can_review: true}}),
   ),
 
+  // An API that does not sort the records for the person: neither the home nor Setup says a word of it.
+  http.get('*/api/v1/projects/:projectId/screening/order', () =>
+    HttpResponse.json({ok: false, error: {code: 'NOT_FOUND', message: 'Not Found'}}, {status: 404}),
+  ),
+
   // Mock database queries
   http.get('*/rest/v1/*', () => {
     return HttpResponse.json([]);
