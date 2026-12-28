@@ -23,7 +23,7 @@ Those of `2026-12-24-screening-rethink-fulltext_screen.md` hold (test database c
 - One additive migration, **next free number** (the head was 0116 when this was written). It creates tables and changes none. No decision, note or history is touched.
 - Terms change no order, no match and no answer. No text claims that they save time or are complete.
 - An answer never waits for a term. If the terms fail, reading and answering go on.
-- An async endpoint publishes to Celery only through `asyncio.to_thread`. No kickoff spends the deployment's key. No real model in a test.
+- The queue is reached only through `app/worker/publish.py` (`check_queue_calls.py`). No kickoff spends the deployment's key. No real model in a test.
 - The knip, vulture and copy-key gates may fail between Tasks 1 and 11, because new code has no reader yet. All are green at the end of Task 11.
 - Names marked **new** do not exist. Every other name was read in the code.
 
