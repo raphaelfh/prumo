@@ -18,7 +18,7 @@ export function conceptSigns(document: StrategyDocument | null, hues: ConceptHue
 }
 
 /** Whole class names, so that Tailwind finds them. */
-export interface HueClasses {
+interface HueClasses {
   fill: string;
   hover: string;
   ink: string;
@@ -26,7 +26,7 @@ export interface HueClasses {
   line: string;
 }
 
-export const HUE_CLASSES: Record<Hue, HueClasses> = {
+const HUE_CLASSES: Record<Hue, HueClasses> = {
   population: {
     fill: 'bg-pico-population-soft',
     hover: 'hover:bg-pico-population-soft/70',
@@ -53,7 +53,7 @@ export const HUE_CLASSES: Record<Hue, HueClasses> = {
   },
 };
 
-export const NEUTRAL_CLASSES: HueClasses = {
+const NEUTRAL_CLASSES: HueClasses = {
   fill: 'bg-muted',
   hover: 'hover:bg-muted/70',
   ink: 'text-foreground',
