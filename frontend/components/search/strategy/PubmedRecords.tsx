@@ -17,6 +17,7 @@ import {focusableUntilBlur} from '@/lib/dialogOpener';
 import {doiUrl} from '@/lib/doi';
 import {fill} from '@/lib/reporting/fill';
 import {scrollIntoPane} from '@/lib/runs/paneScroll';
+import {parseStructuredAbstract} from '@/lib/screening/abstract';
 import {pubmedUrl} from '@/lib/screening/recordMeta';
 import type {ConceptSign} from '@/lib/search/conceptSigns';
 import type {Piece} from '@/lib/search/conceptWords';
@@ -86,6 +87,12 @@ function OutLink({href, children}: {href: string | null; children: string}) {
   );
 }
 
+/** Its texts without the labels, which have no marks. */
+function textsOf(abstract: string | null): string[] {
+  if (!abstract) return [];
+  return parseStructuredAbstract(abstract)?.map(({text}) => text) ?? [abstract];
+}
+
 interface RecordRowProps extends Pick<PubmedRecordsProps, 'find' | 'signs'> {
   record: PubmedRecordsRead['records'][number];
 }
@@ -98,6 +105,8 @@ function RecordRow({record, find, signs}: RecordRowProps) {
   useLayoutEffect(() => {
     if (open && row.current) scrollIntoPane(row.current, 'nearest');
   }, [open]);
+  const marked = new Set([record.title, ...textsOf(record.abstract)].flatMap(find).map(({conceptId}) => conceptId));
+  const concepts = signs.filter(({id}) => marked.has(id)).map(({number, name}) => `${number} ${name}`);
   const source = [record.journal, record.year].filter(Boolean).join(' · ');
   return (
     <li ref={row}>
@@ -123,9 +132,16 @@ function RecordRow({record, find, signs}: RecordRowProps) {
           </span>
         </span>
       </button>
-      <div id={detailsId} hidden={!open} className="space-y-2 px-1 pb-3 pt-1 break-words">
+      {/* In line with the title. */}
+      <div id={detailsId} hidden={!open} className="relative space-y-2 pr-1 pb-3 pl-5.5 pt-1 break-words">
         {open && (
           <>
+            {/* The marks are drawn only: this says them once, and is not copied with the abstract. */}
+            {concepts.length > 0 && (
+              <p className="sr-only select-none">
+                {fill(t('strategy', 'conceptsMarked'), {concepts: concepts.join(', ')})}
+              </p>
+            )}
             {record.abstract ? (
               <StructuredAbstract
                 abstract={record.abstract}

@@ -118,6 +118,7 @@ export const strategy = {
         'Checking, counting or showing records sends the text to PubMed, and a heading you look up goes to MeSH, both at the U.S. National Library of Medicine. Your name and e-mail are not sent.',
     records: 'Records',
     conceptsKey: 'Concepts',
+    conceptsMarked: 'Concepts marked in this record: {{concepts}}',
     recordsOrder: 'Which records',
     bestMatch: 'Best match',
     recordsNone: 'No records.',

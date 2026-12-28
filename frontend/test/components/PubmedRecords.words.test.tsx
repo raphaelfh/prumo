@@ -126,12 +126,21 @@ describe('the words of the concepts', () => {
     expect(screen.queryByRole('mark')).toBeNull();
   });
 
+  it('an opened record says to a reader which concepts are marked in it, and nothing of it is copied', async () => {
+    await open('Troponin in children', 'HEART FAILURE: Of cells.\n\nMETHODS: By troponin.');
+    expect(screen.queryByText(/^Concepts marked/)).toBeNull();
+    await userEvent.click(titleButton());
+    const said = within(abstractOf()).getByText('Concepts marked in this record: 2 Marker');
+    expect(said).toHaveClass('sr-only', 'select-none');
+  });
+
   it('a title with no word of the search is plain and says nothing', async () => {
     await open('Asthma in children', 'Of asthma.');
     await userEvent.click(titleButton());
     expect(marksIn(region())).toEqual([]);
     expect(titleButton()).toHaveAccessibleName('Asthma in children Heart · 2024');
     expect(titleButton()).not.toHaveAccessibleDescription();
+    expect(screen.queryByText(/^Concepts marked/)).toBeNull();
   });
 
   it('a pasted query marks nothing and has no key', async () => {
@@ -145,7 +154,7 @@ describe('the words of the concepts', () => {
     const strategy = strategyOf(HEART, concept('c', 'Empty', 'comparator_models'), TROPONIN);
     const pubmed = await open('Troponin', null, strategy);
     const items = within(key()!).getAllByRole('listitem');
-    expect(items.map((item) => item.textContent)).toEqual(['1Adults', '3Marker']);
+    expect(items.map((item) => item.textContent)).toEqual(['Concept 11 Adults', 'Concept 33 Marker']);
     expect(items[1].querySelector('[aria-hidden="true"]')).toHaveClass('bg-pico-index-soft', 'text-pico-index');
     // Not in the list that dims.
     const answer = pubmed.hold('records');
@@ -181,9 +190,9 @@ describe('the words of the concepts', () => {
     await userEvent.click(screen.getByRole('button', {name: /^Concept 2 Marker/}));
     await termAction('troponin', 'Remove');
     expect(drawnIn(titleButton())).toEqual(['Troponin^2', 'heart failure^1']);
-    expect(key()).toHaveTextContent('1Adults2Marker');
+    expect(key()).toHaveTextContent(/1 Adults.*2 Marker/);
     save();
-    await waitFor(() => expect(key()).toHaveTextContent(/^1Adults$/), SLOW);
+    await waitFor(() => expect(key()).toHaveTextContent(/^Concept 11 Adults$/), SLOW);
     expect(drawnIn(titleButton())).toEqual(['heart failure^1']);
   });
 

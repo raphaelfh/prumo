@@ -10,6 +10,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { authHeaders } from "../_fixtures/api";
 import { watchConsoleErrors } from "../_fixtures/console-errors";
+import { setTheme } from "../_fixtures/draft-route";
 import { createTraceId, loadE2EEnv } from "../_fixtures/env";
 import { removeMade } from "../_fixtures/new-project";
 import { savedProject } from "../_fixtures/protocol-final";
@@ -25,6 +26,7 @@ import {
   line,
   press,
   readStrategy,
+  records,
   row,
   saveStrategy,
   SECOND,
@@ -92,6 +94,9 @@ test("one colour links a concept, its words and its query", async ({ page }) => 
       .toEqual([first, second]);
   };
   await expectLinked();
+  // The name is read before the figures beside it.
+  const weight = (text: string) => header(page, 1).getByText(text, { exact: true }).evaluate((element) => Number(getComputedStyle(element).fontWeight));
+  expect(await weight("1 term")).toBeLessThan(await weight(CONCEPT));
 
   await page.getByRole("textbox", { name: "Add a PMID or DOI" }).fill(KNOWN);
   await page.keyboard.press("Enter");
@@ -119,10 +124,15 @@ test("one colour links a concept, its words and its query", async ({ page }) => 
 test("the query is copied as the server wrote it", async ({ page, context }) => {
   const watcher = watchConsoleErrors(page);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await pubmedRoute(page);
+  let missedBy: string[] = [];
+  await pubmedRoute(page, {
+    known: () => [{ kind: "pmid", value: KNOWN, pmid: KNOWN, status: "missed", missed_by: missedBy, missed_by_limits: false }],
+  });
   const seat = await savedProject(page, "search copy", { review_title: "Base title" });
   // With a limit, so that a part of the query is of no concept.
-  await saveStrategy(seat, "2015-01-01", TWO);
+  const { document } = await saveStrategy(seat, "2015-01-01", TWO);
+  if (document.mode !== "blocks") throw new Error("the strategy has concepts");
+  missedBy = document.concepts.map(({ id }) => id);
   await openResults(page);
   await expect(parts(query(page))).toHaveCount(2);
   await query(page).evaluate((element) => getSelection()!.selectAllChildren(element));
@@ -130,6 +140,16 @@ test("the query is copied as the server wrote it", async ({ page, context }) => 
   const { query_text } = await readStrategy(seat);
   expect(query_text).toContain("2015");
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(query_text);
+
+  await page.getByRole("textbox", { name: "Add a PMID or DOI" }).fill(KNOWN);
+  await page.keyboard.press("Enter");
+  await expect(line(page, "Saved")).toBeVisible();
+  await page.getByRole("button", { name: "Check these articles", exact: true }).click();
+  const missed = page.getByText(/^Missed by/);
+  await missed.evaluate((element) => getSelection()!.selectAllChildren(element));
+  await page.keyboard.press("ControlOrMeta+c");
+  // One line, without the numbers, as the titles are.
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(`Missed by ${CONCEPT}, ${SECOND}`);
   await expectNothingLeaked(page);
   watcher.assertNone();
 });
@@ -168,6 +188,19 @@ test("colour is not the only sign", async ({ page }, testInfo) => {
   expect(await drawn(parts(row(page, 1, "best")).first())).toEqual({ number: '"1"', line: "2px solid" });
   expect(await drawn(parts(row(page, 1, "best")).nth(1)), "a later mark has no number").toEqual({ number: "none", line: "2px solid" });
   expect(await drawn(parts(query(page)).nth(1))).toEqual({ number: '"2"', line: "2px solid" });
+  const chosen = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement("div"));
+    probe.style.background = "Highlight";
+    const { backgroundColor } = getComputedStyle(probe);
+    probe.remove();
+    return backgroundColor;
+  });
+  expect(await fillOf(press(page, "Best match")), "the order that is pressed").toBe(chosen);
+  expect(await fillOf(press(page, "Random 10"))).not.toBe(chosen);
+  expect(await fillOf(parts(row(page, 1, "best")).first()), "a mark has the page's own fill").toBe(await fillOf(page.locator("body")));
+  const numberInk = (part: Locator) => part.evaluate((element) => getComputedStyle(element, "::after").color);
+  expect(await numberInk(parts(row(page, 1, "best")).first()), "its number has the ink of the page").toBe(await numberInk(parts(query(page)).first()));
+  await expect(page.getByRole("button", { name: "Save to protocol", exact: true })).toHaveCSS("border-top-width", "1px");
   await page.screenshot({ path: testInfo.outputPath("forced-colours-search.png") });
 
   await entry(page, /^Articles/).click();
@@ -180,11 +213,47 @@ test("colour is not the only sign", async ({ page }, testInfo) => {
   }
   await page.screenshot({ path: testInfo.outputPath("forced-colours-sources.png") });
 
+  /** Where the pill of a source starts. */
+  const pillAt = async (name: string) => (await source(page, name).getByRole("paragraph").filter({ has: page.locator("svg") }).first().boundingBox())!.x;
+  await page.setViewportSize({ width: 768, height: 900 });
+  const [first, ...rest] = await Promise.all(["PubMed", "CENTRAL", "Embase", "Scopus"].map(pillAt));
+  expect(rest, "the states are one column").toEqual([first, first, first]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   await page.emulateMedia({ forcedColors: "none" });
   await expectAccessible(page, "the states of Sources");
   await openResults(page);
   await row(page, 1, "best").click();
   await expectAccessible(page, "marks, key and query");
+  await expectNothingLeaked(page);
+  watcher.assertNone();
+});
+
+test("a print from the dark theme is whole, and has the colours of the light one", async ({ page }) => {
+  const watcher = watchConsoleErrors(page);
+  await pubmedRoute(page);
+  const seat = await savedProject(page, "search paper", { review_title: "Base title" });
+  await saveStrategy(seat, null, TWO);
+  await openResults(page);
+  const inkOf = (target: Locator) => target.evaluate((element) => getComputedStyle(element).color);
+  const texts = [header(page, 1).getByText(CONCEPT, { exact: true }), records(page).getByText("Journal of Test Animals · 2024").first()];
+  const inks = () => Promise.all(texts.map(inkOf));
+  await setTheme(page, "light");
+  const light = await inks();
+  await setTheme(page, "dark");
+  expect(await inks()).not.toEqual(light);
+  await page.emulateMedia({ media: "print" });
+  expect(await inks()).toEqual(light);
+
+  // A page of A4. What does not fit goes on: nothing is left in a box that scrolls.
+  await page.setViewportSize({ width: 794, height: 1123 });
+  const last = await row(page, 10, "best").boundingBox();
+  expect(last!.y + last!.height).toBeLessThanOrEqual(await page.evaluate(() => document.documentElement.scrollHeight));
+  await expect(page.getByTestId("total-bar")).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(entry(page, /^Search/)).toBeHidden();
+  const sheets = (await page.pdf({ format: "A4" })).toString("latin1").match(/\/Type\s*\/Page\b/g);
+  expect(sheets!.length).toBeGreaterThan(1);
   await expectNothingLeaked(page);
   watcher.assertNone();
 });

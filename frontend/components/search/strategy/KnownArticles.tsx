@@ -49,10 +49,8 @@ function MissedBy({signs}: {signs: ConceptSign[]}) {
       {signs.map((sign, index) => (
         <Fragment key={sign.id}>
           {index > 0 && ', '}
-          <span className="inline-flex max-w-full items-baseline gap-1">
-            <ConceptChip sign={sign} on="page" />
-            <span className="min-w-0">{sign.name}</span>
-          </span>
+          <ConceptChip sign={sign} on="page" />
+          <span className="ml-1">{sign.name}</span>
         </Fragment>
       ))}
       {after}

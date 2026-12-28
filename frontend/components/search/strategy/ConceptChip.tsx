@@ -1,4 +1,4 @@
-/** The number of a concept in its colour. Drawn only: the caller says the words. */
+/** The number of a concept in its colour. Drawn only, not copied: the caller says the words. */
 import {classesOf, type ConceptSign} from '@/lib/search/conceptSigns';
 import {cn} from '@/lib/utils';
 
@@ -14,7 +14,8 @@ export function ConceptChip({sign, on}: ConceptChipProps) {
     <span
       aria-hidden="true"
       className={cn(
-        'inline-grid size-5 shrink-0 place-items-center rounded-md text-[11px] font-semibold tabular-nums',
+        // A block inside the line, not a grid or a flex box: those break the line when it is copied.
+        'inline-block h-5 w-5 shrink-0 rounded-md text-center text-[11px] leading-5 select-none font-semibold tabular-nums',
         on === 'page' ? fill : 'bg-background',
         ink,
       )}

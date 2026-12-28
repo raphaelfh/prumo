@@ -62,7 +62,7 @@ export function ConceptHeader(props: ConceptHeaderProps) {
           {/* On a phone the figures stand under the name; beside it, the name keeps half of the header. */}
           <span className="flex min-w-0 flex-1 flex-col @[30rem]/strategy:flex-row @[30rem]/strategy:items-center @[30rem]/strategy:gap-2">
             <span className="min-w-0 flex-1 font-medium text-foreground">{sign.name}</span>{' '}
-            <span className="flex shrink-0 flex-wrap gap-x-3 text-xs text-foreground tabular-nums @[30rem]/strategy:max-w-1/2 @[30rem]/strategy:justify-end">
+            <span className="flex shrink-0 flex-wrap gap-x-3 text-xs font-normal text-foreground tabular-nums @[30rem]/strategy:max-w-1/2 @[30rem]/strategy:justify-end">
               <span>{terms === 1 ? t('strategy', 'termsOne') : fill(t('strategy', 'termsMany'), {n: terms})}</span>{' '}
               {figure && <Figure figure={figure} />}
             </span>
@@ -74,8 +74,8 @@ export function ConceptHeader(props: ConceptHeaderProps) {
           />
         </button>
       </h3>
-      {/* Always there, so that what comes into it is read out. In line with the name. */}
-      <p id={notesId} role="status" className="pl-8 text-xs text-muted-foreground empty:sr-only">
+      {/* Always there, so that what comes into it is read out. In line with the name, and clear of the ring of the header. */}
+      <p id={notesId} role="status" className="pt-1 pl-8 text-xs text-muted-foreground empty:sr-only">
         {notes.join(' · ')}
       </p>
     </div>
