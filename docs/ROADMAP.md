@@ -46,12 +46,17 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
   (per-project-optional, reusing the extraction HITL/consensus pattern) covers
   PubMed and RIS import, deduplication (certain copies removed by rule, similar
   titles left to a person: ADR 0029), title/abstract and
-  full-text screening with dual review and arbitration, PRISMA counts, and the
-  AI pre-screen with blind on-read calibration (#1114). Designed in
+  full-text screening by one person or two with arbitration, sorting by the
+  person's own answers, key terms, PRISMA counts, and an AI that reads titles
+  and abstracts beside the people and shows its match after their answer
+  ([ADR 0032](adr/0032-ai-takes-part-in-screening.md)). Designed in
+  [`docs/superpowers/specs/2026-12-24-screening-rethink-design.md`](superpowers/specs/2026-12-24-screening-rethink-design.md);
+  older designs:
   [`docs/superpowers/specs/2026-05-03-screening-and-imports-design.md`](superpowers/specs/2026-05-03-screening-and-imports-design.md)
-  (background) and narrowed by
+  and
   [`docs/superpowers/specs/2026-10-23-screening-v1-ai-prescreen-design.md`](superpowers/specs/2026-10-23-screening-v1-ai-prescreen-design.md).
-  Active-learning prioritization and stop criteria stay deferred.
+  The AI at full text and an AI that decides alone are designed, not built. A
+  rule for when to stop reading stays deferred.
 - [ ] **General RCT & additional review-type parity** — prumo remains focused on
   prediction, diagnostic, and ML-in-health reviews (`CHARMS`, `CHARMS-MM`,
   `PROBAST`, `PROBAST+AI`, `QUADAS-2`). Expanding to general RCT workflows and
