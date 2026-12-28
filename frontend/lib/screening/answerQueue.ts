@@ -71,6 +71,8 @@ export interface GivenAgain extends GivenAnswer {
    * was, unless that other one did arrive.
    */
   keeps?: boolean;
+  /** Second look from the AI: the answer of this id is kept, and stored anew. */
+  confirms?: string;
 }
 
 /** What a ruling is made on, as it stood on screen. */
@@ -79,6 +81,8 @@ export interface RuledOn {
   ruledOn: string[];
   /** The ruling that stood, null for none; left out when the server did not say. */
   seen?: string | null;
+  /** Second look from the AI opened it. */
+  door?: boolean;
 }
 
 export type GivenRuling = GivenAgain & RuledOn;
@@ -266,7 +270,11 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
         exclusionReason: failed.write.body.exclusion_reason ?? null,
         on:
           failed.write.kind === 'ruling'
-            ? {ruledOn: failed.write.body.ruled_on_decision_ids, seen: failed.write.body.seen_ruling_id}
+            ? {
+                ruledOn: failed.write.body.ruled_on_decision_ids,
+                seen: failed.write.body.seen_ruling_id,
+                ...(failed.write.door && {door: true}),
+              }
             : null,
         error: failed.error,
         retry: !failed.again,
@@ -505,7 +513,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
   const decisionWrite = (kind: 'answer' | 'change', record: RecordRef, given: GivenAgain): DecisionWrite => ({
     ...unsent(record, given.keeps),
     kind,
-    body: bodyOf(given),
+    body: {...bodyOf(given), ...(given.confirms && {confirms_decision_id: given.confirms})},
     lost: [],
   });
 
@@ -634,7 +642,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       return true;
     },
     change: (record, given) => runAlone(decisionWrite('change', record, given)),
-    rule: (record, {ruledOn, seen, ...given}) =>
+    rule: (record, {ruledOn, seen, door = false, ...given}) =>
       runAlone({
         ...unsent(record, given.keeps),
         kind: 'ruling',
@@ -644,6 +652,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
           ...(seen === undefined ? {} : {seen_ruling_id: seen}),
         },
         renoted: false,
+        door,
       }),
     undo() {
       const target = waiting ?? sending;

@@ -96,7 +96,8 @@ function fakeServer() {
       const note = body.rationale ?? null;
       const reason = body.exclusion_reason ?? null;
       const isSame = mine?.decision === body.decision && mine.exclusion_reason === reason && mine.rationale === note;
-      if (isSame) return server.read(id);
+      // A record of Second look keeps the same answer as a new one, only where it names the one that stands.
+      if (isSame && body.confirms_decision_id !== mine.id) return server.read(id);
       if (reason !== null && server.reasons?.includes(reason) === false) throw refusal('SCREENING_UNKNOWN_EXCLUSION_REASON');
       if (server.byOthers.has(id)) throw refusal('SCREENING_REVIEWER_CAP');
       if (mine && server.twoPeople) throw refusal('SCREENING_DECISION_FINAL');

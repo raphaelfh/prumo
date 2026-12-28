@@ -29,6 +29,8 @@ type RulingWrite = Sent & {
   body: ScreeningArbitrationCreate & {decision: ScreeningDecisionCreate['decision']};
   /** An earlier try had another note. A read never shows a ruling's note, so this one is sent anyway. */
   renoted: boolean;
+  /** Second look from the AI opened it: the record itself does not say that it takes one. */
+  door: boolean;
 };
 export type Write = DecisionWrite | RulingWrite;
 
@@ -57,7 +59,9 @@ const settlesAs = (outcome: Answered, body: Answered) =>
   body.exclusion_reason ? isSame(outcome, body) : outcome.decision === body.decision;
 
 export function isStored(body: ScreeningDecisionCreate, {my_decision: mine}: ScreeningAssignmentRead): boolean {
-  return mine !== null && isSame(mine, body) && mine.rationale === (body.rationale ?? null);
+  if (mine === null || !isSame(mine, body) || mine.rationale !== (body.rationale ?? null)) return false;
+  // The answer that is kept is the same: a new one has another id.
+  return !body.confirms_decision_id || mine.id !== body.confirms_decision_id;
 }
 
 export function hasArrived(write: Write, read: ScreeningAssignmentRead): boolean {
@@ -85,6 +89,8 @@ export function settledByColleague(write: Write, {outcome, ruling_id}: Screening
 }
 
 export function canTake(write: Write, read: ScreeningAssignmentRead): boolean {
-  if (write.kind === 'ruling') return read.can_resolve;
+  if (write.kind === 'ruling') {
+    return read.can_resolve || (write.door && (read.ruling_id ?? null) === (write.body.seen_ruling_id ?? null));
+  }
   return read.can_change || read.status === 'awaiting_me';
 }

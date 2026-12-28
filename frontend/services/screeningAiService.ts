@@ -16,6 +16,8 @@ export type ScreeningAiOfferRead = Schemas['ScreeningAiOfferRead'];
 export type ScreeningAiResultRead = Schemas['ScreeningAiResultRead'];
 export type ScreeningAiFindingsRead = Schemas['ScreeningAiFindingsRead'];
 export type ScreeningAiDifferenceRead = Schemas['ScreeningAiDifferenceRead'];
+/** How a record that the AI put in Second look is settled: by the answer named, or by a ruling. */
+export type ScreeningAiSettle = ScreeningAiDifferenceRead['settle'];
 
 /** The one phase the AI reads. */
 const PHASE = 'title_abstract' as const;

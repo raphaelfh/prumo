@@ -4,6 +4,9 @@
  * can still be undone and changed later. The sentence of a record that takes nothing uses only what
  * the caller already sees: it is the same whether or not a colleague has answered.
  *
+ * `settle` is how a record that the AI put in Second look is settled, which the record itself never says.
+ * There Keep has to be stored. Served before the record changed, it counts no more.
+ *
  * Full text passes whether the record has a PDF. It has no Maybe; without a PDF the one new answer
  * is Not retrieved, and what stands can still be kept. There every closed record says why.
  */
@@ -11,6 +14,7 @@ import type {Answer} from '@/components/screening/title/AnswerMark';
 import {t} from '@/lib/copy';
 import type {RuledOn} from '@/lib/screening/answerQueue';
 import {hasFullTextStep, whoDecides} from '@/lib/screening/home';
+import type {ScreeningAiSettle} from '@/services/screeningAiService';
 import type {ScreeningAssignmentRead, ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
 
 /** What a title/abstract record offers, in the order of the bar. */
@@ -19,8 +23,8 @@ export const TITLE_ANSWERS: readonly Answer[] = ['exclude', 'maybe', 'include'];
 /** `offered` is left out at title/abstract, where the bar has its own; `reason` only with an Exclude kept. */
 export type RecordMode =
   | {is: 'answer'; offered?: readonly Answer[]}
-  /** `keep`: the answer that stands. */
-  | {is: 'change'; keep: Answer; offered?: readonly Answer[]; reason?: string}
+  /** `keep`: the answer that stands. `confirms`: its id, where Keep stores it anew. */
+  | {is: 'change'; keep: Answer; offered?: readonly Answer[]; reason?: string; confirms?: string}
   /** A ruling `on` the decisions shown, and on what was agreed before, which is `keep`. */
   | {is: 'settle'; keep: Answer | undefined; offered: readonly Answer[]; on: RuledOn; reason?: string}
   /** `sentence`: why my answer cannot change; null at title/abstract where I gave none. */
@@ -67,20 +71,26 @@ export function recordMode(
   read: ScreeningAssignmentRead,
   config: ScreeningConfigRead,
   fullText?: {hasPdf: boolean},
+  settle?: ScreeningAiSettle | null,
 ): RecordMode {
   const answerOf = (decision: ScreeningRecordRow['outcome'] | undefined) =>
     fullText ? (decision ?? undefined) : asAnswer(decision);
   const mine = answerOf(read.my_decision?.decision);
   if (read.can_change && mine) {
-    if (!fullText) return {is: 'change', keep: mine};
+    if (!fullText) {
+      const confirms = settle?.by === 'answer' && settle.confirms_decision_id === read.my_decision?.id;
+      return {is: 'change', keep: mine, ...(confirms && {confirms: settle.confirms_decision_id})};
+    }
     const offered = atFullText(fullText.hasPdf, mine);
     return {is: 'change', keep: mine, offered, ...withReason(mine, read.my_decision?.exclusion_reason)};
   }
-  if (read.can_resolve) {
+  const door = settle?.by === 'ruling' && settle.seen_ruling_id === (read.ruling_id ?? null);
+  if (read.can_resolve || door) {
     const keep = answerOf(read.outcome?.decision);
     const on = {
       ruledOn: [read.my_decision, ...read.peer_decisions].flatMap((decision) => (decision ? [decision.id] : [])),
       seen: read.ruling_id,
+      ...(door && {door}),
     };
     let offered: readonly Answer[] = ['exclude', 'include'];
     // A colleague may have had the file, or not: all three, with a PDF or without.
