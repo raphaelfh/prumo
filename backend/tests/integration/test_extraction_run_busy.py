@@ -1,6 +1,7 @@
 """AI extraction against a run in CONSENSUS is a typed RUN_BUSY refusal."""
 
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -117,6 +118,6 @@ async def test_queued_attempt_whose_run_reached_consensus_fails_run_busy(graph, 
 async def test_batch_dispatcher_still_skips_consensus_as_run_not_editable(graph):
     db, scope, _, _ = graph
     await to_consensus(db, scope.run_id)
-    dispatcher = ExtractionBatchDispatcher(db, enqueue=lambda *_: None)
+    dispatcher = ExtractionBatchDispatcher(db, enqueue=AsyncMock())
     batch = SimpleNamespace(owner_id=SEED.primary_profile, skip_articles_with_ai_suggestions=False)
     assert await dispatcher._run_reason(batch, uuid4(), scope.run_id) == "RUN_NOT_EDITABLE"

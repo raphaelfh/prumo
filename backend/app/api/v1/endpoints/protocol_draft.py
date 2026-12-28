@@ -91,10 +91,11 @@ async def start_protocol_draft(
         return queue_unavailable_response(str(trace_id))
     if draft_id is not None:  # None: its draft was already taken, or is over
         await db.commit()
-        if not kick_protocol_draft(draft_id):
-            await close_unqueued(db, project_id, draft_id)
+        if not await kick_protocol_draft(draft_id):
+            closed = await close_unqueued(db, project_id, draft_id)
             await db.commit()
-            return queue_unavailable_response(str(trace_id))
+            if closed:  # else the message arrived after all: a worker has it
+                return queue_unavailable_response(str(trace_id))
     state = await draft_state(db, project_id, user_id=manager, request_id=body.request_id)
     return ApiResponse.success(state, trace_id=trace_id)
 

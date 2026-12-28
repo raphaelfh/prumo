@@ -12,6 +12,8 @@ before writing code. This file is the always-true core.
   >1 service, or the entity has several distinct query shapes. Otherwise
   inline `select()` in the owning service. Repositories call `flush()`,
   never `commit()`.
+- Async code reaches Celery only by `await`ing `app/worker/publish.py` and
+  `queue_health` (gate `check_queue_calls.py`); a publish given up may still arrive.
 
 ## Migrations
 
@@ -313,7 +315,7 @@ guard that drifted or was never made.
 - **"A removed copy was answered differently"** → `AssignmentSnapshot.copies_differ`, read
   from `assignment_states` and never re-derived.
 - **Asking for a duplicate check** → `DuplicateCheckService.request`, commit, then
-  `kick_duplicate_check` when it answered True, through `asyncio.to_thread` in async code
+  `kick_duplicate_check` when it answered True
   (an import: `request_check_after_import`).
   A rule's removal is written only by `DuplicateCheckService.run`, and put back as it was
   when a Restore is undone (`DuplicateAnswerService.undo`); a new writer that

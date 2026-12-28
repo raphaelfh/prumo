@@ -10,6 +10,7 @@ from celery import Task
 from app.core.logging import get_logger
 from app.worker._runner import run_task
 from app.worker.celery_app import celery_app
+from app.worker.publish import publish
 
 logger = get_logger(__name__)
 
@@ -38,12 +39,12 @@ def advance_screening_ai_run(self: Task[Any, Any], run_id: str) -> None:
     run_task(run)
 
 
-def kick_screening_ai_run(run_id: UUID) -> None:
+async def kick_screening_ai_run(run_id: UUID) -> None:
     """Enqueue one step of a COMMITTED run (the start endpoint, after its commit, and each step
     for the next). Never raises: a failed kick leaves the run reading stalled and the manager
     cancels and restarts it."""
     try:
-        advance_screening_ai_run.delay(str(run_id))
+        await publish(advance_screening_ai_run, (str(run_id),))
     except Exception:
         logger.exception("screening_ai.enqueue_failed", run_id=str(run_id))
 

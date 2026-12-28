@@ -5,7 +5,9 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.article_file_service import PARSE_NOT_QUEUED_ERROR
 from app.services.zotero_import_service import ZoteroImportResult, ZoteroImportService
+from app.worker.off_loop import QueueNotAnsweringError
 
 
 @pytest.fixture
@@ -307,7 +309,7 @@ async def test_a_hostile_attachment_filename_cannot_move_the_object(
 
     project_id, article_id = uuid4(), uuid4()
     svc = _pdf_service(service, filename)
-    with patch("app.services.zotero_import_service.ArticleFileIngestService"):
+    with patch("app.services.zotero_import_service.ArticleFileIngestService", autospec=True):
         assert await svc._import_pdf(article_id, project_id, "ITEM") is True
     key = svc.storage.upload.await_args.kwargs["path"]  # type: ignore[attr-defined]
     assert key.startswith(f"{project_id}/{article_id}/") and is_plain_key(key)
@@ -334,22 +336,23 @@ async def test_a_different_filename_is_imported_alongside_existing_files(
     from unittest.mock import patch
 
     svc = _pdf_service(service, "new.pdf", existing=[MagicMock(original_filename="old.pdf")])
-    with patch("app.services.zotero_import_service.ArticleFileIngestService"):
+    with patch("app.services.zotero_import_service.ArticleFileIngestService", autospec=True):
         assert await svc._import_pdf(uuid4(), uuid4(), "ITEM") is True
 
 
-async def test_a_broker_slow_to_answer_does_not_leave_an_imported_pdf_unread(
+async def test_a_pdf_whose_parse_cannot_be_queued_says_so(
     service: ZoteroImportService,
 ) -> None:
-    """The import runs in the worker, where no request waits: it publishes without a probe,
-    whose quarter second would leave the file ``pending`` with nothing to say so."""
+    """``pending`` would be for ever: nothing asks for the parse again."""
     svc = _pdf_service(service, "new.pdf")
-    with (
-        patch("app.worker.queue_health._redis", side_effect=TimeoutError),
-        patch("app.services.article_file_ingest_service.parse_article_file_task") as task,
+    with patch(
+        "app.services.article_file_ingest_service.publish",
+        new=AsyncMock(side_effect=QueueNotAnsweringError),
     ):
         assert await svc._import_pdf(uuid4(), uuid4(), "ITEM") is True
-    task.delay.assert_called_once()
+    row = svc._article_files.create.await_args.args[0]  # type: ignore[attr-defined]
+    assert row.extraction_status == "parse_failed"
+    assert row.extraction_error == PARSE_NOT_QUEUED_ERROR
 
 
 async def test_a_pdf_the_article_already_has_is_not_downloaded_again(
@@ -374,7 +377,7 @@ async def test_the_attachment_filename_is_stored_so_the_next_sync_skips_the_down
     svc._zotero.fetch_attachments.return_value["attachments"][0]["data"]["filename"] = (  # type: ignore[attr-defined]
         "O'Neil 2020.pdf"
     )
-    with patch("app.services.zotero_import_service.ArticleFileIngestService"):
+    with patch("app.services.zotero_import_service.ArticleFileIngestService", autospec=True):
         assert await svc._import_pdf(uuid4(), uuid4(), "ITEM") is True
     row = svc._article_files.create.await_args.args[0]  # type: ignore[attr-defined]
     assert row.original_filename == "O'Neil 2020.pdf"

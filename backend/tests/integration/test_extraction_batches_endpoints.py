@@ -25,6 +25,7 @@ from app.services.llm_engine_service import EngineRetiredError
 from app.worker import queue_health
 from app.worker.queue_health import QueueUnavailableError
 from app.worker.tasks import extraction_batch_tasks
+from tests.fakes.queue import published
 from tests.integration.conftest import SEED
 from tests.integration.helpers import engine_setup
 from tests.integration.helpers.batch_fixtures import make_article
@@ -38,6 +39,7 @@ URL = "/api/v1/extraction/batches"
 @pytest.fixture
 def queue(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     task = MagicMock()
+    task.apply_async.side_effect = published(task.delay)
     monkeypatch.setattr(extraction_batch_tasks, "advance_extraction_batch", task)
     monkeypatch.setattr(queue_health, "is_queue_available", lambda: True)
 
@@ -133,6 +135,7 @@ async def test_direct_start_refused_by_the_kickoff_gate_enqueues_nothing(
     from starlette.requests import Request
 
     task = MagicMock()
+    task.apply_async.side_effect = published(task.delay)
     monkeypatch.setattr(extraction_batch_tasks, "advance_extraction_batch", task)
 
     async def refuse(*_args, **_kwargs):  # noqa: ANN002, ANN003
@@ -381,7 +384,7 @@ async def test_kick_sees_the_committed_batch(
                 )
             ).scalar_one()
 
-    def kick(batch_id: UUID, *, reenqueue_stale: bool = False) -> None:  # noqa: ARG001
+    async def kick(batch_id: UUID, *, reenqueue_stale: bool = False) -> None:  # noqa: ARG001
         with ThreadPoolExecutor(max_workers=1) as pool:
             seen.append(pool.submit(asyncio.run, read_on_a_new_connection(batch_id)).result())
 

@@ -72,7 +72,7 @@ async def start_screening_ai_prescreen(
             status_code=status.HTTP_404_NOT_FOUND, detail="Project not found"
         ) from exc
     await db.commit()
-    screening_ai_tasks.kick_screening_ai_run(started.run_id)
+    await screening_ai_tasks.kick_screening_ai_run(started.run_id)
     return ApiResponse.success(await service.state(project_id), trace_id=trace_id)
 
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 from celery.app.task import Context
@@ -19,15 +19,16 @@ def test_batch_task_routes_to_extractions_without_rate_limit() -> None:
     assert tasks.advance_extraction_batch.rate_limit is None
 
 
-def test_enqueue_attempt_links_success_and_final_failure_back_to_the_batch() -> None:
+async def test_enqueue_attempt_links_success_and_final_failure_back_to_the_batch() -> None:
     attempt = SimpleNamespace(
         id=uuid4(), owner_id=uuid4(), job_id="job-1", request_payload={"x": 1}
     )
     batch_id = uuid4()
-    with patch.object(run_section_extraction_task, "apply_async") as apply_async:
-        tasks.enqueue_attempt(attempt, batch_id)
+    with patch.object(tasks, "publish", new=AsyncMock()) as publish:
+        await tasks.enqueue_attempt(attempt, batch_id)
 
-    kwargs = apply_async.call_args.kwargs
+    assert publish.await_args.args == (run_section_extraction_task,)
+    kwargs = publish.await_args.kwargs
     assert kwargs["task_id"] == "job-1"
     assert kwargs["kwargs"] == {"attempt_id": str(attempt.id)}
     for key in ("link", "link_error"):
@@ -45,18 +46,18 @@ def test_a_retry_keeps_the_callbacks() -> None:
     assert retried.options["link_error"] == [link]
 
 
-def test_kick_batch_enqueues_the_dispatcher_with_reenqueue_stale() -> None:
+async def test_kick_batch_enqueues_the_dispatcher_with_reenqueue_stale() -> None:
     batch_id = uuid4()
-    with patch.object(tasks.advance_extraction_batch, "delay") as delay:
-        tasks.kick_batch(batch_id, reenqueue_stale=True)
-    delay.assert_called_once_with(str(batch_id), True)
+    with patch.object(tasks, "publish", new=AsyncMock()) as publish:
+        await tasks.kick_batch(batch_id, reenqueue_stale=True)
+    publish.assert_awaited_once_with(tasks.advance_extraction_batch, (str(batch_id), True))
 
 
-def test_kick_batch_swallows_enqueue_failure() -> None:
+async def test_kick_batch_swallows_enqueue_failure() -> None:
     batch_id = uuid4()
     with (
-        patch.object(tasks.advance_extraction_batch, "delay", side_effect=OSError("broker down")),
+        patch.object(tasks, "publish", new=AsyncMock(side_effect=OSError("broker down"))),
         patch.object(tasks, "logger") as logger,
     ):
-        tasks.kick_batch(batch_id)
+        await tasks.kick_batch(batch_id)
     logger.exception.assert_called_once_with("extraction_batch.kick_failed", batch_id=str(batch_id))

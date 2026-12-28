@@ -196,7 +196,7 @@ async def start_draft(
             project_id, found.draft.id, outcome="failed", error_code="STOPPED", seen_version=seen
         )
     # A draft expires in the queue, so one that nobody would take is refused at once.
-    if not queue_health.is_worker_alive():
+    if not await queue_health.worker_alive():
         raise QueueUnavailableError
     uses = ProtocolDraftUseRepository(db)
     suggesting = kind == "suggest"
@@ -483,8 +483,8 @@ async def draft_state(
     )
 
 
-async def close_unqueued(db: AsyncSession, project_id: UUID, draft_id: UUID) -> None:
-    """The enqueue failed: the draft stops and gives its use back, unless a worker already
+async def close_unqueued(db: AsyncSession, project_id: UUID, draft_id: UUID) -> bool:
+    """The enqueue failed: the draft stops and gives its use back. False when a worker already
     took it (flush only)."""
     closed = await ProtocolDraftRepository(db).finish(
         project_id,
@@ -496,3 +496,4 @@ async def close_unqueued(db: AsyncSession, project_id: UUID, draft_id: UUID) -> 
     )
     if closed:
         await ProtocolDraftUseRepository(db).remove_draft_use(draft_id)
+    return closed

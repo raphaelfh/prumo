@@ -9,7 +9,6 @@ This module configures the main FastAPI application with:
 - API v1 routes
 """
 
-import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -192,7 +191,7 @@ def create_app() -> FastAPI:
                 "db_ready": bool(getattr(app.state, "db_ready", False)),
                 "storage_ready": bool(getattr(app.state, "storage_ready", False)),
                 "storage_error": getattr(app.state, "storage_error", None),
-                "worker_ready": await asyncio.to_thread(queue_health.is_worker_alive),
+                "worker_ready": await queue_health.worker_alive(),
             },
         }
 

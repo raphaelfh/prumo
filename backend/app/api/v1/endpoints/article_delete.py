@@ -64,7 +64,7 @@ async def delete_articles(
         create_storage_adapter(supabase), outcome.storage_keys
     )
     # The folders' unregistered leftovers are cleaned by queued tasks, never in the request.
-    enqueue_deleted_article_cleanup(project_id=project_id, article_ids=outcome.article_ids)
+    await enqueue_deleted_article_cleanup(project_id=project_id, article_ids=outcome.article_ids)
     return ApiResponse.success(
         ArticleDeleteRead(deleted=outcome.deleted, storage_failures=storage_failures),
         trace_id=getattr(request.state, "trace_id", None),

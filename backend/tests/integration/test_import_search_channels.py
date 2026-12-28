@@ -30,6 +30,7 @@ from app.services.pubmed_import_service import PubmedImportService
 from app.services.search.identified import identified_by_source
 from app.services.zotero_import_service import ZoteroImportService
 from app.worker import queue_health
+from tests.fakes.queue import published
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.search_events import add_search, withdraw_search
@@ -63,7 +64,7 @@ def tasks(monkeypatch: pytest.MonkeyPatch) -> dict[str, MagicMock]:
         ("retry", zotero_import.retry_failed_zotero_sync_task),
     ):
         fakes[name] = MagicMock()
-        monkeypatch.setattr(task, "delay", fakes[name])
+        monkeypatch.setattr(task, "apply_async", published(fakes[name]))
     return fakes
 
 
@@ -414,3 +415,30 @@ async def test_an_id_the_project_lacks_is_a_404(
 
     assert response.status_code == 404
     await _assert_nothing_started(db_session, pid, tasks)
+
+
+async def test_a_zotero_run_that_cannot_be_queued_fails_and_its_late_message_does_nothing(
+    db_session: AsyncSession, pid: UUID, tasks: dict[str, MagicMock]
+) -> None:
+    tasks["zotero"].side_effect = ConnectionError("broker down")
+
+    response = await _post(db_session, pid, "zotero")
+
+    assert response.status_code == 503, response.text
+    run_id = UUID(tasks["zotero"].call_args.kwargs["sync_run_id"])
+
+    async def status() -> str:
+        found = select(ArticleSyncRun.status).where(ArticleSyncRun.id == run_id)
+        return (await db_session.execute(found)).scalar_one()
+
+    assert await status() == "failed"
+
+    service = _zotero(db_session, [_item(KEYS[0])])
+    result = await service.import_collection(
+        project_id=pid, collection_key="ABC", import_pdfs=False, sync_run_id=run_id
+    )
+
+    assert (result.total_items, result.imported) == (0, 0)
+    service._zotero.fetch_items.assert_not_awaited()  # type: ignore[attr-defined]
+    assert await _events(db_session, run_id) == []
+    assert await status() == "failed"

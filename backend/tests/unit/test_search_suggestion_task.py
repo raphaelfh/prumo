@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -84,24 +84,20 @@ def test_the_time_limit_is_between_the_run_and_its_deadline() -> None:
     assert route["queue"].name == "extractions"
 
 
-def test_a_kick_queues_only_the_run_id(monkeypatch: pytest.MonkeyPatch) -> None:
-    delay = MagicMock()
-    monkeypatch.setattr(tasks.run_search_suggestion_task, "delay", delay)
+async def test_a_kick_queues_only_the_run_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    publish = AsyncMock()
+    monkeypatch.setattr(tasks, "publish", publish)
     run_id = uuid4()
 
-    assert tasks.kick_search_suggestion(run_id) is True
-    delay.assert_called_once_with(str(run_id))
+    assert await tasks.kick_search_suggestion(run_id) is True
+    publish.assert_awaited_once_with(tasks.run_search_suggestion_task, (str(run_id),))
 
 
-def test_a_refused_enqueue_answers_false(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        tasks.run_search_suggestion_task,
-        "delay",
-        MagicMock(side_effect=ConnectionError("redis")),
-    )
+async def test_a_refused_enqueue_answers_false(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(tasks, "publish", AsyncMock(side_effect=ConnectionError("redis")))
 
     with capture_logs() as logs:
-        assert tasks.kick_search_suggestion(uuid4()) is False
+        assert await tasks.kick_search_suggestion(uuid4()) is False
 
     assert [(e["event"], e["error_type"]) for e in logs] == [
         ("search_suggestion.enqueue_failed", "ConnectionError")

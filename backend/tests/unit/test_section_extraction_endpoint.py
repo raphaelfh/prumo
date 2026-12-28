@@ -174,7 +174,7 @@ class TestExtractSectionDispatch:
 
         captured: list[dict] = []
 
-        def capture_delay(*, args, kwargs, task_id):  # noqa: ANN001, ARG001
+        def capture_delay(*, args, **_options):  # noqa: ANN001, ANN003
             captured.append(args[0])
             return mock_task
 
