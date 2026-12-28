@@ -22,13 +22,12 @@ HREFS: dict[OverviewActionKey, str] = {
     "plan_eligibility": "?tab=protocol&section=eligibility",
     "set_up_screening": _TA,
     "screen_title_abstract": _TA,
-    "screen_full_text": f"{_FT}&status=to_screen",
+    "screen_full_text": _FT,
     "resolve_conflicts": "?tab=screening&screeningTab=second_look",
-    "attach_missing_pdfs": f"{_FT}&pdf=missing&status=all",
+    "attach_missing_pdfs": f"{_FT}&list=1&pdf=missing",
     "set_up_extraction": "?tab=extraction&extractionTab=configuration",
     "open_included_reports": "?tab=extraction&scope=included",
 }
-_RESOLVE_FULL_TEXT = f"{_FT}&status=conflict"
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,14 +48,12 @@ class OverviewFacts:
     extraction_templates: int
 
 
-def _action(key: OverviewActionKey, href: str | None = None) -> OverviewNextAction:
-    return OverviewNextAction(label_key=key, href=href or HREFS[key])
+def _action(key: OverviewActionKey) -> OverviewNextAction:
+    return OverviewNextAction(label_key=key, href=HREFS[key])
 
 
 def _personal_work(f: OverviewFacts) -> OverviewNextAction | None:
-    if f.conflicts_full_text > 0:
-        return _action("resolve_conflicts", _RESOLVE_FULL_TEXT)
-    if f.conflicts_title_abstract > 0:
+    if f.conflicts_full_text > 0 or f.conflicts_title_abstract > 0:
         return _action("resolve_conflicts")
     if f.can_review and f.to_screen_full_text > 0:
         return _action("screen_full_text")

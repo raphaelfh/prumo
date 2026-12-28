@@ -56,10 +56,14 @@ export function fixtureArticlePdfKey(articleId: string): string {
  * can both find it missing without the second upload failing as a duplicate.
  */
 export async function ensureArticlePdfBytes(articleId: string): Promise<void> {
+  await ensurePdfObject(fixtureArticlePdfKey(articleId), pdfBytes());
+}
+
+/** The same for any key under `e2e-fixtures/`: files of many articles may point at one object. */
+export async function ensurePdfObject(objectPath: string, bytes: Uint8Array<ArrayBuffer>): Promise<void> {
   const env = loadE2EEnv();
   const base = env.supabaseUrl!;
   const key = env.supabaseServiceRoleKey!;
-  const objectPath = fixtureArticlePdfKey(articleId);
   const fileName = objectPath.split("/").pop()!;
 
   const existing = await fetch(`${base}/storage/v1/object/list/articles`, {
@@ -78,9 +82,9 @@ export async function ensureArticlePdfBytes(articleId: string): Promise<void> {
       "Content-Type": "application/pdf",
       "x-upsert": "true",
     },
-    body: pdfBytes(),
+    body: bytes,
   });
   if (!uploadRes.ok) {
-    throw new Error(`ensureArticlePdfBytes upload failed: ${uploadRes.status} ${await uploadRes.text()}`);
+    throw new Error(`ensurePdfObject upload failed: ${uploadRes.status} ${await uploadRes.text()}`);
   }
 }

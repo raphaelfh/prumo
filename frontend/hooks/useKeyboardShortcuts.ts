@@ -24,6 +24,8 @@ type ChordBinding = {
   yieldToPanel?: boolean;
   /** A held key does nothing. */
   ignoreRepeat?: boolean;
+  /** Asked at the press: false leaves the key to the browser and to the other bindings. */
+  when?: () => boolean;
 };
 
 type SequenceBinding = {
@@ -136,6 +138,7 @@ export function useKeyboardShortcuts({
         if (!(b.allowInInputs ?? mod) && isTypingTarget(e)) continue;
         if (b.yieldToControls && isControlTarget(e)) continue;
         if (b.yieldToPanel && isSidePanelTarget(e)) continue;
+        if (b.when && !b.when()) continue;
         if (!b.allowInDialogs && isDialogOpen()) return true;
         e.preventDefault();
         if (!(b.ignoreRepeat && e.repeat)) b.handler();

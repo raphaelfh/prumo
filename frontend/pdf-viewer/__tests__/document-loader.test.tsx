@@ -44,4 +44,24 @@ describe('useDocumentLoader', () => {
     await waitFor(() => expect(store.getState().loadStatus).toBe('error'));
     expect(destroySpy).toHaveBeenCalled();
   });
+
+  it('logs what kind of failure it was, never the address of the file', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const store = createViewerStore();
+    const error = Object.assign(new Error('Unexpected response (403) for "https://files.test/a.pdf?token=secret"'), {
+      name: 'ResponseException',
+      status: 403,
+    });
+    const engine = {load: vi.fn().mockRejectedValue(error)};
+    const source = {kind: 'url' as const, url: 'mock.pdf'};
+    const wrapper = ({children}: {children: ReactNode}) => <ViewerProvider store={store}>{children}</ViewerProvider>;
+
+    renderHook(() => useDocumentLoader({source, engine}), {wrapper});
+
+    await waitFor(() => expect(store.getState().loadStatus).toBe('error'));
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged.mock.calls[0][1]).toEqual({name: 'ResponseException', status: 403});
+    expect(JSON.stringify(logged.mock.calls)).not.toContain('secret');
+    logged.mockRestore();
+  });
 });
