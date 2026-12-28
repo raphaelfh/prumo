@@ -111,6 +111,7 @@ export const strategy = {
     checkingPubmed: 'Checking PubMed',
     resultOutdated: 'This result is about an earlier query.',
     queryIsSaved: 'This is the saved query, without your last changes.',
+    queryLastRead: 'This is the query as you last read it. The strategy was changed elsewhere.',
     nothingToCheck: 'Add a term to see records.',
     sentToPubmed:
         'Checking or showing records sends this text to PubMed, at the U.S. National Library of Medicine. Your name and e-mail are not sent.',

@@ -292,7 +292,8 @@ own hue; timing, setting and custom concepts take the free hues in document orde
 from the fifth on, neutral. Always with the position number: concept header, words in titles and abstracts (soft fill and
 underline on every mark; the number only at the first mark of each concept in one title and in one abstract, so that the page
 stays calm), Show the query, "missed by". Above the open query, "This is the saved query, without your last changes." stands only while a save
-failed, a conflict waits or the text is one the server refuses, never during an ordinary save: it would move the page. Sources states: icon, words, 10% tint, that of a failed one of its text
+failed or the text is one the server refuses. In a conflict the saved query is the other version, so the line says
+"This is the query as you last read it. The strategy was changed elsewhere." Neither stands during an ordinary save: it would move the page. Sources states: icon, words, 10% tint, that of a failed one of its text
 token, because the dark fill at 10% is nearly the page. Text on a soft fill ≥ 4.5:1 in both themes,
 tested. `frontend-ux` rule 11 is rewritten to allow it.
 A reader hears no number inside a title. An opened record says once, for a reader only, which concepts are marked in it. A copied text has no numbers.

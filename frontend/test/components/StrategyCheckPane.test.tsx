@@ -118,19 +118,58 @@ describe('StrategyCheckPane', () => {
       expect(above()).toBeNull();
     });
 
+    const SAVED = 'This is the saved query, without your last changes.';
+    const LAST_READ = 'This is the query as you last read it. The strategy was changed elsewhere.';
+
     it('when a save failed, the open query says that it is the saved one', async () => {
       const {api} = start(TWO);
       await userEvent.click(await screen.findByRole('button', {name: 'Show the query'}));
-      const said = 'This is the saved query, without your last changes.';
-      expect(screen.queryByText(said)).toBeNull();
+      expect(screen.queryByText(SAVED)).toBeNull();
       api.next = {response: lostAnswer};
       await userEvent.click(within(screen.getByRole('group', {name: 'Adults'})).getByRole('button', {name: 'Remove concept'}));
       await screen.findByText('Not saved', {}, {timeout: 3000});
-      expect(screen.getByText(said)).toBeInTheDocument();
+      expect(screen.getByText(SAVED)).toBeInTheDocument();
+      expect(screen.queryByText(LAST_READ)).toBeNull();
       expect([...query().querySelectorAll('span')].map((part) => part.dataset.n)).toEqual(['1', '3']);
       await press('Try again');
-      await waitFor(() => expect(screen.queryByText(said)).toBeNull());
+      await waitFor(() => expect(screen.queryByText(SAVED)).toBeNull());
       expect([...query().querySelectorAll('span')].map((part) => part.dataset.n)).toEqual(['2']);
+    });
+
+    it('over a text that the server refuses, the open query says that it is the saved one', async () => {
+      start();
+      await userEvent.click(await screen.findByRole('button', {name: 'Show the query'}));
+      await userEvent.clear(box());
+      expect(query().textContent).toBe('asthma');
+      expect(screen.getByText(SAVED)).toBeInTheDocument();
+      expect(screen.queryByText(LAST_READ)).toBeNull();
+    });
+
+    it.each([
+      ['alone', false],
+      ['after a save that failed', true],
+    ])('in a conflict, %s, the open query is the one last read, never the saved one', async (_, failedFirst) => {
+      const {api} = start();
+      await userEvent.click(await screen.findByRole('button', {name: 'Show the query'}));
+      if (failedFirst) {
+        api.next = {response: () => refusal(429, 'RATE_LIMIT_EXCEEDED')};
+        await userEvent.type(box(), ' first');
+        await screen.findByText(SAVED, {}, {timeout: 3000});
+      }
+      api.stored = strategyRead(textStrategy('theirs'), 2);
+      await userEvent.type(box(), ' mine');
+      const dialog = await screen.findByRole('dialog', {}, {timeout: 3000});
+      await userEvent.click(within(dialog).getByRole('button', {name: 'Close'}));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(query().textContent).toBe('asthma');
+      expect(query().previousElementSibling).toHaveTextContent(LAST_READ);
+      // Nor does anything else on the page call it that.
+      expect(document.body).not.toHaveTextContent(/saved query|last one saved/i);
+
+      await press('See the other version');
+      await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Use the other version'}));
+      await waitFor(() => expect(query().textContent).toBe('theirs'));
+      expect(query().previousElementSibling).toBeNull();
     });
 
     it('a query that cannot be cut is shown plain', async () => {

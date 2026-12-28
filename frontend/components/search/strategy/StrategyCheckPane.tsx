@@ -164,7 +164,12 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
             <CollapsibleContent className="pt-2">
               {/* Its numbers are those of the saved concepts, which the headers may no longer have. Not said
                   during an ordinary save: a line that comes and goes with each edit moves the page. */}
-              {draft.held && <p className="font-medium text-foreground">{t('strategy', 'queryIsSaved')}</p>}
+              {draft.held && (
+                <p className="font-medium text-foreground">
+                  {/* In a conflict the saved one is the other version. */}
+                  {t('strategy', draft.conflict ? 'queryLastRead' : 'queryIsSaved')}
+                </p>
+              )}
               <p className="max-h-64 overflow-y-auto whitespace-pre-wrap print:max-h-none">
                 <QueryText document={saved.document} queryText={saved.query_text} signs={savedSigns} />
               </p>
