@@ -81,7 +81,7 @@ function mount({values = {}, chosen, over = {}, read: given, show = 'fields'}: O
           <HeaderActionsProvider>
             <ProtocolHeaderActions doc={doc} projectName="Project" saveIsSecond={false} amendAsked={null} />
             <Slot />
-            <ProtocolNotices doc={doc} />
+            <ProtocolNotices doc={doc} readerNote={null} />
           </HeaderActionsProvider>
         )}
         {FIELDS.map((key) => (
