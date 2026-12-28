@@ -1812,7 +1812,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/projects/{project_id}/screening/ai-visibility": {
+    "/api/v1/projects/{project_id}/screening/ai/differences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Screening Ai Differences
+         * @description Excluded records the AI found nothing against, for a caller who may settle them. What it
+         *     lists is stored as seen.
+         */
+        post: operations["post_screening_ai_differences_api_v1_projects__project_id__screening_ai_differences_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/screening/ai/line": {
         parameters: {
             query?: never;
             header?: never;
@@ -1821,10 +1842,10 @@ export interface paths {
         };
         get?: never;
         /**
-         * Set Screening Ai Visibility
-         * @description Show the AI suggestion to reviewers. One-way: it cannot be hidden again once on.
+         * Put Screening Ai Line
+         * @description Move the line by hand, or go back to the suggested one.
          */
-        put: operations["set_screening_ai_visibility_api_v1_projects__project_id__screening_ai_visibility_put"];
+        put: operations["put_screening_ai_line_api_v1_projects__project_id__screening_ai_line_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1872,6 +1893,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/screening/ai/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Screening Ai Results
+         * @description The AI match beside records the caller answered. What it shows is stored as seen.
+         */
+        post: operations["post_screening_ai_results_api_v1_projects__project_id__screening_ai_results_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/screening/calibration": {
         parameters: {
             query?: never;
@@ -1881,7 +1922,7 @@ export interface paths {
         };
         /**
          * Get Screening Calibration
-         * @description How the AI pre-screen compares with the humans on the blind prefix; figures are managers only.
+         * @description For a page from before the AI match: always empty. Methods compares the AI's findings.
          */
         get: operations["get_screening_calibration_api_v1_projects__project_id__screening_calibration_get"];
         put?: never;
@@ -3465,6 +3506,26 @@ export interface paths {
         get: operations["get_screening_assignment_api_v1_screening_assignments__assignment_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/screening/assignments/{assignment_id}/ai-findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Screening Ai Findings
+         * @description What the AI found in one record. What it shows is stored as seen.
+         */
+        post: operations["post_screening_ai_findings_api_v1_screening_assignments__assignment_id__ai_findings_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5528,6 +5589,23 @@ export interface components {
              */
             trace_id?: string | null;
         };
+        /** ApiResponse[ScreeningAiFindingsRead] */
+        ApiResponse_ScreeningAiFindingsRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["ScreeningAiFindingsRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
         /** ApiResponse[ScreeningAiOfferRead] */
         ApiResponse_ScreeningAiOfferRead_: {
             /** @description Response data */
@@ -6381,6 +6459,46 @@ export interface components {
              * @description Response data
              */
             data?: components["schemas"]["ProviderRead"][] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[list[ScreeningAiDifferenceRead]] */
+        ApiResponse_list_ScreeningAiDifferenceRead__: {
+            /**
+             * Data
+             * @description Response data
+             */
+            data?: components["schemas"]["ScreeningAiDifferenceRead"][] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[list[ScreeningAiResultRead]] */
+        ApiResponse_list_ScreeningAiResultRead__: {
+            /**
+             * Data
+             * @description Response data
+             */
+            data?: components["schemas"]["ScreeningAiResultRead"][] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -9370,6 +9488,161 @@ export interface components {
              */
             narrower: boolean;
         };
+        /**
+         * MethodsAiAgreement
+         * @description Records whose outcome was reached before anybody had seen a result, against today's
+         *     findings: kept fits nothing against, excluded fits something against.
+         */
+        MethodsAiAgreement: {
+            /** Fitted */
+            fitted: number;
+            /**
+             * Lost Finding
+             * @description In neither: a finding lost its quote, so what the AI found is not known.
+             */
+            lost_finding: number;
+            /** Not Fitted */
+            not_fitted: number;
+        };
+        /**
+         * MethodsAiAnswers
+         * @description The answers that count now on records with an outcome.
+         */
+        MethodsAiAnswers: {
+            /**
+             * After
+             * @description Given after it.
+             */
+            after: number;
+            /**
+             * Before
+             * @description Given before the person had seen a result of the record.
+             */
+            before: number;
+            /**
+             * Changed After
+             * @description Those of `after` that differ from what the person last answered before it.
+             */
+            changed_after: number;
+        };
+        /**
+         * MethodsAiEarlierRun
+         * @description A run of the earlier AI pre-screen. None of it is in the figures of the AI match.
+         */
+        MethodsAiEarlierRun: {
+            /** Model */
+            model: string;
+            /**
+             * Ran At
+             * Format: date-time
+             */
+            ran_at: string;
+            /** Records */
+            records: number;
+        };
+        /** MethodsAiLine */
+        MethodsAiLine: {
+            /** By Hand */
+            by_hand: boolean;
+            /**
+             * Kept
+             * @description Kept records read with today's criteria and model.
+             */
+            kept: number;
+            /**
+             * Kept Above
+             * @description Null without a line, and while few are kept.
+             */
+            kept_above: number | null;
+            /**
+             * Moves
+             * @description Each one by hand, oldest first.
+             */
+            moves: components["schemas"]["MethodsAiLineMove"][];
+            /** Value */
+            value: number | null;
+        };
+        /** MethodsAiLineMove */
+        MethodsAiLineMove: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Value
+             * @description Null: back to the suggested line.
+             */
+            value: number | null;
+        };
+        /** MethodsAiNotScored */
+        MethodsAiNotScored: {
+            /** Failed */
+            failed: number;
+            /** No Abstract */
+            no_abstract: number;
+        };
+        /** MethodsAiPhase */
+        MethodsAiPhase: {
+            agreement: components["schemas"]["MethodsAiAgreement"];
+            answers: components["schemas"]["MethodsAiAnswers"];
+            /** First Read At */
+            first_read_at: string | null;
+            /**
+             * Full Text Answers After
+             * @description Answers on reports with an outcome, by a person who had seen the title and abstract result of the record.
+             */
+            full_text_answers_after: number;
+            /** Last Read At */
+            last_read_at: string | null;
+            line: components["schemas"]["MethodsAiLine"];
+            /**
+             * Models
+             * @description By their names, in the order of first use.
+             */
+            models: string[];
+            not_scored: components["schemas"]["MethodsAiNotScored"];
+            /**
+             * Outdated
+             * @description Records read only with earlier criteria, model or text.
+             */
+            outdated: number;
+            /** Prompt Versions */
+            prompt_versions: string[];
+            /**
+             * Read
+             * @description Records read with today's criteria, model and text.
+             */
+            read: number;
+            /**
+             * Rulings After
+             * @description Rulings that stand on records with an outcome, made by somebody who had seen a result of the record.
+             */
+            rulings_after: number;
+            second_look: components["schemas"]["MethodsAiSecondLook"];
+        };
+        /**
+         * MethodsAiSecondLook
+         * @description Excluded records in which the AI found nothing that speaks against them, by what became
+         *     of each.
+         */
+        MethodsAiSecondLook: {
+            /**
+             * Changed
+             * @description Answered otherwise by somebody who had seen it there.
+             */
+            changed: number;
+            /**
+             * Kept
+             * @description Excluded again by somebody who had seen it there.
+             */
+            kept: number;
+            /**
+             * Waiting
+             * @description Nobody has settled it since, seen or not.
+             */
+            waiting: number;
+        };
         /** MethodsDedupBasis */
         MethodsDedupBasis: {
             /**
@@ -9441,6 +9714,8 @@ export interface components {
             full_text_reviewers?: null;
             /** Reports Not Retrieved */
             reports_not_retrieved: number | null;
+            /** @description Null while no AI read a record for screening here. */
+            screening_ai?: components["schemas"]["MethodsScreeningAi"] | null;
             /**
              * Searches Without Records
              * @description Searches that brought no records, oldest search date first. None of them is in `counts` or `sources`.
@@ -9502,6 +9777,13 @@ export interface components {
              * @description Records with no outcome: unanswered, waiting for another person or in disagreement. Unanswered records selected outside prumo are not counted.
              */
             waiting: number;
+        };
+        /** MethodsScreeningAi */
+        MethodsScreeningAi: {
+            /** Earlier Runs */
+            earlier_runs: components["schemas"]["MethodsAiEarlierRun"][];
+            /** @description Null while the AI match was never turned on. */
+            title_abstract: components["schemas"]["MethodsAiPhase"] | null;
         };
         /**
          * MethodsSearchWithoutRecords
@@ -13631,6 +13913,32 @@ export interface components {
             verdict: "met" | "not_met" | "unclear";
         };
         /**
+         * ScreeningAiDifferenceRead
+         * @description An excluded record in which the AI found nothing that speaks against it.
+         */
+        ScreeningAiDifferenceRead: {
+            /**
+             * Assignment Id
+             * Format: uuid
+             */
+            assignment_id: string;
+            /** Settle */
+            settle: components["schemas"]["SettleByAnswer"] | components["schemas"]["SettleByRuling"];
+            /**
+             * Unclear
+             * @description The criteria the text says too little about.
+             */
+            unclear: string[];
+        };
+        /** ScreeningAiDifferencesAsk */
+        ScreeningAiDifferencesAsk: {
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "title_abstract" | "full_text";
+        };
+        /**
          * ScreeningAiEngineRead
          * @description The engine a run was pinned to (never the connection or the key).
          */
@@ -13639,6 +13947,126 @@ export interface components {
             model: string;
             /** Provider */
             provider: string;
+        };
+        /** ScreeningAiFindingRead */
+        ScreeningAiFindingRead: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "inclusion" | "exclusion";
+            /** Quotes */
+            quotes: components["schemas"]["ScreeningAiQuoteRead"][];
+            /**
+             * Speaks Against
+             * @description The verdict speaks against keeping the record.
+             */
+            speaks_against: boolean;
+            /**
+             * Text
+             * @description The criterion as the AI was given it.
+             */
+            text: string;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "met" | "not_met" | "unclear" | "not_mentioned";
+        };
+        /** ScreeningAiFindingsAsk */
+        ScreeningAiFindingsAsk: {
+            /**
+             * Show Now
+             * @description Show it before the caller answers. The answer is then marked as given after seeing the AI.
+             * @default false
+             */
+            show_now: boolean;
+        };
+        /**
+         * ScreeningAiFindingsRead
+         * @description What the AI found in one record.
+         */
+        ScreeningAiFindingsRead: {
+            /**
+             * Findings
+             * @default []
+             */
+            findings: components["schemas"]["ScreeningAiFindingRead"][];
+            /** Match */
+            match?: number | null;
+            /** Model */
+            model?: string | null;
+            /** Outdated By */
+            outdated_by?: ("criteria" | "text") | null;
+            /** @description Null when outdated, and while few records are read. */
+            place?: components["schemas"]["ScreeningAiPlaceRead"] | null;
+            /** Read At */
+            read_at?: string | null;
+            /**
+             * Sentence
+             * @description The AI's own words.
+             */
+            sentence?: string | null;
+            /**
+             * Settle
+             * @description How the caller keeps or changes an exclusion the AI found nothing for.
+             */
+            settle?: (components["schemas"]["SettleByAnswer"] | components["schemas"]["SettleByRuling"]) | null;
+            /**
+             * State
+             * @description hidden: not for the caller, or not yet, and never why. outdated: read with earlier criteria or an earlier text.
+             * @enum {string}
+             */
+            state: "hidden" | "not_read" | "not_scored" | "outdated" | "shown";
+            /** Why Not Scored */
+            why_not_scored?: ("no_abstract" | "failed") | null;
+        };
+        /**
+         * ScreeningAiLineRead
+         * @description The match from which a record counts as more relevant.
+         */
+        ScreeningAiLineRead: {
+            /** By Hand */
+            by_hand: boolean;
+            /**
+             * Kept
+             * @description Records kept that the AI read with today's criteria and model.
+             */
+            kept: number;
+            /**
+             * Kept Above
+             * @description Those of them at the line or above it. Null without a line, and while few are kept.
+             */
+            kept_above: number | null;
+            /**
+             * Suggested
+             * @description What the records kept so far suggest.
+             */
+            suggested: number | null;
+            /**
+             * Value
+             * @description Null while too few records are kept to suggest one.
+             */
+            value: number | null;
+        };
+        /**
+         * ScreeningAiLineWrite
+         * @description The line set by hand; null goes back to the suggested one.
+         */
+        ScreeningAiLineWrite: {
+            /**
+             * Expected Policy Id
+             * Format: uuid
+             * @description Id of the choice of the phase the caller saw; refused when another stands.
+             */
+            expected_policy_id: string;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "title_abstract" | "full_text";
+            /** Value */
+            value: number | null;
         };
         /**
          * ScreeningAiOffer
@@ -13715,6 +14143,16 @@ export interface components {
              */
             match: boolean;
         };
+        /** ScreeningAiPlaceRead */
+        ScreeningAiPlaceRead: {
+            /**
+             * Percent
+             * @description The share of the records read that match lower.
+             */
+            percent: number;
+            /** Read */
+            read: number;
+        };
         /**
          * ScreeningAiProgressRead
          * @description How far the AI is in a phase, and never what it found.
@@ -13724,6 +14162,8 @@ export interface components {
             failed: number;
             /** Last Read At */
             last_read_at: string | null;
+            /** @description Null while the AI is off or two people decide. */
+            line: components["schemas"]["ScreeningAiLineRead"] | null;
             /**
              * Model
              * @description The model of the newest consent.
@@ -13756,6 +14196,23 @@ export interface components {
             /** Version */
             version: string;
         };
+        /** ScreeningAiQuoteRead */
+        ScreeningAiQuoteRead: {
+            /** End */
+            end: number | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "title" | "abstract" | "publication_year" | "language" | "article_type";
+            /**
+             * Start
+             * @description In the stored title or abstract, counted in UTF-16. Null for another source, and when the text changed since.
+             */
+            start: number | null;
+            /** Text */
+            text: string;
+        };
         /**
          * ScreeningAiReadingWrite
          * @description ``read``: read what is not read, failed records too, under the consent there is or the
@@ -13771,6 +14228,48 @@ export interface components {
             /**
              * Phase
              * @default title_abstract
+             * @enum {string}
+             */
+            phase: "title_abstract" | "full_text";
+        };
+        /** ScreeningAiResultRead */
+        ScreeningAiResultRead: {
+            /**
+             * Above Line
+             * @description Null when there is no line.
+             */
+            above_line?: boolean | null;
+            /**
+             * Assignment Id
+             * Format: uuid
+             */
+            assignment_id: string;
+            /**
+             * Match
+             * @description 0 to 100, in state shown only.
+             */
+            match?: number | null;
+            /** Outdated By */
+            outdated_by?: ("criteria" | "text") | null;
+            /**
+             * State
+             * @description hidden: not for the caller, or not yet, and never why. outdated: read with earlier criteria or an earlier text.
+             * @enum {string}
+             */
+            state: "hidden" | "not_read" | "not_scored" | "outdated" | "shown";
+            unfit?: components["schemas"]["ScreeningAiUnfit"] | null;
+            /** Why Not Scored */
+            why_not_scored?: ("no_abstract" | "failed") | null;
+        };
+        /**
+         * ScreeningAiResultsAsk
+         * @description The records whose AI match the caller wants beside their own answers.
+         */
+        ScreeningAiResultsAsk: {
+            /** Assignment Ids */
+            assignment_ids: string[];
+            /**
+             * Phase
              * @enum {string}
              */
             phase: "title_abstract" | "full_text";
@@ -13840,12 +14339,20 @@ export interface components {
             suggestion: "include" | "exclude" | "maybe";
         };
         /**
-         * ScreeningAiVisibilityUpdate
-         * @description Turn the switch on. Turning it off again is refused once it was on.
+         * ScreeningAiUnfit
+         * @description How the findings do not fit the caller's own answer.
          */
-        ScreeningAiVisibilityUpdate: {
-            /** Ai Visible */
-            ai_visible: boolean;
+        ScreeningAiUnfit: {
+            /**
+             * Criteria
+             * @description nothing_against: the criteria that are unclear. against: those that speak against the record.
+             */
+            criteria: string[];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "nothing_against" | "against";
         };
         /**
          * ScreeningArbitrationCreate
@@ -13856,7 +14363,7 @@ export interface components {
         ScreeningArbitrationCreate: {
             /**
              * Ai Suggestion Id
-             * @description The AI suggestion the client showed. A staleness check only: the server records the suggestion the caller may see, and refuses (409) an id that is not that one.
+             * @description Of a page from before the AI match: accepted and ignored.
              */
             ai_suggestion_id?: string | null;
             /** Decision */
@@ -13913,6 +14420,7 @@ export interface components {
          * @description One record as the caller may see it: peers stay hidden until there is an outcome.
          */
         ScreeningAssignmentRead: {
+            /** @description Always null; for a page from before the AI match. */
             ai_suggestion: components["schemas"]["ScreeningAiSuggestionRead"] | null;
             article: components["schemas"]["ScreeningArticle"];
             /**
@@ -14006,9 +14514,14 @@ export interface components {
         ScreeningDecisionCreate: {
             /**
              * Ai Suggestion Id
-             * @description The AI suggestion the client showed. A staleness check only: the server records the suggestion the caller may see, and refuses (409) an id that is not that one.
+             * @description Of a page from before the AI match: accepted and ignored.
              */
             ai_suggestion_id?: string | null;
+            /**
+             * Confirms Decision Id
+             * @description Keeps the caller's answer of this id on a record of Second look: the same answer is stored again. Without effect anywhere else.
+             */
+            confirms_decision_id?: string | null;
             /**
              * Decision
              * @enum {string}
@@ -14117,7 +14630,7 @@ export interface components {
             id: string;
             /**
              * Line
-             * @description Set by hand; null: the suggested one.
+             * @description Set by hand; null: the suggested one. It stops counting when what the AI is asked changes.
              */
             line?: number | null;
         };
@@ -14951,6 +15464,38 @@ export interface components {
             entry_label?: string | null;
             /** Label */
             label?: string | null;
+        };
+        /**
+         * SettleByAnswer
+         * @description The caller answers again: the same answer with this id keeps it, another changes it.
+         */
+        SettleByAnswer: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            by: "answer";
+            /**
+             * Confirms Decision Id
+             * Format: uuid
+             */
+            confirms_decision_id: string;
+        };
+        /**
+         * SettleByRuling
+         * @description What was agreed is recorded as a ruling, the same outcome too.
+         */
+        SettleByRuling: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            by: "ruling";
+            /**
+             * Seen Ruling Id
+             * @description Send it with the ruling; null: none stands.
+             */
+            seen_ruling_id: string | null;
         };
         /**
          * SkippedFileEntry
@@ -20686,7 +21231,7 @@ export interface operations {
             };
         };
     };
-    set_screening_ai_visibility_api_v1_projects__project_id__screening_ai_visibility_put: {
+    post_screening_ai_differences_api_v1_projects__project_id__screening_ai_differences_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -20697,7 +21242,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ScreeningAiVisibilityUpdate"];
+                "application/json": components["schemas"]["ScreeningAiDifferencesAsk"];
             };
         };
         responses: {
@@ -20707,24 +21252,66 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponse_ScreeningAiStateRead_"];
+                    "application/json": components["schemas"]["ApiResponse_list_ScreeningAiDifferenceRead__"];
                 };
             };
-            /** @description Only project managers change AI visibility */
+            /** @description Not a member of the project */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Project not found */
-            404: {
+            /** @description The AI does not read this phase (SCREENING_AI_NOT_IN_PHASE) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description The AI suggestion was already shown, so it cannot be hidden again */
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_screening_ai_line_api_v1_projects__project_id__screening_ai_line_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningAiLineWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiProgressRead_"];
+                };
+            };
+            /** @description Only project managers set the line */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Who decides changed (SCREENING_POLICY_CHANGED), there can be no line (SCREENING_AI_NOT_IN_PHASE), or the AI has not read with today's criteria (SCREENING_AI_OFFER_CHANGED) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20821,6 +21408,55 @@ export interface operations {
                 content?: never;
             };
             /** @description The AI is not on in this phase (SCREENING_AI_NOT_IN_PHASE), it needs a new consent, or the one sent is not the offer of now, which is then in details (SCREENING_AI_OFFER_CHANGED), or there is nothing to read or to continue (SCREENING_AI_NOTHING_TO_RUN). With a consent also the refusals of the offer */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_screening_ai_results_api_v1_projects__project_id__screening_ai_results_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningAiResultsAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_list_ScreeningAiResultRead__"];
+                };
+            };
+            /** @description Not a member of the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The AI does not read this phase (SCREENING_AI_NOT_IN_PHASE) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -24554,6 +25190,62 @@ export interface operations {
             };
             /** @description Assignment not found, or its article left the project */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_screening_ai_findings_api_v1_screening_assignments__assignment_id__ai_findings_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningAiFindingsAsk"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningAiFindingsRead_"];
+                };
+            };
+            /** @description Not a member of the assignment's project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Assignment not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The AI does not read this phase, or show_now while the AI is off or two people decide (SCREENING_AI_NOT_IN_PHASE) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

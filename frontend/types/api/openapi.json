@@ -5264,6 +5264,54 @@
         "title": "ApiResponse[RunViewResponse]",
         "type": "object"
       },
+      "ApiResponse_ScreeningAiFindingsRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiFindingsRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[ScreeningAiFindingsRead]",
+        "type": "object"
+      },
       "ApiResponse_ScreeningAiOfferRead_": {
         "properties": {
           "data": {
@@ -7682,6 +7730,110 @@
           "ok"
         ],
         "title": "ApiResponse[list[ProviderRead]]",
+        "type": "object"
+      },
+      "ApiResponse_list_ScreeningAiDifferenceRead__": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScreeningAiDifferenceRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data",
+            "title": "Data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[list[ScreeningAiDifferenceRead]]",
+        "type": "object"
+      },
+      "ApiResponse_list_ScreeningAiResultRead__": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ScreeningAiResultRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data",
+            "title": "Data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[list[ScreeningAiResultRead]]",
         "type": "object"
       },
       "ApiResponse_list_UUID__": {
@@ -14360,6 +14512,303 @@
         "title": "MeshTerm",
         "type": "object"
       },
+      "MethodsAiAgreement": {
+        "description": "Records whose outcome was reached before anybody had seen a result, against today's\nfindings: kept fits nothing against, excluded fits something against.",
+        "properties": {
+          "fitted": {
+            "title": "Fitted",
+            "type": "integer"
+          },
+          "lost_finding": {
+            "description": "In neither: a finding lost its quote, so what the AI found is not known.",
+            "title": "Lost Finding",
+            "type": "integer"
+          },
+          "not_fitted": {
+            "title": "Not Fitted",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "fitted",
+          "not_fitted",
+          "lost_finding"
+        ],
+        "title": "MethodsAiAgreement",
+        "type": "object"
+      },
+      "MethodsAiAnswers": {
+        "description": "The answers that count now on records with an outcome.",
+        "properties": {
+          "after": {
+            "description": "Given after it.",
+            "title": "After",
+            "type": "integer"
+          },
+          "before": {
+            "description": "Given before the person had seen a result of the record.",
+            "title": "Before",
+            "type": "integer"
+          },
+          "changed_after": {
+            "description": "Those of `after` that differ from what the person last answered before it.",
+            "title": "Changed After",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "before",
+          "after",
+          "changed_after"
+        ],
+        "title": "MethodsAiAnswers",
+        "type": "object"
+      },
+      "MethodsAiEarlierRun": {
+        "description": "A run of the earlier AI pre-screen. None of it is in the figures of the AI match.",
+        "properties": {
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "ran_at": {
+            "format": "date-time",
+            "title": "Ran At",
+            "type": "string"
+          },
+          "records": {
+            "title": "Records",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ran_at",
+          "model",
+          "records"
+        ],
+        "title": "MethodsAiEarlierRun",
+        "type": "object"
+      },
+      "MethodsAiLine": {
+        "properties": {
+          "by_hand": {
+            "title": "By Hand",
+            "type": "boolean"
+          },
+          "kept": {
+            "description": "Kept records read with today's criteria and model.",
+            "title": "Kept",
+            "type": "integer"
+          },
+          "kept_above": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null without a line, and while few are kept.",
+            "title": "Kept Above"
+          },
+          "moves": {
+            "description": "Each one by hand, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/MethodsAiLineMove"
+            },
+            "title": "Moves",
+            "type": "array"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "by_hand",
+          "kept",
+          "kept_above",
+          "moves"
+        ],
+        "title": "MethodsAiLine",
+        "type": "object"
+      },
+      "MethodsAiLineMove": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null: back to the suggested line.",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "at",
+          "value"
+        ],
+        "title": "MethodsAiLineMove",
+        "type": "object"
+      },
+      "MethodsAiNotScored": {
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "no_abstract": {
+            "title": "No Abstract",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "no_abstract",
+          "failed"
+        ],
+        "title": "MethodsAiNotScored",
+        "type": "object"
+      },
+      "MethodsAiPhase": {
+        "properties": {
+          "agreement": {
+            "$ref": "#/components/schemas/MethodsAiAgreement"
+          },
+          "answers": {
+            "$ref": "#/components/schemas/MethodsAiAnswers"
+          },
+          "first_read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Read At"
+          },
+          "full_text_answers_after": {
+            "description": "Answers on reports with an outcome, by a person who had seen the title and abstract result of the record.",
+            "title": "Full Text Answers After",
+            "type": "integer"
+          },
+          "last_read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Read At"
+          },
+          "line": {
+            "$ref": "#/components/schemas/MethodsAiLine"
+          },
+          "models": {
+            "description": "By their names, in the order of first use.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "array"
+          },
+          "not_scored": {
+            "$ref": "#/components/schemas/MethodsAiNotScored"
+          },
+          "outdated": {
+            "description": "Records read only with earlier criteria, model or text.",
+            "title": "Outdated",
+            "type": "integer"
+          },
+          "prompt_versions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Prompt Versions",
+            "type": "array"
+          },
+          "read": {
+            "description": "Records read with today's criteria, model and text.",
+            "title": "Read",
+            "type": "integer"
+          },
+          "rulings_after": {
+            "description": "Rulings that stand on records with an outcome, made by somebody who had seen a result of the record.",
+            "title": "Rulings After",
+            "type": "integer"
+          },
+          "second_look": {
+            "$ref": "#/components/schemas/MethodsAiSecondLook"
+          }
+        },
+        "required": [
+          "models",
+          "prompt_versions",
+          "first_read_at",
+          "last_read_at",
+          "read",
+          "not_scored",
+          "outdated",
+          "answers",
+          "rulings_after",
+          "second_look",
+          "full_text_answers_after",
+          "line",
+          "agreement"
+        ],
+        "title": "MethodsAiPhase",
+        "type": "object"
+      },
+      "MethodsAiSecondLook": {
+        "description": "Excluded records in which the AI found nothing that speaks against them, by what became\nof each.",
+        "properties": {
+          "changed": {
+            "description": "Answered otherwise by somebody who had seen it there.",
+            "title": "Changed",
+            "type": "integer"
+          },
+          "kept": {
+            "description": "Excluded again by somebody who had seen it there.",
+            "title": "Kept",
+            "type": "integer"
+          },
+          "waiting": {
+            "description": "Nobody has settled it since, seen or not.",
+            "title": "Waiting",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kept",
+          "changed",
+          "waiting"
+        ],
+        "title": "MethodsAiSecondLook",
+        "type": "object"
+      },
       "MethodsDedupBasis": {
         "properties": {
           "basis": {
@@ -14506,6 +14955,17 @@
             ],
             "title": "Reports Not Retrieved"
           },
+          "screening_ai": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MethodsScreeningAi"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while no AI read a record for screening here."
+          },
           "searches_without_records": {
             "description": "Searches that brought no records, oldest search date first. None of them is in `counts` or `sources`.",
             "items": {
@@ -14624,6 +15084,34 @@
           "choice_changes"
         ],
         "title": "MethodsPhaseFacts",
+        "type": "object"
+      },
+      "MethodsScreeningAi": {
+        "properties": {
+          "earlier_runs": {
+            "items": {
+              "$ref": "#/components/schemas/MethodsAiEarlierRun"
+            },
+            "title": "Earlier Runs",
+            "type": "array"
+          },
+          "title_abstract": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MethodsAiPhase"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while the AI match was never turned on."
+          }
+        },
+        "required": [
+          "title_abstract",
+          "earlier_runs"
+        ],
+        "title": "MethodsScreeningAi",
         "type": "object"
       },
       "MethodsSearchWithoutRecords": {
@@ -23436,6 +23924,67 @@
         "title": "ScreeningAiCriterionRead",
         "type": "object"
       },
+      "ScreeningAiDifferenceRead": {
+        "description": "An excluded record in which the AI found nothing that speaks against it.",
+        "properties": {
+          "assignment_id": {
+            "format": "uuid",
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "settle": {
+            "discriminator": {
+              "mapping": {
+                "answer": "#/components/schemas/SettleByAnswer",
+                "ruling": "#/components/schemas/SettleByRuling"
+              },
+              "propertyName": "by"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SettleByAnswer"
+              },
+              {
+                "$ref": "#/components/schemas/SettleByRuling"
+              }
+            ],
+            "title": "Settle"
+          },
+          "unclear": {
+            "description": "The criteria the text says too little about.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unclear",
+            "type": "array"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "unclear",
+          "settle"
+        ],
+        "title": "ScreeningAiDifferenceRead",
+        "type": "object"
+      },
+      "ScreeningAiDifferencesAsk": {
+        "additionalProperties": false,
+        "properties": {
+          "phase": {
+            "enum": [
+              "title_abstract",
+              "full_text"
+            ],
+            "title": "Phase",
+            "type": "string"
+          }
+        },
+        "required": [
+          "phase"
+        ],
+        "title": "ScreeningAiDifferencesAsk",
+        "type": "object"
+      },
       "ScreeningAiEngineRead": {
         "description": "The engine a run was pinned to (never the connection or the key).",
         "properties": {
@@ -23453,6 +24002,309 @@
           "model"
         ],
         "title": "ScreeningAiEngineRead",
+        "type": "object"
+      },
+      "ScreeningAiFindingRead": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "inclusion",
+              "exclusion"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "quotes": {
+            "items": {
+              "$ref": "#/components/schemas/ScreeningAiQuoteRead"
+            },
+            "title": "Quotes",
+            "type": "array"
+          },
+          "speaks_against": {
+            "description": "The verdict speaks against keeping the record.",
+            "title": "Speaks Against",
+            "type": "boolean"
+          },
+          "text": {
+            "description": "The criterion as the AI was given it.",
+            "title": "Text",
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "met",
+              "not_met",
+              "unclear",
+              "not_mentioned"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text",
+          "verdict",
+          "speaks_against",
+          "quotes"
+        ],
+        "title": "ScreeningAiFindingRead",
+        "type": "object"
+      },
+      "ScreeningAiFindingsAsk": {
+        "additionalProperties": false,
+        "properties": {
+          "show_now": {
+            "default": false,
+            "description": "Show it before the caller answers. The answer is then marked as given after seeing the AI.",
+            "title": "Show Now",
+            "type": "boolean"
+          }
+        },
+        "title": "ScreeningAiFindingsAsk",
+        "type": "object"
+      },
+      "ScreeningAiFindingsRead": {
+        "description": "What the AI found in one record.",
+        "properties": {
+          "findings": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ScreeningAiFindingRead"
+            },
+            "title": "Findings",
+            "type": "array"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Match"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "outdated_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "criteria",
+                  "text"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outdated By"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiPlaceRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when outdated, and while few records are read."
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At"
+          },
+          "sentence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The AI's own words.",
+            "title": "Sentence"
+          },
+          "settle": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "answer": "#/components/schemas/SettleByAnswer",
+                    "ruling": "#/components/schemas/SettleByRuling"
+                  },
+                  "propertyName": "by"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/SettleByAnswer"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SettleByRuling"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the caller keeps or changes an exclusion the AI found nothing for.",
+            "title": "Settle"
+          },
+          "state": {
+            "description": "hidden: not for the caller, or not yet, and never why. outdated: read with earlier criteria or an earlier text.",
+            "enum": [
+              "hidden",
+              "not_read",
+              "not_scored",
+              "outdated",
+              "shown"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "why_not_scored": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_abstract",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why Not Scored"
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "title": "ScreeningAiFindingsRead",
+        "type": "object"
+      },
+      "ScreeningAiLineRead": {
+        "description": "The match from which a record counts as more relevant.",
+        "properties": {
+          "by_hand": {
+            "title": "By Hand",
+            "type": "boolean"
+          },
+          "kept": {
+            "description": "Records kept that the AI read with today's criteria and model.",
+            "title": "Kept",
+            "type": "integer"
+          },
+          "kept_above": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Those of them at the line or above it. Null without a line, and while few are kept.",
+            "title": "Kept Above"
+          },
+          "suggested": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the records kept so far suggest.",
+            "title": "Suggested"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while too few records are kept to suggest one.",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "by_hand",
+          "suggested",
+          "kept",
+          "kept_above"
+        ],
+        "title": "ScreeningAiLineRead",
+        "type": "object"
+      },
+      "ScreeningAiLineWrite": {
+        "additionalProperties": false,
+        "description": "The line set by hand; null goes back to the suggested one.",
+        "properties": {
+          "expected_policy_id": {
+            "description": "Id of the choice of the phase the caller saw; refused when another stands.",
+            "format": "uuid",
+            "title": "Expected Policy Id",
+            "type": "string"
+          },
+          "phase": {
+            "enum": [
+              "title_abstract",
+              "full_text"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "phase",
+          "value",
+          "expected_policy_id"
+        ],
+        "title": "ScreeningAiLineWrite",
         "type": "object"
       },
       "ScreeningAiOffer": {
@@ -23578,6 +24430,25 @@
         "title": "ScreeningAiPhaseConfigRead",
         "type": "object"
       },
+      "ScreeningAiPlaceRead": {
+        "properties": {
+          "percent": {
+            "description": "The share of the records read that match lower.",
+            "title": "Percent",
+            "type": "integer"
+          },
+          "read": {
+            "title": "Read",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "percent",
+          "read"
+        ],
+        "title": "ScreeningAiPlaceRead",
+        "type": "object"
+      },
       "ScreeningAiProgressRead": {
         "description": "How far the AI is in a phase, and never what it found.",
         "properties": {
@@ -23596,6 +24467,17 @@
               }
             ],
             "title": "Last Read At"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiLineRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while the AI is off or two people decide."
           },
           "model": {
             "anyOf": [
@@ -23660,7 +24542,8 @@
           "read",
           "no_abstract",
           "failed",
-          "last_read_at"
+          "last_read_at",
+          "line"
         ],
         "title": "ScreeningAiProgressRead",
         "type": "object"
@@ -23686,6 +24569,56 @@
           "protocol_revision"
         ],
         "title": "ScreeningAiPromptRead",
+        "type": "object"
+      },
+      "ScreeningAiQuoteRead": {
+        "properties": {
+          "end": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "source": {
+            "enum": [
+              "title",
+              "abstract",
+              "publication_year",
+              "language",
+              "article_type"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "In the stored title or abstract, counted in UTF-16. Null for another source, and when the text changed since.",
+            "title": "Start"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "text",
+          "start",
+          "end"
+        ],
+        "title": "ScreeningAiQuoteRead",
         "type": "object"
       },
       "ScreeningAiReadingWrite": {
@@ -23724,6 +24657,127 @@
           "action"
         ],
         "title": "ScreeningAiReadingWrite",
+        "type": "object"
+      },
+      "ScreeningAiResultRead": {
+        "properties": {
+          "above_line": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when there is no line.",
+            "title": "Above Line"
+          },
+          "assignment_id": {
+            "format": "uuid",
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "match": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "0 to 100, in state shown only.",
+            "title": "Match"
+          },
+          "outdated_by": {
+            "anyOf": [
+              {
+                "enum": [
+                  "criteria",
+                  "text"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outdated By"
+          },
+          "state": {
+            "description": "hidden: not for the caller, or not yet, and never why. outdated: read with earlier criteria or an earlier text.",
+            "enum": [
+              "hidden",
+              "not_read",
+              "not_scored",
+              "outdated",
+              "shown"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "unfit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScreeningAiUnfit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "why_not_scored": {
+            "anyOf": [
+              {
+                "enum": [
+                  "no_abstract",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why Not Scored"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "state"
+        ],
+        "title": "ScreeningAiResultRead",
+        "type": "object"
+      },
+      "ScreeningAiResultsAsk": {
+        "additionalProperties": false,
+        "description": "The records whose AI match the caller wants beside their own answers.",
+        "properties": {
+          "assignment_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Assignment Ids",
+            "type": "array"
+          },
+          "phase": {
+            "enum": [
+              "title_abstract",
+              "full_text"
+            ],
+            "title": "Phase",
+            "type": "string"
+          }
+        },
+        "required": [
+          "phase",
+          "assignment_ids"
+        ],
+        "title": "ScreeningAiResultsAsk",
         "type": "object"
       },
       "ScreeningAiRunRead": {
@@ -23873,19 +24927,31 @@
         "title": "ScreeningAiSuggestionRead",
         "type": "object"
       },
-      "ScreeningAiVisibilityUpdate": {
-        "additionalProperties": false,
-        "description": "Turn the switch on. Turning it off again is refused once it was on.",
+      "ScreeningAiUnfit": {
+        "description": "How the findings do not fit the caller's own answer.",
         "properties": {
-          "ai_visible": {
-            "title": "Ai Visible",
-            "type": "boolean"
+          "criteria": {
+            "description": "nothing_against: the criteria that are unclear. against: those that speak against the record.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Criteria",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "nothing_against",
+              "against"
+            ],
+            "title": "Kind",
+            "type": "string"
           }
         },
         "required": [
-          "ai_visible"
+          "kind",
+          "criteria"
         ],
-        "title": "ScreeningAiVisibilityUpdate",
+        "title": "ScreeningAiUnfit",
         "type": "object"
       },
       "ScreeningArbitrationCreate": {
@@ -23902,7 +24968,7 @@
                 "type": "null"
               }
             ],
-            "description": "The AI suggestion the client showed. A staleness check only: the server records the suggestion the caller may see, and refuses (409) an id that is not that one.",
+            "description": "Of a page from before the AI match: accepted and ignored.",
             "title": "Ai Suggestion Id"
           },
           "decision": {
@@ -24148,7 +25214,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Always null; for a page from before the AI match."
           },
           "article": {
             "$ref": "#/components/schemas/ScreeningArticle"
@@ -24409,8 +25476,21 @@
                 "type": "null"
               }
             ],
-            "description": "The AI suggestion the client showed. A staleness check only: the server records the suggestion the caller may see, and refuses (409) an id that is not that one.",
+            "description": "Of a page from before the AI match: accepted and ignored.",
             "title": "Ai Suggestion Id"
+          },
+          "confirms_decision_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Keeps the caller's answer of this id on a record of Second look: the same answer is stored again. Without effect anywhere else.",
+            "title": "Confirms Decision Id"
           },
           "decision": {
             "enum": [
@@ -24660,7 +25740,7 @@
                 "type": "null"
               }
             ],
-            "description": "Set by hand; null: the suggested one.",
+            "description": "Set by hand; null: the suggested one. It stops counting when what the AI is asked changes.",
             "title": "Line"
           }
         },
@@ -26820,6 +27900,56 @@
           }
         },
         "title": "SectionUpdateRequest",
+        "type": "object"
+      },
+      "SettleByAnswer": {
+        "description": "The caller answers again: the same answer with this id keeps it, another changes it.",
+        "properties": {
+          "by": {
+            "const": "answer",
+            "title": "By",
+            "type": "string"
+          },
+          "confirms_decision_id": {
+            "format": "uuid",
+            "title": "Confirms Decision Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "by",
+          "confirms_decision_id"
+        ],
+        "title": "SettleByAnswer",
+        "type": "object"
+      },
+      "SettleByRuling": {
+        "description": "What was agreed is recorded as a ruling, the same outcome too.",
+        "properties": {
+          "by": {
+            "const": "ruling",
+            "title": "By",
+            "type": "string"
+          },
+          "seen_ruling_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Send it with the ruling; null: none stands.",
+            "title": "Seen Ruling Id"
+          }
+        },
+        "required": [
+          "by",
+          "seen_ruling_id"
+        ],
+        "title": "SettleByRuling",
         "type": "object"
       },
       "SkippedFileEntry": {
@@ -36556,10 +37686,10 @@
         ]
       }
     },
-    "/api/v1/projects/{project_id}/screening/ai-visibility": {
-      "put": {
-        "description": "Show the AI suggestion to reviewers. One-way: it cannot be hidden again once on.",
-        "operationId": "set_screening_ai_visibility_api_v1_projects__project_id__screening_ai_visibility_put",
+    "/api/v1/projects/{project_id}/screening/ai/differences": {
+      "post": {
+        "description": "Excluded records the AI found nothing against, for a caller who may settle them. What it\nlists is stored as seen.",
+        "operationId": "post_screening_ai_differences_api_v1_projects__project_id__screening_ai_differences_post",
         "parameters": [
           {
             "in": "path",
@@ -36576,7 +37706,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ScreeningAiVisibilityUpdate"
+                "$ref": "#/components/schemas/ScreeningAiDifferencesAsk"
               }
             }
           },
@@ -36587,20 +37717,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiStateRead_"
+                  "$ref": "#/components/schemas/ApiResponse_list_ScreeningAiDifferenceRead__"
                 }
               }
             },
             "description": "Successful Response"
           },
           "403": {
-            "description": "Only project managers change AI visibility"
-          },
-          "404": {
-            "description": "Project not found"
+            "description": "Not a member of the project"
           },
           "409": {
-            "description": "The AI suggestion was already shown, so it cannot be hidden again"
+            "description": "The AI does not read this phase (SCREENING_AI_NOT_IN_PHASE)"
           },
           "422": {
             "content": {
@@ -36618,7 +37745,72 @@
             "Supabase JWT": []
           }
         ],
-        "summary": "Set Screening Ai Visibility",
+        "summary": "Post Screening Ai Differences",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/screening/ai/line": {
+      "put": {
+        "description": "Move the line by hand, or go back to the suggested one.",
+        "operationId": "put_screening_ai_line_api_v1_projects__project_id__screening_ai_line_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreeningAiLineWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiProgressRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Only project managers set the line"
+          },
+          "409": {
+            "description": "Who decides changed (SCREENING_POLICY_CHANGED), there can be no line (SCREENING_AI_NOT_IN_PHASE), or the AI has not read with today's criteria (SCREENING_AI_OFFER_CHANGED)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Put Screening Ai Line",
         "tags": [
           "screening"
         ]
@@ -36757,9 +37949,74 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/screening/ai/results": {
+      "post": {
+        "description": "The AI match beside records the caller answered. What it shows is stored as seen.",
+        "operationId": "post_screening_ai_results_api_v1_projects__project_id__screening_ai_results_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreeningAiResultsAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_list_ScreeningAiResultRead__"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of the project"
+          },
+          "409": {
+            "description": "The AI does not read this phase (SCREENING_AI_NOT_IN_PHASE)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Post Screening Ai Results",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/screening/calibration": {
       "get": {
-        "description": "How the AI pre-screen compares with the humans on the blind prefix; figures are managers only.",
+        "description": "For a page from before the AI match: always empty. Methods compares the AI's findings.",
         "operationId": "get_screening_calibration_api_v1_projects__project_id__screening_calibration_get",
         "parameters": [
           {
@@ -42038,6 +43295,74 @@
           }
         ],
         "summary": "Get Screening Assignment",
+        "tags": [
+          "screening"
+        ]
+      }
+    },
+    "/api/v1/screening/assignments/{assignment_id}/ai-findings": {
+      "post": {
+        "description": "What the AI found in one record. What it shows is stored as seen.",
+        "operationId": "post_screening_ai_findings_api_v1_screening_assignments__assignment_id__ai_findings_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assignment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreeningAiFindingsAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ScreeningAiFindingsRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of the assignment's project"
+          },
+          "404": {
+            "description": "Assignment not found"
+          },
+          "409": {
+            "description": "The AI does not read this phase, or show_now while the AI is off or two people decide (SCREENING_AI_NOT_IN_PHASE)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Post Screening Ai Findings",
         "tags": [
           "screening"
         ]
