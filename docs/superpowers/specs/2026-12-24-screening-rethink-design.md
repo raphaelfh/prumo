@@ -1,6 +1,6 @@
 ---
 status: approved
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 owner: '@raphaelfh'
 ---
 
@@ -530,6 +530,19 @@ wave. The rest run one after the other: they share the screening page, the Metho
 - No AI on these screens until `ai_fulltext`.
 - The old count fields stay in the API until the first release after this one.
 
+`sorting`, built 2026-12-28, settled at planning:
+
+- Sorting is on by itself, and each person has their own switch, "Likely relevant first", in Setup. No
+  response tells anyone else, a manager included, whether it is on or what the order is.
+- Each answer stores whether a sorted list brought its record. The mark comes from the record as it
+  was opened, and a later answer to the same record repeats the first one's.
+- Methods counts those answers. While two people decide and records wait it gives no figure, only how
+  a list could be sorted.
+- The calibration sample ends at the first record that a sorted list brought, until `ai_match` removes it.
+- All records and Second look stay in the shared starting order. The home says in which order the
+  person reads.
+- A new order never moves the open record: the next one is the first of the new list.
+
 `entry`, settled at planning:
 
 - One release, and no way back: after its migration production only rolls forward.
@@ -567,6 +580,7 @@ Each slice updates its own steps of `screening.ui.e2e.ts` in the same PR, and te
   nothing beyond counts of this review's own answers.
 - **The line is read as a promise.** Its sentence counts what was kept and says that unread
   records may differ; no percentage of "relevant records found" appears anywhere.
+- **The order is itself a hint:** less care for the last records. Setup says so.
 - **AI only is misread as safe.** Section 6, the label, and the Methods text.
 
 ## 10. Sources

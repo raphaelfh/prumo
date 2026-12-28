@@ -104,6 +104,19 @@ describe('OpenedRecord: look again', () => {
     await waitFor(() => expect(live()).toHaveTextContent('Barros 2020: Include saved'));
   });
 
+  it.each([
+    ['Look again', CHANGEABLE],
+    ['a first answer', {}],
+  ])('%s says nothing of a sorted list, also with one', async (_, read) => {
+    const {state} = backend({1: read, 2: {}});
+    state.sortedAt = '2026-12-28T10:00:00Z';
+    mount(ONE, 'all_records&article=art1');
+    await reading('Barros');
+    key('i');
+    await waitFor(() => expect(state.decisions).toHaveLength(1));
+    expect(state.decisions[0]).not.toHaveProperty('from_sorted_list');
+  });
+
   it('a change carries its note: mine is there, and the suggestion that was served', async () => {
     const {state} = backend({
       1: {...CHANGEABLE, my_decision: mine('d1', 'exclude', 'Wrong dose'), ai_suggestion: {id: 's1', suggestion: 'include', confidence: 0.8, reason: 'x', criteria: [], created_at: '2026-01-01T00:00:00Z', prompt_version: '1', engine: {}} as never},

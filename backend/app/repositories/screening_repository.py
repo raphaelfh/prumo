@@ -392,6 +392,22 @@ class ScreeningRepository:
         )
         return bool((await self.db.execute(stmt)).scalar_one())
 
+    async def first_answer(
+        self, *, assignment_id: UUID, reviewer_id: UUID
+    ) -> ScreeningDecision | None:
+        """The reviewer's first answer on this guard-bound assignment, withdrawn or not."""
+        stmt = (
+            select(ScreeningDecision)
+            .where(
+                ScreeningDecision.assignment_id == assignment_id,
+                ScreeningDecision.reviewer_id == reviewer_id,
+                ScreeningDecision.decision != _WITHDRAWN,
+            )
+            .order_by(ScreeningDecision.created_at, ScreeningDecision.id)
+            .limit(1)
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none()
+
     async def withdraw_decision(
         self, assignment_id: UUID, reviewer_id: UUID, decision_id: UUID
     ) -> None:
@@ -501,6 +517,7 @@ class ScreeningRepository:
         *,
         ai_suggestion_id: UUID | None = None,
         ai_visible_at_decision: bool = False,
+        sorting_version: int | None = None,
     ) -> ScreeningDecision:
         """One INSERT: a decision row is never updated, a change is a new row."""
         row = ScreeningDecision(
@@ -511,6 +528,7 @@ class ScreeningRepository:
             rationale=rationale,
             ai_suggestion_id=ai_suggestion_id,
             ai_visible_at_decision=ai_visible_at_decision,
+            sorting_version=sorting_version,
         )
         self.db.add(row)
         await self.db.flush()

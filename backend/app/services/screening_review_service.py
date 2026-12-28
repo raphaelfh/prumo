@@ -74,6 +74,7 @@ from app.services.screening_assignment_states import (
     selected_without_outcome,
 )
 from app.services.screening_errors import ScreeningStateError, not_configured
+from app.services.screening_order_service import MyOrder, ScreeningOrderService
 from app.services.screening_outcome import (
     CurrentDecision,
     CurrentRuling,
@@ -249,8 +250,13 @@ class ScreeningReviewService:
         roles = await screening_roles(self.db, project_id, viewer_id)
         # Only who reviews has a queue.
         held = await held_copies(self.db, project_id) if roles.can_review else {}
+        mine = (
+            await ScreeningOrderService(self.db).order_for(project_id, viewer_id)
+            if phase == TITLE_ABSTRACT and roles.can_review
+            else None
+        )
         rows = await self._phase_rows(
-            project_id, viewer_id, phase or TITLE_ABSTRACT, policy, roles, held
+            project_id, viewer_id, phase or TITLE_ABSTRACT, policy, roles, held, mine
         )
         removed: list[UUID] = []
         if phase is None:
@@ -274,6 +280,7 @@ class ScreeningReviewService:
             ),
             rows=rows,
             removed_duplicate_ids=removed,
+            my_order_at=None if mine is None else mine.learned_at,
         )
 
     async def _phase_rows(
@@ -284,8 +291,10 @@ class ScreeningReviewService:
         policy: ProjectPolicy,
         roles: ScreeningRoles,
         held: dict[UUID, UUID],
+        mine: MyOrder | None = None,
     ) -> list[ScreeningRecordRow]:
-        """The ``phase`` rows in queue order, from that phase's own snapshots."""
+        """The ``phase`` rows in queue order, from that phase's own snapshots. ``mine``, the
+        viewer's own order, gives each its ``my_place`` and moves none."""
         snapshots = await assignment_states(
             self.db, project_id=project_id, phase=phase, policy=policy
         )
@@ -311,6 +320,7 @@ class ScreeningReviewService:
         ta_outcomes: dict[UUID, tuple[Outcome, int]] = {}
         if phase == FULL_TEXT:
             ta_outcomes = await self._title_abstract_outcomes(project_id, policy)
+        places = mine.places(source.assignment_id for source in sources) if mine else {}
         return [
             record_row(
                 rank,
@@ -323,6 +333,7 @@ class ScreeningReviewService:
                 selected,
                 names,
                 ta_outcomes.get(source.article_id),
+                places.get(source.assignment_id),
             )
             for rank, source in enumerate(sources)
         ]
@@ -379,15 +390,16 @@ class ScreeningReviewService:
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_REVIEWER_CAP, "This record already has all its reviewers."
             )
+        first = await self.screening.first_answer(
+            assignment_id=assignment_id, reviewer_id=reviewer_id
+        )
         ai_id = await suggestion_to_record(
             self.db,
             assignment=ref,
             caller=Caller.of(
                 reviewer_id,
                 await screening_roles(self.db, ref.project_id, reviewer_id),
-                seated=await self.screening.has_answered(
-                    assignment_id=assignment_id, reviewer_id=reviewer_id
-                ),
+                seated=first is not None,
             ),
             claimed_id=body.ai_suggestion_id,
         )
@@ -399,8 +411,27 @@ class ScreeningReviewService:
             body.rationale,
             ai_suggestion_id=ai_id,
             ai_visible_at_decision=ai_id is not None,
+            sorting_version=(
+                await self._sorting_version(ref, reviewer_id, body)
+                if first is None
+                else first.sorting_version
+            ),
         )
         return await self._read(ref, reviewer_id, policy)
+
+    async def _sorting_version(
+        self, ref: ScreeningAssignmentRef, reviewer_id: UUID, body: ScreeningDecisionCreate
+    ) -> int | None:
+        """What sorted the list that brought the record to the caller's first answer on it.
+
+        The client says only that a sorted list did; the version is the server's own. A later
+        answer repeats the first one's, which alone tells how the record came.
+        """
+        if ref.phase != TITLE_ABSTRACT:
+            return None
+        if not body.from_sorted_list:
+            return 0
+        return await ScreeningOrderService(self.db).stored_version(ref.project_id, reviewer_id)
 
     async def _check_reason(
         self,

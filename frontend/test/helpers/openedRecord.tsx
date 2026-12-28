@@ -115,6 +115,8 @@ export function backend(reads: Reads, {fullText = [] as ScreeningRecordRow[], te
     decisions: [] as Array<ScreeningDecisionCreate & {id: string}>,
     rulings: [] as Array<ScreeningArbitrationCreate & {id: string}>,
     undone: [] as unknown[],
+    /** When the person's own sorted list was learned; the places are the reverse of the starting order. */
+    sortedAt: null as string | null,
     undoable: null as {assignment_id: string; decision_id: string} | null,
     /** What the next writes meet, one each. */
     refusals: [] as Refusal[],
@@ -134,6 +136,7 @@ export function backend(reads: Reads, {fullText = [] as ScreeningRecordRow[], te
       else if (read.status === 'conflict') status = 'conflict';
       return listRow(n, {
         status,
+        ...(prefix === 'a' && state.sortedAt && {my_place: 99 - n}),
         my_decision: read.my_decision?.decision ?? null,
         my_answered_at: read.my_decision?.created_at ?? null,
         ...(prefix === 'f' && {
@@ -156,7 +159,7 @@ export function backend(reads: Reads, {fullText = [] as ScreeningRecordRow[], te
         const read = records([...rows('f'), ...fullText], 'full_text');
         return ok({...read, inclusion_criteria: ['Adults'], exclusion_reasons: REASONS, undoable: undoable('f')});
       }
-      return ok({...records(rows('a')), undoable: undoable('a')});
+      return ok({...records(rows('a')), my_order_at: state.sortedAt, undoable: undoable('a')});
     }),
     http.get(FILES_URL, ({params}) => {
       const id = params.articleId as string;

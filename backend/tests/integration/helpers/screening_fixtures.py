@@ -119,6 +119,7 @@ async def add_decision(
     rationale: str | None = None,
     created_at: datetime | None = None,
     ai_suggestion_id: UUID | None = None,
+    sorting_version: int | None = None,
 ) -> UUID:
     """One decision row; ``None`` dates it an hour back, so the hold never applies to it."""
     row = ScreeningDecision(
@@ -129,6 +130,7 @@ async def add_decision(
         rationale=rationale,
         ai_suggestion_id=ai_suggestion_id,
         ai_visible_at_decision=ai_suggestion_id is not None,
+        sorting_version=sorting_version,
         created_at=func.clock_timestamp() - timedelta(hours=1)
         if created_at is None
         else created_at,

@@ -1,7 +1,8 @@
 /** One write of the answer queue: what is sent, and what a read of its record says about it. */
 import {ApiError} from '@/integrations/api/client';
-import type {GivenAnswer, RecordRef} from '@/lib/screening/answerQueue';
+import type {GivenAnswer} from '@/lib/screening/answerQueue';
 import {SETTLED_BY_COLLEAGUE, SETTLED_DIFFERENTLY} from '@/lib/screening/errors';
+import type {RecordRef} from '@/lib/screening/queueList';
 import type {ScreeningArbitrationCreate, ScreeningAssignmentRead, ScreeningDecisionCreate} from '@/services/screeningService';
 
 export interface Sent {

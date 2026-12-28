@@ -428,7 +428,7 @@ describe('AllRecords', () => {
     expect(screen.queryByText('Title & abstract, not saved: Barros 2021.')).toBeNull();
     await act(async () => {
       void queue!.change(
-        {id: 'a2', articleId: 'art2', name: 'Barros 2021', rank: 2},
+        {id: 'a2', articleId: 'art2', name: 'Barros 2021', rank: 2, order: null},
         {decision: 'include'},
       );
     });
