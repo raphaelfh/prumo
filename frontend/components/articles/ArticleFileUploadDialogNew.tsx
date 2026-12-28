@@ -93,6 +93,7 @@ export function ArticleFileUploadDialogNew({
   const queryClient = useQueryClient();
   const [files, setFiles] = useState<FileWithRole[]>([]);
   const [isUploading, setIsUploading] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   // The caller closes it too, as soon as a file is stored: what was chosen goes either way.
   const [wasOpen, setWasOpen] = useState(open);
   if (wasOpen !== open) {
@@ -498,18 +499,18 @@ export function ArticleFileUploadDialogNew({
 
                     <div>
                       <input
+                        ref={inputRef}
                         type="file"
                         multiple
                         accept={FILE_UPLOAD_CONFIG.ALLOWED_EXTENSIONS.join(',')}
+                        aria-label={t('articles', 'uploadSelectFiles')}
                         onChange={handleFileSelect}
-                        className="hidden"
-                        id="file-upload"
+                        className="sr-only"
+                        tabIndex={-1}
                       />
-                      <Button asChild size="sm" className="sm:size-default">
-                        <label htmlFor="file-upload">
-                          <Plus className="mr-2 h-4 w-4" />
-                            {t('articles', 'uploadSelectFiles')}
-                        </label>
+                      <Button size="sm" className="sm:size-default" onClick={() => inputRef.current?.click()}>
+                        <Plus className="mr-2 h-4 w-4" />
+                        {t('articles', 'uploadSelectFiles')}
                       </Button>
                     </div>
 

@@ -138,3 +138,19 @@ describe('ArticleFileUploadDialogNew opened again', () => {
         expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
 });
+
+describe('ArticleFileUploadDialogNew by keyboard', () => {
+    it('Tab reaches Select Files, and Enter opens the file chooser', async () => {
+        const user = userEvent.setup();
+        render(<ArticleFileUploadDialogNew open onOpenChange={vi.fn()} articleId="art-1" projectId="proj-1" />, {
+            wrapper: createQueryWrapper().wrapper,
+        });
+        const select = await screen.findByRole('button', {name: 'uploadSelectFiles'});
+        const chooser = vi.fn((event: Event) => event.preventDefault());
+        document.querySelector('input[type="file"]')!.addEventListener('click', chooser);
+        for (let presses = 0; presses < 4 && document.activeElement !== select; presses += 1) await user.tab();
+        expect(select).toHaveFocus();
+        await user.keyboard('{Enter}');
+        expect(chooser).toHaveBeenCalledTimes(1);
+    });
+});
