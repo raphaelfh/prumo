@@ -1,9 +1,10 @@
-/** My last stored answers, newest first, without any AI result. A row opens Look again. */
+/** My last stored answers, newest first, without any AI result; at full text with the reason of an Exclude. A row opens Look again. */
 import {useId} from 'react';
 
 import {t} from '@/lib/copy';
 import {sourceLabel} from '@/lib/duplicates/groups';
 import {recordName} from '@/lib/screening/recordMeta';
+import {cn} from '@/lib/utils';
 import type {ScreeningRecordRow} from '@/services/screeningService';
 import {decisionLabel} from '../ScreeningParts';
 import {AnswerMark, type Answer} from './AnswerMark';
@@ -17,7 +18,6 @@ export function LastAnswers({rows, onOpen}: {rows: ScreeningRecordRow[]; onOpen:
       </h2>
       <ul aria-labelledby={headingId} className="flex flex-col">
         {rows.map((row) => {
-          // A title/abstract answer is never "not retrieved".
           const answer = row.my_decision as Answer;
           return (
             <li key={row.assignment_id}>
@@ -37,9 +37,19 @@ export function LastAnswers({rows, onOpen}: {rows: ScreeningRecordRow[]; onOpen:
                 <span className="hidden w-32 shrink-0 text-muted-foreground @[36rem]/answers:block">
                   {sourceLabel(row.ingestion_source)}
                 </span>
-                <span className="flex w-20 shrink-0 items-center gap-1 text-foreground">
-                  <AnswerMark answer={answer} />
-                  {decisionLabel(answer)}
+                <span
+                  className={cn(
+                    'flex shrink-0 flex-col text-foreground',
+                    row.phase === 'full_text' ? 'w-28 @[36rem]/answers:w-56' : 'w-20',
+                  )}
+                >
+                  <span className="flex items-center gap-1">
+                    <AnswerMark answer={answer} />
+                    {decisionLabel(answer)}
+                  </span>
+                  {row.my_exclusion_reason && row.phase === 'full_text' && (
+                    <span className="truncate text-xs text-muted-foreground">{row.my_exclusion_reason}</span>
+                  )}
                 </span>
               </button>
             </li>

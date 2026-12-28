@@ -36,11 +36,9 @@ export function articleFileSourceFromStorageKey(
         .from(bucket)
         .createSignedUrl(storageKey, signedUrlTtlSeconds);
 
-      if (signErr || !signed?.signedUrl) {
-        throw new Error(
-          `Failed to sign URL for article file: ${signErr?.message ?? 'unknown error'}`,
-        );
-      }
+      // As it is: its name and status say why in the log.
+      if (signErr) throw signErr;
+      if (!signed?.signedUrl) throw new Error('No signed URL for the article file');
 
       return {kind: 'url', url: signed.signedUrl};
     },

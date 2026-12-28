@@ -24,11 +24,11 @@ pytestmark = [pytest.mark.asyncio, pytest.mark.integration]
 
 _FT_CONFLICT = {
     "label_key": "resolve_conflicts",
-    "href": "?tab=screening&screeningTab=full_text&status=conflict",
+    "href": "?tab=screening&screeningTab=second_look",
 }
 _FT_QUEUE = {
     "label_key": "screen_full_text",
-    "href": "?tab=screening&screeningTab=full_text&status=to_screen",
+    "href": "?tab=screening&screeningTab=full_text",
 }
 
 
@@ -95,7 +95,7 @@ async def test_a_reviewer_is_told_of_their_own_conflict_and_nobody_elses(
         assert data["full_text"]["progress"]["team"] == {"enrolled": 6, "decided": 4}
     assert data["next_action"] != {
         "label_key": "resolve_conflicts",
-        "href": "?tab=screening&screeningTab=full_text&status=conflict",
+        "href": "?tab=screening&screeningTab=second_look",
     }
 
 

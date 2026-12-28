@@ -8,6 +8,7 @@ API are strictly later (``created_at`` is ``clock_timestamp()``).
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -779,3 +780,99 @@ async def test_not_retrieved_vs_include_is_ruled_like_a_conflict(db_session: Asy
 
     assert ruled.status_code == 200, ruled.text
     assert ruled.json()["data"]["outcome"]["decision"] == "include"
+
+
+async def _set_exclusions(db: AsyncSession, project_id: UUID, *criteria: str) -> None:
+    await db.execute(
+        text("UPDATE public.projects SET eligibility_criteria = CAST(:e AS jsonb) WHERE id = :p"),
+        {"e": json.dumps({"inclusion": ["Adults"], "exclusion": criteria}), "p": str(project_id)},
+    )
+
+
+async def _split_reasons(db: AsyncSession) -> tuple[UUID, UUID, UUID, list[UUID]]:
+    """A full-text conflict: A excluded for "Not ML", B for "Wrong population"; then the
+    protocol dropped both. Returns (project, FT assignment, A, decision ids)."""
+    project_id, a, b, (a1,) = await _project(db)
+    await _keep(db, a1)
+    ft = await _with_full_text(db, project_id, a1)
+    d_a = await add_decision(db, ft, a, "exclude", reason="Not ML", created_at=JAN_1)
+    d_b = await add_decision(db, ft, b, "exclude", reason="Wrong population", created_at=JAN_2)
+    await _set_exclusions(db, project_id, "Animals")
+    return project_id, ft, a, [d_a, d_b]
+
+
+async def test_a_ruling_takes_the_same_reasons(db_session: AsyncSession) -> None:
+    _, ft, _, ruled_on = await _split_reasons(db_session)
+    view = (await _request(db_session, MANAGER, "GET", _assignment_path(ft))).json()["data"]
+    assert view["exclusion_reasons"] == ["Not met: Adults", "Animals", "Other"]
+
+    ruled = await _rule(
+        db_session,
+        MANAGER,
+        ft,
+        ruled_on,
+        decision="exclude",
+        exclusion_reason="Not met: Adults",
+    )
+
+    assert ruled.status_code == 200, ruled.text
+    assert ruled.json()["data"]["outcome"]["exclusion_reason"] == "Not met: Adults"
+
+
+@pytest.mark.parametrize("reason", ["Not ML", "Wrong population"])
+async def test_a_conflict_whose_two_reasons_left_the_protocol_takes_either(
+    db_session: AsyncSession, reason: str
+) -> None:
+    _, ft, _, ruled_on = await _split_reasons(db_session)
+
+    ruled = await _rule(
+        db_session, MANAGER, ft, ruled_on, decision="exclude", exclusion_reason=reason
+    )
+
+    assert ruled.status_code == 200, ruled.text
+    assert ruled.json()["data"]["outcome"]["exclusion_reason"] == reason
+
+
+async def test_the_standing_ruling_keeps_with_a_new_note(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id, ft, _, ruled_on = await _split_reasons(db)
+    first = await _rule(db, MANAGER, ft, ruled_on, decision="exclude", exclusion_reason="Animals")
+    assert first.status_code == 200, first.text
+    await _set_exclusions(db, project_id, "Case reports")
+
+    kept = await _rule(
+        db,
+        MANAGER,
+        ft,
+        ruled_on,
+        decision="exclude",
+        exclusion_reason="Animals",
+        rationale="Agreed again",
+        seen_ruling_id=first.json()["data"]["ruling_id"],
+    )
+
+    assert kept.status_code == 200, kept.text
+    assert kept.json()["data"]["outcome"]["exclusion_reason"] == "Animals"
+    assert await _rulings(db, ft) == 2
+
+
+async def test_a_reason_that_left_and_stands_nowhere_is_refused(db_session: AsyncSession) -> None:
+    db = db_session
+    project_id, ft, a, ruled_on = await _split_reasons(db)
+
+    ruled = await _rule(
+        db, MANAGER, ft, ruled_on, decision="exclude", exclusion_reason="Never offered"
+    )
+    # A colleague's reason does not stand for A's own answer.
+    decided = await _request(
+        db,
+        a,
+        "POST",
+        f"{_assignment_path(ft)}/decisions",
+        {"decision": "exclude", "exclusion_reason": "Wrong population"},
+    )
+
+    for refused in (ruled, decided):
+        assert refused.status_code == 409
+        assert _error_code(refused) == "SCREENING_UNKNOWN_EXCLUSION_REASON"
+    assert await _rulings(db, ft) == 0

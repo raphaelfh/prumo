@@ -1,32 +1,46 @@
 /**
- * Every record of title and abstract: search, the person's own answer (a viewer reads the
- * outcome), row checks and CSV export. A record opens with a history step.
+ * Every record of a phase: search, the person's own answer (a viewer reads the outcome), row
+ * checks and CSV export. A record opens with a history step. Full text also has the reason, whether
+ * there is a PDF, the filter on that (`pdf` in the address), Add PDFs and the export of excluded reports.
  */
 import {Search} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
+import {useSearchParams} from 'react-router';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {EmptyListState, ListCount, ListToolbarSearch} from '@/components/shared/list';
+import {Button} from '@/components/ui/button';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useListKeyboardShortcuts} from '@/hooks/useListKeyboardShortcuts';
 import {t} from '@/lib/copy';
 import {screeningErrorMessage} from '@/lib/screening/errors';
+import {missingPdfCount, readPdfFilter, writePdfFilter, type PdfFilter} from '@/lib/screening/pdfFilter';
+import {PLACE_PARAMS} from '@/lib/screening/place';
 import {prismaSourceLabel} from '@/lib/screening/prismaSource';
-import {filterRecords, isReadOnly, sortRecords} from '@/lib/screening/records';
+import {filterRecords, inQueueOrder, isReadOnly} from '@/lib/screening/records';
 import {recordName} from '@/lib/screening/recordMeta';
-import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
+import {cn} from '@/lib/utils';
+import type {ScreeningConfigRead, ScreeningPhase, ScreeningRecordRow} from '@/services/screeningService';
 
-import {LoadingState, NoRecords, decisionLabel} from '../ScreeningParts';
+import {BatchPdfAttachButton} from '../BatchPdfAttachDialog';
+import {RecordBulkBar} from '../RecordBulkBar';
+import {LoadingState, NoFullTexts, NoRecords, decisionLabel} from '../ScreeningParts';
 import {queueFlagLabel, RECORD_STATUS_LABEL} from '../RecordStatusChip';
-import {RecordBulkBar} from '../ScreeningRecordTable';
+import {ExportExcludedReportsButton, MissingPdfsShortcut} from '../ScreeningToolbarActions';
 import {AnswerMark} from './AnswerMark';
 import {ListFrame} from './ListFrame';
 import {RecordRows, useOpenRecord, type RecordColumn} from './RecordRows';
 
+/** The reason that goes with what `Answered` shows, at full text. */
+function reasonOf(row: ScreeningRecordRow, viewer: boolean): string | null {
+  if (row.phase !== 'full_text') return null;
+  return viewer ? row.outcome_exclusion_reason : row.my_exclusion_reason;
+}
+
 /** My answer; a viewer reads the outcome. Without one, why the record is where it is. */
 function Answered({row, viewer}: {row: ScreeningRecordRow; viewer: boolean}) {
   const answer = viewer ? row.outcome : row.my_decision;
-  if (answer && answer !== 'not_retrieved') {
+  if (answer) {
     return (
       <span className="flex items-center gap-1 whitespace-nowrap text-foreground">
         <AnswerMark answer={answer} />
@@ -43,31 +57,51 @@ function Answered({row, viewer}: {row: ScreeningRecordRow; viewer: boolean}) {
 const source = (row: ScreeningRecordRow) =>
   row.ingestion_source ? prismaSourceLabel(row.ingestion_source) : null;
 
-/** The search text a record was opened with, by project, until the list shows again. */
+/** The search text a record was opened with, by list, until the list shows again. */
 const searchedFor = new Map<string, string>();
 
-export function AllRecords({projectId, config}: {projectId: string; config: ScreeningConfigRead}) {
-  const records = useScreeningRecords(projectId, 'title_abstract', true);
-  const [search, setSearch] = useState(() => searchedFor.get(projectId) ?? '');
+interface AllRecordsProps {
+  phase: ScreeningPhase;
+  projectId: string;
+  config: ScreeningConfigRead;
+}
+
+export function AllRecords({phase, projectId, config}: AllRecordsProps) {
+  const isFullText = phase === 'full_text';
+  const list = isFullText ? 'full_text' : 'all_records';
+  const memory = `${projectId}:${list}`;
+  const records = useScreeningRecords(projectId, phase, true);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const pdf = isFullText ? readPdfFilter(searchParams) : null;
+  const goTo = (change: (params: URLSearchParams) => void, options?: {replace: boolean}) =>
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      change(next);
+      return next;
+    }, options);
+  const setPdf = (value: PdfFilter | null) => goTo((params) => writePdfFilter(params, value), {replace: true});
+  const [search, setSearch] = useState(() => searchedFor.get(memory) ?? '');
   useEffect(() => {
-    searchedFor.delete(projectId);
-  }, [projectId]);
+    searchedFor.delete(memory);
+  }, [memory]);
   const [checkedIds, setCheckedIds] = useState<ReadonlySet<string>>(() => new Set());
   const searchRef = useRef<HTMLInputElement>(null);
-  const openRecord = useOpenRecord(projectId, 'all_records');
+  const openRecord = useOpenRecord(projectId, list);
   const open = (row: ScreeningRecordRow) => {
-    searchedFor.set(projectId, search);
+    searchedFor.set(memory, search);
     openRecord(row);
   };
   const viewer = isReadOnly(config);
 
   const rows = records.data?.rows ?? [];
-  const shown = sortRecords(filterRecords(rows, {search, filters: {}, status: 'all'}), 'queue', 'asc');
+  const shown = inQueueOrder(filterRecords(rows, {search, pdf}));
+  /** Asked for what has no PDF, and everything has one. */
+  const isComplete = pdf === 'missing' && missingPdfCount(rows) === 0;
   const selectShown = () => setCheckedIds(new Set(shown.map((row) => row.article_id)));
 
   useListKeyboardShortcuts({
     searchInputRef: searchRef,
-    // This list has no filters.
+    // This list has no filter popover.
     filterPopoverOpen: false,
     setFilterPopoverOpen: () => {},
     selectedCount: checkedIds.size,
@@ -76,6 +110,7 @@ export function AllRecords({projectId, config}: {projectId: string; config: Scre
     selectFiltered: selectShown,
   });
 
+  // A full text has two columns more, and the title is what a row is found by: they come as the list widens.
   const columns: RecordColumn[] = [
     {
       header: t('screeningLists', 'columnYear'),
@@ -84,13 +119,30 @@ export function AllRecords({projectId, config}: {projectId: string; config: Scre
     },
     {
       header: t('screeningLists', 'columnSource'),
-      className: 'hidden w-[120px] truncate text-muted-foreground @2xl:table-cell',
+      className: cn('hidden w-[120px] truncate text-muted-foreground', isFullText ? '@4xl:table-cell' : '@2xl:table-cell'),
       cell: source,
     },
+    ...(isFullText
+      ? [
+          {
+            header: t('screening', 'columnPdf'),
+            className: 'hidden w-[80px] text-muted-foreground @2xl:table-cell',
+            cell: (row: ScreeningRecordRow) => t('screening', row.has_pdf ? 'pdfAttached' : 'pdfMissing'),
+          },
+        ]
+      : []),
     {
       header: t('screeningLists', viewer ? 'columnOutcome' : 'columnAnswer'),
-      className: 'w-[136px]',
-      cell: (row) => <Answered row={row} viewer={viewer} />,
+      className: isFullText ? 'w-[136px] @2xl:w-[180px] @4xl:w-[220px]' : 'w-[136px]',
+      cell: (row) => {
+        const reason = reasonOf(row, viewer);
+        return (
+          <>
+            <Answered row={row} viewer={viewer} />
+            {reason && <span className="block truncate text-muted-foreground">{reason}</span>}
+          </>
+        );
+      },
     },
   ];
 
@@ -119,9 +171,37 @@ export function AllRecords({projectId, config}: {projectId: string; config: Scre
           onRetry={() => void records.refetch()}
         />
       ) : rows.length === 0 ? (
-        <NoRecords canImport={!viewer} />
+        isFullText ? (
+          <NoFullTexts
+            onOpenTitle={() =>
+              goTo((params) => {
+                PLACE_PARAMS.forEach((name) => params.delete(name));
+                params.set('screeningTab', 'title_abstract');
+              })
+            }
+          />
+        ) : (
+          <NoRecords canImport={!viewer} />
+        )
       ) : (
         <>
+          {isFullText && (
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <MissingPdfsShortcut
+                count={missingPdfCount(rows)}
+                active={pdf === 'missing'}
+                onToggle={() => setPdf(pdf === 'missing' ? null : 'missing')}
+              />
+              {/* Only an old address filters to the ones that have a PDF. */}
+              {pdf === 'attached' && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setPdf(null)}>
+                  {t('screening', 'showAllReports')}
+                </Button>
+              )}
+              {!viewer && <BatchPdfAttachButton projectId={projectId} rows={rows} />}
+              <ExportExcludedReportsButton rows={rows} />
+            </div>
+          )}
           <div className="flex h-7 shrink-0 items-center gap-2">
             {checkedIds.size === 0 ? (
               <ListCount visible={shown.length} total={rows.length} label={t('screening', 'listRecordsLabel')} />
@@ -132,24 +212,48 @@ export function AllRecords({projectId, config}: {projectId: string; config: Scre
           {shown.length === 0 ? (
             <EmptyListState
               icon={Search}
-              title={t('screening', 'noRecordsMatch')}
-              actionLabel={t('screening', 'clearFilters')}
-              onAction={() => setSearch('')}
+              title={t('screening', isComplete ? 'missingPdfsNone' : 'noRecordsMatch')}
+              actionLabel={t('screening', isComplete ? 'showAllReports' : 'clearFilters')}
+              onAction={() => {
+                setSearch('');
+                if (pdf) setPdf(null);
+              }}
               className="flex flex-col items-center justify-center px-4 py-16"
             />
           ) : (
             <RecordRows
-              memory={`${projectId}:all_records`}
+              memory={memory}
               rows={shown}
-              subtitle={(row) => row.first_author}
+              subtitle={(row) =>
+                isFullText ? (
+                  <span className="flex gap-2">
+                    {row.first_author && <span className="truncate">{row.first_author}</span>}
+                    <span className="shrink-0 @2xl:hidden">
+                      {t('screeningLists', row.has_pdf ? 'cardPdf' : 'cardNoPdf')}
+                    </span>
+                  </span>
+                ) : (
+                  row.first_author
+                )
+              }
               columns={columns}
               card={(row) => ({
                 body: (
-                  <span className="truncate text-[13px] text-muted-foreground">
-                    {row.first_author
-                      ? recordName(row.first_author, row.publication_year, row.title)
-                      : row.publication_year}
-                  </span>
+                  <>
+                    <span className="truncate text-[13px] text-muted-foreground">
+                      {row.first_author
+                        ? recordName(row.first_author, row.publication_year, row.title)
+                        : row.publication_year}
+                    </span>
+                    {reasonOf(row, viewer) && (
+                      <span className="truncate text-[13px] text-muted-foreground">{reasonOf(row, viewer)}</span>
+                    )}
+                    {isFullText && (
+                      <span className="text-[13px] text-muted-foreground">
+                        {t('screeningLists', row.has_pdf ? 'cardPdf' : 'cardNoPdf')}
+                      </span>
+                    )}
+                  </>
                 ),
                 aside: (
                   <span className="shrink-0 text-[13px]">

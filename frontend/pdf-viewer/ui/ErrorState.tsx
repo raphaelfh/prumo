@@ -1,27 +1,17 @@
 import {AlertCircle} from 'lucide-react';
+
 import {Button} from '@/components/ui/button';
+import {t} from '@/lib/copy';
 
-export interface ErrorStateProps {
-  error: Error;
-  onRetry?: () => void;
-}
-
-export function ErrorState({error, onRetry}: ErrorStateProps) {
+/** The file did not load. Why is a message of the browser or the storage, so it is not shown. */
+export function ErrorState({onRetry}: {onRetry: () => void}) {
   return (
-    <div
-      role="alert"
-      className="flex flex-col items-center justify-center h-full gap-3 px-4 text-center"
-    >
+    <div role="alert" className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center">
       <AlertCircle className="h-8 w-8 text-destructive" aria-hidden="true" />
-      <div>
-        <p className="font-medium">Failed to load PDF</p>
-        <p className="text-sm text-muted-foreground mt-1">{error.message}</p>
-      </div>
-      {onRetry && (
-        <Button variant="outline" size="sm" onClick={onRetry}>
-          Try again
-        </Button>
-      )}
+      <p className="font-medium">{t('pdf', 'viewerLoadFailed')}</p>
+      <Button variant="outline" size="sm" onClick={onRetry}>
+        {t('pdf', 'viewerRetry')}
+      </Button>
     </div>
   );
 }

@@ -1,6 +1,9 @@
 import {useEffect} from 'react';
+
+import {logger} from '@/lib/logger';
+
 import {pdfJsEngine} from '../engines/pdfjs';
-import {useViewerStoreApi} from '../core/context';
+import {useViewerStore, useViewerStoreApi} from '../core/context';
 import type {PDFSource} from '../core/source';
 import type {PDFEngine} from '../core/engine';
 
@@ -11,6 +14,7 @@ export interface UseDocumentLoaderOptions {
 
 export function useDocumentLoader({source, engine = pdfJsEngine}: UseDocumentLoaderOptions): void {
   const storeApi = useViewerStoreApi();
+  const attempt = useViewerStore((s) => s.loadAttempt);
 
   useEffect(() => {
     if (!source) {
@@ -49,8 +53,10 @@ export function useDocumentLoader({source, engine = pdfJsEngine}: UseDocumentLoa
       )
       .catch((err: unknown) => {
         if (cancelled) return;
-        const error = err instanceof Error ? err : new Error(String(err));
-        actions.setLoadStatus('error', error);
+        // The screen says only that it did not load. The message may hold the signed address of the file.
+        const {name, status} = Object(err) as {name?: string; status?: number};
+        logger.error('PDF did not load', {name, status});
+        actions.setLoadStatus('error');
       });
 
     return () => {
@@ -58,5 +64,5 @@ export function useDocumentLoader({source, engine = pdfJsEngine}: UseDocumentLoa
       // The current document will be destroyed on next setDocument call or on
       // ViewerProvider unmount via reset()
     };
-  }, [source, engine, storeApi]);
+  }, [source, engine, storeApi, attempt]);
 }

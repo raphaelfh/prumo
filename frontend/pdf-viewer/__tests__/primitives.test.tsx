@@ -78,7 +78,7 @@ describe('<PrumoPdfViewer> smoke tests', () => {
 
     await waitFor(
       () => {
-        expect(screen.getByText('Failed to load PDF')).toBeInTheDocument();
+        expect(screen.getByText('This PDF did not load.')).toBeInTheDocument();
       },
       {timeout: 5000},
     );

@@ -156,10 +156,10 @@ describe('SectionViewSwitcher', () => {
     expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('tabSecondLook');
   });
 
-  it("the header switch leaves no article, status or read, and keeps the page's other parameters", async () => {
+  it("the header switch leaves no parameter of the place before, and keeps the page's other parameters", async () => {
     roleMock.mockReturnValue({ isManager: true, role: 'manager', loading: false });
     renderAt(
-      '/projects/p1?tab=screening&screeningTab=title_abstract&article=a1&status=all&read=1&x=1',
+      '/projects/p1?tab=screening&screeningTab=title_abstract&article=a1&status=all&read=1&list=1&pdf=missing&phase=full_text&x=1',
       <>
         <SectionViewSwitcher />
         <Search />

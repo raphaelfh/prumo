@@ -1,6 +1,6 @@
 /**
- * The full-text toolbar's actions: "Export excluded reports" (every member), the
- * "Missing PDFs (n)" shortcut and "Start screening" (a reviewer with records left). Which ones render is the workspace's call.
+ * Buttons of the full-text home and list: "Export excluded reports" (every member) and "Missing PDFs (n)".
+ * Which ones render is the caller's call.
  */
 import {Link} from 'react-router';
 
@@ -10,7 +10,7 @@ import {t} from '@/lib/copy';
 import {excludedReportsCsv} from '@/lib/screening/records';
 import type {ScreeningRecordRow} from '@/services/screeningService';
 
-import {downloadCsv} from './ScreeningRecordTable';
+import {downloadCsv} from './RecordBulkBar';
 
 /** Screening's way into the work: Extraction on the included reports, shown only when there are some. */
 export function OpenIncludedReportsLink({projectId}: {projectId: string}) {
@@ -19,15 +19,6 @@ export function OpenIncludedReportsLink({projectId}: {projectId: string}) {
   return (
     <Button asChild variant="outline" size="sm" className="shrink-0">
       <Link to={`/projects/${projectId}?tab=extraction&scope=included`}>{t('scope', 'openIncluded')}</Link>
-    </Button>
-  );
-}
-
-/** Opens the first To screen record in queue order, panel maximized. */
-export function StartScreeningButton({onStart}: {onStart: () => void}) {
-  return (
-    <Button size="sm" className="shrink-0" onClick={onStart}>
-      {t('screening', 'startScreening')}
     </Button>
   );
 }
@@ -46,8 +37,8 @@ export function ExportExcludedReportsButton({rows}: {rows: ScreeningRecordRow[]}
   );
 }
 
-/** Filters the full-text list to the reports without a PDF; the count is over every row. */
-export function MissingPdfsShortcut({count, active, onToggle}: {count: number; active: boolean; onToggle: () => void}) {
+/** Leads to the full texts without a PDF, or filters the list to them (`active`); the count is over every row. */
+export function MissingPdfsShortcut({count, active, onToggle}: {count: number; active?: boolean; onToggle: () => void}) {
   return (
     <Button
       variant={active ? 'secondary' : 'outline'}

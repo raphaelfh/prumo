@@ -1,6 +1,6 @@
 /**
- * Every title/abstract write of one person in one project, held outside the screens so that no
- * change of view loses one. It knows no React and no query cache: `useAnswerQueue` joins it to both.
+ * Every write of one person in one phase of one project, held outside the screens so that no change
+ * of view loses one. It knows no React and no query cache: `useAnswerQueue` joins it to both.
  *
  * The states of an answer:
  * - **waiting**: pressed, behind the one on its way. The next record is already open.
@@ -71,6 +71,8 @@ export interface ListedRecord extends RecordRef {
 
 export interface GivenAnswer {
   decision: Decision;
+  /** Of an Exclude at full text: the server's own text. */
+  exclusionReason?: string | null;
   /** As it stood on screen; one edited after a failure is read from `notes` by Retry. */
   note?: string;
   /** The suggestion that was on screen, if one was. */
@@ -124,15 +126,17 @@ export interface AnswerRefusal {
 }
 
 export type AnswerNotice =
-  | {kind: 'saved'; record: RecordRef; decision: Decision}
+  | {kind: 'saved'; record: RecordRef; decision: Decision; exclusionReason: string | null}
   | {kind: 'not_saved'; record: RecordRef; error: unknown}
   | AnswerRefusal
-  | {kind: 'undone' | 'gone'; record: RecordRef};
+  /** `not_taken`: pressed while two are being saved. */
+  | {kind: 'undone' | 'gone' | 'not_taken'; record: RecordRef};
 
 export interface FailedAnswer {
   kind: 'answer' | 'change' | 'ruling';
   record: RecordRef;
   decision: Decision;
+  exclusionReason: string | null;
   /** What a ruling was made on; null for an answer of mine. */
   on: RuledOn | null;
   error: unknown;
@@ -153,7 +157,7 @@ export interface AnswerQueueState {
   /** An answer, a change, a ruling or an undo is not stored yet. */
   unsaved: boolean;
   /** The newest answer on its way: the one Undo would take back. Never a ruling. */
-  given: {record: RecordRef; decision: Decision} | null;
+  given: {record: RecordRef; decision: Decision; exclusionReason: string | null} | null;
   /** The open record gives its place up when what is on its way ends. */
   leaving: boolean;
   /** The notes typed, by assignment id, each kept until its answer is stored, and back when that is undone. */
@@ -180,6 +184,8 @@ export interface AnswerQueue {
   retry(): Promise<boolean>;
   /** Moves to the next (1) or the previous (-1) record without answering. */
   step(by: 1 | -1): void;
+  /** Opens the next record, from the first one skipped again at the end. Stores nothing; the only one left stays. */
+  skip(): void;
   keepNote(assignmentId: string, note: string): void;
   /** While a note is typed the open record is not replaced. */
   hold(typing: boolean): void;
@@ -257,13 +263,18 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       loaded,
       saving: isSaving(),
       unsaved: sending !== null || waiting !== null || failed !== null || alone !== null,
-      given: given && {record: given.record, decision: given.body.decision},
+      given: given && {
+        record: given.record,
+        decision: given.body.decision,
+        exclusionReason: given.body.exclusion_reason ?? null,
+      },
       leaving: (alone !== null && alone.write === null) || (sending !== null && sending.stays && sending.record.id === open?.id),
       notes,
       failed: failed && {
         kind: failed.write.kind,
         record: failed.write.record,
         decision: failed.write.body.decision,
+        exclusionReason: failed.write.body.exclusion_reason ?? null,
         on:
           failed.write.kind === 'ruling'
             ? {ruledOn: failed.write.body.ruled_on_decision_ids, seen: failed.write.body.seen_ruling_id}
@@ -404,7 +415,8 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     setListed(record, false);
     const {[record.id]: _stored, ...others} = notes;
     notes = others;
-    notice = {kind: 'saved', record, decision: write.body.decision};
+    const {decision, exclusion_reason: reason} = write.body;
+    notice = {kind: 'saved', record, decision, exclusionReason: reason ?? null};
     if (write.stays && open?.id === record.id) {
       if (write.check) resume = [];
       go(write.check ? (left()[0] ?? null) : following(record));
@@ -602,6 +614,9 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     return result !== null;
   }
 
+  /** The person may leave the open record without an answer. */
+  const canMove = () => !closed && !failed && !alone && !sending?.stays;
+
   return {
     snapshot: () => state,
     subscribe(listener) {
@@ -609,7 +624,15 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       return () => void listeners.delete(listener);
     },
     answer(assignmentId, given) {
-      if (closed || !open || open.id !== assignmentId || isSaving()) return false;
+      if (closed || !open || open.id !== assignmentId) return false;
+      if (isSaving()) {
+        // Once, however often it is pressed.
+        if (notice?.kind !== 'not_taken') {
+          notice = {kind: 'not_taken', record: open};
+          emit();
+        }
+        return false;
+      }
       const write = decisionWrite('answer', open, given);
       if (failed) {
         if (failed.write.kind !== 'answer' || failed.write.record.id !== assignmentId) return false;
@@ -670,12 +693,19 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       );
     },
     step(by) {
-      if (closed || !open || failed || alone || sending?.stays) return;
+      if (!open || !canMove()) return;
       const {id, rank} = open;
       const rows = left().filter((row) => row.id !== id);
       const target = by === 1 ? rows.find((row) => row.rank > rank) : rows.filter((row) => row.rank < rank).at(-1);
       if (!target) return;
       resume = [];
+      go(target);
+      emit();
+    },
+    skip() {
+      if (!open || !canMove()) return;
+      const target = following(open);
+      if (!target) return;
       go(target);
       emit();
     },

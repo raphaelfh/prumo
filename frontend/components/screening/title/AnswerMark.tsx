@@ -1,17 +1,18 @@
 /**
- * The icon and hue of a title/abstract answer, in the answer bar, the lists and the last
- * record. It is silent: the word always stands beside it.
+ * The icon and hue of an answer, in the answer bar, the lists and the last record. Not retrieved,
+ * of full text, is neutral. It is silent: the word always stands beside it.
  */
-import {Check, QuestionMark, X} from 'lucide-react';
+import {Check, FileX, QuestionMark, X} from 'lucide-react';
 import {cn} from '@/lib/utils';
 import type {ScreeningDecisionCreate} from '@/services/screeningService';
 
-export type Answer = Exclude<ScreeningDecisionCreate['decision'], 'not_retrieved'>;
+export type Answer = ScreeningDecisionCreate['decision'];
 
 const MARKS = {
   exclude: {Icon: X, hue: 'text-answer-exclude'},
   maybe: {Icon: QuestionMark, hue: 'text-answer-maybe'},
   include: {Icon: Check, hue: 'text-answer-include'},
+  not_retrieved: {Icon: FileX, hue: 'text-muted-foreground'},
 } as const;
 
 export function AnswerMark({answer}: {answer: Answer}) {

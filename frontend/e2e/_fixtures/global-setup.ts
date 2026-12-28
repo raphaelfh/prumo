@@ -1,5 +1,6 @@
-import type { FullConfig } from "@playwright/test";
+import { chromium, type FullConfig } from "@playwright/test";
 
+import { loginViaUi } from "./auth";
 import { loadE2EEnv } from "./env";
 import { clearRegistry } from "./registry";
 import { ensureFixtures } from "./ensure-fixtures";
@@ -49,13 +50,31 @@ async function resolveSupabaseToken(
   }
 }
 
-export default async function globalSetup(_config: FullConfig): Promise<void> {
+/**
+ * The dev server compiles a page when it is first asked for, which takes longer than the 10 s many
+ * flows allow. Open the sign-in, the home and a project once, so that no test pays for it.
+ */
+async function warmDevServer(config: FullConfig, baseURL: string, projectId: string): Promise<void> {
+  const browser = await chromium.launch(config.projects[0]?.use.launchOptions);
+  try {
+    const page = await browser.newPage({ baseURL });
+    page.setDefaultTimeout(120_000);
+    await loginViaUi(page);
+    await page.goto(`/projects/${projectId}?tab=protocol`);
+    await page.getByRole("main").waitFor();
+  } finally {
+    await browser.close();
+  }
+}
+
+export default async function globalSetup(config: FullConfig): Promise<void> {
   const env = loadE2EEnv();
   await waitForHealthcheck(`${env.apiUrl}/health`, 60_000);
   await waitForHealthcheck(env.frontendUrl, 60_000);
 
   // Ensure all fixtures exist before resolving tokens (which log users in).
   await ensureFixtures();
+  if (env.projectId) await warmDevServer(config, env.frontendUrl, env.projectId);
 
   // Auto-resolve the primary E2E_AUTH_TOKEN + E2E_USER_ID from email/password
   // when needed, so API-only tests do not skip and admin seeds have a created_by.

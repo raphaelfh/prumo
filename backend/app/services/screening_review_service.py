@@ -76,6 +76,7 @@ from app.services.screening_assignment_states import (
 from app.services.screening_errors import ScreeningStateError, not_configured
 from app.services.screening_outcome import (
     CurrentDecision,
+    CurrentRuling,
     Outcome,
     caller_status,
     is_exclude,
@@ -360,13 +361,7 @@ class ScreeningReviewService:
             body.rationale,
         ):
             return await self._read(ref, reviewer_id, policy)  # sent twice: one row
-        if body.exclusion_reason is not None and body.exclusion_reason not in (
-            await exclusion_reasons_for(self.db, ref.project_id, ref.phase)
-        ):
-            raise ScreeningStateError(
-                ApiErrorCode.SCREENING_UNKNOWN_EXCLUSION_REASON,
-                "The protocol's exclusion reasons changed. Reload and pick again.",
-            )
+        await self._check_reason(ref, body.exclusion_reason, [mine] if mine else [])
         re_deciding = mine is not None
         phase_policy = policy.phase(ref.phase)
         if (
@@ -406,6 +401,24 @@ class ScreeningReviewService:
             ai_visible_at_decision=ai_id is not None,
         )
         return await self._read(ref, reviewer_id, policy)
+
+    async def _check_reason(
+        self,
+        ref: ScreeningAssignmentRef,
+        reason: str | None,
+        standing: Sequence[CurrentDecision | CurrentRuling],
+    ) -> None:
+        """Refuse a reason that is not offered. At full text a reason that ``standing``
+        holds stays usable after it left the protocol."""
+        if reason is None:
+            return
+        if ref.phase == FULL_TEXT and any(reason == s.exclusion_reason for s in standing):
+            return
+        if reason not in await exclusion_reasons_for(self.db, ref.project_id, ref.phase):
+            raise ScreeningStateError(
+                ApiErrorCode.SCREENING_UNKNOWN_EXCLUSION_REASON,
+                "The protocol's exclusion reasons changed. Pick again.",
+            )
 
     async def arbitrate(
         self, assignment_id: UUID, arbitrator_id: UUID, body: ScreeningArbitrationCreate
@@ -447,13 +460,6 @@ class ScreeningReviewService:
             assert body.decision is not None  # the schema requires one of the two
             decision, reason = body.decision, body.exclusion_reason
             _check_decision_for_phase(ref.phase, decision, reason)
-            if reason is not None and reason not in (
-                await exclusion_reasons_for(self.db, ref.project_id, ref.phase)
-            ):
-                raise ScreeningStateError(
-                    ApiErrorCode.SCREENING_UNKNOWN_EXCLUSION_REASON,
-                    "The protocol's exclusion reasons changed. Reload and pick again.",
-                )
         if decision == "maybe" and not policy.has_full_text:
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_DECISION_NOT_IN_PHASE,
@@ -473,6 +479,10 @@ class ScreeningReviewService:
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_STALE_DECISIONS,
                 "This record was settled since you opened it. Reload it.",
+            )
+        if body.decision is not None:  # a selected answer brings its own stored reason
+            await self._check_reason(
+                ref, reason, [*snapshot.decisions, *([stands] if stands else [])]
             )
         # A manager who never answered is blinded by the predicate, so their ruling
         # is stored hidden; one who answered and undid it may have seen the suggestion.

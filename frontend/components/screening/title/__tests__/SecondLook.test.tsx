@@ -7,7 +7,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
-import {config, row, VIEWER} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+import {config, row, VIEWER} from '@/components/screening/__tests__/screening.fixtures';
 import {SecondLook} from '@/components/screening/title/SecondLook';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {ScreeningRecordRow} from '@/services/screeningService';
@@ -109,15 +109,49 @@ describe('SecondLook', () => {
     expect(address().get('screeningTab')).toBe('second_look');
   });
 
-  it('a full-text row links to full_text with its record', async () => {
+  it('two reasons for one Exclude: says so, with each by name', async () => {
+    const because = (given: Given, reason: string): Given => ({...given, exclusion_reason: reason});
+    serveLists([], [
+      conflict(1, {why: 'people_differ', answers: [because(mine('exclude'), 'Animal study'), because(theirs('exclude'), 'Wrong dose')]}, {phase: 'full_text'}),
+      conflict(2, {why: 'people_differ', answers: [because(theirs('exclude', null), 'Animal study'), because(theirs('exclude', 'Bo'), 'Wrong dose')]}, {phase: 'full_text'}),
+      conflict(3, {why: 'people_differ', answers: [mine('not_retrieved'), because(theirs('exclude'), 'Wrong dose')]}, {phase: 'full_text'}),
+    ]);
+    show({full_text_reviewer_count: 2});
+    await screen.findByText('3 records need a second look.');
+    const [first, second, third] = within(screen.getByRole('table')).getAllByRole('row').slice(1);
+    expect(first).toHaveTextContent('You and Ana chose different reasons');
+    expect(first).toHaveTextContent('You: Exclude, Animal study');
+    expect(first).toHaveTextContent('Ana: Exclude, Wrong dose');
+    // A long one goes on to a second line.
+    expect(within(first).getByText(/Ana: Exclude, Wrong dose/)).toHaveClass('line-clamp-2');
+    expect(second).toHaveTextContent('Another reviewer and Bo chose different reasons');
+    expect(third).toHaveTextContent('You and Ana differ');
+    expect(third).toHaveTextContent('You: Not retrieved');
+  });
+
+  it('without exclusion_reason (old API) the answers differ, and the row still opens', async () => {
+    const user = userEvent.setup();
+    serveLists([], [
+      conflict(1, {why: 'people_differ', answers: [mine('exclude'), theirs('exclude')]}, {phase: 'full_text'}),
+    ]);
+    show({full_text_reviewer_count: 2});
+    const open = await screen.findByRole('button', {name: 'Record 1'});
+    expect(open.closest('tr')).toHaveTextContent('You and Ana differ');
+    await user.click(open);
+    expect(address().get('article')).toBe('art1');
+    expect(address().get('phase')).toBe('full_text');
+  });
+
+  it('a full-text row opens in Second look, with its phase in the address', async () => {
     const user = userEvent.setup();
     serveLists([], [conflict(2, differ, {phase: 'full_text'})]);
     show({full_text_reviewer_count: 2});
     const open = await screen.findByRole('button', {name: 'Record 2'});
     expect(open.closest('tr')).toHaveTextContent('Full text');
     await user.click(open);
-    expect(address().get('screeningTab')).toBe('full_text');
+    expect(address().get('screeningTab')).toBe('second_look');
     expect(address().get('article')).toBe('art2');
+    expect(address().get('phase')).toBe('full_text');
   });
 
   it('reads no full text without a full-text step', async () => {

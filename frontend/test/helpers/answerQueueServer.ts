@@ -21,6 +21,9 @@ export const refusal = (code: string, status = 409, details?: Record<string, unk
   new ApiError(code, 'x', status, undefined, details);
 export const tooMany = () => new ApiError('RATE_LIMIT_EXCEEDED', 'x', 429);
 
+const inWords = ({decision, exclusion_reason: reason}: Partial<ScreeningDecisionCreate> | ScreeningArbitrationCreate) =>
+  reason ? `${decision}, ${reason}` : decision;
+
 /** One person decides unless `twoPeople`; `latency` is each request's time. */
 function fakeServer() {
   const server = {
@@ -38,6 +41,8 @@ function fakeServer() {
     rulingIds: new Map<string, string>(),
     canResolve: false,
     suggestion: null as string | null,
+    /** The exclusion reasons offered; null takes any. */
+    reasons: null as string[] | null,
     failures: [] as Array<Failure | null>,
     /** How many reads of a record fail from now on. */
     failsChecks: 0,
@@ -60,7 +65,7 @@ function fakeServer() {
           ? {
               kind: 'arbitrated',
               decision: ruling.decision,
-              exclusion_reason: null,
+              exclusion_reason: ruling.exclusion_reason ?? null,
               reasons_differ: false,
               settled_by_me: !server.settledByColleague.has(id),
             }
@@ -83,15 +88,18 @@ function fakeServer() {
     store(id: string, body: ScreeningDecisionCreate) {
       const mine = server.counted.get(id);
       const note = body.rationale ?? null;
-      if (mine && mine.decision === body.decision && mine.rationale === note) return server.read(id);
+      const reason = body.exclusion_reason ?? null;
+      const isSame = mine?.decision === body.decision && mine.exclusion_reason === reason && mine.rationale === note;
+      if (isSame) return server.read(id);
+      if (reason !== null && server.reasons?.includes(reason) === false) throw refusal('SCREENING_UNKNOWN_EXCLUSION_REASON');
       if (server.byOthers.has(id)) throw refusal('SCREENING_REVIEWER_CAP');
       if (mine && server.twoPeople) throw refusal('SCREENING_DECISION_FINAL');
       if (body.ai_suggestion_id && body.ai_suggestion_id !== server.suggestion) throw refusal('SCREENING_AI_SUGGESTION_STALE');
-      server.log.push(`${id}:${body.decision}`);
+      server.log.push(`${id}:${inWords(body)}`);
       server.counted.set(id, {
         id: `d${server.log.length}`,
         decision: body.decision,
-        exclusion_reason: null,
+        exclusion_reason: reason,
         rationale: note,
         created_at: 'now',
       });
@@ -99,8 +107,8 @@ function fakeServer() {
       return server.read(id);
     },
     /** A colleague records what was agreed. */
-    colleagueRules(id: string, decision: Decision['decision']) {
-      server.settled.set(id, {decision, ruled_on_decision_ids: ['d1', 'd2']});
+    colleagueRules(id: string, decision: Decision['decision'], reason: string | null = null) {
+      server.settled.set(id, {decision, exclusion_reason: reason, ruled_on_decision_ids: ['d1', 'd2']});
       server.settledByColleague.add(id);
       server.rulingIds.set(id, `theirs${server.rulingIds.size + 1}`);
     },
@@ -109,7 +117,7 @@ function fakeServer() {
       if (body.seen_ruling_id !== undefined && body.seen_ruling_id !== stands) throw refusal('SCREENING_STALE_DECISIONS');
       server.settled.set(id, body);
       server.settledByColleague.delete(id);
-      server.log.push(`${id}:ruled ${body.decision}`);
+      server.log.push(`${id}:ruled ${inWords(body)}`);
       server.rulingIds.set(id, `mine${server.log.length}`);
       return server.read(id);
     },
@@ -175,7 +183,7 @@ export function start(options: {started?: boolean} = {}) {
 }
 
 export const open = () => queue.snapshot().open?.id ?? null;
-export const press = (decision: Decision['decision'], extra: {note?: string; aiSuggestionId?: string} = {}) =>
+export const press = (decision: Decision['decision'], extra: {note?: string; aiSuggestionId?: string; exclusionReason?: string} = {}) =>
   queue.answer(open() ?? 'none', {decision, ...extra});
 export const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 export const ref = (id: string) => ({id, articleId: `article-${id}`, name: id.toUpperCase(), rank: NAMES.indexOf(id)});
