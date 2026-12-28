@@ -67,7 +67,7 @@ describe('StrategyCheckPane', () => {
     };
     const query = () => {
       const opened = screen.getByRole('button', {name: 'Show the query'}).getAttribute('aria-controls')!;
-      return document.getElementById(opened)!.querySelector('p')!;
+      return document.getElementById(opened)!.querySelector<HTMLElement>('p.whitespace-pre-wrap')!;
     };
 
     it('the query is cut by concept and its text is the server\'s', async () => {
@@ -102,6 +102,21 @@ describe('StrategyCheckPane', () => {
       await userEvent.click(best);
       expect(await screen.findAllByRole('list', {name: 'Concepts'})).toHaveLength(1);
       expect(query()).toBeInTheDocument();
+    });
+
+    it('while an edit is not saved, the open query says that it is the saved one', async () => {
+      const {api} = start(TWO);
+      await userEvent.click(await screen.findByRole('button', {name: 'Show the query'}));
+      const said = 'This is the saved query, without your last changes.';
+      expect(screen.queryByText(said)).toBeNull();
+      api.next = {response: lostAnswer};
+      await userEvent.click(within(screen.getByRole('group', {name: 'Adults'})).getByRole('button', {name: 'Remove concept'}));
+      await screen.findByText('Not saved', {}, {timeout: 3000});
+      expect(screen.getByText(said)).toBeInTheDocument();
+      expect([...query().querySelectorAll('span')].map((part) => part.dataset.n)).toEqual(['1', '3']);
+      await press('Try again');
+      await waitFor(() => expect(screen.queryByText(said)).toBeNull());
+      expect([...query().querySelectorAll('span')].map((part) => part.dataset.n)).toEqual(['2']);
     });
 
     it('a query that cannot be cut is shown plain', async () => {

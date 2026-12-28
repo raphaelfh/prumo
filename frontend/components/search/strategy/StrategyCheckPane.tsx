@@ -160,6 +160,8 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent>
+              {/* Its numbers are those of the saved concepts, which the headers may no longer have. */}
+              {draft.unsaved && <p className="font-medium text-foreground">{t('strategy', 'queryIsSaved')}</p>}
               <p className="max-h-64 overflow-y-auto whitespace-pre-wrap">
                 <QueryText document={saved.document} queryText={saved.query_text} signs={savedSigns} />
               </p>
