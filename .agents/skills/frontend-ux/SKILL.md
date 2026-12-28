@@ -406,9 +406,11 @@ without saying so. Each rule is checkable; the gates are named.
     stands with the letter (`ElementLabel`), the position number or the concept's name; in a
     title or an abstract the number stands at the first mark of each concept, and later marks
     have the fill and the underline only. `pico-*-soft` is its fill: page text on it, never
-    muted grey. Outside Search only the letter chip uses the hues. A state in Sources is an
-    icon, words in `text-foreground` and the status at 10%; a number of results is never
-    coloured.
+    muted grey. A concept without a hue (from the fifth on, or a second one of an element)
+    has `bg-muted` and a `muted-foreground` underline, with its number. Outside Search only
+    the letter chip uses the hues. A state in Sources is an icon, words in `text-foreground`
+    and the status at 10%; one that is no status (0 results, not searched, withdrawn) has
+    `bg-muted`; a number of results is never coloured.
 12. **Hit targets.** Checkbox and radio keep a 16px glyph and a 24x24 target (a
     `after:-inset-1` pseudo-element, no layout shift). Remove buttons are
     `icon-xs` (24px).

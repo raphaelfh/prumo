@@ -62,14 +62,14 @@ for c in copy_keys react_query_keys frontend_data_path ui_primitives button_scal
 | 1 | A hue moves after a removal, Undo, a reorder or a colleague's change; a PICO concept used again comes back grey | Task 2, `conceptHues.test.ts` and `conceptColour.test.tsx` |
 | 2 | The query shown or copied differs from the server's text by one character | Task 4, `queryParts.test.ts` |
 | 3 | A mark splits an accent or a surrogate pair, changes a title, or runs long on a hostile term | Task 3, `conceptWords.test.ts` |
-| 4 | A reader hears numbers inside every title | Task 3, "the title button is named by the title" |
+| 4 | A reader hears numbers inside every title | `tokens.contrast.test.ts`, "the number of a concept is drawn with an empty text for a reader" (jsdom loads no CSS) |
 | 5 | Text or number under 4.5:1 on a fill, in one theme only or only in a list of an earlier query | Task 1, `tokens.contrast.test.ts`; Task 3, `PubmedRecords.words.test.tsx` |
 
 ## How it behaves, and what we decide
 
 **Hues.** `population`, `index` (`index_models`), `comparator` (`comparator_models`), `outcomes`.
-- First sight of a document: each PICO concept takes its own hue (the first concept, if two hold one element). Then the others, in document order, take a free hue, trying `outcomes`, `comparator`, `index`, `population`: Population and Index are the elements a new strategy starts with, so they are taken last. No hue left → neutral.
-- Later: a known id keeps what it has, neutral included. A new PICO concept takes its own hue unless a concept **in the present document** holds it. If only an absent one does (Population removed, then **Use Population**), it takes the hue and the absent id is forgotten: Undo then brings that one back as a new concept, with a free hue or none. If a present custom concept holds it, the PICO concept is **neutral until the page is opened again** (spec, section 6); then it gets its own hue and the custom one takes another. Cost: one grey PICO concept for a while. The other choices are worse: moving the custom hue breaks "keep them", and lending another element's hue would lie.
+- First sight of a document: each PICO concept takes its own hue (the first concept, if two hold one element; the second is neutral). Then the others, in document order, take a free hue, trying `outcomes`, `comparator`, `index`, `population`: Population and Index are the elements a new strategy starts with, so they are taken last. No hue left → neutral.
+- Later: a known id keeps what it has, neutral included. A new PICO concept takes its own hue unless a concept **in the present document** holds it. If only an absent one does (Population removed, then **Use Population**), it takes the hue and the absent id is forgotten: Undo then brings that one back as a new concept: a PICO one neutral, any other with a free hue or none. If a present custom concept holds it, the PICO concept is **neutral until the page is opened again** (spec, section 6); then it gets its own hue and the custom one takes another. Cost: one grey PICO concept for a while. The other choices are worse: moving the custom hue breaks "keep them", and lending another element's hue would lie.
 - Against all others a removed concept keeps its hue reserved, so Undo finds it, also after the document was empty for a moment. Cost: after many removals a new custom concept can be neutral until the page is opened again.
 - **The map restarts only on a signal**, the draft's `revision`, never because ids differ. When it grew (Start over, Use the protocol's strategy, Use the other version), ids that are not in the new document are forgotten; those that are keep their hue, so a colleague's version of the same strategy moves nothing. No Undo crosses it. Without the signal, an empty document or a text strategy leaves the map alone.
 - Cost: a colleague's wholly new strategy that a read brings in, with nothing edited here, has no signal. Its PICO concepts get their own hues, its custom ones can be neutral until the page is opened again.
@@ -80,14 +80,15 @@ for c in copy_keys react_query_keys frontend_data_path ui_primitives button_scal
 
 **Words.** Matched on the text shown, after lower case and removal of accents; a word is a run of letters, digits and marks. A hyphen or slash parts words, on both sides.
 - Phrase, single word: its words in a row. Nearby: its words in a row, in any order. MeSH heading: its own words in a row, whatever `narrower` says; its synonyms and narrower headings are not known here.
-- Between two words of a match only spaces, hyphens, slashes, commas, apostrophes or quotes may stand; a colon or semicolon ends it. So does a full stop, unless the term itself has one after that word: `E. coli`, `S. aureus` and `St. John's wort` mark the same text, and `heart failure` does not mark "heart. Failure". Cost: the term `E coli` does not mark "E. coli".
+- Between two words of a match only spaces, hyphens, slashes, commas, apostrophes or quotes may stand; a colon or semicolon ends it. So does a full stop, unless the term itself has one after that word: `E. coli`, `S. aureus` and `St. John's wort` mark the same text, and `heart failure` does not mark "heart. Failure". Any other sign follows the same rule: `CD4+ T cells` marks "CD4+ T cells" and not "CD4: T cells". Cost: the term `E coli` does not mark "E. coli".
 - `*` stands for any letters or digits inside one word. Fewer than four characters of the term before its first `*` → no mark: the rule of `SHORT_WILDCARD` on the server.
+- A match does not start or end inside a decimal number: `5 mg` marks nothing in "0.5 mg" or "0·5 mg".
 - Each word belongs to the first concept that matches it. Nothing is marked twice.
 - A title without a mark says nothing. No text says why PubMed returned a record. The MeSH line and labels of abstract sections are not marked.
 
 **A mark** is a `mark` with `role="none"`, the soft fill and a 2px underline in the ink. **The first mark of each concept in one title, and in one abstract** (all its sections together), also has the concept's number after it, a small raised figure; later marks have none, so that the page stays calm. The figure is CSS content with an empty text alternative: not in the DOM text, not copied, not read. It is in the text colour, not the ink, because it stands on the fill in a list of an earlier query too, where all else is muted. A neutral concept has `bg-muted` and a grey underline, and its number in the same places. Above the records one line, the key, names the concepts that have terms: chip and name. The pane has no other key.
 
-**The query.** `saved.query_text`, untouched, in slices. Each concept is printed as the server prints it only to look for it. The parts must stand joined by ` AND `, after 0, 1 or 2 opening brackets that the limits explain, and nothing may be left over that a limit does not explain. Else one plain text. Limits stay plain. Each part has its number, drawn as in a first mark; it refers to the headers and to the key above the records.
+**The query.** `saved.query_text`, untouched, in slices. Each concept is printed as the server prints it only to look for it. The parts must stand joined by ` AND `, after 0, 1 or 2 opening brackets that the limits explain, and nothing may be left over that a limit does not explain. Else one plain text. Limits stay plain. While an edit is not saved, a line above it says that it is the saved query. Each part has its number, drawn as in a first mark; it refers to the headers and to the key above the records.
 
 **States of Sources.** One pill: icon, words in `text-foreground`, `bg-<status>/10`.
 
@@ -102,7 +103,7 @@ for c in copy_keys react_query_keys frontend_data_path ui_primitives button_scal
 
 Green says that the import ended whole, never that the search was good: 0 results has no colour.
 
-**New copy:** `strategy.conceptsKey` "Concepts" (accessible name of the key line, Task 3).
+**New copy:** `strategy.conceptsKey` "Concepts" (accessible name of the key line, Task 3); `strategy.queryIsSaved` "This is the saved query, without your last changes."
 
 ## Requirement map
 
@@ -206,7 +207,7 @@ export function ConceptChip(props: { sign: Pick<ConceptSign, 'number' | 'hue'>; 
 - Chip: `size-5 rounded-md text-[11px] font-semibold tabular-nums`. On a page: soft fill, ink. On a fill: `bg-background`, ink. Neutral: `bg-muted text-foreground`, on a neutral fill `bg-background text-foreground`.
 - Header: the fill goes on the button, with `rounded-md`, bottom corners square while open. `numberedConcept` stays as the `sr-only` text. Count and figure become `text-foreground`; an earlier figure has its word, "· earlier", and no other look. Focus keeps the app's ring, drawn outside the fill.
 - `KnownArticles`: `missedBy` is split at `{{concepts}}` and the concepts are put in as nodes: chip on page, name, a comma between. Order and words as today. Found, limits and not in PubMed stay as they are, without colour.
-- `assignHues` follows "Hues" above, in this order: forget on another `revision`; new PICO concepts (an absent holder of the hue is deleted from the map; a second concept of one element waits); then the others and those second ones, in document order, with a hue that no id in the map holds, absent ids counted.
+- `assignHues` follows "Hues" above, in this order: forget on another `revision`; new PICO concepts (an absent holder of the hue is deleted from the map; with a present holder it is neutral, so a second concept of one element is too); then the others, in document order, with a hue that no id in the map holds, absent ids counted.
 
 - [ ] **Step 1: Failing tests.** `conceptHues.test.ts`, one `revision` unless it says another:
   - "a PICO concept has its own hue even after a custom one": `[custom a, population b, index_models c]` → a `outcomes`, b `population`, c `index`.
@@ -215,10 +216,10 @@ export function ConceptChip(props: { sign: Pick<ConceptSign, 'number' | 'hue'>; 
   - "removal, undo, reorder and rename keep hues": after each call the hue of every id is the first one; a neutral fifth stays neutral after the first is removed.
   - "a hue of a removed concept is not given to a custom one": remove a, add custom d → d never has the hue of a.
   - "remove the last, add, Undo": only custom a (`outcomes`); `[]`; `[d]` → `comparator`; `[a, d]` → a `outcomes`, d `comparator`.
-  - "a PICO concept removed and added again from the protocol has its own hue": population p1 removed, p2 added → p2 `population`. "and a later Undo of the old one moves nothing": `[p1, p2]` → p2 `population`, p1 a free hue; with no hue free, `null`.
+  - "a PICO concept removed and added again from the protocol has its own hue": population p1 removed, p2 added → p2 `population`. "and a later Undo of the old one moves nothing": `[p1, p2]` → p2 `population`, p1 `null`, also with a hue free.
   - "a PICO concept takes its hue from a removed custom one": custom a (`outcomes`) removed, `outcomes` b added → b `outcomes`.
   - "a PICO concept whose hue is taken is neutral until the page opens again": four custom present, then `population` added → `null`; `assignHues(NO_HUES, …)` of the same → `population`.
-  - "a second concept of one element is as a custom one".
+  - "a second concept of one element is neutral".
   - "another revision forgets what is gone and keeps what stays": revision 1 with `[]`, then new ids → as at first sight, the old ids gone; revision 1 with one known custom id among new ones → that id keeps its hue.
   - "other ids without another revision do not restart the map": the old ids are still held. "no concept leaves the map alone" and "nothing new gives the same object" (`toBe`).
 
@@ -257,7 +258,7 @@ interface StructuredAbstractProps { abstract: string; renderText?: (text: string
 
 **Rules:**
 - Words of a text come from one constant pattern, `/[\p{L}\p{N}\p{M}]+/gu`, with their offsets in the text as given. Each word is folded alone (`normalize('NFD')`, marks `\p{M}` out, `toLowerCase()`), so offsets never move.
-- Terms are cut the same way, `*` kept inside a word. A term word followed in the term by a full stop, before its next word, keeps that as a flag: only after such a word may a full stop stand in the text, in a nearby term too. A term with no word left, or with under four characters before its first `*`, is dropped.
+- Terms are cut the same way, `*` kept inside a word. A term word followed in the term by a full stop, before its next word, keeps that, as it keeps any other sign that does not join: only after such a word may the same signs stand in the text, in a nearby term too. A term with no word left, or with under four characters before its first `*`, is dropped.
 - Terms are indexed by their first folded word (a nearby term by each of its words); terms that start with a `*` word are indexed by the first four characters of it. So each word of the text looks up few terms, and work grows with the length of the text. A `*` word is tested by looking for its fixed parts from left to right with `startsWith`, `indexOf`, `endsWith`: no pattern, no going back.
 - A match gives its words to the concept if no earlier concept has them. Neighbouring words of one match and one owner become one piece, with what stands between them.
 - `mark`: `fill`, `border-b-2` and `line` of `classesOf`, `text-foreground! rounded-t-[3px] px-0.5 box-decoration-clone` (important: `EARLIER` would mute it), `role="none"`. `data-n={number}` and the class `concept-number` only on the first mark of the concept: none in `earlier`, none before it in `text`. `MarkedText` works that out from its props while rendering; nothing is written to a ref or shared between sections.
