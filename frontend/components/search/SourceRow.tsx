@@ -6,6 +6,7 @@ import {PubmedPlan, type PubmedPlanSource} from '@/components/search/PubmedPlan'
 import {SearchListRow, type RowActions} from '@/components/search/SearchListRow';
 import {SourceName} from '@/components/search/SourceName';
 import {SourceState, StateIcon} from '@/components/search/SourceState';
+import {STATE_AFTER_NAME} from '@/components/search/columns';
 import {DISCLOSURE_TRIGGER} from '@/components/search/disclosure';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
@@ -67,7 +68,7 @@ function Fold({title, rows, nameId, comparedWith, focusId, actions}: FoldProps) 
           {title}
         </Button>
       </CollapsibleTrigger>
-      <CollapsibleContent>
+      <CollapsibleContent className="pt-1">
         <ul aria-labelledby={triggerId} className="divide-y divide-border/40 border-t border-border/40">
           {rows.map((row) => (
             <li key={row.id} className="py-2">
@@ -125,6 +126,8 @@ export function SourceRow({group, ...props}: {group: SourceGroup} & SourceRowAct
           : fill(t('search', 'withdrawnRuns'), {n: withdrawn.length}),
     },
   ];
+  // Its searches of ICTRP are made on its own site: the next one is logged from here too.
+  const next = register || (source === 'ictrp' && log);
   const plan = source === 'pubmed' && state === 'planned';
   // Until the protocol was read nobody knows whether a source is planned.
   const waitingState = (group.planned || pubmed.sources.answered) && (
@@ -134,6 +137,8 @@ export function SourceRow({group, ...props}: {group: SourceGroup} & SourceRowAct
     <li
       className={cn(
         isNarrow ? 'rounded-lg border border-border/40 p-3' : 'py-2',
+        // The last thing in it is then a quiet button, which has room of its own under its words.
+        isNarrow && newest && (!next || others.length + withdrawn.length > 0) && 'pb-1',
         // PubMed's plan stands beside its name, in the columns of the other rows.
         plan && !isNarrow && 'flex flex-wrap items-baseline gap-x-3',
       )}
@@ -148,8 +153,7 @@ export function SourceRow({group, ...props}: {group: SourceGroup} & SourceRowAct
             isLatest
             comparedWith={comparedWith}
             actions={updates ? actions : {...actions, onUpdate: undefined}}
-            // Its searches of ICTRP are made on its own site: the next one is logged from here too.
-            next={register || (source === 'ictrp' && log)}
+            next={next}
           />
           {earlierUnfinished && (
             <p className="flex max-w-[36em] items-start gap-1.5 text-muted-foreground">
@@ -159,11 +163,11 @@ export function SourceRow({group, ...props}: {group: SourceGroup} & SourceRowAct
           )}
         </>
       ) : (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className={cn('flex items-center gap-x-3', isNarrow && 'flex-wrap gap-y-2')}>
           <SourceName id={nameId} name={sourceRowName(source, label)} />
           {state === 'planned' && source !== 'pubmed' && (
             <>
-              <div className={cn('min-w-0 text-muted-foreground', isNarrow ? 'basis-full' : 'flex-1')}>
+              <div className={cn('min-w-0 space-y-1 text-muted-foreground', isNarrow ? 'basis-full' : ['flex-1', STATE_AFTER_NAME])}>
                 {waitingState}
                 {help && canReview && <p>{t('register', help)}</p>}
               </div>

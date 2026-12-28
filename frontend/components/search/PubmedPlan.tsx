@@ -2,6 +2,7 @@
 import {useId, useLayoutEffect, useRef, type ReactNode} from 'react';
 
 import {MayGo} from '@/components/search/MayGo';
+import {STATE_AFTER_NAME, STATE_COLUMN} from '@/components/search/columns';
 import {Button} from '@/components/ui/button';
 import {useViewActive} from '@/contexts/ViewActiveContext';
 import type {FreshSources} from '@/hooks/search/useFreshSources';
@@ -141,17 +142,18 @@ export function PubmedPlan(props: PubmedPlanProps) {
   const primary = panel === null ? 'default' : 'outline';
   // Run says the number itself: beside it the status is for who hears the page.
   const onRunItself = hasRun && !over && !run.isBusy;
-  const line = cn('flex gap-y-1', isNarrow ? 'flex-col' : 'items-baseline gap-x-3');
-  const said = 'min-w-0 max-w-[36em] flex-1 [&>:not(:empty)+:not(:empty)]:mt-1';
+  const line = cn('flex gap-y-2', isNarrow ? 'flex-col' : 'flex-wrap items-baseline gap-x-3');
+  // Where the words would have less than this the buttons go under them.
+  const said = cn('min-w-0 max-w-[36em]', !isNarrow && 'grow basis-40', '[&>:not(:empty)+:not(:empty)]:mt-1');
   const buttons = cn(
     'flex flex-wrap items-center gap-2 empty:hidden [@media(pointer:coarse)]:gap-y-3',
-    !isNarrow && 'ml-auto max-w-[50%] justify-end',
+    !isNarrow && 'ml-auto justify-end',
   );
 
   return (
     <div
       ref={root}
-      className={cn('min-w-0 [&>:not(:empty)]:mt-1', !isNarrow && (waiting ? 'flex-1' : 'ml-43'))}
+      className={cn('min-w-0 [&>:not(:empty)]:mt-1', !isNarrow && (waiting ? ['flex-1', STATE_AFTER_NAME] : STATE_COLUMN))}
     >
       <div className={line}>
         <div className={said}>
