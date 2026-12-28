@@ -69,6 +69,8 @@ describe('a digit at title and abstract', () => {
     expect(screen.getByText('2 places')).toBeInTheDocument();
     expect(live()).toHaveTextContent('Criterion 1: 2 places.');
     expect(scrolled.at(-1)).toBe(document.querySelector('[data-key-term="lit"]'));
+    // Forced colours drop the tint, the only sign of a lit word.
+    expect(document.querySelector('[data-key-term="lit"]')).toHaveClass('forced-colors:bg-[Highlight]');
     // The panel says it: nothing covers the text.
     expect(line()).toBeNull();
 

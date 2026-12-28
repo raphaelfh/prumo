@@ -8,6 +8,10 @@ import {cn} from '@/lib/utils';
 
 import {MarksContext, termLine} from './termLines';
 
+/** Forced colours drop a tint, so there a lit word takes the system's highlight, as a chosen pill does. */
+const LIT =
+  'bg-foreground/15 forced-colors:bg-[Highlight] forced-colors:text-[HighlightText] forced-colors:decoration-[HighlightText] forced-colors:forced-color-adjust-none';
+
 export function MarkedText({text}: {text: string}) {
   const drawn = useContext(MarksContext);
   if (drawn === null) return text;
@@ -18,7 +22,7 @@ export function MarkedText({text}: {text: string}) {
     if (!drawn.shown && !isLit) continue;
     pieces.push(
       text.slice(at, start),
-      <span key={start} data-key-term={isLit ? 'lit' : ''} className={cn(termLine(look), isLit && 'bg-foreground/15')}>
+      <span key={start} data-key-term={isLit ? 'lit' : ''} className={cn(termLine(look), isLit && LIT)}>
         {text.slice(start, end)}
       </span>,
     );
