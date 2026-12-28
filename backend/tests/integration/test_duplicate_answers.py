@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -18,14 +18,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
 from app.models.article import Article
-from app.models.article_duplicate import ArticleDuplicatePair, ArticleDuplicateVerdict
+from app.models.article_duplicate import (
+    ArticleDuplicateCheck,
+    ArticleDuplicatePair,
+    ArticleDuplicateVerdict,
+)
 from app.models.external_selection import ExternalSelection
 from app.models.extraction import ExtractionRun
 from app.models.extraction_instance import ExtractionInstance
 from app.models.screening import ScreeningAssignment
 from app.models.study import Study, StudyReport
-from app.schemas.duplicates import DuplicateAnswerRefusalResponse
+from app.schemas.duplicates import DuplicateAnswerRefusalResponse, MatchLabel
+from app.services import duplicate_answer_service
 from app.services.duplicate_check_service import DuplicateCheckService
+from app.services.duplicate_rules import Finding
 from tests.factories.template_factory import TemplateFactory
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as, run_in_extract_at
@@ -784,6 +790,94 @@ async def test_undo_gives_back_what_was_there(
     _refused(again, "DUPLICATE_UNDO_CLOSED")
 
 
+@pytest.mark.parametrize("answer", ["same", "different"])
+async def test_what_a_check_of_newer_rules_stored_is_read_and_answered(
+    db_session: AsyncSession, answer: str
+) -> None:
+    """A worker on rule version 3 wrote the pair; this process, still on older rules, serves it."""
+    db = db_session
+    project_id = await make_project(db)
+    await set_policy(db, project_id, title_abstract="one_person")
+    (kept,) = await _articles(db, project_id, 1)
+    copy = await make_screening_article(
+        db, project_id, title=OTHER_TITLE, created_at=JAN_1 + timedelta(days=1)
+    )
+    await enroll_articles(db, project_id, [kept, copy], by=BOSS)
+    now = datetime.now(UTC)
+    db.add_all(
+        [
+            ArticleDuplicatePair(
+                project_id=project_id,
+                article_id=copy,
+                kept_article_id=kept,
+                certain=False,
+                label="translated_title",
+                score=0.1,
+            ),
+            ArticleDuplicateCheck(
+                project_id=project_id,
+                status="done",
+                requested_at=now,
+                started_at=now,
+                finished_at=now,
+                rule_version=3,
+            ),
+        ]
+    )
+    await db.flush()
+
+    async def held() -> set[UUID]:
+        rows = (await _get(db, project_id, "screening/records"))["rows"]
+        return {UUID(row["article_id"]) for row in rows if row["held_as_duplicate"]}
+
+    async def to_screen() -> int:
+        cards = (await _get(db, project_id, "overview"))["screening"]
+        return cards["title_abstract"]["personal"]["to_screen"]
+
+    status = await _get(db, project_id, "duplicates/check")
+    assert (status["groups"], status["check"]["status"]) == (1, "done")
+    assert status["check"]["outdated"] is True
+    group = await _group(db, project_id)
+    assert _ids(group) == [kept, copy]
+    assert [c["match_label"] for c in group["copies"]] == [None, "translated_title"]
+    assert (await held(), await to_screen()) == ({copy}, 1)
+
+    result = await _answer(db, project_id, group, **{answer: [copy]})
+
+    assert result["remaining"] == []
+    (verdict,) = await _rows(db, project_id)
+    assert (verdict.basis, verdict.rule) == ("title", None)
+    assert (await held(), await to_screen()) == (set(), 1 if answer == "same" else 2)
+
+    _ok(await _undo(db, project_id, result["verdict_ids"]))
+    assert await _group(db, project_id) == group
+    assert (await held(), await to_screen()) == ({copy}, 1)
+
+    # A check on this process's own rules does not know the match: the question goes.
+    await _check(db, project_id)
+    status = await _get(db, project_id, "duplicates/check")
+    assert (status["groups"], status["check"]["outdated"]) == (0, False)
+    assert await held() == set()
+
+
+async def test_an_answer_to_a_label_this_process_does_not_know_is_by_hand(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The next new label. Patched in: the CHECK of this schema refuses to store one."""
+
+    def of_later_rules(pair: ArticleDuplicatePair) -> Finding:
+        return Finding(pair.certain, cast(MatchLabel, "isbn"), pair.score)
+
+    monkeypatch.setattr(duplicate_answer_service, "stored_finding", of_later_rules)
+    db = db_session
+    project_id, _, copy = await _pair(db)
+
+    await _answer(db, project_id, same=[copy])
+
+    (verdict,) = await _rows(db, project_id)
+    assert (verdict.verdict, verdict.basis) == ("duplicate", "manual")
+
+
 async def test_undo_stores_no_likeness_that_never_was(db_session: AsyncSession) -> None:
     db = db_session
     project_id = await make_project(db)
@@ -827,6 +921,8 @@ async def test_undo_stores_a_pair_that_a_rule_once_removed(db_session: AsyncSess
 
     _ok(await _undo(db, project_id, result["verdict_ids"]))
 
+    # The label is the one of the rule that removed it: the records say nothing today.
+    group["copies"][1]["match_label"] = "pmid"
     assert await _group(db, project_id) == group
 
 

@@ -112,6 +112,15 @@ export function whyUnticked(group: DuplicateGroupRead, copy: DuplicateCopyRead, 
     : t('duplicates', 'whyLooksLikeCopy').replace('{{n}}', String(at + 1));
 }
 
+/** Matches that the fields shown make plain: the same or a similar value in both copies. */
+const PLAIN_MATCHES = ['pmid', 'doi_title', 'title', 'doi_only', 'similar_title'];
+
+/** Why a copy is offered when its fields do not show it, or null. A newer server may send a label unknown here. */
+export function whyAlike({match_label: label}: DuplicateCopyRead): string | null {
+  if (!label || PLAIN_MATCHES.includes(label)) return null;
+  return t('duplicates', label === 'translated_title' ? 'whyTranslatedTitle' : 'whyMayBeCopy');
+}
+
 /** What an answer did and what is asked next, for the announcer. */
 export function answerNews(removed: number, next: DuplicateGroupRead | undefined): string {
   const did = removed ? t('duplicates', 'newsRemoved').replace('{{n}}', String(removed)) : t('duplicates', 'newsSaved');
