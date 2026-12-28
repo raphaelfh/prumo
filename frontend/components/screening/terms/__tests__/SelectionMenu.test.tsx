@@ -178,6 +178,22 @@ describe('selected words', () => {
     expect(before).toHaveFocus();
   });
 
+  it('take no digit with a modifier, none of a held key, and none that is typed', async () => {
+    const {terms, state} = await open();
+    await dragOver('ward');
+    for (const modifier of ['metaKey', 'ctrlKey', 'altKey', 'repeat']) {
+      fireEvent.keyDown(document.body, {key: '1', [modifier]: true});
+    }
+    const field = document.body.appendChild(document.createElement('input'));
+    fireEvent.keyDown(field, {key: '1'});
+    field.remove();
+    await settle();
+    expect(menu()).not.toBeNull();
+    expect(terms.added).toEqual([]);
+    expect(lit()).toEqual([]);
+    expect(state.decisions).toEqual([]);
+  });
+
   it('with single keys off, are picked by click only', async () => {
     const {terms} = await open();
     setSingleKeys(false);
@@ -365,6 +381,20 @@ describe('by touch', () => {
     await userEvent.click(item(/number 10,/));
     await waitFor(() => expect(terms.added).toEqual([{assignmentId: 'a1', body: {text: 'a ward', criterion_id: 'x9'}}]));
     expect(line()).toContain('Added to criterion 10.');
+  });
+
+  it('waits for the finger to leave the text', async () => {
+    touch.value = true;
+    await open();
+    const range = rangeOf('ward');
+    fireEvent.pointerDown(range.startContainer.parentElement!);
+    setSelection(range);
+    fireEvent(document, new Event('selectionchange'));
+    await settle();
+    expect(menu()).toBeNull();
+    fireEvent.pointerCancel(document.body);
+    await settle();
+    expect(menu()).not.toBeNull();
   });
 
   it('scrolls words that it would cover into view, and gives the room back', async () => {

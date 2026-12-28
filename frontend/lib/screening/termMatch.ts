@@ -18,7 +18,7 @@ export interface FoundTerm {
   term: string;
   /** Every term that fits this very place, `term` first. */
   fits: string[];
-  /** Every other term that the text has here, each once: under this mark, or over a part of it. */
+  /** The terms that the text has here without a mark, each once: they share letters with this one. */
   covers: string[];
 }
 
@@ -264,7 +264,7 @@ export function findTerms(text: string, terms: readonly string[]): FoundTerm[] {
     const over = owner[start] ?? owner[end - 1];
     if (over) {
       if (over.start === start && over.end === end) over.fits.push(term);
-      else if (!over.fits.includes(term) && !over.covers.includes(term)) over.covers.push(term);
+      else if (!over.covers.includes(term)) over.covers.push(term);
       continue;
     }
     const mark = {start, end, term, fits: [term], covers: []};

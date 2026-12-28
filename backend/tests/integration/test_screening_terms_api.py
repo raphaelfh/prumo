@@ -578,6 +578,8 @@ async def test_what_cannot_be_added(
 async def test_a_word_is_kept_as_it_reads(single: _Scene) -> None:
     added = await single.add(single.ana, ' "usual\u00ad\n  care\u202e", ')
     assert added["text"] == "usual care"
+    # A vowel sign at the end is part of the word.
+    assert (await single.add(single.ana, "\u0915\u0940."))["text"] == "\u0915\u0940"
 
 
 async def test_a_record_that_is_not_live_is_404(single: _Scene) -> None:

@@ -39,7 +39,8 @@ describe('selectedWords', () => {
     const text = document.querySelector('main > p:last-child > span')!;
     text.textContent = 'Care at home.\nNurses came.';
     expect(selectedWords(rangeOf('home', 'Nurses'))).toMatchObject({isTooMuch: true});
-    expect(selectedWords(rangeOf('Nurses'))).toEqual({text: 'Nurses', isTooMuch: false});
+    // A triple press takes the end of its line too.
+    expect(selectedWords(rangeOf('Care', '.\n'))).toEqual({text: 'Care at home', isTooMuch: false});
   });
   it('takes the whole of a word that was caught in part, which alone would mark nothing', () => {
     expect(words('dults')).toEqual({text: 'Adults', isTooMuch: false});
