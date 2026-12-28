@@ -123,9 +123,22 @@ describe.each(Object.entries(themes))('%s theme contrast', (name, t) => {
       expect(r).toBeGreaterThanOrEqual(floor ?? 4.5);
     });
 
-    it('page text on bg-<status>/10 is >= 4.5:1', () => {
-      expect(ratio(t.foreground, tint(t[s], t.background, 0.1))).toBeGreaterThanOrEqual(4.5);
+    it.each(['background', 'card', 'muted'])('page text on bg-<status>/10 is >= 4.5:1 over %s', (surface) => {
+      expect(ratio(t.foreground, tint(t[s], t[surface], 0.1))).toBeGreaterThanOrEqual(4.5);
     });
+
+    // The pill of a source (SourceState.tsx): the icon takes the text token, the tint the fill's hue.
+    it.each(['background', 'card', 'muted'])('the state icon on its tint is >= 3:1 over %s', (surface) => {
+      expect(ratio(t[`${s}-text`], tint(t[s], t[surface], 0.1))).toBeGreaterThanOrEqual(3);
+    });
+  });
+
+  // Its tint is of the ink: the dark fill at 10% is nearly the page.
+  it('the pill of a failed source stands out as those of the other states do, and holds its words and icon', () => {
+    const pill = tint(t['destructive-text'], t.background, 0.1);
+    expect(ratio(pill, t.background)).toBeGreaterThanOrEqual(1.09);
+    expect(ratio(t.foreground, pill)).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(t['destructive-text'], pill)).toBeGreaterThanOrEqual(3);
   });
 
   it('muted-foreground is >= 4.5:1 on background, card, muted and the tints', () => {
@@ -167,6 +180,44 @@ describe.each(Object.entries(themes))('%s theme contrast', (name, t) => {
       expect(ratio(t.muted, t[surface]), surface).toBeGreaterThanOrEqual(1.1);
     }
   });
+});
+
+/**
+ * The soft fill of a concept in Search: page text and the number sit on it, the chip letter's hue is its ink.
+ * A list of an earlier query changes neither: its marks keep the page's text colour.
+ */
+describe.each(Object.entries(themes))('%s theme concept fills', (_name, t) => {
+  it('page text on the fill of a neutral concept is >= 4.5:1', () => {
+    expect(ratio(t.foreground, t.muted)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  describe.each(PICO)('%s', (element) => {
+    const fill = () => t[`pico-${element}-soft`];
+    const ink = () => t[`pico-${element}`];
+
+    it(`page text on the ${element} fill is >= 4.5:1`, () => {
+      expect(ratio(t.foreground, fill())).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(t.foreground, tint(t.primary, fill(), 0.1)), 'selected').toBeGreaterThanOrEqual(4.5);
+    });
+
+    it(`the ${element} ink on its fill is >= 4.5:1`, () => {
+      expect(ratio(ink(), fill())).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it(`the ring on the ${element} fill is >= 3:1`, () => {
+      expect(ratio(t.ring, fill())).toBeGreaterThanOrEqual(3);
+    });
+
+    it(`the ${element} fill is a utility`, () => {
+      expect(css).toContain(`--color-pico-${element}-soft: hsl(var(--pico-${element}-soft));`);
+    });
+  });
+});
+
+it('the number of a concept is drawn with an empty text for a reader, outside every layer', () => {
+  const rule = /^\.concept-number::after \{([^}]*)\}/m.exec(css);
+  // The last `content` that the browser knows wins.
+  expect(rule?.[1].match(/content:[^;]*;/g)?.at(-1)).toBe('content: attr(data-n) / "";');
 });
 
 /**

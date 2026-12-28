@@ -82,6 +82,13 @@ function LoadedProtocol({projectId, projectName, initial}: ProtocolPageProps & {
     },
   );
 
+  // In Search a reviewer edits the strategy, and who only reads is told so by the view.
+  const readerNote = !onSearch
+    ? t('protocol', 'readOnlyNote')
+    : draft.page?.can_review
+      ? t('protocolSearch', 'reviewerNote')
+      : null;
+
   return (
     <div className="@container/view flex h-full flex-col bg-background">
       <ProtocolHeaderActions
@@ -90,7 +97,7 @@ function LoadedProtocol({projectId, projectName, initial}: ProtocolPageProps & {
         saveIsSecond={onSearch && draft.document !== null && doc.ledger.read.can_edit}
         amendAsked={amendAsked}
       />
-      <ProtocolNotices doc={doc} />
+      <ProtocolNotices doc={doc} readerNote={readerNote} />
       <div className="flex min-h-0 flex-1 flex-col">
         <ProtocolBody doc={doc} />
         {visited && (

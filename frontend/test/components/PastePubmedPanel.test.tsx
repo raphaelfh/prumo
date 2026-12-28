@@ -621,7 +621,7 @@ describe('rows', () => {
     expect(await rowActions('s1')).not.toContain('Repeat the exact query');
     await rowAction('Repeat the exact query', 'new');
     expect(box()).toHaveValue('asthma AND child');
-    expect(panelParam()).toBe('paste');
+    expect(panelParam()).toBe('filled');
     expect(screen.queryByText(sentence(/records on /))).toBeNull();
     expect(screen.queryByRole('button', {name: /Run and import/})).toBeNull();
     expect(checks.count).toBe(0);
@@ -637,7 +637,7 @@ describe('rows', () => {
     await rowAction('Repeat the exact query');
     await userEvent.click(await screen.findByRole('button', {name: 'Leave without saving'}));
     await waitFor(() => expect(box()).toHaveValue('kept query'));
-    expect(panelParam()).toBe('paste');
+    expect(panelParam()).toBe('filled');
   });
 });
 

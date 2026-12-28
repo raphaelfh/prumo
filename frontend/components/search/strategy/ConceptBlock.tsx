@@ -20,6 +20,7 @@ import type {TermCounts} from '@/hooks/search/useTermCounts';
 import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
+import type {ConceptSign} from '@/lib/search/conceptSigns';
 import {recordsText} from '@/lib/search/recordsText';
 import {
   addTerm,
@@ -31,12 +32,11 @@ import {
   replaceTerm,
   sameTerm,
   type BlocksStrategy,
+  type Concept,
   type Term,
 } from '@/lib/search/strategyDocument';
 import {suggestionState, type SuggestionState} from '@/lib/search/suggestionState';
 import type {StrategyRead} from '@/services/strategyService';
-
-type Concept = BlocksStrategy['concepts'][number];
 
 /**
  * An edit over the document as it is when it is applied; `from` as in `StrategyDraft.edit`.
@@ -47,8 +47,8 @@ export type ChangeBlocks = (apply: (document: BlocksStrategy) => BlocksStrategy,
 interface ConceptBlockProps {
   projectId: string;
   concept: Concept;
-  /** Its place in the query, from 1. */
-  number: number;
+  /** Its number and its colour. */
+  sign: ConceptSign;
   open: boolean;
   onToggle: () => void;
   /** The protocol's own words for its element: shown, never made a term. */
@@ -207,8 +207,7 @@ export function ConceptBlock(props: ConceptBlockProps) {
   return (
     <div role="group" aria-label={concept.name} className="py-1">
       <ConceptHeader
-        number={props.number}
-        name={concept.name}
+        sign={props.sign}
         terms={concept.terms.length}
         figure={canReview ? props.figure : undefined}
         open={open}

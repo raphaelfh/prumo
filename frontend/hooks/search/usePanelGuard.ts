@@ -19,6 +19,8 @@ const PARAM = 'searchPanel';
 interface PanelGuardInput {
   /** `searchPanel` of the URL. */
   panel: string | null;
+  /** What that panel had is gone, so it is not opened, and leaves the URL. */
+  isLost: boolean;
   unsaved: boolean;
   /** Drops what was typed. */
   discard: () => void;
@@ -26,7 +28,8 @@ interface PanelGuardInput {
   fallbackFocus: () => HTMLElement | null;
 }
 
-export function usePanelGuard({panel: named, unsaved, discard, fallbackFocus}: PanelGuardInput) {
+export function usePanelGuard({panel: asked, isLost, unsaved, discard, fallbackFocus}: PanelGuardInput) {
+  const named = isLost ? null : asked;
   const location = useLocation();
   const navigationType = useNavigationType();
   const navigate = useNavigate();
@@ -42,8 +45,8 @@ export function usePanelGuard({panel: named, unsaved, discard, fallbackFocus}: P
   if (!active) {
     if (kept.active) now = {...kept, active: false, until: null};
   } else if (!kept.active) {
-    const asked = named === kept.finished ? null : named;
-    const panel = unsaved ? kept.panel : (asked ?? kept.panel);
+    const wanted = named === kept.finished ? null : named;
+    const panel = unsaved ? kept.panel : (wanted ?? kept.panel);
     now = {active, panel, until: panel === named ? null : location.key, finished: null};
   } else if (kept.until !== location.key && kept.panel !== named) {
     now = {...kept, panel: named, until: null};
@@ -83,6 +86,14 @@ export function usePanelGuard({panel: named, unsaved, discard, fallbackFocus}: P
     if (panel === null) return;
     navigate(url(null), {replace: true});
     navigate(url(panel));
+  });
+
+  // Only as an entry is reached: the panel is also lost while a move out of it lands.
+  const reached = useRef<string | null>(null);
+  useEffect(() => {
+    if (reached.current === location.key) return;
+    reached.current = location.key;
+    if (isLost) navigate(url(null), {replace: true});
   });
 
   // The URL moved to another panel, or to none.

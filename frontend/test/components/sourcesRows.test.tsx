@@ -293,6 +293,17 @@ describe('what is folded under a source', () => {
     expect(fold).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('an open button is in the text colour: muted grey is too weak on its fill', async () => {
+    start(many().slice(0, 2));
+    const embase = await inRow('Databases', 'Embase');
+    for (const name of ['1 other run, also counted in PRISMA', 'Show the query']) {
+      const button = embase.getAllByRole('button', {name})[0];
+      await userEvent.click(button);
+      expect(button).toHaveAttribute('data-state', 'open');
+      expect(button).toHaveClass('data-[state=open]:text-foreground');
+    }
+  });
+
   it('both folds say whether they are open, and name their list', async () => {
     start(many());
     for (const [name, count] of [[OTHERS, 2], [GONE, 1]] as const) {
@@ -303,6 +314,71 @@ describe('what is folded under a source', () => {
       expect(fold).toHaveAttribute('aria-expanded', 'true');
       expect(within(screen.getByRole('list', {name})).getAllByRole('listitem')).toHaveLength(count);
     }
+  });
+});
+
+describe('the state of a source', () => {
+  const run = (over: Partial<NonNullable<SearchRow['import_run']>>): SearchRow['import_run'] => ({
+    sync_run_id: 'r',
+    status: 'completed',
+    error_code: null,
+    done: 1200,
+    total: 4310,
+    can_retry: false,
+    ...over,
+  });
+  const failed = run({status: 'failed', can_retry: true});
+  /** The pill around the words: they are one text node, so `getByText` finds them whole. */
+  const pillOf = (words: HTMLElement) => words.closest<HTMLElement>('.rounded-md')!;
+  const icons = (element: Element) => element.querySelectorAll('svg[aria-hidden="true"]');
+
+  it.each<[string, SearchRow[], string, string, string, string, string]>([
+    ['planned', [], 'Databases', 'Embase', 'Planned · needs its own query', 'bg-info/10', 'text-info'],
+    ["PubMed's plan", [], 'Databases', 'PubMed', 'Planned', 'bg-info/10', 'text-info'],
+    ['importing', [row({import_run: run({status: 'running'})})], 'Databases', 'Embase', 'Importing 1,200 of 4,310', 'bg-info/10', 'text-info'],
+    ['all imported', [row({})], 'Databases', 'Embase', '812 imported', 'bg-success/10', 'text-success'],
+    ['part', [row({imported: 500})], 'Databases', 'Embase', '500 of 812 imported', 'bg-warning/10', 'text-warning'],
+    ['failed', [row({import_run: failed})], 'Databases', 'Embase', 'The import stopped at 1,200 of 4,310', 'bg-destructive-text/10', 'text-destructive'],
+    ['not searched', [], 'Registers', 'WHO ICTRP', 'Not searched', 'bg-muted', 'text-muted-foreground'],
+  ])('each state has icon, words and tint: %s', async (_case, searches, group, name, words, tint, colour) => {
+    start(searches, ['Embase', 'PubMed']);
+    await region('Databases');
+    const pill = pillOf((await inRow(group, name)).getByText(words));
+    expect(pill).toHaveClass(tint, 'text-foreground');
+    expect(pill).toHaveTextContent(words);
+    expect(icons(pill)).toHaveLength(1);
+    expect(icons(pill)[0]).toHaveClass(colour, 'shrink-0');
+    // It says the state, it does not move.
+    expect(icons(pill)[0].getAttribute('class')).not.toMatch(/animate-/);
+  });
+
+  it('a note stays under the pill, on the page', async () => {
+    start([row({refused: 1})]);
+    const words = await screen.findByText('812 imported');
+    const note = screen.getByText('1 record was refused');
+    expect(pillOf(words)).toHaveClass('bg-warning/10');
+    expect(pillOf(words)).not.toContainElement(note);
+    expect(note).toHaveClass('text-muted-foreground');
+  });
+
+  it('a withdrawn run has no colour', async () => {
+    start([row({...WITHDRAWN})]);
+    await userEvent.click(await screen.findByRole('button', {name: '1 withdrawn run, no longer reported as a source'}));
+    const pill = pillOf(screen.getByText('Withdrawn by Bia on Dec 10, 2026'));
+    expect(pill).toHaveClass('bg-muted', 'text-foreground');
+    expect(pill.outerHTML).not.toMatch(/(bg|text)-(info|success|warning|destructive)/);
+    const run = document.querySelector<HTMLElement>('[data-search-id]')!;
+    expect(within(run).getByText('Embase').closest('s')).not.toBeNull();
+  });
+
+  it('an earlier unfinished run shows its line with the warning icon', async () => {
+    start([row({}), row({id: 'old', searched_on: '2026-10-01', import_run: failed})]);
+    const line = (await screen.findByText('An earlier run did not import all its records.')).closest('p')!;
+    expect(icons(line)).toHaveLength(1);
+    expect(icons(line)[0]).toHaveClass('text-warning');
+    expect(line.outerHTML).not.toMatch(/bg-warning/);
+    expect(line.closest('[class*="bg-warning"]')).toBeNull();
+    expect(pillOf(screen.getByText('812 imported'))).toHaveClass('bg-success/10');
   });
 });
 

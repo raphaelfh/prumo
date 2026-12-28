@@ -20,7 +20,7 @@ import { createTraceId, loadE2EEnv } from "../_fixtures/env";
 import { VIEWER_EMAIL } from "../_fixtures/fixture-ids";
 import { createProject, removeMade, uniqueName } from "../_fixtures/new-project";
 import { expectFitsPhone, settled, touchPage } from "../_fixtures/phone";
-import { savedProject, stored, windowOf } from "../_fixtures/protocol-final";
+import { beginScreening, savedProject, stored, windowOf } from "../_fixtures/protocol-final";
 import { pubmedRoute } from "../_fixtures/pubmed-route";
 import {
   CONCEPT,
@@ -33,7 +33,10 @@ import {
   line,
   NOTE,
   options,
+  press,
+  records,
   REVIEWER,
+  row,
   saveStrategy,
   saveToProtocol,
   SECOND,
@@ -49,6 +52,7 @@ import {
 
 type ProtocolQuery = components["schemas"]["ProtocolQueryRead"];
 
+const KNOWN = "40000001";
 const TYPED = "We will also read the lists of references.";
 
 test.use({ actionTimeout: 10_000, viewport: { width: 1440, height: 900 } });
@@ -69,7 +73,10 @@ function savesSent(page: Page): string[] {
 
 test("build, save to protocol, run from Sources", async ({ page }) => {
   const watcher = watchConsoleErrors(page);
-  const { checks, concepts, runs } = await pubmedRoute(page, { count: 812 });
+  const { checks, concepts, runs } = await pubmedRoute(page, {
+    count: 12,
+    known: () => [{ kind: "pmid", value: KNOWN, pmid: KNOWN, status: "found", missed_by: [], missed_by_limits: false }],
+  });
   const token = await loginViaUi(page);
   const projectId = await createProject(page, uniqueName("search build"));
   await expect(entry(page, /^Search/)).toBeVisible({ timeout: 30_000 });
@@ -85,11 +92,15 @@ test("build, save to protocol, run from Sources", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(concept.getByRole("button", { name: `Options for ${TERM}` })).toBeVisible();
   await expect(line(page, "Saved")).toBeVisible();
-  await expect(total(page, "812")).toBeVisible();
+  await expect(total(page, "12")).toBeVisible();
   expect(checks.at(-1)).toContain(TERM);
   await expect(line(page, "Not in the protocol yet")).toBeVisible();
   await expect(header(page, 1)).toHaveAccessibleName(/1 term 500 records alone, without the limits/);
   await expect(page.getByText(/^Without this concept/)).toHaveCount(0);
+  await termBox(page, CONCEPT).fill("echidna collar");
+  await page.getByRole("button", { name: "Add as nearby words", exact: true }).click();
+  await expect(group(page, CONCEPT).getByRole("listitem").filter({ hasText: "echidna collar" })).toContainText("Nearby words");
+  await expect(header(page, 1)).toHaveAccessibleName(/2 terms 500 records/);
 
   for (const [name, term] of [[SECOND, SECOND_TERM], [THIRD, THIRD_TERM]]) {
     await page.getByRole("button", { name: "Add a concept", exact: true }).click();
@@ -120,8 +131,19 @@ test("build, save to protocol, run from Sources", async ({ page }) => {
   await expect(header(page, 1)).toHaveAttribute("aria-expanded", "true");
   await expect(header(page, 2)).toHaveAttribute("aria-expanded", "false");
   await expect(header(page, 3)).toHaveAttribute("aria-expanded", "false");
-  await expect(total(page, "812")).toBeVisible();
-  await expectAccessible(page, "three concepts and a review");
+  await expect(total(page, "12")).toBeVisible();
+
+  await press(page, "Best match").click();
+  await row(page, 1, "best").click();
+  await expect(records(page).getByRole("heading", { name: "METHODS" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Add a PMID or DOI" }).fill(KNOWN);
+  await page.keyboard.press("Enter");
+  await expect(line(page, "Saved")).toBeVisible();
+  await page.getByRole("button", { name: "Check these articles", exact: true }).click();
+  await expect(line(page, "1 of 1 found")).toBeVisible();
+  await page.getByRole("button", { name: "Show the query", exact: true }).click();
+  await expect(page.getByText(`"${TERM}"[tiab]`)).toBeVisible();
+  await expectAccessible(page, "three concepts, a review, records and the query");
 
   await page.getByRole("button", { name: "Edit where and when to search" }).click();
   const panel = page.getByRole("dialog", { name: "Where and when to search" });
@@ -129,9 +151,12 @@ test("build, save to protocol, run from Sources", async ({ page }) => {
     await panel.getByRole("textbox", { name: "Databases" }).fill(name);
     await page.keyboard.press("Enter");
   }
+  await panel.getByLabel("Published from", { exact: true }).fill("2015-01-01");
+  await panel.getByRole("textbox", { name: "Reason for the dates" }).fill("The device was new then.");
   await panel.getByRole("button", { name: "Done" }).click();
   await expect(panel).toHaveCount(0);
   await expect(page.getByRole("definition").filter({ hasText: "Embase" })).toBeVisible();
+  await expect(page.getByRole("definition").filter({ hasText: "from 2015-01-01" })).toBeVisible();
 
   await expect(saveToProtocol(page)).toBeEnabled();
   await saveToProtocol(page).click();
@@ -150,6 +175,7 @@ test("build, save to protocol, run from Sources", async ({ page }) => {
   await page.getByRole("button", { name: "Fill it in myself" }).click();
   await expect(page.getByRole("region", { name: "Searches", exact: true })).toBeVisible();
   await expect(strategyField(page)).toHaveValue(new RegExp(TERM));
+  await expect(page.getByLabel("Search from", { exact: true })).toHaveValue("2015-01-01");
   await expect(line(page, "Same as the working strategy")).toBeVisible();
   const { document } = await stored({ page, token, projectId });
   expect(JSON.stringify(document)).toContain("Embase");
@@ -162,10 +188,11 @@ test("build, save to protocol, run from Sources", async ({ page }) => {
   await expectSources(page);
   await expect(source(page, "PubMed").getByText("Planned", { exact: true })).toBeVisible();
   await expect(source(page, "Embase")).toContainText("Planned · needs its own query");
-  await expect(source(page, "PubMed")).toContainText("812 records");
+  await expect(source(page, "PubMed")).toContainText("12 records");
   await expectAccessible(page, "Sources before a run");
-  await page.getByRole("button", { name: "Run and import 812 records", exact: true }).click();
-  await expect(source(page, "PubMed")).toContainText("812 imported");
+  await page.getByRole("button", { name: "Run and import 12 records", exact: true }).click();
+  await expect(source(page, "PubMed")).toContainText("12 imported");
+  await expect(source(page, "PubMed").getByRole("button", { name: "Try again", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Run and import/ })).toHaveCount(0);
   const { data: query } = (await (
     await page.request.get(`${loadE2EEnv().apiUrl}/api/v1/projects/${projectId}/search-strategy/protocol`, {
@@ -178,6 +205,13 @@ test("build, save to protocol, run from Sources", async ({ page }) => {
   const differs = line(page, "The strategy in Search is different. Sources uses the protocol's query.");
   await expect(differs).toHaveCount(0);
   await expectNothingLeaked(page);
+
+  // Counts has its table once screening has begun.
+  await beginScreening({ page, token, projectId });
+  await entry(page, /^Reporting/).click();
+  const identified = page.getByRole("region", { name: "Identification", exact: true });
+  await expect(identified.getByRole("row", { name: /^PubMed.* 12$/ })).toBeVisible();
+  await expect(identified.getByRole("row", { name: "Records identified 12", exact: true })).toBeVisible();
 
   await entry(page, /^Search/).click();
   await expect(line(page, "Same as the protocol")).toBeVisible();
@@ -280,18 +314,13 @@ test("Go to Sources asks about a title edit", async ({ page }) => {
   watcher.assertNone();
 });
 
-const records = (page: Page): Locator => page.getByRole("region", { name: "Records", exact: true });
-const press = (page: Page, name: string): Locator => records(page).getByRole("button", { name, exact: true });
-/** The row of the record with this number; its accessible name goes on with the journal and the year. */
-const row = (page: Page, n: number, order: "best" | "random"): Locator =>
-  records(page).getByRole("button", { name: new RegExp(`^Record ${n}, ${order} order`) });
+const recordRows = (page: Page): Locator => records(page).getByRole("button", { name: /^Record \d+, / });
 
 /** A dimmed list has its titles in the ink of the journal and the year. */
 const titleIsMuted = (page: Page): Promise<boolean> =>
-  records(page)
-    .getByRole("listitem")
-    .first()
-    .getByRole("button")
+  recordRows(page)
+    // The first title has marks, which keep their own ink.
+    .nth(1)
     .evaluate((button) => {
       const lines = [...button.querySelectorAll("span")].filter((span) => span.childElementCount === 0);
       const [title, source] = lines.map((line) => getComputedStyle(line).color);
@@ -330,7 +359,7 @@ test("reads records of the strategy", async ({ page }) => {
 
   await press(page, "Best match").click();
   await expect(line(page, "Records 1 to 10 of 1,234")).toBeVisible();
-  await expect(records(page).getByRole("listitem")).toHaveCount(10);
+  await expect(recordRows(page)).toHaveCount(10);
   expect(asked.records).toEqual([{ query_text: query, order: "best", page: 0 }]);
   await row(page, 1, "best").click();
   await row(page, 2, "best").click();

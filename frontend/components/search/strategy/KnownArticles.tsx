@@ -3,9 +3,10 @@
  * A PMID or DOI being typed stays in its box until it is one and is added.
  */
 import {X} from 'lucide-react';
-import {useId, useRef, useState} from 'react';
+import {Fragment, useId, useRef, useState, type ReactNode} from 'react';
 
 import {IconButton} from '@/components/patterns/IconButton';
+import {ConceptChip} from '@/components/search/strategy/ConceptChip';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {SECTION_HEADING} from '@/components/ui/typography';
@@ -14,9 +15,10 @@ import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useUnfinished, type OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
+import type {ConceptSign} from '@/lib/search/conceptSigns';
 import {parseKnownArticle, type KnownArticle} from '@/lib/search/knownArticle';
 import {changeErrorMessage, checkFailureMessage, isStrategyChanged} from '@/lib/search/searchErrors';
-import {oneLine, type StrategyDocument} from '@/lib/search/strategyDocument';
+import {oneLine} from '@/lib/search/strategyDocument';
 import type {KnownArticlesRead} from '@/services/strategyService';
 
 /** The bound of `known_articles` on the server. */
@@ -25,6 +27,8 @@ const MAX_KNOWN = 20;
 interface KnownArticlesProps {
   projectId: string;
   draft: StrategyDraft;
+  /** Of the draft; none in text mode. */
+  signs: ConceptSign[];
   canReview: boolean;
   onUnfinished: OnUnfinished;
 }
@@ -36,13 +40,30 @@ const keyOf = (article: {kind: string; value: string}) => `${article.kind}:${art
 /** What the answer of a check depends on. */
 const aboutOf = (queryText: string, articles: KnownArticle[]) => JSON.stringify([queryText, articles.map(keyOf)]);
 
-function statusText(read: Read, document: StrategyDocument): string {
+/** *Missed by* and the concepts, each with its number. */
+function MissedBy({signs}: {signs: ConceptSign[]}) {
+  const [before, after] = t('strategy', 'missedBy').split('{{concepts}}');
+  return (
+    <>
+      {before}
+      {signs.map((sign, index) => (
+        <Fragment key={sign.id}>
+          {index > 0 && ', '}
+          <ConceptChip sign={sign} on="page" />
+          <span className="ml-1">{sign.name}</span>
+        </Fragment>
+      ))}
+      {after}
+    </>
+  );
+}
+
+function statusOf(read: Read, signs: ConceptSign[]): ReactNode {
   if (read.status === 'found') return t('strategy', 'found');
   if (read.status === 'not_in_pubmed') return t('strategy', 'notInPubmed');
   if (read.status === 'not_tested') return t('strategy', 'knownNone');
-  const concepts = document.mode === 'blocks' ? document.concepts : [];
-  const names = concepts.filter((concept) => read.missed_by.includes(concept.id)).map((concept) => concept.name);
-  if (names.length > 0) return fill(t('strategy', 'missedBy'), {concepts: names.join(', ')});
+  const missedBy = signs.filter(({id}) => read.missed_by.includes(id));
+  if (missedBy.length > 0) return <MissedBy signs={missedBy} />;
   return t('strategy', read.missed_by_limits ? 'missedByLimits' : 'missed');
 }
 
@@ -54,7 +75,7 @@ function summaryText(result: KnownArticlesRead): string {
   return fill(t('strategy', 'knownResult'), {found, total: articles.length});
 }
 
-export function KnownArticles({projectId, draft, canReview, onUnfinished}: KnownArticlesProps) {
+export function KnownArticles({projectId, draft, signs, canReview, onUnfinished}: KnownArticlesProps) {
   const id = useId();
   const box = useRef<HTMLInputElement>(null);
   const [text, setText] = useState('');
@@ -123,7 +144,7 @@ export function KnownArticles({projectId, draft, canReview, onUnfinished}: Known
                 {/* The status goes under the identifier when the two do not fit the row. */}
                 <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
                   <span className="min-w-0 grow text-foreground">{article.value}</span>
-                  {read && <span className="text-xs text-muted-foreground">{statusText(read, document)}</span>}
+                  {read && <span className="text-xs text-muted-foreground">{statusOf(read, signs)}</span>}
                 </div>
                 {canReview && (
                   <IconButton

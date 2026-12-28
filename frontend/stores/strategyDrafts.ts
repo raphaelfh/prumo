@@ -17,7 +17,7 @@ export interface StrategySession {
   refused: boolean;
   /** `saving` for as long as a save runs, whichever visit started it. */
   status: 'idle' | 'saving' | 'failed';
-  /** Why the last save failed; read only while `status` says so. */
+  /** Why the last save failed, kept through further edits until one is saved. `null` while no unsaved edit has failed. */
   failure: unknown;
   /** The strategy is on screen, where the person sees how a save ends. */
   visible: boolean;

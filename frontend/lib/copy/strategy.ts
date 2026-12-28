@@ -110,12 +110,16 @@ export const strategy = {
     checkAgain: 'Check again',
     checkingPubmed: 'Checking PubMed',
     resultOutdated: 'This result is about an earlier query.',
+    queryIsSaved: 'This is the saved query, without your last changes.',
+    queryLastRead: 'This is the query as you last read it. The strategy was changed elsewhere.',
     nothingToCheck: 'Add a term to see records.',
     sentToPubmed:
         'Checking or showing records sends this text to PubMed, at the U.S. National Library of Medicine. Your name and e-mail are not sent.',
     sentToBoth:
         'Checking, counting or showing records sends the text to PubMed, and a heading you look up goes to MeSH, both at the U.S. National Library of Medicine. Your name and e-mail are not sent.',
     records: 'Records',
+    conceptsKey: 'Concepts',
+    conceptsMarked: 'Concepts marked in this record: {{concepts}}',
     recordsOrder: 'Which records',
     bestMatch: 'Best match',
     recordsNone: 'No records.',
