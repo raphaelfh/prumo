@@ -126,12 +126,15 @@ export function termsInRecord(texts: readonly string[], read: KeyTermsRead): Ter
   const found = new Set<KeyTermRead>();
   const marks = new Map<string, TermMark[]>();
   new Set(texts).forEach((text) => {
-    const inText = findTerms(text, wanted).map(({start, end, fits}): TermMark => {
-      const terms = fits.flatMap((word) => byText.get(word) ?? []);
-      // The first criterion gives the line its look; the place answers to all of them.
+    const inText = findTerms(text, wanted).map(({start, end, fits, covers}): TermMark => {
+      const named = (list: string[]) => list.flatMap((word) => byText.get(word) ?? []);
+      const terms = named(fits);
+      // The first criterion gives the line its look. The place answers to all of them, and to
+      // those of the words under it: the text does have them.
       const first = terms.reduce((best, term) => (rank(term) < rank(best) ? term : best));
-      const criteria = [...new Set(terms.flatMap(({criterion_id: id}) => (id !== null && order.has(id) ? [id] : [])))];
-      terms.forEach((term) => found.add(term));
+      const here = [...terms, ...named(covers)];
+      const criteria = [...new Set(here.flatMap(({criterion_id: id}) => (id !== null && order.has(id) ? [id] : [])))];
+      here.forEach((term) => found.add(term));
       criteria.forEach((id) => places.set(id, (places.get(id) ?? 0) + 1));
       return {start, end, look: termLook(read, first), criteria};
     });

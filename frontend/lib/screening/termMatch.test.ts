@@ -6,10 +6,14 @@ import {findTerms, fitsLimits, termKey} from './termMatch';
 const units = (text: string, characters: number) => [...text].slice(0, characters).join('').length;
 
 describe('findTerms', () => {
-  it.each(shared.cases.map((one) => [one.name, one] as const))('%s', (_name, {text, terms, found}) => {
-    expect(findTerms(text, terms).map(({start, end, term}) => ({start, end, term}))).toEqual(
+  it.each(shared.cases.map((one) => [one.name, one] as const))('%s', (_name, {text, terms, found, ...more}) => {
+    const places = findTerms(text, terms);
+    expect(places.map(({start, end, term}) => ({start, end, term}))).toEqual(
       found.map(({start, end, term}) => ({start: units(text, start), end: units(text, end), term})),
     );
+    // The terms without a mark of their own; one of another place is in `found`.
+    const marked = new Set(places.map(({term}) => term));
+    expect(places.flatMap(({covers}) => covers).filter((term) => !marked.has(term)).sort()).toEqual([...((more as {covered?: string[]}).covered ?? [])].sort());
   });
 
   it('points at the letters as they are written', () => {

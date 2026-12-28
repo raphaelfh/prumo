@@ -28,6 +28,16 @@ describe('termsInRecord', () => {
     expect(found.of('exclude', 'Animal study')).toMatchObject({places: 1, terms: [{text: 'horses', look: {dashed: true}}]});
   });
 
+  it('a word inside a longer mark counts for its criterion too: the text does have it', () => {
+    const text = 'A programme led by nurses';
+    const found = count([text], [term('programme led by nurses', of('c1')), term('nurses', of('c2')), term('led', of('c1'))]);
+    expect(found.marks.get(text)).toEqual([
+      {start: 2, end: 25, look: {element: 'population', dashed: false}, criteria: ['c1', 'c2']},
+    ]);
+    expect(found.of('include', 'Home care')).toMatchObject({places: 1, terms: [{text: 'nurses'}]});
+    expect(found.of('include', 'Adults')).toMatchObject({places: 1, terms: [{text: 'programme led by nurses'}, {text: 'led'}]});
+  });
+
   it('two criteria that differ only in case share an id: both have its terms', () => {
     const criteria = [...PROTOCOL.criteria, {id: 'c1', side: 'include' as const, text: 'adults', element: null}];
     const found = count(['Adults'], [term('Adults', of('c1'))], {criteria});
@@ -53,16 +63,6 @@ describe('termsInRecord', () => {
     ]);
   });
 
-  it('marks with 400 terms at most', () => {
-    const found = count(['w399x w400x'], Array.from({length: 401}, (_, n) => term(`w${n}x`)));
-    expect(words(found.others)).toEqual(['w399x']);
-  });
-});
-
-describe('criterionRows', () => {
-  it('numbers the criteria as full text numbers its reasons', () => {
-    const criteria = {inclusion: ['Adults', 'Home care'], exclusion: ['Animal study', 'Wrong dose']};
-    const reasons = ['Not met: Adults', 'Not met: Home care', 'Animal study', 'Wrong dose', 'Other'];
   it('says that an element left the protocol, as it does of a criterion', () => {
     const mine = (word: string, element: KeyTermRead['element']) =>
       term(word, {id: word, origin: 'person', mine: true, element, criterion_text: `Old ${element}`});
@@ -78,6 +78,16 @@ describe('criterionRows', () => {
     ]);
   });
 
+  it('marks with 400 terms at most', () => {
+    const found = count(['w399x w400x'], Array.from({length: 401}, (_, n) => term(`w${n}x`)));
+    expect(words(found.others)).toEqual(['w399x']);
+  });
+});
+
+describe('criterionRows', () => {
+  it('numbers the criteria as full text numbers its reasons', () => {
+    const criteria = {inclusion: ['Adults', 'Home care'], exclusion: ['Animal study', 'Wrong dose']};
+    const reasons = ['Not met: Adults', 'Not met: Home care', 'Animal study', 'Wrong dose', 'Other'];
     const numbers = reasonGroups(criteria, reasons, []).flatMap(({under, rows}) =>
       rows.map(({number, reason}) => (under === 'other' ? null : [number, reason.replace('Not met: ', '')])),
     );

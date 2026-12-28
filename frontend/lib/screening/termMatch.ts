@@ -18,6 +18,8 @@ export interface FoundTerm {
   term: string;
   /** Every term that fits this very place, `term` first. */
   fits: string[];
+  /** Every other term that the text has here, each once: under this mark, or over a part of it. */
+  covers: string[];
 }
 
 type Kind = 'run' | 'solo' | 'mark' | 'join' | 'other';
@@ -183,8 +185,6 @@ export function fitsLimits(term: string): boolean {
   return size >= 2 && size <= MAX_TERM_CHARS && count >= 1 && count <= MAX_TERM_WORDS;
 }
 
-/** Every place that is marked, in the order of the text. No letter has two marks: the
- * longest match wins, then the one that starts first, then the first in `terms`. */
 /** The part of `text` from `start` to `end`, wider where it cuts a word: a part of one marks nothing. */
 export function wholeWords(text: string, start: number, end: number): string {
   const cut = split(text).filter((word) => word.start < end && word.end > start);
@@ -194,6 +194,8 @@ export function wholeWords(text: string, start: number, end: number): string {
 /** Whether two paragraphs meet in `text`: no term reaches over that. */
 export const hasNewParagraph = (text: string) => NEW_PARAGRAPH.test(text);
 
+/** Every place that is marked, in the order of the text. No letter has two marks: the
+ * longest match wins, then the one that starts first, then the first in `terms`. */
 export function findTerms(text: string, terms: readonly string[]): FoundTerm[] {
   const words = split(text);
   const known = new Map<string, Forms>();
@@ -229,7 +231,7 @@ export function findTerms(text: string, terms: readonly string[]): FoundTerm[] {
       return same(forms(lower[at]), forms(word), place === wanted.length - 1);
     });
 
-  const matches: (Omit<FoundTerm, 'fits'> & {order: number})[] = [];
+  const matches: (Omit<FoundTerm, 'fits' | 'covers'> & {order: number})[] = [];
   words.forEach((word, from) => {
     const add = (order: number, size: number) =>
       matches.push({
@@ -255,18 +257,19 @@ export function findTerms(text: string, terms: readonly string[]): FoundTerm[] {
   matches.sort(
     (a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start || a.order - b.order,
   );
-  const taken = new Uint8Array(text.length);
+  const owner: (FoundTerm | undefined)[] = new Array(text.length);
   const found: FoundTerm[] = [];
   for (const {start, end, term} of matches) {
     // Every match so far is as long or longer, so an overlap covers one of the two ends.
-    if (taken[start] || taken[end - 1]) {
-      // Those of one place follow each other.
-      const last = found[found.length - 1];
-      if (last.start === start && last.end === end) last.fits.push(term);
+    const over = owner[start] ?? owner[end - 1];
+    if (over) {
+      if (over.start === start && over.end === end) over.fits.push(term);
+      else if (!over.fits.includes(term) && !over.covers.includes(term)) over.covers.push(term);
       continue;
     }
-    taken.fill(1, start, end);
-    found.push({start, end, term, fits: [term]});
+    const mark = {start, end, term, fits: [term], covers: []};
+    owner.fill(mark, start, end);
+    found.push(mark);
   }
   return found.sort((a, b) => a.start - b.start);
 }
