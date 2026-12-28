@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import asyncio
 import csv
-import fcntl
 import io
 import json
 import os
@@ -375,6 +374,32 @@ def test_a_whole_run_reads_each_record_once_and_writes_the_report(
     assert again.sent == []  # everything is stored: nothing is paid twice
 
 
+def test_no_text_of_a_call_goes_to_a_trace(folders: tuple[Path, Path]) -> None:
+    stub = Stub()
+    _start(folders, stub)
+    assert stub.options is not None and stub.options.private
+
+
+def test_a_record_that_failed_is_reported_and_the_others_stand_for_it(
+    folders: tuple[Path, Path],
+) -> None:
+    class OneFails(Stub):
+        async def call(self, **given: Any) -> Any:
+            answer = await super().call(**given)
+            if "one 0" in given["user_prompt"]:  # a kept record of a deciding review, both times
+                raise RuntimeError("x")
+            return answer
+
+    assert _start(folders, OneFails()) == 0
+
+    report = json.loads((folders[1] / "report.json").read_text(encoding="utf-8"))
+    one = next(r for r in report["reviews"] if r["review"] == "one")
+    assert report["failed"] == 1
+    assert (one["read"], one["kept_read"], one["failed"], one["kept_failed"]) == (4, 1, 1, 1)
+    # All match 80: 4 kept against 90 others, whatever part of them was read.
+    assert one["overall"]["average_precision"] == pytest.approx(4 / 94)
+
+
 def test_each_yes_is_asked_before_what_it_pays_for(folders: tuple[Path, Path]) -> None:
     stub, at = Stub(), []
 
@@ -652,12 +677,9 @@ def test_what_earlier_starts_used_is_shown_with_failed_calls_in_it(
 
 
 def test_two_windows_never_pay_for_the_same_records(folders: tuple[Path, Path]) -> None:
-    folders[1].mkdir()
     stub = Stub()
-    with (folders[1] / "running.lock").open("w") as other:
-        fcntl.flock(other, fcntl.LOCK_EX)
-        with pytest.raises(SystemExit, match="Another window"):
-            _start(folders, stub)
+    with runner._alone(folders[1]), pytest.raises(SystemExit, match="Another window"):
+        _start(folders, stub)
     assert (stub.sent, stub.built) == ([], [])
 
     assert _start(folders, stub) == 0

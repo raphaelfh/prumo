@@ -96,8 +96,9 @@ It stops and asks three times. Type `yes` and Enter to go on; anything else stop
 `--budget-tokens` is a hard limit for one start; each new start has its own. The run stops by itself
 before a record that could pass it. A request that failed without saying what it cost counts as the
 most it can cost. At the prices of step 4, 8,000,000 tokens are never more than US$ 9.60 with Luna,
-US$ 40 with Haiku and US$ 96 with Terra; what you should expect is in the table. One record is only
-sent when about 75,000 tokens are still free, so a limit under that sends nothing.
+US$ 40 with Haiku and US$ 96 with Terra; what you should expect is in the table. A record is only
+sent while the most it can take is still free, 70,000 to 100,000 tokens, so a smaller limit sends
+nothing.
 
 ## 6. Stop and go on
 
