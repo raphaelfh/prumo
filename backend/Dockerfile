@@ -131,4 +131,4 @@ ENV SOURCE_COMMIT=${SOURCE_COMMIT}
 # is missing (docs/reference/deployment.md § Migrations).
 # The worker overrides this CMD (Celery start command), so the seed runs
 # exactly once per deploy, after Alembic and before gunicorn.
-CMD ["sh", "-c", "python -m app.migrate && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn -k uvicorn.workers.UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000} app.main:app"]
+CMD ["sh", "-c", "python -m app.migrate && python -m app.infrastructure.privileges apply && python -m app.seed && gunicorn --logger-class app.utils.gunicorn_logger.JsonLogger -k uvicorn.workers.UvicornWorker -w 1 -t 120 -b 0.0.0.0:${PORT:-8000} app.main:app"]
