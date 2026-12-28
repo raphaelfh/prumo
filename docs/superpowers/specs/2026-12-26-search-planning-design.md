@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: shipped
 last_reviewed: 2026-12-28
 owner: '@raphaelfh'
 ---
