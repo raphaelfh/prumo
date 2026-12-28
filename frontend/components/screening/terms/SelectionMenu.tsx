@@ -154,7 +154,7 @@ export function SelectionMenu({targets, onPick, bodyRef, openRef}: SelectionMenu
             aria-disabled={target === null || isThere}
             onClick={() => pick(target ?? undefined)}
             className={cn(
-              'flex w-full items-start gap-2 rounded-sm px-2 py-1.5 text-left leading-5 outline-hidden wrap-anywhere focus-visible:bg-accent focus-visible:text-accent-foreground [@media(pointer:coarse)]:py-3',
+              'flex w-full items-start gap-2 rounded-sm px-2 py-1.5 text-left leading-5 outline-hidden wrap-anywhere focus-visible:bg-accent focus-visible:text-accent-foreground [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:py-3',
               target === null || isThere ? 'text-muted-foreground' : 'hover:bg-muted/50',
             )}
           >
