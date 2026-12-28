@@ -505,8 +505,7 @@ export function ArticleFileUploadDialogNew({
                         accept={FILE_UPLOAD_CONFIG.ALLOWED_EXTENSIONS.join(',')}
                         aria-label={t('articles', 'uploadSelectFiles')}
                         onChange={handleFileSelect}
-                        className="sr-only"
-                        tabIndex={-1}
+                        className="hidden"
                       />
                       <Button size="sm" className="sm:size-default" onClick={() => inputRef.current?.click()}>
                         <Plus className="mr-2 h-4 w-4" />

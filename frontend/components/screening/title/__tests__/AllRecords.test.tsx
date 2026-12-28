@@ -539,6 +539,13 @@ describe('AllRecords at full text', () => {
     expect(within(lost).getByText('PDF missing')).toHaveClass('@2xl:hidden');
   });
 
+  it('without an author the PDF state starts where the title starts', async () => {
+    serveLists([], [{...READ, first_author: null}]);
+    showFull();
+    const line = (await screen.findByText('PDF added')).parentElement!;
+    expect(line.children).toHaveLength(1);
+  });
+
   it('Add PDFs has the focus again when its dialog closes', async () => {
     serveLists([], FULL_ROWS);
     showFull();
