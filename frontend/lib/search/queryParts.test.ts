@@ -48,6 +48,7 @@ const GOLDENS: [string, StrategyDocument, string, string[]][] = [
   ['wildcard with a hyphen', blocks([concept('s', word('covid-19*'))]), '(covid-19*[tiab])', ['s']],
   ['wildcard phrase', blocks([concept('s', word('heart fail*'))]), '("heart fail*"[tiab])', ['s']],
   ['wildcard with a slash', blocks([concept('s', word('a/b*'))]), '("a/b*"[tiab])', ['s']],
+  ['operator', blocks([concept('s', word('OR'))]), '("OR"[tiab])', ['s']],
   [
     'a repeated term is printed once',
     blocks([concept('s', word('sepsis'), word('shock'), word('sepsis'))]),

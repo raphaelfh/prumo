@@ -1,7 +1,7 @@
 /** A text with the words of each concept marked in its colour, and its number after the first of them. */
 import type {ReactElement} from 'react';
 
-import {classesOf, type ConceptSign} from '@/lib/search/conceptSigns';
+import {classesOf, MARK, type ConceptSign} from '@/lib/search/conceptSigns';
 import type {Piece} from '@/lib/search/conceptWords';
 import {cn} from '@/lib/utils';
 
@@ -31,13 +31,7 @@ export function MarkedText({text, earlier = NONE, find, signs}: MarkedTextProps)
             // Drawn only: a reader hears the text as it was sent.
             role="none"
             data-n={isFirst ? sign.number : undefined}
-            className={cn(
-              // Over what dims the list of an earlier query (`EARLIER`): muted grey is too weak on a fill.
-              'text-foreground! rounded-t-[3px] border-b-2 px-0.5 box-decoration-clone',
-              fill,
-              line,
-              isFirst && 'concept-number',
-            )}
+            className={cn(MARK, fill, line, isFirst && 'concept-number')}
           >
             {piece.text}
           </mark>

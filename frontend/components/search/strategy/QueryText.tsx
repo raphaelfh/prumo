@@ -1,7 +1,7 @@
 /** The query as the server wrote it, each concept's part in its colour with its number; plain when it cannot be cut. */
 import type {ReactElement} from 'react';
 
-import {classesOf, type ConceptSign} from '@/lib/search/conceptSigns';
+import {classesOf, MARK, type ConceptSign} from '@/lib/search/conceptSigns';
 import {queryParts} from '@/lib/search/queryParts';
 import type {StrategyDocument} from '@/lib/search/strategyDocument';
 import {cn} from '@/lib/utils';
@@ -26,7 +26,7 @@ export function QueryText({document, queryText, signs}: QueryTextProps): ReactEl
           <span
             key={sign.id}
             data-n={sign.number}
-            className={cn('concept-number rounded-t-[3px] border-b-2 px-0.5 box-decoration-clone', fill, line)}
+            className={cn(MARK, fill, line, 'concept-number')}
           >
             {text}
           </span>

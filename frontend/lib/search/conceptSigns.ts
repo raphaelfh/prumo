@@ -60,4 +60,9 @@ export const NEUTRAL_CLASSES: HueClasses = {
   line: 'border-muted-foreground',
 };
 
+/** A text marked as a concept's, with the `fill` and the `line` of its colour. */
+export const MARK =
+  // Important: what dims the list of an earlier query (`EARLIER`) mutes all in it, and muted grey is too weak on a fill.
+  'text-foreground! rounded-t-[3px] border-b-2 px-0.5 box-decoration-clone';
+
 export const classesOf = (hue: Hue | null): HueClasses => (hue ? HUE_CLASSES[hue] : NEUTRAL_CLASSES);
