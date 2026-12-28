@@ -119,7 +119,7 @@ async def put_screening_policy(
         )
     policy = await ScreeningPolicyService(db).set(project_id, user_sub, body, engine)
     # With the consent, or not at all; the worker may see the run only once it is committed.
-    run_id = await queue_reading(db, project_id, retry_failed=True) if engine else None
+    run_id = await queue_reading(db, project_id, asked_for=True) if engine else None
     await db.commit()
     if run_id is not None:
         await screening_ai_tasks.kick_ai_reading(run_id)

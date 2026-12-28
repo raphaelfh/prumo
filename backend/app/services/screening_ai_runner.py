@@ -1,11 +1,11 @@
 """One step of the AI's reading: the next record of a run gets exactly one row.
 
-Before each call it asks again whether it may be made: the consent is open, the person still
-manages the project, the limit is not met, the AI would be asked the same as when the person
-consented, and the key is the one they consented to, never the deployment's. A step holds the
-run's own lock, so a second kick finds a runner and leaves; it holds no transaction and no
-lock on the project while the model answers. When a run has nothing left, the next one is
-made (``queue_reading``) until there is nothing to read.
+Before each call it asks again whether it may be made: the consent is open, the AI is on in the
+choice in force, the person still manages the project, the limit is not met, the AI would be asked
+the same as when the person consented, and the key is the one they consented to, never the
+deployment's. A step holds the run's own lock, so a second kick finds a runner and leaves; it
+holds no transaction and no lock on the project while the model answers. When a run has nothing
+left, the next one is made (``queue_reading``) until there is nothing to read.
 
 The record is untrusted text: a reply is accepted only as a ``MatchOutput`` that answers every
 criterion once, and its quotes are looked up in the text. Neither the record, the prompt, the
@@ -47,6 +47,7 @@ from app.services.screening_ai_checks import (
     scores_of,
 )
 from app.services.screening_ai_reading import Asked, asked_now, queue_reading
+from app.services.screening_policy import load_policy
 from app.services.screening_settings import screening_roles
 
 logger = get_logger(__name__)
@@ -198,10 +199,13 @@ class AiReadingRunner:
         self, run: ScreeningAiRun, consent: ScreeningAiConsent
     ) -> Asked | None:
         """What the model is asked, when this call may be made. Else the run ends here, and
-        with the person's role the consent."""
+        with the choice or the person's role the consent."""
         if consent.ended_at is None:
             roles = await screening_roles(self.db, run.project_id, consent.created_by)
-            if roles.can_manage:
+            policy = await load_policy(self.db, run.project_id)
+            if not policy.title_abstract.ai_match:
+                await self._end(consent.id, "turned_off")
+            elif roles.can_manage:
                 asked = await asked_now(self.db, run.project_id)
                 same = asked is not None and run.identity == asked.identity(
                     LlmTarget.model_validate(consent.engine)

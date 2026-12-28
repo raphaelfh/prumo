@@ -12,6 +12,10 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.repositories.project_repository import ProjectRepository
+from app.schemas.llm_target import LlmTarget
+from app.schemas.screening_ai import ScreeningAiOffer, ScreeningAiReadingWrite
+from app.services import screening_ai_reading
 from app.worker.tasks import screening_ai_tasks
 from tests.integration.conftest import SEED
 from tests.integration.helpers.ai_match import (
@@ -287,6 +291,70 @@ async def test_the_kick_runs_after_the_commit_and_sees_the_run(
             saved = await save_choice(db, project_id, {"match": True, "consent": offer})
         assert saved.status_code == 200, saved.text
         assert seen == [1]
+
+
+async def test_a_consent_does_not_outlive_the_tick_turned_off_beside_it(
+    session_factory: Factory, kicks: list[UUID], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One manager sends a new consent while another turns the AI off: whoever holds the project
+    first, no consent stays open with the AI off."""
+    async with throwaway_project(session_factory) as project_id:
+        await _committed(session_factory, project_id)
+        async with session_factory() as db:
+            offer = await offer_of(db, project_id)
+            await save_choice(db, project_id, {"match": True, "consent": offer})
+        kicks.clear()
+        share = ProjectRepository.settings_for_share
+
+        async def off_first(self: ProjectRepository, project: UUID) -> dict[str, Any] | None:
+            monkeypatch.setattr(ProjectRepository, "settings_for_share", share)
+            async with session_factory() as other:
+                off = await save_choice(other, project, {"match": False})
+                assert off.status_code == 200, off.text
+            return await share(self, project)
+
+        monkeypatch.setattr(ProjectRepository, "settings_for_share", off_first)
+        async with asyncio.timeout(20), session_factory() as db:
+            refused = await ask_reading(db, project_id, "read", offer)
+        assert (refused.status_code, code(refused)) == (409, "SCREENING_AI_NOT_IN_PHASE")
+        async with session_factory() as db:
+            assert [c.ended_why for c in await consents(db, project_id)] == ["turned_off"]
+        assert kicks == []
+
+
+async def test_managers_who_consent_at_once_leave_one_consent_and_one_run(
+    session_factory: Factory,
+) -> None:
+    async with throwaway_project(session_factory) as project_id:
+        await _committed(session_factory, project_id)
+        async with session_factory() as db:
+            second = await add_member(db, project_id, "manager")
+            await db.commit()
+            offer = await offer_of(db, project_id)
+            await save_choice(db, project_id, {"match": True, "consent": offer})
+            (first,) = await consents(db, project_id)
+        body = ScreeningAiReadingWrite(action="read", consent=ScreeningAiOffer(**offer))
+        engine = LlmTarget.model_validate(first.engine)
+
+        async def agree(person: UUID) -> UUID | None:
+            async with session_factory() as db:
+                run_id = await screening_ai_reading.ask_reading(
+                    db, project_id=project_id, person_id=person, body=body, engine=engine
+                )
+                await asyncio.sleep(0.05)
+                await db.commit()
+                return run_id
+
+        kicked = await asyncio.gather(*(agree(person) for person in (MANAGER, second) * 3))
+
+        async with session_factory() as db:
+            stored = await consents(db, project_id)
+            assert [c.ended_why for c in stored] == ["replaced"] * 6 + [None]
+            open_runs = [r for r in await runs(db, project_id) if r.cancelled_at is None]
+            assert [r.consent_id for r in open_runs] == [stored[-1].id]
+            worker = Worker(db)
+            await worker.drain(*(run_id for run_id in kicked if run_id is not None))
+            assert worker.read == ["P"]
 
 
 async def test_the_kick_does_not_block_the_event_loop(monkeypatch: pytest.MonkeyPatch) -> None:

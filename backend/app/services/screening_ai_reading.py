@@ -22,6 +22,7 @@ from app.llm.catalog import find_entry
 from app.llm.prompts import screening_match as prompt
 from app.models.screening import TITLE_ABSTRACT
 from app.models.screening_ai import ScreeningAiConsent
+from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_ai_repository import (
     ConsentEnd,
@@ -264,7 +265,10 @@ async def read_offer(
 async def _usable_consent(
     db: AsyncSession, project_id: UUID, phase: ScreeningPhase
 ) -> ScreeningAiConsent | None:
-    """The open consent, while the AI would still be asked the same and its limit is not met."""
+    """The open consent, while the AI is on in the choice in force, it would still be asked the
+    same, and the limit is not met."""
+    if not (await load_policy(db, project_id)).title_abstract.ai_match:
+        return None
     repo = ScreeningAiRepository(db)
     consent = await repo.newest_consent(project_id, phase)
     if consent is None or consent.ended_at is not None:
@@ -332,12 +336,22 @@ async def give_consent(
 # --- runs ----------------------------------------------------------------------------------
 
 
+async def _checked_until(db: AsyncSession, consent: ScreeningAiConsent) -> datetime:
+    """Records added until then may be read by themselves. A later one waits for the duplicate
+    check that follows its import, so that no removed copy is paid for."""
+    check = await DuplicateRepository(db).check(project_id=consent.project_id)
+    if check is None or check.status != "done" or check.started_at is None:
+        return consent.created_at
+    return max(consent.created_at, check.started_at)
+
+
 async def queue_reading(
-    db: AsyncSession, project_id: UUID, *, retry_failed: bool = False
+    db: AsyncSession, project_id: UUID, *, asked_for: bool = False
 ) -> UUID | None:
     """The run to kick once the caller has committed: the one being read, or a new one with
     what is not read yet, unanswered records first. ``None`` when nothing may be read, or
-    nothing is left. ``retry_failed``: a manager asked, so failed records are tried again.
+    nothing is left. ``asked_for``: a manager asked, so failed records are tried again and
+    those no duplicate check has seen are read too.
 
     Takes the project row for share, then the run lock. Flush only; no other function makes
     a run.
@@ -359,8 +373,11 @@ async def queue_reading(
         await readable(db, project_id, phase),
         await repo.stored_readings(project_id, phase),
         consent.identity,
-        failed_too=retry_failed,
+        failed_too=asked_for,
     )
+    if not asked_for:
+        until = await _checked_until(db, consent)
+        records = [record for record in records if record.added_at <= until]
     if asked is None or not records:
         return None
     unanswered_first = sorted(records, key=lambda record: record.answered)
@@ -395,6 +412,8 @@ async def ask_reading(
     """The run to kick after the commit. ``engine`` is the one the AI kickoff gate let
     through; a body with a consent needs it, and only that may leave nothing to kick."""
     refuse_phase(body.phase)
+    # Before the choice is read: a save that turns the AI off holds the project for update.
+    await ProjectRepository(db).settings_for_share(project_id)
     if not (await load_policy(db, project_id)).title_abstract.ai_match:
         raise ScreeningStateError(
             ApiErrorCode.SCREENING_AI_NOT_IN_PHASE, "The AI is not turned on for this step."
@@ -406,7 +425,6 @@ async def ask_reading(
         run_id = stopped.id if stopped is not None else None
     elif body.consent is not None:
         assert engine is not None  # the endpoint's gate
-        await ProjectRepository(db).settings_for_share(project_id)
         await give_consent(
             db,
             project_id=project_id,
@@ -415,14 +433,14 @@ async def ask_reading(
             engine=engine,
             seen=body.consent,
         )
-        return await queue_reading(db, project_id, retry_failed=True)
+        return await queue_reading(db, project_id, asked_for=True)
     elif await _usable_consent(db, project_id, body.phase) is None:
         raise ScreeningStateError(
             ApiErrorCode.SCREENING_AI_OFFER_CHANGED,
             "The AI needs a new consent before it reads more.",
         )
     else:
-        run_id = await queue_reading(db, project_id, retry_failed=True)
+        run_id = await queue_reading(db, project_id, asked_for=True)
     if run_id is None:
         raise ScreeningStateError(
             ApiErrorCode.SCREENING_AI_NOTHING_TO_RUN, "There is nothing left for the AI to read."

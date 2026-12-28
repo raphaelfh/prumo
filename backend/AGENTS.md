@@ -290,8 +290,10 @@ guard that drifted or was never made.
   (`screening_ai_reading.give_consent`). A run is made only by
   `screening_ai_reading.queue_reading` (project row for share, then the run lock; flush only,
   never kicks): its caller commits, then kicks `screening_ai_tasks`. The run being read is
-  `ScreeningAiRepository.active_run`. Before each call `screening_ai_runner` asks again for the
-  consent, the person's role, the limit, what the AI is asked and whose key it is; it holds no
+  `ScreeningAiRepository.active_run`. Unless a manager asked (`asked_for`), a run leaves out the
+  records added since the consent and the last finished duplicate check, so no copy is paid for.
+  Before each call `screening_ai_runner` asks again for the consent, the AI in the choice in
+  force, the person's role, the limit, what the AI is asked and whose key it is; it holds no
   transaction while the model answers.
 - **The screening queue order** → `screening_repository.QUEUE_ORDER`, the shared starting
   order: the queue, the AI run selection and the calibration prefix all use it; never

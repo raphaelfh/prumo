@@ -5,13 +5,14 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 from unittest.mock import AsyncMock
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.repositories.screening_ai_repository import ScreeningAiRepository
+from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.schemas.screening_match import MatchRecord
 from app.services import screening_ai_reading
 from app.services.duplicate_check_service import DuplicateCheckService
@@ -207,6 +208,89 @@ async def test_an_import_is_read_after_its_duplicate_check_and_removed_copies_ar
             worker = Worker(db)
             await worker.drain(*kicks)
         assert worker.read == ["Another subject"]
+
+
+async def test_a_reading_that_ends_leaves_an_import_to_its_duplicate_check(
+    session_factory: async_sessionmaker[AsyncSession],
+    kicks: list[UUID],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An import stores its records batch by batch, and asks for the check at its end. A run
+    that ends meanwhile, or a check that began before them, does not read them."""
+    async with throwaway_project(session_factory) as project_id:
+
+        async def add(title: str) -> None:
+            await make_screening_article(db, project_id, title=title, abstract=ABSTRACT, pmid="123")
+            await db.commit()
+
+        async def check() -> None:
+            async with session_factory() as other:
+                await DuplicateCheckService(other).request(project_id)
+                await other.commit()
+            await asyncio.to_thread(duplicate_tasks.check_duplicates_task, str(project_id))
+
+        async with session_factory() as db:
+            await set_criteria(db, project_id, CRITERIA)
+            await set_policy(db, project_id, title_abstract="one_person")
+            await add("Sepsis in adults")
+            offer = await offer_of(db, project_id)
+            await save_choice(db, project_id, {"match": True, "consent": offer})
+            worker = Worker(db)
+            await add("Sepsis in adults")
+            await worker.drain(*kicks)
+            assert worker.read == ["Sepsis in adults"]
+            kicks.clear()
+
+            await check()
+            assert kicks == []
+            await add("Sepsis in adults")
+            assert await queue_reading(db, project_id) is None
+            await db.commit()
+
+            def fails(_records: Any) -> Any:
+                raise RuntimeError
+
+            monkeypatch.setattr("app.services.duplicate_check_service.find_pairs", fails)
+            await check()
+            assert await queue_reading(db, project_id) is None, "the check that saw it failed"
+            assert await queue_reading(db, project_id, asked_for=True) is not None
+            await db.commit()
+
+
+async def test_queueing_again_gives_the_run_that_is_being_read(db_session: AsyncSession) -> None:
+    project_id, _, run_id = await reading_project(db_session, [ABSTRACT] * 2)
+
+    for asked_for in (False, True):
+        assert await queue_reading(db_session, project_id, asked_for=asked_for) == run_id
+    assert len(await runs(db_session, project_id)) == 1
+
+
+async def test_an_open_consent_makes_no_run_while_the_choice_in_force_has_no_ai(
+    db_session: AsyncSession,
+) -> None:
+    project_id, _, run_id = await reading_project(db_session, [ABSTRACT])
+    await Worker(db_session).drain(run_id)
+    await make_screening_article(db_session, project_id, title="New", abstract=ABSTRACT)
+    await ScreeningPolicyRepository(db_session).add(
+        project_id=project_id, phase=TITLE_ABSTRACT, decides="one_person", set_by=MANAGER
+    )
+
+    assert await queue_reading(db_session, project_id, asked_for=True) is None
+
+
+async def test_a_check_asked_for_during_a_check_comes_before_the_reading(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Its records are not checked yet: the next check queues the reading."""
+    queued, again = AsyncMock(), AsyncMock()
+    monkeypatch.setattr(DuplicateCheckService, "run", AsyncMock(return_value=True))
+    monkeypatch.setattr("app.services.screening_ai_reading.queue_reading", queued)
+    monkeypatch.setattr(duplicate_tasks, "kick_duplicate_check", again)
+
+    await asyncio.to_thread(duplicate_tasks.check_duplicates_task, str(uuid4()))
+
+    again.assert_awaited_once()
+    queued.assert_not_awaited()
 
 
 async def test_a_check_in_a_project_without_the_ai_starts_nothing(

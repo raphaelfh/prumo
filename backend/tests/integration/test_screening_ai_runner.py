@@ -20,6 +20,7 @@ from app.llm.extractor import LlmUsage, extract_structured
 from app.llm.prompts import screening_match
 from app.llm.provider import MissingLLMKeyError, build_model
 from app.models.screening_ai import ScreeningAiSuggestion
+from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.schemas.llm_target import LlmTarget
 from app.schemas.screening_match import MatchRecord
 from app.services import screening_ai_runner
@@ -249,6 +250,12 @@ async def _tick_off(db: AsyncSession, project_id: UUID) -> None:
     assert (await save_choice(db, project_id, {"match": False})).status_code == 200
 
 
+async def _old_server_saves(db: AsyncSession, project_id: UUID) -> None:
+    await ScreeningPolicyRepository(db).add(
+        project_id=project_id, phase="title_abstract", decides="one_person", set_by=MANAGER
+    )
+
+
 async def _criteria_change(db: AsyncSession, project_id: UUID) -> None:
     await set_criteria(db, project_id, {"inclusion": ["Children"], "exclusion": []})
 
@@ -297,6 +304,14 @@ async def test_a_failed_call_counts_to_the_limit(db_session: AsyncSession) -> No
 
 async def test_reading_stops_when_the_tick_goes_off(db_session: AsyncSession) -> None:
     project_id = await _stops_after_one(db_session, _tick_off)
+    assert [c.ended_why for c in await consents(db_session, project_id)] == ["turned_off"]
+    assert (await progress(db_session, project_id))["state"] == "off"
+
+
+async def test_reading_stops_when_the_choice_in_force_has_no_ai(db_session: AsyncSession) -> None:
+    """A server from before the AI match saves who decides beside this one: its row has no AI,
+    and it knows of no consent to end."""
+    project_id = await _stops_after_one(db_session, _old_server_saves)
     assert [c.ended_why for c in await consents(db_session, project_id)] == ["turned_off"]
     assert (await progress(db_session, project_id))["state"] == "off"
 

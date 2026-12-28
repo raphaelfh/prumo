@@ -64,6 +64,7 @@ class PhaseText:
     has_abstract: bool
     input_hash: str
     answered: bool
+    added_at: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -277,6 +278,7 @@ class ScreeningAiRepository:
                 func.coalesce(LIVE_ARTICLE.abstract, "").op("~")("[^[:space:]]"),
                 _input_hash(LIVE_ARTICLE),
                 answered(),
+                LIVE_ARTICLE.created_at,
             )
             .order_by(*QUEUE_ORDER)
         )
