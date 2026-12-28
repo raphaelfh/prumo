@@ -38,8 +38,20 @@ from tests.integration.helpers.ai_match import (
     turn_on,
     url,
 )
-from tests.integration.helpers.screening_ai_fixtures import add_suggestion, make_run, request
-from tests.integration.helpers.screening_fixtures import add_decision, add_member, set_policy
+from tests.integration.helpers.screening_ai_fixtures import (
+    add_suggestion,
+    add_view,
+    make_run,
+    request,
+)
+from tests.integration.helpers.screening_fixtures import (
+    add_decision,
+    add_member,
+    add_ruling,
+    enroll_articles,
+    set_policy,
+    withdraw_decision,
+)
 
 LONG_AGO = datetime.now(UTC) - timedelta(days=2)
 
@@ -449,6 +461,86 @@ async def test_second_look_and_full_text_are_told(db_session: AsyncSession) -> N
         {"p": str(project)},
     )
     await answer(db, MANAGER, report, "include")
+    assert (await _match(db, project))["full_text_answers_after"] == 1
+
+
+def _hour(n: int) -> datetime:
+    return LONG_AGO + timedelta(hours=n)
+
+
+async def test_a_change_is_against_the_last_answer_of_one_s_own_before_it(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project, (twice, ruled), run = await reading_project(db, [ABSTRACT] * 2)
+    for record in (twice, ruled):
+        reading = await store_reading(db, run, record, at=_hour(0))
+        await add_view(db, reading, record, MANAGER, at=_hour(3))
+        await add_decision(db, record, MANAGER, "exclude", created_at=_hour(4))
+    await add_decision(db, twice, MANAGER, "include", created_at=_hour(1))
+    await add_decision(db, twice, MANAGER, "exclude", created_at=_hour(2))
+    await add_decision(db, ruled, MANAGER, "exclude", created_at=_hour(1))
+    await add_ruling(db, ruled, MANAGER, "include", created_at=_hour(2))  # no answer
+    await db.commit()
+    facts = await _match(db, project)
+    assert facts["answers"] == {"before": 0, "after": 2, "changed_after": 0}
+
+
+async def test_a_second_look_is_told_by_what_first_settled_it(db_session: AsyncSession) -> None:
+    db = db_session
+    project, records, run = await reading_project(db, [ABSTRACT] * 4)
+    kept_first, undone, again, further = records
+    colleague = await add_member(db, project, "reviewer")
+    for record in records:
+        reading = await store_reading(db, run, record, at=_hour(0))
+        await add_decision(db, record, MANAGER, "exclude", created_at=_hour(1))
+        if record != further:
+            await add_view(db, reading, record, MANAGER, what="second_look", at=_hour(2))
+    await add_decision(db, kept_first, MANAGER, "exclude", created_at=_hour(3))
+    await add_decision(db, kept_first, MANAGER, "include", created_at=_hour(4))
+    mistaken = await add_decision(db, undone, MANAGER, "include", created_at=_hour(3))
+    await withdraw_decision(db, undone, MANAGER, mistaken)
+    await add_decision(db, undone, MANAGER, "exclude", created_at=_hour(4))
+    # Settled, and then ruled on by one who had not seen it: it waits again, and only that.
+    await add_decision(db, again, MANAGER, "exclude", created_at=_hour(3))
+    await add_ruling(db, again, colleague, "exclude", created_at=_hour(4))
+    await db.commit()
+    assert (await _match(db, project))["second_look"] == {"kept": 2, "changed": 0, "waiting": 2}
+
+    article = await db.scalar(
+        text("SELECT article_id FROM screening_assignments WHERE id = :i"), {"i": str(further)}
+    )
+    (report,) = await enroll_articles(db, project, [article], by=MANAGER, phase="full_text")
+    await add_decision(db, report, MANAGER, "include")
+    await db.commit()
+    assert (await _match(db, project))["second_look"]["waiting"] == 1
+
+
+async def test_a_full_text_answer_is_told_only_once_the_report_has_an_outcome(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project, (record,) = await match_project(db, [ABSTRACT], decides=None)
+    await set_policy(db, project, title_abstract="one_person", full_text="two_people")
+    people = [await add_member(db, project, "reviewer") for _ in range(2)]
+    await db.commit()
+    await turn_on(db, project)
+    (run,) = await runs(db, project)
+    reading = await store_reading(db, run.id, record, at=LONG_AGO)
+    await db.commit()
+    await answer(db, people[0], record, "include")
+    await add_view(db, reading, record, people[0], at=LONG_AGO)
+    report = await db.scalar(
+        text("SELECT id FROM screening_assignments WHERE project_id = :p AND phase = 'full_text'"),
+        {"p": str(project)},
+    )
+    before = await _match(db, project)
+    await add_decision(db, report, people[0], "include")
+    await db.commit()
+    assert await _match(db, project) == before
+    assert before["full_text_answers_after"] == 0
+    await add_decision(db, report, people[1], "include")
+    await db.commit()
     assert (await _match(db, project))["full_text_answers_after"] == 1
 
 
