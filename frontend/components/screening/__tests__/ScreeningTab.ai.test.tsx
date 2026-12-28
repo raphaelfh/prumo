@@ -51,7 +51,8 @@ describe('L', () => {
     press('l');
     await setupPanel();
     await waitFor(() => expect(screen.getByRole('slider', {name: 'Line'})).toHaveFocus());
-    // Nothing the AI found was asked for.
+    // Nothing of one record was asked for: the differences are the number on Second look.
+    expect([...ai.askedResults, ...ai.askedFindings]).toEqual([]);
     expect(new Set(ai.asked)).toEqual(new Set(['progress', 'offer', 'differences']));
     // A slider takes no text: Esc leaves Setup from it.
     fireEvent.keyDown(screen.getByRole('slider', {name: 'Line'}), {key: 'Escape'});

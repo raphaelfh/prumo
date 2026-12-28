@@ -30,6 +30,7 @@ const OPEN_CLASS =
 const ROW_HEIGHT = 48;
 const HEADER_HEIGHT = 32;
 const CARD_HEIGHT = 80;
+const SCROLL_REST_MS = 150;
 
 /** The row last opened from each list, until that list shows again. */
 const opened = new Map<string, string>();
@@ -127,9 +128,11 @@ interface RecordRowsProps {
   card: (row: ScreeningRecordRow) => {body: ReactNode; aside?: ReactNode};
   checks?: Checks;
   onOpen: (row: ScreeningRecordRow) => void;
+  /** Told the assignment ids in sight, once a scroll rests. Keep it stable. */
+  onSeen?: (ids: readonly string[]) => void;
 }
 
-export function RecordRows({memory, rows, subtitle, columns, card, checks, onOpen}: RecordRowsProps) {
+export function RecordRows({memory, rows, subtitle, columns, card, checks, onOpen, onSeen}: RecordRowsProps) {
   const isNarrow = useIsNarrow();
   // State, not a ref: the row window reads the scroller during render.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -171,6 +174,33 @@ export function RecordRows({memory, rows, subtitle, columns, card, checks, onOpe
     toFocus.current = null;
     target.focus();
   });
+
+  const mountedKey = onSeen ? mounted.map((index) => rows[index].assignment_id).join() : '';
+  useEffect(() => {
+    if (!onSeen || !scroller) return;
+    let rest: ReturnType<typeof setTimeout>;
+    const tell = () => {
+      const box = scroller.getBoundingClientRect();
+      const inSight = [...scroller.querySelectorAll<HTMLElement>('[data-record-row]')].filter((element) => {
+        const {top, bottom} = element.getBoundingClientRect();
+        // Nothing has a size where there is no layout.
+        return box.height === 0 || (bottom > box.top && top < box.bottom);
+      });
+      onSeen(inSight.map((element) => element.dataset.recordRow!));
+    };
+    const later = () => {
+      clearTimeout(rest);
+      rest = setTimeout(tell, SCROLL_REST_MS);
+    };
+    later();
+    scroller.addEventListener('scroll', later, {passive: true});
+    window.addEventListener('resize', later);
+    return () => {
+      clearTimeout(rest);
+      scroller.removeEventListener('scroll', later);
+      window.removeEventListener('resize', later);
+    };
+  }, [onSeen, scroller, mountedKey]);
 
   const move = (step: 1 | -1) => {
     const at = cursorIndex < 0 ? 0 : Math.min(Math.max(cursorIndex + step, 0), rows.length - 1);
