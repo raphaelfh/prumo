@@ -54,7 +54,9 @@ class SearchReportRun(BaseModel):
     limits: Limits | None = Field(description="Only with `listed`.")
     limits_note: str | None = Field(description="Only with `note`.")
     protocol_version: int | None = Field(
-        description="The protocol version whose query it ran; null when it ran another."
+        description="The protocol version whose query it ran. A ClinicalTrials.gov search sends an "
+        "expression of its own: there, the version whose strategy its concepts were taken from. "
+        "Null when it is another query or strategy."
     )
 
 
@@ -93,7 +95,7 @@ class SearchAiUse(BaseModel):
 
 
 class SearchReportRead(BaseModel):
-    """The facts of the search report, read at one time."""
+    """The facts of the search report."""
 
     title: str = Field(description="The review title, else the project's name.")
     identified: list[PrismaSourceCount] = Field(

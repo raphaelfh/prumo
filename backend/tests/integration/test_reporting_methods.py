@@ -903,15 +903,23 @@ async def test_methods_tell_the_terms_that_ai_offered(db_session: AsyncSession) 
     ]
 
 
-async def test_methods_say_whether_a_live_search_holds_a_query(db_session: AsyncSession) -> None:
+async def test_methods_say_whether_every_live_search_holds_its_query(
+    db_session: AsyncSession,
+) -> None:
     db = db_session
     project_id = await make_project(db)
-    await add_search(db, project_id, "embase")
+
+    async def told() -> bool:
+        _, body = await _facts(db, project_id)
+        return body["data"]["every_search_has_query"]
+
+    await add_search(db, project_id, "embase", withdrawn=True)
     await add_search(db, project_id, "pubmed", query="asthma", withdrawn=True)
     await add_search(db, await make_project(db), "pubmed", query="asthma")
-    _, body = await _facts(db, project_id)
-    assert body["data"]["has_search_queries"] is False
+    assert await told() is False
 
     await add_search(db, project_id, "pubmed", query="asthma")
-    _, body = await _facts(db, project_id)
-    assert body["data"]["has_search_queries"] is True
+    assert await told() is True
+
+    await add_search(db, project_id, "embase")
+    assert await told() is False

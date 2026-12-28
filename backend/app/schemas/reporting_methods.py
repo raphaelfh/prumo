@@ -154,7 +154,8 @@ class MethodsFactsRead(BaseModel):
         default_factory=list,
         description="The search terms that AI offered, per model; empty when none was asked.",
     )
-    has_search_queries: bool = Field(
+    every_search_has_query: bool = Field(
         default_factory=lambda: False,
-        description="Whether a search that was not withdrawn holds its query.",
+        description="Whether every search that was not withdrawn holds its query; false when "
+        "there is no search.",
     )

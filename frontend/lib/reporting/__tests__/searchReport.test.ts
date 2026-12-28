@@ -93,6 +93,12 @@ describe('one search', () => {
     expect(run.lines.join()).not.toContain('not recorded');
   });
 
+  it('a register run never says that it ran the query of the protocol: it sent its own', () => {
+    const {lines: all} = told(registerRun({protocol_version: 3}));
+    expect(all.at(-1)).toBe('Its concepts were taken from the strategy of protocol version 3.');
+    expect(all.join()).not.toContain('It ran the query');
+  });
+
   it.each([
     [null, 'Found: not recorded', 'Found: not recorded'],
     [0, 'Found: 0', '0 found'],
@@ -220,6 +226,10 @@ describe('sources', () => {
     const line = 'This source is a study register.';
     expect(lines(sources({searches: [registerRun()]})[0].items)).toContain(line);
     expect(lines(sources({identified: [identified({source: 'ictrp', kind: 'register'})]})[0].items)).toContain(line);
+    // Its only search was withdrawn, so nothing sends its kind.
+    expect(lines(sources({identified: [identified({source: 'clinicaltrials', kind: null})]})[0].items)).toContain(line);
+    const named = {source: 'other', source_label: 'EU CTR', kind: 'register'} as const;
+    expect(lines(sources({searches: [reportRun(named)]})[0].items)).toContain(line);
     expect(said({identified: [identified()], searches: [reportRun()]}, 'sources')).not.toContain(line);
   });
 
@@ -285,8 +295,8 @@ describe('strategy', () => {
   });
 
   it.each([
-    [1, '1 known article was listed to test the search. Result: not recorded; add it here.'],
-    [3, '3 known articles were listed to test the search. Result: not recorded; add it here.'],
+    [1, '1 known article was listed to test the search. Result: not recorded; add it to your copy.'],
+    [3, '3 known articles were listed to test the search. Result: not recorded; add it to your copy.'],
   ])('%s known articles', (known_articles, line) => {
     expect(said({strategy: strategy({known_articles})}, 'strategy')[0]).toBe(line);
   });
@@ -328,9 +338,12 @@ describe('strategy', () => {
 describe('other methods and AI', () => {
   const UNKNOWN = 'prumo does not record whether this was done. Add what was done, and when.';
 
-  it('the two texts of the protocol, line by line, as planned', () => {
+  it('the two texts of the protocol, line by line, each under the name of its field', () => {
     expect(said({other_methods: 'Reference lists\n\n- Experts', unpublished_studies: 'Theses'}, 'other')).toEqual([
-      'Planned in the protocol:', 'Reference lists', '- Experts', 'Theses', UNKNOWN,
+      'Written in the protocol:', 'Other sources:', 'Reference lists', '- Experts', 'Unpublished studies:', 'Theses', UNKNOWN,
+    ]);
+    expect(said({other_methods: ' ', unpublished_studies: 'No'}, 'other')).toEqual([
+      'Written in the protocol:', 'Unpublished studies:', 'No', UNKNOWN,
     ]);
     expect(said({}, 'other')).toEqual(['Nothing recorded in the protocol.', UNKNOWN]);
   });
@@ -371,9 +384,15 @@ describe('gaps', () => {
       {text: 'Records with no search recorded: 43.', to: 'sources'},
       {text: 'Not recorded for searches made outside prumo: platform (2), number found (1), query (1), limits (1).', to: 'sources'},
       {text: 'Planned databases with no search recorded, or to check: 2.', to: 'sources'},
-      {text: 'Result of the check with known articles (2 listed): not recorded.', to: 'search'},
+      {text: 'Result of the check with known articles (2 listed): not recorded; add it to your copy.', to: 'search'},
       {text: OTHER_METHODS_GAP, to: 'search'},
     ]);
+  });
+
+  it('an article added by hand comes from no search, so it is not asked for', () => {
+    const by_hand = identified({source: 'manual', count: 5, unsearched_count: 5});
+    expect(gaps({identified: [by_hand]})).toEqual([OTHER_METHODS_GAP]);
+    expect(gaps({identified: [by_hand, identified({source: 'ris', count: 2})]})).toContain('Records with no search recorded: 2.');
   });
 
   it('a search run in prumo leaves none', () => {
@@ -401,7 +420,7 @@ it('a summary never tells what the section lacks', () => {
     'Records identified: 0',
     'With no search recorded: 1 · to check: 1',
     'Known articles: 3 · peer reviewed',
-    'Planned in the protocol',
+    'Written in the protocol',
     'model-a',
   ]);
   expect(build({}).sections.map(({summary}) => summary)).toEqual([

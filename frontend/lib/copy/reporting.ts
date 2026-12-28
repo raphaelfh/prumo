@@ -94,7 +94,7 @@ export const reporting = {
   mUnsearchedUndated: '; {{n}} of them with no search recorded',
   mDateRange: '{{from}} to {{to}}',
   mSearched: 'searched {{date}}',
-  mSearchedRange: 'first searched {{from}}, last searched {{to}}',
+  mSearchedRange: 'first search with records {{from}}, last search with records {{to}}',
   mNoRecords: 'Also searched, with no record imported: {{list}}.',
   mNoRecordsItem: '{{source}} ({{found}}, searched {{date}}{{reason}})',
   mNoRecordsCount: '{{n}} results',

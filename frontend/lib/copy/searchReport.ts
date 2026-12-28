@@ -53,6 +53,7 @@ export const searchReport = {
   limitsNotRecorded: 'Limits: not recorded',
   limitsUnreadable: 'Limits: saved by a newer version of prumo, so they cannot be read now.',
   protocolVersion: 'It ran the query of protocol version {{n}}.',
+  protocolVersionRegister: 'Its concepts were taken from the strategy of protocol version {{n}}.',
 
   // Planned databases
   planned: 'Planned databases',
@@ -63,8 +64,8 @@ export const searchReport = {
 
   // Strategy
   strategy: 'Strategy',
-  known: '{{n}} known articles were listed to test the search. Result: not recorded; add it here.',
-  knownOne: '1 known article was listed to test the search. Result: not recorded; add it here.',
+  known: '{{n}} known articles were listed to test the search. Result: not recorded; add it to your copy.',
+  knownOne: '1 known article was listed to test the search. Result: not recorded; add it to your copy.',
   knownNone: 'Known articles: none recorded in prumo.',
   reused: 'Published strategies and filters. {{from}}',
   reusedNone: 'Published strategies and filters: none recorded.',
@@ -86,10 +87,10 @@ export const searchReport = {
 
   // Other methods
   other: 'Other methods',
-  otherPlanned: 'Planned in the protocol:',
+  otherWritten: 'Written in the protocol:',
   otherNone: 'Nothing recorded in the protocol.',
   otherUnknown: 'prumo does not record whether this was done. Add what was done, and when.',
-  sumOther: 'Planned in the protocol',
+  sumOther: 'Written in the protocol',
   sumOtherNone: 'Nothing recorded in the protocol',
 
   // AI use
@@ -115,6 +116,6 @@ export const searchReport = {
   gapQuery: 'query ({{n}})',
   gapLimits: 'limits ({{n}})',
   gapPlanned: 'Planned databases with no search recorded, or to check: {{n}}.',
-  gapKnown: 'Result of the check with known articles ({{n}} listed): not recorded.',
+  gapKnown: 'Result of the check with known articles ({{n}} listed): not recorded; add it to your copy.',
   gapOther: 'Other methods: add what was done, and when.',
 } as const;

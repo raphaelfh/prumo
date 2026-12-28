@@ -124,7 +124,7 @@ asthma AND steroids
 
 ## Strategy
 
-- 3 known articles were listed to test the search. Result: not recorded; add it here.
+- 3 known articles were listed to test the search. Result: not recorded; add it to your copy.
 - Published strategies and filters. From the strategy saved in the protocol.
 - Filter: Trial terms of the handbook
 - Reference: Cochrane \& others, 6.5
@@ -133,9 +133,11 @@ asthma AND steroids
 
 ## Other methods
 
-- Planned in the protocol:
+- Written in the protocol:
+- Other sources:
 - \- Reference lists of included studies
 - \- Experts in \`asthma\`
+- Unpublished studies:
 - 1\. Theses
 - 2\. Conference abstracts
 - prumo does not record whether this was done. Add what was done, and when.

@@ -247,6 +247,16 @@ describe('SearchReportView copy', () => {
   });
 });
 
+it('an open report is read again when the searches of the project change', async () => {
+  const client = newClient();
+  show(client);
+  expect(await screen.findByText(FULL_REPORT.title)).toBeInTheDocument();
+  serve({...FULL_REPORT, title: 'New title'});
+  // What every import, correction and withdrawal does.
+  await act(() => client.invalidateQueries({queryKey: screeningKeys.project('p1')}));
+  expect(await screen.findByText('New title')).toBeInTheDocument();
+});
+
 describe('SearchReportView gaps', () => {
   it('lists what is missing, each with the page where it is added, and changes nothing here', async () => {
     const user = userEvent.setup();

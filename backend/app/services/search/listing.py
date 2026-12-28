@@ -460,11 +460,9 @@ async def searches_without_records(
     ]
 
 
-async def has_search_queries(db: AsyncSession, project_id: UUID) -> bool:
-    """Whether a live search of the project holds its query."""
-    held = exists().where(
-        SearchRun.project_id == project_id,
-        SearchRun.withdrawn_at.is_(None),
-        SearchRun.query_text.is_not(None),
+async def every_search_has_query(db: AsyncSession, project_id: UUID) -> bool:
+    """Whether the project has live searches and each of them holds its query."""
+    query = select(func.coalesce(func.bool_and(SearchRun.query_text.is_not(None)), false())).where(
+        SearchRun.project_id == project_id, SearchRun.withdrawn_at.is_(None)
     )
-    return (await db.execute(select(held))).scalar_one()
+    return bool((await db.execute(query)).scalar_one())

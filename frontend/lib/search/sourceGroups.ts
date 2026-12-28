@@ -34,11 +34,13 @@ export const keyOf = (source: string, label: string | null | undefined) =>
 const unfinished = ({import_run: run, files}: SearchRow) =>
   run?.status === 'failed' || run?.can_retry === true || files.some((file) => !file.complete);
 
+/** The one rule for what is a study register: only an `other` source is told by the kind of its search. */
+export const isRegister = (source: string, kind: string | null | undefined): boolean =>
+  source === 'other' ? kind === 'register' : REGISTERS.some((register) => register === source);
+
 /** An `other` source stands where its newest run says; one never searched is a database. */
-function isRegister({source, newest, withdrawn}: SourceGroup): boolean {
-  if (source !== 'other') return REGISTERS.includes(source);
-  return (newest ?? withdrawn[0])?.kind === 'register';
-}
+const inRegisters = ({source, newest, withdrawn}: SourceGroup): boolean =>
+  isRegister(source, (newest ?? withdrawn[0])?.kind);
 
 /**
  * `databases` are the names in the protocol, in its order. `pubmed` shows PubMed's row even when it is
@@ -100,7 +102,7 @@ export function sourceGroups(
     (a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state) || place(a) - place(b),
   );
   return {
-    databases: ordered.filter((group) => !isRegister(group)),
-    registers: ordered.filter(isRegister),
+    databases: ordered.filter((group) => !inRegisters(group)),
+    registers: ordered.filter(inRegisters),
   };
 }

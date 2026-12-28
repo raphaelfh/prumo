@@ -56,12 +56,31 @@ export function reportAsText(head: ReportHead, report: SearchReport): string {
   });
 }
 
+/** What ends the sentence and not the address: also a bracket that the address did not open. */
+function addressIn(found: string): string {
+  const address = found.replace(/[.,;:!?'"*_~]+$/, '');
+  const unopened = address.endsWith(')') && address.split(')').length > address.split('(').length;
+  return unopened ? addressIn(address.slice(0, -1)) : address;
+}
+
+const escapedWords = (text: string): string =>
+  text
+    .replace(/[\\`*_{}[\]<>|#~&]/g, '\\$&')
+    // Else it becomes a link that holds the escapes.
+    .replace(/\bwww\./gi, (www) => www.replace('.', '\\.'));
+
+/** A web address stands in `<>`, where nothing is escaped: an escape in it would break the link. */
+function escapedText(text: string): string {
+  const found = /https?:\/\/[^\s<>]+/i.exec(text);
+  if (!found) return escapedWords(text);
+  const address = addressIn(found[0]);
+  const end = found.index + address.length;
+  return `${escapedWords(text.slice(0, found.index))}<${address}>${escapedText(text.slice(end))}`;
+}
+
 /** One line of Markdown that shows the text as it was written. */
 const escaped = (text: string): string =>
-  text
-    .replace(/\s*[\n\r\u2028\u2029]+\s*/g, ' ')
-    .trim()
-    .replace(/[\\`*_{}[\]<>|#~&]/g, '\\$&')
+  escapedText(text.replace(/\s*[\n\r\u2028\u2029]+\s*/g, ' ').trim())
     // What would begin a list or a rule.
     .replace(/^[-+]/, '\\$&')
     .replace(/^(\d+)([.)])(?=\s|$)/, '$1\\$2');

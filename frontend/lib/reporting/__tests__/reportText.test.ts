@@ -45,6 +45,22 @@ describe('reportAsMarkdown', () => {
   });
 });
 
+describe('a web address in Markdown', () => {
+  const written = (other_methods: string) =>
+    reportAsMarkdown(HEAD, buildSearchReport(reportRead({other_methods}))).split('\n').find((line) => /10\.1|who/.test(line));
+
+  it.each([
+    ['See https://doi.org/10.1007/978-1_4.', '- See <https://doi.org/10.1007/978-1_4>.'],
+    ['a_b HTTP://x.org/10.1?a=1&b=2#c_d e_f', '- a\\_b <HTTP://x.org/10.1?a=1&b=2#c_d> e\\_f'],
+    ['(https://x.org/10.1016/S0140(05)67_8), and', '- (<https://x.org/10.1016/S0140(05)67_8>), and'],
+    ['https://x.org/10.1/a<b>_', '- <https://x.org/10.1/a>\\<b\\>\\_'],
+    // Without a scheme it stays text: a link made of it would hold the escapes.
+    ['www.who.int/a_b', '- www\\.who.int/a\\_b'],
+  ])('%s', (text, line) => {
+    expect(written(text)).toBe(line);
+  });
+});
+
 describe('reportAsText', () => {
   const text = reportAsText(HEAD, REPORT);
   // What the escapes hide is put back, so that both are asked for the same words.

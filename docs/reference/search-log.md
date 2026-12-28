@@ -45,6 +45,10 @@ The snapshot is what that search ran. Today's strategy never answers for an earl
 
 They are shown side by side, and never compared or added to each other.
 
+The report also says whether an import is complete. For a search run in prumo that is read from the ids it found, for a
+file from its last import, and for records from Zotero or a list of PMIDs from what each run received and answered
+(`backend/app/services/search/unfiled_imports.py`).
+
 ## Who counts
 
 ```python
@@ -69,7 +73,7 @@ recorded. `first_unsearched_import` and `last_unsearched_import` are the import 
 
 `GET /api/v1/projects/{project_id}/reporting/search`, for every member (403 for anybody else), 60 a minute. It reads
 only, and answers the same to a viewer and to a manager. `search_report` puts together `identified_by_source`,
-`list_searches`, `report_strategy` ([Current strategy](./current-strategy.md)) and the use of AI, with the limits that
+`list_searches`, `unfiled_imports`, `report_strategy` ([Current strategy](./current-strategy.md)) and the use of AI, with the limits that
 each search kept. The page makes the text, and copies it as text or Markdown.
 
 It does not send:

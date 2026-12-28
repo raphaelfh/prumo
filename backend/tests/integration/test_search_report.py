@@ -236,12 +236,14 @@ async def test_a_split_search_is_two_searches(db_session: AsyncSession) -> None:
     [
         ("failed", "PARSE_ERROR", "completed", (False, 1)),
         ("failed", None, "completed", (True, 0)),
-        ("inserted", None, "failed", (True, 0)),
-        ("inserted", None, "running", (True, 0)),
+        ("failed", None, "failed", (True, 0)),
+        ("failed", None, "running", (True, 0)),
+        # Every record has its answer: the worker died before it wrote that it had ended.
+        ("inserted", None, "failed", (False, 0)),
         ("inserted", None, "completed", (False, 0)),
         ("not_found", None, "completed", (False, 0)),
     ],
-    ids=["unreadable", "one-failed", "failed", "running", "whole", "not-found"],
+    ids=["unreadable", "one-failed", "failed", "running", "all-answered", "whole", "not-found"],
 )
 async def test_unfinished(
     db_session: AsyncSession,

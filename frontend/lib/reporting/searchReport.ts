@@ -9,7 +9,7 @@ import {fill} from '@/lib/reporting/fill';
 import {prismaSourceLabel} from '@/lib/screening/prismaSource';
 import {limitLines} from '@/lib/search/reviewText';
 import {notRead, notReturned} from '@/lib/search/rowStatus';
-import {keyOf} from '@/lib/search/sourceGroups';
+import {isRegister, keyOf} from '@/lib/search/sourceGroups';
 import {namesHeldIn, sourceOfName} from '@/lib/search/sourceNames';
 import {searchSourceLabel} from '@/lib/search/sources';
 import type {SearchReportRead} from '@/services/reportingService';
@@ -112,6 +112,11 @@ function missedLines(run: Run): string[] {
   ];
 }
 
+/** A register is sent an expression of its own, never the query of the protocol. */
+function protocolLines({protocol_version: n, register_run: register}: Run): string[] {
+  return n === null ? [] : [fill(t('searchReport', register ? 'protocolVersionRegister' : 'protocolVersion'), {n})];
+}
+
 function searchEntry(run: Run): ReportItem {
   const notImported = run.imported === 0 && run.not_imported_reason;
   return {
@@ -131,7 +136,7 @@ function searchEntry(run: Run): ReportItem {
       ...queryItems(run),
       ...(run.register_run ? registerLines(run.register_run).map(line) : []),
       ...limitsLines(run).map(line),
-      ...(run.protocol_version === null ? [] : [line(fill(t('searchReport', 'protocolVersion'), {n: run.protocol_version}))]),
+      ...protocolLines(run).map(line),
     ],
   };
 }
@@ -180,7 +185,7 @@ function sourceEntry(source: Source): ReportItem {
   const {name, row, runs} = source;
   const count = row?.count ?? 0;
   const last = runs.at(-1);
-  const isRegister = row?.kind === 'register' || last?.kind === 'register';
+  const told = last ?? row;
   return {
     kind: 'entry',
     title: name,
@@ -191,7 +196,7 @@ function sourceEntry(source: Source): ReportItem {
       line(counted(count, t('searchReport', 'identifiedOne'), t('searchReport', 'identified'))),
       line(last ? searchedLine(runs) : t('searchReport', 'noSearch')),
       ...(last && unsearchedOf(source) > 0 ? [line(unsearchedLine(source))] : []),
-      ...(isRegister ? [line(t('searchReport', 'isRegister'))] : []),
+      ...(told && isRegister(told.source, told.kind) ? [line(t('searchReport', 'isRegister'))] : []),
       ...runs.map(searchEntry),
     ],
   };
@@ -311,16 +316,21 @@ function strategySection({strategy, strategy_unreadable: unreadable, searches}: 
   };
 }
 
-/** What the protocol planned, as written. That it was done is never said: prumo cannot know. */
+/** What the protocol says of the other methods, as written. That it was done is never said: prumo cannot know. */
 function otherSection({other_methods: other, unpublished_studies: unpublished}: SearchReportRead): ReportSection {
-  const written = [other, unpublished].flatMap((text) => (text ?? '').split(/\r\n|[\n\r]/)).filter((text) => text.trim());
-  const planned = written.length > 0;
+  // Each under the name of its field: a "No" alone would read as the answer to another question.
+  const written = ([['otherIdMethodsLabel', other], ['unpublishedStudiesLabel', unpublished]] as const).flatMap(
+    ([field, text]) => {
+      const lines = (text ?? '').split(/\r\n|[\n\r]/).filter((one) => one.trim());
+      return lines.length > 0 ? [`${t('protocolFields', field)}:`, ...lines] : [];
+    },
+  );
   return {
     id: 'other',
     title: t('searchReport', 'other'),
-    summary: t('searchReport', planned ? 'sumOther' : 'sumOtherNone'),
+    summary: t('searchReport', written.length > 0 ? 'sumOther' : 'sumOtherNone'),
     items: [
-      ...(planned ? [t('searchReport', 'otherPlanned'), ...written] : [t('searchReport', 'otherNone')]),
+      ...(written.length > 0 ? [t('searchReport', 'otherWritten'), ...written] : [t('searchReport', 'otherNone')]),
       t('searchReport', 'otherUnknown'),
     ].map(line),
   };
@@ -356,7 +366,10 @@ function aiSection({ai_use: uses}: SearchReportRead): ReportSection {
 function gapsOf(read: SearchReportRead, sources: Source[], {missing, toCheck}: Planned): SearchReport['gaps'] {
   const outside = read.searches.filter(madeOutside);
   const unfinished = read.searches.filter((run) => run.unfinished).length;
-  const unsearched = sources.reduce((sum, source) => sum + unsearchedOf(source), 0);
+  // An article added by hand comes from no search: nobody could ever record one.
+  const unsearched = sources
+    .filter(({row}) => row?.source !== 'manual')
+    .reduce((sum, source) => sum + unsearchedOf(source), 0);
   const planned = missing.length + toCheck.length;
   const known = read.strategy?.known_articles ?? 0;
   const fields = (

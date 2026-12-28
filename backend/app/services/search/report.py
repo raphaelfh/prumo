@@ -1,8 +1,10 @@
 """The search report: what was searched, where, when and how, composed from what others count.
 
-The figures of a source are ``identified_by_source``, those of a search ``list_searches`` and
-the strategy's facts ``report_strategy``; only the limits each search kept are read here. A
-fixed number of statements whatever the number of searches. Reads only. It checks no
+The figures of a source are ``identified_by_source``, those of a search ``list_searches``, with
+``unfiled_imports`` for the records that came without a file, and the strategy's facts
+``report_strategy``; only the limits each search kept are read here. A fixed number of
+statements whatever the number of searches, each of its own moment: a search withdrawn between
+two of them can leave its source without a search until the next read. Reads only. It checks no
 membership: the caller has passed the project's gate. No query, protocol text or name goes
 into a message or a log.
 """
@@ -31,6 +33,7 @@ from app.services.search.identified import identified_by_source
 from app.services.search.listing import list_searches
 from app.services.search.protocol_query import StrategyFacts, report_strategy, same_query
 from app.services.search.suggestions import ai_use
+from app.services.search.unfiled_imports import UnfiledImport, unfiled_imports
 
 
 @dataclass(frozen=True)
@@ -89,17 +92,19 @@ def _limits(row: SearchRow, kept: _Kept | None) -> tuple[LimitsState, Limits | N
     return ("none", None, None) if limits == Limits() else ("listed", limits, None)
 
 
-def _unfinished(row: SearchRow) -> bool:
-    """Whether records may still come in. An unreadable one counts as outstanding in ``done``,
+def _unfinished(row: SearchRow, unfiled: UnfiledImport) -> bool:
+    """Whether records may still come in: what is left says it, not the status of a run, which
+    can have died after its last record. An unreadable one counts as outstanding in ``done``,
     and no retry brings it. Not ``can_retry``, which depends on who asks."""
     run = row.import_run
-    return any(not file.complete for file in row.files) or (
-        run is not None
-        and (run.status != "completed" or run.total - run.done > row.unreadable_count)
+    return (
+        unfiled.unfinished
+        or any(not file.complete for file in row.files)
+        or (run is not None and run.total - run.done > row.unreadable_count)
     )
 
 
-def _run(row: SearchRow, kept: _Kept | None) -> SearchReportRun:
+def _run(row: SearchRow, kept: _Kept | None, unfiled: UnfiledImport) -> SearchReportRun:
     state, limits, note = _limits(row, kept)
     return SearchReportRun(
         id=row.id,
@@ -117,9 +122,10 @@ def _run(row: SearchRow, kept: _Kept | None) -> SearchReportRun:
         imported=row.imported,
         refused=row.refused,
         not_found=row.not_found_count,
-        unreadable=row.unreadable_count,
+        # One of the two is always 0: only a search run in prumo has the first.
+        unreadable=row.unreadable_count + unfiled.unreadable,
         not_imported_reason=row.not_imported_reason,
-        unfinished=_unfinished(row),
+        unfinished=_unfinished(row, unfiled),
         limits_state=state,
         limits=limits,
         limits_note=note,
@@ -165,10 +171,11 @@ async def search_report(db: AsyncSession, *, project_id: UUID, user_id: UUID) ->
     listed = await list_searches(
         db, project_id=project_id, user_id=user_id, can_review=False, is_manager=False
     )
+    unfiled = await unfiled_imports(db, project_id)
     kept = await _kept(db, project_id)
     live = [row for row in listed.searches if row.withdrawn_at is None]
     live.sort(key=lambda row: (row.searched_on, row.created_at, row.id))
-    searches = [_run(row, kept.get(row.id)) for row in live]
+    searches = [_run(row, kept.get(row.id), unfiled.get(row.id, UnfiledImport())) for row in live]
     protocol = await report_strategy(db, project_id)
     return SearchReportRead(
         title=protocol.title,

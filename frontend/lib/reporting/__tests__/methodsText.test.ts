@@ -89,7 +89,7 @@ describe('buildMethodsText', () => {
     const source = {...EMBASE, source: 'other', label: 'PsycINFO', first_searched_on: '2026-02-20',
       last_searched_on: '2026-03-01', last_imported: '2026-03-05T00:00:00Z'};
     expect(sourcesSentence(source)).toBe(
-      'Sources and import dates: PsycINFO (n = 812, first searched Feb 20, 2026, last searched Mar 1, 2026, imported Mar 2, 2026 to Mar 5, 2026).',
+      'Sources and import dates: PsycINFO (n = 812, first search with records Feb 20, 2026, last search with records Mar 1, 2026, imported Mar 2, 2026 to Mar 5, 2026).',
     );
   });
 
@@ -104,7 +104,7 @@ describe('buildMethodsText', () => {
       last_searched_on: '2026-03-01'};
     expect(sourcesSentence(source)).toBe('Sources and import dates: Embase (n = 812, searched Mar 1, 2026).');
     expect(sourcesSentence({...source, last_searched_on: '2026-03-04'})).toBe(
-      'Sources and import dates: Embase (n = 812, first searched Mar 1, 2026, last searched Mar 4, 2026).',
+      'Sources and import dates: Embase (n = 812, first search with records Mar 1, 2026, last search with records Mar 4, 2026).',
     );
   });
 
@@ -278,13 +278,13 @@ describe('buildMethodsText', () => {
     expect(aiLines(none)).toEqual([`AI use: ${NO_AI}`]);
   });
 
-  it('points to the search report only when a search holds a query', () => {
+  it('points to the search report only when every search holds its query', () => {
     const pointer = 'The search strategies are in the search report (supplement).';
     const searches_without_records = [
       {source: 'lilacs', label: null, searched_on: '2026-12-20', reported_count: 0, reason: null},
     ];
-    const lines = (has_search_queries: boolean | undefined) =>
-      buildMethodsText({...FACTS, searches_without_records, has_search_queries} as MethodsFacts, NO_AI, null).split('\n');
+    const lines = (every_search_has_query: boolean | undefined) =>
+      buildMethodsText({...FACTS, searches_without_records, every_search_has_query} as MethodsFacts, NO_AI, null).split('\n');
     expect(lines(true)[1]).toMatch(/^Also searched/);
     expect(lines(true)[2]).toBe(pointer);
     expect(lines(true)[3]).toBe('Records identified: 10.');

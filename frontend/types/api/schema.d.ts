@@ -9409,6 +9409,11 @@ export interface components {
             duplicates_by_rule: number;
             /** @description Null while screening has not begun. Otherwise the eligibility changes recorded since it did; `recorded_from` later than the start means earlier ones were not recorded. */
             eligibility_changes_after_screening: components["schemas"]["MethodsEligibilityChanges"] | null;
+            /**
+             * Every Search Has Query
+             * @description Whether every search that was not withdrawn holds its query; false when there is no search.
+             */
+            every_search_has_query?: boolean;
             /** External Groups */
             external_groups: components["schemas"]["PrismaExternalGroup"][];
             full_text: components["schemas"]["MethodsPhaseFacts"];
@@ -9419,11 +9424,6 @@ export interface components {
              * @description Retired; always null.
              */
             full_text_reviewers?: null;
-            /**
-             * Has Search Queries
-             * @description Whether a search that was not withdrawn holds its query.
-             */
-            has_search_queries?: boolean;
             /** Reports Not Retrieved */
             reports_not_retrieved: number | null;
             /**
@@ -14459,7 +14459,7 @@ export interface components {
         };
         /**
          * SearchReportRead
-         * @description The facts of the search report, read at one time.
+         * @description The facts of the search report.
          */
         SearchReportRead: {
             /** Ai Use */
@@ -14550,7 +14550,7 @@ export interface components {
             platform: string | null;
             /**
              * Protocol Version
-             * @description The protocol version whose query it ran; null when it ran another.
+             * @description The protocol version whose query it ran. A ClinicalTrials.gov search sends an expression of its own: there, the version whose strategy its concepts were taken from. Null when it is another query or strategy.
              */
             protocol_version: number | null;
             /**

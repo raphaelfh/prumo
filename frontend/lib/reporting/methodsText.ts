@@ -276,7 +276,7 @@ export function buildMethodsText(facts: MethodsFacts, aiText: string, screeningB
   return [
     sourcesLine(facts),
     ...noRecordsLines(facts),
-    ...(facts.has_search_queries ? [t('reporting', 'mSearchReport')] : []),
+    ...(facts.every_search_has_query ? [t('reporting', 'mSearchReport')] : []),
     fill(t('reporting', 'mIdentified'), {n: facts.counts.identified_total}),
     dedupLine(facts),
     fill(t('reporting', 'mScreened'), {n: facts.counts.screened}),

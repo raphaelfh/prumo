@@ -14421,6 +14421,11 @@
             ],
             "description": "Null while screening has not begun. Otherwise the eligibility changes recorded since it did; `recorded_from` later than the start means earlier ones were not recorded."
           },
+          "every_search_has_query": {
+            "description": "Whether every search that was not withdrawn holds its query; false when there is no search.",
+            "title": "Every Search Has Query",
+            "type": "boolean"
+          },
           "external_groups": {
             "items": {
               "$ref": "#/components/schemas/PrismaExternalGroup"
@@ -14446,11 +14451,6 @@
             "description": "Retired; always null.",
             "title": "Full Text Reviewers",
             "type": "null"
-          },
-          "has_search_queries": {
-            "description": "Whether a search that was not withdrawn holds its query.",
-            "title": "Has Search Queries",
-            "type": "boolean"
           },
           "reports_not_retrieved": {
             "anyOf": [
@@ -25591,7 +25591,7 @@
         "type": "object"
       },
       "SearchReportRead": {
-        "description": "The facts of the search report, read at one time.",
+        "description": "The facts of the search report.",
         "properties": {
           "ai_use": {
             "items": {
@@ -25794,7 +25794,7 @@
                 "type": "null"
               }
             ],
-            "description": "The protocol version whose query it ran; null when it ran another.",
+            "description": "The protocol version whose query it ran. A ClinicalTrials.gov search sends an expression of its own: there, the version whose strategy its concepts were taken from. Null when it is another query or strategy.",
             "title": "Protocol Version"
           },
           "query_origin": {
