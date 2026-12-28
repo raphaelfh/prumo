@@ -164,6 +164,19 @@ async def test_a_failed_call_is_a_failed_row_and_tells_nothing(
     assert not any(word in logged for word in ("exploded", "sepsis", "Adults", "include"))
 
 
+async def test_a_reply_with_a_nul_is_stored_without_it(db_session: AsyncSession) -> None:
+    """Postgres stores no NUL. A reply lost for one would be paid for again at each Continue,
+    and never count to the limit."""
+    project_id, _, run_id = await reading_project(db_session, [ABSTRACT])
+    answer = reply(sentence="Adults\x00 with sepsis.")
+
+    result = await Worker(db_session, llm=RecordedLlm(screen_default=answer)).step(run_id)
+
+    assert result is StepResult.PROCESSED
+    row = await _one(db_session, project_id)
+    assert (row.outcome, row.reason) == ("read", "Adults with sepsis.")
+
+
 @pytest.mark.parametrize("stop", ["max_tokens", "refusal", "a_reason_nobody_knows"])
 async def test_an_answer_claude_did_not_finish_is_a_failed_row(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, stop: str

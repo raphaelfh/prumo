@@ -18,7 +18,12 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.llm.prompts.screening_match import MAX_ABSTRACT_CHARS, MAX_TITLE_CHARS, SEPARATOR
+from app.llm.prompts.screening_match import (
+    MAX_ABSTRACT_CHARS,
+    MAX_LINE_CHARS,
+    MAX_TITLE_CHARS,
+    SEPARATOR,
+)
 from app.models.article import Article
 from app.models.project import Project
 from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment
@@ -107,8 +112,8 @@ def _input_hash(article: type[Article]) -> ColumnElement[str]:
         func.left(article.title, MAX_TITLE_CHARS),
         func.left(func.coalesce(article.abstract, ""), MAX_ABSTRACT_CHARS),
         func.coalesce(cast(article.publication_year, Text), ""),
-        func.coalesce(article.language, ""),
-        func.coalesce(article.article_type, ""),
+        func.left(func.coalesce(article.language, ""), MAX_LINE_CHARS),
+        func.left(func.coalesce(article.article_type, ""), MAX_LINE_CHARS),
     )
     joined: ColumnElement[str] = parts[0]
     for part in parts[1:]:

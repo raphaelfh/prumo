@@ -234,8 +234,8 @@ def input_hash(record: MatchRecord) -> str:
                 record.title[: prompt.MAX_TITLE_CHARS],
                 (record.abstract or "")[: prompt.MAX_ABSTRACT_CHARS],
                 year,
-                record.language or "",
-                record.article_type or "",
+                (record.language or "")[: prompt.MAX_LINE_CHARS],
+                (record.article_type or "")[: prompt.MAX_LINE_CHARS],
             ]
         )
     )

@@ -397,6 +397,10 @@ def test_the_input_hash_follows_what_is_sent() -> None:
     same = input_hash(base)
 
     assert input_hash(_record(title="t" * 1_001, abstract="b" * 12_001)) == same
+    long, longer = (
+        base.model_copy(update={"language": "l" * n, "article_type": "y" * n}) for n in (200, 201)
+    )
+    assert input_hash(long) == input_hash(longer)
     different = [
         _record(title="t" * 999, abstract="b" * 12_000),
         base.model_copy(update={"abstract": "c"}),

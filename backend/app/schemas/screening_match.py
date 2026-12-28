@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 CriterionKind = Literal["inclusion", "exclusion"]
 FindingVerdict = Literal["met", "not_met", "unclear", "not_mentioned"]
@@ -33,6 +33,11 @@ class MatchRecord(BaseModel):
     publication_year: int | None = None
     language: str | None = None
     article_type: str | None = None
+
+
+def _without_nul(value: Any) -> Any:
+    # Postgres stores no NUL, and a reply that cannot be stored was paid for in vain.
+    return value.replace("\x00", "") if isinstance(value, str) else value
 
 
 # The docstrings and descriptions of the next two classes reach the model with the shape
@@ -65,7 +70,7 @@ class MatchOutput(BaseModel):
     )
     rating: int = Field(ge=0, le=100, description="How well the record fits all the criteria.")
     side: MatchSide = Field(description="include, exclude, or unsure when the text cannot tell.")
-    sentence: str = Field(
+    sentence: Annotated[str, BeforeValidator(_without_nul)] = Field(
         min_length=1, max_length=1000, description="The main reason, in one short sentence."
     )
 

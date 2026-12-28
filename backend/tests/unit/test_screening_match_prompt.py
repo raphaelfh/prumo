@@ -44,11 +44,15 @@ def test_at_least_one_criterion_is_needed() -> None:
         prompt.render_user_prompt(question=None, criteria=[], record=_record())
 
 
-def test_title_and_abstract_are_cut() -> None:
-    sent = _sent(_record(title="t" * 1_500, abstract="b" * 13_000))
+def test_every_text_of_the_record_is_cut() -> None:
+    """The type and language too: no part may make one record cost as much as a hundred."""
+    record = _record(title="t" * 1_500, abstract="b" * 13_000, language="l" * 900)
+    sent = _sent(record.model_copy(update={"article_type": "y" * 900}))
 
     assert "t" * 1_000 in sent and "t" * 1_001 not in sent
     assert "b" * 12_000 in sent and "b" * 12_001 not in sent
+    for letter in "ly":
+        assert letter * 200 in sent and letter * 201 not in sent
 
 
 def test_the_prompt_holds_no_author_journal_term_or_answer() -> None:

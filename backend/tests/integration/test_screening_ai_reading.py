@@ -290,6 +290,9 @@ async def test_python_and_sql_hash_the_same_text(db_session: AsyncSession) -> No
             language="pt",
             article_type="Journal Article",
         ),
+        MatchRecord(
+            title="Long lines", abstract="x", language="\u00e9" * 300, article_type="a" * 300
+        ),
         MatchRecord(title="Empty", abstract="", publication_year=0, language="", article_type=""),
     ]
     project_id, _ = await match_project(db_session, [])
@@ -306,5 +309,5 @@ async def test_python_and_sql_hash_the_same_text(db_session: AsyncSession) -> No
         article: input_hash(record) for article, record in zip(articles, records, strict=True)
     }
     assert {row.article_id: row.has_abstract for row in rows} == dict(
-        zip(articles, [False, True, True, False], strict=True)
+        zip(articles, [False, True, True, True, False], strict=True)
     )

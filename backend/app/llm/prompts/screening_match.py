@@ -21,6 +21,8 @@ NAME = "screening_match"
 #: A longer text is cut, never refused. Quotes are looked for in the cut text.
 MAX_TITLE_CHARS = 1_000
 MAX_ABSTRACT_CHARS = 12_000
+#: Of the language and of the publication type: nothing else bounds what is stored of them.
+MAX_LINE_CHARS = 200
 #: Between the parts of a record in its hash (``input_hash``): no record text uses it.
 SEPARATOR = "\x1f"
 
@@ -69,8 +71,8 @@ def sent_parts(record: MatchRecord) -> list[SentPart]:
     """What is sent of ``record``, in the order it is sent. A blank part is left out."""
     values: dict[QuoteSource, str] = {
         "publication_year": "" if record.publication_year is None else str(record.publication_year),
-        "language": record.language or "",
-        "article_type": record.article_type or "",
+        "language": (record.language or "")[:MAX_LINE_CHARS],
+        "article_type": (record.article_type or "")[:MAX_LINE_CHARS],
         "title": record.title[:MAX_TITLE_CHARS],
         "abstract": (record.abstract or "")[:MAX_ABSTRACT_CHARS],
     }
