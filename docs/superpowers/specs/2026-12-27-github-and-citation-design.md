@@ -113,3 +113,16 @@ No backend, database or API change.
 
 One slice, built after the two slices of `2026-12-27-mcp-skill-feedback-design.md`, in its own worktree. It shares no file with
 them, so either order would work; waiting only keeps one merge at a time.
+
+## 8. Look of the About section (owner's choice, 2026-12-27)
+
+The first build used the settings form rows; the owner found it hard to read. It becomes a reading page:
+
+- One column, at most 640px. Three text sizes: page heading 24px, section heading 18px, text 14px; the citation itself 16px.
+- "About prumo": one line and the link "View the code".
+- "Cite prumo in your paper": one bordered box with the format switch, the citation as selectable text, and a filled "Copy citation" button under it.
+- "Help prumo improve", "You do not need to code.": two bordered lists with one hairline between rows. "Here, without a GitHub account": report a problem or idea, suggest an extraction template. "On GitHub, with an account": the privacy warning first, inside the box, then the guide and Discussions.
+- A row: neutral icon, title, one line of text, the action at the right (under the text on a phone). Only the action is clickable.
+- Links and actions use the `info` text color with an arrow; the warning uses the `warning` tint, an icon and words. Icons stay neutral, without tiles.
+
+R1 to R6 and the behaviour do not change.
