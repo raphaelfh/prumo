@@ -38,6 +38,7 @@ from app.core.logging import configure_logging  # noqa: E402
 from app.core.security import TokenPayload, get_current_user  # noqa: E402
 from app.main import app  # noqa: E402
 from tests.unit.helpers.log_privacy import QUIET_LOGGERS  # noqa: E402
+from tests.unit.helpers.logging_state import logging_state_kept  # noqa: E402
 
 # =================== LOGGING ===================
 
@@ -46,26 +47,18 @@ from tests.unit.helpers.log_privacy import QUIET_LOGGERS  # noqa: E402
 def logging_set_up(
     request: pytest.FixtureRequest,
     monkeypatch: pytest.MonkeyPatch,
-    caplog: pytest.LogCaptureFixture,
 ) -> Generator[None, None, None]:
     """``configure_logging`` as the app runs it, undone afterwards."""
-    levels = {
-        name: logging.getLogger(name).level for name in (*QUIET_LOGGERS, "openai", "anthropic")
-    }
-    structlog_config = structlog.get_config()
     monkeypatch.delenv("LOGFIRE_TOKEN", raising=False)
     monkeypatch.setattr(settings, "DEBUG", request.param)
-    for name in QUIET_LOGGERS:
-        logging.getLogger(name).setLevel(logging.NOTSET)
-    configure_logging()
-    # A logger cached under this set-up would keep it after the test, past ``capture_logs``.
-    structlog.configure(cache_logger_on_first_use=False)
-    # The root may already have pytest's handlers, so basicConfig set no level.
-    caplog.set_level(logging.DEBUG if request.param else logging.INFO)
-    yield
-    structlog.configure(**structlog_config)
-    for name, level in levels.items():
-        logging.getLogger(name).setLevel(level)
+    with logging_state_kept():
+        for name in QUIET_LOGGERS:
+            logging.getLogger(name).setLevel(logging.NOTSET)
+        configure_logging()
+        # A logger cached under this set-up would keep it after the test, past ``capture_logs``.
+        structlog.configure(cache_logger_on_first_use=False)
+        # pytest puts its own handlers back on the root when the test itself starts.
+        yield
 
 
 # =================== MOCK-BASED FIXTURES (for lightweight tests) ===================
