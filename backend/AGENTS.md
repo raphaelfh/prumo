@@ -264,6 +264,8 @@ guard that drifted or was never made.
   and run only by `screening_term_runner`, on the person's own or the project's key, never the
   deployment's. Beside a record its caller has not answered, nothing is told or started
   (`ensure_answered`, `answer_first`), and no record, answer or colleague's term is sent.
+  Their count in Methods (`reporting_methods_service._term_suggestions`) is null for everybody
+  while two people decide and a record waits.
 - **"The outcome was made with the AI hidden"** →
   `screening_ai_calibration.hidden_outcome` (decided; the ruling's flag for an
   arbitrated outcome, else every current decision's). The calibration prefix is
