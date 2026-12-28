@@ -75,6 +75,7 @@ from app.models.screening import (
     ScreeningArbitration,
     ScreeningAssignment,
     ScreeningDecision,
+    ScreeningOrder,
     ScreeningPolicy,
 )
 from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
@@ -148,6 +149,7 @@ __all__ = [
     "ScreeningArbitration",
     "ScreeningAssignment",
     "ScreeningDecision",
+    "ScreeningOrder",
     "ScreeningPolicy",
     "SearchRun",
     "SearchStrategy",

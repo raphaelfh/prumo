@@ -1,4 +1,4 @@
-/** A run goes on when its panel closes or Search is on screen: how it ended is told, and nobody is moved. */
+/** A run goes on when its panel closes or another view is on screen: how it ended is told, and nobody is moved. */
 import {act, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
@@ -11,6 +11,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
 import {
+  addSearch,
   blocksStrategy,
   LIST_PATH,
   lostAnswer,
@@ -18,6 +19,7 @@ import {
   REGISTER_PATH,
   renderSearch,
   RUN_URL,
+  SEARCHES_URL,
   searchRow,
   searchStarted,
   servePubmed,
@@ -27,13 +29,17 @@ import {
   strategyRead,
   word,
 } from '@/test/helpers/searchHarness';
+import {runReady, serveRuns} from '@/test/helpers/pubmedRow';
 import {server} from '@/test/mocks/server';
 
 const TITLE = 'Search ClinicalTrials.gov';
+const LOG_TITLE = 'Log a search I already ran';
 const button = (name: string | RegExp) => screen.getByRole('button', {name});
 const press = (name: string | RegExp) => userEvent.click(button(name));
 const param = (name: string) => new URLSearchParams(window.location.search).get(name);
 const noPanel = () => waitFor(() => expect(screen.queryByRole('heading', {name: TITLE})).toBeNull());
+/** The paste panel: PubMed's row has a Run of its own. */
+const inPaste = () => within(screen.getByRole('region', {name: 'Paste a PubMed query'}));
 const newRow = () => document.querySelector('[data-search-id="new"]');
 
 function setUp() {
@@ -99,7 +105,7 @@ describe('a register run whose panel was closed', () => {
     const {register, saved} = setUp();
     register.started = () => searchStarted({sync_run_id: null, import_status: 'failed'});
     const release = await runHeld(register);
-    await userEvent.click(within(screen.getByRole('banner')).getByRole('button', {name: 'Log a search I already ran'}));
+    await addSearch('Log a search I already ran');
     const log = await screen.findByRole('region', {name: 'Log a search I already ran'});
     await userEvent.click(within(log).getByRole('combobox', {name: 'Where the records came from'}));
     await userEvent.click(await screen.findByRole('option', {name: 'Embase'}));
@@ -142,7 +148,7 @@ async function pasteHeld(answer: () => Response = () => HttpResponse.json({ok: t
   renderSearch(`${LIST_PATH}&searchPanel=paste`);
   await userEvent.type(await screen.findByRole('textbox', {name: 'PubMed query'}), 'asthma');
   await press('Check on PubMed');
-  await userEvent.click(await screen.findByRole('button', {name: /Run and import/}));
+  await userEvent.click(await inPaste().findByRole('button', {name: /Run and import/}));
   await screen.findByRole('button', {name: 'Running...'});
   await waitFor(() => expect(runs.count).toBe(1));
   return {release, runs};
@@ -155,10 +161,8 @@ async function closePaste() {
   expect(screen.queryByRole('alertdialog')).toBeNull();
   await noBox();
 }
-const openPaste = () =>
-  userEvent.click(within(screen.getByRole('banner')).getByRole('button', {name: 'Paste a PubMed query'}));
-const openLog = () =>
-  userEvent.click(within(screen.getByRole('banner')).getByRole('button', {name: 'Log a search I already ran'}));
+const openPaste = () => addSearch('Paste a PubMed query');
+const openLog = () => addSearch('Log a search I already ran');
 const refused = () => refusal(502, 'EXTERNAL_SERVICE_ERROR');
 
 describe('a pasted PubMed run whose panel was closed', () => {
@@ -217,7 +221,7 @@ describe('a pasted PubMed run whose panel was closed', () => {
     const {release} = await pasteHeld(refused);
     release();
     await screen.findByRole('alert');
-    await waitFor(() => expect(button(/Run and import/)).toHaveAttribute('aria-disabled', 'false'));
+    await waitFor(() => expect(inPaste().getByRole('button', {name: /Run and import/})).toHaveAttribute('aria-disabled', 'false'));
     await press('Close');
     await press('Leave without saving');
     await noBox();
@@ -278,7 +282,7 @@ describe('what was told of a run that ended', () => {
     await openPaste();
     await userEvent.type(screen.getByRole('textbox', {name: 'PubMed query'}), 'asthma');
     await press('Check on PubMed');
-    await userEvent.click(await screen.findByRole('button', {name: /Run and import/}));
+    await userEvent.click(await inPaste().findByRole('button', {name: /Run and import/}));
     release();
     await screen.findByRole('alert');
     saved();
@@ -324,7 +328,116 @@ describe('a run that ends while Search is on screen', () => {
     renderSearch(`${LIST_PATH}&searchPanel=paste`);
     await userEvent.type(await screen.findByRole('textbox', {name: 'PubMed query'}), 'asthma');
     await press('Check on PubMed');
-    await userEvent.click(await screen.findByRole('button', {name: /Run and import/}));
+    await userEvent.click(await inPaste().findByRole('button', {name: /Run and import/}));
     await endsInSearch(saved, release);
+  });
+});
+
+/** Fills the log of a search made elsewhere and saves it; its answer waits for what this returns. */
+async function logHeld() {
+  const logs = {count: 0};
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  server.use(
+    http.post(SEARCHES_URL, async () => {
+      logs.count += 1;
+      await gate;
+      return HttpResponse.json({ok: true, data: {id: 'new'}}, {status: 201});
+    }),
+  );
+  renderSearch(`${LIST_PATH}&searchPanel=log`);
+  const log = within(await screen.findByRole('region', {name: LOG_TITLE}));
+  await userEvent.click(log.getByRole('combobox', {name: 'Where the records came from'}));
+  await userEvent.click(await screen.findByRole('option', {name: 'Embase'}));
+  await userEvent.type(log.getByRole('textbox', {name: 'The query, as you ran it'}), 'asthma');
+  await userEvent.click(log.getByRole('radio', {name: 'It found nothing'}));
+  await userEvent.click(log.getByRole('button', {name: 'Log the search'}));
+  await waitFor(() => expect(logs.count).toBe(1));
+  return release;
+}
+
+describe('a run that is saved while Articles is shown', () => {
+  const RUNS: [string, () => Promise<{saved: () => void; release: () => void}>][] = [
+    [
+      'on ClinicalTrials.gov',
+      async () => {
+        const {register, saved} = setUp();
+        return {saved, release: await runHeld(register)};
+      },
+    ],
+    [
+      'a pasted PubMed query',
+      async () => {
+        const {saved} = setUp();
+        return {saved, release: (await pasteHeld()).release};
+      },
+    ],
+    [
+      "the run of PubMed's row",
+      async () => {
+        const {saved} = setUp();
+        const runs = serveRuns();
+        const release = runs.hold();
+        renderSearch(LIST_PATH);
+        await userEvent.click(await runReady());
+        await waitFor(() => expect(runs.bodies).toHaveLength(1));
+        return {saved, release};
+      },
+    ],
+    [
+      'a logged search',
+      async () => {
+        const {saved} = setUp();
+        return {saved, release: await logHeld()};
+      },
+    ],
+  ];
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+
+  async function endsInArticles(start: () => Promise<{saved: () => void; release: () => void}>) {
+    const {saved, release} = await start();
+    await press('Articles view');
+    await screen.findByRole('textbox', {name: 'Find an article'});
+    saved();
+    release();
+    await waitFor(() => expect(newRow()).not.toBeNull());
+    await settle();
+  }
+
+  it.each(RUNS)('a run saved while Articles is shown moves nobody: %s', async (_, start) => {
+    const said = vi.spyOn(toast, 'error');
+    await endsInArticles(start);
+    expect(param('tab')).toBe('articles');
+    expect(param('articlesTab')).toBeNull();
+    expect(param('searchPanel')).toBeNull();
+    expect(button('Articles view')).toHaveFocus();
+    expect(said).not.toHaveBeenCalled();
+  });
+
+  it.each(RUNS)('its row takes the focus on return by Back: %s', async (_, start) => {
+    await endsInArticles(start);
+    await act(async () => {
+      (document.activeElement as HTMLElement).blur();
+      window.history.back();
+    });
+    await waitFor(() => expect(newRow()).toHaveFocus());
+    // The entry it comes back to named the panel, whose search is saved.
+    await waitFor(() => expect(param('searchPanel')).toBeNull());
+    expect(screen.queryByRole('textbox', {name: 'PubMed query'})).toBeNull();
+    expect(screen.queryByRole('heading', {name: TITLE})).toBeNull();
+    expect(screen.queryByRole('region', {name: LOG_TITLE})).toBeNull();
+  });
+
+  it.each(RUNS)('it does not take it from the view tab: %s', async (_, start) => {
+    await endsInArticles(start);
+    await press('Sources view');
+    await settle();
+    expect(newRow()).toBeVisible();
+    expect(button('Sources view')).toHaveFocus();
+    expect(param('searchPanel')).toBeNull();
+    // Forgotten: it is not taken later either.
+    act(() => (document.activeElement as HTMLElement).blur());
+    await settle();
+    expect(newRow()).not.toHaveFocus();
   });
 });

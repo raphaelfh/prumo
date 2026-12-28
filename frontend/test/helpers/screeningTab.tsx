@@ -12,7 +12,7 @@ import {HeaderActionsProvider, useHeaderActions, useHeaderBack, usePanelToggle} 
 import {SidebarProvider} from '@/contexts/SidebarContext';
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
 import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
-import type {ScreeningConfigRead, ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
+import type {ScreeningConfigRead, ScreeningOrderRead, ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
 import {group} from '@/test/helpers/duplicateGroups';
 import {role} from '@/test/helpers/memberRole';
 import {server} from '@/test/mocks/server';
@@ -29,6 +29,7 @@ import {
 export const PROJECT = '*/api/v1/projects/:projectId';
 export const CONFIG_URL = `${PROJECT}/screening/config`;
 export const POLICY_URL = `${PROJECT}/screening/policy`;
+export const ORDER_URL = `${PROJECT}/screening/order`;
 // The status read (GET) and the request for a check (POST) share the path.
 export const CHECK_URL = `${PROJECT}/duplicates/check`;
 
@@ -78,11 +79,24 @@ export function backend(cfg: ScreeningConfigRead = config(FULL_TEXT)) {
     configReads: 0,
     recordReads: [] as (string | null)[],
     answers: [] as unknown[],
+    /** The person's own sorting; null: an API that does not know it. */
+    order: null as ScreeningOrderRead | null,
+    orderReads: 0,
+    /** The places while it is on, by assignment id. */
+    places: {} as Record<string, number>,
+    /** What the next save of the switch meets. */
+    refuseOrder: null as (() => Promise<Response> | Response) | null,
+  };
+  const titleRead = (): ScreeningRecordsRead => {
+    const isSorted = state.order?.is_on === true && state.order.learned_at !== null;
+    return {
+      ...records(state.title.map((r) => ({...r, my_place: isSorted ? state.places[r.assignment_id!] : null}))),
+      my_order_at: isSorted ? state.order!.learned_at : null,
+      reviewer_count: state.config.reviewer_count,
+    };
   };
   const ofPhase = (phase: string | null): ScreeningRecordsRead =>
-    phase === 'full_text'
-      ? records(state.fullText, 'full_text')
-      : {...records(state.title), reviewer_count: state.config.reviewer_count};
+    phase === 'full_text' ? records(state.fullText, 'full_text') : titleRead();
   server.use(
     http.get(CONFIG_URL, () => {
       state.configReads += 1;
@@ -110,6 +124,17 @@ export function backend(cfg: ScreeningConfigRead = config(FULL_TEXT)) {
     http.post(`${POLICY_URL}/preview`, () => {
       const nothing = {decided_stay: 0, reopen: 0, stop_waiting: 0};
       return ok({title_abstract: nothing, full_text: nothing, affected: 0, affected_titles: []});
+    }),
+    http.get(ORDER_URL, () => {
+      state.orderReads += 1;
+      return state.order ? ok(state.order) : fail(404, 'NOT_FOUND');
+    }),
+    http.put(ORDER_URL, async ({request}) => {
+      const {is_on: isOn} = (await request.json()) as {is_on: boolean};
+      const refused = await state.refuseOrder?.();
+      if (refused) return refused;
+      state.order = {...state.order!, is_on: isOn};
+      return ok(state.order);
     }),
     http.get(`${PROJECT}/screening/ai-run`, () => ok({ai_visible: false, ai_visible_since: null, run: null})),
     http.get(`${PROJECT}/screening/calibration`, () => ok({prefix_size: 0, keys: []})),

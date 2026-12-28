@@ -95,7 +95,9 @@ describe('the strategy in one column', () => {
     const {api} = start(document, setUp);
     await then?.(api);
     const text = await within(await findBar()).findByText(says);
-    expect(text.classList.contains('opacity-60')).toBe(dimmed);
+    // Ink, not opacity: an earlier total still reads.
+    expect(text.classList.contains('text-muted-foreground')).toBe(dimmed);
+    expect(text.className).not.toContain('opacity');
     expect(within(await findBar()).queryByRole('status')).toBeNull();
   });
 
@@ -111,11 +113,11 @@ describe('the strategy in one column', () => {
   it('a check that fails keeps the last total in the bar too', async () => {
     const {pubmed} = start();
     const bar = within(await findBar());
-    expect(await bar.findByText('812 records')).not.toHaveClass('opacity-60');
+    expect(await bar.findByText('812 records')).not.toHaveClass('text-muted-foreground');
     pubmed.answer = () => refusal(502, 'EXTERNAL_SERVICE_ERROR');
     await userEvent.type(screen.getByRole('textbox', {name: 'PubMed query'}), ' more');
     await within(pane()).findByText('Not checked: PubMed did not answer', {}, {timeout: 3000});
-    expect(bar.getByText('812 records · earlier')).toHaveClass('opacity-60');
+    expect(bar.getByText('812 records · earlier')).toHaveClass('text-muted-foreground');
   });
 
   it('See them focuses the results', async () => {

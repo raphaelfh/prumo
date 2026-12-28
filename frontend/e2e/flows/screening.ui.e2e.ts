@@ -14,8 +14,8 @@
  * report with its PDF and excludes it with a criterion of the protocol, and answers Not
  * retrieved for the one without; the same reviewer opens the old Missing PDFs address and
  * adds a PDF to that report (the outcome stays); the PRISMA tab counts the outcomes of
- * both phases. The Title & abstract tests (`screening.title.ts`) and the full-text ones
- * (`screening.fulltext.ts`) make their own projects. The AI test seeds an AI
+ * both phases. The Title & abstract tests (`screening.title.ts`), those of its sorting
+ * (`screening.sorting.ts`) and the full-text ones (`screening.fulltext.ts`) make their own projects. The AI test seeds an AI
  * pre-screen by service role and covers the owner's Calibration sub-view and the
  * one-way visibility switch. The Duplicates tests cover a rule's removal with Restore on a
  * phone, a group of three, a confirmation, a copy held out of the queue and the layout. Another types
@@ -76,6 +76,7 @@ import {
 } from "../_fixtures/screening-title";
 import { duplicatesTests } from "./screening.duplicates";
 import { fullTextTests } from "./screening.fulltext";
+import { sortingTests } from "./screening.sorting";
 import { titleTests } from "./screening.title";
 
 const [ALPHA, BETA, GAMMA, , DELTA] = SCREENING_ARTICLES;
@@ -306,6 +307,8 @@ test("a reset after the full flow starts clean", async () => {
 });
 
 titleTests();
+
+sortingTests();
 
 fullTextTests();
 

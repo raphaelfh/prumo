@@ -1,6 +1,8 @@
 /** A search on ClinicalTrials.gov, run here, and the registers Sources offers. English only. */
 export const register = {
     title: 'Search ClinicalTrials.gov',
+    fromProtocol: 'Concepts of the strategy saved in the protocol.',
+    fromWorking: 'Concepts of the strategy in Search, which is not in the protocol yet.',
     receiver: 'Check and Run send the words of the concepts you pick to ClinicalTrials.gov, a service of the US National Library of Medicine.',
     pick: 'Concepts to search',
     pickHelp: 'Fewer concepts find more studies.',
@@ -43,7 +45,6 @@ export const register = {
     offerRegister: 'Search it here, with whole words only.',
     ictrpName: 'WHO ICTRP',
     offerIctrp: 'Search on their site, then log it here.',
-    offerLog: 'Log a search',
     usedConcepts: 'Concepts: {{names}}',
     notSent: 'Not sent: {{words}}',
     dataOf: 'Data of {{date}}, API {{version}}. The register added synonyms.',

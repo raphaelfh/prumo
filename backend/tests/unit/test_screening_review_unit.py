@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import inspect
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, call
 from uuid import uuid4
 
 import pytest
@@ -152,8 +152,9 @@ async def test_assignment_handler_missing_article_is_404(service: MagicMock) -> 
 
 
 async def test_decision_handler_commits_and_returns(
-    service: MagicMock, guards: SimpleNamespace
+    service: MagicMock, guards: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(endpoint, "sort_if_due", AsyncMock())
     db = AsyncMock()
     body = ScreeningDecisionCreate(decision="include")
 
@@ -163,6 +164,22 @@ async def test_decision_handler_commits_and_returns(
     guards.reviewer.assert_awaited_once_with(db, PROJECT, CALLER)
     service.decide.assert_awaited_once_with(ASSIGNMENT, CALLER, body)
     db.commit.assert_awaited_once()
+
+
+@pytest.mark.parametrize("phase", ["title_abstract", "full_text"])
+async def test_the_sorting_is_asked_for_after_the_commit_at_title_abstract_only(
+    service: MagicMock, guards: SimpleNamespace, monkeypatch: pytest.MonkeyPatch, phase: str
+) -> None:
+    guards.load.return_value = guards.load.return_value.model_copy(update={"phase": phase})
+    calls = MagicMock(commit=AsyncMock(), sort=AsyncMock())
+    monkeypatch.setattr(endpoint, "sort_if_due", calls.sort)
+    body = ScreeningDecisionCreate(decision="include")
+
+    await _decide(_request(), ASSIGNMENT, body, calls, CALLER)
+
+    service.decide.assert_awaited_once()
+    asked = [call.sort(calls, PROJECT, CALLER)] if phase == "title_abstract" else []
+    assert calls.mock_calls == [call.commit(), *asked]
 
 
 @pytest.mark.usefixtures("guards")

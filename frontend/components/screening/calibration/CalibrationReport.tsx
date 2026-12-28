@@ -191,6 +191,7 @@ function ReportBody({report}: {report: ScreeningCalibrationRead}) {
       <p className="text-xs text-muted-foreground">
         {t('screeningAi', 'calibrationPrefixNote').replace('{{n}}', String(report.prefix_size))}
       </p>
+      <p className="text-xs text-muted-foreground">{t('screeningAi', 'calibrationSortedNote')}</p>
       {report.keys.map((k) => (
         <KeyBlock key={`${k.engine.provider}:${k.engine.model}:${k.prompt.name}:${k.prompt.version}:${k.prompt.protocol_revision}`} k={k} />
       ))}

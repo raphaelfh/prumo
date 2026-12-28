@@ -303,8 +303,14 @@ function ClashRow({doc, fieldKey, theirs}: {doc: ProtocolDocumentApi; fieldKey: 
   return <ClashSides fieldKey={fieldKey} theirs={theirs} mine={mine} />;
 }
 
+interface ProtocolNoticesProps {
+  doc: ProtocolDocumentApi;
+  /** What a person who cannot edit the protocol may do in the view on screen; `null`: the view says it itself. */
+  readerNote: string | null;
+}
+
 /** What the page says above its body: a reader's note, a clash waiting for a choice, fields the server refused. */
-export function ProtocolNotices({doc}: {doc: ProtocolDocumentApi}) {
+export function ProtocolNotices({doc, readerNote}: ProtocolNoticesProps) {
   const {labels, can_edit: canEdit} = doc.ledger.read;
   const clashing = useProtocolFact(doc, (_edits, ledger) => ledger.clashes.length);
   const starting = useStarting(doc);
@@ -332,9 +338,9 @@ export function ProtocolNotices({doc}: {doc: ProtocolDocumentApi}) {
 
   return (
     <>
-      {!canEdit && (
+      {!canEdit && readerNote && (
         <p role="status" className={`${LINE} text-muted-foreground`}>
-          {t('protocol', 'readOnlyNote')}
+          {readerNote}
         </p>
       )}
       {canEdit && !starting && <DraftNotices doc={doc} keptText={keptText} />}

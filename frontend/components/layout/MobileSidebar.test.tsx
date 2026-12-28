@@ -23,16 +23,17 @@ function LocationProbe() {
 }
 
 describe('MobileSidebar', () => {
-  it('lists Sources and closes after going there', async () => {
+  it('lists Articles, not Sources, and closes after going there', async () => {
     const onOpenChange = vi.fn();
     render(
-      <MemoryRouter initialEntries={['/projects/p1?tab=articles']}>
-        <MobileSidebar open onOpenChange={onOpenChange} projectId="p1" activeTab="articles" />
+      <MemoryRouter initialEntries={['/projects/p1?tab=prisma']}>
+        <MobileSidebar open onOpenChange={onOpenChange} projectId="p1" activeTab="prisma" />
         <LocationProbe />
       </MemoryRouter>,
     );
-    await userEvent.click(screen.getByRole('button', {name: 'navSources'}));
-    expect(screen.getByTestId('url')).toHaveTextContent('/projects/p1?tab=search');
+    expect(screen.queryByRole('button', {name: /Sources/})).toBeNull();
+    await userEvent.click(screen.getByRole('button', {name: 'navArticles'}));
+    expect(screen.getByTestId('url')).toHaveTextContent('/projects/p1?tab=articles');
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 

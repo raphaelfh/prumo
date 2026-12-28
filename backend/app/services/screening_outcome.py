@@ -39,8 +39,9 @@ HOLD = timedelta(minutes=5)
 class CurrentDecision:
     """One reviewer's latest decision on one assignment.
 
-    ``rationale`` plays no part in the derivation; it rides along so a read
-    that shows the decision needs no second query.
+    ``rationale`` and ``sorting_version`` play no part in the derivation; they ride along so
+    a read that shows the one, or counts the other, needs no second query. No response gives
+    ``sorting_version`` of an answer.
     """
 
     id: UUID
@@ -50,6 +51,7 @@ class CurrentDecision:
     created_at: datetime
     rationale: str | None = None
     ai_visible_at_decision: bool = False
+    sorting_version: int | None = None  # see ``ScreeningDecision.sorting_version``
     settled: bool = True  # past the hold, computed in SQL by ``current_decisions``
 
 

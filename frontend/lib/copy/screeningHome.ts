@@ -34,6 +34,11 @@ export const screeningHome = {
   decidesOne: 'One person decides.',
   decidesTwo: 'Two people decide.',
   decidesUnchosen: 'Not chosen yet. The first answer sets one person.',
+  rowOrder: 'Reading order',
+  orderLearning: 'Random. Sorted after you keep 5 and exclude 5. So far: {{kept}} kept, {{excluded}} excluded.',
+  orderDue: 'Random for now. Sorted after one of your next answers.',
+  orderSorted: 'Likely relevant first, learned from {{n}} of your answers. No record is left out.',
+  orderOff: 'Random. Sorting is off.',
   rowAll: 'All records',
   allAnswered: '{{n}} of {{total}} answered.',
   rowMethods: 'Methods',
@@ -47,5 +52,11 @@ export const screeningHome = {
   calibrationLink: 'AI calibration',
   criteriaLink: 'Include and exclude criteria',
   usualReasons: 'The protocol has no exclusion criteria, so seven usual reasons are offered at full text.',
+  sortingTitle: 'Title & abstract: sorting',
+  sortingSwitch: 'Likely relevant first',
+  sortingAbout:
+    'A small word-based classifier inside prumo learns only from your own answers. This sorting sends nothing to an AI model. You still see every record. The order is a hint: read the last records with the same care as the first. Records without an abstract or in another language are harder to place.',
+  sortingNotLoaded: 'Could not load the sorting',
+  sortingNotSaved: 'Sorting was not changed. Try again.',
   nobodyChose: 'Nobody has chosen yet.',
 } as const;

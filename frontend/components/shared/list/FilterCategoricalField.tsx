@@ -7,6 +7,7 @@ import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
 import {ChevronDown} from 'lucide-react';
 import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
+import {type HeldOptionSearch, useOptionSearch} from './useOptionSearch';
 
 interface FilterCategoricalFieldProps {
     id: string;
@@ -16,6 +17,7 @@ interface FilterCategoricalFieldProps {
     onChange: (value: string[]) => void;
     counts?: Record<string, number>;
     disabled?: boolean;
+    search?: HeldOptionSearch;
 }
 
 function triggerSummary(
@@ -45,15 +47,10 @@ export function FilterCategoricalField({
                                            onChange,
                                            counts,
                                            disabled,
+                                           search,
                                        }: FilterCategoricalFieldProps) {
-    const [open, setOpen] = React.useState(false);
-    const [query, setQuery] = React.useState('');
+    const {open, query, setQuery, onOpenChange} = useOptionSearch(search);
     const searchInputRef = React.useRef<HTMLInputElement>(null);
-
-    const handleOpenChange = (next: boolean) => {
-        setOpen(next);
-        if (!next) setQuery('');
-    };
 
     const q = query.trim().toLowerCase();
     const filteredOptions = !q ? options : options.filter(
@@ -79,7 +76,7 @@ export function FilterCategoricalField({
             >
                 {label}
             </Label>
-            <Popover open={open} onOpenChange={handleOpenChange} modal={false}>
+            <Popover open={open} onOpenChange={onOpenChange} modal={false}>
                 <PopoverTrigger asChild>
                     <Button
                         type="button"

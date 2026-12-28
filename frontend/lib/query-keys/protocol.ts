@@ -11,4 +11,6 @@ export const protocolKeys = {
   /** Of one protocol and one version of the strategy; `null` before the first save. */
   searchQuery: (projectId: string, baseVersion: number, strategyVersion: number | null) =>
     [...protocolKeys.searchQueries(projectId), baseVersion, strategyVersion] as const,
+  /** What Sources reads of it, whatever the versions. */
+  sourcesQuery: (projectId: string) => [...protocolKeys.searchQueries(projectId), 'sources'] as const,
 } as const;

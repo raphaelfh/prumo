@@ -313,9 +313,9 @@ export function PeerReview(props: PeerReviewProps) {
       )}
       {/* On the line of the title only for who cannot record a review: there is nothing to open. */}
       {(!bare || !canRecord) && (
-        <div className="flex flex-wrap items-center gap-x-2">
+        <div className="relative flex flex-wrap items-center gap-x-2">
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             aria-disabled={wait !== null}
             aria-describedby={wait !== null ? waitId : undefined}
@@ -330,7 +330,7 @@ export function PeerReview(props: PeerReviewProps) {
               {wait}
             </p>
           )}
-          <span role="status" className="text-muted-foreground">
+          <span role="status" className="text-muted-foreground empty:sr-only">
             {copied ? t('strategy', 'copied') : ''}
           </span>
         </div>

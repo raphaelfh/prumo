@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 owner: '@raphaelfh'
 ---
 
@@ -43,6 +43,21 @@ The text **must not be logged**, put in an error message or a URL.
 The strategy is edited in the Search view of the protocol page (`?tab=protocol&protocolTab=search`),
 and **Save to protocol**, there under the PubMed total, writes its query and limits in the protocol
 (`POST /protocol/search`, managers only).
+
+Five places read it: the Search view, which compares it with the working strategy; the Searches section
+of the protocol; **Sources**, the second view of Articles (`?tab=articles&articlesTab=sources`); the
+searches list, which says of each run whether its query is still the protocol's; and the Word export of the
+protocol (`backend/app/services/protocol_word_service.py`, with `find_query`). **Save to protocol** reads it too, to
+know what it replaces (`backend/app/services/search/protocol_save.py`). No other code matches the protocol's
+text by itself.
+
+The strategy's PubMed run is started only from Sources. `frontend/lib/search/queryOnOffer.ts` says what it sends:
+
+- the protocol holds the query (`saved`): the query and the `strategy_version` that
+  `GET /search-strategy/protocol` returned;
+- else, **Run the working strategy**: the working strategy's query text and its `row_version`.
+
+The color of a concept is drawn by the page and never stored.
 
 The protocol's search text is free text that may hold a query printed by prumo.
 `backend/app/services/search/protocol_query.py` is the one place that says which. It

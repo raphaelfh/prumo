@@ -6,6 +6,7 @@ import {ChevronRight} from 'lucide-react';
 import {useId, useRef, useState} from 'react';
 import {Link} from 'react-router';
 
+import {DISCLOSURE_TRIGGER} from '@/components/search/disclosure';
 import {SuggestedTermRow} from '@/components/search/strategy/SuggestedTermRow';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
@@ -143,7 +144,7 @@ export function SuggestTerms(props: SuggestTermsProps) {
             {fill(t('suggest', state.sends_question ? 'sendsQuestionShort' : 'sendsShort'), {model: state.model})}
           </p>
           <CollapsibleTrigger asChild>
-            <Button variant="ghost" size="xs" className="group -ml-2 text-muted-foreground">
+            <Button variant="ghost" size="xs" className={DISCLOSURE_TRIGGER}>
               <ChevronRight
                 className="transition-transform group-data-[state=open]:rotate-90"
                 strokeWidth={1.5}

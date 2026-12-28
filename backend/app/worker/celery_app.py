@@ -23,6 +23,7 @@ celery_app = Celery(
         "app.worker.tasks.search_suggestion_tasks",
         "app.worker.tasks.import_tasks",
         "app.worker.tasks.duplicate_tasks",
+        "app.worker.tasks.screening_order_tasks",
         "app.worker.tasks.export_tasks",
         "app.worker.tasks.extraction_export_tasks",
         "app.worker.tasks.feedback_tasks",
@@ -87,6 +88,8 @@ celery_app.conf.update(
         "app.worker.tasks.import_tasks.*": {"queue": "imports"},
         # The duplicate check follows an import.
         "app.worker.tasks.duplicate_tasks.*": {"queue": "imports"},
+        # Some seconds of work after an answer: never behind the model calls of `extractions`.
+        "app.worker.tasks.screening_order_tasks.*": {"queue": "imports"},
         # Keep CPU-bound XLSX builds off the LLM-heavy `extractions` queue
         # so a long-running extraction can't starve a user-initiated export.
         "app.worker.tasks.extraction_export_tasks.*": {"queue": "exports"},

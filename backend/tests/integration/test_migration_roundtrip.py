@@ -1389,7 +1389,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0118_translated_title_label"
+    expected_head = "0119_screening_orders"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -3940,12 +3940,13 @@ _R111_ROWS = text(
     "SELECT project_id::text, phase, decides, set_by, created_at FROM public.screening_policies "
     f"WHERE project_id IN {_R111_PROJECT_IDS} ORDER BY project_id, phase DESC"
 )
-# The production rows as JSON text, without the column the upgrade adds and the full-text
+# The production rows as JSON text, without the columns 0111 and 0119 add and the full-text
 # assignments 0114 adds.
 _R111_ANSWERS = text(
     "SELECT to_jsonb(a)::text FROM public.screening_assignments a "
     "WHERE project_id = :pid AND phase = 'title_abstract' "
-    "UNION ALL SELECT (to_jsonb(d) - 'withdraws_id')::text FROM public.screening_decisions d "
+    "UNION ALL SELECT (to_jsonb(d) - 'withdraws_id' - 'sorting_version')::text "
+    "FROM public.screening_decisions d "
     "JOIN public.screening_assignments a ON a.id = d.assignment_id WHERE a.project_id = :pid "
     "ORDER BY 1"
 )
@@ -4423,9 +4424,9 @@ _R114_ASSIGNMENTS = text(
     "SELECT to_jsonb(a) FROM public.screening_assignments a "
     f"WHERE project_id IN {_R114_IDS} ORDER BY id"
 )
-# Everything the migration must leave as it is, as JSON text.
+# Everything the migration must leave as it is, as JSON text; 0119 adds ``sorting_version``.
 _R114_REST = text(
-    "SELECT to_jsonb(d)::text FROM public.screening_decisions d "
+    "SELECT (to_jsonb(d) - 'sorting_version')::text FROM public.screening_decisions d "
     "JOIN public.screening_assignments a ON a.id = d.assignment_id "
     f"WHERE a.project_id IN {_R114_IDS} "
     "UNION ALL SELECT to_jsonb(p)::text FROM public.screening_policies p "
@@ -4819,3 +4820,94 @@ async def test_0118_translated_title_label_roundtrip(
         for statement in _R118_CLEANUP:
             await session.execute(text(statement))
         await session.commit()
+
+
+# --- 0119: one person's order ------------------------------------------------------
+_R119_PROFILE = "01190000-0000-4000-8000-000000000001"
+_R119_PROJECT = "01190000-0000-4000-8000-000000000002"
+_R119_ARTICLE = "01190000-0000-4000-8000-000000000003"
+_R119_ANSWER = "01190000-0000-4000-8000-000000000004"
+_R119_ASSIGNMENT = (
+    f"(SELECT id FROM public.screening_assignments WHERE article_id = '{_R119_ARTICLE}' "
+    "AND phase = 'title_abstract')"
+)
+_R119_SEED = (
+    "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES "
+    f"('{_R119_PROFILE}', 'orders-0119@integration-test.prumo.local', "
+    "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')",
+    "INSERT INTO public.profiles (id, email, full_name) VALUES "
+    f"('{_R119_PROFILE}', 'orders-0119@integration-test.prumo.local', 'Orders 0119') "
+    "ON CONFLICT (id) DO NOTHING",
+    "INSERT INTO public.projects (id, name, created_by_id, is_active) VALUES "
+    f"('{_R119_PROJECT}', 'Orders 0119', '{_R119_PROFILE}', true)",
+    "INSERT INTO public.articles (id, project_id, title) VALUES "
+    f"('{_R119_ARTICLE}', '{_R119_PROJECT}', 'Record')",
+    "INSERT INTO public.screening_decisions "
+    "(id, assignment_id, reviewer_id, decision, exclusion_reason, rationale) VALUES "
+    f"('{_R119_ANSWER}', {_R119_ASSIGNMENT}, '{_R119_PROFILE}', 'exclude', 'Mice', 'a note')",
+    "INSERT INTO public.screening_decisions "
+    "(assignment_id, reviewer_id, decision, withdraws_id) VALUES "
+    f"({_R119_ASSIGNMENT}, '{_R119_PROFILE}', 'withdrawn', '{_R119_ANSWER}')",
+    "INSERT INTO public.screening_decisions (assignment_id, reviewer_id, decision, rationale) "
+    f"VALUES ({_R119_ASSIGNMENT}, '{_R119_PROFILE}', 'include', 'a second note')",
+)
+_R119_DECISIONS = text(
+    "SELECT to_jsonb(d) FROM public.screening_decisions d "
+    f"WHERE reviewer_id = '{_R119_PROFILE}' ORDER BY created_at"
+)
+_R119_SHAPE = text(
+    "SELECT to_regclass('public.screening_orders') IS NOT NULL, "
+    "(SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('public.screening_orders')), "
+    "(SELECT array_agg(indexname::text ORDER BY indexname) FROM pg_indexes "
+    " WHERE schemaname = 'public' AND tablename = 'screening_orders'), "
+    "(SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' "
+    " AND table_name = 'screening_decisions' AND column_name = 'sorting_version')"
+)
+
+
+@pytest.mark.asyncio
+async def test_0119_screening_orders_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """Up and down keep every decision, note and withdrawal; old decisions read null."""
+    session = migration_session
+    head = (
+        True,
+        True,
+        ["ix_screening_orders_person_id", "screening_orders_pkey"],
+        1,
+    )
+
+    async def shape() -> tuple[object, ...]:
+        found = tuple((await session.execute(_R119_SHAPE)).one())
+        await session.rollback()
+        return found
+
+    async def decisions() -> list[dict[str, object]]:
+        found = [row[0] for row in await session.execute(_R119_DECISIONS)]
+        await session.rollback()
+        return found
+
+    assert await shape() == head
+    try:
+        _run_alembic("downgrade", "0119_screening_orders-1", database_url=migration_db_url)
+        assert await shape() == (False, None, None, 0)
+        for stmt in _R119_SEED:
+            await session.execute(text(stmt))
+        await session.commit()
+        before = await decisions()
+        assert [row["decision"] for row in before] == ["exclude", "withdrawn", "include"]
+
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        assert await shape() == head
+        assert await decisions() == [{**row, "sorting_version": None} for row in before]
+
+        _run_alembic("downgrade", "0119_screening_orders-1", database_url=migration_db_url)
+        assert await decisions() == before
+    finally:
+        # The scratch database is shared by the whole session.
+        await session.rollback()
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        await session.execute(text(f"DELETE FROM public.projects WHERE id = '{_R119_PROJECT}'"))
+        await session.commit()
+    assert await shape() == head

@@ -30,7 +30,7 @@ function Body({initial}: {initial: ProtocolRead}) {
   const tab = new URLSearchParams(location.search).get('protocolTab') ?? 'document';
   return (
     <>
-      <ProtocolNotices doc={doc} />
+      <ProtocolNotices doc={doc} readerNote={null} />
       {shown && <ProtocolBody key={tab} doc={doc} />}
       {/* The header's Save, for a test of what a save meets. */}
       <button type="button" onClick={() => void doc.save('')}>

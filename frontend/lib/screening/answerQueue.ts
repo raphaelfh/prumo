@@ -16,6 +16,10 @@
  * A ruling names the one its author saw, and the server refuses it when a colleague has made another
  * since: theirs is said, and stands until the person, who now sees it, decides again.
  *
+ * At title and abstract the list may be the person's own sorted one, and a new one can come with any
+ * read (`queueList`). It changes what comes next, never the open record. An answer says whether a
+ * sorted list brought its record, as it was when that record opened.
+ *
  * An undo, a change and a ruling run alone: from the press no answer is taken, what is pending ends,
  * then they are sent. The first answer of a project keeps its record open until it is stored,
  * because that save is what starts screening. `close` (another account) drops everything: nothing
@@ -34,6 +38,7 @@ import {
   type Write,
 } from '@/lib/screening/answerWrite';
 import {answerFailure, RECORD_CHANGED, SETTLED_BY_COLLEAGUE} from '@/lib/screening/errors';
+import {createQueueList, type ListedRecord, type RecordRef} from '@/lib/screening/queueList';
 import {recordName} from '@/lib/screening/recordMeta';
 import type {
   ScreeningArbitrationCreate,
@@ -51,23 +56,6 @@ const AHEAD = 3;
 
 type Undoable = NonNullable<ScreeningRecordsRead['undoable']>;
 type Decision = ScreeningDecisionCreate['decision'];
-
-export interface RecordRef {
-  /** The assignment id. */
-  id: string;
-  articleId: string;
-  /** Its short name, such as "Barros 2022". */
-  name: string;
-  /** Its place in the queue's order. */
-  rank: number;
-}
-
-export interface ListedRecord extends RecordRef {
-  /** It waits for this person's answer. */
-  awaitsMe: boolean;
-  /** …and is not kept out of the queue as a possible duplicate or as selected elsewhere. */
-  queued: boolean;
-}
 
 export interface GivenAnswer {
   decision: Decision;
@@ -193,8 +181,14 @@ export interface AnswerQueue {
   leave(): void;
   /** A point in time, for `begun`. `ofList`: a read of the list begins. */
   mark(ofList?: boolean): number;
-  /** The list, true to every write so far; `begun` is the mark of when its read began. */
-  list(read: {records: ListedRecord[]; undoable: Undoable | null; started: boolean; begun: number}): void;
+  /** The list, true to every write so far; `begun` is the mark of when its read began, `order` that of its records. */
+  list(read: {
+    records: ListedRecord[];
+    order: string | null;
+    undoable: Undoable | null;
+    started: boolean;
+    begun: number;
+  }): void;
   /** The read of the list failed. */
   unread(): void;
   /** One record was read from the server. */
@@ -205,7 +199,7 @@ export interface AnswerQueue {
 }
 
 export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
-  let listed: ListedRecord[] = [];
+  const listed = createQueueList();
   let loaded = false;
   let started = false;
   let closed = false;
@@ -246,20 +240,18 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
 
   const queueWrites = () => [sending, waiting, failed?.write].filter((write) => write?.kind === 'answer');
   const isPending = (id: string) => queueWrites().some((write) => write?.record.id === id);
-  const left = () => listed.filter(({id, queued}) => queued && !skipped.has(id) && !isPending(id)).sort((a, b) => a.rank - b.rank);
+  const left = () => listed.left((id) => !skipped.has(id) && !isPending(id));
   const isSaving = () =>
     alone !== null || (sending !== null && (waiting !== null || sending.stays || sending.kind !== 'answer'));
 
   const build = (): AnswerQueueState => {
     const others = left().filter(({id}) => id !== open?.id);
-    const after = open ? others.filter(({rank}) => rank > open!.rank) : others;
     const newest = waiting ?? sending;
     const given = newest?.kind === 'ruling' ? null : newest;
-    const before = open ? others.filter(({rank}) => rank <= open!.rank) : [];
     return {
       open,
       turn,
-      ahead: [...after, ...before].slice(0, AHEAD),
+      ahead: listed.onward(open, others).slice(0, AHEAD),
       loaded,
       saving: isSaving(),
       unsaved: sending !== null || waiting !== null || failed !== null || alone !== null,
@@ -295,6 +287,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
 
   const go = (record: RecordRef | null) => {
     open = record;
+    listed.opened(record?.id);
     turn += 1;
   };
   /** The record to open after `from`: where an undo was pressed, else the next in order, from the start again at the end. */
@@ -302,10 +295,9 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     const rows = left().filter(({id}) => id !== from.id);
     while (resume.length > 0) {
       const back = resume.pop();
-      const row = rows.find(({id}) => id === back?.id);
-      if (row) return row;
+      if (back && rows.some(({id}) => id === back.id)) return back;
     }
-    return rows.find(({rank}) => rank > from.rank) ?? rows[0] ?? null;
+    return listed.onward(from, rows)[0] ?? null;
   };
   /** Every move the person did not ask for. None happens while they type. */
   const settle = () => {
@@ -321,7 +313,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       return;
     }
     const {id} = open;
-    if (isPending(id) || (!skipped.has(id) && listed.some((row) => row.id === id && row.awaitsMe))) return;
+    if (isPending(id) || (!skipped.has(id) && listed.find(id)?.awaitsMe)) return;
     // Its answer, given from a list, or a refusal has already said why.
     const isSaid = (notice?.kind === 'saved' || notice?.kind === 'refused') && notice.record.id === id;
     if (readable.has(id) && !isSaid) notice = {kind: 'gone', record: open};
@@ -330,13 +322,6 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
 
   const learnNote = ({my_decision: mine}: ScreeningAssignmentRead) => {
     if (mine?.rationale) storedNotes.set(mine.id, mine.rationale);
-  };
-
-  const setListed = (record: RecordRef, waits: boolean) => {
-    const row = {...record, awaitsMe: waits, queued: waits};
-    listed = listed.some(({id}) => id === record.id)
-      ? listed.map((other) => (other.id === record.id ? row : other))
-      : [...listed, row];
   };
 
   const readList = (anew: boolean) => {
@@ -412,7 +397,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       undoes = {assignment_id: record.id, decision_id: read.my_decision.id};
     }
     if (undoes !== undefined) undoable = undoes;
-    setListed(record, false);
+    listed.set(record, false);
     const {[record.id]: _stored, ...others} = notes;
     notes = others;
     const {decision, exclusion_reason: reason} = write.body;
@@ -533,7 +518,11 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
   function resend(write: Write): Promise<boolean> {
     return new Promise((done) => {
       const before = failed?.write;
-      if (write.kind !== 'ruling' && before && before.kind !== 'ruling') write.lost = before.lost;
+      if (write.kind !== 'ruling' && before && before.kind !== 'ruling') {
+        write.lost = before.lost;
+        // Given on another screen, it is still the first answer on what a sorted list brought.
+        if (before.body.from_sorted_list) write.body = {...write.body, from_sorted_list: true};
+      }
       if (write.kind === 'ruling' && before?.kind === 'ruling' && before.keeps === write.keeps) {
         write.renoted = before.renoted || before.body.rationale !== write.body.rationale;
       }
@@ -591,11 +580,12 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
         articleId: article.id,
         name: recordName(article.authors?.[0] ?? null, article.publication_year, article.title),
         rank: -1,
+        order: null,
       };
       undoable = result.undoable;
       skipped.delete(undone.id);
       readable.add(undone.id);
-      setListed(undone, true);
+      listed.set(undone, true);
       const note = storedNotes.get(decisionId);
       if (note !== undefined && notes[undone.id] === undefined) notes = {...notes, [undone.id]: note};
       if (open && open.id !== undone.id) resume.push(open);
@@ -634,6 +624,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
         return false;
       }
       const write = decisionWrite('answer', open, given);
+      if (open.order !== null) write.body.from_sorted_list = true;
       if (failed) {
         if (failed.write.kind !== 'answer' || failed.write.record.id !== assignmentId) return false;
         void resend(write);
@@ -667,7 +658,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
           const last = target ? target.decisionId : undoable?.decision_id;
           if (last) {
             const id = target?.record.id ?? undoable?.assignment_id;
-            void takeBack(listed.find((row) => row.id === id), last).then(done);
+            void takeBack(listed.find(id), last).then(done);
           } else {
             // The answer it was pressed for was refused: an earlier one is not taken back for it.
             alone = null;
@@ -694,11 +685,12 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     },
     step(by) {
       if (!open || !canMove()) return;
-      const {id, rank} = open;
-      const rows = left().filter((row) => row.id !== id);
-      const target = by === 1 ? rows.find((row) => row.rank > rank) : rows.filter((row) => row.rank < rank).at(-1);
+      const from = open;
+      const rows = left().filter(({id}) => id !== from.id);
+      const target = by === 1 ? listed.next(from, rows) : listed.previous(from, rows);
       if (!target) return;
       resume = [];
+      if (by === 1) listed.pass(from);
       go(target);
       emit();
     },
@@ -732,7 +724,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
     },
     list(read) {
       if (closed) return;
-      listed = read.records;
+      listed.read(read.records, read.order);
       loaded = true;
       listStale = false;
       undoable = read.undoable;
@@ -755,14 +747,14 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
         readable.add(read.id);
         return;
       }
-      if (isPending(read.id) || skipped.has(read.id) || !listed.some(({id, awaitsMe}) => id === read.id && awaitsMe)) return;
+      if (isPending(read.id) || skipped.has(read.id) || !listed.find(read.id)?.awaitsMe) return;
       skipped.set(read.id, ++marks);
       settle();
       readList(false);
       emit();
     },
     lost(id) {
-      if (closed || isPending(id) || skipped.has(id) || !listed.some((row) => row.id === id)) return;
+      if (closed || isPending(id) || skipped.has(id) || !listed.find(id)) return;
       skipped.set(id, ++marks);
       if (open?.id === id) readable.add(id);
       settle();
@@ -775,7 +767,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       closed = true;
       clearTimeout(rest);
       alone?.drop();
-      listed = [];
+      listed.clear();
       resume = [];
       notes = {};
       storedNotes.clear();

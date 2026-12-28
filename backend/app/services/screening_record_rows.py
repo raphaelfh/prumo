@@ -68,13 +68,15 @@ def record_row(
     selected: set[UUID],
     names: dict[UUID, str | None],
     ta: tuple[Outcome, int] | None = None,
+    my_place: int | None = None,
 ) -> ScreeningRecordRow:
     """One records-list row; of another reviewer only the outcome leaves here, and their
     answer and name on a row the caller reads as ``conflict``.
 
     ``ta`` is a full-text row's title/abstract outcome and the number of answers that
     decided it, else ``None``. ``held`` are the copies that wait outside the queue,
-    ``selected`` the records an external selection keeps out of it.
+    ``selected`` the records an external selection keeps out of it. ``my_place`` comes from the
+    caller's own order, never from another person's.
     """
     mine = next((d for d in snapshot.decisions if d.reviewer_id == viewer_id), None)
     outcome = snapshot.state.outcome
@@ -85,6 +87,7 @@ def record_row(
         assignment_id=source.assignment_id,
         phase=phase,
         queue_rank=rank,
+        my_place=my_place,
         title=source.title,
         first_author=source.authors[0] if source.authors else None,
         publication_year=source.publication_year,

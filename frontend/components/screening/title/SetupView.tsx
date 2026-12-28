@@ -1,6 +1,6 @@
 /**
  * Setup, a view of the right panel: who decides, and for a manager the way to the protocol's
- * criteria and to the AI calibration. It says when the usual reasons stand in for exclusion criteria.
+ * criteria and to the AI calibration. Whoever can review has the switch of their own sorting. It says when the usual reasons stand in for exclusion criteria.
  */
 import {Link} from 'react-router';
 
@@ -10,6 +10,7 @@ import {t} from '@/lib/copy';
 import {hasFullTextStep, whoDecides} from '@/lib/screening/home';
 import type {ScreeningConfigRead} from '@/services/screeningService';
 import {WhoDecides, WhoDecidesRead} from '../WhoDecides';
+import {SortingSwitch} from './SortingSwitch';
 
 export function SetupView({projectId, config}: {projectId: string; config: ScreeningConfigRead}) {
   const usual = hasFullTextStep(config) && config.exclusion_reasons.length === 0 && (
@@ -21,6 +22,7 @@ export function SetupView({projectId, config}: {projectId: string; config: Scree
         {config.can_manage ? <WhoDecides projectId={projectId} /> : <WhoDecidesRead config={config} />}
       </div>
       {!config.can_manage && usual}
+      {config.can_review && <SortingSwitch projectId={projectId} />}
       {config.can_manage && (
         <div className="flex flex-col items-start gap-1 border-t border-border/40 pt-3 text-[13px]">
           {usual}

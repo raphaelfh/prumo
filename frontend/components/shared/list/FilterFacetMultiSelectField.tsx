@@ -1,4 +1,3 @@
-import * as React from 'react';
 import {Button} from '@/components/ui/button';
 import {Label} from '@/components/ui/label';
 import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
@@ -13,6 +12,7 @@ import {
 import {Check, ChevronDown} from 'lucide-react';
 import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
+import {type HeldOptionSearch, useOptionSearch} from './useOptionSearch';
 
 interface FacetOption {
     value: string;
@@ -30,6 +30,7 @@ interface FilterFacetMultiSelectFieldProps {
     noDataMessage?: string;
     /** Shown when search/filter yields no Command items */
     noMatchesMessage?: string;
+    search?: HeldOptionSearch;
 }
 
 function summaryText(value: string[]): string {
@@ -54,8 +55,9 @@ export function FilterFacetMultiSelectField({
                                                 searchPlaceholder,
                                                 noDataMessage,
                                                 noMatchesMessage,
+                                                search,
                                             }: FilterFacetMultiSelectFieldProps) {
-    const [open, setOpen] = React.useState(false);
+    const {open, query, setQuery, onOpenChange} = useOptionSearch(search);
 
     const toggle = (facetValue: string) => {
         const set = new Set(value);
@@ -74,7 +76,7 @@ export function FilterFacetMultiSelectField({
             >
                 {label}
             </Label>
-            <Popover open={open} onOpenChange={setOpen} modal={false}>
+            <Popover open={open} onOpenChange={onOpenChange} modal={false}>
                 <PopoverTrigger asChild>
                     <Button
                         type="button"
@@ -105,6 +107,8 @@ export function FilterFacetMultiSelectField({
                     ) : (
                         <Command className="rounded-md border-0 shadow-none">
                             <CommandInput
+                                value={query}
+                                onValueChange={setQuery}
                                 placeholder={
                                     searchPlaceholder ?? t('common', 'listFilterFacetSearchPlaceholder')
                                 }

@@ -30,25 +30,18 @@ import {
   readyToAnswer,
   recordTitle,
   setupButton,
+  startButton,
   storedAnswers,
   watchPresses,
+  windowOf,
 } from "../_fixtures/screening-title";
 import { settled } from "../_fixtures/settled";
 
-const startButton = (page: Page) => page.getByRole("button", { name: /^(Start screening|Continue)/ });
 const panelToggle = (page: Page) => page.getByTestId("pinned-toggle-right").getByRole("button");
 /** One second with nothing sent: an answer leaves in the same tick as its key. */
 const quiet = (page: Page) => page.waitForTimeout(1_000);
 
-/** The owner's window; an action that finds nothing says so before the test's own time ends. */
-async function ownerPage(browser: Browser): Promise<Page> {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-  made.windows.add(context);
-  const page = await context.newPage();
-  page.setDefaultTimeout(15_000);
-  await loginViaUiAs(page, OWNER_EMAIL, FIXTURE_PASSWORD);
-  return page;
-}
+const ownerPage = (browser: Browser) => windowOf(browser, OWNER_EMAIL);
 
 /** A project of its own that one person screens, open on the first record of its queue. */
 async function reading(page: Page, label: string, records: number) {

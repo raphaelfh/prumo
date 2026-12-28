@@ -112,7 +112,7 @@ describe('AppBreadcrumb', () => {
         expect(within(search).getByText('Search')).toBeInTheDocument();
         expect(within(search).queryByText('Protocol')).toBeNull();
         cleanup();
-        expect(within(renderAt('/projects/p1?tab=search&protocolTab=search', RESOLVED)).getByText('Sources')).toBeInTheDocument();
+        expect(within(renderAt('/projects/p1?tab=articles&articlesTab=sources&protocolTab=search', RESOLVED)).getByText('Articles')).toBeInTheDocument();
     });
 
     it('names the hub and settings, where there is no project to resolve', () => {
@@ -197,8 +197,8 @@ describe('AppBreadcrumb: what folds', () => {
         expect(crumb(nav, 'Data extraction').className).not.toContain('shrink-0');
         expect(crumb(nav, 'Alpha')).toHaveClass('min-w-0', 'shrink-[99999]');
         cleanup();
-        const plain = renderAt('/projects/p1?tab=articles', RESOLVED, {collapsed: true});
-        expect(crumb(plain, 'Articles')).toHaveClass('min-w-0', '@[50rem]/headerbar:shrink-0');
+        const plain = renderAt('/projects/p1?tab=overview', RESOLVED, {collapsed: true});
+        expect(crumb(plain, 'Overview')).toHaveClass('min-w-0', '@[50rem]/headerbar:shrink-0');
     });
 
     it('a root with no section beside it never folds', () => {

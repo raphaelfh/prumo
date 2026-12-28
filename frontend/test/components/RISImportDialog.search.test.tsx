@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
 import type {ComponentProps} from 'react';
 import {MemoryRouter} from 'react-router';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
@@ -51,6 +51,10 @@ function serveSeen(...answers: Array<Seen | number>) {
   return hashes;
 }
 
+/** What the test that runs leaves to be ended: the checks it holds, and the clients of its dialogs. */
+const gates = new Set<() => void>();
+const clients = new Set<QueryClient>();
+
 /** Holds the first check of a file until `first()`, which answers it with `held`; the others get `next` at once. */
 function holdSeen(held: Seen, next: Seen) {
   let asked = 0;
@@ -59,6 +63,7 @@ function holdSeen(held: Seen, next: Seen) {
   const gate = new Promise<void>((resolve) => {
     open = resolve;
   });
+  gates.add(open);
   server.use(
     http.get(`${URL}/seen`, async () => {
       asked += 1;
@@ -105,6 +110,7 @@ const serveNewSearch = (search: SearchRef, ...failures: number[]) => answerImpor
 
 function setup(extra: Partial<ComponentProps<typeof RISImportDialog>> = {}) {
   const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+  clients.add(client);
   const dialog = (open: boolean) => (
     <QueryClientProvider client={client}>
       <MemoryRouter>
@@ -136,6 +142,16 @@ const runImport = async () => {
 
 beforeEach(() => {
   serveSeen(NOT_SEEN);
+});
+
+// A check still on its way when a test ends would be answered, and counted, by the handler of the next test.
+// Runs before the cleanup of `setup.ts`: hooks after a test run last registered first.
+afterEach(async () => {
+  gates.forEach((open) => open());
+  gates.clear();
+  const asking = [...clients];
+  clients.clear();
+  await waitFor(() => asking.forEach((client) => expect(client.isFetching()).toBe(0)));
 });
 
 describe('RISImportDialog and the search of a file', () => {

@@ -5,8 +5,9 @@
 import {afterEach, beforeEach, vi} from 'vitest';
 
 import {ApiError} from '@/integrations/api/client';
-import {createAnswerQueue, type AnswerQueue, type ListedRecord} from '@/lib/screening/answerQueue';
+import {createAnswerQueue, type AnswerQueue} from '@/lib/screening/answerQueue';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
+import type {ListedRecord} from '@/lib/screening/queueList';
 import type {
   ScreeningArbitrationCreate,
   ScreeningAssignmentRead,
@@ -34,6 +35,12 @@ function fakeServer() {
     counted: new Map<string, Decision>(),
     order: [] as string[],
     byOthers: new Set<string>(),
+    /** Records removed from the project. */
+    gone: new Set<string>(),
+    /** The person's own sorted list: when it was learned, and the records in it; null is the starting order. */
+    sorted: null as {at: string; ids: string[]} | null,
+    /** Whether each answer that was stored said that a sorted list brought its record, in order. */
+    marks: [] as string[],
     settled: new Map<string, ScreeningArbitrationCreate>(),
     /** Records whose ruling a colleague made. */
     settledByColleague: new Set<string>(),
@@ -96,6 +103,7 @@ function fakeServer() {
       if (mine && server.twoPeople) throw refusal('SCREENING_DECISION_FINAL');
       if (body.ai_suggestion_id && body.ai_suggestion_id !== server.suggestion) throw refusal('SCREENING_AI_SUGGESTION_STALE');
       server.log.push(`${id}:${inWords(body)}`);
+      server.marks.push(`${id}:${body.from_sorted_list ?? 'left out'}`);
       server.counted.set(id, {
         id: `d${server.log.length}`,
         decision: body.decision,
@@ -146,15 +154,31 @@ export let queue: AnswerQueue;
 export const rows = (): ListedRecord[] =>
   NAMES.map((id, rank) => {
     const mine = !server.counted.has(id) && !server.byOthers.has(id);
-    return {id, articleId: `article-${id}`, name: id.toUpperCase(), rank, awaitsMe: mine, queued: mine};
+    const at = server.sorted?.at ?? null;
+    return {
+      id,
+      articleId: `article-${id}`,
+      name: id.toUpperCase(),
+      rank: server.sorted?.ids.indexOf(id) ?? rank,
+      order: at,
+      awaitsMe: mine,
+      queued: mine,
+    };
   });
 export const list = (options: {started?: boolean; begun?: number} = {}) =>
   queue.list({
-    records: rows(),
+    records: rows().filter(({id}) => !server.gone.has(id)),
+    order: server.sorted?.at ?? null,
     undoable: server.undoable(),
     started: options.started ?? true,
     begun: options.begun ?? queue.mark(),
   });
+
+/** A sorted list with `first` before the others, read by the queue at once. */
+export function sort(at: string, ...first: string[]) {
+  server.sorted = {at, ids: [...first, ...NAMES.filter((id) => !first.includes(id))]};
+  list();
+}
 
 export function start(options: {started?: boolean} = {}) {
   queue = createAnswerQueue({
@@ -186,7 +210,7 @@ export const open = () => queue.snapshot().open?.id ?? null;
 export const press = (decision: Decision['decision'], extra: {note?: string; aiSuggestionId?: string; exclusionReason?: string} = {}) =>
   queue.answer(open() ?? 'none', {decision, ...extra});
 export const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
-export const ref = (id: string) => ({id, articleId: `article-${id}`, name: id.toUpperCase(), rank: NAMES.indexOf(id)});
+export const ref = (id: string) => ({id, articleId: `article-${id}`, name: id.toUpperCase(), rank: NAMES.indexOf(id), order: null});
 
 /** A new server and queue for each test of the file, with the list read. */
 export function setUpAnswerServer() {

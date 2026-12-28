@@ -61,7 +61,7 @@ function mount(values: Parameters<typeof createProtocolServer>[0] = {}) {
     return (
       <>
         <ProtocolHeaderActions doc={doc} projectName="Heart" saveIsSecond={false} amendAsked={null} />
-        <ProtocolNotices doc={doc} />
+        <ProtocolNotices doc={doc} readerNote={null} />
         <ProtocolSection doc={doc} section="question" registerSection={noop} />
         <ProtocolSection doc={doc} section="eligibility" registerSection={noop} />
         <Profiler id="methods" onRender={() => (box.methods += 1)}>

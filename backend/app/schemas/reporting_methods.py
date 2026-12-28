@@ -63,6 +63,24 @@ class MethodsPhaseFacts(BaseModel):
     )
 
 
+class MethodsSorting(BaseModel):
+    """Whether a person's own sorted list brought the records they answered at title and abstract.
+
+    From the answers that count now, each with what was stored with it. All four are null while
+    two people decide and records wait: a figure would tell one how far the other is.
+    """
+
+    answers: int | None
+    sorted_answers: int | None = Field(
+        description="Answers on records that a sorted list brought; the others came in random "
+        "order or are `unrecorded`."
+    )
+    unrecorded: int | None = Field(description="Answers given before the order was stored.")
+    versions: list[int] | None = Field(
+        description="The versions of the sorting behind `sorted_answers`, ascending."
+    )
+
+
 class MethodsSearchWithoutRecords(BaseModel):
     """A live search that brought no records: zero results, or records left out for a reason.
 
@@ -115,4 +133,7 @@ class MethodsFactsRead(BaseModel):
     searches_without_records: list[MethodsSearchWithoutRecords] = Field(
         description="Searches that brought no records, oldest search date first. None of them "
         "is in `counts` or `sources`."
+    )
+    sorting: MethodsSorting | None = Field(
+        default=None, description="Null while nobody has chosen who decides."
     )

@@ -29,7 +29,6 @@ export const layout = {
     navOverview: 'Overview',
     navPlanning: 'Planning & Protocol',
     navProtocol: 'Protocol',
-    navSources: 'Sources',
     navArticles: 'Articles',
     navScreening: 'Screening',
     navDataExtraction: 'Data extraction',

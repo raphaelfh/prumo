@@ -63,6 +63,11 @@ export interface StrategyDraft extends StrategyReading {
   conflict: StrategySession['conflict'];
   useTheirs(): void;
   retry(): void;
+  /**
+   * What is unsaved waits for something that lasts: a save failed and none has worked since, a conflict,
+   * or a text the server refuses. False during the ordinary second between an edit and its save.
+   */
+  held: boolean;
   /** Nothing is unsaved that leaving the section would not send. */
   sentOnLeave: boolean;
   /** Grows when the document is replaced from outside its editor, which then starts again. */
@@ -156,7 +161,7 @@ export function useStrategyDraft(projectId: string, enabled: boolean, visible: b
       const over = (base: StrategyRead | null) => mine && {document: mine.document, base};
       if (result.ok) {
         put(result.data);
-        patch({local: over(result.data), status: 'idle', lost: [], own: result.data.row_version});
+        patch({local: over(result.data), status: 'idle', failure: null, lost: [], own: result.data.row_version});
         // It said the opposite, and the strategy need not be opened for it to go.
         toast.dismiss(notSavedToastId(projectId));
         if (result.data.query_text !== previousQuery) readSearchesAgain();
@@ -259,12 +264,14 @@ export function useStrategyDraft(projectId: string, enabled: boolean, visible: b
   const edit: StrategyDraft['edit'] = (next, from) => {
     if (!page || current().conflict) return false;
     abandoned.current = false;
-    const {local, status} = current();
+    const {local, status, failure} = current();
     const base = from !== undefined ? from : followsServer(current(), server) ? server : (local?.base ?? null);
     clearDelay();
     patch({
       local: {document: next, base},
       status: status === 'failed' ? 'idle' : status,
+      // Over a saved strategy a new edit starts afresh, whatever an earlier one met.
+      failure: isDirty(current()) ? failure : null,
       timer: window.setTimeout(flush, SAVE_DELAY_MS),
     });
     return true;
@@ -310,6 +317,7 @@ export function useStrategyDraft(projectId: string, enabled: boolean, visible: b
       flush();
     },
     unsaved,
+    held: unsaved && (session.refused || session.conflict !== null || session.failure !== null),
     sentOnLeave: (state === 'waiting' || state === 'saving') && !session.refused,
     revision: session.revision,
     restarts: session.restarts,

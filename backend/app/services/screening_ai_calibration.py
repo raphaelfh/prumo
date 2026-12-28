@@ -3,7 +3,9 @@
 A report only: nothing here writes a decision (constitution IX, the AI never decides).
 The comparison runs over the blind PREFIX of the queue: the longest run of records, from
 the start, whose outcome was reached with the AI hidden (``hidden_outcome``, THE
-predicate). Positive = include or maybe, on both sides. Every prefix-derived figure is
+predicate) and that no sorted list brought to anybody who answered it. Which records a sorted
+list brings depends on how relevant they look, so a run past the first of them would lean to
+the relevant ones. Positive = include or maybe, on both sides. Every prefix-derived figure is
 returned to managers only: the prefix boundary would show which queue position is pending,
 in conflict or AI-exposed.
 """
@@ -81,6 +83,12 @@ def hidden_outcome(snapshot: AssignmentSnapshot) -> bool:
     return not any(d.ai_visible_at_decision for d in snapshot.decisions)
 
 
+def _sorted_list_brought(snapshot: AssignmentSnapshot) -> bool:
+    """A current answer was given on the record from a sorted list. An answer of before that was
+    stored came from the random order."""
+    return any((d.sorting_version or 0) > 0 for d in snapshot.decisions)
+
+
 def _figure(successes: int, n: int) -> CalibrationFigure | None:
     interval = wilson_interval(successes, n)
     if interval is None:
@@ -150,7 +158,7 @@ class ScreeningCalibrationService:
         prefix: list[QueueEntry] = []
         for entry in queue:
             snapshot = snapshots.get(entry.assignment_id)
-            if snapshot is None or not hidden_outcome(snapshot):
+            if snapshot is None or not hidden_outcome(snapshot) or _sorted_list_brought(snapshot):
                 break
             prefix.append(entry)
         rows = await self.repo.suggestions_by_key(project_id, [e.assignment_id for e in prefix])
