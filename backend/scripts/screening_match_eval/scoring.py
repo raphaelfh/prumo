@@ -150,11 +150,14 @@ def _figures(rows: Sequence[Reading], rule: MatchRule) -> dict[str, Any]:
     }
 
 
-def _block(rows: Sequence[Reading]) -> dict[str, Any]:
+def _block(rows: Sequence[Reading], failed: Sequence[bool]) -> dict[str, Any]:
+    """``failed``: for each record that could not be read, whether it was kept."""
     findings = sum(row.findings for row in rows)
     return {
         "read": len(rows),
         "kept_read": sum(row.kept for row in rows),
+        "failed": len(failed),
+        "kept_failed": sum(failed),
         "findings_lost": sum(row.lost for row in rows) / findings if findings else None,
         **{rule: _figures(rows, rule) for rule in RULES},
     }
@@ -179,7 +182,7 @@ def build_report(
     rows: Sequence[Reading],
     *,
     repeats: Sequence[tuple[Reading, Reading]],
-    failed: Mapping[str, int],
+    failed: Sequence[tuple[str, bool]],
     about: Mapping[str, Any],
 ) -> dict[str, Any]:
     deciding = [row for row in rows if row.role == "deciding"]
@@ -187,8 +190,7 @@ def build_report(
         {
             "review": one[0].review,
             "role": one[0].role,
-            "failed": failed.get(one[0].review, 0),
-            **_block(one),
+            **_block(one, [kept for review, kept in failed if review == one[0].review]),
         }
         for one in _by_review(rows)
     ]
@@ -199,7 +201,8 @@ def build_report(
             if r["role"] == "deciding"
         ]
     )
-    overall = _block(deciding)
+    names = {row.review for row in deciding}
+    overall = _block(deciding, [kept for review, kept in failed if review in names])
     figures = overall[rule or "overall"]
     low, excluded = figures["kept_under_30"], figures["kept_suggested_exclude"]
     return {
@@ -214,7 +217,7 @@ def build_report(
         },
         "deciding": overall,
         "reviews": reviews,
-        "failed": sum(failed.values()),
+        "failed": len(failed),
         "read_twice": _repeated(repeats),
     }
 
@@ -237,6 +240,7 @@ def _row(name: str, block: Mapping[str, Any], rule: MatchRule) -> str:
         name,
         RULE_NAMES[rule],
         f"{block['read']} ({block['kept_read']})",
+        f"{block['failed']} ({block['kept_failed']})",
         _number(figures["average_precision"]),
         _percent(figures["unread_at_95"]),
         _percent(figures["kept_under_30"]),
@@ -252,6 +256,7 @@ _HEAD = [
     "Review",
     "Match is",
     "Read (kept)",
+    "Not read (kept)",
     "Average precision",
     "Left unread at 95% of kept",
     f"Kept with a match under {LOW_MATCH}",
@@ -282,16 +287,30 @@ def _verdict(report: Mapping[str, Any]) -> list[str]:
     else:
         first = "**The rule: the mean of the criteria is better.** `MATCH_RULE` changes to `mean`."
     low, excluded = report["stops"]["kept_under_30"], report["stops"]["kept_suggested_exclude"]
+
+    def said(figure: Mapping[str, Any], stop: str) -> str:
+        if figure["share"] is None:
+            return "Not known: no kept record was read."
+        return f"**STOP: {stop}**" if figure["stop"] else "Fine."
+
     return [
         first,
         "",
         f"- Kept records with a match under {LOW_MATCH}: {_percent(low['share'])} (limit "
-        f"{MAX_KEPT_LOW:.0%}). "
-        + ("**STOP: talk before merging the first pull request.**" if low["stop"] else "Fine."),
+        f"{MAX_KEPT_LOW:.0%}). {said(low, 'talk before merging the first pull request.')}",
         f"- Kept records suggested Exclude: {_percent(excluded['share'])} (limit "
-        f"{MAX_KEPT_EXCLUDED:.0%}). "
-        + ("**STOP: talk before merging the second one.**" if excluded["stop"] else "Fine."),
+        f"{MAX_KEPT_EXCLUDED:.0%}). {said(excluded, 'talk before merging the second one.')}",
     ]
+
+
+def trial_text(report: Mapping[str, Any]) -> str:
+    """The figures of the review for trying the prompt, one below the other for a Terminal."""
+    lines = []
+    for block in report["reviews"]:
+        for rule in RULES:
+            cells = _row(block["review"], block, rule).strip("| ").split(" | ")
+            lines += [f"{name}: {cell}" for name, cell in zip(_HEAD, cells, strict=True)] + [""]
+    return "\n".join(lines)
 
 
 def report_markdown(report: Mapping[str, Any]) -> str:

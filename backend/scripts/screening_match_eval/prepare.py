@@ -105,6 +105,7 @@ class _Found:
         self.question: str | None = None
         self.criteria: list[MatchCriterion] = []
         self.studies: list[tuple[MatchRecord, Step]] = []
+        self.labels: set[tuple[str, Step]] = set()  # as written, and as read
 
 
 # --- reading the Cochrane files -----------------------------------------------------------
@@ -142,19 +143,21 @@ def _facts(row: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _collect(node: Any, review: str, step: Step | None, into: dict[str, _Found]) -> None:
-    """Walk rows and nested json. ``review`` and ``step`` come from the file or the key above."""
+def _collect(node: Any, review: str, label: object, into: dict[str, _Found]) -> None:
+    """Walk rows and nested json. ``review`` and ``label`` come from the file or the key above."""
     if isinstance(node, list):
         for item in node:
-            _collect(item, review, step, into)
+            _collect(item, review, label, into)
         return
     if not isinstance(node, Mapping):
         return
     facts = _facts(node)
     review = str(facts["review"]) if "review" in facts else review
-    own = step_of(facts["label"]) if "label" in facts else step
+    label = facts.get("label", label)
+    own = step_of(label)
     if "abstract" in facts and "title" in facts and own is not None:
         into[review].studies.append((_record(facts), own))
+        into[review].labels.add((str(label), own))
     if "criteria" in facts and not into[review].criteria:
         found = into[review]
         found.criteria = _criteria(facts["criteria"], facts.get("exclusion"))
@@ -163,9 +166,9 @@ def _collect(node: Any, review: str, step: Step | None, into: dict[str, _Found])
         found.title = str(title or review)
     for key, value in node.items():
         if isinstance(value, list | dict):
-            named = step_of(key) if not str(key).replace(".", "").isdigit() else None
-            inner = str(key) if isinstance(value, dict) and named is None else review
-            _collect(value, inner, named or own, into)
+            named = not str(key).replace(".", "").isdigit() and step_of(key) is not None
+            inner = str(key) if isinstance(value, dict) and not named else review
+            _collect(value, inner, key if named else label, into)
 
 
 def _year(value: object) -> int | None:
@@ -210,11 +213,10 @@ def _criteria(text: Any, exclusion: Any) -> list[MatchCriterion]:
     ]
 
 
-def _named_by_file(path: Path) -> tuple[str, Step | None]:
+def _named_by_file(path: Path) -> tuple[str, str | None]:
     """A file for one review names it; ``CD01/included.csv`` names the step, its folder the review."""
-    step = step_of(path.stem)
-    if step is not None or _name(path.stem) in _FILES_ABOUT_NOTHING:
-        return path.parent.name, step
+    if step_of(path.stem) is not None or _name(path.stem) in _FILES_ABOUT_NOTHING:
+        return path.parent.name, path.stem
     return path.stem, None
 
 
@@ -244,6 +246,7 @@ def _cochrane(folder: Path) -> tuple[list[EvalReview], list[str]]:
             _collect(_rows(path), *_named_by_file(path), other)
             for name in lacking & {n for n, review in other.items() if review.criteria}:
                 other[name].studies = found[name].studies
+                other[name].labels = found[name].labels
                 found[name] = other[name]
 
     usable: list[EvalReview] = []
@@ -265,6 +268,10 @@ def _cochrane(folder: Path) -> tuple[list[EvalReview], list[str]]:
         )
     chosen = random.Random(SEED).sample(usable, COCHRANE_REVIEWS)
     chosen[0].role = "trial"
+    labels = {pair for review in chosen for pair in found[review.id].labels}
+    print("The labels of the Cochrane files, and how they were read:")
+    for written, step in sorted(labels):
+        print(f"  {written} = {'not kept' if step == 'title_abstract' else 'kept'}")
     return chosen, notes
 
 
@@ -387,7 +394,10 @@ def main(argv: Sequence[str]) -> int:
     args = parser.parse_args(argv)
     out = outside_the_code(args.out)
     if (out / "frozen.json").exists():
-        raise SystemExit(f"The reviews in {out} were already read. Choose a new folder.")
+        raise SystemExit(
+            f"The reviews in {out} are ready and were already read. Go on with step 5. For a "
+            "changed prompt they cannot be used again, in another folder either."
+        )
     reviews, notes = _cochrane(Path(args.cochrane).expanduser().resolve())
     reviews += [_synergy(Path(args.synergy).expanduser(), source) for source in SYNERGY]
     save_set(out, EvalSet(notes=notes, reviews=reviews))

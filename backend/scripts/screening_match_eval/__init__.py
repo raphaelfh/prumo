@@ -9,9 +9,16 @@ def without_env() -> None:
     """Keep ``.env`` files and the shell's keys out of the app's settings, for this process.
 
     A command calls it before anything of the app is loaded: the settings are read on import,
-    and their required fields get a value that leads nowhere.
+    and their required fields get a value that leads nowhere. The providers' own clients read
+    the shell too: a host set there for another program would get the key and the records.
     """
+    import os
+
     from pydantic_settings import BaseSettings, InitSettingsSource
+
+    for name in list(os.environ):
+        if name.startswith(("OPENAI_", "ANTHROPIC_", "GOOGLE_", "GEMINI_", "OLLAMA_")):
+            del os.environ[name]
 
     usual = BaseSettings.__init__
 

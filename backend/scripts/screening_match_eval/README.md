@@ -30,7 +30,8 @@ branch onto the window, and press Enter. Then paste this and press Enter:
 uv sync --frozen --extra dev
 ```
 
-Stay in this window until the end.
+Stay in this window until the end. If it says `command not found: uv`, that program is missing:
+ask whoever helps you with prumo to install it.
 
 ## 3. Prepare the records (no AI, no key)
 
@@ -42,6 +43,9 @@ PYTHONPATH=scripts uv run python -m screening_match_eval.prepare --cochrane ~/pr
 - For the two marked REPORTED, open the link and compare the criteria with the method section of
   the paper. We typed them from the abstracts. If one is wrong, say so now: after the first run
   they may not change.
+- At the top stand the labels of the Cochrane files and how they were read. Kept must mean kept at
+  title and abstract, whatever happened at full text. If a line looks wrong to you, stop and ask:
+  every figure rests on it.
 - If it says `Only ... usable Cochrane reviews were found`, nothing is broken. The page does not
   say how its files look inside, so the tool may not know a column. Send the whole text to whoever
   helps you with prumo. If it says that the reviews `have no selection criteria`, first download the
@@ -83,20 +87,27 @@ PYTHONPATH=scripts uv run python -m screening_match_eval.runner --data ~/prumo-c
 
 It stops and asks three times. Type `yes` and Enter to go on; anything else stops it.
 
-1. **Before anything is sent**, with the calls, tokens and price.
+1. **Before anything is sent**, with the calls, the tokens, the price, and the most this start can
+   cost.
 2. **After 20 records**, with what they really cost and what the rest will cost.
 3. **After the trial review**, with its figures. That review never counts: it is the last moment to
    say that the prompt must change. After this `yes` it may not change for these reviews.
 
-`--budget-tokens` is a limit for one start. When it is reached, the run stops by itself.
+`--budget-tokens` is a hard limit for one start; each new start has its own. The run stops by itself
+before a record that could pass it. A request that failed without saying what it cost counts as the
+most it can cost. At the prices of step 4, 8,000,000 tokens are never more than US$ 9.60 with Luna,
+US$ 40 with Haiku and US$ 96 with Terra; what you should expect is in the table. One record is only
+sent when about 75,000 tokens are still free, so a limit under that sends nothing.
 
 ## 6. Stop and go on
 
 - To stop: press Control and C together.
 - To go on: run the command of step 5 again, the same one. In a new Terminal window do step 2 and
-  the key line first. Records already read are not read or paid again.
-- `The provider refused the call`: check the key, the credit and the model on its page. With 429,
-  wait some minutes. Then start the same command again.
+  the key line first. Records already read are not read or paid again; only the one that was being
+  read when you stopped may be.
+- Use one window at a time. A second one is refused.
+- `The provider refused the call`: check the key, the credit and the model on its page. With 429 it
+  has already waited twice: wait some minutes more. Then start the same command again.
 
 ## 7. The result
 
@@ -105,7 +116,9 @@ It ends with `Done` and the place of `report.md`. Open that file. At the top sta
 - which rule won, by the rule fixed before the run;
 - the two figures with their limits. If one says **STOP**, do not merge: talk about it first.
 
-If it says that some records could not be read, run the command once more to try those again.
+If it says that some records could not be read, run the command once more to try those again. They
+stand in no figure, and neither do records without an abstract. The report gives no margin of error:
+six reviews are few.
 
 Send `report.md` back. It holds figures and names of reviews, no text of a record, and goes to
 `docs/reference/screening-match-comparison.md`. Do not share the folders `cochrane`, `synergy`,

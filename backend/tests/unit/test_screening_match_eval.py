@@ -5,19 +5,28 @@ No model is ever called: the runner is given a stub in place of the call and of 
 
 from __future__ import annotations
 
+import asyncio
 import csv
+import fcntl
 import io
 import json
 import os
+import signal
 import subprocess
 import sys
+import time
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
+from openai import AsyncOpenAI
 from pydantic_ai.exceptions import ModelHTTPError
+from pydantic_ai.models import override_allow_model_requests
+from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.providers.openai import OpenAIProvider
 from screening_match_eval import prepare, runner, scoring
 from screening_match_eval.manifest import (
     SYNERGY,
@@ -37,8 +46,9 @@ from screening_match_eval.scoring import (
     unread_at_95,
 )
 
-from app.llm.extractor import LlmUsage
+from app.llm.extractor import CallOptions, LlmUsage, attach_failed_usage, extract_structured
 from app.llm.prompts import screening_match as prompt
+from app.llm.provider import build_model
 from app.schemas.screening_match import MatchCriterion, MatchFinding, MatchOutput, MatchRecord
 
 BACKEND = Path(__file__).parents[2]
@@ -141,7 +151,7 @@ def test_the_two_stop_figures_worked_by_hand() -> None:
     rows += _readings("reported", [(0, True, "exclude")] * 50, "s")
     rows += _readings("trial", [(0, True, "exclude")] * 50, "t")
 
-    report = scoring.build_report(rows, repeats=[], failed={}, about={})
+    report = scoring.build_report(rows, repeats=[], failed=[], about={})
 
     # 4 of 120 kept records under 30, and the same 4 suggested Exclude
     assert report["rule"] == "overall"
@@ -158,8 +168,29 @@ def test_the_two_stop_figures_worked_by_hand() -> None:
             [*[(80, True, "include")] * 8, (29, True, "exclude"), (29, True, "unsure")],
             f"r{i}",
         ) + _readings("deciding", [(10, False, "exclude")], f"r{i}")
-    stops = scoring.build_report(worse, repeats=[], failed={}, about={})["stops"]
+    stops = scoring.build_report(worse, repeats=[], failed=[], about={})["stops"]
     assert (stops["kept_under_30"]["stop"], stops["kept_suggested_exclude"]["stop"]) == (True, True)
+
+
+def test_a_figure_without_a_record_is_not_called_fine() -> None:
+    text = scoring.report_markdown(scoring.build_report([], repeats=[], failed=[], about={}))
+
+    assert "Fine." not in text
+    assert text.count("Not known") == 2
+
+
+def test_the_report_names_the_records_that_were_not_read_and_how_many_were_kept() -> None:
+    rows = _readings("deciding", [(80, True, "include"), (10, False, "exclude")], "r")
+    failed = [("r", True), ("r", True), ("r", False), ("t", True)]
+
+    report = scoring.build_report(rows, repeats=[], failed=failed, about={})
+
+    assert report["failed"] == 4
+    (review,) = report["reviews"]
+    assert (review["failed"], review["kept_failed"]) == (3, 2)
+    assert (report["deciding"]["failed"], report["deciding"]["kept_failed"]) == (3, 2)
+    text = scoring.report_markdown(report)
+    assert "Not read (kept)" in text and "| 3 (2) |" in text
 
 
 # --- the runner, with a stub in place of the model ----------------------------------------
@@ -212,14 +243,18 @@ class Stub:
         self.built: list[tuple[str, str, str]] = []
         self.tokens = tokens
         self.fail: BaseException | None = None
+        self.options: CallOptions | None = None
 
     def build(self, provider: str, model: str, *, api_key: str, allow_global_key: bool) -> str:
         assert allow_global_key is False
         self.built.append((provider, model, api_key))
         return "model"
 
-    async def call(self, *, output_model: type[Any], user_prompt: str, **_: Any) -> Any:
+    async def call(
+        self, *, output_model: type[Any], user_prompt: str, options: CallOptions, **_: Any
+    ) -> Any:
         assert output_model is MatchOutput
+        self.options = options
         self.sent.append(user_prompt)
         if self.fail is not None:
             raise self.fail
@@ -362,8 +397,7 @@ def test_a_no_after_the_trial_leaves_the_prompt_free(folders: tuple[Path, Path])
 def test_the_budget_stops_the_run_and_a_second_start_goes_on(
     folders: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setattr(runner, "TOKENS_OUT", 0)
-    monkeypatch.setattr(runner, "_tokens_in", lambda _: 100)
+    monkeypatch.setattr(runner, "_most_tokens", lambda _: 100)
     first = Stub(tokens=100)
 
     assert _start(folders, first, budget=1_250) != 0
@@ -427,7 +461,7 @@ def test_changed_reviews_are_refused_after_the_first_deciding_run(
     assert stub.sent == []
 
 
-@pytest.mark.parametrize("status", [401, 402, 403, 404, 429])
+@pytest.mark.parametrize("status", [401, 402, 403, 404])
 def test_a_refused_key_stops_at_once_and_is_not_stored_as_read(
     folders: tuple[Path, Path], status: int, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -443,12 +477,251 @@ def test_a_refused_key_stops_at_once_and_is_not_stored_as_read(
     assert len(whole.sent) == 30
 
 
+def test_too_fast_waits_twice_then_stops(
+    folders: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waited: list[float] = []
+    monkeypatch.setattr(runner.time, "sleep", waited.append)
+    stub = Stub()
+    stub.fail = ModelHTTPError(429, "gpt")
+
+    assert _start(folders, stub) != 0
+
+    assert len(stub.sent) == 3 and waited == list(runner.PAUSES)
+
+
 def test_five_failures_in_a_row_stop_the_run(folders: tuple[Path, Path]) -> None:
     stub = Stub()
     stub.fail = RuntimeError("x")
 
     assert _start(folders, stub) != 0
     assert len(stub.sent) == 5
+
+
+# --- the limit on money --------------------------------------------------------------------
+
+
+def _one_task() -> runner.Task:
+    return runner._tasks(_set(), "openai", "gpt-5.6-luna")[0]
+
+
+def _provider(answer: Callable[[], httpx.Response], seen: list[dict[str, Any]]) -> OpenAIChatModel:
+    """The real client and model of the app, on a transport that never leaves the process."""
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return answer()
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(handle))
+    client = AsyncOpenAI(api_key="a-test-key", http_client=http)
+    profile = build_model("openai", "gpt-5.6-luna", api_key="a", allow_global_key=False).profile
+    return OpenAIChatModel(
+        "gpt-5.6-luna", provider=OpenAIProvider(openai_client=client), profile=profile
+    )
+
+
+def _answer(tokens_in: int, tokens_out: int, finish: str = "stop") -> httpx.Response:
+    message = {"role": "assistant", "content": "{}"}
+    return httpx.Response(
+        200,
+        json={
+            "id": "r",
+            "object": "chat.completion",
+            "created": 1,
+            "model": "m",
+            "choices": [{"index": 0, "finish_reason": finish, "message": message}],
+            "usage": {
+                "prompt_tokens": tokens_in,
+                "completion_tokens": tokens_out,
+                "total_tokens": tokens_in + tokens_out,
+            },
+        },
+    )
+
+
+def _read(answer: Callable[[], httpx.Response]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    seen: list[dict[str, Any]] = []
+    model = _provider(answer, seen)
+    with override_allow_model_requests(True):  # the transport above answers, nothing leaves
+        row = asyncio.run(runner._read(_one_task(), call=extract_structured, model=model))
+    return row, seen
+
+
+def test_a_failed_request_is_never_sent_again_unseen() -> None:
+    row, seen = _read(lambda: httpx.Response(500, json={"error": {"message": "x"}}))
+
+    assert (len(seen), row["error"]) == (1, "HTTP 500")
+
+
+def test_every_request_has_a_ceiling_and_one_record_stays_under_its_most() -> None:
+    most = runner._most_tokens(_one_task())
+    # An answer that never fits the shape, as long as it may be: every correction is paid.
+    row, seen = _read(lambda: _answer(5_000, runner.MOST_TOKENS_OUT))
+
+    assert len(seen) == runner.REQUESTS_PER_RECORD
+    assert {body["max_completion_tokens"] for body in seen} == {runner.MOST_TOKENS_OUT}
+    assert row["tokens_out"] == len(seen) * runner.MOST_TOKENS_OUT
+    assert row["tokens_in"] + row["tokens_out"] <= most
+
+
+def test_a_cut_answer_is_not_asked_again() -> None:
+    row, seen = _read(lambda: _answer(5_000, runner.MOST_TOKENS_OUT, finish="length"))
+
+    assert (len(seen), row["error"]) == (1, "UnfinishedReplyError")
+    assert row["tokens_out"] == runner.MOST_TOKENS_OUT  # it was paid, and counts
+
+
+@pytest.mark.parametrize("over", [0, 1])
+def test_the_limit_holds_when_every_record_costs_the_most(
+    folders: tuple[Path, Path], over: int
+) -> None:
+    most = runner._most_tokens(_one_task())
+    stub = Stub(tokens=most)
+
+    assert _start(folders, stub, budget=3 * most + over) != 0
+
+    assert len(stub.sent) == 3
+
+
+def test_a_limit_too_small_for_one_record_sends_nothing_and_names_the_least(
+    folders: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    stub = Stub()
+
+    assert _start(folders, stub, budget=1_000) != 0
+
+    assert (stub.sent, stub.built) == ([], [])
+    assert f"{runner._most_tokens(_one_task()):,}" in capsys.readouterr().out
+
+
+def test_a_call_whose_cost_is_unknown_counts_as_the_most(folders: tuple[Path, Path]) -> None:
+    most = runner._most_tokens(_one_task())
+    stub = Stub()
+    stub.fail = TimeoutError()  # it may have been paid; nobody says how much
+
+    assert _start(folders, stub, budget=2 * most + 10) != 0
+
+    assert len(stub.sent) == 2
+
+
+def test_tokens_of_a_refused_call_are_kept(folders: tuple[Path, Path]) -> None:
+    stub = Stub()
+    stub.fail = ModelHTTPError(402, "gpt")
+    attach_failed_usage(stub.fail, LlmUsage(700, 30))
+
+    assert _start(folders, stub) != 0
+
+    (line,) = (folders[1] / "replies.jsonl").read_text(encoding="utf-8").splitlines()
+    assert (json.loads(line)["tokens_in"], json.loads(line)["tokens_out"]) == (700, 30)
+
+
+def test_the_first_question_shows_the_most_this_start_can_cost(
+    folders: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    _start(folders, Stub(), say=lambda _: "no", budget=8_000_000)
+    # all of them output, at US$ 1.20 a million
+    assert "never more than US$ 9.60" in capsys.readouterr().out
+
+    _start(folders, Stub(), "--model", "gpt-5.6-sol", say=lambda _: "no")
+    shown = capsys.readouterr().out
+    assert "no price" in shown and "US$ 0" not in shown
+
+
+def test_failed_calls_do_not_make_the_rest_look_cheap() -> None:
+    cost = runner.Cost((1.0, 1.0))
+    for _ in range(20):
+        cost.add(1_000, 500)
+        cost.add(0, 0)
+
+    assert cost.expected([_one_task()]) == (1_000, 500)
+
+
+def test_what_earlier_starts_used_is_shown_with_failed_calls_in_it(
+    folders: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    broken = Stub()
+    broken.fail = ModelHTTPError(402, "gpt")
+    attach_failed_usage(broken.fail, LlmUsage(700, 0))
+    _start(folders, broken)
+    _start(folders, broken)
+    capsys.readouterr()
+
+    _start(folders, Stub(), say=lambda _: "no")
+
+    assert "Used so far: 1,400 tokens in" in capsys.readouterr().out
+
+
+def test_two_windows_never_pay_for_the_same_records(folders: tuple[Path, Path]) -> None:
+    folders[1].mkdir()
+    stub = Stub()
+    with (folders[1] / "running.lock").open("w") as other:
+        fcntl.flock(other, fcntl.LOCK_EX)
+        with pytest.raises(SystemExit, match="Another window"):
+            _start(folders, stub)
+    assert (stub.sent, stub.built) == ([], [])
+
+    assert _start(folders, stub) == 0
+
+
+# --- stop and go on ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("at_question", [0, 1])
+def test_control_c_at_a_question_stops_at_once_and_says_so(
+    folders: tuple[Path, Path], at_question: int, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A real signal: inside the event loop it would wait for the next call."""
+    asked: list[str] = []
+
+    def say(question: str) -> str:
+        asked.append(question)
+        if len(asked) > at_question:
+            os.kill(os.getpid(), signal.SIGINT)
+            time.sleep(0.05)
+        return "yes"
+
+    stub = Stub()
+    assert _start(folders, stub, say=say) == 2
+
+    assert len(stub.sent) == 5 * at_question
+    assert len(asked) == at_question + 1
+    assert not (folders[0] / "frozen.json").exists()
+    assert "You stopped it." in capsys.readouterr().out
+
+
+def test_control_c_during_a_call_keeps_what_was_read(folders: tuple[Path, Path]) -> None:
+    class Slow(Stub):
+        async def call(self, **given: Any) -> Any:
+            if len(self.sent) == 3:
+                os.kill(os.getpid(), signal.SIGINT)
+                await asyncio.sleep(5)
+            return await super().call(**given)
+
+    assert _start(folders, Slow()) == 2
+    whole = Stub()
+    assert _start(folders, whole) == 0
+    assert len(whole.sent) == 27
+
+
+def test_the_trial_figures_show_before_the_prompt_freezes_also_on_a_later_start(
+    folders: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    answers = iter(["yes", "no"])
+    _start(folders, Stub(), say=lambda _: next(answers))
+    capsys.readouterr()
+
+    shown: list[str] = []
+    answers = iter(["yes", "no"])
+
+    def say(_: str) -> str:
+        shown.append(capsys.readouterr().out)
+        return next(answers)
+
+    _start(folders, Stub(), say=say)
+
+    assert "The trial review is read" in shown[1]
+    assert "Average precision" in shown[1]
+    assert "cannot decide" not in shown[1] and "Fine." not in shown[1]
 
 
 def test_an_unknown_model_is_refused(folders: tuple[Path, Path]) -> None:
@@ -476,6 +749,10 @@ def test_the_command_reads_no_env_file_and_no_other_key(folders: tuple[Path, Pat
         "except SystemExit as end:\n    assert not end.code, end.code\n"
         "from app.core.config import settings\n"
         "assert not settings.OPENAI_API_KEY, 'a key of the shell was read'\n"
+        "from app.llm.provider import build_model\n"
+        "for one, model in (('openai', 'gpt-5.6-luna'), ('anthropic', 'claude-haiku-4-5')):\n"
+        "    url = str(build_model(one, model, api_key='k', allow_global_key=False).client.base_url)\n"
+        "    assert f'api.{one}.com' in url, url\n"
         "assert not [p for p in seen if p.endswith('.env')], 'an .env file was opened'\n"
         "print('CLEAN')\n"
     )
@@ -485,7 +762,13 @@ def test_the_command_reads_no_env_file_and_no_other_key(folders: tuple[Path, Pat
     done = subprocess.run(
         [sys.executable, "-c", watch, *argv],
         cwd=BACKEND,
-        env={**os.environ, "PYTHONPATH": "scripts:.", "OPENAI_API_KEY": "from-the-shell"},
+        env={
+            **os.environ,
+            "PYTHONPATH": "scripts:.",
+            "OPENAI_API_KEY": "from-the-shell",
+            "OPENAI_BASE_URL": "http://elsewhere.invalid/v1",
+            "ANTHROPIC_BASE_URL": "http://elsewhere.invalid",
+        },
         capture_output=True,
         text=True,
         check=False,
@@ -659,6 +942,20 @@ def test_prepare_names_the_columns_it_could_not_read_and_no_content(tmp_path: Pa
     assert "strange.csv: foo, bar" in said and "private words" not in said
 
 
+def test_prepare_shows_how_each_label_was_read(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The page does not say what a label means, so the person can see what was made of it."""
+    argv = (_cochrane(tmp_path / "c"), _synergy(tmp_path / "s"))
+
+    assert _prepare(*argv, tmp_path / "data") == 0
+
+    shown = capsys.readouterr().out
+    assert "included = kept" in shown
+    assert "excluded after full-text screening = kept" in shown
+    assert "excluded during title and abstract screening = not kept" in shown
+
+
 def test_prepare_refuses_another_synergy_version_and_a_folder_already_used(tmp_path: Path) -> None:
     cochrane = _cochrane(tmp_path / "c")
     with pytest.raises(SystemExit, match="1.0"):
@@ -667,8 +964,10 @@ def test_prepare_refuses_another_synergy_version_and_a_folder_already_used(tmp_p
     good = _synergy(tmp_path / "s")
     assert _prepare(cochrane, good, tmp_path / "data") == 0
     (tmp_path / "data" / "frozen.json").write_text("{}", encoding="utf-8")
-    with pytest.raises(SystemExit, match="new folder"):
+    with pytest.raises(SystemExit, match="Go on with step 5") as stopped:
         _prepare(cochrane, good, tmp_path / "data")
+    # A new folder would hold the same reviews, free for a changed prompt.
+    assert "new folder" not in str(stopped.value.code)
 
 
 def test_a_label_is_read_only_when_it_is_clear() -> None:

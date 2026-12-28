@@ -18,13 +18,21 @@ DECIDING_REVIEWS = COCHRANE_REVIEWS - 1
 READ_TWICE = 100
 FIRST_LOOK = 20  # after so many records the real cost is known, and shown
 
-#: US$ per million tokens in and out, as noted in ``app/llm/models/anthropic.yaml``. Prices
-#: move: the README sends the owner to the provider's page.
+#: US$ per million tokens in and out, from the plan and the notes in
+#: ``app/llm/models/anthropic.yaml``. Prices move: the README sends the owner to the
+#: provider's page.
 PRICES: dict[tuple[str, str], tuple[float, float]] = {
     ("openai", "gpt-5.6-luna"): (0.20, 1.20),
     ("openai", "gpt-5.6-terra"): (2.0, 12.0),
     ("anthropic", "claude-haiku-4-5"): (1.0, 5.0),
 }
+
+#: Named in the report, which is kept in the repository. Licences as their pages said on
+#: 2026-12-27; the owner checks them before downloading.
+SOURCES = (
+    "Cochrane set, Mendeley Data doi.org/10.17632/7sgmg89zb6.1 (CC BY 4.0); "
+    "SYNERGY 1.0, doi.org/10.34894/HE6NAQ (CC0)"
+)
 
 Role = Literal["trial", "deciding", "reported"]
 
