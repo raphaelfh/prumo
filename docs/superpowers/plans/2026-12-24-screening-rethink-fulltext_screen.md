@@ -1,5 +1,5 @@
 ---
-status: in_progress
+status: approved
 last_reviewed: 2026-12-27
 owner: '@raphaelfh'
 ---
