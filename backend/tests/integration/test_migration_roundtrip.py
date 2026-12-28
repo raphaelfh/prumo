@@ -4668,6 +4668,65 @@ async def test_0116_search_strategy_versions_roundtrip(
         _run_alembic("upgrade", "head", database_url=migration_db_url)
 
 
+# --- 0117: the source of a feedback report ------------------------------------
+_R117_REPORT = "01170000-0000-4000-8000-00000000000a"
+_R117_COLUMN = text(
+    "SELECT data_type::text, character_maximum_length, is_nullable::text, column_default::text "
+    "FROM information_schema.columns WHERE table_schema = 'public' "
+    "AND table_name = 'feedback_reports' AND column_name = 'source'"
+)
+_R117_CHECK = text(
+    "SELECT conname::text, convalidated FROM pg_constraint "
+    "WHERE conrelid = 'public.feedback_reports'::regclass AND contype = 'c' "
+    "AND pg_get_constraintdef(oid) LIKE '%in_app%'"
+)
+
+
+@pytest.mark.asyncio
+async def test_0117_source_column_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """A report written before the upgrade reads ``in_app``; the downgrade drops the column."""
+    session = migration_session
+    head_column = [("character varying", 16, "NO", "'in_app'::character varying")]
+    head_check = [("ck_feedback_reports_source_check", True)]
+
+    async def rows(statement: TextClause) -> list[tuple[object, ...]]:
+        found = [tuple(row) for row in (await session.execute(statement)).all()]
+        await session.rollback()
+        return found
+
+    assert await rows(_R117_COLUMN) == head_column
+    assert await rows(_R117_CHECK) == head_check
+    try:
+        _run_alembic("downgrade", "0116_search_strategy_versions", database_url=migration_db_url)
+        assert await rows(_R117_COLUMN) == []
+        assert await rows(_R117_CHECK) == []
+
+        await session.execute(
+            text(
+                "INSERT INTO public.feedback_reports (id, type, description) "
+                f"VALUES ('{_R117_REPORT}', 'bug', 'Written before the upgrade')"
+            )
+        )
+        await session.commit()
+
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        assert await rows(_R117_COLUMN) == head_column
+        assert await rows(_R117_CHECK) == head_check
+        assert await rows(
+            text(f"SELECT source FROM public.feedback_reports WHERE id = '{_R117_REPORT}'")
+        ) == [("in_app",)]
+    finally:
+        # The scratch database is shared by the whole session.
+        await session.rollback()
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        await session.execute(
+            text(f"DELETE FROM public.feedback_reports WHERE id = '{_R117_REPORT}'")
+        )
+        await session.commit()
+
+
 # --- 0120: key terms of screening -------------------------------------------------
 _R120_TABLES = text(
     "SELECT c.relname::text, c.relrowsecurity, "

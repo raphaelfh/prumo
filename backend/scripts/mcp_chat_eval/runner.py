@@ -1,8 +1,9 @@
 """Opt-in live runner of the chat eval against a LOCAL /mcp server.
 
 Builds the fixture, drives a model (pydantic-ai) through the server's tools
-over the ``mcp`` client, scripts the user turns, scores with ``scoring`` and
-writes ``report.json`` / ``report.md``. The model key comes only from
+over the ``mcp`` client (``send_feedback`` is answered here, never forwarded),
+scripts the user turns, scores with ``scoring`` and writes ``report.json`` /
+``report.md``. The model key comes only from
 ``MCP_CHAT_EVAL_ANTHROPIC_API_KEY``. Starts no worker; refuses a non-local
 database or /mcp host. CI drives it with scripted models and stubs only.
 
@@ -24,9 +25,10 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from urllib.parse import urlsplit
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from pydantic_ai import Agent, Tool
 from pydantic_ai.models import Model
@@ -96,9 +98,17 @@ class _Recorder:
             await self._on_interleave()
 
 
+async def _call_tool(client: Any, name: str, arguments: dict[str, Any]) -> Any:
+    """``send_feedback`` is answered here, so a run cannot create a real report."""
+    if name != "send_feedback":
+        return await client.call_tool(name, arguments)
+    canned = {"status": "received", "report_id": str(uuid4())}
+    return SimpleNamespace(structured_content=canned, content=[], is_error=False)
+
+
 def _forwarder(client: Any, name: str, rec: _Recorder) -> Callable[..., Awaitable[Any]]:
     async def forward(**arguments: Any) -> Any:
-        result = await client.call_tool(name, arguments)
+        result = await _call_tool(client, name, arguments)
         structured = result.structured_content
         text = "".join(
             getattr(c, "text", "") for c in result.content if getattr(c, "type", "") == "text"

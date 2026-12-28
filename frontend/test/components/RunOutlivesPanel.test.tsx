@@ -292,7 +292,7 @@ describe('a run that ends while Search is on screen', () => {
   async function endsInSearch(saved: () => void, release: () => void) {
     const said = vi.spyOn(toast, 'error');
     await press('Strategy view');
-    await screen.findByRole('textbox', {name: 'Add a word or a phrase'});
+    await screen.findByRole('textbox', {name: 'Add a term'});
     saved();
     release();
     await act(() => new Promise((resolve) => setTimeout(resolve, 200)));

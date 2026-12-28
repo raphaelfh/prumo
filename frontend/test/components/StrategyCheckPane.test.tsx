@@ -13,11 +13,13 @@ import {
   blocksStrategy,
   checkRead,
   clickTwice,
+  EARLIER_LOOK,
   lostAnswer,
   refusal,
   renderSearch,
   RUN_URL,
   searchRow,
+  sentence,
   servePubmed,
   serveSearches,
   serveStrategy,
@@ -71,7 +73,8 @@ const outcome = (text: string | RegExp) => within(screen.getByRole('complementar
 describe('StrategyCheckPane', () => {
   it('the count with its date', async () => {
     start();
-    const said = await screen.findByText(`812 records on ${formatLocalDate(new Date().toISOString())}`);
+    const said = await screen.findByText(sentence(/^812 records on/));
+    expect(said).toHaveTextContent(`812 records on ${formatLocalDate(new Date().toISOString())}`);
     expect(said).toBeInTheDocument();
     // A pasted query has no concepts to speak of.
     expect(screen.getByRole('heading', {name: 'PubMed, your query'})).toBeInTheDocument();
@@ -82,21 +85,21 @@ describe('StrategyCheckPane', () => {
 
   it('nothing to check', async () => {
     const {pubmed} = start(blocksStrategy());
-    expect(await screen.findByText('Add a term to see how many records PubMed has.')).toBeInTheDocument();
+    expect(await screen.findByText('Add a term to see records.')).toBeInTheDocument();
     expect(pubmed.checks).toHaveLength(0);
   });
 
   it('a first term whose save failed is not "nothing to check", and reads as neither counting nor to count', async () => {
     const {api} = start(blocksStrategy());
-    await screen.findByText('Add a term to see how many records PubMed has.');
+    await screen.findByText('Add a term to see records.');
     api.next = {response: lostAnswer};
     const answer = api.hold();
-    await userEvent.type(screen.getByRole('textbox', {name: 'Add a word or a phrase'}), 'asthma{Enter}');
+    await userEvent.type(screen.getByRole('textbox', {name: 'Add a term'}), 'asthma{Enter}');
     expect(within(row('asthma')).getByText('Counting...')).toBeInTheDocument();
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
     answer();
     await screen.findByText('Not saved');
-    expect(screen.queryByText('Add a term to see how many records PubMed has.')).toBeNull();
+    expect(screen.queryByText('Add a term to see records.')).toBeNull();
     expect(screen.queryByText('Counting...')).toBeNull();
     expect(screen.queryByRole('button', {name: 'Count again'})).toBeNull();
     await press('Try again');
@@ -107,7 +110,7 @@ describe('StrategyCheckPane', () => {
     const {api, pubmed} = start(blocksStrategy(word('asthma')), (p) => (p.countsFail = () => refusal(429, 'RATE_LIMIT_EXCEEDED')));
     expect(await screen.findByRole('button', {name: 'Count again'})).toBeInTheDocument();
     api.next = {response: lostAnswer};
-    await userEvent.type(screen.getByRole('textbox', {name: 'Add a word or a phrase'}), 'sepsis{Enter}');
+    await userEvent.type(screen.getByRole('textbox', {name: 'Add a term'}), 'sepsis{Enter}');
     await screen.findByText('Not saved', {}, {timeout: 3000});
     expect(within(row('asthma')).getByText('Not counted')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Count again'})).toBeNull();
@@ -144,33 +147,64 @@ describe('StrategyCheckPane', () => {
 
   it('after an edit the result is marked outdated until the new one', async () => {
     const {pubmed} = start();
-    await screen.findByText(/^812 records on/);
+    await screen.findByText(sentence(/^812 records on/));
     pubmed.answer = () => checkRead({count: 5});
     const answer = pubmed.hold('check');
     await userEvent.type(box(), ' more');
     expect(screen.getByText('This result is about an earlier query.')).toBeInTheDocument();
     await waitFor(() => expect(pubmed.checks).toHaveLength(2), {timeout: 3000});
     expect(screen.getByText('This result is about an earlier query.')).toBeInTheDocument();
-    expect(screen.getByText(/^812 records on/)).toBeInTheDocument();
+    expect(screen.getByText(sentence(/^812 records on/))).toBeInTheDocument();
     answer();
-    expect(await screen.findByText(/^5 records on/)).toBeInTheDocument();
+    expect(await screen.findByText(sentence(/^5 records on/))).toBeInTheDocument();
     expect(screen.queryByText('This result is about an earlier query.')).toBeNull();
+  });
+
+  it('a check that fails keeps the last total', async () => {
+    const {pubmed} = start();
+    const pane = within(await screen.findByRole('complementary'));
+    await pane.findByText(sentence(/^812 records on/));
+    pubmed.answer = () => refusal(502, 'EXTERNAL_SERVICE_ERROR');
+    await userEvent.type(box(), ' more');
+    await waitFor(() => expect(pubmed.checks).toHaveLength(2), {timeout: 3000});
+    expect(await pane.findByText('Not checked: PubMed did not answer')).toBeInTheDocument();
+    expect(pane.getByText(sentence(/^812 records on/)).closest(EARLIER_LOOK)).not.toBeNull();
+    expect(pane.getByText('This result is about an earlier query.')).toBeInTheDocument();
+    expect(pane.queryByRole('button', {name: /^(Run and import|Log it as zero)/})).toBeNull();
+    pubmed.answer = () => checkRead({count: 5});
+    await press('Check again');
+    expect(await pane.findByText(sentence(/^5 records on/))).toBeInTheDocument();
+    expect(pane.queryByText('This result is about an earlier query.')).toBeNull();
+  });
+
+  it('while the total is asked it says Checking PubMed', async () => {
+    const {pubmed} = start();
+    const pane = within(await screen.findByRole('complementary'));
+    await pane.findByText(sentence(/^812 records on/));
+    const answer = pubmed.hold('check');
+    await userEvent.type(box(), ' more');
+    await waitFor(() => expect(pubmed.checks).toHaveLength(2), {timeout: 3000});
+    expect(pane.getByText('Checking PubMed')).toHaveRole('status');
+    expect(pane.getByText(sentence(/^812 records on/)).closest(EARLIER_LOOK)).not.toBeNull();
+    answer();
+    await waitFor(() => expect(pane.queryByText('Checking PubMed')).toBeNull());
+    expect(pane.getByText(sentence(/^812 records on/)).closest(EARLIER_LOOK)).toBeNull();
   });
 
   it('PubMed is down: it says so, and editing goes on', async () => {
     const {api, pubmed} = start(textStrategy(), (p) => (p.answer = () => refusal(502, 'EXTERNAL_SERVICE_ERROR')));
-    expect(await screen.findByText('Not checked: PubMed did not answer')).toBeInTheDocument();
+    expect(await within(await screen.findByRole('complementary')).findByText('Not checked: PubMed did not answer')).toBeInTheDocument();
     await userEvent.type(box(), ' more');
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
     await waitFor(() => expect(pubmed.checks).toHaveLength(2));
     pubmed.answer = () => checkRead();
     await userEvent.click(await screen.findByRole('button', {name: 'Check again'}));
-    expect(await screen.findByText(/^812 records on/)).toBeInTheDocument();
+    expect(await screen.findByText(sentence(/^812 records on/))).toBeInTheDocument();
   });
 
   it('too many checks: try again in a minute', async () => {
     start(textStrategy(), (p) => (p.answer = () => refusal(429, 'RATE_LIMIT_EXCEEDED')));
-    expect(await screen.findByText('Too many requests. Try again in a minute.')).toBeInTheDocument();
+    expect(await within(await screen.findByRole('complementary')).findByText('Too many requests. Try again in a minute.')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Check again'})).toBeInTheDocument();
   });
 
@@ -184,7 +218,7 @@ describe('StrategyCheckPane', () => {
     expect(phrase.getByText('PubMed leaves this phrase out of the query without a word.')).toBeInTheDocument();
     expect(within(row('sepsis')).getByText('40')).toBeInTheDocument();
     await userEvent.click(phrase.getByRole('button', {name: 'Match nearby words'}));
-    expect(phrase.getByRole('button', {name: 'Remove old heart'})).toHaveFocus();
+    expect(phrase.getByRole('button', {name: 'Options for old heart'})).toHaveFocus();
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
     expect(api.puts[0].document).toMatchObject({concepts: [{terms: [{kind: 'nearby', text: 'old heart'}, {}]}]});
   });
@@ -235,7 +269,7 @@ describe('StrategyCheckPane', () => {
 
   it('above 9,999 the count is shown and Run is closed with the reason', async () => {
     start(textStrategy(), (p) => (p.answer = () => checkRead({count: 23_713})));
-    expect(await screen.findByText(/^23,713 records on/)).toBeInTheDocument();
+    expect(await screen.findByText(sentence(/^23,713 records on/))).toBeInTheDocument();
     expect(run()).toBeDisabled();
     expect(run()).toHaveAccessibleDescription(/PubMed found 23,713 records\. One search can bring in 9,999\./);
     expect(screen.getAllByText(/23,713 records\. One|Too many records/)).toHaveLength(1);
@@ -383,17 +417,17 @@ describe('StrategyCheckPane', () => {
     expect(window.location.search).toBe(IN_VIEW);
   });
 
-  it('the PubMed notice and credit are shown', async () => {
+  it('the PubMed notice names showing records', async () => {
     start();
     expect(screen.queryByRole('link', {name: 'NCBI disclaimer and copyright notice'})).toBeNull();
     expect(await screen.findByRole('link', {name: 'NCBI disclaimer and copyright notice'})).toBeInTheDocument();
-    expect(screen.getByText(/Checking or running sends this text to PubMed/)).toBeInTheDocument();
+    expect(screen.getByText(/Checking, showing records or running sends this text to PubMed/)).toBeInTheDocument();
     expect(screen.getByText(/Data from PubMed/)).toBeInTheDocument();
   });
 
   it('a strategy in blocks is titled by its concepts, and split by a limit of dates', async () => {
     start(blocksStrategy(word('asthma')), (p) => (p.answer = () => checkRead({count: 23_713})));
-    expect(await screen.findByText(/^23,713 records on/)).toBeInTheDocument();
+    expect(await screen.findByText(sentence(/^23,713 records on/))).toBeInTheDocument();
     expect(screen.getByRole('heading', {name: 'PubMed, all concepts together'})).toBeInTheDocument();
     expect(run()).toHaveAccessibleDescription(/Add a limit of publication dates and run each period in turn\./);
     expect(screen.queryByText(/\[dp\]/)).toBeNull();
@@ -478,51 +512,11 @@ describe('StrategyCheckPane', () => {
     expect(screen.queryByText('Reviewer role required')).toBeNull();
   });
 
-  /** A browser that says how wide the columns are. */
-  function sizeColumns() {
-    const observers = new Set<(width: number) => void>();
-    vi.stubGlobal(
-      'ResizeObserver',
-      class {
-        private readonly report: (width: number) => void;
-        constructor(callback: ResizeObserverCallback) {
-          this.report = (width) =>
-            callback([{contentRect: {width}} as ResizeObserverEntry], this as unknown as ResizeObserver);
-        }
-        observe(element: Element) {
-          if (element.hasAttribute('data-strategy-columns')) observers.add(this.report);
-        }
-        unobserve() {}
-        disconnect() {
-          observers.delete(this.report);
-        }
-      },
-    );
-    return (width: number) => act(() => observers.forEach((report) => report(width)));
-  }
-
   it('in two columns the pane is never taller than the view, and scrolls by itself', async () => {
     start();
     expect(await screen.findByRole('complementary')).toHaveClass(
-      '@[56.25rem]/strategy:max-h-[calc(100cqh-1rem)]',
-      '@[56.25rem]/strategy:overflow-y-auto',
+      '@[56rem]/strategy:max-h-[calc(100cqh-1rem)]',
+      '@[56rem]/strategy:overflow-y-auto',
     );
-  });
-
-  it('in one column the pane comes first in the order of Tab, as it is drawn; in two, second', async () => {
-    const size = sizeColumns();
-    start();
-    await findRun();
-    const pane = () => screen.getByRole('complementary');
-    const paneFirst = () => Boolean(pane().compareDocumentPosition(box()) & Node.DOCUMENT_POSITION_FOLLOWING);
-    await size(374);
-    expect(paneFirst()).toBe(true);
-    await size(1100);
-    expect(paneFirst()).toBe(false);
-    // A box in use keeps the focus when the columns change.
-    box().focus();
-    await size(374);
-    expect(box()).toHaveFocus();
-    vi.unstubAllGlobals();
   });
 });

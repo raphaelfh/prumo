@@ -12,6 +12,8 @@ from app.core.error_handler import RateLimitError
 from app.utils.rate_limiter import hit_shared, retry_after
 
 CHECKS = parse("30/minute")
+#: Pages of ten records of a query.
+RECORDS = parse("20/minute")
 #: Runs of every source and their retries together.
 RUNS = parse("5/minute")
 #: MeSH headings looked up at NLM.
@@ -32,6 +34,7 @@ KEY_TERMS_HOURLY = parse("30/hour")
 
 _COUNTED = {
     "check": "PubMed checks",
+    "records": "record lists",
     "run": "searches",
     "register_check": "ClinicalTrials.gov checks",
     "register_words": "ClinicalTrials.gov word counts",

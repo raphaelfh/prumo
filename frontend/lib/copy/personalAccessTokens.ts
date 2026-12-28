@@ -5,7 +5,7 @@
  */
 export const personalAccessTokens = {
     groupTitle: 'Personal access tokens',
-    groupHint: "Let an AI agent read and, with a read-write token, edit your projects through prumo's MCP server.",
+    groupHint: "Let an AI agent read and, with a read-write token, edit your projects through prumo's MCP server. Any token can also send a problem report to prumo's developers.",
     clientsNote: 'For agents that send an Authorization header, such as Claude Code or Cursor. claude.ai and Claude Desktop connect without a token: pick claude.ai under Connect an AI agent.',
     readRecommendation: 'Use a read token unless the agent needs to edit.',
     listLoading: 'Loading tokens…',

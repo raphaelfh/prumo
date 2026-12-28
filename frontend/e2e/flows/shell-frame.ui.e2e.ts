@@ -276,8 +276,10 @@ test("the bar holds its controls at each width, with the views of Screening and 
       for (const width of [1024, 1440]) {
         await window.setViewportSize({ width, height: 800 });
         await open(window, tab === "screening" ? screeningProject : project(), tab, query);
-        const name = (await trail(window).locator("> span").first().boundingBox())!;
-        expect(name.width, `${tab}, ${pointer}, window of ${width}: the project's name`).toBeGreaterThan(40);
+        // Asked until it is there: the name is drawn again when the project's own read ends.
+        await expect
+          .poll(async () => (await trail(window).locator("> span").first().boundingBox())?.width ?? 0, `${tab}, ${pointer}, window of ${width}: the project's name`)
+          .toBeGreaterThan(40);
       }
       for (const sidebar of [280, 400]) {
         await window.setViewportSize({ width: 1024, height: 800 });
@@ -584,4 +586,23 @@ test("every sidebar entry opens", async ({ page }) => {
     await expect(page.getByText("Something went wrong"), label).toHaveCount(0);
   }
   expect(crashes).toEqual([]);
+});
+
+test("only the page body scrolls: the frame and the document stay where they are", async ({ page }) => {
+  await loginViaUi(page);
+  // The start page of an empty protocol is taller than this window, hidden labels included.
+  const projectId = await createProject(page, uniqueName("frame scroll"));
+  await page.setViewportSize({ width: 1210, height: 400 });
+  await open(page, projectId, "protocol");
+  await expect(page.getByRole("button", { name: "Fill it in myself" })).toBeAttached();
+
+  // What focus or a soft keyboard does to a box that clips but can still be scrolled.
+  const moved = await page.evaluate(() => {
+    const frame = document.querySelector('[data-testid="app-shell"]')!;
+    frame.scrollTop = 1_000;
+    window.scrollTo(0, 1_000);
+    return { frame: frame.scrollTop, document: window.scrollY };
+  });
+  expect(moved).toEqual({ frame: 0, document: 0 });
+  await expect(header(page)).toBeInViewport({ ratio: 1 });
 });

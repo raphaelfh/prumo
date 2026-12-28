@@ -15,19 +15,13 @@ import {
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
 import {t} from '@/lib/copy';
+import {LIMIT_COPY} from '@/lib/search/limitText';
 import {oneLine, type BlocksStrategy} from '@/lib/search/strategyDocument';
 
 type Limits = NonNullable<BlocksStrategy['limits']>;
 /** Dates and languages are written in the panel "Where and when to search". */
 export type LimitKind = 'types' | 'humans';
 type PublicationType = NonNullable<Limits['types']>['types'][number];
-
-export const LIMIT_COPY = {
-  dates: 'limitDates',
-  languages: 'limitLanguage',
-  types: 'limitType',
-  humans: 'limitHumans',
-} as const;
 
 /** PubMed's own names, sent as they are shown. */
 const TYPES: PublicationType[] = [
@@ -71,12 +65,7 @@ interface LimitDialogProps {
 export function LimitDialog({kind, open, onClose, onCloseAutoFocus, ...form}: LimitDialogProps) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent
-        size="sm"
-        onCloseAutoFocus={onCloseAutoFocus}
-        // Only *Humans* has a description.
-        {...(kind !== 'humans' && {'aria-describedby': undefined})}
-      >
+      <DialogContent size="sm" onCloseAutoFocus={onCloseAutoFocus}>
         <LimitForm kind={kind} onClose={onClose} {...form} />
       </DialogContent>
     </Dialog>
@@ -118,7 +107,14 @@ function LimitForm({kind, values, onChange, locked, onClose, onAdd}: Omit<LimitD
     >
       <DialogHeader>
         <DialogTitle>{t('strategy', LIMIT_COPY[kind])}</DialogTitle>
-        {kind === 'humans' && <DialogDescription>{t('strategy', 'limitHumansHelp')}</DialogDescription>}
+        <DialogDescription>
+          {kind === 'humans' && (
+            <>
+              <span>{t('strategy', 'limitHumansHelp')}</span>{' '}
+            </>
+          )}
+          <span>{t('strategy', 'limitsHelp')}</span>
+        </DialogDescription>
       </DialogHeader>
       <DialogBody className="space-y-3 text-[13px]">
         {kind === 'types' && (

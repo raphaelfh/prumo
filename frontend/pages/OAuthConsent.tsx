@@ -130,9 +130,12 @@ function ReadyView({
       </p>
 
       <ul className="mt-3 space-y-3 text-[13px]">
-        <li className="flex items-center gap-2">
-          <Check className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
-          {t('oauthConsent', 'readItem')}
+        <li className="flex items-start gap-2">
+          <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+          <div className="space-y-0.5">
+            <p>{t('oauthConsent', 'readItem')}</p>
+            <p className="text-xs text-muted-foreground">{t('oauthConsent', 'readHint')}</p>
+          </div>
         </li>
         {request.offers_write && (
           <li className="flex items-start gap-2">
