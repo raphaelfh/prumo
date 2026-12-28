@@ -84,13 +84,13 @@ for c in copy_keys react_query_keys frontend_data_path ui_primitives button_scal
 - `*` stands for any letters or digits inside one word. Fewer than four characters of the term before its first `*` → no mark: the rule of `SHORT_WILDCARD` on the server.
 - A match does not start or end inside a decimal number: `5 mg` marks nothing in "0.5 mg" or "0·5 mg".
 - Each word belongs to the first concept that matches it. Nothing is marked twice.
-- A title without a mark says nothing. No text says why PubMed returned a record. The MeSH line and labels of abstract sections are not marked.
+- A title without a mark says nothing. No text says why PubMed returned a record: an opened record tells a reader, in one hidden line that is not copied, which concepts are marked in it. The MeSH line and labels of abstract sections are not marked.
 
-**A mark** is a `mark` with `role="none"`, the soft fill and a 2px underline in the ink. **The first mark of each concept in one title, and in one abstract** (all its sections together), also has the concept's number after it, a small raised figure; later marks have none, so that the page stays calm. The figure is CSS content with an empty text alternative: not in the DOM text, not copied, not read. It is in the text colour, not the ink, because it stands on the fill in a list of an earlier query too, where all else is muted. A neutral concept has `bg-muted` and a grey underline, and its number in the same places. Above the records one line, the key, names the concepts that have terms: chip and name. The pane has no other key.
+**A mark** is a `mark` with `role="none"`, the soft fill and a 2px underline in the ink. **The first mark of each concept in one title, and in one abstract** (all its sections together), also has the concept's number after it, a small raised figure; later marks have none, so that the page stays calm. The figure is CSS content with an empty text alternative: not in the DOM text, not copied, not read. It is in the text colour, not the ink, because it stands on the fill in a list of an earlier query too, where all else is muted. A neutral concept has `bg-muted` and a grey underline, and its number in the same places. Above the records one line, the key, names the concepts that have terms: chip and name, and "Concept N" for a reader. The pane has no other key.
 
 **The query.** `saved.query_text`, untouched, in slices. Each concept is printed as the server prints it only to look for it. The parts must stand joined by ` AND `, after 0, 1 or 2 opening brackets that the limits explain, and nothing may be left over that a limit does not explain. Else one plain text. Limits stay plain. A line above it says that it is the saved query only while the edits wait for something that lasts (`draft.held`: a save failed and none has worked since, a conflict, a text the server refuses); not during the ordinary second of autosave, where a line that comes and goes would move the page. Each part has its number, drawn as in a first mark; it refers to the headers and to the key above the records.
 
-**States of Sources.** One pill: icon, words in `text-foreground`, `bg-<status>/10`.
+**States of Sources.** One pill: icon, words in `text-foreground`, `bg-<status>/10`; `failed` has `bg-destructive-text/10`, because the dark fill at 10% is 1.03:1 on the page and the text token is 1.11:1.
 
 | Tone | When | Icon | Colour |
 |---|---|---|---|
@@ -103,7 +103,7 @@ for c in copy_keys react_query_keys frontend_data_path ui_primitives button_scal
 
 Green says that the import ended whole, never that the search was good: 0 results has no colour.
 
-**New copy:** `strategy.conceptsKey` "Concepts" (accessible name of the key line, Task 3); `strategy.queryIsSaved` "This is the saved query, without your last changes."
+**New copy:** `strategy.conceptsKey` "Concepts" (accessible name of the key line, Task 3); `strategy.queryIsSaved` "This is the saved query, without your last changes."; `strategy.conceptsMarked` "Concepts marked in this record: …" (hidden line of an opened record); `protocolSearch.reviewerNote` "You can edit the strategy. Only project managers can edit the protocol."
 
 ## Requirement map
 
@@ -386,7 +386,7 @@ export function SourceState(props: { tone: SourceTone; children: string }): Reac
   | forced colours | number, underline, icon and words left; focus seen |
   | deuteranopia (browser's simulation) | Index and Comparator look alike: the number tells them apart in header, first mark of a title, key, query, missed by |
   | copy | a title, an abstract and the query pasted as plain text: no number in them |
-  | print | underline and words left |
+  | print | light theme from either one, every page, underline and words left |
   | reader (VoiceOver) | titles read without "highlighted" or numbers; the header says "Concept 2"; the state of a source is its words |
   | reviewer, viewer | the same colours; a viewer has no action |
   | elsewhere | Screening's title and abstract, the protocol document and board as before |
