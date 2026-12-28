@@ -6,15 +6,31 @@ import {fill} from '@/lib/reporting/fill';
 import type {QueryOnOffer} from '@/lib/search/queryOnOffer';
 import type {PubmedCheckRead} from '@/services/searchService';
 
+/** Which of the two that a run from Sources stands on could not be read. */
+export type SourcesUnread = 'protocol' | 'searches' | 'both';
+
+const UNREAD_COPY = {protocol: 'protocolUnread', searches: 'searchesUnread', both: 'sourcesUnread'} as const;
+
+/** Names what could not be read, and that alone. */
+export const sourcesUnreadMessage = (unread: SourcesUnread): string => t('search', UNREAD_COPY[unread]);
+
 /** The press read the protocol and the searches again, and for this reason sent nothing. */
 export class RunNotSent extends Error {
-  constructor(public reason: 'query' | 'ran' | 'unread') {
-    super(reason);
+  /** What could not be read, when that is the reason. */
+  readonly unread: SourcesUnread | null;
+
+  constructor(public reason: 'query' | 'ran' | {unread: SourcesUnread}) {
+    const unread = typeof reason === 'string' ? null : reason.unread;
+    super(unread ? `unread: ${unread}` : String(reason));
     this.name = 'RunNotSent';
+    this.unread = unread;
   }
 }
 
-const NOT_SENT_COPY = {query: 'protocolChanged', ran: 'ranMeanwhile', unread: 'sourcesUnread'} as const;
+function notSentMessage({reason}: RunNotSent): string {
+  if (typeof reason !== 'string') return sourcesUnreadMessage(reason.unread);
+  return t('search', reason === 'ran' ? 'ranMeanwhile' : 'protocolChanged');
+}
 
 export type RunSource = 'pubmed' | 'clinicaltrials';
 
@@ -64,7 +80,7 @@ export function isRouteMissing(error: unknown): boolean {
 }
 
 export function searchErrorMessage(error: unknown): string {
-  if (error instanceof RunNotSent) return t('search', NOT_SENT_COPY[error.reason]);
+  if (error instanceof RunNotSent) return notSentMessage(error);
   if (isAnswerLost(error)) return t('search', 'errLost');
   if (!(error instanceof ApiError)) return t('search', 'errGeneric');
   if (isRateLimited(error)) return t('search', 'errTryLater');

@@ -142,8 +142,8 @@ async function sendRun(
   {checked, from: _from, ...run}: RowRun,
 ): Promise<ErrorResult<SearchStarted>> {
   if (!checked) return runPubmedQuery(projectId, run);
-  const now = await readAgain(client, projectId).catch(() => null);
-  if (!now) return {ok: false, error: new RunNotSent('unread')};
+  const now = await readAgain(client, projectId);
+  if ('unread' in now) return {ok: false, error: new RunNotSent(now)};
   const offer = queryOnOffer(now.read, checked.working);
   if (!offer || !sameQuery(offer.query, run.query)) return {ok: false, error: new RunNotSent('query')};
   if (now.searches.some((row) => isLivePubmed(row) && !checked.seen.includes(row.id))) {

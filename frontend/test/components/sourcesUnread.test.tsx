@@ -118,12 +118,13 @@ describe.each(Object.keys(PAGES))('%s', (name) => {
   }, 10_000);
 });
 
-it('an update whose press could not read the two, its box closed by then: said once', async () => {
+it.each(['the list', 'the protocol', 'both'] as const)('an update whose press could not read %s, its box closed by then: said once', async (what) => {
+  const protocol = protocolHolding();
   servePubmed();
   serveRuns();
   const list = serveSearches(() => [pubmedRun]);
   serveStrategy(null);
-  renderSearch(LIST_PATH, {protocol: protocolHolding()});
+  renderSearch(LIST_PATH, {protocol});
   await screen.findByRole('region', {name: 'Databases'});
   await settle();
   await rowAction('Update search', 'ran');
@@ -132,12 +133,16 @@ it('an update whose press could not read the two, its box closed by then: said o
   const run = await panel.findByRole('button', {name: /^Run and import/});
   await waitFor(() => expect(run).toHaveAttribute('aria-disabled', 'false'));
   const release = list.hold();
-  list.fail = lostAnswer;
+  if (what !== 'the protocol') list.fail = lostAnswer;
+  if (what !== 'the list') protocol.query.fail = lostAnswer;
   await userEvent.click(run);
   await userEvent.click(panel.getByRole('button', {name: 'Close'}));
   release();
-  const again = await saidOnce(UNREAD['the list']);
+  // The protocol is asked once more before it counts as not read.
+  await screen.findByText(UNREAD[what]);
+  const again = await saidOnce(UNREAD[what]);
   list.fail = null;
+  protocol.query.fail = null;
   await pressed(again);
 }, 10_000);
 

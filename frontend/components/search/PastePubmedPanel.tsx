@@ -62,7 +62,7 @@ export function PastePubmedPanel(props: PastePubmedPanelProps) {
   // So is that the query changed, by the line on the box itself.
   const heldSays =
     run.error instanceof RunNotSent &&
-    (hold === 'unread' || run.error.reason === 'unread' || (hold === 'stale' && run.error.reason === 'query'));
+    (hold === 'unread' || run.error.unread !== null || (hold === 'stale' && run.error.reason === 'query'));
   const runError = heldSays ? null : run.error;
   // A check saves nothing, so a lost answer to it has nothing to look for in the list.
   const error = runError

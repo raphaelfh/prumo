@@ -8,6 +8,7 @@ import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {useViewActive} from '@/contexts/ViewActiveContext';
 import {sourcesQueryOptions, useSourcesQuery, type SourcesRead} from '@/hooks/protocol/useProtocolQuery';
 import {searchesQueryOptions, useSearches} from '@/hooks/search/useSearches';
+import type {SourcesUnread} from '@/lib/search/searchErrors';
 import type {SearchRow} from '@/services/searchService';
 import type {ProtocolQueryRead} from '@/services/strategyService';
 
@@ -67,21 +68,26 @@ export function useFreshSources(projectId: string): FreshSources {
 
 /**
  * Both as they are now, for a press. What is on its way is dropped first, so no answer older than the
- * press is used. A server without the protocol's query gives `read: null`; any other failure rejects.
+ * press is used. A server without the protocol's query gives `read: null`. After any other failure it
+ * says which of the two failed, once both have ended.
  */
 export async function readAgain(
   client: QueryClient,
   projectId: string,
-): Promise<{read: ProtocolQueryRead | null; searches: SearchRow[]}> {
+): Promise<{read: ProtocolQueryRead | null; searches: SearchRow[]} | {unread: SourcesUnread}> {
   const protocol = sourcesQueryOptions(projectId);
   const list = searchesQueryOptions(projectId);
   await Promise.all([
     client.cancelQueries({queryKey: protocol.queryKey, exact: true}),
     client.cancelQueries({queryKey: list.queryKey, exact: true}),
   ]);
-  const [read, {searches}] = await Promise.all([
+  const [read, rows] = await Promise.allSettled([
     client.fetchQuery({...protocol, staleTime: 0}),
     client.fetchQuery({...list, staleTime: 0}),
   ]);
-  return {read, searches};
+  if (read.status === 'fulfilled' && rows.status === 'fulfilled') {
+    return {read: read.value, searches: rows.value.searches};
+  }
+  if (read.status === 'fulfilled') return {unread: 'searches'};
+  return {unread: rows.status === 'fulfilled' ? 'protocol' : 'both'};
 }

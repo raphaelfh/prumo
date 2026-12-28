@@ -42,6 +42,7 @@ import {
   runEndedMessage,
   runErrorMessage,
   RunNotSent,
+  sourcesUnreadMessage,
   strategyReadMessage,
 } from '@/lib/search/searchErrors';
 import {emptyLogValues, logSearchSchema, logValuesOf, type LogSearchForm} from '@/lib/search/searchForm';
@@ -312,10 +313,7 @@ export function SearchSection({projectId}: {projectId: string}) {
 
   // One failure is said in one place, with one Try again: what is open and needs it, else PubMed's row, else here.
   const unreadId = useId();
-  const sourcesUnread = t(
-    'search',
-    sources.error === null ? 'searchesUnread' : isError ? 'sourcesUnread' : 'protocolUnread',
-  );
+  const sourcesUnread = sourcesUnreadMessage(sources.error === null ? 'searches' : isError ? 'both' : 'protocol');
   const needsStrategy = sources.answered && sources.read?.origin !== 'saved';
   const failure = state === 'failed' ? 'sources' : strategyFailed && needsStrategy ? 'strategy' : null;
   const unread = failure && {
@@ -591,7 +589,7 @@ export function SearchSection({projectId}: {projectId: string}) {
         ({panel: from, run, source, why}) =>
           run.error &&
           // That the two could not be read is said for as long as it is true, and only there.
-          !(run.error instanceof RunNotSent && run.error.reason === 'unread') &&
+          !(run.error instanceof RunNotSent && run.error.unread) &&
           shown !== from &&
           !(from === 'plan' && pubmedRow) && (
             <RunEndedAlert

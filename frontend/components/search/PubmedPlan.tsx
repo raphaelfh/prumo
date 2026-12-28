@@ -157,7 +157,7 @@ export function PubmedPlan(props: PubmedPlanProps) {
           {waiting && words && <p className="text-muted-foreground">{words}</p>}
           {/* There from the start: a status that arrives with its words is not read out. */}
           <div role="status" id={statusId} className="text-muted-foreground">
-            {notSent && notSent.reason !== 'unread' && <p className="text-foreground">{searchErrorMessage(notSent)}</p>}
+            {notSent && !notSent.unread && <p className="text-foreground">{searchErrorMessage(notSent)}</p>}
             {unread && saysUnread && (
               <p id={unread.id} className="text-foreground">
                 {unread.text}
