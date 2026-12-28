@@ -9014,6 +9014,8 @@ export interface components {
              * @description Searches that brought no records, oldest search date first. None of them is in `counts` or `sources`.
              */
             searches_without_records: components["schemas"]["MethodsSearchWithoutRecords"][];
+            /** @description Null while nobody has chosen who decides. */
+            sorting?: components["schemas"]["MethodsSorting"] | null;
             /**
              * Sources
              * @description The same rows as `counts.identified`.
@@ -9099,6 +9101,32 @@ export interface components {
              * @enum {string}
              */
             source: "pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other";
+        };
+        /**
+         * MethodsSorting
+         * @description Whether a person's own sorted list brought the records they answered at title and abstract.
+         *
+         *     From the answers that count now, each with what was stored with it. All four are null while
+         *     two people decide and records wait: a figure would tell one how far the other is.
+         */
+        MethodsSorting: {
+            /** Answers */
+            answers: number | null;
+            /**
+             * Sorted Answers
+             * @description Answers on records that a sorted list brought; the others came in random order or are `unrecorded`.
+             */
+            sorted_answers: number | null;
+            /**
+             * Unrecorded
+             * @description Answers given before the order was stored.
+             */
+            unrecorded: number | null;
+            /**
+             * Versions
+             * @description The versions of the sorting behind `sorted_answers`, ascending.
+             */
+            versions: number[] | null;
         };
         /**
          * NearbyTerm

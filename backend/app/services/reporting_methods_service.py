@@ -30,6 +30,7 @@ from app.schemas.reporting_methods import (
     MethodsEligibilityChanges,
     MethodsFactsRead,
     MethodsPhaseFacts,
+    MethodsSorting,
 )
 from app.schemas.screening import ScreeningPhase
 from app.services.external_selection_service import active_ids
@@ -154,19 +155,43 @@ def _phase_facts(
     )
 
 
+def _sorting(
+    loaded: LoadedAssignments, policy: ProjectPolicy, *, waiting: int
+) -> MethodsSorting | None:
+    """The order the title/abstract answers were given in, from the answers alone: whether
+    anybody sorts now is nobody else's to read."""
+    if not policy.configured:
+        return None
+    if waiting and policy.phase(TITLE_ABSTRACT).current == "two_people":
+        return MethodsSorting(answers=None, sorted_answers=None, unrecorded=None, versions=None)
+    by_version = Counter(
+        decision.sorting_version
+        for assignment_id in loaded.title_abstract.values()
+        for decision in loaded.decisions.get(assignment_id, ())
+    )
+    versions = sorted(version for version in by_version if version)
+    return MethodsSorting(
+        answers=by_version.total(),
+        sorted_answers=sum(by_version[version] for version in versions),
+        unrecorded=by_version[None],
+        versions=versions,
+    )
+
+
 async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
     counts = await prisma_counts(db, project_id)
     policy = await load_policy(db, project_id)
     removals = await _removals(db, project_id)
     loaded = await load_assignments(db, project_id=project_id, phase=FULL_TEXT, every_phase=True)
     selected = set(await active_ids(db, project_id))
+    title_abstract = _phase_facts(loaded, policy, TITLE_ABSTRACT, selected)
     return MethodsFactsRead(
         sources=counts.identified,
         dedup_bases=dedup_bases(removals.by_basis, counts.duplicates_removed),
         duplicates_by_rule=removals.by_rule,
         duplicates_by_person=removals.by_person,
         duplicate_rule_version=removals.rule_version,
-        title_abstract=_phase_facts(loaded, policy, TITLE_ABSTRACT, selected),
+        title_abstract=title_abstract,
         full_text=_phase_facts(loaded, policy, FULL_TEXT, selected),
         full_text_in_progress=counts.full_text_in_progress,
         reports_not_retrieved=counts.reports_not_retrieved,
@@ -174,4 +199,5 @@ async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
         eligibility_changes_after_screening=await _eligibility_changes(db, project_id),
         counts=counts,
         searches_without_records=await searches_without_records(db, project_id),
+        sorting=_sorting(loaded, policy, waiting=title_abstract.waiting),
     )

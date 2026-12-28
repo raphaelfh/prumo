@@ -309,6 +309,83 @@ describe('buildMethodsText: eligibility changes after screening began', () => {
   });
 });
 
+describe('the order of the records', () => {
+  type Sorting = NonNullable<MethodsFacts['sorting']>;
+  const RANDOM = 'Records were listed in random order.';
+  const METHOD =
+    'Records were first listed in random order. After a person had kept (Include or Maybe) 5 and excluded 5, ' +
+    "and again after every 25 answers, prumo sorted the rest of that person's list, likely relevant first, with " +
+    "a word-based classifier (naive Bayes, version 1) that learned only from that person's own answers.";
+
+  /** The lines the field adds to the text. */
+  function added(sorting: Sorting | null): string[] {
+    const without = buildMethodsText(FACTS, NO_AI, null).split('\n');
+    const lines = buildMethodsText({...FACTS, sorting}, NO_AI, null).split('\n');
+    expect(lines.filter((line) => without.includes(line))).toEqual(without);
+    return lines.filter((line) => !without.includes(line));
+  }
+  const counted = (answers: number, sorted_answers = 0, unrecorded = 0, versions = [1]) =>
+    added({answers, sorted_answers, unrecorded, versions: sorted_answers > 0 ? versions : []});
+
+  it('says random when no answer came from a sorted list', () => {
+    expect(counted(40)).toEqual([RANDOM]);
+  });
+
+  it('stands after the paragraph of title and abstract', () => {
+    const sorting = {answers: 1, sorted_answers: 0, unrecorded: 0, versions: []};
+    const lines = buildMethodsText({...FACTS, sorting}, NO_AI, null).split('\n');
+    const place = lines.indexOf(RANDOM);
+    expect(lines[place - 1]).toMatch(/^At title and abstract, /);
+    expect(lines[place + 1]).toMatch(/^At full text, /);
+  });
+
+  it('gives the method and the figures when some did', () => {
+    expect(counted(1664, 1240)).toEqual([
+      `${METHOD} 1,240 of 1,664 answers were on records that a sorted list brought. Sorting excluded no record.`,
+    ]);
+  });
+
+  it('uses the singular forms', () => {
+    expect(counted(30, 1)[0]).toContain(' 1 of 30 answers was on a record that a sorted list brought. ');
+    expect(counted(1, 1)[0]).toContain(' 1 of 1 answer was on a record that a sorted list brought. ');
+  });
+
+  it('names every version', () => {
+    expect(counted(30, 9, 0, [1, 2])[0]).toContain('(naive Bayes, versions 1 and 2)');
+    expect(counted(30, 9, 0, [1, 2, 3])[0]).toContain('(naive Bayes, versions 1, 2 and 3)');
+  });
+
+  it('says for how many answers the order was not recorded', () => {
+    expect(counted(40, 0, 2)).toEqual([`${RANDOM} For 2 answers the order was not recorded.`]);
+    expect(counted(40, 0, 1)).toEqual([`${RANDOM} For 1 answer the order was not recorded.`]);
+    expect(counted(40, 9, 2)[0]).toMatch(/ Sorting excluded no record\. For 2 answers the order was not recorded\.$/);
+    expect(counted(1200, 0, 1200)).toEqual(['For 1,200 answers the order was not recorded.']);
+  });
+
+  it('gives the method alone while two people decide and records wait', () => {
+    const [line, ...rest] = added({answers: null, sorted_answers: null, unrecorded: null, versions: null});
+    expect(rest).toEqual([]);
+    expect(line).toBe(
+      'Records were first listed in random order. After a person had kept (Include or Maybe) 5 and excluded 5, ' +
+        "and again after every 25 answers, that person's list could be sorted, likely relevant first, with a " +
+        "word-based classifier (naive Bayes) that learned only from that person's own answers. " +
+        'Sorting excluded no record.',
+    );
+  });
+
+  it('says nothing without an answer, before anybody chose who decides, or from an older server', () => {
+    expect(counted(0)).toEqual([]);
+    expect(added(null)).toEqual([]);
+    expect(buildMethodsText(FACTS, NO_AI, null)).not.toContain('order');
+  });
+
+  it('does not call it AI, or deny that it is', () => {
+    const texts = [...counted(40, 9, 2), ...counted(40), ...added({answers: null, sorted_answers: null, unrecorded: null, versions: null})];
+    expect(texts).toHaveLength(3);
+    for (const line of texts) expect(line).not.toMatch(/\bAI\b|artificial/i);
+  });
+});
+
 describe('import days in the reader\'s time zone', () => {
   afterEach(() => {
     vi.unstubAllEnvs();

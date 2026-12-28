@@ -13845,6 +13845,17 @@
             "title": "Searches Without Records",
             "type": "array"
           },
+          "sorting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MethodsSorting"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while nobody has chosen who decides."
+          },
           "sources": {
             "description": "The same rows as `counts.identified`.",
             "items": {
@@ -14003,6 +14014,69 @@
           "reason"
         ],
         "title": "MethodsSearchWithoutRecords",
+        "type": "object"
+      },
+      "MethodsSorting": {
+        "description": "Whether a person's own sorted list brought the records they answered at title and abstract.\n\nFrom the answers that count now, each with what was stored with it. All four are null while\ntwo people decide and records wait: a figure would tell one how far the other is.",
+        "properties": {
+          "answers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answers"
+          },
+          "sorted_answers": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Answers on records that a sorted list brought; the others came in random order or are `unrecorded`.",
+            "title": "Sorted Answers"
+          },
+          "unrecorded": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Answers given before the order was stored.",
+            "title": "Unrecorded"
+          },
+          "versions": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The versions of the sorting behind `sorted_answers`, ascending.",
+            "title": "Versions"
+          }
+        },
+        "required": [
+          "answers",
+          "sorted_answers",
+          "unrecorded",
+          "versions"
+        ],
+        "title": "MethodsSorting",
         "type": "object"
       },
       "NearbyTerm": {
