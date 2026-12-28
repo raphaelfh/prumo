@@ -206,6 +206,12 @@ describe.each(Object.entries(themes))('%s theme concept fills', (_name, t) => {
   });
 });
 
+it('the number of a concept is drawn with an empty text for a reader, outside every layer', () => {
+  const rule = /^\.concept-number::after \{([^}]*)\}/m.exec(css);
+  // The last `content` that the browser knows wins.
+  expect(rule?.[1].match(/content:[^;]*;/g)?.at(-1)).toBe('content: attr(data-n) / "";');
+});
+
 /**
  * Screening answers: the word stays in `foreground`, the hue is on the icon and the border,
  * over a tint of that hue (8% at rest, 14% hover, 20% pressed, 16% recorded).

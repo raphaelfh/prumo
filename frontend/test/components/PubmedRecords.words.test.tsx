@@ -187,6 +187,21 @@ describe('the words of the concepts', () => {
     expect(drawnIn(titleButton())).toEqual(['heart failure^1']);
   });
 
+  it('while a removed concept is not saved, the marks and the query keep the numbers of the saved strategy', async () => {
+    await open('Troponin in heart failure');
+    await press('Show the query');
+    const panel = document.getElementById(screen.getByRole('button', {name: 'Show the query'}).getAttribute('aria-controls')!)!;
+    const parts = () => [...panel.querySelectorAll<HTMLElement>('[data-n]')].map((part) => part.dataset.n);
+    const save = strategyServer.hold();
+    await userEvent.click(within(screen.getByRole('group', {name: 'Adults'})).getByRole('button', {name: 'Remove concept'}));
+    expect(screen.getByRole('button', {name: /^Concept 1 Marker/})).toBeInTheDocument();
+    expect(drawnIn(titleButton())).toEqual(['Troponin^2', 'heart failure^1']);
+    expect(parts()).toEqual(['1', '2']);
+    save();
+    await waitFor(() => expect(parts()).toEqual(['1']), SLOW);
+    expect(drawnIn(titleButton())).toEqual(['Troponin^1']);
+  });
+
   it('a title with markup is shown as text', async () => {
     await open('A <img src=x> troponin title');
     expect(titleButton()).toHaveTextContent('A <img src=x> troponin title');
