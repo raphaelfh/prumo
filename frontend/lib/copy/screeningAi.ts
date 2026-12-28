@@ -49,6 +49,8 @@ export const screeningAi = {
     'Calibration compares the AI with decisions made while suggestions were hidden. It starts counting once the first records in the queue have outcomes.',
   calibrationPrefixNote:
     'The blind sample is the first {{n}} records in the queue, screened while suggestions were hidden. Include and maybe both count as positive, for reviewers and for the AI.',
+  calibrationSortedNote:
+    'Only records read in random order count, so the sample ends at the first one that a sorted list brought. To let it grow further, each person turns off Likely relevant first in Setup before keeping 5 and excluding 5.',
   calibrationLoadError: 'Could not load the calibration report.',
   keyHeading: '{{model}} · prompt {{version}} · protocol revision {{revision}}',
   matrixCaption: 'Reviewers against the AI',

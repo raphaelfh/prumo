@@ -1,12 +1,27 @@
 /** What the tests of both screening phases share: the home, Setup, the record, its answers and projects of their own. */
-import { expect, type Locator, type Page, type Response } from "@playwright/test";
+import { expect, type Browser, type Locator, type Page, type Response } from "@playwright/test";
 
 import { authHeaders } from "./api";
 import { pdfBytes } from "./article-pdf";
+import { loginViaUiAs } from "./auth";
 import { createTraceId, loadE2EEnv } from "./env";
-import { createProject, uniqueName } from "./new-project";
+import { FIXTURE_PASSWORD } from "./fixture-ids";
+import { createProject, made, uniqueName } from "./new-project";
 import { apiGet, pastKeyGuard, type RecordsResponse } from "./screening-page";
 import { adminInsert, adminSelect } from "./supabase-admin";
+
+/** A person's own window, closed after the test; an action that finds nothing says so before the test's own time ends. */
+export async function windowOf(browser: Browser, email: string, width = 1440, height = 900): Promise<Page> {
+  const context = await browser.newContext({ viewport: { width, height } });
+  made.windows.add(context);
+  const page = await context.newPage();
+  page.setDefaultTimeout(15_000);
+  await loginViaUiAs(page, email, FIXTURE_PASSWORD);
+  return page;
+}
+
+/** The user a token was made for. */
+export const idOf = (token: string) => JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()).sub as string;
 
 export const homeUrl = (projectId: string) => `/projects/${projectId}?tab=screening`;
 
@@ -15,6 +30,7 @@ export const headline = (page: Page): Locator => page.getByRole("heading", { lev
 export const answers = (page: Page): Locator => page.getByRole("group", { name: "Your answer" });
 export const setupButton = (page: Page): Locator =>
   page.locator("header").getByRole("button", { name: "Setup", exact: true });
+export const startButton = (page: Page): Locator => page.getByRole("button", { name: /^(Start screening|Continue)/ });
 export const panelView = (page: Page, name: string): Locator => page.getByRole("complementary", { name, exact: true });
 
 /** The record's title, which has the focus when it opens. A list keeps no heading of that name. */

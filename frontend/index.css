@@ -14,7 +14,14 @@
 
 /* v3 `darkMode: ["class"]`. Omitting this silently reverts every `dark:`
    utility to a prefers-color-scheme media query. */
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark {
+  /* Paper is white, so a print has the light theme (as the `.dark` block below). */
+  @media screen {
+    &:is(.dark *) {
+      @slot;
+    }
+  }
+}
 
 /* v3 `theme.extend.zIndex.header`. v4 has no `--z-*` theme namespace, so the
    single custom z-index becomes a one-off utility. */
@@ -69,6 +76,8 @@
 
   --color-destructive: hsl(var(--destructive));
   --color-destructive-foreground: hsl(var(--destructive-foreground));
+  /* The tint of a failed state: the dark fill is too deep to be seen at 10%. */
+  --color-destructive-text: hsl(var(--destructive-text));
   --color-placeholder: hsl(var(--placeholder));
 
   /* `text-<status>` reads the text tokens; bg-/border-/ring- keep the fills. */
@@ -114,6 +123,10 @@
   --color-pico-index: hsl(var(--pico-index));
   --color-pico-comparator: hsl(var(--pico-comparator));
   --color-pico-outcomes: hsl(var(--pico-outcomes));
+  --color-pico-population-soft: hsl(var(--pico-population-soft));
+  --color-pico-index-soft: hsl(var(--pico-index-soft));
+  --color-pico-comparator-soft: hsl(var(--pico-comparator-soft));
+  --color-pico-outcomes-soft: hsl(var(--pico-outcomes-soft));
 
   --color-sidebar: hsl(var(--sidebar-background));
   --color-sidebar-foreground: hsl(var(--sidebar-foreground));
@@ -234,13 +247,19 @@
     --reviewer-4: 90 55% 38%;    /* olive   */
     --reviewer-5: 350 89% 60%;   /* rose    */
 
-    /* PICO elements — only the letter chip of ElementLabel, always beside the
-       element's name; the letter sits on its own 10% fill. Hues stay off
-       success, destructive, warning, info and AI. */
+    /* PICO hues. The ink is the letter of ElementLabel (on its own 10% fill,
+       beside the element's name) and, in Search, the number of a concept in its
+       chip and the underline of its words. `-soft` is the fill under page text:
+       never muted grey or error text on it. Hues stay off success, destructive,
+       warning, info and AI. */
     --pico-population: 231 59% 48%; /* indigo */
     --pico-index: 175 82% 24%;      /* teal */
     --pico-comparator: 317 62% 39%; /* magenta */
     --pico-outcomes: 58 82% 22%;    /* olive */
+    --pico-population-soft: 222 85% 93%;
+    --pico-index-soft: 175 48% 89%;
+    --pico-comparator-soft: 322 75% 95%;
+    --pico-outcomes-soft: 54 70% 85%;
 
     /* Shadows — soft elevation tokens. `card` for static surfaces,
        `popover` for floating menus / dropdowns. Defined as full
@@ -274,6 +293,8 @@
       --sidebar-foreground: 240 5.3% 26.1%;
   }
 
+  /* On a screen only: a print from the dark theme takes the values above. */
+  @media screen {
   .dark {
       --background: 215 26% 7%;
     --foreground: 210 20% 97%;
@@ -333,6 +354,10 @@
     --pico-index: 174 58% 60%;      /* teal */
     --pico-comparator: 318 77% 78%; /* magenta */
     --pico-outcomes: 58 56% 61%;    /* olive */
+    --pico-population-soft: 225 38% 24%;
+    --pico-index-soft: 175 48% 15%;
+    --pico-comparator-soft: 317 30% 21%;
+    --pico-outcomes-soft: 54 45% 15%;
 
     /* Shadows — higher alpha because dark backgrounds swallow low-alpha
        shadows. */
@@ -352,6 +377,14 @@
 
       --sidebar-background: 220 45% 3.5%;
       --sidebar-foreground: 210 15% 93%;
+  }
+  }
+
+  @media print {
+    :root {
+      /* The provider writes it on the element. */
+      color-scheme: light !important;
+    }
   }
 }
 
@@ -425,5 +458,25 @@
 
     ::-webkit-scrollbar-thumb {
         @apply bg-muted-foreground/20 rounded-full transition-colors hover:bg-muted-foreground/40;
+    }
+}
+
+/* The number of a concept beside its words. Drawn only: not copied, not read.
+   Outside every layer: inside one, a Tailwind `after:` utility would replace its content. */
+.concept-number::after {
+    content: attr(data-n);
+    content: attr(data-n) / "";
+    font-size: 10px;
+    font-weight: 600;
+    vertical-align: super;
+    line-height: 0;
+    margin-inline-start: 1px;
+    color: hsl(var(--foreground));
+}
+
+/* In a `mark` it would take the ink that the browser gives to its yellow. */
+@media (forced-colors: active) {
+    .concept-number::after {
+        color: CanvasText;
     }
 }

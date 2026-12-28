@@ -182,6 +182,7 @@ export function AddTermBox({box, concept, keywords, disabled, reasonId, boxRef, 
           ))}
         </ul>
       )}
+      {headings && <p className="text-xs text-muted-foreground">{t('strategy', 'lookUpSends')}</p>}
       {!typed && left.length > 0 && (
         <div>
           <Button

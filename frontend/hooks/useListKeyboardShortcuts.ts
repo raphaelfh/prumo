@@ -1,4 +1,5 @@
 import {useEffect} from 'react';
+import {useViewActive} from '@/contexts/ViewActiveContext';
 import {prefixBefore} from '@/hooks/useKeyboardShortcuts';
 import {singleKeysOn} from '@/lib/singleKeys';
 
@@ -29,7 +30,10 @@ export function useListKeyboardShortcuts({
                                              selectAll,
                                              selectFiltered,
                                          }: UseListKeyboardShortcutsOptions) {
+    const active = useViewActive();
     useEffect(() => {
+        // A hidden view hears no key.
+        if (!active) return;
         const handleKeyDown = (e: KeyboardEvent) => {
             const prefix = prefixBefore(e);
             const target = e.target as HTMLElement;
@@ -90,6 +94,7 @@ export function useListKeyboardShortcuts({
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [
+        active,
         searchInputRef,
         setFilterPopoverOpen,
         filterPopoverOpen,

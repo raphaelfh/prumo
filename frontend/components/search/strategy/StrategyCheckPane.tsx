@@ -1,31 +1,36 @@
-/** What PubMed says of the saved query, all concepts together, and the run of it as a search of the project. */
+/** What PubMed says of the saved query, all concepts together. It checks, counts and shows records; Sources imports. */
 import {ChevronRight} from 'lucide-react';
-import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, type ReactNode, type RefObject} from 'react';
+import {useId, useLayoutEffect, useRef, type ReactNode, type RefObject} from 'react';
 
 import {PubmedCheckResult} from '@/components/search/PubmedCheckResult';
 import {PubmedCredit} from '@/components/search/PubmedCredit';
+import {DISCLOSURE_TRIGGER} from '@/components/search/disclosure';
 import {KnownArticles} from '@/components/search/strategy/KnownArticles';
 import {PubmedRecords} from '@/components/search/strategy/PubmedRecords';
-import {LINE_LINK} from '@/components/protocol/draftCopy';
+import {QueryText} from '@/components/search/strategy/QueryText';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {SECTION_HEADING} from '@/components/ui/typography';
-import type {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
 import {isOutdated, type StrategyCheck} from '@/hooks/search/useStrategyCheck';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
 import type {OnUnfinished} from '@/hooks/search/useUnfinished';
-import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur} from '@/lib/dialogOpener';
-import {checkFailureMessage, isStrategyChanged, runErrorMessage, splitAdvice} from '@/lib/search/searchErrors';
-import {runLabel} from '@/lib/search/sources';
-import {hasQuery} from '@/lib/search/strategyDocument';
+import {fill} from '@/lib/reporting/fill';
+import type {ConceptSign} from '@/lib/search/conceptSigns';
+import {wordFinder} from '@/lib/search/conceptWords';
+import {checkFailureMessage} from '@/lib/search/searchErrors';
+import {conceptsWithTerm, hasQuery} from '@/lib/search/strategyDocument';
 import {cn} from '@/lib/utils';
 
 interface StrategyCheckPaneProps {
   projectId: string;
   draft: StrategyDraft;
+  /** Of the draft, as the names of its concepts are. */
+  signs: ConceptSign[];
+  /** Of the saved strategy, as its records and its query are. */
+  savedSigns: ConceptSign[];
   check: StrategyCheck;
   /** The saved query being asked about; `null`: nothing to ask. */
   queryText: string | null;
@@ -34,13 +39,9 @@ interface StrategyCheckPaneProps {
   canReview: boolean;
   /** The Search view is on screen: hidden, no records are asked for. */
   visible: boolean;
-  /** Held by the view: a run must not go with the pane. */
-  run: ReturnType<typeof useRunPubmedQuery>;
   onUnfinished: OnUnfinished;
-  /** Drawn under the total, above the run. */
+  /** Drawn under the total. */
   protocolSlot?: ReactNode;
-  /** The slot holds the filled button: the run is the second one. */
-  primaryInSlot?: boolean;
   paneRef: RefObject<HTMLElement | null>;
 }
 
@@ -62,53 +63,22 @@ function FocusHandedOn({paneRef, children}: {paneRef: RefObject<HTMLElement | nu
 }
 
 export function StrategyCheckPane(props: StrategyCheckPaneProps) {
-  const {projectId, draft, check, queryText, counts, canReview, visible, run, onUnfinished, protocolSlot, primaryInSlot, paneRef} =
-    props;
+  const {projectId, draft, signs, savedSigns, check, queryText, counts, canReview, visible} = props;
+  const {onUnfinished, protocolSlot, paneRef} = props;
   const titleId = useId();
-  const reasonId = useId();
-  const limitId = useId();
   const countsId = useId();
   const outdatedId = useId();
   const {document, saved} = draft;
   const {result, failed, checking} = check;
   const blocks = document?.mode === 'blocks';
-  const split = splitAdvice(document);
-  const guardedNavigate = useGuardedNavigate();
-
-  // What was said of a run is over once the person starts to edit again. Never while it is
-  // in flight: `reset` would drop its outcome.
-  const dropAnswer = useEffectEvent(() => {
-    if (!run.isBusy) run.reset();
-  });
-  const editing = draft.state !== 'saved';
-  useEffect(() => {
-    if (editing) dropAnswer();
-  }, [editing]);
-
+  const savedDocument = saved?.document ?? null;
+  const find = wordFinder(savedDocument?.mode === 'blocks' ? savedDocument.concepts : []);
+  const withTerm = conceptsWithTerm(savedDocument);
   const outdated = isOutdated(check, queryText, draft.unsaved);
-  const reason = draft.unsaved
-    ? 'runClosedUnsaved'
-    : outdated || checking
-      ? 'runClosedUnchecked'
-      : null;
-  // Said with the count, once: *Run* only points at it.
-  const tooMany = reason === null && result !== undefined && result.count > result.limit;
   /** These buttons go as they are pressed: the pane takes the focus first. */
   const askAgain = (ask: () => void) => {
     focusableUntilBlur(paneRef.current)?.focus();
     ask();
-  };
-
-  const send = () => {
-    if (!saved) return;
-    run.mutate(
-      {query: saved.query_text, strategyVersion: saved.row_version},
-      {
-        onError: (error) => {
-          if (isStrategyChanged(error)) draft.reload();
-        },
-      },
-    );
   };
 
   return (
@@ -119,8 +89,9 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
       // view it scrolls in. The padding keeps focus rings inside what scrolls. In one column, with the bar
       // (`TotalBar`), it fills the pane, so that *See them* always brings its title to the top.
       className={cn(
-        canReview && 'min-h-[100cqh]',
+        canReview && 'min-h-[100cqh] print:min-h-0',
         'min-w-0 max-w-[36em] space-y-6 @[56rem]/strategy:sticky @[56rem]/strategy:min-h-0 @[56rem]/strategy:top-2 @[56rem]/strategy:-ml-2 @[56rem]/strategy:max-h-[calc(100cqh-1rem)] @[56rem]/strategy:overflow-y-auto @[56rem]/strategy:py-1 @[56rem]/strategy:pl-2 @[56rem]/strategy:pr-1',
+        '@[56rem]/strategy:print:static @[56rem]/strategy:print:max-h-none @[56rem]/strategy:print:overflow-visible',
       )}
     >
       <div className="space-y-2 [@media(pointer:coarse)]:space-y-3">
@@ -142,8 +113,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
             askedAt={check.askedAt}
             outdated={outdated ? t('strategy', 'resultOutdated') : null}
             outdatedId={outdatedId}
-            limitId={limitId}
-            split={split}
+            overLimit={fill(t('strategy', 'overLimit'), {limit: result.limit.toLocaleString('en-US')})}
           />
         )}
         {failed && (
@@ -181,7 +151,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
         {saved?.query_text && (
           <Collapsible>
             <CollapsibleTrigger asChild>
-              <Button variant="ghost" size="xs" className="group -ml-2 text-muted-foreground">
+              <Button variant="ghost" size="xs" className={DISCLOSURE_TRIGGER}>
                 <ChevronRight
                   className="transition-transform group-data-[state=open]:rotate-90"
                   strokeWidth={1.5}
@@ -190,48 +160,24 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
                 {t('search', 'showQuery')}
               </Button>
             </CollapsibleTrigger>
-            <CollapsibleContent>
-              <p className="max-h-64 overflow-y-auto whitespace-pre-wrap">{saved.query_text}</p>
+            {/* Clear of the grey fill that the open button has. */}
+            <CollapsibleContent className="pt-2">
+              {/* Its numbers are those of the saved concepts, which the headers may no longer have. Not said
+                  during an ordinary save: a line that comes and goes with each edit moves the page. */}
+              {draft.held && (
+                <p className="font-medium text-foreground">
+                  {/* Once a newer version was read, as in a conflict, the saved one is that. */}
+                  {t('strategy', saved.row_version < (draft.page?.strategy?.row_version ?? 0) ? 'queryLastRead' : 'queryIsSaved')}
+                </p>
+              )}
+              <p className="max-h-64 overflow-y-auto whitespace-pre-wrap print:max-h-none">
+                <QueryText document={saved.document} queryText={saved.query_text} signs={savedSigns} />
+              </p>
             </CollapsibleContent>
           </Collapsible>
         )}
-        {canReview && run.error && (
-          <p role="alert" className="text-destructive">
-            {runErrorMessage(run.error, split)}
-          </p>
-        )}
-        {canReview && queryText !== null && result && !failed && (
-          <div className="space-y-1">
-            <Button
-              size="sm"
-              variant={primaryInSlot ? 'outline' : 'default'}
-              disabled={reason !== null || tooMany}
-              // aria-disabled while busy: a disabled button would drop the focus it holds.
-              aria-disabled={run.isBusy}
-              aria-describedby={reason ? reasonId : tooMany ? limitId : undefined}
-              onClick={send}
-            >
-              {runLabel(result.count, run.isBusy)}
-            </Button>
-            {reason && (
-              <p id={reasonId} className="text-muted-foreground">
-                {t('strategy', reason)}
-              </p>
-            )}
-          </div>
-        )}
-        {canReview && run.data && (
-          <div className="flex flex-wrap items-center gap-x-2">
-            <p role="status" className="text-foreground">
-              {run.data.import_status === 'failed' ? t('search', 'savedNotStarted') : t('protocolSearch', 'searchSaved')}
-            </p>
-            <Button variant="link" size="xs" className={LINE_LINK} onClick={() => guardedNavigate(`/projects/${projectId}?tab=search`)}>
-              {t('protocolSearch', 'goToSources')}
-            </Button>
-          </div>
-        )}
       </div>
-      <KnownArticles projectId={projectId} draft={draft} canReview={canReview} onUnfinished={onUnfinished} />
+      <KnownArticles projectId={projectId} draft={draft} signs={signs} canReview={canReview} onUnfinished={onUnfinished} />
       {canReview && (
         <>
           <PubmedRecords
@@ -241,6 +187,9 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
             outdated={outdated}
             outdatedId={outdatedId}
             visible={visible}
+            find={find}
+            signs={savedSigns}
+            keySigns={savedSigns.filter(({id}) => withTerm.includes(id))}
           />
           <div className="space-y-1">
             <p className="text-muted-foreground">{t('strategy', blocks ? 'sentToBoth' : 'sentToPubmed')}</p>

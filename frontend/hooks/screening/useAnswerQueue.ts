@@ -158,21 +158,26 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
     },
   });
 
-  const feed = (data: ScreeningRecordsRead, since: number) =>
+  const feed = (data: ScreeningRecordsRead, since: number) => {
+    // The person's own sorted list, at title and abstract only; else the starting order.
+    const order = data.my_order_at ?? null;
     queue.list({
       records: data.rows.map((row) => ({
         id: row.assignment_id,
         articleId: row.article_id,
         name: recordName(row.first_author, row.publication_year, row.title),
-        rank: row.queue_rank,
+        rank: row.my_place ?? row.queue_rank,
+        order,
         awaitsMe: row.status === 'to_screen',
         queued: inMyQueue(row),
       })),
+      order,
       undoable: data.undoable ?? null,
       // No choice of who decides is stored before the first answer.
       started: data.reviewer_count !== null,
       begun: since,
     });
+  };
 
   const stop = cache.subscribe((event) => {
     if (event.type !== 'updated') return;

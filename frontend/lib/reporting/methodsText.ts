@@ -158,6 +158,39 @@ function phaseLines(facts: PhaseFacts | undefined, opening: string, changed: str
   return sentences.length > 0 ? [sentences.join(' ')] : [];
 }
 
+const grouped = (n: number): string => n.toLocaleString('en-US');
+
+function answers(n: number): string {
+  return n === 1 ? t('reporting', 'mAnswersOne') : fill(t('reporting', 'mAnswers'), {n: grouped(n)});
+}
+
+function versionsText(versions: number[]): string {
+  const last = versions[versions.length - 1];
+  return versions.length === 1
+    ? fill(t('reporting', 'mOrderVersion'), {v: last})
+    : fill(t('reporting', 'mOrderVersions'), {list: versions.slice(0, -1).join(', '), last});
+}
+
+/** The order of the records at title and abstract. An older server sends no such field. */
+function orderLines({sorting}: MethodsFacts): string[] {
+  if (!sorting) return [];
+  const {answers: all, sorted_answers: sorted, unrecorded, versions} = sorting;
+  // Null together: two people decide and records wait, so the server holds the figures back.
+  if (all === null || sorted === null || unrecorded === null || versions === null) {
+    return [t('reporting', 'mOrderCouldBeSorted')];
+  }
+  if (all === 0) return [];
+  const missing = unrecorded > 0 ? [fill(t('reporting', 'mOrderUnrecorded'), {answers: answers(unrecorded)})] : [];
+  if (unrecorded === all) return missing;
+  if (sorted === 0) return [[t('reporting', 'mOrderRandom'), ...missing].join(' ')];
+  const brought = fill(t('reporting', sorted === 1 ? 'mOrderBroughtOne' : 'mOrderBrought'), {
+    n: grouped(sorted),
+    answers: answers(all),
+  });
+  const method = fill(t('reporting', 'mOrderSorted'), {versions: versionsText(versions), brought});
+  return [[method, ...missing].join(' ')];
+}
+
 function eligibilityLines(facts: MethodsFacts, screeningBeganAt: string | null): string[] {
   const changes = facts.eligibility_changes_after_screening;
   // Null facts: screening has not begun. The caller holds the text back when the two reads disagree.
@@ -208,6 +241,7 @@ export function buildMethodsText(facts: MethodsFacts, aiText: string, screeningB
     dedupLine(facts),
     fill(t('reporting', 'mScreened'), {n: facts.counts.screened}),
     ...phaseLines(facts.title_abstract, t('reporting', 'mTitleAbstract'), t('reporting', 'mChangedTitleAbstract')),
+    ...orderLines(facts),
     ...phaseLines(facts.full_text, t('reporting', 'mFullText'), t('reporting', 'mChangedFullText')),
     ...eligibilityLines(facts, screeningBeganAt),
     ...retrievalLines(facts),

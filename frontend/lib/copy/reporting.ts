@@ -126,6 +126,18 @@ export const reporting = {
   mSettledAfterMergeOne: '1 record whose copies had different answers was decided again.',
   mChangedTitleAbstract: 'Who decides at title and abstract was changed on {{dates}} (UTC).',
   mChangedFullText: 'Who decides at full text was changed on {{dates}} (UTC).',
+  mOrderRandom: 'Records were listed in random order.',
+  mOrderSorted:
+    "Records were first listed in random order. After a person had kept (Include or Maybe) 5 and excluded 5, and again after every 25 answers, prumo sorted the rest of that person's list, likely relevant first, with a word-based classifier (naive Bayes, {{versions}}) that learned only from that person's own answers. Each person could turn this sorting off. {{brought}} Sorting excluded no record.",
+  mOrderCouldBeSorted:
+    "Records were first listed in random order. After a person had kept (Include or Maybe) 5 and excluded 5, and again after every 25 answers, that person's list could be sorted, likely relevant first, with a word-based classifier (naive Bayes) that learned only from that person's own answers. Sorting excluded no record.",
+  mOrderVersion: 'version {{v}}',
+  mOrderVersions: 'versions {{list}} and {{last}}',
+  mOrderBrought: '{{n}} of {{answers}} were on records that a sorted list brought.',
+  mOrderBroughtOne: '1 of {{answers}} was on a record that a sorted list brought.',
+  mOrderUnrecorded: 'For {{answers}} the order was not recorded.',
+  mAnswers: '{{n}} answers',
+  mAnswersOne: '1 answer',
   mRecords: '{{n}} records',
   mRecordsOne: '1 record',
   mEligibility:

@@ -502,7 +502,7 @@ describe('what the server says about a record', () => {
     server.byOthers.add('r1');
     press('exclude');
     await pass(300);
-    queue.list({records: old, undoable: null, started: true, begun});
+    queue.list({records: old, order: null, undoable: null, started: true, begun});
     queue.step(-1);
     expect(open()).toBe('r2');
   });

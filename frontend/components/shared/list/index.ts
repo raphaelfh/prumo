@@ -7,6 +7,7 @@ export {isFilterValueEmpty} from './filter-types';
 ;
 ;
 ;
+export type {OptionSearch} from './ListFilterPanel';
 export {
     ListFilterPanel,
     

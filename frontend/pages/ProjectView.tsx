@@ -7,7 +7,8 @@ import {ArticlesList} from "@/components/articles/ArticlesList";
 import {ArticlesListSkeleton} from "@/components/articles/ArticlesListSkeleton";
 import {PageSkeleton} from "@/components/layout/RouteSkeleton";
 import type {ArticleSidePanelView} from "@/components/articles/ArticleSidePanel";
-import {ArticlesSplitShell} from "@/components/articles/ArticlesSplitShell";
+import {ArticlesPage} from "@/components/articles/ArticlesPage";
+import {type ArticleSelection, ArticlesSplitShell} from "@/components/articles/ArticlesSplitShell";
 import {ProtocolPage} from "@/components/protocol/ProtocolPage";
 import {ProjectSettings} from "@/components/project/ProjectSettings";
 import {ExtractionInterface} from "@/components/extraction/ExtractionInterface";
@@ -23,8 +24,10 @@ import {PubMedImportDialog} from "@/components/articles/PubMedImportDialog";
 import {ZoteroImportDialog} from "@/components/articles/ZoteroImportDialog";
 import {RISImportDialog} from "@/components/articles/RISImportDialog";
 import {useProject} from "@/contexts/ProjectContext";
+import {ViewActive} from "@/contexts/ViewActiveContext";
 import {t} from "@/lib/copy";
 import {focusableUntilBlur, focusedOpener, returnFocus} from "@/lib/dialogOpener";
+import {ARTICLES_VIEW_PARAM, articlesViewOf, FOCUS_SOURCES} from "@/lib/protocol/view";
 import {invalidateProjectArticles} from "@/lib/query-keys/articles";
 import {invalidateScreening} from "@/lib/query-keys/screening";
 
@@ -77,6 +80,21 @@ export default function ProjectView() {
         );
     };
 
+    /** Puts an article form back in the URL, in place of what it names. */
+    const restoreArticleEditor = ({mode, articleId, view}: ArticleSelection) => {
+        setSearchParams(
+            (prev) => {
+                const next = new URLSearchParams(prev);
+                next.set('articleEditor', mode);
+                if (articleId) next.set('articleId', articleId);
+                else next.delete('articleId');
+                next.set('articleView', view);
+                return next;
+            },
+            {replace: true}
+        );
+    };
+
     const setArticleView = (view: ArticleSidePanelView) => {
         setSearchParams(
             (prev) => {
@@ -95,6 +113,8 @@ export default function ProjectView() {
             (prev) => {
                 const next = new URLSearchParams(prev);
                 next.set('tab', 'articles');
+                // The form is in the Articles view, whichever one was open.
+                next.delete(ARTICLES_VIEW_PARAM);
                 next.set('articleEditor', 'add');
                 next.delete('articleId');
                 return next;
@@ -103,11 +123,20 @@ export default function ProjectView() {
         );
     };
 
+    const openSources = () => {
+        setSearchParams((prev) => {
+            const next = new URLSearchParams(prev);
+            next.set(ARTICLES_VIEW_PARAM, 'sources');
+            return next;
+        }, {state: FOCUS_SOURCES});
+    };
+
     const openArticleEditorEdit = (articleId: string) => {
         setSearchParams(
             (prev) => {
                 const next = new URLSearchParams(prev);
                 next.set('tab', 'articles');
+                next.delete(ARTICLES_VIEW_PARAM);
                 next.set('articleEditor', 'edit');
                 next.set('articleId', articleId);
                 return next;
@@ -252,57 +281,67 @@ export default function ProjectView() {
     const articleView: ArticleSidePanelView =
         articleViewParam === 'document' || articleViewParam === 'related' ? articleViewParam : 'details';
 
+    const articlesView = articlesViewOf(searchParams);
+    // An import dialog belongs to Articles or to the overview, never to Sources.
+    const onSources = activeTab === 'articles' && articlesView === 'sources';
+
     // Render content based on active tab
   const renderContent = () => {
     switch (activeTab) {
       case 'articles':
         return (
-            <ArticlesSplitShell
-                projectId={projectId || ''}
-                mode={
-                    articleEditorMode === 'add'
-                        ? 'add'
-                        : articleEditorMode === 'edit' && editorArticleIdFromUrl
-                          ? 'edit'
-                          : null
+            <ArticlesPage
+                key={projectId}
+                view={articlesView}
+                articles={
+                    <ArticlesSplitShell
+                        projectId={projectId || ''}
+                        mode={
+                            articleEditorMode === 'add'
+                                ? 'add'
+                                : articleEditorMode === 'edit' && editorArticleIdFromUrl
+                                  ? 'edit'
+                                  : null
+                        }
+                        articleId={articleEditorMode === 'edit' ? editorArticleIdFromUrl : null}
+                        view={articleView}
+                        onViewChange={setArticleView}
+                        onSelectArticle={openArticleEditorEdit}
+                        onDismiss={closeArticleEditor}
+                        onRestore={restoreArticleEditor}
+                        onComplete={() => {
+                            refreshArticles();
+                            closeArticleEditor();
+                        }}
+                        list={({onArticleClick}) => {
+                            if (articlesQuery.data === undefined) {
+                                return articlesQuery.isError ? (
+                                    <ErrorState
+                                        title={t('articles', 'loadErrorTitle')}
+                                        message={t('articles', 'loadErrorMessage')}
+                                        onRetry={() => void articlesQuery.refetch()}
+                                    />
+                                ) : (
+                                    <ArticlesListSkeleton/>
+                                );
+                            }
+                            return (
+                                <ArticlesList
+                                    articles={articlesQuery.data}
+                                    onArticleClick={onArticleClick}
+                                    projectId={projectId || ''}
+                                    onArticlesChange={refreshArticles}
+                                    onOpenImport={openImportDialog}
+                                    onOpenAddArticle={openArticleEditorAdd}
+                                    onOpenSources={openSources}
+                                />
+                            );
+                        }}
+                    />
                 }
-                articleId={articleEditorMode === 'edit' ? editorArticleIdFromUrl : null}
-                view={articleView}
-                onViewChange={setArticleView}
-                onSelectArticle={openArticleEditorEdit}
-                onDismiss={closeArticleEditor}
-                onComplete={() => {
-                    refreshArticles();
-                    closeArticleEditor();
-                }}
-                list={({onArticleClick}) => {
-                    if (articlesQuery.data === undefined) {
-                        return articlesQuery.isError ? (
-                            <ErrorState
-                                title={t('articles', 'loadErrorTitle')}
-                                message={t('articles', 'loadErrorMessage')}
-                                onRetry={() => void articlesQuery.refetch()}
-                            />
-                        ) : (
-                            <ArticlesListSkeleton/>
-                        );
-                    }
-                    return (
-                        <ArticlesList
-                            articles={articlesQuery.data}
-                            onArticleClick={onArticleClick}
-                            projectId={projectId || ''}
-                            onArticlesChange={refreshArticles}
-                            onOpenImport={openImportDialog}
-                            onOpenAddArticle={openArticleEditorAdd}
-                        />
-                    );
-                }}
+                sources={<SearchSection projectId={projectId || ''}/>}
             />
         );
-
-      case 'search':
-        return <SearchSection key={projectId} projectId={projectId || ''} />;
 
       case 'extraction':
         return <ExtractionInterface projectId={projectId || ''} />;
@@ -347,34 +386,36 @@ export default function ProjectView() {
       <div className="h-full bg-background flex flex-col">
       <div
           ref={content}
-          className="flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          className="flex-1 overflow-y-auto print:overflow-visible focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
           {renderContent()}
       </div>
 
-          {/* Mounted only while open: it reads the member role, which no other tab needs. */}
-          {importDialog === 'pubmed' && (
-              <PubMedImportDialog
-                  open
-                  onOpenChange={(open) => closeImportDialog(open, 'pubmed')}
-                  onCloseAutoFocus={focusImportOpener}
-                  projectId={projectId || ''}
-              />
-          )}
-          <ZoteroImportDialog
-              open={importDialog === 'zotero'}
-              onOpenChange={(open) => closeImportDialog(open, 'zotero')}
-              onCloseAutoFocus={focusImportOpener}
-              projectId={projectId || ''}
-              onImportComplete={onImportComplete}
-          />
-          <RISImportDialog
-              open={importDialog === 'ris'}
-              onOpenChange={(open) => closeImportDialog(open, 'ris')}
-              onCloseAutoFocus={focusImportOpener}
-              projectId={projectId || ''}
-              onImportComplete={onImportComplete}
-          />
+          <ViewActive value={!onSources}>
+            {/* Mounted only while open: it reads the member role, which no other tab needs. */}
+            {importDialog === 'pubmed' && (
+                <PubMedImportDialog
+                    open
+                    onOpenChange={(open) => closeImportDialog(open, 'pubmed')}
+                    onCloseAutoFocus={focusImportOpener}
+                    projectId={projectId || ''}
+                />
+            )}
+            <ZoteroImportDialog
+                open={importDialog === 'zotero'}
+                onOpenChange={(open) => closeImportDialog(open, 'zotero')}
+                onCloseAutoFocus={focusImportOpener}
+                projectId={projectId || ''}
+                onImportComplete={onImportComplete}
+            />
+            <RISImportDialog
+                open={importDialog === 'ris'}
+                onOpenChange={(open) => closeImportDialog(open, 'ris')}
+                onCloseAutoFocus={focusImportOpener}
+                projectId={projectId || ''}
+                onImportComplete={onImportComplete}
+            />
+          </ViewActive>
     </div>
   );
 }

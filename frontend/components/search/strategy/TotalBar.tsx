@@ -52,11 +52,11 @@ export function TotalBar({check, outdated, onSee}: TotalBarProps) {
     <div
       ref={bar}
       data-testid="total-bar"
-      className="border-t border-border bg-background px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[13px] @[56rem]/strategy:hidden"
+      className="border-t border-border bg-background px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[13px] @[56rem]/strategy:hidden print:hidden"
     >
       {/* As wide as the column above it. */}
       <div className="flex max-w-[36em] items-center justify-between gap-3">
-        <p className={cn('min-w-0 text-foreground tabular-nums', outdated && 'opacity-60')}>{says}</p>
+        <p className={cn('min-w-0 tabular-nums', outdated ? 'text-muted-foreground' : 'text-foreground')}>{says}</p>
         <Button variant="outline" size="sm" className="shrink-0" onClick={onSee}>
           {t('strategy', 'seeThem')}
         </Button>

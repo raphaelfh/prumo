@@ -35,6 +35,7 @@ EXPECTED_TASK_MODULES = (
     ("app.worker.tasks.search_suggestion_tasks", "run_search_suggestion_task"),
     ("app.worker.tasks.import_tasks", "import_zotero_collection_task"),
     ("app.worker.tasks.duplicate_tasks", "check_duplicates_task"),
+    ("app.worker.tasks.screening_order_tasks", "sort_records_task"),
     ("app.worker.tasks.export_tasks", "export_articles_task"),
     ("app.worker.tasks.extraction_export_tasks", "export_extraction_task"),
     ("app.worker.tasks.feedback_tasks", "forward_feedback_to_linear_task"),

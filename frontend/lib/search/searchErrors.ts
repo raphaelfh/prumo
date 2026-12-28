@@ -3,7 +3,34 @@ import type {StrategyReading} from '@/hooks/search/useStrategyRead';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
-import type {StrategyDocument} from '@/lib/search/strategyDocument';
+import type {QueryOnOffer} from '@/lib/search/queryOnOffer';
+import type {PubmedCheckRead} from '@/services/searchService';
+
+/** Which of the two that a run from Sources stands on could not be read. */
+export type SourcesUnread = 'protocol' | 'searches' | 'both';
+
+const UNREAD_COPY = {protocol: 'protocolUnread', searches: 'searchesUnread', both: 'sourcesUnread'} as const;
+
+/** Names what could not be read, and that alone. */
+export const sourcesUnreadMessage = (unread: SourcesUnread): string => t('search', UNREAD_COPY[unread]);
+
+/** The press read the protocol and the searches again, and for this reason sent nothing. */
+export class RunNotSent extends Error {
+  /** What could not be read, when that is the reason. */
+  readonly unread: SourcesUnread | null;
+
+  constructor(public reason: 'query' | 'ran' | {unread: SourcesUnread}) {
+    const unread = typeof reason === 'string' ? null : reason.unread;
+    super(unread ? `unread: ${unread}` : String(reason));
+    this.name = 'RunNotSent';
+    this.unread = unread;
+  }
+}
+
+function notSentMessage({reason}: RunNotSent): string {
+  if (typeof reason !== 'string') return sourcesUnreadMessage(reason.unread);
+  return t('search', reason === 'ran' ? 'ranMeanwhile' : 'protocolChanged');
+}
 
 export type RunSource = 'pubmed' | 'clinicaltrials';
 
@@ -11,14 +38,6 @@ export type RunSource = 'pubmed' | 'clinicaltrials';
 export function runEndedMessage(source: RunSource, reason: string): string {
   // A function, so a `$` of a concept's name is not read as a pattern.
   return t(source === 'pubmed' ? 'search' : 'register', 'runEnded').replace('{{message}}', () => reason);
-}
-
-/** What to do about a strategy that finds too much. */
-export function splitAdvice(document: StrategyDocument | null): string {
-  if (document?.mode !== 'blocks') return t('search', 'tooManySplit');
-  // A limit is how the block editor writes a range of dates: it takes no `[dp]`. One of dates
-  // already there is not offered again, so it is replaced.
-  return t('strategy', document.limits?.dates ? 'tooManySplitDated' : 'tooManySplitBlocks');
 }
 
 /** The strategy is no longer the version the request was about, whoever saved the newer one. */
@@ -60,8 +79,8 @@ export function isRouteMissing(error: unknown): boolean {
   return error.status === 405 || (error.status === 404 && error.code !== 'NOT_FOUND');
 }
 
-/** `split`: what to do about a search above the limit. */
-export function searchErrorMessage(error: unknown, split = t('search', 'tooManySplit')): string {
+export function searchErrorMessage(error: unknown): string {
+  if (error instanceof RunNotSent) return notSentMessage(error);
   if (isAnswerLost(error)) return t('search', 'errLost');
   if (!(error instanceof ApiError)) return t('search', 'errGeneric');
   if (isRateLimited(error)) return t('search', 'errTryLater');
@@ -75,17 +94,36 @@ export function searchErrorMessage(error: unknown, split = t('search', 'tooManyS
       return t('strategy', 'changedBeforeRun');
     case 'SEARCH_TOO_LARGE': {
       const {count, limit} = error.details ?? {};
-      return `${tooLargeMessage(Number(count), Number(limit))} ${split}`;
+      return `${tooLargeMessage(Number(count), Number(limit))} ${t('search', 'tooManySplit')}`;
     }
   }
   // A conflict says what is happening to the search.
   return error.status === 409 ? error.message : t('search', 'errGeneric');
 }
 
-/** A run refused to this person, or for a project not found, says why in the server's own words. */
-export function runErrorMessage(error: unknown, split: string): string {
-  const refused = error instanceof ApiError && [403, 404].includes(error.status);
-  return refused ? error.message : searchErrorMessage(error, split);
+/** Why a PubMed run did not happen. Who may not, and what is not there, in the server's own words. */
+export function runErrorMessage(error: unknown): string {
+  if (isRouteMissing(error)) return t('search', 'errUnavailable');
+  return error instanceof ApiError && [403, 404].includes(error.status) ? error.message : searchErrorMessage(error);
+}
+
+/** The count, now above the limit, for which the server refused a run. */
+export function refusedCount(error: unknown): Pick<PubmedCheckRead, 'count' | 'limit'> | null {
+  if (!(error instanceof ApiError) || !isTooLarge(error)) return null;
+  const count = Number(error.details?.count);
+  const limit = Number(error.details?.limit);
+  // Without both there is no count to say.
+  return Number.isFinite(count) && Number.isFinite(limit) ? {count, limit} : null;
+}
+
+/**
+ * Why a run started from PubMed's row did not happen. The row itself offers what to do about too many records.
+ * `from`: whose query it was; the count of one that is not the protocol's says so.
+ */
+export function plannedRunMessage(error: unknown, from: QueryOnOffer['from'] = 'protocol'): string {
+  if (isStrategyChanged(error)) return t('search', 'protocolChanged');
+  const over = refusedCount(error);
+  return over ? tooLargeMessage(over.count, over.limit, from) : runErrorMessage(error);
 }
 
 /** A check saves nothing: an unanswered one is only not checked. */
@@ -93,8 +131,8 @@ export function checkFailureMessage(error: unknown, otherwise = searchErrorMessa
   return isPubmedUnanswered(error) ? t('strategy', 'notChecked') : otherwise(error);
 }
 
-export function tooLargeMessage(count: number, limit: number): string {
-  return fill(t('search', 'tooMany'), {count: count.toLocaleString('en-US'), limit: limit.toLocaleString('en-US')});
+export function tooLargeMessage(count: number, limit: number, from: QueryOnOffer['from'] = 'protocol'): string {
+  return fill(t('search', from === 'working' ? 'workingTooMany' : 'tooMany'), {count: count.toLocaleString('en-US'), limit: limit.toLocaleString('en-US')});
 }
 
 const isUnavailable = (error: unknown): error is ApiError =>

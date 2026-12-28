@@ -205,7 +205,8 @@ guard that drifted or was never made.
 - **The search strategy** is read and written only through `search.strategy`
   (`docs/reference/current-strategy.md`); its query text is made only by
   `search/render/pubmed.py`. Where a query stands in the protocol comes only from
-  `search.protocol_query`; the frozen rows and the protocol's query are written only by
+  `search.protocol_query`. Nothing else decides which query is the protocol's; a PubMed run
+  takes a version through `runnable`. The frozen rows and the protocol's query are written only by
   `search.protocol_save`; the trigger of migration 0116 refuses to change or delete a row.
 - **Suggested search terms** are started only through `search.suggestions.start_suggestion`
   and run only by `suggestion_runner`, on the person's own or the project's key, never the
@@ -251,7 +252,8 @@ guard that drifted or was never made.
 - **"The outcome was made with the AI hidden"** →
   `screening_ai_calibration.hidden_outcome` (decided; the ruling's flag for an
   arbitrated outcome, else every current decision's). The calibration prefix is
-  the longest run of the queue for which it holds; calibration figures are
+  the longest run of the queue for which it holds, and also ends at the first record with a
+  current decision of `sorting_version` 1 or more; calibration figures are
   managers only. Nothing re-derives it.
 - **The request coordinate** for an AI kickoff endpoint →
   `api/deps/scope.assert_kickoff_scope` (`POST /extraction/sections`). A new
@@ -269,8 +271,11 @@ guard that drifted or was never made.
   (not cancelled and something left to do; only the latest run can be). A run is
   started only through `ScreeningAiRunService.start` (flush only, never kicks): the
   endpoint passes the manager gate, commits, then kicks `screening_ai_tasks`.
-- **The screening queue order** → `screening_repository.QUEUE_ORDER`: the queue, the
-  AI run selection and the calibration prefix all use it; never re-derive it.
+- **The screening queue order** → `screening_repository.QUEUE_ORDER`, the shared starting
+  order: the queue, the AI run selection and the calibration prefix all use it; never
+  re-derive it. A person's own order is read only through
+  `screening_order_service.order_for`, learned only from `my_answers`; no response gives it to
+  anyone else.
 - **"Selected elsewhere, so nobody is asked about it"** →
   `screening_assignment_states.selected_without_outcome` (the records list and the Overview);
   in SQL, `screening_repository.selected_elsewhere`. It never asks whether somebody answered.

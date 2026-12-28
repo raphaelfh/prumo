@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { Check, ChevronDown } from 'lucide-react';
 import { useShellLocation } from '@/hooks/useShellLocation';
@@ -53,6 +54,16 @@ const NAME_FOLD = {
   label: '[@media(pointer:coarse)]:@max-[24.0625rem]/headerbar:sr-only',
   short: 'hidden [@media(pointer:coarse)]:@max-[24.0625rem]/headerbar:inline',
 };
+
+/** The arrows, Home and End move the focus among the tabs; Enter or Space opens the one that has it. */
+function moveAmongTabs(event: KeyboardEvent<HTMLElement>) {
+  const tabs = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')];
+  const at = tabs.findIndex((tab) => tab === document.activeElement);
+  const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: -1 }[event.key];
+  if (at < 0 || to === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
+  event.preventDefault();
+  tabs.at(to % tabs.length)?.focus();
+}
 
 /** What a record's address adds to its view's. The switch goes to the view itself. */
 const PLACE_PARAMS: Record<string, readonly string[]> = { screening: SCREENING_PLACE };
@@ -112,13 +123,16 @@ export function SectionViewSwitcher() {
         ? t('navigation', 'viewsScreeningAria')
         : section === 'prisma'
           ? t('navigation', 'viewsReportingAria')
-          : t('navigation', 'viewsExtractionAria');
+          : section === 'articles'
+            ? t('articles', 'viewsLabel')
+            : t('navigation', 'viewsExtractionAria');
 
   return (
     <div className={cn('flex min-w-0 items-center', fold.wrapper)}>
       <div
         role="tablist"
         aria-label={ariaLabel}
+        onKeyDown={moveAmongTabs}
         className={cn('hidden items-center gap-1', fold.tabs)}
       >
         {views.map(({ value, label }) => (
@@ -127,6 +141,7 @@ export function SectionViewSwitcher() {
             type="button"
             role="tab"
             aria-selected={active === value}
+            tabIndex={active === value ? 0 : -1}
             data-testid={section === 'quality' ? `hitl-quality_assessment-tab-${value}` : undefined}
             onClick={() => select(value)}
             className={PILL}

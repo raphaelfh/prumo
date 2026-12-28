@@ -111,6 +111,24 @@ describe("ArticlesList toolbar", () => {
     });
 });
 
+describe("ArticlesList filter", () => {
+    it("opened again has no list of options open, though the F key closed it over one", async () => {
+        const user = userEvent.setup();
+        renderList([article("a1", "First")]);
+        await user.click(screen.getByRole("button", {name: "Filter"}));
+        const source = async () => within(await screen.findByRole("dialog")).findByLabelText("Source");
+        await user.click(await source());
+        await user.type(await screen.findByRole("searchbox", {name: "Search options"}), "zot");
+        screen.getAllByRole("checkbox", {name: /zotero/i})[0].focus();
+        await user.keyboard("f");
+        await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+        await user.click(screen.getByRole("button", {name: "Filter"}));
+        expect(await source()).toBeInTheDocument();
+        expect(screen.queryByRole("searchbox", {name: "Search options"})).toBeNull();
+    });
+});
+
 describe("ArticlesList title cell", () => {
     it("opens the article from the keyboard through a button named by its title", async () => {
         const user = userEvent.setup();

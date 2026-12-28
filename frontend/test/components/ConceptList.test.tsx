@@ -237,7 +237,7 @@ describe('ConceptList', () => {
     const api = start(blocks(['People', []]));
     expect(
       await screen.findByText(
-        'Checking, counting, showing records or running sends the text to PubMed, and a heading you look up goes to MeSH, both at the U.S. National Library of Medicine. Your name and e-mail are not sent.',
+        'Checking, counting or showing records sends the text to PubMed, and a heading you look up goes to MeSH, both at the U.S. National Library of Medicine. Your name and e-mail are not sent.',
       ),
     ).toBeVisible();
     expect(asked).toEqual([]);

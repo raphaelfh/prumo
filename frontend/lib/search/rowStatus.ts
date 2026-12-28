@@ -1,14 +1,18 @@
 /** What a row of the searches list says about where its records are. */
 import {t} from '@/lib/copy';
-import {formatCalendarDate, formatLocalDate} from '@/lib/format-date';
+import {formatLocalDate} from '@/lib/format-date';
 import {fill} from '@/lib/reporting/fill';
 import {searchSourceLabel} from '@/lib/search/sources';
 import type {SearchRow} from '@/services/searchService';
+
+/** What the colour and the icon of a source's state say again. `done`: the import ended whole, never that the search was good. */
+export type SourceTone = 'planned' | 'running' | 'done' | 'attention' | 'failed' | 'plain';
 
 export interface RowStatus {
   text: string;
   /** What else is wrong with the records, one line each. */
   notes: string[];
+  tone: Exclude<SourceTone, 'planned'>;
 }
 
 const number = (n: number) => n.toLocaleString('en-US');
@@ -27,20 +31,28 @@ export function notRead(source: string, count: number): string {
     : fill(t('search', 'statusUnreadable'), {source, n: number(count)});
 }
 
-function statusText(row: SearchRow): string {
+/** The words and their tone, decided together so that the two never part. */
+function statusOf(row: SearchRow): Omit<RowStatus, 'notes'> {
   const run = row.import_run;
-  if (run?.status === 'pending') return t('search', 'statusQueued');
+  if (run?.status === 'pending') return {text: t('search', 'statusQueued'), tone: 'running'};
   if (run?.status === 'running' || run?.status === 'failed') {
-    if (run.error_code === 'IMPORT_STALE') return t('search', 'statusStalled');
-    const key = run.status === 'running' ? 'statusImporting' : 'statusFailed';
-    return fill(t('search', key), {done: number(run.done), total: number(run.total)});
+    if (run.error_code === 'IMPORT_STALE') return {text: t('search', 'statusStalled'), tone: 'failed'};
+    const running = run.status === 'running';
+    const words = t('search', running ? 'statusImporting' : 'statusFailed');
+    return {
+      text: fill(words, {done: number(run.done), total: number(run.total)}),
+      tone: running ? 'running' : 'failed',
+    };
   }
   const {imported, reported_count: count, not_imported_reason: reason} = row;
-  if (imported === 0 && reason) return fill(t('search', 'statusNotImported'), {reason});
-  if (imported === 0 && count === 0) return t('search', 'statusZero');
-  if (count === null || imported === count) return fill(t('search', 'statusAll'), {imported: number(imported)});
+  if (imported === 0 && reason) return {text: fill(t('search', 'statusNotImported'), {reason}), tone: 'plain'};
+  if (imported === 0 && count === 0) return {text: t('search', 'statusZero'), tone: 'plain'};
+  if (count === null || imported === count) {
+    const text = fill(t('search', 'statusAll'), {imported: number(imported)});
+    return {text, tone: imported === 0 ? 'plain' : 'done'};
+  }
   const key = imported < count ? 'statusPart' : 'statusMore';
-  return fill(t('search', key), {imported: number(imported), count: number(count)});
+  return {text: fill(t('search', key), {imported: number(imported), count: number(count)}), tone: 'attention'};
 }
 
 export function rowStatus(row: SearchRow): RowStatus {
@@ -49,7 +61,7 @@ export function rowStatus(row: SearchRow): RowStatus {
       name: row.withdrawn_by_name ?? t('search', 'someone'),
       date: formatLocalDate(row.withdrawn_at),
     });
-    return {text, notes: []};
+    return {text, notes: [], tone: 'plain'};
   }
   const notes: string[] = [];
   if (row.refused > 0) {
@@ -65,7 +77,10 @@ export function rowStatus(row: SearchRow): RowStatus {
   const source = searchSourceLabel(row.source, row.source_label);
   if (row.not_found_count > 0) notes.push(notReturned(source, row.not_found_count));
   if (row.unreadable_count > 0) notes.push(notRead(source, row.unreadable_count));
-  return {text: statusText(row), notes};
+  const {text, tone} = statusOf(row);
+  // An import under way or stopped says more than its notes.
+  const asks = notes.length > 0 && tone !== 'running' && tone !== 'failed';
+  return {text, notes, tone: asks ? 'attention' : tone};
 }
 
 /** The row shows its import queued, running or finished. */
@@ -73,12 +88,12 @@ export function importUnderWay(row: SearchRow): boolean {
   return row.import_run !== null && row.import_run.status !== 'failed';
 }
 
-/** How long ago a source was searched, in whole months; both dates are `YYYY-MM-DD`. */
-export function lastSearched(searchedOn: string, today: string): string {
+/** How long ago a source was searched, in whole months; both dates are `YYYY-MM-DD`. Under one month the row's date says it. */
+export function lastSearched(searchedOn: string, today: string): string | null {
   const [year, month, day] = searchedOn.split('-').map(Number);
   const [nowYear, nowMonth, nowDay] = today.split('-').map(Number);
   const months = (nowYear - year) * 12 + (nowMonth - month) - (nowDay < day ? 1 : 0);
-  if (months < 1) return fill(t('search', 'lastSearchedOn'), {date: formatCalendarDate(searchedOn)});
+  if (months < 1) return null;
   if (months === 1) return t('search', 'lastSearchedOne');
   return fill(t('search', 'lastSearchedMonths'), {n: months});
 }
