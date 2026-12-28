@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import shared from '../../../backend/tests/fixtures/screening_term_cases.json';
-import {findTerms, fitsLimits, termKey} from './termMatch';
+import {findTerms, fitsLimits, termKey, wholeWords} from './termMatch';
 
 /** The shared file counts Unicode characters; a string counts UTF-16 units. */
 const units = (text: string, characters: number) => [...text].slice(0, characters).join('').length;
@@ -37,6 +37,13 @@ describe('findTerms', () => {
     const alone = terms.flatMap((term) => findTerms(text, [term])).sort((a, b) => a.start - b.start);
     expect(alone.length).toBeGreaterThan(300);
     expect(findTerms(text, terms)).toEqual(alone);
+  });
+});
+
+describe('wholeWords', () => {
+  it('takes a selection of any number of words', () => {
+    const text = 'ab '.repeat(200_000);
+    expect(wholeWords(text, 1, text.length - 2)).toBe(text.trim());
   });
 });
 

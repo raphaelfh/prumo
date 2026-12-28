@@ -26,6 +26,15 @@ describe('bareWords', () => {
     expect(bareWords('+/-')).toBe('');
     expect(bareWords('\u0e34ดเชื้อ')).toBe('ดเชื้อ');
   });
+  it('makes no space of a byte-order mark inside a word, which would then mark nothing', () => {
+    const word = bareWords('the pla\ufeffcebo ');
+    expect(word).toBe('the placebo');
+    expect(findTerms('the pla\ufeffcebo', [word])).toHaveLength(1);
+  });
+  it('reads a very long run of signs once', () => {
+    const word = `a${'.'.repeat(100_000)}b`;
+    expect(bareWords(`(${word})`)).toBe(word);
+  });
 });
 
 describe('selectedWords', () => {

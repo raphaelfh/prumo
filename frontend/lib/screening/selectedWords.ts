@@ -10,9 +10,10 @@ export interface SelectedWords {
 /** Where `MarkedText` draws a text of the record. */
 const TEXTS = '[data-key-term-text]';
 
-/** Single spaces, without the spaces and punctuation at the ends, nor a mark that lost its letter. */
+/** Single spaces, without the spaces and punctuation at the ends, nor a mark that lost its letter.
+ * A byte-order mark is a space for `\s`, but unseen in the text. */
 export const bareWords = (text: string) =>
-  text.replace(/\s+/g, ' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, '');
+  /[\p{L}\p{N}](?:.*[\p{L}\p{M}\p{N}])?/u.exec(text.replaceAll('\ufeff', '').replace(/\s+/g, ' '))?.[0] ?? '';
 
 /** The words of the range inside one text, whole; null when it has none there. */
 function wordsIn(range: Range, element: Element): SelectedWords | null {
