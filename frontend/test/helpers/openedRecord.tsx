@@ -2,7 +2,8 @@
 import {QueryClientProvider} from '@tanstack/react-query';
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {http, HttpResponse} from 'msw';
-import {MemoryRouter, useLocation, useSearchParams} from 'react-router';
+import {useEffect} from 'react';
+import {MemoryRouter, useLocation, useNavigate, useSearchParams, type NavigateFunction} from 'react-router';
 import {expect, vi} from 'vitest';
 
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
@@ -17,7 +18,7 @@ import {
   records,
   RECORDS_URL,
   row,
-} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+} from '@/components/screening/__tests__/screening.fixtures';
 import {AllRecords} from '@/components/screening/title/AllRecords';
 import {Announcer} from '@/components/screening/title/Announcer';
 import {SecondLook} from '@/components/screening/title/SecondLook';
@@ -237,6 +238,16 @@ function Header() {
   );
 }
 
+/** As the browser's Back and Forward, or a link, would. */
+export let navigate: NavigateFunction;
+function Navigator() {
+  const go = useNavigate();
+  useEffect(() => {
+    navigate = go;
+  }, [go]);
+  return null;
+}
+
 const request = {requesting: false, requestFailed: false, request: vi.fn(), stopped: false, retry: vi.fn()};
 function Screens({cfg}: {cfg: ScreeningConfigRead}) {
   const [params] = useSearchParams();
@@ -252,6 +263,7 @@ function Screens({cfg}: {cfg: ScreeningConfigRead}) {
   return (
     <>
       <output data-testid="address">{useLocation().search}</output>
+      <Navigator />
       <Announcer projectId="p1" />
       <main>{page}</main>
     </>

@@ -19,7 +19,7 @@ import {
   RECORDS_URL,
   row,
   VIEWER,
-} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+} from '@/components/screening/__tests__/screening.fixtures';
 import {AllRecords} from '@/components/screening/title/AllRecords';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
@@ -300,9 +300,17 @@ describe('AllRecords', () => {
   it('export holds the checked rows', async () => {
     const user = userEvent.setup();
     const blobs: Blob[] = [];
+    const names: string[] = [];
+    let isRevokedAtOnce: boolean | null = null;
     URL.createObjectURL = vi.fn((blob: Blob) => (blobs.push(blob), 'blob:x'));
-    URL.revokeObjectURL = vi.fn();
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const revoke = (URL.revokeObjectURL = vi.fn());
+    // Safari and Firefox cancel a download whose address is gone in the same task.
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      names.push(this.download);
+      queueMicrotask(() => {
+        isRevokedAtOnce = revoke.mock.calls.length > 0;
+      });
+    });
     serveLists([ALPHA, BETA, GAMMA]);
     show();
     await screen.findByRole('table');
@@ -311,6 +319,9 @@ describe('AllRecords', () => {
     const csv = await blobs[0].text();
     expect(csv.split('\r\n')).toHaveLength(2);
     expect(csv).toContain('art2');
+    expect(names).toEqual(['screening-records.csv']);
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:x'));
+    expect(isRevokedAtOnce).toBe(false);
   });
 
   it('shift-click checks a range, and the header box checks every shown row', async () => {
@@ -325,6 +336,52 @@ describe('AllRecords', () => {
     expect(screen.getByText('3 selected')).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', {name: 'Select all records'}));
     expect(screen.getByText('5 selected')).toBeInTheDocument();
+  });
+
+  it('⌘A checks only what the search shows, and Esc unchecks it', async () => {
+    const user = userEvent.setup();
+    serveLists([ALPHA, BETA, GAMMA]);
+    show();
+    await screen.findByRole('table');
+    await user.type(screen.getByPlaceholderText('Search records…'), 'beta');
+    await user.click(document.body);
+    await user.keyboard('{Meta>}a{/Meta}');
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByText(/selected/)).toBeNull();
+    expect(screen.getByRole('checkbox', {name: 'Select Beta cohort'})).not.toBeChecked();
+  });
+
+  it('a later read moves no focus, and a checked record that is gone is not counted', async () => {
+    const user = userEvent.setup();
+    serveLists([ALPHA, BETA, GAMMA]);
+    const {client} = show();
+    await screen.findByRole('table');
+    await user.click(screen.getByRole('checkbox', {name: 'Select Alpha trial'}));
+    await user.click(screen.getByRole('checkbox', {name: 'Select Beta cohort'}));
+    opener('Alpha trial').focus();
+    const box = screen.getByRole('checkbox', {name: 'Select Gamma review'});
+    box.focus();
+    serveLists([{...ALPHA, queue_rank: 9}, GAMMA]);
+    await act(() => client.refetchQueries());
+    await waitFor(() => expect(screen.queryByRole('button', {name: 'Beta cohort'})).toBeNull());
+    const [, first] = within(screen.getByRole('table')).getAllByRole('row');
+    expect(first).toHaveTextContent('Gamma review');
+    expect(box).toHaveFocus();
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+  });
+
+  it.each([1280, 390])('at %s says why a record is in nobody’s queue', async (at) => {
+    width.set(at);
+    serveLists([
+      row({held_as_duplicate: true}),
+      row({article_id: 'art2', assignment_id: 'a2', queue_rank: 2, title: 'Beta cohort', selected_elsewhere: true}),
+    ]);
+    show();
+    const line = (name: string) => opener(name).closest<HTMLElement>('[data-record-row]')!;
+    await screen.findByRole('button', {name: 'Alpha trial'});
+    expect(line('Alpha trial')).toHaveTextContent('Possible duplicate');
+    expect(line('Beta cohort')).toHaveTextContent('Selected elsewhere');
   });
 
   it('says when nothing matches the search, and clears it', async () => {
@@ -469,6 +526,30 @@ describe('AllRecords at full text', () => {
     expect(read).toHaveTextContent(/Alpha trial.*Added.*Exclude.*Animal study/);
     expect(lost).toHaveTextContent(/Beta cohort.*Missing.*Not retrieved/);
     expect(left).toHaveTextContent(/Gamma review.*Missing$/);
+  });
+
+  it('in a narrow list the PDF state goes under the title, so that the title keeps its room', async () => {
+    serveLists([], FULL_ROWS);
+    showFull();
+    const table = await screen.findByRole('table');
+    // jsdom has no layout: each state is there twice, and the width of the list shows one of them.
+    expect(within(table).getByRole('columnheader', {name: 'PDF'})).toHaveClass('hidden', '@2xl:table-cell');
+    const [, read, lost] = within(table).getAllByRole('row');
+    expect(within(read).getByText('PDF added')).toHaveClass('@2xl:hidden');
+    expect(within(lost).getByText('PDF missing')).toHaveClass('@2xl:hidden');
+  });
+
+  it('Add PDFs has the focus again when its dialog closes', async () => {
+    serveLists([], FULL_ROWS);
+    showFull();
+    await userEvent.click(await screen.findByRole('button', {name: 'Add PDFs'}));
+    await screen.findByRole('dialog', {name: 'Add PDFs to full-text reports'});
+    // The list behind it takes no key.
+    fireEvent.keyDown(window, {key: 'x'});
+    expect(screen.queryByText('1 selected')).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Add PDFs'})).toHaveFocus());
   });
 
   it('a viewer reads the outcome with its reason, and adds nothing', async () => {

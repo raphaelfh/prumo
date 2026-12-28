@@ -4,7 +4,7 @@
  * row. It reads `screeningKeys.records(projectId)` (the phase-less key), so
  * `invalidateScreening` refetches it after an article write or a decision.
  *
- * Deliberately not `refetchOnMount: 'always'` (unlike the workspace reads):
+ * Deliberately not `refetchOnMount: 'always'` (unlike the screening reads):
  * each row mounts an observer, and 50 of them would refetch on every scroll.
  * A 30 s staleTime bounds drift instead. The records read is skipped while
  * screening is unconfigured (it answers 409), and a failed read leaves every

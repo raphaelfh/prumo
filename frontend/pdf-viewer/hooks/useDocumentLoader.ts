@@ -1,4 +1,7 @@
 import {useEffect} from 'react';
+
+import {logger} from '@/lib/logger';
+
 import {pdfJsEngine} from '../engines/pdfjs';
 import {useViewerStore, useViewerStoreApi} from '../core/context';
 import type {PDFSource} from '../core/source';
@@ -50,8 +53,10 @@ export function useDocumentLoader({source, engine = pdfJsEngine}: UseDocumentLoa
       )
       .catch((err: unknown) => {
         if (cancelled) return;
-        const error = err instanceof Error ? err : new Error(String(err));
-        actions.setLoadStatus('error', error);
+        // The screen says only that it did not load. The message may hold the signed address of the file.
+        const {name, status} = Object(err) as {name?: string; status?: number};
+        logger.error('PDF did not load', {name, status});
+        actions.setLoadStatus('error');
       });
 
     return () => {

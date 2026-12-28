@@ -4,7 +4,7 @@
  *
  * The last record a person answered: its name, their answer, Look again and Undo. It only
  * draws; the answer bar and the home both use it. In the bar's one line only the
- * reason and the name are cut; with `wrap` the buttons go under it before that.
+ * reason and the name are cut; with `wrap` the answer, then the buttons, go under it before that.
  */
 import {Button} from '@/components/ui/button';
 import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
@@ -18,7 +18,7 @@ function Said({words, answer, reason}: {words: string; answer: Answer; reason?: 
   const [before, after] = words.split('{{answer}}');
   const label = decisionLabel(answer);
   return (
-    <span className={cn('flex items-center gap-1', reason ? 'min-w-0' : 'shrink-0')}>
+    <span className={cn('flex items-center gap-1', reason ? 'min-w-0 max-w-full' : 'shrink-0')}>
       <AnswerMark answer={answer} />
       {reason ? (
         <>
@@ -62,9 +62,23 @@ interface LastRecordProps {
 export function LastRecord({record, answer, reason, onLookAgain, onUndo, wrap = false}: LastRecordProps) {
   return (
     <div className={cn('flex min-w-0 items-center gap-x-3 text-[13px]', wrap && 'flex-wrap gap-y-1')}>
-      <p className="flex min-w-0 items-center gap-1">
+      <p
+        className={cn(
+          'flex min-w-0 items-center gap-1 overflow-hidden',
+          // On a phone the reason has the second of the bar's two lines, else a word of it would show.
+          reason && (wrap ? 'flex-wrap' : 'flex-col items-start gap-0 leading-5 @[35rem]/answerbar:flex-row @[35rem]/answerbar:items-center @[35rem]/answerbar:gap-1'),
+        )}
+      >
         <span className="sr-only">{t('screeningRead', 'lastRecord')} </span>
-        <span className={cn('truncate', reason && 'max-w-[40%] shrink-0')}>{record}.</span>{' '}
+        <span
+          className={cn(
+            'truncate',
+            reason && 'max-w-full',
+            reason && !wrap && '@[35rem]/answerbar:max-w-[40%] @[35rem]/answerbar:shrink-0',
+          )}
+        >
+          {record}.
+        </span>{' '}
         <Said words={t('screeningRead', 'lastAnswer')} answer={answer} reason={reason} />
       </p>
       {/* Back by a button's own padding, so its text lines up when it stands under the name. */}

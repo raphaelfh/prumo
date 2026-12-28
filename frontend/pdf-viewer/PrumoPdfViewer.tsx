@@ -47,6 +47,10 @@ export interface PrumoPdfViewerProps {
   expanded?: boolean;
   /** Maximize / restore. The surrounding layout is the caller's to change. */
   onToggleExpand?: () => void;
+  /** Retry was pressed, and its button is gone: the caller takes the focus. */
+  onRetried?: () => void;
+  /** Loading is seen, not announced. */
+  quiet?: boolean;
 }
 
 /**
@@ -70,6 +74,8 @@ export function PrumoPdfViewer({
   toolbarMenuItems,
   expanded,
   onToggleExpand,
+  onRetried,
+  quiet,
 }: PrumoPdfViewerProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchFocusRequest, setSearchFocusRequest] = useState(0);
@@ -114,6 +120,8 @@ export function PrumoPdfViewer({
         <ViewerContent
           readerBlocks={readerBlocks}
           readerLoading={readerLoading}
+          onRetried={onRetried}
+          quiet={quiet}
         />
       </Viewer.Root>
     </div>
@@ -123,10 +131,9 @@ export function PrumoPdfViewer({
 function ViewerContent({
   readerBlocks,
   readerLoading,
-}: {
-  readerBlocks?: readonly ReaderTextBlock[];
-  readerLoading?: boolean;
-}) {
+  onRetried,
+  quiet,
+}: Pick<PrumoPdfViewerProps, 'readerBlocks' | 'readerLoading' | 'onRetried' | 'quiet'>) {
   const status = useViewerStore((s) => s.loadStatus);
   const retryLoad = useViewerStore((s) => s.actions.retryLoad);
   const mode = useViewerStore((s) => s.mode);
@@ -154,14 +161,19 @@ function ViewerContent({
   if (status === 'loading') {
     return (
       <div className="flex-1">
-        <LoadingState />
+        <LoadingState quiet={quiet} />
       </div>
     );
   }
   if (status === 'error') {
     return (
       <div className="flex-1">
-        <ErrorState onRetry={retryLoad} />
+        <ErrorState
+          onRetry={() => {
+            retryLoad();
+            onRetried?.();
+          }}
+        />
       </div>
     );
   }

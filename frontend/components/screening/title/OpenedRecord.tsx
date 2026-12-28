@@ -23,6 +23,7 @@ import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import type {RuledOn} from '@/lib/screening/answerQueue';
 import {holdUnsavedAnswer} from '@/lib/screening/answerQueues';
+import {LEFT_FULL_TEXT} from '@/lib/screening/errors';
 import {hasFullTextStep} from '@/lib/screening/home';
 import {readPdfFilter} from '@/lib/screening/pdfFilter';
 import type {ScreeningView} from '@/lib/screening/place';
@@ -109,7 +110,10 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
   const gone = refused || (records.data !== undefined && !row && !records.isFetching);
   const leaveGone = useRef(() => {});
   useEffect(() => {
-    leaveGone.current = () => back({replace: true, state: RECORD_GONE});
+    // Refused because it left: that says why it is not there.
+    const isLeft = tried?.error instanceof ApiError && tried.error.code === LEFT_FULL_TEXT;
+    leaveGone.current = () =>
+      back({replace: true, state: {...RECORD_GONE, why: isLeft && refusal ? refusal : undefined}});
   });
   useEffect(() => {
     if (gone) leaveGone.current();
@@ -285,6 +289,8 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
     />
   );
   if (settles) line = settles;
+  // The next one loads: the list does not name the ruling just given, and an older answer would mislead.
+  else if (inSecondLook && !read) line = null;
   else if (isFullText && mode?.is === 'change') {
     line = (
       <div className="flex min-w-0 items-center gap-2">
@@ -304,7 +310,16 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
             selectedElsewhere={row.selected_elsewhere}
           />
         </span>
-        {mode.sentence && <p className="line-clamp-2 leading-5">{mode.sentence}</p>}
+        {mode.sentence && (
+          // The reason comes last: a long one is cut, never the sentence.
+          <p className="line-clamp-2 leading-5 wrap-anywhere">
+            {isFullText && read.outcome?.exclusion_reason
+              ? t('screeningRead', 'closedReason')
+                  .replace('{{sentence}}', mode.sentence)
+                  .replace('{{reason}}', () => read.outcome!.exclusion_reason!)
+              : mode.sentence}
+          </p>
+        )}
         {undoThis}
       </div>
     );

@@ -23,15 +23,6 @@ export function OpenIncludedReportsLink({projectId}: {projectId: string}) {
   );
 }
 
-/** Opens the first To screen record in queue order, panel maximized. */
-export function StartScreeningButton({onStart}: {onStart: () => void}) {
-  return (
-    <Button size="sm" className="shrink-0" onClick={onStart}>
-      {t('screening', 'startScreening')}
-    </Button>
-  );
-}
-
 /** Every excluded full-text report with its reason, whatever the view, search or selection. */
 export function ExportExcludedReportsButton({rows}: {rows: ScreeningRecordRow[]}) {
   return (

@@ -22,7 +22,7 @@ import type {Answer} from './AnswerMark';
 import {LastRecord, YourAnswer} from './LastRecord';
 import {OpenedRecord} from './OpenedRecord';
 import {RecordFrame, useRecordScreen, type RecordScreenProps} from './RecordFrame';
-import {RECORD_GONE, useRecordGone} from './RecordGone';
+import {goneText, useRecordGone} from './RecordGone';
 
 type TitleRecordProps = RecordScreenProps & Pick<ScreeningPlace, 'view' | 'record'>;
 
@@ -53,7 +53,7 @@ function QueueRecord(props: RecordScreenProps) {
   const leaves = state.loaded && open === null;
   const leaveDone = useRef(goHome);
   useEffect(() => {
-    leaveDone.current = () => go(phase, {}, {replace: true, state: gone ? RECORD_GONE : undefined});
+    leaveDone.current = () => go(phase, {}, {replace: true, state: gone});
   });
   useEffect(() => {
     if (leaves) leaveDone.current();
@@ -62,7 +62,7 @@ function QueueRecord(props: RecordScreenProps) {
   // A record that was not there led here: said until the next step.
   const [arrived] = useState({notice, turn});
   let refusal = notice?.kind === 'refused' || notice?.kind === 'gone' ? noticeText(notice) : null;
-  if (gone && notice === arrived.notice && turn === arrived.turn) refusal = t('screeningRead', 'recordGone');
+  if (gone && notice === arrived.notice && turn === arrived.turn) refusal = goneText(gone);
 
   const undo = () => void queue.undo();
   const here = failed !== null && failed.kind === 'answer' && failed.record.id === open?.id;
@@ -71,6 +71,8 @@ function QueueRecord(props: RecordScreenProps) {
   // A changed answer is given again on its own page.
   else if (failed && failed.kind !== 'answer') retry = () => lookAgain(failed.record.articleId);
 
+  /** A change or a ruling of another record is not saved: no answer is taken before it is. */
+  const isBlocked = failed !== null && !here;
   const articleId = open?.articleId;
   const {hasPdf, titleAnswer, onAddPdf, addPdfRef, dialog} = useFullText({
     projectId,
@@ -91,6 +93,7 @@ function QueueRecord(props: RecordScreenProps) {
     offered: isFullText ? atFullText(hasPdf) : undefined,
     reasons: isFullText ? listedReasons(read?.exclusion_reasons ?? [], []) : undefined,
     refusal,
+    isBlocked,
     onAnswer: (decision, exclusionReason) => {
       if (!open) return false;
       const isTaken = queue.answer(open.id, {decision, exclusionReason, note, aiSuggestionId: read?.ai_suggestion?.id});

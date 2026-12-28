@@ -28,7 +28,7 @@ import {
   records,
   RECORDS_URL,
   row,
-} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+} from '@/components/screening/__tests__/screening.fixtures';
 import {Announcer} from '@/components/screening/title/Announcer';
 import {UnsavedLine} from '@/components/screening/title/RecordRows';
 import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';

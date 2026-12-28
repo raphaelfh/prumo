@@ -26,7 +26,7 @@ vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: auth.userI
 vi.mock('@/services/screeningService', () => service);
 vi.mock('sonner', () => ({toast: Object.assign(vi.fn(), {error: vi.fn(), dismiss: vi.fn()})}));
 
-import {assignmentFor, ftConfig, records, row} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+import {assignmentFor, ftConfig, records, row} from '@/components/screening/__tests__/screening.fixtures';
 import {useAnswerQueue, useQueueRecord} from '@/hooks/screening/useAnswerQueue';
 import {assignmentQueryOptions} from '@/hooks/screening/useScreeningAssignment';
 import {ApiError} from '@/integrations/api/client';

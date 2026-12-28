@@ -50,7 +50,7 @@ async function unwrap<T>(call: Promise<ErrorResult<T>>): Promise<T> {
 
 const isGone = (error: unknown) => error instanceof ApiError && error.status === 404;
 
-/** A write at full text finds no record once that left the step: the server knows it at title/abstract only. */
+/** At full text a write, or the read made for one, finds no record once that left the step: the server knows it at title/abstract only. */
 const asLeft = (error: unknown) =>
   error instanceof ApiError && isGone(error) ? new ApiError(LEFT_FULL_TEXT, error.message, 404, error.traceId) : error;
 
@@ -108,19 +108,35 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
   const cache = queryClient.getQueryCache();
   const recordsKey = screeningKeys.records(projectId);
   const listKey = screeningKeys.records(projectId, phase);
+  /** Of every record read, in any project. */
+  const assignmentsKey = screeningKeys.assignment('').slice(0, -1);
   const written: Written = {phase, reads: new Map(), undoable: null};
   /** When the read of a query began, by its hash. */
   const begun = new Map<string, number>();
   const listHash = cache.build(queryClient, {queryKey: listKey}).queryHash;
 
-  const write = <T>(call: Promise<ErrorResult<T>>) =>
+  const reach = <T>(call: Promise<ErrorResult<T>>) =>
     unwrap(call).catch((error: unknown) => Promise.reject(phase === 'full_text' ? asLeft(error) : error));
 
+  /** Refused because the protocol's reasons changed: every other record was read with the old ones. The queue reads `id` itself. */
+  const readReasonsAgain = (id: string, error: unknown) => {
+    if (!(error instanceof ApiError) || error.code !== 'SCREENING_UNKNOWN_EXCLUSION_REASON') return;
+    void queryClient.invalidateQueries({
+      queryKey: assignmentsKey,
+      predicate: ({queryKey}) => queryKey.at(-1) !== id,
+    });
+  };
+  const answered = (id: string, call: Promise<ErrorResult<ScreeningAssignmentRead>>) =>
+    reach(call).catch((error: unknown) => {
+      readReasonsAgain(id, error);
+      throw error;
+    });
+
   const queue = createAnswerQueue({
-    send: (id, body) => write(submitDecision(id, body)),
-    check: (id) => unwrap(fetchAssignment(id)),
+    send: (id, body) => answered(id, submitDecision(id, body)),
+    check: (id) => reach(fetchAssignment(id)),
     undo: (decisionId) => unwrap(undoAnswer(projectId, {phase, decision_id: decisionId})),
-    rule: (id, body) => write(submitArbitration(id, body)),
+    rule: (id, body) => answered(id, submitArbitration(id, body)),
     now: () => Date.now(),
     wrote({read, undoable}: RecordChange) {
       const before = queue.mark();
@@ -163,7 +179,7 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
     const {query, action} = event;
     const {queryHash, queryKey} = query;
     const isRecords = startsWith(queryKey, recordsKey);
-    if (!isRecords && !startsWith(queryKey, screeningKeys.assignment('').slice(0, -1))) return;
+    if (!isRecords && !startsWith(queryKey, assignmentsKey)) return;
     if (action.type === 'fetch') begun.set(queryHash, queue.mark(queryHash === listHash));
     if (action.type === 'error') {
       if (queryHash === listHash) queue.unread();

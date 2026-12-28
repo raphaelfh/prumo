@@ -7,7 +7,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
-import {config, row, VIEWER} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+import {config, row, VIEWER} from '@/components/screening/__tests__/screening.fixtures';
 import {SecondLook} from '@/components/screening/title/SecondLook';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {ScreeningRecordRow} from '@/services/screeningService';
@@ -122,6 +122,8 @@ describe('SecondLook', () => {
     expect(first).toHaveTextContent('You and Ana chose different reasons');
     expect(first).toHaveTextContent('You: Exclude, Animal study');
     expect(first).toHaveTextContent('Ana: Exclude, Wrong dose');
+    // A long one goes on to a second line.
+    expect(within(first).getByText(/Ana: Exclude, Wrong dose/)).toHaveClass('line-clamp-2');
     expect(second).toHaveTextContent('Another reviewer and Bo chose different reasons');
     expect(third).toHaveTextContent('You and Ana differ');
     expect(third).toHaveTextContent('You: Not retrieved');

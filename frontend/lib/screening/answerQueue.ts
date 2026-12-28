@@ -129,7 +129,8 @@ export type AnswerNotice =
   | {kind: 'saved'; record: RecordRef; decision: Decision; exclusionReason: string | null}
   | {kind: 'not_saved'; record: RecordRef; error: unknown}
   | AnswerRefusal
-  | {kind: 'undone' | 'gone'; record: RecordRef};
+  /** `not_taken`: pressed while two are being saved. */
+  | {kind: 'undone' | 'gone' | 'not_taken'; record: RecordRef};
 
 export interface FailedAnswer {
   kind: 'answer' | 'change' | 'ruling';
@@ -623,7 +624,15 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       return () => void listeners.delete(listener);
     },
     answer(assignmentId, given) {
-      if (closed || !open || open.id !== assignmentId || isSaving()) return false;
+      if (closed || !open || open.id !== assignmentId) return false;
+      if (isSaving()) {
+        // Once, however often it is pressed.
+        if (notice?.kind !== 'not_taken') {
+          notice = {kind: 'not_taken', record: open};
+          emit();
+        }
+        return false;
+      }
       const write = decisionWrite('answer', open, given);
       if (failed) {
         if (failed.write.kind !== 'answer' || failed.write.record.id !== assignmentId) return false;

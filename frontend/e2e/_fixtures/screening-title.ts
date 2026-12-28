@@ -1,7 +1,8 @@
-/** What the tests of Title & abstract share: its home, Setup, the record, its answers and projects of their own. */
+/** What the tests of both screening phases share: the home, Setup, the record, its answers and projects of their own. */
 import { expect, type Locator, type Page, type Response } from "@playwright/test";
 
 import { authHeaders } from "./api";
+import { pdfBytes } from "./article-pdf";
 import { createTraceId, loadE2EEnv } from "./env";
 import { createProject, uniqueName } from "./new-project";
 import { apiGet, pastKeyGuard, type RecordsResponse } from "./screening-page";
@@ -19,6 +20,25 @@ export const panelView = (page: Page, name: string): Locator => page.getByRole("
 /** The record's title, which has the focus when it opens. A list keeps no heading of that name. */
 export const recordTitle = (page: Page, name: string | RegExp): Locator =>
   page.locator("article").getByRole("heading", { name, exact: true });
+
+/** The title of a full-text record, over its PDF: it has the focus when the record opens. */
+export const fullTextTitle = (page: Page, name: string): Locator => page.getByRole("heading", { level: 2, name, exact: true });
+
+/**
+ * Upload one PDF in the dialog that is open, which then closes. The CI stack has no Celery worker: the
+ * API registers the file, cannot schedule its parse and answers 201 all the same.
+ */
+export async function addPdfInDialog(page: Page, name: string): Promise<void> {
+  const dialog = page.getByRole("dialog", { name: "Add files to article" });
+  await dialog.getByLabel("Select Files").setInputFiles({ name, mimeType: "application/pdf", buffer: Buffer.from(pdfBytes()) });
+  const registered = page.waitForResponse(
+    (r) => r.request().method() === "POST" && /\/articles\/[^/]+\/files$/.test(r.url()),
+    { timeout: 90_000 },
+  );
+  await dialog.getByRole("button", { name: /Upload 1 file/ }).click();
+  expect((await registered).status()).toBe(201);
+  await expect(dialog).toBeHidden();
+}
 
 export async function openSetup(page: Page): Promise<Locator> {
   await setupButton(page).click();
@@ -43,20 +63,22 @@ export async function saveWhoDecides(page: Page): Promise<void> {
   await expect(page.getByText("Saved who decides")).toBeVisible();
 }
 
-/** One person decides in both phases, through the API: the project has begun before the page opens. */
-export async function onePersonDecides(token: string, projectId: string): Promise<void> {
+/** Who decides, the same in both phases, through the API: the project has begun before the page opens. */
+export async function decidedBy(token: string, projectId: string, who: "one_person" | "two_people"): Promise<void> {
   const res = await fetch(`${loadE2EEnv().apiUrl}/api/v1/projects/${projectId}/screening/policy`, {
     method: "PUT",
     headers: authHeaders(token, createTraceId("e2e-screening-policy")),
     body: JSON.stringify({
-      title_abstract: "one_person",
-      full_text: "one_person",
+      title_abstract: who,
+      full_text: who,
       expected_title_abstract_id: null,
       expected_full_text_id: null,
     }),
   });
   expect(res.status, await res.clone().text()).toBe(200);
 }
+
+export const onePersonDecides = (token: string, projectId: string) => decidedBy(token, projectId, "one_person");
 
 const isAnswer = (method: string, url: string) =>
   method === "POST" && /\/screening\/assignments\/[^/]+\/decisions$/.test(url);
@@ -180,21 +202,29 @@ export async function openHome(page: Page, projectId: string): Promise<void> {
   await expect(headline(page)).toBeVisible({ timeout: 30_000 });
 }
 
-/** The queue's titles, in the order it asks for them. */
+/** A phase's records, in the order the queue asks for them. */
+export async function recordsOf(token: string, projectId: string, phase: "title_abstract" | "full_text") {
+  const { rows } = await apiGet<RecordsResponse>(`/projects/${projectId}/screening/records?phase=${phase}`, token);
+  return [...rows].sort((a, b) => a.queue_rank - b.queue_rank);
+}
+
+/** The titles of the title/abstract queue, in its order. */
 export async function queueOf(token: string, projectId: string): Promise<string[]> {
-  const { rows } = await apiGet<RecordsResponse>(`/projects/${projectId}/screening/records?phase=title_abstract`, token);
-  return [...rows].sort((a, b) => a.queue_rank - b.queue_rank).map((row) => row.title);
+  return (await recordsOf(token, projectId, "title_abstract")).map((row) => row.title);
 }
 
 interface StoredAnswer extends Record<string, unknown> {
+  assignment_id: string;
   decision: string;
+  exclusion_reason: string | null;
   withdraws_id: string | null;
 }
 
-/** Every answer row of the project, oldest first; one that takes another back names it. */
-export async function storedAnswers(projectId: string): Promise<StoredAnswer[]> {
+/** Every answer row of the project, or of one phase, oldest first; one that takes another back names it. */
+export async function storedAnswers(projectId: string, phase?: "title_abstract" | "full_text"): Promise<StoredAnswer[]> {
+  const ofPhase = phase ? `&screening_assignments.phase=eq.${phase}` : "";
   return adminSelect<StoredAnswer>(
     "screening_decisions",
-    `select=decision,withdraws_id,screening_assignments!inner(project_id)&screening_assignments.project_id=eq.${projectId}&order=created_at`,
+    `select=assignment_id,decision,exclusion_reason,withdraws_id,screening_assignments!inner(project_id,phase)&screening_assignments.project_id=eq.${projectId}${ofPhase}&order=created_at`,
   );
 }

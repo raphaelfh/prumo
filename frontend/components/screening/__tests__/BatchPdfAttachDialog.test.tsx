@@ -30,7 +30,7 @@ import type {FileMatchResult, MatchFilesRequest} from '@/services/articleFileMat
 import type {ScreeningRecordRow} from '@/services/screeningService';
 import {server} from '@/test/mocks/server';
 
-import {row} from './screeningWorkspace.fixtures';
+import {row} from './screening.fixtures';
 
 function rowsFor(...titles: string[]): ScreeningRecordRow[] {
   return titles.map((title, i) =>
@@ -102,7 +102,22 @@ beforeEach(() => {
 });
 
 describe('BatchPdfAttachDialog', () => {
-  it('pairs picked files by hand, uploads three at a time and retries only the failed one', async () => {
+  it('files paired by hand: one says its report has a main PDF, two say they name the same report', async () => {
+    const user = userEvent.setup();
+    renderButton(rowsFor('Alpha', 'Has PDF Epsilon'));
+    await user.click(screen.getByRole('button', {name: 'Add PDFs'}));
+    await pickFiles(user, 'a.pdf', 'e.pdf', 'f.pdf');
+    await pick(user, 'Report for a.pdf', 'Alpha');
+    await pick(user, 'Report for e.pdf', 'Has PDF Epsilon');
+    await pick(user, 'Report for f.pdf', 'Alpha');
+
+    expect(screen.getAllByText('Already has a main PDF; this file will be added as a supplementary file')).toHaveLength(1);
+    expect(screen.getAllByText('Another file is added to this report')).toHaveLength(2);
+    // Ticked by itself: only the first file of a report that has none.
+    expect(screen.getByRole('button', {name: 'Add 1 PDF'})).toBeEnabled();
+  });
+
+  it('uploads three at a time and retries only the failed one', async () => {
     let active = 0;
     let peak = 0;
     const failOnce = new Set(['d.pdf']);
@@ -115,19 +130,14 @@ describe('BatchPdfAttachDialog', () => {
       return {ok: true, data: {parseQueued: true}};
     });
     const user = userEvent.setup();
-    renderButton(rowsFor('Alpha', 'Beta', 'Gamma', 'Delta', 'Has PDF Epsilon'));
+    renderButton(rowsFor('Alpha', 'Beta', 'Gamma', 'Delta'));
     await user.click(screen.getByRole('button', {name: 'Add PDFs'}));
-    await pickFiles(user, 'a.pdf', 'b.pdf', 'c.pdf', 'd.pdf', 'e.pdf', 'f.pdf');
+    await pickFiles(user, 'a.pdf', 'b.pdf', 'c.pdf', 'd.pdf');
 
     await pick(user, 'Report for a.pdf', 'Alpha');
     await pick(user, 'Report for b.pdf', 'Beta');
     await pick(user, 'Report for c.pdf', 'Gamma');
     await pick(user, 'Report for d.pdf', 'Delta');
-    await pick(user, 'Report for e.pdf', 'Has PDF Epsilon');
-    await pick(user, 'Report for f.pdf', 'Alpha');
-
-    expect(screen.getAllByText('Already has a main PDF; this file will be added as a supplementary file')).toHaveLength(1);
-    expect(screen.getAllByText('Another file is added to this report')).toHaveLength(2);
     await user.click(screen.getByRole('button', {name: 'Add 4 PDFs'}));
 
     expect(await screen.findByRole('button', {name: 'Retry failed (1)'})).toBeInTheDocument();
@@ -246,9 +256,13 @@ describe('BatchPdfAttachDialog', () => {
     expect(keys).toContainEqual(articleKeys.files('art2'));
   });
   it('shows a loading state while matching and disables confirmation', async () => {
+    let release = () => {};
+    const hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     server.use(
       http.post(MATCH_URL, async () => {
-        await delay(150);
+        await hold;
         return HttpResponse.json({
           ok: true,
           data: {results: [{index: 0, filename: 'a.pdf', ...{status: 'matched', candidates: [candidate('art1', 'Alpha')]}}]},
@@ -263,6 +277,7 @@ describe('BatchPdfAttachDialog', () => {
     expect(await screen.findByText('Matching 1 files…')).toBeInTheDocument();
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.getByRole('button', {name: /^Add \d|^Add PDFs/, hidden: false})).toBeDisabled();
+    release();
 
     expect(await screen.findByRole('combobox', {name: 'Report for a.pdf'})).toHaveTextContent('Alpha');
     expect(screen.queryByText('Matching 1 files…')).toBeNull();

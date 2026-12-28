@@ -162,11 +162,13 @@ function BatchPdfAttachDialog({
   rows,
   open,
   onOpenChange,
+  onCloseAutoFocus,
 }: {
   projectId: string;
   rows: ScreeningRecordRow[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus: (event: Event) => void;
 }) {
   const {outcomes, running, batchError, run, reset} = useBatchAttach(projectId);
   const match = useMatchArticleFiles(projectId);
@@ -275,7 +277,7 @@ function BatchPdfAttachDialog({
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent size="lg" showCloseButton={!running}>
+      <DialogContent size="lg" showCloseButton={!running} onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{t('screening', 'batchAttachTitle')}</DialogTitle>
           <DialogDescription>{t('screening', 'batchAttachDescription')}</DialogDescription>
@@ -396,12 +398,22 @@ function BatchPdfAttachDialog({
 /** The full-text toolbar's trigger; the dialog is internal. */
 export function BatchPdfAttachButton({projectId, rows}: {projectId: string; rows: ScreeningRecordRow[]}) {
   const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   return (
     <>
-      <Button variant="outline" size="sm" className="shrink-0" onClick={() => setOpen(true)}>
+      <Button ref={buttonRef} variant="outline" size="sm" className="shrink-0" onClick={() => setOpen(true)}>
         {t('screening', 'batchAttachOpen')}
       </Button>
-      <BatchPdfAttachDialog projectId={projectId} rows={rows} open={open} onOpenChange={setOpen} />
+      <BatchPdfAttachDialog
+        projectId={projectId}
+        rows={rows}
+        open={open}
+        onOpenChange={setOpen}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          buttonRef.current?.focus();
+        }}
+      />
     </>
   );
 }

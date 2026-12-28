@@ -107,6 +107,7 @@ Tests of a deleted file go with it. The task that replaces a view (5, 6 or 7) mo
    - **A long reason** (a criterion may have 500 characters) is cut to one line in the bar and in lists, never the answer's word or a button. The whole text is in the question, in "Abstract and details" of the opened record (Decision 8), and in the accessible name. Under 35rem Change reason stands in the bar's middle row, beside Criteria and Note.
    - One person decides: a new answer (`can_change`). A settled record: a new ruling (`can_resolve`). Two people, still waiting: only Undo of one's own last answer, as at title/abstract. Two people who gave the same reason: closed, and the screen says why. Those are the server's rules today.
 7. **Undo** after an Exclude opens the record without a question and gives the note back. It does not bring the reason back as chosen.
+   - **Known limit, in both phases and older than this slice:** the note comes back only when this page has read or sent the answer. After a reload, an Undo pressed before that opens the record without its note. The note stays stored with the answer that was taken back.
 
 ### The record
 

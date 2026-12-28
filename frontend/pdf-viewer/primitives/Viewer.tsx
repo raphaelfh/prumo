@@ -15,9 +15,9 @@ import {useVirtualPages} from '../viewport/useVirtualPages';
 import {useViewerShortcuts} from '../viewport/useViewerShortcuts';
 import {PlannedPageProvider, usePageRenderPlan} from './pageRenderPlan';
 
-/** Inside the box: its edges touch the toolbar and the window. */
+/** Inside the box: its edges touch the toolbar and the window. `solid`, because `outline-hidden` sets the style to none. */
 export const SCROLL_BOX_FOCUS =
-  'outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring';
+  'outline-hidden focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring';
 
 /** The scroll container `Viewer.Body` renders, for the `Viewer.Pages` inside it. */
 const ScrollerContext = createContext<HTMLElement | null>(null);

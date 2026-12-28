@@ -5,7 +5,7 @@ import {http} from 'msw';
 import type {ReactNode} from 'react';
 import {MemoryRouter, useLocation, useNavigate, useSearchParams} from 'react-router';
 
-import {ok, RECORDS_URL} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+import {ok, RECORDS_URL} from '@/components/screening/__tests__/screening.fixtures';
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
 import type {ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
 import {server} from '@/test/mocks/server';

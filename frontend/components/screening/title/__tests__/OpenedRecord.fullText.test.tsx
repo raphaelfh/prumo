@@ -5,6 +5,7 @@
  */
 import {act, cleanup, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {http} from 'msw';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -31,7 +32,7 @@ vi.mock('@/hooks/use-mobile', async (original) => ({
   useIsPanelCover: () => cover.value,
 }));
 
-import {config, fail, MANAGER, VIEWER} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+import {config, fail, MANAGER, ok, VIEWER} from '@/components/screening/__tests__/screening.fixtures';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import {uploadArticleFile} from '@/services/articlesService';
 import type {ScreeningAssignmentRead} from '@/services/screeningService';
@@ -46,6 +47,7 @@ import {
   live,
   mine,
   mount,
+  navigate,
   noAnswers,
   notSaved,
   noteField,
@@ -56,6 +58,7 @@ import {
   reading,
 } from '@/test/helpers/openedRecord';
 import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
+import {server} from '@/test/mocks/server';
 
 settleRequestsBetweenTests();
 stopAnswerClock();
@@ -290,6 +293,72 @@ describe('Full text, look again: the reason of an Exclude', () => {
   });
 });
 
+describe('Full text: the change of another record that was not saved', () => {
+  it('it stays in sight in the queue, and E asks for no reason that would not be taken', async () => {
+    const {state} = backend({}, {texts: {1: changeable('include'), 2: {}}});
+    state.refusals = [offline];
+    mount(ONE, 'full_text&article=art1&read=1');
+    await reading('Barros');
+    key('e');
+    await asked();
+    key('2');
+    await notSaved();
+    await userEvent.click(button('Back to reading'));
+    await reading('Costa');
+    key('e');
+    await userEvent.click(button('Exclude'));
+    noQuestion();
+    expect(screen.getByText('Not saved:').parentElement).toHaveTextContent('Barros 2020');
+    expect(button('Retry')).toBeInTheDocument();
+  });
+
+  it('an Exclude that had to wait for it is sent with its reason', async () => {
+    const {state} = backend({}, {texts: {1: {}, 2: changeable('exclude', 'Wrong dose'), 3: {}}});
+    state.refusals = [offline];
+    mount(ONE, 'full_text&read=1');
+    await reading('Barros');
+    key('e');
+    await asked();
+    key('4');
+    await screen.findByRole('button', {name: 'Retry'});
+    cleanup();
+    mount(ONE, 'full_text&list=1&article=art2');
+    await reading('Costa');
+    key('e');
+    await asked();
+    key('2');
+    await waitFor(() => expect(button('Retry')).toHaveFocus());
+    await userEvent.click(button('Retry'));
+    expect(await screen.findByText('Another answer had to be saved first. Send this one again.')).toBeInTheDocument();
+    expect(state.decisions).toMatchObject([{id: 'f1', exclusion_reason: 'Other'}]);
+    await userEvent.click(button('Retry'));
+    await waitFor(() => expect(state.decisions).toHaveLength(2));
+    expect(state.decisions[1]).toMatchObject({id: 'f2', decision: 'exclude', exclusion_reason: 'Animal study'});
+  });
+
+  it('a question that is open when it fails closes, and Retry has the focus', async () => {
+    let release = () => {};
+    const {state} = backend({}, {texts: {1: changeable('include'), 2: {}}});
+    state.hold = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    state.refusals = [offline];
+    mount(ONE, 'full_text&article=art1&read=1');
+    await reading('Barros');
+    key('e');
+    await asked();
+    key('2');
+    await userEvent.click(button('Back to reading'));
+    await reading('Costa');
+    key('e');
+    await asked();
+    release();
+    await waitFor(() => expect(button('Retry')).toHaveFocus());
+    noQuestion();
+    expect(screen.getByText('Not saved:').parentElement).toHaveTextContent('Barros 2020');
+  });
+});
+
 describe('Full text, look again: Back, Undo and the PDF', () => {
   it.each([
     ['full_text&article=art1&read=1', 'Back to reading', 'full_text&read=1'],
@@ -370,7 +439,7 @@ describe('Full text, look again: Back, Undo and the PDF', () => {
     expect(await screen.findByText('The PDF')).toBeInTheDocument();
     await waitFor(() => expect(heading).toHaveFocus());
     expect(answers()).toEqual(['Exclude', 'Keep Not retrieved', 'Include']);
-    expect(screen.getByText(/The outcome stays Not retrieved until/)).toBeInTheDocument();
+    expect(screen.getByText('This record has a PDF. The outcome stays Not retrieved until a reviewer changes it.')).toBeInTheDocument();
     expect(state.decisions).toEqual([]);
   });
 
@@ -423,11 +492,18 @@ describe('Full text: a record that takes no answer', () => {
     mount(TWO, 'full_text&article=art1');
     await reading('Barros');
     expect(screen.getByText('Excluded')).toBeInTheDocument();
-    expect(screen.getByText('Two people agreed, so this record is closed.')).toBeInTheDocument();
+    expect(screen.getByText('Two people agreed, so this record is closed. Reason: Wrong dose')).toBeInTheDocument();
     await nothingIsSent(state);
     await openDetails();
     expect(screen.getByRole('region', {name: 'Reasons'})).toHaveTextContent('YouWrong doseAnaWrong dose');
     expect(screen.queryByText('Hers alone')).toBeNull();
+  });
+
+  it('two answers that differ, for who may not settle them', async () => {
+    const {state} = backend({}, {texts: {1: {...REASONS_DIFFER, my_decision: null, can_resolve: false}}});
+    mount(TWO, 'full_text&article=art1');
+    await reading('Barros');
+    await nothingIsSent(state);
   });
 
   it.each([true, false])('a viewer has no bar and no Add PDF, and reads the outcome (a PDF: %s)', async (hasPdf) => {
@@ -439,11 +515,53 @@ describe('Full text: a record that takes no answer', () => {
     await reading('Barros');
     await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(screen.getByText('Excluded')).toBeInTheDocument();
-    expect(screen.getByText('Only reviewers can answer.')).toBeInTheDocument();
+    expect(screen.getByText('Only reviewers can answer. Reason: Wrong dose')).toBeInTheDocument();
     if (hasPdf) await openDetails();
     expect(screen.getByRole('region', {name: 'Reasons'})).toHaveTextContent('OutcomeWrong dose');
     for (const name of ['Add PDF', 'Note', 'Undo']) expect(screen.queryByRole('button', {name})).toBeNull();
     await nothingIsSent(state);
+  });
+});
+
+describe('Full text: a PDF whose text was not read', () => {
+  const notRead = () =>
+    server.use(
+      http.get('*/api/v1/articles/:articleId/files', () =>
+        ok([
+          {
+            id: 'f1',
+            fileRole: 'MAIN',
+            fileType: 'PDF',
+            originalFilename: 'main.pdf',
+            extractionStatus: 'parse_failed',
+            extractionError: 'bad xref table',
+            bytes: 1,
+            storageKey: 'art1',
+            createdAt: '2026-01-01T00:00:00Z',
+          },
+        ]),
+      ),
+    );
+  const NOT_READ = /text of this PDF could not be read/;
+
+  it('Not retrieved with such a PDF: both are said, with Try again', async () => {
+    backend({}, {texts: {1: changeable('not_retrieved')}});
+    notRead();
+    mount(ONE, 'full_text&article=art1');
+    await reading('Barros');
+    expect(await screen.findByText(NOT_READ)).toBeInTheDocument();
+    expect(screen.getByText(/The outcome stays Not retrieved/)).toBeInTheDocument();
+    expect(button('Try again')).toBeInTheDocument();
+  });
+
+  it('a viewer reads it too, without Try again', async () => {
+    backend({}, {texts: {1: {status: 'awaiting_others'}}});
+    notRead();
+    mount({...ONE, ...VIEWER}, 'full_text&article=art1');
+    await reading('Barros');
+    expect(await screen.findByText(NOT_READ)).toBeInTheDocument();
+    expect(screen.queryByText(/bad xref table/)).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Try again'})).toBeNull();
   });
 });
 
@@ -529,6 +647,31 @@ describe('Full text: settling', () => {
     );
   });
 
+  it('a ruling refused because the record left full text says so', async () => {
+    const {state} = backend({}, {texts: {1: FILE_DIFFERS}});
+    state.refusals = [() => fail(404, 'NOT_FOUND')];
+    mount(TWO, 'second_look&article=art1&phase=full_text');
+    await reading('Barros');
+    key('n');
+    expect(await screen.findByText('It is no longer at full text.')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/no longer exists/);
+    expect(state.rulings).toEqual([]);
+  });
+
+  it('after a ruling the bar names no older answer of mine while the next record loads', async () => {
+    const older = {...changeable('include'), my_decision: {...mine('d9', 'include'), created_at: '2026-01-03T00:00:00Z'}};
+    const {state} = backend({}, {texts: {1: FILE_DIFFERS, 2: FILE_DIFFERS, 3: older}});
+    mount(TWO, 'second_look&article=art1&phase=full_text');
+    await reading('Barros');
+    key('n');
+    // The next one is not there yet.
+    state.unreadable = 500;
+    await waitFor(() => expect(address()).toBe('second_look&article=art2&phase=full_text'));
+    expect(screen.getByRole('main')).not.toHaveTextContent('Dias 2020');
+    await screen.findByText('This record did not load.');
+    expect(screen.getByRole('main')).not.toHaveTextContent('Dias 2020');
+  });
+
   it('a merged copy answered differently says so and never what it was', async () => {
     backend({}, {
       texts: {1: {status: 'conflict', my_decision: mine('d1', 'include'), can_resolve: true, copies_differ: true}},
@@ -549,6 +692,24 @@ describe('Full text: settling', () => {
     expect(screen.getByText('Bo and Ana chose different reasons')).toBeInTheDocument();
     key('i');
     await waitFor(() => expect(state.rulings).toMatchObject([{decision: 'include', ruled_on_decision_ids: ['d1', 'd2']}]));
+  });
+});
+
+describe('One article opened in one phase, then in the other', () => {
+  it('starts with a closed note, and takes an answer', async () => {
+    const {state} = backend({1: {}}, {texts: {1: {}}});
+    mount(ONE, 'title_abstract&article=art1');
+    await reading('Barros');
+    await userEvent.click(button('Note'));
+    await userEvent.type(noteField(), 'dose unclear');
+    act(() => void navigate('?tab=screening&screeningTab=full_text&article=art1'));
+    expect(await screen.findByText('The PDF')).toBeInTheDocument();
+    await reading('Barros');
+    expect(screen.queryByLabelText('Note (optional)')).toBeNull();
+    key('e');
+    await asked();
+    key('2');
+    await waitFor(() => expect(state.decisions).toMatchObject([{id: 'f1', decision: 'exclude', exclusion_reason: 'Animal study'}]));
   });
 });
 

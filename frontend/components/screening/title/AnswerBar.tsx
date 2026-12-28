@@ -7,10 +7,11 @@
  * Not retrieved alone. While the reason of an Exclude is asked, the line says where, and there is
  * only Cancel, in the place of Exclude.
  *
- * By its own width: one row from 50rem; from 35rem the line stands above the answers; under that
- * there are three rows, the middle one with Criteria. Each layout has one height, whatever the
- * line holds: 40px, two lines of a message. So why an answer was not saved, which can be longer,
- * stands above the bar, where it takes room from the text and moves no button.
+ * By its own width: one row from 50rem, or 64rem where a reason stands in the line; from 35rem the
+ * line stands above the answers; under that there are three rows, the middle one with Criteria.
+ * Each layout has one height, whatever the line holds: 40px, two lines of a message. So why an
+ * answer was not saved, which can be longer, stands above the bar, where it takes room from the
+ * text and moves no button.
  */
 import {useId, type ReactNode, type Ref} from 'react';
 
@@ -27,6 +28,8 @@ import {AnswerMark, type Answer} from './AnswerMark';
 export interface AnswerBarProps {
   /** Changes with the record: a press that began on one never ends as an answer to the next. */
   turn?: number;
+  /** Full text: the line may hold a reason, so it keeps its own row on a wider bar. */
+  hasReasons?: boolean;
   /** Left out where the record takes no answer. */
   answers?: {
     onAnswer: (answer: Answer) => void;
@@ -96,9 +99,23 @@ const ANSWER_BUTTON =
   'inline-flex h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-1 text-[13px] font-medium text-foreground transition-colors duration-75 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background @[35rem]/answerbar:h-10 [@media(pointer:coarse)]:h-11';
 const PLACES =
   'grid w-full gap-2 @[35rem]/answerbar:order-1 @[35rem]/answerbar:w-auto @[35rem]/answerbar:shrink-0';
-// Wider than its place is only Not retrieved with its key, or kept.
+// Wider than its place are only Not retrieved with its key, and the kept answer.
 const THREE =
   'grid-cols-[repeat(3,minmax(max-content,1fr))] @[35rem]/answerbar:grid-cols-[repeat(3,minmax(7.5rem,max-content))] @[35rem]/answerbar:[@media(pointer:coarse)]:grid-cols-[repeat(3,minmax(7rem,max-content))]';
+
+/** From which width the line stands beside the answers. */
+const ONE_ROW = {
+  plain: {
+    bar: '@[50rem]/answerbar:flex-nowrap',
+    line: '@[50rem]/answerbar:order-3 @[50rem]/answerbar:w-auto @[50rem]/answerbar:flex-1 @[50rem]/answerbar:justify-end',
+    change: '@[50rem]/answerbar:order-4',
+  },
+  reasons: {
+    bar: '@[64rem]/answerbar:flex-nowrap',
+    line: '@[64rem]/answerbar:order-3 @[64rem]/answerbar:w-auto @[64rem]/answerbar:flex-1 @[64rem]/answerbar:justify-end',
+    change: '@[64rem]/answerbar:order-4',
+  },
+} as const;
 
 function Cancel({onCancel}: {onCancel: () => void}) {
   return (
@@ -150,9 +167,8 @@ function Answers({
             className={cn(
               ANSWER_BUTTON,
               place,
-              // The longest label, in the same width as the others; Not retrieved has a wider place.
-              kept && 'gap-1',
-              kept && answer !== 'not_retrieved' && 'px-0',
+              // The longest label: its place grows where that does not fit.
+              kept && 'gap-1 @[35rem]/answerbar:px-2',
               kept || failed ? HUES[answer].recorded : HUES[answer].rest,
               failed && 'border-dashed',
             )}
@@ -201,6 +217,7 @@ function NotSaved({
 
 export function AnswerBar({
   turn,
+  hasReasons = false,
   answers,
   asking,
   onChangeReason,
@@ -215,6 +232,7 @@ export function AnswerBar({
   children,
 }: AnswerBarProps) {
   const notSavedId = useId();
+  const oneRow = ONE_ROW[hasReasons ? 'reasons' : 'plain'];
   let message = refusal ?? waits ?? (saving ? t('screeningRead', 'saving') : null);
   if (asking?.isRefused) message = t('screeningRead', 'saving');
   else if (asking) message = t('screeningRead', asking.above ? 'askAbove' : 'askInPanel');
@@ -232,10 +250,11 @@ export function AnswerBar({
       )}
       <div className="@container/answerbar shrink-0 border-t border-border/40 bg-background">
         {/* The padding is inside: a container is measured without its own. */}
-        <div className="flex flex-wrap items-center gap-2 p-3 @[50rem]/answerbar:flex-nowrap">
+        <div className={cn('flex flex-wrap items-center gap-2 p-3', oneRow.bar)}>
           <div
             className={cn(
-              'flex h-10 w-full min-w-0 items-center text-[13px] text-foreground @[50rem]/answerbar:order-3 @[50rem]/answerbar:w-auto @[50rem]/answerbar:flex-1 @[50rem]/answerbar:justify-end',
+              'flex h-10 w-full min-w-0 items-center text-[13px] text-foreground',
+              oneRow.line,
               // From 35rem Change reason ends the line's own row; the rest does not fit beside them.
               changesReason && '@[35rem]/answerbar:w-auto @[35rem]/answerbar:grow @[35rem]/answerbar:basis-3/5',
             )}
@@ -257,7 +276,7 @@ export function AnswerBar({
                   ref={askRef}
                   type="button"
                   variant="outline"
-                  className="shrink-0 @[50rem]/answerbar:order-4"
+                  className={cn('shrink-0', oneRow.change)}
                   onKeyDown={refuseHeldEnter}
                   onClick={onChangeReason}
                 >

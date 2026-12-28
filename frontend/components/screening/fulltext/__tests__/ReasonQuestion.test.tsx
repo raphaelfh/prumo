@@ -91,6 +91,8 @@ describe('ReasonQuestion', () => {
     expect(screen.getByRole('heading', {level: 2})).toHaveFocus();
     expect(within(group).getByRole('button', {name: '3 Animal study You'})).toBeInTheDocument();
     expect(within(group).getByRole('button', {name: '4 Other Ana, Rui'})).toBeInTheDocument();
+    // On a line of its own, so that the reason has the whole width.
+    expect(within(group).getByText('Ana, Rui')).toHaveClass('block');
   });
 
   it('a held Enter on a row is one press', () => {

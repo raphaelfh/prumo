@@ -1,16 +1,8 @@
-/**
- * The reviewer's optional note on a decision (`rationale`).
- * A ghost "Add note" reveals the field; the caller owns the form (created
- * above its early returns, keyed by assignment) and reads the note in its
- * decide handler. Decision keys stay inert while typing here: the
- * `DecisionButtons` listener ignores text targets.
- */
+/** The reviewer's optional note on an answer (`rationale`). The caller owns the form and the button that opens the field. */
 import {zodResolver} from '@hookform/resolvers/zod';
-import {useState} from 'react';
-import {useForm, useWatch, type UseFormReturn} from 'react-hook-form';
+import {useForm, type UseFormReturn} from 'react-hook-form';
 import {z} from 'zod';
 
-import {Button} from '@/components/ui/button';
 import {Form, FormControl, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
 import {Textarea} from '@/components/ui/textarea';
 import {t} from '@/lib/copy';
@@ -20,13 +12,12 @@ const NOTE_MAX = 2000;
 const noteSchema = z.object({note: z.string().max(NOTE_MAX)});
 type NoteValues = z.infer<typeof noteSchema>;
 
-export type DecisionNoteForm = UseFormReturn<NoteValues>;
+type DecisionNoteForm = UseFormReturn<NoteValues>;
 
 export function useDecisionNoteForm(note = ''): DecisionNoteForm {
   return useForm<NoteValues>({resolver: zodResolver(noteSchema), defaultValues: {note}});
 }
 
-/** The field alone, for a caller that has its own button for it. */
 export function NoteField({
   form,
   disabled,
@@ -53,6 +44,8 @@ export function NoteField({
               <FormControl>
                 <Textarea
                   maxLength={NOTE_MAX}
+                  // An iPhone zooms the page to a smaller box.
+                  className="[@media(pointer:coarse)]:text-base"
                   autoFocus={autoFocus}
                   {...field}
                   onChange={(event) => {
@@ -74,24 +67,4 @@ export function NoteField({
       </form>
     </Form>
   );
-}
-
-export function DecisionNote({form, disabled}: {form: DecisionNoteForm; disabled?: boolean}) {
-  const [opened, setOpened] = useState(false);
-  // The caller's form outlives this field (its error and loading returns
-  // unmount it); a note already written must stay visible, since it is sent.
-  const note = useWatch({control: form.control, name: 'note'});
-  const open = opened || note !== '';
-
-  if (!open) {
-    return (
-      <div>
-        <Button size="sm" variant="ghost" disabled={disabled} onClick={() => setOpened(true)}>
-          {t('screening', 'noteAdd')}
-        </Button>
-      </div>
-    );
-  }
-
-  return <NoteField form={form} disabled={disabled} autoFocus />;
 }

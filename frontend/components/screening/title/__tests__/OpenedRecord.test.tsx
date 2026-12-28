@@ -16,7 +16,7 @@ vi.mock('@/services/articleScopeService', async () =>
   (await import('@/test/helpers/scopeMocks')).scopeServiceMock([], 'configured'),
 );
 
-import {config, fail, VIEWER} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+import {config, fail, VIEWER} from '@/components/screening/__tests__/screening.fixtures';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {ScreeningAssignmentRead, ScreeningConfigRead} from '@/services/screeningService';
 

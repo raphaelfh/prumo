@@ -90,7 +90,13 @@ describe('SetupView', () => {
     it('are said while there are no exclusion criteria, with the link only for who can edit them', async () => {
       renderSetup(config(MANAGER));
       expect(screen.getByText(USUAL)).toBeInTheDocument();
-      expect(screen.getByRole('link', {name: 'Include and exclude criteria'})).toBeInTheDocument();
+      // Together, and before the calibration, which they do not belong to.
+      const link = screen.getByRole('link', {name: 'Include and exclude criteria'});
+      expect(link).toHaveClass('underline');
+      expect(link.parentElement).toContainElement(screen.getByText(USUAL));
+      const calibration = screen.getByRole('link', {name: 'AI calibration'});
+      expect(link.compareDocumentPosition(calibration)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(link.parentElement).not.toContainElement(calibration);
       cleanup();
       renderSetup(config());
       expect(screen.getByText(USUAL)).toBeInTheDocument();

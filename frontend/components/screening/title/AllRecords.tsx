@@ -17,8 +17,9 @@ import {screeningErrorMessage} from '@/lib/screening/errors';
 import {missingPdfCount, readPdfFilter, writePdfFilter, type PdfFilter} from '@/lib/screening/pdfFilter';
 import {PLACE_PARAMS} from '@/lib/screening/place';
 import {prismaSourceLabel} from '@/lib/screening/prismaSource';
-import {filterRecords, isReadOnly, sortRecords} from '@/lib/screening/records';
+import {filterRecords, inQueueOrder, isReadOnly} from '@/lib/screening/records';
 import {recordName} from '@/lib/screening/recordMeta';
+import {cn} from '@/lib/utils';
 import type {ScreeningConfigRead, ScreeningPhase, ScreeningRecordRow} from '@/services/screeningService';
 
 import {BatchPdfAttachButton} from '../BatchPdfAttachDialog';
@@ -93,7 +94,7 @@ export function AllRecords({phase, projectId, config}: AllRecordsProps) {
   const viewer = isReadOnly(config);
 
   const rows = records.data?.rows ?? [];
-  const shown = sortRecords(filterRecords(rows, {search, filters: pdf ? {pdf: [pdf]} : {}, status: 'all'}), 'queue', 'asc');
+  const shown = inQueueOrder(filterRecords(rows, {search, pdf}));
   /** Asked for what has no PDF, and everything has one. */
   const isComplete = pdf === 'missing' && missingPdfCount(rows) === 0;
   const selectShown = () => setCheckedIds(new Set(shown.map((row) => row.article_id)));
@@ -109,6 +110,7 @@ export function AllRecords({phase, projectId, config}: AllRecordsProps) {
     selectFiltered: selectShown,
   });
 
+  // A full text has two columns more, and the title is what a row is found by: they come as the list widens.
   const columns: RecordColumn[] = [
     {
       header: t('screeningLists', 'columnYear'),
@@ -117,21 +119,21 @@ export function AllRecords({phase, projectId, config}: AllRecordsProps) {
     },
     {
       header: t('screeningLists', 'columnSource'),
-      className: 'hidden w-[120px] truncate text-muted-foreground @2xl:table-cell',
+      className: cn('hidden w-[120px] truncate text-muted-foreground', isFullText ? '@4xl:table-cell' : '@2xl:table-cell'),
       cell: source,
     },
     ...(isFullText
       ? [
           {
             header: t('screening', 'columnPdf'),
-            className: 'w-[80px] text-muted-foreground',
+            className: 'hidden w-[80px] text-muted-foreground @2xl:table-cell',
             cell: (row: ScreeningRecordRow) => t('screening', row.has_pdf ? 'pdfAttached' : 'pdfMissing'),
           },
         ]
       : []),
     {
       header: t('screeningLists', viewer ? 'columnOutcome' : 'columnAnswer'),
-      className: isFullText ? 'w-[136px] @2xl:w-[220px]' : 'w-[136px]',
+      className: isFullText ? 'w-[136px] @2xl:w-[180px] @4xl:w-[220px]' : 'w-[136px]',
       cell: (row) => {
         const reason = reasonOf(row, viewer);
         return (
@@ -222,7 +224,18 @@ export function AllRecords({phase, projectId, config}: AllRecordsProps) {
             <RecordRows
               memory={memory}
               rows={shown}
-              subtitle={(row) => row.first_author}
+              subtitle={(row) =>
+                isFullText ? (
+                  <span className="flex gap-2">
+                    <span className="truncate">{row.first_author}</span>
+                    <span className="shrink-0 @2xl:hidden">
+                      {t('screeningLists', row.has_pdf ? 'cardPdf' : 'cardNoPdf')}
+                    </span>
+                  </span>
+                ) : (
+                  row.first_author
+                )
+              }
               columns={columns}
               card={(row) => ({
                 body: (

@@ -36,6 +36,14 @@ describe('LastRecord', () => {
   });
 
   // jsdom has no layout: these pin the class contract.
+  it('with wrap, an answer with its reason goes under a long name before it is cut', () => {
+    render(<LastRecord record="A name as long as a title" answer="exclude" reason="Wrong outcome" wrap />);
+
+    const name = screen.getByText(/A name as long as a title/);
+    expect(name).toHaveClass('truncate', 'max-w-full');
+    expect(name.parentElement).toHaveClass('flex-wrap');
+  });
+
   it('stays on one line in the bar; with wrap both buttons go under the name together', () => {
     const props = {record: 'Barros 2022', answer: 'include', onLookAgain: () => {}, onUndo: () => {}} as const;
     const {container, rerender} = render(<LastRecord {...props} />);

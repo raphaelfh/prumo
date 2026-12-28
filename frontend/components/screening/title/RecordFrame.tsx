@@ -19,6 +19,7 @@ import {Button} from '@/components/ui/button';
 import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useIsPanelCover} from '@/hooks/use-mobile';
+import {useHeldWhile} from '@/hooks/useHeldWhile';
 import {isDialogOpen} from '@/hooks/useKeyboardShortcuts';
 import {useSidePanel} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
@@ -37,7 +38,7 @@ import type {
 } from '@/services/screeningService';
 
 import {AiSuggestionPanel} from '../AiSuggestionPanel';
-import {NoteField, useDecisionNoteForm} from '../DecisionNote';
+import {NoteField, useDecisionNoteForm} from '../NoteField';
 import {FullTextBody} from '../fulltext/FullTextBody';
 import type {AddPdf} from '../fulltext/NoPdf';
 import {QuestionHeading, ReasonQuestion} from '../fulltext/ReasonQuestion';
@@ -216,7 +217,7 @@ export function RecordFrame({
   useLayoutEffect(() => {
     const isClosed = wasAsked.current && !asked;
     wasAsked.current = asked;
-    if (isClosed && !isDialogOpen()) headingRef.current?.focus();
+    if (isClosed && !isDialogOpen()) (retryRef.current ?? headingRef.current)?.focus();
   }, [asked, headingRef]);
 
   const reloads = read === null && unread?.focus === true;
@@ -249,9 +250,11 @@ export function RecordFrame({
     inclusion: records.data.inclusion_criteria,
     exclusion: config.exclusion_reasons,
   };
+  // As `useAnswerKeys` holds its digits: no number changes under the person.
+  const listed = useHeldWhile(asked, {criteria, reasons: read?.exclusion_reasons ?? [], given: fullText?.given});
   const questionId = useId();
   const isInPanel = !cover && isOpen(CRITERIA_VIEW);
-  const heading = asked && criteria ? <QuestionHeading id={questionId} criteria={criteria} /> : undefined;
+  const heading = asked && listed.criteria ? <QuestionHeading id={questionId} criteria={listed.criteria} /> : undefined;
   const titleAnswer = fullText?.titleAnswer ? <TitleAnswer answer={fullText.titleAnswer} /> : null;
   /** Criteria in the panel or above the bar. Only one of them asks. */
   const criteriaIn = (asks: boolean) => {
@@ -259,12 +262,13 @@ export function RecordFrame({
     if (!criteria) return null;
     if (phase === 'title_abstract') return <CriteriaView criteria={criteria} />;
     return (
-      read && (
+      read &&
+      listed.criteria && (
         <div className="flex flex-col gap-4">
           <ReasonQuestion
-            criteria={criteria}
-            reasons={read.exclusion_reasons}
-            given={fullText?.given}
+            criteria={listed.criteria}
+            reasons={listed.reasons}
+            given={listed.given}
             asked={asks}
             headingId={questionId}
             onPick={(reason) => question?.onPick(reason)}
@@ -294,7 +298,7 @@ export function RecordFrame({
         projectId={projectId}
         read={read}
         hasPdf={fullText.hasPdf}
-        canAttach={config.can_review}
+        canRetry={config.can_review}
         titleAnswer={titleAnswer}
         isNarrow={cover}
         asked={asked}
@@ -363,6 +367,7 @@ export function RecordFrame({
       <AnswerBar
         {...bar}
         turn={turn}
+        hasReasons={phase === 'full_text'}
         asking={question?.asked ? {above: !isInPanel, isRefused: question.isRefused, onCancel: question.onCancel} : undefined}
         note={note && {open: noteOpen, disabled: note.closed, onToggle: toggleNote}}
         onCriteria={cover ? () => toggleView(CRITERIA_VIEW) : undefined}
@@ -402,7 +407,7 @@ function Reading({read, headingRef, children}: ReadingProps) {
   return (
     <div className="grid gap-x-10 gap-y-6 p-4 min-[50rem]:p-6 @[50rem]/record:grid-cols-[minmax(0,36rem)_10rem]">
       <article className="flex min-w-0 max-w-[36rem] flex-col gap-4 text-base wrap-anywhere">
-        <RecordHeading ref={headingRef} large>
+        <RecordHeading ref={headingRef}>
           {article.title}
         </RecordHeading>
         <RecordAbstract article={article} />
