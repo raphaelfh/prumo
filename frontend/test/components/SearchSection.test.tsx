@@ -10,7 +10,11 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
 import {
+  addButton,
+  addSearch,
   renderSearch,
+  rowAction,
+  rowActions,
   RUN_URL,
   searchRow as row,
   servePubmed,
@@ -83,8 +87,7 @@ describe('SearchSection', () => {
     expect(databases.getByText('Not searched')).toBeInTheDocument();
     expect(screen.queryByText('No search yet')).toBeNull();
     expect(screen.queryByRole('button', {name: 'Build a search'})).toBeNull();
-    const header = within(screen.getByRole('banner'));
-    await userEvent.click(header.getByRole('button', {name: 'Paste a PubMed query'}));
+    await addSearch('Paste a PubMed query');
     expect(await screen.findByRole('textbox', {name: 'PubMed query'})).toBeInTheDocument();
   });
 
@@ -256,8 +259,6 @@ async function refocus() {
 }
 
 describe('a row and the files of its search', () => {
-  const rowOf = (id: string) => within(document.querySelector<HTMLElement>(`[data-search-id="${id}"]`)!);
-
   it('offers Add file and Log it again where they apply', async () => {
     serve(() => [
       row({id: 'logged'}),
@@ -269,11 +270,10 @@ describe('a row and the files of its search', () => {
     renderSearch();
     await screen.findByRole('region', {name: 'Databases'});
     await openFolds();
-    const offers = (name: string) =>
-      ['logged', 'here', 'withdrawn', 'left', 'none'].filter((id) => rowOf(id).queryByRole('button', {name}) !== null);
-    expect(offers('Add file')).toEqual(['logged']);
+    expect(await rowActions('logged')).toEqual(['Add file', 'Log it again']);
+    expect(await rowActions('here')).toEqual([]);
     // A search with zero results takes no file until its count is corrected.
-    expect(offers('Log it again')).toEqual(['logged', 'withdrawn', 'left', 'none']);
+    for (const id of ['withdrawn', 'left', 'none']) expect(await rowActions(id), id).toEqual(['Log it again']);
   });
 
   it('a viewer gets neither on any row', async () => {
@@ -281,15 +281,14 @@ describe('a row and the files of its search', () => {
     renderSearch();
     await screen.findByRole('region', {name: 'Databases'});
     await openFolds();
-    expect(screen.queryByRole('button', {name: 'Add file'})).toBeNull();
-    expect(screen.queryByRole('button', {name: 'Log it again'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'More actions'})).toBeNull();
   });
 
   it('Add file opens the dialog for that search', async () => {
     serve(() => [row({id: 'logged'})]);
     renderSearch();
     await screen.findByRole('region', {name: 'Databases'});
-    await userEvent.click(screen.getByRole('button', {name: 'Add file'}));
+    await rowAction('Add file');
     expect(await screen.findByRole('dialog')).toHaveTextContent(
       'These records go to your search in Embase of Dec 1, 2026.',
     );
@@ -324,7 +323,7 @@ describe('SearchSection on a phone', () => {
     const cards = within(screen.getByRole('region', {name: 'Databases'})).getAllByRole('listitem');
     expect(cards).toHaveLength(2);
     for (const card of cards) expect(card).toHaveClass(...CARD);
-    expect(within(rows('Databases')[0]).getByRole('button', {name: 'Run again'})).toBeInTheDocument();
+    expect(within(rows('Databases')[0]).getByRole('button', {name: 'More actions'})).toBeVisible();
   });
 });
 
@@ -576,11 +575,11 @@ describe('a row of a ClinicalTrials.gov run', () => {
     expect(calls).toBe(1);
   });
 
-  it('a register row has no Run again on PubMed', async () => {
+  it('a register row cannot repeat its query on PubMed', async () => {
     serve(() => [registerRow()]);
     renderSearch();
     await screen.findByRole('region', {name: 'Registers'});
-    expect(theRow().queryByRole('button', {name: 'Run again'})).toBeNull();
+    expect(await rowActions('reg')).toEqual(['Update search']);
   });
 });
 
@@ -600,12 +599,12 @@ describe('the focus after a panel of a register', () => {
     await waitFor(() => expect(opener).toHaveFocus());
   });
 
-  it('Close after one panel opened another gives the focus to the offer: guide to register panel', async () => {
+  it('Close after one panel opened another gives the focus to Add: guide to register panel', async () => {
     serveStrategy(strategyRead());
     serve(() => [row({})]);
     renderSearch();
     await screen.findByRole('region', {name: 'Registers'});
-    await userEvent.click(within(screen.getByRole('banner')).getByRole('button', {name: 'Log a search I already ran'}));
+    await addSearch('Log a search I already ran');
     const log = await screen.findByRole('region', {name: 'Log a search I already ran'});
     await userEvent.click(within(log).getByRole('combobox', {name: 'Where the records came from'}));
     await userEvent.click(await screen.findByRole('option', {name: 'ClinicalTrials.gov'}));
@@ -613,10 +612,10 @@ describe('the focus after a panel of a register', () => {
     await userEvent.click(await screen.findByRole('button', {name: 'Leave without saving'}));
     await screen.findByRole('heading', {name: OFFER});
     await close();
-    await waitFor(() => expect(offer()).toHaveFocus());
+    await waitFor(async () => expect(await addButton()).toHaveFocus());
   });
 
-  it('Close after one panel opened another gives the focus to the offer: register panel to log panel', async () => {
+  it('Close after one panel opened another gives the focus to Add: register panel to log panel', async () => {
     serveStrategy(strategyRead());
     serve(() => [row({})]);
     renderSearch();
@@ -625,6 +624,6 @@ describe('the focus after a panel of a register', () => {
     await userEvent.click(await screen.findByRole('button', {name: 'Log a WHO ICTRP search'}));
     await screen.findByRole('region', {name: 'Log a search I already ran'});
     await close();
-    await waitFor(() => expect(offer()).toHaveFocus());
+    await waitFor(async () => expect(await addButton()).toHaveFocus());
   });
 });

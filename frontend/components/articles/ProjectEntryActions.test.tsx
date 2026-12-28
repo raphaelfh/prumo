@@ -2,7 +2,7 @@
  * The three entry actions of a project with no references: the import menu, Add manually and
  * a way to plan eligibility first. The Articles empty state and the Overview render this one component.
  */
-import {render, screen} from '@testing-library/react';
+import {cleanup, render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {MemoryRouter} from 'react-router';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -14,12 +14,13 @@ vi.mock('@/hooks/useProjectMemberRole', () => ({
   useProjectMemberRole: () => ({role: memberRole.role, isManager: memberRole.role === 'manager', loading: false}),
 }));
 
-function renderActions() {
+function renderActions(onRunPlanned?: () => void) {
   const onSelectImport = vi.fn();
   const onOpenAddArticle = vi.fn();
   render(
     <MemoryRouter initialEntries={['/projects/p1?tab=overview']}>
-      <ProjectEntryActions projectId="p1" onSelectImport={onSelectImport} onOpenAddArticle={onOpenAddArticle}/>
+      <ProjectEntryActions projectId="p1" onSelectImport={onSelectImport} onOpenAddArticle={onOpenAddArticle}
+                           onRunPlanned={onRunPlanned}/>
     </MemoryRouter>,
   );
   return {onSelectImport, onOpenAddArticle};
@@ -39,6 +40,17 @@ describe('ProjectEntryActions', () => {
       'href',
       expect.stringContaining('tab=protocol&section=eligibility'),
     );
+  });
+
+  it('offers Run planned searches only where the caller has some', async () => {
+    renderActions();
+    expect(screen.queryByRole('button', {name: 'Run planned searches'})).toBeNull();
+    cleanup();
+
+    const onRunPlanned = vi.fn();
+    renderActions(onRunPlanned);
+    await userEvent.click(screen.getByRole('button', {name: 'Run planned searches'}));
+    expect(onRunPlanned).toHaveBeenCalledTimes(1);
   });
 
   it('Add manually calls the handler once', async () => {

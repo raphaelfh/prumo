@@ -96,8 +96,7 @@ export function SourceRow({group, ...props}: {group: SourceGroup} & SourceRowAct
   const isNarrow = useIsNarrow();
   const help = HELP[source];
   const register = source === 'clinicaltrials' && canReview && (
-    // Takes the focus when the panel that opened the closed one is gone.
-    <Button variant="outline" size="sm" aria-describedby={nameId} data-offer-register onClick={onSearchRegister}>
+    <Button variant="outline" size="sm" aria-describedby={nameId} onClick={onSearchRegister}>
       {t('register', 'title')}
     </Button>
   );
@@ -106,6 +105,8 @@ export function SourceRow({group, ...props}: {group: SourceGroup} & SourceRowAct
       {t('search', 'logThis')}
     </Button>
   );
+  // PubMed needs a query to run; the panel of the register says itself what it lacks.
+  const updates = source === 'clinicaltrials' || (source === 'pubmed' && pubmed.offer !== null);
   const folds = [
     {
       key: 'others',
@@ -132,7 +133,7 @@ export function SourceRow({group, ...props}: {group: SourceGroup} & SourceRowAct
             nameId={nameId}
             isLatest
             comparedWith={comparedWith}
-            actions={actions}
+            actions={updates ? actions : {...actions, onUpdate: undefined}}
           />
           {earlierUnfinished && <p className="max-w-[36em] text-muted-foreground">{t('search', 'earlierUnfinished')}</p>}
           {register && <div className="mt-1">{register}</div>}

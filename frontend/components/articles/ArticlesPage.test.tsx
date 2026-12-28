@@ -45,7 +45,7 @@ import {fetchArticle, fetchArticleFiles, fetchArticleIdsWithMainFile, updateArti
 import {loadProjectArticles, loadProjectById} from '@/services/projectsService';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 import {overviewFixture} from '@/test/helpers/overviewFixtures';
-import {RUN_URL, searchRow, searchStarted, servePubmed, serveSearches, serveStrategy} from '@/test/helpers/searchHarness';
+import {ADD, addButton, RUN_URL, searchRow, searchStarted, servePubmed, serveSearches, serveStrategy} from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 
 const ARTICLES = '/projects/p1?tab=articles';
@@ -142,6 +142,11 @@ async function type(element: HTMLElement, text: string) {
   act(() => element.focus());
   await userEvent.keyboard(text);
 }
+/** From the menu in the header of Sources. */
+async function addPaste() {
+  await type(await addButton(), '{Enter}');
+  await type(await screen.findByRole('menuitem', {name: 'Paste a PubMed query'}), '{Enter}');
+}
 const tab = (name: string) => type(screen.getByRole('tab', {name}), '{Enter}');
 const go = (way: 'back' | 'forward') =>
   act(async () => {
@@ -216,7 +221,7 @@ describe('the two views', () => {
       }),
     );
     await toSources();
-    await press('Paste a PubMed query');
+    await addPaste();
     await type(await queryBox(), 'asthma');
     await press('Check on PubMed');
     await press(/Run and import/);
@@ -340,7 +345,7 @@ describe('an article form that was typed in', () => {
     await open(FORM);
     await typeTitle();
     await toSources();
-    await press('Paste a PubMed query');
+    await addPaste();
     await type(await queryBox(), 'asthma');
     await inSidebar('Screening');
     expect(await screen.findAllByRole('alertdialog')).toHaveLength(1);
@@ -375,13 +380,13 @@ describe('the keys and the header', () => {
   it('on Sources the panel toggle is gone, and the header has the actions of Sources', async () => {
     await open(ARTICLES);
     await screen.findByRole('button', {name: /Toggle the article panel/});
-    expect(screen.queryByRole('button', {name: 'Paste a PubMed query'})).toBeNull();
+    expect(screen.queryByRole('button', {name: ADD})).toBeNull();
     await toSources();
-    await screen.findByRole('button', {name: 'Paste a PubMed query'});
+    await addButton();
     expect(screen.queryByRole('button', {name: /Toggle the article panel/})).toBeNull();
     await tab('Articles');
     await screen.findByRole('button', {name: /Toggle the article panel/});
-    expect(screen.queryByRole('button', {name: 'Paste a PubMed query'})).toBeNull();
+    expect(screen.queryByRole('button', {name: ADD})).toBeNull();
   });
 });
 
@@ -479,7 +484,7 @@ describe('a query typed in the paste panel', () => {
   async function typeQuery(...paths: string[]) {
     await open(...paths);
     await onSources();
-    await press('Paste a PubMed query');
+    await addPaste();
     await type(await queryBox(), 'asthma');
   }
 

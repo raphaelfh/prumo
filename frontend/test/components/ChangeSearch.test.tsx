@@ -8,7 +8,7 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 
-import {renderSearch, searchRow, clickTwice, serveSearches} from '@/test/helpers/searchHarness';
+import {renderSearch, rowActions, searchRow, clickTwice, serveSearches} from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 import type {SearchRow} from '@/services/searchService';
 
@@ -72,13 +72,13 @@ describe('the menu', () => {
     expect(screen.queryByRole('menuitem', {name: 'Correct'})).not.toBeInTheDocument();
   });
 
-  it('is absent on a withdrawn search', async () => {
+  it('has nothing to change on a withdrawn search', async () => {
     serveSearches(() => [mine({withdrawn_at: '2026-12-02T10:00:00Z', withdrawn_by_name: 'Ana'})]);
     const user = userEvent.setup();
     renderSearch();
     await user.click(await screen.findByRole('button', {name: '1 withdrawn run, not counted'}));
     await screen.findByText(/Withdrawn by Ana/);
-    expect(screen.queryByRole('button', {name: 'More actions'})).not.toBeInTheDocument();
+    expect(await rowActions()).toEqual(['Log it again']);
   });
 });
 
@@ -313,8 +313,7 @@ describe('withdraw', () => {
     const item = document.querySelector<HTMLElement>('[data-search-id="s1"]')!;
     expect(screen.getByRole('list', {name: '1 withdrawn run, not counted'})).toContainElement(item);
     expect(within(item).getByText('Embase').closest('s')).not.toBeNull();
-    expect(screen.queryByRole('button', {name: 'More actions'})).not.toBeInTheDocument();
-    await waitFor(() => expect(item).toHaveFocus());
+    await waitFor(() => expect(within(item).getByRole('button', {name: 'More actions'})).toHaveFocus());
   });
 
   it('a withdrawn run of a source with another live one takes the focus in its fold, and opens nothing later', async () => {
@@ -331,7 +330,7 @@ describe('withdraw', () => {
     await choose(user, 'Withdraw');
     const confirm = await screen.findByRole('alertdialog');
     await user.click(within(confirm).getByRole('button', {name: 'Withdraw'}));
-    await waitFor(() => expect(document.querySelector('[data-search-id="s1"]')).toHaveFocus());
+    await waitFor(() => expect(document.querySelector('[data-search-id="s1"] [data-row-menu]')).toHaveFocus());
     expect(document.querySelector('[data-search-id="s0"]')).toBeInTheDocument();
     const fold = screen.getByRole('button', {name: '1 withdrawn run, not counted'});
     await user.click(fold);

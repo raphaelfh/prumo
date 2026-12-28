@@ -15,6 +15,7 @@ import type {SearchRow} from '@/services/searchService';
 import {patchStrategyDraft, strategySessionOf} from '@/stores/strategyDrafts';
 import {protocolHolding, inPubmed, pubmedRow, QUERY, runReady, serveRuns, settle} from '@/test/helpers/pubmedRow';
 import {
+  addSearch,
   checkRead,
   LIST_PATH,
   lostAnswer,
@@ -394,7 +395,7 @@ describe('what is said', () => {
     expect(alert).toHaveTextContent(message);
     expect(await pubmedRow()).toContainElement(alert);
     // No text for the box: the protocol keeps its own.
-    await userEvent.click(within(screen.getByRole('banner')).getByRole('button', {name: 'Paste a PubMed query'}));
+    await addSearch('Paste a PubMed query');
     expect(await box()).toHaveValue('');
   });
 
@@ -408,7 +409,7 @@ describe('what is said', () => {
     runs.answer = lostAnswer;
     await userEvent.click(run);
     await screen.findByRole('alert');
-    await userEvent.click(screen.getByRole('button', {name: opener}));
+    await addSearch(opener);
     expect(await screen.findByRole('region', {name: panel})).toBeInTheDocument();
     await settle();
     expect((await inPubmed()).getByRole('alert')).toHaveTextContent('The search may have been saved');
@@ -420,7 +421,7 @@ describe('what is said', () => {
     runs.answer = lostAnswer;
     await userEvent.click(run);
     await screen.findByRole('alert');
-    await userEvent.click(screen.getByRole('button', {name: 'Paste a PubMed query'}));
+    await addSearch('Paste a PubMed query');
     await userEvent.type(await box(), 'wheeze');
     await userEvent.click(screen.getByRole('button', {name: 'Check on PubMed'}));
     const panel = within(await screen.findByRole('region', {name: 'Paste a PubMed query'}));

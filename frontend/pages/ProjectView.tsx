@@ -123,6 +123,14 @@ export default function ProjectView() {
         );
     };
 
+    const openSources = () => {
+        setSearchParams((prev) => {
+            const next = new URLSearchParams(prev);
+            next.set(ARTICLES_VIEW_PARAM, 'sources');
+            return next;
+        });
+    };
+
     const openArticleEditorEdit = (articleId: string) => {
         setSearchParams(
             (prev) => {
@@ -325,6 +333,7 @@ export default function ProjectView() {
                                     onArticlesChange={refreshArticles}
                                     onOpenImport={openImportDialog}
                                     onOpenAddArticle={openArticleEditorAdd}
+                                    onOpenSources={openSources}
                                 />
                             );
                         }}

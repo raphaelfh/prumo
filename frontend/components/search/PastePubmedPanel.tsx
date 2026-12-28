@@ -11,24 +11,28 @@ import {useForgetRunOnClose} from '@/hooks/search/useHeldRun';
 import {useCheckPubmedQuery, type useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
-import {isAnswerLost, searchErrorMessage} from '@/lib/search/searchErrors';
+import {isAnswerLost, RunNotSent, searchErrorMessage} from '@/lib/search/searchErrors';
 import {MAX_QUERY_LENGTH, runLabel} from '@/lib/search/sources';
-import type {SearchStarted} from '@/services/searchService';
+
+/** Why the unedited query of *Update search* cannot run now. */
+export type UpdateHold = 'stale' | 'asking' | 'unread';
 
 interface PastePubmedPanelProps {
   projectId: string;
   text: string;
   /** Said above the box: why this text is in it. */
-  note?: string;
+  notes: string[];
+  /** The box was opened by *Update search*: what holds its run back, and what reads the two again. */
+  update: {hold: UpdateHold | null; onAskAgain: () => void} | null;
   onTextChange: (text: string) => void;
   /** Held by the section: a run must not go with the panel. */
   run: ReturnType<typeof useRunPubmedQuery>;
-  /** May be called after the panel closed. */
-  onSaved: (started: SearchStarted) => void;
+  onRun: (query: string) => void;
   onClose: () => void;
 }
 
-export function PastePubmedPanel({projectId, text, note, onTextChange, run, onSaved, onClose}: PastePubmedPanelProps) {
+export function PastePubmedPanel(props: PastePubmedPanelProps) {
+  const {projectId, text, notes, update, onTextChange, run, onRun, onClose} = props;
   const id = useId();
   const box = useRef<HTMLTextAreaElement>(null);
   const check = useCheckPubmedQuery(projectId);
@@ -41,9 +45,13 @@ export function PastePubmedPanel({projectId, text, note, onTextChange, run, onSa
   // Counted in code points, as the server does.
   const tooLong = [...text].length > MAX_QUERY_LENGTH;
   const canRun = result !== undefined && !outdated && !tooLong && result.count <= result.limit;
+  const hold = (!run.isBusy && update?.hold) || null;
+  const holdId = `${id}-hold`;
+  // The line on what holds the run back says that the two could not be read.
+  const runError = hold === 'unread' && run.error instanceof RunNotSent ? null : run.error;
   // A check saves nothing, so a lost answer to it has nothing to look for in the list.
-  const error = run.error
-    ? searchErrorMessage(run.error)
+  const error = runError
+    ? searchErrorMessage(runError)
     : check.error && (isAnswerLost(check.error) ? t('search', 'errGeneric') : searchErrorMessage(check.error));
 
   return (
@@ -58,7 +66,13 @@ export function PastePubmedPanel({projectId, text, note, onTextChange, run, onSa
       </div>
 
       <div className="grid max-w-[36em] gap-2">
-        {note && <p id={`${id}-note`}>{note}</p>}
+        {notes.length > 0 && (
+          <div id={`${id}-notes`}>
+            {notes.map((note) => (
+              <p key={note}>{note}</p>
+            ))}
+          </div>
+        )}
         <Label htmlFor={`${id}-query`}>{t('search', 'pasteLabel')}</Label>
         <Textarea
           ref={box}
@@ -67,7 +81,7 @@ export function PastePubmedPanel({projectId, text, note, onTextChange, run, onSa
           className="min-h-24"
           value={text}
           aria-invalid={tooLong}
-          aria-describedby={note && `${id}-note`}
+          aria-describedby={notes.length > 0 ? `${id}-notes` : undefined}
           placeholder={t('search', 'pastePlaceholder')}
           readOnly={run.isBusy}
           onChange={(e) => {
@@ -96,7 +110,31 @@ export function PastePubmedPanel({projectId, text, note, onTextChange, run, onSa
         </p>
       )}
 
-      <div className="flex flex-wrap gap-2">
+      {/* There from the start: a status that arrives with its words is not read out. */}
+      {update && (
+        <div role="status" className="max-w-[36em]">
+          {hold === 'stale' && <p id={holdId}>{t('search', 'updateStale')}</p>}
+        </div>
+      )}
+      {update && hold === 'unread' && (
+        <div role="alert" className="flex max-w-[36em] flex-wrap items-center gap-x-2 text-destructive">
+          <p id={holdId}>{t('search', 'sourcesUnread')}</p>
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => {
+              // The button goes: the box takes the focus it held.
+              box.current?.focus();
+              run.reset();
+              update.onAskAgain();
+            }}
+          >
+            {t('search', 'retry')}
+          </Button>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           size="sm"
           variant={canRun ? 'outline' : 'default'}
@@ -117,14 +155,19 @@ export function PastePubmedPanel({projectId, text, note, onTextChange, run, onSa
             size="sm"
             variant={canRun ? 'default' : 'outline'}
             disabled={!canRun && !run.isBusy}
-            aria-disabled={run.isBusy}
+            aria-disabled={run.isBusy || hold !== null}
+            aria-describedby={hold ? holdId : undefined}
             onClick={() => {
-              if (run.isBusy) return;
-              run.mutate({query: text}, {onSuccess: onSaved});
+              if (!run.isBusy && hold === null) onRun(text);
             }}
           >
             {runLabel(result?.count ?? 0, run.isBusy)}
           </Button>
+        )}
+        {result && hold === 'asking' && (
+          <p id={holdId} className="text-muted-foreground">
+            {t('search', 'checking')}
+          </p>
         )}
       </div>
 

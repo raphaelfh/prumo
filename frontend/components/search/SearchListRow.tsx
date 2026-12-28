@@ -3,9 +3,9 @@ import {ChevronRight, MoreHorizontal} from 'lucide-react';
 import {useEffect, useId, type ReactNode} from 'react';
 
 import {IconButton} from '@/components/patterns/IconButton';
+import {ChoiceMenu, type Choice} from '@/components/search/ChoiceMenu';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
-import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import {useIsNarrow} from '@/hooks/use-mobile';
 import {useRetrySearchImport} from '@/hooks/search/usePubmedSearch';
 import {t} from '@/lib/copy';
@@ -113,7 +113,9 @@ function Details({row}: {row: SearchRow}) {
 /** What the list's rows need to offer their writes. */
 export interface RowActions {
   projectId: string;
-  /** Absent for who may not run a search. */
+  /** Absent for who may not run a search, and where there is nothing to run. Offered on the newest live run. */
+  onUpdate?: (row: SearchRow) => void;
+  /** *Repeat the exact query*. Absent for who may not run a search. */
   onRunAgain?: (query: string) => void;
   /** Absent for who may not log a search. */
   onAddFile?: (row: SearchRow, opener: HTMLElement) => void;
@@ -125,29 +127,18 @@ export interface RowActions {
   onRetry: () => void;
 }
 
-/**
- * *Try again* on a failed import, *Run again* on a PubMed query that was kept;
- * on a search made elsewhere, *Add file* while it takes records and *Log it again*.
- */
-function Writes({
+/** *Try again* on a failed import, and what came of it. */
+function Retry({
   row,
   describedBy,
   projectId,
-  onRunAgain,
-  onAddFile,
-  onLogAgain,
   onRetry,
-}: RowActions & {row: SearchRow; describedBy: string}) {
+}: Pick<RowActions, 'projectId' | 'onRetry'> & {row: SearchRow; describedBy: string}) {
   const retry = useRetrySearchImport(projectId);
   const canRetry = row.import_run?.can_retry ?? false;
-  const query = row.source === 'pubmed' && onRunAgain ? row.query_text : null;
   // Once the list shows the import under way, the retry's "did not start" is over for good.
   const underWay = importUnderWay(row);
   const notStarted = retry.data?.import_status === 'failed';
-  const logged = row.query_origin !== 'run_here';
-  // Zero results take no file: such a search is withdrawn and logged again.
-  const takesFiles =
-    logged && row.withdrawn_at === null && row.not_imported_reason === null && row.reported_count !== 0;
   const {reset} = retry;
   useEffect(() => {
     if (notStarted && underWay) reset();
@@ -168,26 +159,6 @@ function Writes({
           {t('search', 'retry')}
         </Button>
       )}
-      {query && (
-        <Button variant="ghost" size="xs" aria-describedby={describedBy} onClick={() => onRunAgain?.(query)}>
-          {t('search', 'runAgain')}
-        </Button>
-      )}
-      {takesFiles && onAddFile && (
-        <Button
-          variant="ghost"
-          size="xs"
-          aria-describedby={describedBy}
-          onClick={(event) => onAddFile(row, event.currentTarget)}
-        >
-          {t('search', 'addFile')}
-        </Button>
-      )}
-      {logged && onLogAgain && (
-        <Button variant="ghost" size="xs" aria-describedby={describedBy} onClick={() => onLogAgain(row)}>
-          {t('search', 'logAgain')}
-        </Button>
-      )}
       {notStarted && !underWay && (
         <p role="status" className="basis-full text-muted-foreground">
           {t('search', 'savedNotStarted')}
@@ -202,32 +173,48 @@ function Writes({
   );
 }
 
-/** A search run here keeps what was run: it can only be withdrawn. */
-function RowMenu({
-  row,
-  describedBy,
-  onCorrect,
-  onWithdraw,
-}: {row: SearchRow; describedBy: string} & Pick<RowActions, 'onCorrect' | 'onWithdraw'>) {
+/** What can be done with a run, in the order of the menu. */
+function rowChoices(row: SearchRow, isLatest: boolean, actions: RowActions): Choice[] {
+  const {onUpdate, onRunAgain, onAddFile, onLogAgain, onCorrect, onWithdraw} = actions;
+  const {query_text: query} = row;
+  const live = row.withdrawn_at === null;
+  const logged = row.query_origin !== 'run_here';
+  // Zero results take no file: such a search is withdrawn and logged again.
+  const takesFiles = logged && live && row.not_imported_reason === null && row.reported_count !== 0;
+  const changes = row.can_change && live;
+  const choices: Choice[] = [];
+  const offer = (label: string, act: Choice['act']) => choices.push({label, act});
+  if (onUpdate && isLatest && live) offer(t('search', 'updateSearch'), () => onUpdate(row));
+  if (onRunAgain && row.source === 'pubmed' && query) offer(t('search', 'repeatExact'), () => onRunAgain(query));
+  if (onAddFile && takesFiles) offer(t('search', 'addFile'), (trigger) => onAddFile(row, trigger));
+  if (onLogAgain && logged) offer(t('search', 'logAgain'), () => onLogAgain(row));
+  // A search run here keeps what was run: it can only be withdrawn.
+  if (changes && logged) offer(t('search', 'correct'), () => onCorrect(row));
+  if (changes) offer(t('search', 'withdraw'), () => onWithdraw(row));
+  return choices;
+}
+
+interface RowMenuProps {
+  row: SearchRow;
+  isLatest: boolean;
+  describedBy: string;
+  actions: RowActions;
+}
+
+function RowMenu({row, isLatest, describedBy, actions}: RowMenuProps) {
+  const choices = rowChoices(row, isLatest, actions);
+  if (choices.length === 0) return null;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <IconButton
-          size="icon-xs"
-          // Takes the focus back when a dialog of the row closes.
-          data-row-menu
-          aria-describedby={describedBy}
-          label={t('search', 'rowMenu')}
-          icon={<MoreHorizontal strokeWidth={1.5} aria-hidden="true" />}
-        />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {row.query_origin !== 'run_here' && (
-          <DropdownMenuItem onSelect={() => onCorrect(row)}>{t('search', 'correct')}</DropdownMenuItem>
-        )}
-        <DropdownMenuItem onSelect={() => onWithdraw(row)}>{t('search', 'withdraw')}</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <ChoiceMenu choices={choices}>
+      <IconButton
+        size="icon-xs"
+        // Takes the focus back when a dialog of the row closes.
+        data-row-menu
+        aria-describedby={describedBy}
+        label={t('search', 'rowMenu')}
+        icon={<MoreHorizontal strokeWidth={1.5} aria-hidden="true" />}
+      />
+    </ChoiceMenu>
   );
 }
 
@@ -289,9 +276,7 @@ export function SearchListRow({row, nameId: givenId, isLatest, comparedWith, act
             {isLatest && <p className="text-muted-foreground">{lastSearched(row.searched_on, localToday())}</p>}
           </div>
         </div>
-        {row.can_change && !withdrawn && (
-          <RowMenu row={row} describedBy={describedBy} onCorrect={actions.onCorrect} onWithdraw={actions.onWithdraw} />
-        )}
+        <RowMenu row={row} isLatest={isLatest} describedBy={describedBy} actions={actions} />
       </div>
       <Collapsible>
         <div className="mt-0.5 flex flex-wrap items-center gap-x-2">
@@ -310,7 +295,7 @@ export function SearchListRow({row, nameId: givenId, isLatest, comparedWith, act
               {t('search', 'showQuery')}
             </Button>
           </CollapsibleTrigger>
-          <Writes row={row} describedBy={describedBy} {...actions} />
+          <Retry row={row} describedBy={describedBy} projectId={actions.projectId} onRetry={actions.onRetry} />
         </div>
         <CollapsibleContent>
           <Details row={row} />

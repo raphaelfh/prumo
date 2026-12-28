@@ -43,6 +43,7 @@ import {ARTICLE_COLUMN_CLASS} from './articleColumnClasses';
 import {ArticlesTableRows} from "./ArticlesTableRow";
 import {ImportMenu, type ImportMethod} from "./ImportMenu";
 import {useImportSelect} from "@/hooks/articles/useImportSelect";
+import {useSourcesQuery} from "@/hooks/protocol/useProtocolQuery";
 import {ProjectEntryActions} from "@/components/articles/ProjectEntryActions";
 import type {Article} from "@/types/article";
 import {ARTICLES_DATA_COLUMN_DEFS} from "@/lib/articlesListDisplay";
@@ -64,6 +65,8 @@ interface ArticlesListProps {
     onOpenImport: (method: ImportMethod) => void;
     /** Opens the article editor panel (toolbar "Add" and the empty state). */
     onOpenAddArticle: () => void;
+    /** Opens Sources, from an empty list of a project that plans its databases. */
+    onOpenSources?: () => void;
 }
 
 const ARTICLES_FILTER_FIELDS: FilterFieldConfig[] = [
@@ -260,11 +263,16 @@ export function ArticlesList({
                                  onArticlesChange,
                                  onOpenImport,
                                  onOpenAddArticle,
+                                 onOpenSources,
                              }: ArticlesListProps) {
     const isNarrow = useIsNarrow();
     const queryClient = useQueryClient();
     // Deleting is manager-only on the server; reviewers get no Delete control.
     const {isManager, role} = useProjectMemberRole(projectId);
+    // Only an empty list offers the planned searches: no other one asks the protocol.
+    const mayRunPlanned = articles.length === 0 && canEditArticles(role);
+    const {read: plan} = useSourcesQuery(projectId, mayRunPlanned);
+    const hasPlanned = mayRunPlanned && (plan?.databases.some((name) => name.trim() !== '') ?? false);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedArticles, setSelectedArticles] = useState<Set<string>>(new Set());
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -531,7 +539,8 @@ export function ArticlesList({
             <p className="text-[13px] text-muted-foreground text-center mb-8 max-w-xs mx-auto">
                 {t('articles', 'listStartByImporting')}
             </p>
-            <ProjectEntryActions projectId={projectId} onSelectImport={selectImport} onOpenAddArticle={onOpenAddArticle}/>
+            <ProjectEntryActions projectId={projectId} onSelectImport={selectImport} onOpenAddArticle={onOpenAddArticle}
+                                 onRunPlanned={hasPlanned ? onOpenSources : undefined}/>
         </div>
     ) : null;
 

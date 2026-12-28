@@ -9,6 +9,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 
 import {
+  addSearch,
   lostAnswer,
   protocolNaming,
   refusal,
@@ -65,12 +66,12 @@ describe('one row per source', () => {
     expect(screen.queryByText('No search yet')).toBeNull();
   });
 
-  it('with no search and something planned there is no empty state, and the header has both ways in', async () => {
+  it('with no search and something planned there is no empty state, and the header has Add', async () => {
     start([], ['Embase']);
     await sourceRow('Registers', 'WHO ICTRP');
     expect(await inRow('Databases', 'Embase')).toBeTruthy();
     expect(screen.queryByText('No search yet')).toBeNull();
-    expect(within(screen.getByRole('banner')).getByRole('button', {name: 'Log a search I already ran'})).toBeVisible();
+    expect(within(screen.getByRole('banner')).getByRole('button', {name: 'Add files or log a search'})).toBeVisible();
   });
 
   it.each([
@@ -104,7 +105,7 @@ describe('one row per source', () => {
     renderSearch();
     const searched = await inRow('Registers', 'ClinicalTrials.gov');
     expect(searched.queryByText('Not searched')).toBeNull();
-    expect(searched.getByRole('button', {name: REGISTER})).toHaveAttribute('data-offer-register');
+    expect(searched.getByRole('button', {name: REGISTER})).toBeVisible();
   });
 
   it('a viewer reads the rows without an action', async () => {
@@ -127,10 +128,10 @@ describe('one row per source', () => {
     }
   });
 
-  it('WHO ICTRP keeps its name and Log a search after a run, beside Log it again', async () => {
+  it('WHO ICTRP keeps its name and Log a search after a run, beside the menu of the run', async () => {
     start([row({id: 'ictrp', source: 'ictrp', kind: 'register', query_text: 'asthma'})]);
     const ictrp = await inRow('Registers', 'WHO ICTRP');
-    expect(ictrp.getByRole('button', {name: 'Log it again'})).toHaveAccessibleDescription('WHO ICTRP Dec 1, 2026');
+    expect(ictrp.getByRole('button', {name: 'More actions'})).toHaveAccessibleDescription('WHO ICTRP Dec 1, 2026');
     const log = ictrp.getByRole('button', {name: LOG});
     expect(log).toHaveAccessibleDescription('WHO ICTRP');
     await userEvent.click(log);
@@ -276,8 +277,7 @@ describe('what is folded under a source', () => {
       }),
     );
     await region('Databases');
-    const header = within(screen.getByRole('banner'));
-    await userEvent.click(header.getByRole('button', {name: 'Log a search I already ran'}));
+    await addSearch('Log a search I already ran');
     const panel = within(await region('Log a search I already ran'));
     await userEvent.click(panel.getByRole('combobox', {name: 'Where the records came from'}));
     await userEvent.click(await screen.findByRole('option', {name: 'Embase'}));
@@ -325,7 +325,7 @@ describe('buttons of the same name', () => {
     expect(fold).toHaveAccessibleDescription('PubMed');
     await userEvent.click(fold);
     const run = (id: string) => within(document.querySelector<HTMLElement>(`[data-search-id="${id}"]`)!);
-    for (const name of ['Show the query', 'Run again', 'Add file', 'Log it again', 'More actions']) {
+    for (const name of ['Show the query', 'More actions']) {
       expect(run('new').getByRole('button', {name}), name).toHaveAccessibleDescription('PubMed Dec 20, 2026');
     }
     expect(run('old').getByRole('button', {name: 'More actions'})).toHaveAccessibleDescription('PubMed Oct 5, 2026');

@@ -1,6 +1,5 @@
 /** The Sources view: every search of the project, with what it brought in, and the panels that add one. */
 import {zodResolver} from '@hookform/resolvers/zod';
-import {ClipboardPaste, NotebookPen} from 'lucide-react';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {useForm, useFormState} from 'react-hook-form';
 import {useSearchParams} from 'react-router';
@@ -8,9 +7,10 @@ import {useSearchParams} from 'react-router';
 import {RISImportDialog} from '@/components/articles/RISImportDialog';
 import {LINE_LINK} from '@/components/protocol/draftCopy';
 import {ErrorState} from '@/components/patterns/ErrorState';
+import {AddSearchMenu} from '@/components/search/AddSearchMenu';
 import {CorrectSearchDialog} from '@/components/search/CorrectSearchDialog';
 import {LogSearchPanel} from '@/components/search/LogSearchPanel';
-import {PastePubmedPanel} from '@/components/search/PastePubmedPanel';
+import {PastePubmedPanel, type UpdateHold} from '@/components/search/PastePubmedPanel';
 import {RegisterPanel} from '@/components/search/RegisterPanel';
 import {RunEndedAlert} from '@/components/search/RunEndedAlert';
 import {SearchListSkeleton} from '@/components/search/SearchListSkeleton';
@@ -29,7 +29,7 @@ import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
 import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
-import {searchState} from '@/lib/protocol/searchState';
+import {sameQuery, searchState} from '@/lib/protocol/searchState';
 import {searchViewLink} from '@/lib/protocol/view';
 import {isLivePubmed, queryOnOffer, type QueryOnOffer} from '@/lib/search/queryOnOffer';
 import {registerReading} from '@/lib/search/registerReading';
@@ -43,21 +43,25 @@ import {
 } from '@/lib/search/searchErrors';
 import {emptyLogValues, logSearchSchema, logValuesOf, type LogSearchForm} from '@/lib/search/searchForm';
 import {sourceGroups} from '@/lib/search/sourceGroups';
-import {searchSourceLabel, type ImportSearch, type SearchSource} from '@/lib/search/sources';
+import {localToday, searchSourceLabel, type ImportSearch, type SearchSource} from '@/lib/search/sources';
+import {updateNotes} from '@/lib/search/updateNotes';
 import type {SearchStarted, SearchRow} from '@/services/searchService';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 
 /**
- * What is in the paste box. `seed` is the text a row put there, `note` its line on why; `load` remounts
- * the panel.
+ * What is in the paste box. `seed` is the text a row put there, `notes` its lines on why; `load` remounts
+ * the panel. `version`: the seed is the query on offer, and runs as such for as long as it is not edited.
  */
 interface Box {
   text: string;
   seed: string;
   load: number;
-  note: string | null;
+  notes: string[];
+  version: number | null;
+  /** The PubMed runs known as an update was opened: one more since then stops it once. `null`: those shown. */
+  seen: string[] | null;
 }
-const EMPTY_BOX: Box = {text: '', seed: '', load: 0, note: null};
+const EMPTY_BOX: Box = {text: '', seed: '', load: 0, notes: [], version: null, seen: null};
 
 /** What starts a run here: a panel, or PubMed's row. */
 type RunFrom = 'paste' | 'register' | 'plan';
@@ -77,7 +81,8 @@ interface Files {
   open: boolean;
   key: string;
   searchId: string | null;
-  forSearch: {search: ImportSearch; name: string; searchedOn: string};
+  /** `null`: *Import files*, which asks for the source. */
+  forSearch: {search: ImportSearch; name: string; searchedOn: string} | null;
   fromPanel: boolean;
   /** The button that opened it: the dialog has no trigger of its own to give the focus back to. */
   opener: HTMLElement | null;
@@ -140,13 +145,19 @@ export function SearchSection({projectId}: {projectId: string}) {
   const keepRefusedQuery = usePubmedImportRuns((state) => state.keepRefusedQuery);
   const dropRefusedQuery = usePubmedImportRuns((state) => state.dropRefusedQuery);
   // Held here: a run must not go with its panel, or how it ended would be told to nobody.
-  const pasteRun = useRunPubmedQuery(projectId, {onRefused: (_error, {query}) => keepRefusedQuery(projectId, query)});
+  const pasteRun = useRunPubmedQuery(projectId, {
+    // Of a run that had a version the text is not the person's own: *Update search* has it.
+    onRefused: (_error, {query, strategyVersion}) => {
+      if (strategyVersion === undefined) keepRefusedQuery(projectId, query);
+    },
+  });
   const registerRun = useRunRegister(projectId);
   // The run of PubMed's row. A refused one keeps no text for the box: the protocol has it.
   const planRun = useRunPubmedQuery(projectId, {why: plannedRunMessage});
 
   // The text of a run under way was sent: closing its panel loses nothing.
-  const sentQuery = pasteRun.isPending ? pasteRun.variables.query : null;
+  const sent = pasteRun.isPending ? pasteRun.variables : null;
+  const sentQuery = sent?.query ?? null;
   const pasteUnsaved = box.text.trim() !== '' && box.text !== box.seed && box.text !== sentQuery;
   // Once a file made the search, nothing typed is left to lose.
   const logUnsaved = isDirty && log.saved === null;
@@ -154,8 +165,8 @@ export function SearchSection({projectId}: {projectId: string}) {
   const guard = usePanelGuard({
     panel,
     unsaved,
-    // Always there for a person who may write.
-    fallbackFocus: () => root.current?.querySelector<HTMLElement>('[data-offer-register]') ?? null,
+    // In the header, always there for a person who may write.
+    fallbackFocus: () => document.querySelector<HTMLElement>('[data-add-search]'),
     discard: () => {
       setBox(({load}) => ({...EMPTY_BOX, load}));
       form.reset(emptyLogValues());
@@ -171,7 +182,12 @@ export function SearchSection({projectId}: {projectId: string}) {
   if (shown !== seen.shown || refusedQuery !== seen.refusedQuery) {
     setSeen({shown, refusedQuery});
     const queryBack = sentQuery ?? refusedQuery;
-    if (shown === 'paste' && box.text === '' && queryBack) setBox((current) => ({...current, text: queryBack}));
+    if (shown === 'paste' && box.text === '' && queryBack) {
+      // The query of an update stays one: unedited, it is not the person's own text.
+      const version = sent?.strategyVersion ?? null;
+      const seed = version === null ? box.seed : queryBack;
+      setBox((current) => ({...current, text: queryBack, seed, version, seen: sent?.checked?.seen ?? null}));
+    }
   }
   // From then on the text is the box's own. Not before the refusal shows: until then nothing asks about it.
   const boxHasIt = shown === 'paste' && sentQuery === null && refusedQuery !== undefined && box.text === refusedQuery;
@@ -256,17 +272,38 @@ export function SearchSection({projectId}: {projectId: string}) {
     forgetEndedRuns('plan');
     guard.open('paste');
   };
-  const openBox = (text: string, note: string | null) => {
+  const openBox = (text: string, filled: Partial<Pick<Box, 'notes' | 'version' | 'seen'>> = {}) => {
     setSaved(null);
     forgetEndedRuns('plan');
-    guard.open('paste', () => setBox(({load}) => ({text, seed: text, load: load + 1, note})));
+    guard.open('paste', () => setBox(({load}) => ({...EMPTY_BOX, text, seed: text, load: load + 1, ...filled})));
   };
 
-  /** The press of PubMed's row. It reads both again before it sends, so it says what it stood on. */
+  /** What a run of the query on offer stands on: its press reads both again before it sends. */
+  const shownRuns = () => (data?.searches ?? []).filter(isLivePubmed).map((row) => row.id);
+  // An unedited update is the query on offer, not a text of the person's own.
+  const updateVersion = box.version !== null && box.text === box.seed ? box.version : null;
+  const updateHold = ((): UpdateHold | null => {
+    if (updateVersion === null) return null;
+    if (sources.answered && !(offer && sameQuery(offer.query, box.seed))) return 'stale';
+    return state === 'fresh' ? null : state === 'failed' ? 'unread' : 'asking';
+  })();
+  const runBox = (query: string) => {
+    const checked = {seen: box.seen ?? shownRuns(), working};
+    pasteRun.mutate(updateVersion === null ? {query} : {query, strategyVersion: updateVersion, checked}, {
+      onSuccess: (started) => latestRunSaved.current('paste', started),
+      onError: (error) => {
+        if (updateVersion === null) return;
+        if (!(error instanceof RunNotSent)) ask();
+        // Said once: a person who read it may still want the run.
+        else if (error.reason === 'ran') setBox((current) => ({...current, seen: null}));
+      },
+    });
+  };
+
+  /** The press of PubMed's row. */
   const runOffer = ({query, version}: QueryOnOffer) => {
-    const seen = (data?.searches ?? []).filter(isLivePubmed).map((row) => row.id);
     const taken = planRun.mutate(
-      {query, strategyVersion: version, checked: {seen, working}},
+      {query, strategyVersion: version, checked: {seen: shownRuns(), working}},
       {
         onSuccess: (run) => latestRunSaved.current('plan', run),
         onError: (error) => {
@@ -285,6 +322,14 @@ export function SearchSection({projectId}: {projectId: string}) {
     setSaved(null);
     forgetEndedRuns('plan');
     guard.open('register');
+  };
+
+  const updateSearch = (row: SearchRow) => {
+    if (row.source === 'clinicaltrials') return openRegister();
+    if (!offer) return;
+    const strategy = offer.from === 'protocol' ? sources.read?.document : working?.document;
+    const notes = updateNotes(offer, strategy ?? null, row, localToday());
+    openBox(offer.query, {notes, version: offer.version, seen: shownRuns()});
   };
 
   const openLogPanel = (prepare?: () => void) => {
@@ -336,6 +381,10 @@ export function SearchSection({projectId}: {projectId: string}) {
       opener,
     );
 
+  /** One key: a file that stopped goes on when the dialog is opened again. */
+  const importFiles = (opener: HTMLElement) =>
+    setFiles({open: true, key: 'import', searchId: null, forSearch: null, fromPanel: false, opener});
+
   const openChange = (row: SearchRow, dialog: Change['dialog']) =>
     setChange((current) => ({row, dialog, load: (current?.load ?? 0) + 1}));
   const closeChange = () => setChange((current) => current && {...current, dialog: null});
@@ -352,18 +401,8 @@ export function SearchSection({projectId}: {projectId: string}) {
   };
 
   useSetHeaderActions(
-    // With no search yet the page itself offers both, in words.
-    canReview && !nothingYet ? (
-      <>
-        <Button variant="outline" size="sm" className="shrink-0" title={t('search', 'pasteOpen')} onClick={openPaste}>
-          <ClipboardPaste className="h-3.5 w-3.5 @[46.25rem]/headerbar:mr-1.5" strokeWidth={1.5} aria-hidden="true" />
-          <span className="sr-only @[46.25rem]/headerbar:not-sr-only">{t('search', 'pasteOpen')}</span>
-        </Button>
-        <Button variant="outline" size="sm" className="shrink-0" title={t('search', 'logOpen')} onClick={openLog}>
-          <NotebookPen className="h-3.5 w-3.5 @[46.25rem]/headerbar:mr-1.5" strokeWidth={1.5} aria-hidden="true" />
-          <span className="sr-only @[46.25rem]/headerbar:not-sr-only">{t('search', 'logOpen')}</span>
-        </Button>
-      </>
+    canReview ? (
+      <AddSearchMenu onImport={importFiles} onPaste={openPaste} onLog={openLog} onRegister={openRegister} />
     ) : null,
   );
 
@@ -383,10 +422,11 @@ export function SearchSection({projectId}: {projectId: string}) {
           key={box.load}
           projectId={projectId}
           text={box.text}
-          note={box.note ?? undefined}
+          notes={box.notes}
+          update={box.version === null ? null : {hold: updateHold, onAskAgain: ask}}
           onTextChange={(text) => setBox((current) => ({...current, text}))}
           run={pasteRun}
-          onSaved={(run) => latestRunSaved.current('paste', run)}
+          onRun={runBox}
           onClose={guard.close}
         />
       )}
@@ -429,16 +469,18 @@ export function SearchSection({projectId}: {projectId: string}) {
           open={files.open}
           onOpenChange={(open) => setFiles((current) => current && {...current, open})}
           projectId={projectId}
-          forSearch={files.forSearch}
+          forSearch={files.forSearch ?? undefined}
           onCloseAutoFocus={(event) => {
             const {opener, fromPanel, searchId} = files;
             // A saved search replaces the panel's Add file, a lost answer disables it, a withdrawal removes a row's.
-            const fallback = fromPanel ? '[data-log-heading]' : `[data-search-id="${searchId}"]`;
-            returnFocus(event, opener, () => root.current?.querySelector<HTMLElement>(fallback));
+            const row = searchId ? `[data-search-id="${searchId}"]` : '[data-add-search]';
+            const fallback = fromPanel ? '[data-log-heading]' : row;
+            returnFocus(event, opener, () => document.querySelector<HTMLElement>(fallback));
           }}
           onSearch={(search) => {
-            if (!files.fromPanel) return;
+            if (files.forSearch && !files.fromPanel) return;
             forgetEndedRuns();
+            if (!files.fromPanel) return;
             const named = {
               id: search.id,
               source: search.source,
@@ -519,25 +561,22 @@ export function SearchSection({projectId}: {projectId: string}) {
               <h2 className="font-medium text-foreground">{t('search', 'emptyTitle')}</h2>
               <p className="text-muted-foreground">{t('search', 'emptyBody')}</p>
               {data.can_review && (
-                <div className="mt-3 flex flex-wrap gap-2">
+                <div className="mt-3">
                   <Button variant="outline" size="sm" onClick={onSearch}>
                     {t('strategy', 'build')}
-                  </Button>
-                  <Button variant="outline" size="sm" onClick={openPaste}>
-                    {t('search', 'pasteOpen')}
-                  </Button>
-                  <Button variant="outline" size="sm" onClick={openLog}>
-                    {t('search', 'logOpen')}
                   </Button>
                 </div>
               )}
             </div>
           )}
           {/* The searches have an alert of their own. PubMed's row says it while it offers a run, the
-              register panel while it is open. */}
+              register panel and the box of an update while they are open. */}
           {state === 'failed' &&
             !isError &&
-            !(data.can_review && (shown === 'register' || pubmedRow?.state === 'planned')) && (
+            !(
+              data.can_review &&
+              (shown === 'register' || (shown === 'paste' && updateHold === 'unread') || pubmedRow?.state === 'planned')
+            ) && (
             <div role="alert" className="flex flex-wrap items-center gap-x-2 text-destructive">
               <p>{t('search', 'sourcesUnread')}</p>
               <Button variant="ghost" size="xs" onClick={ask}>
@@ -571,13 +610,14 @@ export function SearchSection({projectId}: {projectId: string}) {
               pasteBusy: pasteRun.isBusy,
               onRun: runOffer,
               onSearch,
-              onOpenBox: openBox,
+              onOpenBox: (text, note) => openBox(text, note === null ? {} : {notes: [note]}),
             }}
             onSearchRegister={openRegister}
             onLog={logSource}
             actions={{
               projectId,
-              onRunAgain: data.can_review ? (query) => openBox(query, null) : undefined,
+              onUpdate: data.can_review ? updateSearch : undefined,
+              onRunAgain: data.can_review ? (query) => openBox(query) : undefined,
               onAddFile: data.can_review ? addFile : undefined,
               onLogAgain: data.can_review ? logAgain : undefined,
               onCorrect: (row) => openChange(row, 'correct'),

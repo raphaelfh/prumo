@@ -11,6 +11,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
 import {
+  addSearch,
   blocksStrategy,
   LIST_PATH,
   lostAnswer,
@@ -104,7 +105,7 @@ describe('a register run whose panel was closed', () => {
     const {register, saved} = setUp();
     register.started = () => searchStarted({sync_run_id: null, import_status: 'failed'});
     const release = await runHeld(register);
-    await userEvent.click(within(screen.getByRole('banner')).getByRole('button', {name: 'Log a search I already ran'}));
+    await addSearch('Log a search I already ran');
     const log = await screen.findByRole('region', {name: 'Log a search I already ran'});
     await userEvent.click(within(log).getByRole('combobox', {name: 'Where the records came from'}));
     await userEvent.click(await screen.findByRole('option', {name: 'Embase'}));
@@ -160,10 +161,8 @@ async function closePaste() {
   expect(screen.queryByRole('alertdialog')).toBeNull();
   await noBox();
 }
-const openPaste = () =>
-  userEvent.click(within(screen.getByRole('banner')).getByRole('button', {name: 'Paste a PubMed query'}));
-const openLog = () =>
-  userEvent.click(within(screen.getByRole('banner')).getByRole('button', {name: 'Log a search I already ran'}));
+const openPaste = () => addSearch('Paste a PubMed query');
+const openLog = () => addSearch('Log a search I already ran');
 const refused = () => refusal(502, 'EXTERNAL_SERVICE_ERROR');
 
 describe('a pasted PubMed run whose panel was closed', () => {

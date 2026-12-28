@@ -259,6 +259,7 @@ export const articles = {
     importZotero: 'Zotero',
     importViewerReason: 'Viewers cannot import references.',
     emptyAddManually: 'Add manually',
+    runPlanned: 'Run planned searches',
     emptyPlanEligibility: 'Plan eligibility first',
     listImportArticles: 'Import',
     listExportArticles: 'Export',

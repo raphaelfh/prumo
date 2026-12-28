@@ -4,7 +4,7 @@
  * Articles, the other view of the page of Sources, is a text box here: Sources is kept, hidden, under it.
  * A test file that opens the Search view mocks `useAuth` itself.
  */
-import {act, render, screen, within} from '@testing-library/react';
+import {act, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {QueryClient, QueryClientProvider, type DefaultOptions} from '@tanstack/react-query';
 import {BrowserRouter, Route, Routes, useLocation, useNavigate} from 'react-router';
@@ -384,6 +384,42 @@ export async function termAction(term: string, item: string): Promise<void> {
   await userEvent.click(await screen.findByText(item, {selector: '[role^="menuitem"]'}));
   // The menu gives the focus back, and the change is made, after it has closed.
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+}
+
+/** The change is made after the menu has closed. */
+const chooseItem = async (entry: string) => {
+  await userEvent.click(await screen.findByRole('menuitem', {name: entry}));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+};
+
+export const ADD = 'Add files or log a search';
+/** Waits for the header's button that adds a search. */
+export const addButton = () => screen.findByRole('button', {name: ADD});
+/** Chooses an entry of the header's menu. */
+export async function addSearch(entry: string): Promise<void> {
+  await userEvent.click(await addButton());
+  await chooseItem(entry);
+}
+
+/** The run of that id; without one, whatever the page shows. */
+const runOf = (id?: string) =>
+  id === undefined ? screen : within(document.querySelector<HTMLElement>(`[data-search-id="${id}"]`)!);
+/** Chooses an item of a run's menu. */
+export async function rowAction(entry: string, id?: string): Promise<void> {
+  await userEvent.click(await runOf(id).findByRole('button', {name: 'More actions'}));
+  await chooseItem(entry);
+}
+/** What the menu of a run offers, in its order; closes it again. No menu: nothing. */
+export async function rowActions(id?: string): Promise<(string | null)[]> {
+  const menu = runOf(id).queryByRole('button', {name: 'More actions'});
+  if (!menu) return [];
+  await userEvent.click(menu);
+  const names = (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => {
+    if (screen.queryByRole('menu')) throw new Error('the menu is open');
+  });
+  return names;
 }
 
 /** Reads the slot apart from the page, as `Topbar` does: a page under its reader would fill it again and again. */
