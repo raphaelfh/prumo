@@ -4,7 +4,6 @@ import {useId, useLayoutEffect, useRef, useState} from 'react';
 
 import {ArticleViewButton} from '@/components/articles/ArticleViewButton';
 import {QUIET_LINK} from '@/components/protocol/draftCopy';
-import {RecordTerms} from '@/components/screening/RecordMeta';
 import {StructuredAbstract} from '@/components/screening/StructuredAbstract';
 import {ConceptKey} from '@/components/search/strategy/ConceptKey';
 import {MarkedText} from '@/components/search/strategy/MarkedText';
@@ -136,7 +135,11 @@ function RecordRow({record, find, signs}: RecordRowProps) {
             ) : (
               <p className="text-muted-foreground">{t('screening', 'noAbstract')}</p>
             )}
-            <RecordTerms article={{mesh_terms: record.mesh, keywords: null}} />
+            {record.mesh.length > 0 && (
+              <p className="text-[13px] text-muted-foreground">
+                <span className="font-medium text-foreground">{t('screening', 'meshLabel')}</span> {record.mesh.join(' · ')}
+              </p>
+            )}
             {/* Far enough apart that two touch targets never overlap. */}
             <div className="flex flex-wrap gap-x-4 gap-y-1 [@media(pointer:coarse)]:gap-y-6">
               <OutLink href={pubmedUrl(record.pmid)}>{t('strategy', 'openInPubmed')}</OutLink>

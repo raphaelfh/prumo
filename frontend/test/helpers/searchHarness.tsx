@@ -507,7 +507,7 @@ export function renderSearch(path: string = LIST_PATH, {protocol = createProtoco
     server.use(http.get('*/api/v1/projects/p1/protocol', answer));
   }
   clearAllStrategyDrafts();
-  usePubmedImportRuns.setState({refusedQueries: {}});
+  usePubmedImportRuns.setState({refusedQueries: {}, underWay: {}});
   window.history.replaceState(null, '', '/dashboard');
   window.history.pushState(null, '', path);
   const queryClient = new QueryClient({defaultOptions: {queries: {...queries, retry: false, gcTime: queries?.gcTime ?? 0}}});

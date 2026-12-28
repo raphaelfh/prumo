@@ -104,6 +104,17 @@ afterEach(() => {
 
 const NAME = {paste: 'PubMed', register: 'ClinicalTrials.gov', row: 'PubMed'};
 
+it("a run of the working strategy refused as too large after the person left: its count says whose it is", async () => {
+  const large = {code: 'SEARCH_TOO_LARGE', message: 'x', details: {count: 12000, limit: 9999}};
+  const release = await runOf('row', () => HttpResponse.json({ok: false, error: large}, {status: 422}));
+  await leave();
+  release();
+  await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
+  expect(said.mock.calls[0][0]).toBe(
+    'Your PubMed search: Strategy in Search: 12,000 records. One search can bring in 9,999.',
+  );
+});
+
 describe.each(KINDS)('a %s run that ends after the person left', (kind) => {
   it.each([
     ['refused', refused, `Your ${NAME[kind]} search: ${NAME[kind]} did not answer. Nothing was saved.`],

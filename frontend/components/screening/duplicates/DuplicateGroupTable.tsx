@@ -15,6 +15,7 @@ import {
   isPair,
   isTicked,
   sourceLabel,
+  whyAlike,
   whyUnticked,
   type GroupField,
   type Ticks,
@@ -96,7 +97,7 @@ export function DuplicateGroupTable({group, ticks, onTick, busy, narrow, myName}
       // The kept card shows every row in which some copy differs from it.
       rows={narrow && index > 0 ? differingRows([kept, copy]) : rows}
       narrow={narrow}
-      why={index > 0 ? whyUnticked(group, copy, myName) : null}
+      why={index > 0 ? (whyUnticked(group, copy, myName) ?? whyAlike(copy)) : null}
       tick={
         index === 0 || isPair(group) ? null : (
           <Tick
@@ -181,6 +182,8 @@ function Copy({
           ? t('duplicates', 'keptCopy').replace('{{source}}', source)
           : t('duplicates', 'copyNumber').replace('{{n}}', String(number)).replace('{{source}}', source)
       }
+      // The tick says it where there is one.
+      aria-describedby={why && !tick ? whyId(copy) : undefined}
       className={cn(
         'min-w-0 bg-card',
         narrow

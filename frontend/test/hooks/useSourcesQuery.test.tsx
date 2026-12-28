@@ -32,12 +32,12 @@ function start(fail: (() => Response) | null = null) {
 it('a missing route is an answer, no error, and stays one while it is asked again', async () => {
   const {query, result, seen} = start(() => refusal(404, 'NOT_FOUND'));
   await waitFor(() => expect(result.current.answered).toBe(true));
-  expect(result.current).toMatchObject({read: null, missing: true, error: null});
+  expect(result.current).toMatchObject({answered: true, read: null, error: null});
   expect(query.gets).toBe(1);
   await act(() => result.current.reload());
   expect(query.gets).toBe(2);
   expect(seen.slice(seen.indexOf(true))).not.toContain(false);
-  expect(result.current).toMatchObject({missing: true, error: null});
+  expect(result.current).toMatchObject({answered: true, read: null, error: null});
 });
 
 it('a later read that fails says so and keeps the earlier answer', async () => {
@@ -46,5 +46,5 @@ it('a later read that fails says so and keeps the earlier answer', async () => {
   query.fail = lostAnswer;
   await act(() => result.current.reload());
   await waitFor(() => expect(result.current.error).not.toBeNull());
-  expect(result.current).toMatchObject({answered: true, missing: false, read: {databases: ['Embase']}});
+  expect(result.current).toMatchObject({answered: true, read: {databases: ['Embase']}});
 });

@@ -489,7 +489,7 @@ describe('RegisterPanel', () => {
       ),
     );
     renderSearch(REGISTER_PATH);
-    expect(await screen.findByText('Saved by a newer prumo. Reload.')).toBeInTheDocument();
+    expect(await screen.findByText('Could not load the strategy. Saved by a newer prumo. Reload.')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Check'})).toBeNull();
     expect(screen.queryByText(/Build a search first/)).toBeNull();
   });

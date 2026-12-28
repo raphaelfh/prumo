@@ -3,8 +3,7 @@
  *
  * The layout, the panel toggle and its shortcuts live in
  * `ListDetailSplitShell`; this file owns the article panel, its dirty-discard
- * guard and the selection edge. Articles opts out of the shell's maximize and
- * Escape-closes behaviours.
+ * guard and the selection edge.
  *
  * State split: the URL ASKS for an article and a view (the props below); the
  * shell HOLDS the ones it draws, and whether the panel is expanded. While its

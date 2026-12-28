@@ -96,7 +96,7 @@ describe('SearchSection', () => {
       http.get(URL, () => HttpResponse.json({ok: false, error: {code: 'INTERNAL_ERROR', message: 'x'}}, {status: 500})),
     );
     renderSearch();
-    expect(await screen.findByText('Could not load the searches')).toBeInTheDocument();
+    expect(await screen.findByText('Could not read the searches. Nothing runs until they are read.')).toBeInTheDocument();
     serve(() => [row({})]);
     await userEvent.click(screen.getByRole('button', {name: 'Try again'}));
     expect(await screen.findByRole('region', {name: 'Databases'})).toBeInTheDocument();
@@ -130,7 +130,7 @@ describe('SearchSection', () => {
   it('dates the last search of a source on its newest live row only', async () => {
     serve(() => [
       row({id: 'withdrawn', searched_on: '2026-12-20', withdrawn_at: '2026-12-21T12:00:00Z'}),
-      row({id: 'newest', searched_on: '2026-12-01'}),
+      row({id: 'newest', searched_on: '2026-10-01'}),
       row({id: 'older', searched_on: '2026-09-01'}),
       row({id: 'other', source: 'other', source_label: 'PsycINFO', searched_on: '2026-08-01'}),
     ]);
@@ -206,7 +206,7 @@ describe('SearchSection', () => {
     await refocus();
 
     const line = await screen.findByRole('alert');
-    expect(line).toHaveTextContent('Could not load the searches');
+    expect(line).toHaveTextContent('Could not read the searches. Nothing runs until they are read.');
     expect(rows('Databases')).toHaveLength(1);
 
     serve(() => [row({}), row({id: 's2', source: 'scopus'})]);
@@ -295,6 +295,10 @@ describe('a row and the files of its search', () => {
   });
 });
 
+/** The rows of the skeleton, under the heading of each of its two groups. */
+const placeholders = (skeleton: HTMLElement) =>
+  [...skeleton.children].flatMap((group) => [...group.lastElementChild!.children]);
+
 describe('SearchSection on a phone', () => {
   const matchMedia = window.matchMedia;
   beforeEach(() => {
@@ -315,8 +319,8 @@ describe('SearchSection on a phone', () => {
     const open = reads.hold();
     renderSearch();
     const skeleton = screen.getByTestId('search-list-skeleton');
-    expect(skeleton.children).toHaveLength(4);
-    for (const card of skeleton.children) expect(card).toHaveClass(...CARD);
+    expect(placeholders(skeleton)).toHaveLength(5);
+    for (const card of placeholders(skeleton)) expect(card).toHaveClass(...CARD);
 
     open();
     await screen.findByRole('region', {name: 'Databases'});
@@ -332,7 +336,7 @@ describe('SearchSection skeleton on a wide screen', () => {
     const reads = serve(() => []);
     reads.hold();
     renderSearch();
-    for (const item of screen.getByTestId('search-list-skeleton').children) {
+    for (const item of placeholders(screen.getByTestId('search-list-skeleton'))) {
       expect(item).not.toHaveClass('rounded-lg');
     }
   });
@@ -473,7 +477,7 @@ describe('the registers offered in Sources', () => {
 
     rows = [row({}), {...ictrp, withdrawn_at: '2026-12-10T12:00:00Z'}];
     await refocus();
-    expect(await screen.findByRole('button', {name: '1 withdrawn run, not counted'})).toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: '1 withdrawn run, no longer reported as a source'})).toBeInTheDocument();
     expect(registers().getByRole('button', {name: LOG_OFFER})).toBeInTheDocument();
   });
 

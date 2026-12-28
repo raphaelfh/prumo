@@ -1,14 +1,15 @@
 import {describe, expect, it} from 'vitest';
 
-import {screeningPlace, type ScreeningPlace} from './place';
+import {PLACE_PARAMS, screeningPlace, type ScreeningPlace} from './place';
 
 const ROLES = {manager: true, reviewer: false, viewer: false} as const;
 const CALLERS = Object.entries(ROLES).flatMap(([role, canManage]) =>
   [false, true].map((chosen) => ({who: `${role}, ${chosen ? 'after' : 'before'} a choice`, canManage, chosen})),
 );
 
-const HOME: Omit<ScreeningPlace, 'replaceWith'> = {view: 'home', record: null, setup: false};
+const HOME: Omit<ScreeningPlace, 'replaceWith'> = {view: 'home', phase: 'title_abstract', record: null, setup: false};
 const SETUP = {...HOME, setup: true};
+const FULL = {...HOME, phase: 'full_text'} as const;
 
 /** The address, what it opens for everybody, and the address that takes its place (null: it stays). */
 const FOR_ALL: [string, Omit<ScreeningPlace, 'replaceWith'>, string | null][] = [
@@ -39,10 +40,44 @@ const FOR_ALL: [string, Omit<ScreeningPlace, 'replaceWith'>, string | null][] = 
   ['screeningTab=all_records', {...HOME, view: 'all_records'}, null],
   ['screeningTab=all_records&article=a1', {...HOME, view: 'all_records', record: 'a1'}, null],
   ['screeningTab=all_records&article=', {...HOME, view: 'all_records'}, 'screeningTab=all_records'],
-  // Full text reads its own address, as today.
-  ['screeningTab=full_text', {...HOME, view: 'full_text'}, null],
-  ['screeningTab=full_text&status=conflict&pdf=missing&article=a1', {...HOME, view: 'full_text'}, null],
+  // Parameters of full text mean nothing at title and abstract.
+  ['screeningTab=title_abstract&list=1&pdf=missing&phase=full_text', HOME, 'screeningTab=title_abstract'],
+  ['screeningTab=second_look&phase=full_text', {...HOME, view: 'second_look'}, 'screeningTab=second_look'],
+  ['screeningTab=second_look&article=a1&phase=nonsense', {...HOME, view: 'second_look', record: 'a1'}, 'screeningTab=second_look&article=a1'],
+  ['screeningTab=all_records&article=a1&phase=full_text', {...HOME, view: 'all_records', record: 'a1'}, 'screeningTab=all_records&article=a1'],
+  // A full-text record that was opened from Second look.
+  ['screeningTab=second_look&article=a1&phase=full_text', {...FULL, view: 'second_look', record: 'a1'}, null],
+  // Full text: the home, the queue, All records, one record.
+  ['screeningTab=full_text', FULL, null],
+  ['screeningTab=full_text&status=to_screen', FULL, 'screeningTab=full_text'],
+  ['screeningTab=full_text&status=to_screen&pdf=missing', FULL, 'screeningTab=full_text'],
+  ['screeningTab=full_text&read=1', {...FULL, view: 'queue'}, null],
+  ['screeningTab=full_text&list=1', {...FULL, view: 'all_records'}, null],
+  ['screeningTab=full_text&list=1&pdf=missing', {...FULL, view: 'all_records'}, null],
+  ['screeningTab=full_text&list=1&pdf=attached', {...FULL, view: 'all_records'}, null],
+  ['screeningTab=full_text&list=1&pdf=nonsense', {...FULL, view: 'all_records'}, 'screeningTab=full_text&list=1'],
+  ['screeningTab=full_text&list=1&status=conflict', {...FULL, view: 'all_records'}, 'screeningTab=full_text&list=1'],
+  ['screeningTab=full_text&pdf=missing', {...FULL, view: 'all_records'}, 'screeningTab=full_text&pdf=missing&list=1'],
+  ['screeningTab=full_text&pdf=nonsense', FULL, 'screeningTab=full_text'],
+  ['screeningTab=full_text&status=excluded', {...FULL, view: 'all_records'}, 'screeningTab=full_text&list=1'],
+  ['screeningTab=full_text&status=all&pdf=attached', {...FULL, view: 'all_records'}, 'screeningTab=full_text&pdf=attached&list=1'],
+  // Second look holds both phases, so its list names none.
+  ['screeningTab=full_text&status=conflict', {...HOME, view: 'second_look'}, 'screeningTab=second_look'],
+  ['screeningTab=full_text&status=conflict&pdf=missing', {...HOME, view: 'second_look'}, 'screeningTab=second_look'],
+  // A record: the first row that fits wins.
+  ['screeningTab=full_text&article=a1', {...FULL, record: 'a1'}, null],
+  ['screeningTab=full_text&status=conflict&pdf=missing&article=a1', {...FULL, record: 'a1'}, 'screeningTab=full_text&article=a1'],
+  ['screeningTab=full_text&read=1&article=a1', {...FULL, view: 'queue', record: 'a1'}, null],
+  ['screeningTab=full_text&read=1&list=1&pdf=missing', {...FULL, view: 'queue'}, 'screeningTab=full_text&read=1'],
+  ['screeningTab=full_text&article=a1&list=1&pdf=missing', {...FULL, view: 'all_records', record: 'a1'}, null],
+  ['screeningTab=full_text&article=a1&read=1&list=1&pdf=missing', {...FULL, view: 'queue', record: 'a1'}, 'screeningTab=full_text&article=a1&read=1'],
+  ['screeningTab=full_text&article=a1&pdf=missing&phase=full_text', {...FULL, record: 'a1'}, 'screeningTab=full_text&article=a1'],
+  ['screeningTab=full_text&article=', FULL, 'screeningTab=full_text'],
 ];
+
+it('names every parameter that says where in a view', () => {
+  expect(PLACE_PARAMS).toEqual(['article', 'phase', 'read', 'list', 'pdf', 'status']);
+});
 
 describe.each(CALLERS)('screeningPlace: $who', ({canManage, chosen}) => {
   const at = (search: string) => {

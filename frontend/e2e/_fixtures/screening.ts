@@ -41,7 +41,7 @@ const ABSTRACTS: Record<(typeof SCREENING_ARTICLES)[number]["id"], string> = {
 
 const [ALPHA, BETA, GAMMA, ALPHA_DUPLICATE, DELTA] = SCREENING_ARTICLES;
 /** `RULE_VERSION` of backend/app/services/duplicate_rules.py. */
-const RULE_VERSION = 2;
+const RULE_VERSION = 3;
 const BASE_TIME_MS = Date.UTC(2026, 0, 1);
 
 export async function resetScreeningProject(): Promise<void> {

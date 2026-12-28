@@ -240,12 +240,32 @@ USUAL_FULL_TEXT_REASONS = (
 )
 
 
+#: The limit of an answer's reason (``ScreeningDecisionCreate.exclusion_reason``).
+_MAX_REASON_CHARS = 1000
+
+
+def full_text_exclusion_reasons(picots: Any, eligibility: Any) -> list[str]:
+    """What a full-text exclusion may cite, each text once and short enough to be accepted.
+
+    An unmet inclusion criterion ("Not met: ..."), an exclusion criterion, or "Other";
+    the usual reasons while the protocol has no exclusion criterion.
+    """
+    exclusions = protocol_exclusion_reasons(picots, eligibility)
+    if not exclusions:
+        return list(USUAL_FULL_TEXT_REASONS)
+    unmet = [f"Not met: {text}" for text in protocol_inclusion_criteria(picots, eligibility)]
+    offered = [*unmet, *exclusions, "Other"]
+    return list(dict.fromkeys(text[:_MAX_REASON_CHARS] for text in offered))
+
+
 async def exclusion_reasons_for(db: AsyncSession, project_id: UUID, phase: str) -> list[str]:
     """The exclusion reasons a screening reviewer may pick in ``phase``."""
-    reasons = await load_exclusion_reasons(db, project_id)
-    if not reasons and phase == FULL_TEXT:
-        return list(USUAL_FULL_TEXT_REASONS)
-    return reasons
+    if phase != FULL_TEXT:
+        return await load_exclusion_reasons(db, project_id)
+    project = await _load(db, project_id)
+    return full_text_exclusion_reasons(
+        project.picots_config_ai_review, project.eligibility_criteria
+    )
 
 
 def protocol_inclusion_criteria(picots: Any, eligibility: Any) -> list[str]:

@@ -9689,6 +9689,18 @@
             ],
             "title": "Journal Title"
           },
+          "match_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of a direct copy: the MatchLabel of its pair with the kept one. A page must take one it does not know.",
+            "title": "Match Label"
+          },
           "pmid": {
             "anyOf": [
               {
@@ -9763,6 +9775,7 @@
           "selected",
           "in_study",
           "direct",
+          "match_label",
           "joined_through",
           "told_apart"
         ],
@@ -24070,6 +24083,17 @@
             ],
             "title": "Decision",
             "type": "string"
+          },
+          "exclusion_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclusion Reason"
           },
           "mine": {
             "title": "Mine",

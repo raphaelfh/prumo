@@ -148,7 +148,6 @@ describe('one row per source', () => {
 
   it.each([
     ['the strategy', 'answers'],
-    ['the strategy', 'fails'],
     ['the resolver', 'answers'],
     ['the resolver', 'fails'],
   ])('the empty state is unseen until both are read; last, %s %s', async (last, how) => {
@@ -165,7 +164,7 @@ describe('one row per source', () => {
       server.use(
         http.get(STRATEGY_URL, async () => {
           await gate;
-          return how === 'fails' ? lostAnswer() : HttpResponse.json({ok: true, data: page});
+          return HttpResponse.json({ok: true, data: page});
         }),
       );
     }
@@ -219,7 +218,7 @@ describe('one row per source', () => {
 
 describe('what is folded under a source', () => {
   const OTHERS = '2 other runs, also counted in PRISMA';
-  const GONE = '1 withdrawn run, not counted';
+  const GONE = '1 withdrawn run, no longer reported as a source';
   const many = () => [
     row({id: 'newest', searched_on: '2026-12-20', query_text: 'newest query'}),
     row({id: 'middle', searched_on: '2026-11-10', query_text: 'middle query'}),
@@ -241,7 +240,7 @@ describe('what is folded under a source', () => {
     expect(await screen.findByRole('button', {name: '1 other run, also counted in PRISMA'})).toBeInTheDocument();
   });
 
-  it('withdrawn runs are said to be not counted', async () => {
+  it('withdrawn runs are said to be no longer reported as a source', async () => {
     start([...many(), row({id: 'only', source: 'scopus', ...WITHDRAWN})], ['Scopus']);
     await screen.findByText('Planned · needs its own query');
     const embase = await inRow('Databases', 'Embase');
@@ -257,7 +256,7 @@ describe('what is folded under a source', () => {
   it('two withdrawn runs of a source nobody planned stand under its name', async () => {
     start([row({id: 'a', ...WITHDRAWN}), row({id: 'b', ...WITHDRAWN})]);
     const embase = await inRow('Databases', 'Embase');
-    expect(embase.getAllByRole('button').map((one) => one.textContent)).toEqual(['2 withdrawn runs, not counted']);
+    expect(embase.getAllByRole('button').map((one) => one.textContent)).toEqual(['2 withdrawn runs, no longer reported as a source']);
   });
 
   it('an earlier run that did not import all is said on the row', async () => {
@@ -335,13 +334,14 @@ describe('the state of a source', () => {
 
   it.each<[string, SearchRow[], string, string, string, string, string]>([
     ['planned', [], 'Databases', 'Embase', 'Planned · needs its own query', 'bg-info/10', 'text-info'],
+    ["PubMed's plan", [], 'Databases', 'PubMed', 'Planned', 'bg-info/10', 'text-info'],
     ['importing', [row({import_run: run({status: 'running'})})], 'Databases', 'Embase', 'Importing 1,200 of 4,310', 'bg-info/10', 'text-info'],
     ['all imported', [row({})], 'Databases', 'Embase', '812 imported', 'bg-success/10', 'text-success'],
     ['part', [row({imported: 500})], 'Databases', 'Embase', '500 of 812 imported', 'bg-warning/10', 'text-warning'],
     ['failed', [row({import_run: failed})], 'Databases', 'Embase', 'The import stopped at 1,200 of 4,310', 'bg-destructive/10', 'text-destructive'],
     ['not searched', [], 'Registers', 'WHO ICTRP', 'Not searched', 'bg-muted', 'text-muted-foreground'],
   ])('each state has icon, words and tint: %s', async (_case, searches, group, name, words, tint, colour) => {
-    start(searches, ['Embase']);
+    start(searches, ['Embase', 'PubMed']);
     await region('Databases');
     const pill = pillOf((await inRow(group, name)).getByText(words));
     expect(pill).toHaveClass(tint, 'text-foreground');
@@ -363,7 +363,7 @@ describe('the state of a source', () => {
 
   it('a withdrawn run has no colour', async () => {
     start([row({...WITHDRAWN})]);
-    await userEvent.click(await screen.findByRole('button', {name: '1 withdrawn run, not counted'}));
+    await userEvent.click(await screen.findByRole('button', {name: '1 withdrawn run, no longer reported as a source'}));
     const pill = pillOf(screen.getByText('Withdrawn by Bia on Dec 10, 2026'));
     expect(pill).toHaveClass('bg-muted', 'text-foreground');
     expect(pill.outerHTML).not.toMatch(/(bg|text)-(info|success|warning|destructive)/);

@@ -39,6 +39,7 @@ import {server} from '@/test/mocks/server';
 const WORKING = 'asthma[tiab]';
 const strategy = (text = WORKING, version = 7) => strategyRead(textStrategy(text), version);
 const DIFFERENT = "The strategy in Search is different. Sources uses the protocol's query.";
+const SAVE_IT = 'Not in the protocol yet. Save it to the protocol in Search.';
 const NOT_SAVED = 'Not in the protocol yet. A manager saves it in Search.';
 const box = () => screen.findByRole('textbox', {name: 'PubMed query'});
 
@@ -47,15 +48,17 @@ interface Start {
   working?: ReturnType<typeof strategy> | null;
   rows?: SearchRow[];
   canReview?: boolean;
+  /** May save to the protocol. */
+  canEdit?: boolean;
   path?: string;
 }
-function start({protocol = protocolHolding(), working = null, rows = [], canReview = true, path}: Start = {}) {
+function start({protocol = protocolHolding(), working = null, rows = [], canReview = true, canEdit = true, path}: Start = {}) {
   const pubmed = servePubmed();
   const runs = serveRuns();
   const served = {rows};
   const list = serveSearches(() => served.rows, canReview);
   const stored = serveStrategy(working, {canReview});
-  const {queryClient} = renderSearch(path, {protocol});
+  const {queryClient} = renderSearch(path, {protocol, read: (stored) => ({...stored, can_edit: canEdit})});
   /** The next run is stored as `row`, and is in the list from then on. */
   const storeRun = (row: SearchRow, answer = searchStarted({count: 812})) => {
     runs.answer = () => {
@@ -104,7 +107,7 @@ describe('what is run', () => {
     const run = await runReady();
     const row = await inPubmed();
     expect(row.getByRole('button', {name: 'Check it as a PubMed query'})).toBeInTheDocument();
-    expect(row.getByText(NOT_SAVED)).toBeInTheDocument();
+    expect(await row.findByText(SAVE_IT)).toBeInTheDocument();
     expect(pubmed.checks).toEqual([WORKING]);
     await userEvent.click(run);
     await waitFor(() => expect(runs.bodies).toMatchObject([{query_text: WORKING, strategy_version: 7}]));
@@ -119,12 +122,21 @@ describe('what is run', () => {
     expect(waiting).toHaveAccessibleDescription(/Checking/);
     release();
     const run = await runReady();
-    expect(row.getByText(NOT_SAVED)).toBeInTheDocument();
+    expect(await row.findByText(SAVE_IT)).toBeInTheDocument();
     storeRun(newRow);
     await userEvent.click(run);
     await waitFor(() =>
       expect(runs.bodies).toEqual([{query_text: WORKING, strategy_version: 7, searched_on: localToday()}]),
     );
+  });
+
+  it('a reviewer who cannot save to the protocol reads that a manager does', async () => {
+    start({protocol: protocolNaming('PubMed'), working: strategy(), canEdit: false});
+    await runReady();
+    await settle();
+    const row = await inPubmed();
+    expect(row.getByText(NOT_SAVED)).toBeInTheDocument();
+    expect(row.queryByText(SAVE_IT)).toBeNull();
   });
 
   it('none without a strategy offers Build a search and asks PubMed nothing', async () => {
@@ -200,7 +212,7 @@ describe('the one filled button', () => {
     expect(filled()).toEqual([run.textContent]);
     await addSearch(entry);
     await waitFor(() => expect(filled()).toEqual([primary]));
-    expect(run).toBeVisible();
+    if (!entry.startsWith('Paste')) expect(run).toBeVisible();
     await userEvent.click(screen.getByRole('button', {name: 'Close'}));
     await waitFor(() => expect(filled()).toEqual([run.textContent]));
   });
@@ -232,6 +244,39 @@ describe('when it is not run', () => {
     expect(await box()).toHaveAccessibleDescription(/^Split it by publication date/);
     expect(document.body).not.toHaveTextContent('limit of dates in place');
     expect(runs.bodies).toEqual([]);
+  });
+
+  const typedByHand = () => protocolHolding({origin: 'typed', protocol_text: 'by hand', query_text: null, strategy_version: null});
+  const LARGE = 'Strategy in Search: 12,000 records. One search can bring in 9,999.';
+
+  it.each([
+    ['none', () => protocolNaming('PubMed')],
+    ['typed', typedByHand],
+  ])('origin %s, the working strategy above the limit: the count says whose it is', async (_, protocol) => {
+    const {pubmed} = start({protocol: protocol(), working: strategy()});
+    pubmed.answer = () => checkRead({count: 12000});
+    const row = await inPubmed();
+    const run = await row.findByRole('button', {name: 'Run and import 12,000 records'});
+    expect(row.getByRole('status')).toHaveTextContent(LARGE);
+    expect(run).toHaveAccessibleDescription(new RegExp(LARGE));
+    expect(row.queryByText(/PubMed found/)).toBeNull();
+  });
+
+  it.each([
+    ['none', () => protocolNaming('PubMed')],
+    ['typed', typedByHand],
+  ])('origin %s, a run of the working strategy refused as too large: the count says whose it is', async (_, protocol) => {
+    const {runs} = start({protocol: protocol(), working: strategy()});
+    const run = await runReady();
+    runs.answer = () =>
+      Response.json(
+        {ok: false, error: {code: 'SEARCH_TOO_LARGE', message: 'x', details: {count: 12000, limit: 9999}}},
+        {status: 422},
+      );
+    await userEvent.click(run);
+    const row = await inPubmed();
+    expect(await row.findByRole('alert')).toHaveTextContent(LARGE);
+    expect(row.queryByText(/PubMed found/)).toBeNull();
   });
 
   it('a refused run for a changed strategy asks again and says nothing was run', async () => {
@@ -268,22 +313,21 @@ describe('when it is not run', () => {
     expect(await box()).toHaveValue(QUERY);
     await settle();
     expect(row.getByRole('alert')).toHaveTextContent('PubMed found 10,500 records. One search can bring in 9,999.');
-    const off = row.getByRole('button', {name: /^Run and import/});
-    expect(off).toHaveAttribute('aria-disabled', 'true');
-    await userEvent.click(off);
-    await settle();
+    // The box runs it from here on.
+    expect(row.queryByRole('button', {name: /^Run and import/})).toBeNull();
     expect(runs.bodies).toHaveLength(1);
   });
 
-  it("while a pasted run is busy the row's is off", async () => {
+  it("while a pasted run is busy, its panel closed, the row's is off", async () => {
     const {runs} = start({path: `${LIST_PATH}&searchPanel=paste`});
-    const run = await runReady();
     const release = runs.hold();
     await userEvent.type(await box(), 'wheeze');
     await userEvent.click(screen.getByRole('button', {name: 'Check on PubMed'}));
     const panel = within(await screen.findByRole('region', {name: 'Paste a PubMed query'}));
     await userEvent.click(await panel.findByRole('button', {name: /Run and import/}));
     await waitFor(() => expect(runs.bodies).toHaveLength(1));
+    await userEvent.click(panel.getByRole('button', {name: 'Close'}));
+    const run = await (await inPubmed()).findByRole('button', {name: /^Run and import/});
     expect(run).toHaveAttribute('aria-disabled', 'true');
     expect(run).toHaveAccessibleDescription(/Running/);
     await userEvent.click(run);
@@ -416,6 +460,8 @@ describe('what is said', () => {
   it.each([
     ['refused', () => refusal(502, 'EXTERNAL_SERVICE_ERROR'), 'PubMed did not answer. Nothing was saved.'],
     ['lost', lostAnswer, 'The search may have been saved'],
+    ['forbidden', () => refusal(403, 'Words of the server'), 'Words of the server'],
+    ['missing', () => refusal(404, 'NOT_FOUND'), 'NOT_FOUND'],
   ])('a %s run is an alert', async (_, answer, message) => {
     const {runs} = start();
     const run = await runReady();

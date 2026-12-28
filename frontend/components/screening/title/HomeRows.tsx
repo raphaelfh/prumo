@@ -8,7 +8,7 @@ const DECIDES = {one_person: 'decidesOne', two_people: 'decidesTwo'} as const;
 const COUNT = new Intl.NumberFormat('en-US');
 
 interface HomeRowsProps {
-  /** Who decides at title and abstract; null while nothing is chosen. */
+  /** Who decides in the phase of the home; null while nothing is chosen. */
   decides: Decides | null;
   answered: number;
   total: number;

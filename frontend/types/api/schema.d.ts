@@ -7093,6 +7093,11 @@ export interface components {
             joined_through: components["schemas"]["DuplicateNeighbourRead"] | null;
             /** Journal Title */
             journal_title: string | null;
+            /**
+             * Match Label
+             * @description Of a direct copy: the MatchLabel of its pair with the kept one. A page must take one it does not know.
+             */
+            match_label: string | null;
             /** Pmid */
             pmid: string | null;
             /** Publication Year */
@@ -13636,6 +13641,8 @@ export interface components {
              * @enum {string}
              */
             decision: "include" | "exclude" | "maybe" | "not_retrieved";
+            /** Exclusion Reason */
+            exclusion_reason?: string | null;
             /** Mine */
             mine: boolean;
             /** Reviewer Name */

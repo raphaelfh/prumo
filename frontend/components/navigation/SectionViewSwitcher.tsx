@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { Check, ChevronDown } from 'lucide-react';
 import { useShellLocation } from '@/hooks/useShellLocation';
@@ -14,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { t } from '@/lib/copy';
+import {PLACE_PARAMS as SCREENING_PLACE} from '@/lib/screening/place';
 import {PILL} from '@/components/ui/pill';
 import {cn} from '@/lib/utils';
 
@@ -53,8 +55,18 @@ const NAME_FOLD = {
   short: 'hidden [@media(pointer:coarse)]:@max-[24.0625rem]/headerbar:inline',
 };
 
+/** The arrows, Home and End move the focus among the tabs; Enter or Space opens the one that has it. */
+function moveAmongTabs(event: KeyboardEvent<HTMLElement>) {
+  const tabs = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')];
+  const at = tabs.findIndex((tab) => tab === document.activeElement);
+  const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: -1 }[event.key];
+  if (at < 0 || to === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
+  event.preventDefault();
+  tabs.at(to % tabs.length)?.focus();
+}
+
 /** What a record's address adds to its view's. The switch goes to the view itself. */
-const PLACE_PARAMS: Record<string, readonly string[]> = { screening: ['article', 'status', 'read'] };
+const PLACE_PARAMS: Record<string, readonly string[]> = { screening: SCREENING_PLACE };
 
 interface ViewLabelProps {
   label: string;
@@ -120,6 +132,7 @@ export function SectionViewSwitcher() {
       <div
         role="tablist"
         aria-label={ariaLabel}
+        onKeyDown={moveAmongTabs}
         className={cn('hidden items-center gap-1', fold.tabs)}
       >
         {views.map(({ value, label }) => (
@@ -128,6 +141,7 @@ export function SectionViewSwitcher() {
             type="button"
             role="tab"
             aria-selected={active === value}
+            tabIndex={active === value ? 0 : -1}
             data-testid={section === 'quality' ? `hitl-quality_assessment-tab-${value}` : undefined}
             onClick={() => select(value)}
             className={PILL}

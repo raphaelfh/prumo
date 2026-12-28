@@ -9,7 +9,7 @@ import {MemoryRouter} from 'react-router';
 import {afterEach, beforeEach, vi} from 'vitest';
 
 import {SidePanelSlot} from '@/components/layout/SidePanel';
-import {config, MANAGER} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+import {config, MANAGER} from '@/components/screening/__tests__/screening.fixtures';
 import {DuplicatesView} from '@/components/screening/duplicates/DuplicatesView';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {HeaderActionsProvider, usePanelToggle} from '@/contexts/HeaderActionsContext';

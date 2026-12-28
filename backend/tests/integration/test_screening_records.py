@@ -20,6 +20,7 @@ from app.models.article import ArticleFile
 from app.models.article_duplicate import ArticleDuplicateCheck
 from app.models.screening import FULL_TEXT
 from app.services import screening_review_service
+from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_rules import RULE_VERSION
 from app.services.prisma_service import prisma_counts
 from app.services.profile_names import profile_names
@@ -354,8 +355,18 @@ async def test_second_look_only_on_a_conflict_i_may_see(db_session: AsyncSession
         return {
             "why": why,
             "answers": [
-                {"reviewer_name": "Ana", "mine": viewer_id == ana, "decision": ana_said},
-                {"reviewer_name": "Ben", "mine": viewer_id == ben, "decision": ben_said},
+                {
+                    "reviewer_name": "Ana",
+                    "mine": viewer_id == ana,
+                    "decision": ana_said,
+                    "exclusion_reason": None,
+                },
+                {
+                    "reviewer_name": "Ben",
+                    "mine": viewer_id == ben,
+                    "decision": ben_said,
+                    "exclusion_reason": None,
+                },
             ],
         }
 
@@ -583,7 +594,7 @@ async def test_full_text_records_role_matrix(db_session: AsyncSession) -> None:
     for caller, statuses in expected.items():
         response = await _get(db, caller, _path(project_id, _FT))
         assert response.status_code == 200, response.text
-        if caller in (a, c):
+        if caller == c:  # b's reason reaches only who reads the record as a conflict
             assert "Wrong outcome" not in response.text, caller
         rows = _by_article(response.json()["data"])
         assert [rows[str(i)]["status"] for i in articles] == statuses, caller
@@ -699,7 +710,7 @@ async def test_no_phase_role_matrix_full_text(db_session: AsyncSession) -> None:
         assert response.status_code == 200, response.text
         assert not any(m in response.text for m in member_ids - {str(caller)}), role
         assert ("Screening Test User" in response.text) == ("conflict" in statuses), role
-        if caller in (a, c):
+        if caller == c:
             assert "Wrong outcome" not in response.text, role
         data_rows = response.json()["data"]["rows"]
         assert len(data_rows) == len({r["article_id"] for r in data_rows})
@@ -812,9 +823,7 @@ async def test_a_copy_that_matches_the_kept_record_is_held(db_session: AsyncSess
 
 
 @pytest.mark.parametrize("status", ["done", "running"])
-async def test_nothing_is_held_on_pairs_of_other_rules(
-    db_session: AsyncSession, status: str
-) -> None:
+async def test_nothing_is_held_on_pairs_stored_moved(db_session: AsyncSession, status: str) -> None:
     """Version 1 stored a pair already moved: the copy may share nothing with the kept record."""
     db = db_session
     project_id, kept, copy = await _copies(db, 2)
@@ -831,6 +840,34 @@ async def test_nothing_is_held_on_pairs_of_other_rules(
     check.rule_version = RULE_VERSION
     await db.flush()
     assert await _held(db, MANAGER, project_id) == {copy}
+
+
+@pytest.mark.parametrize("version", [2, RULE_VERSION + 1], ids=["older", "newer"])
+@pytest.mark.parametrize("status", ["done", "pending", "running", "failed"])
+async def test_a_check_of_other_rules_that_stored_original_records_still_holds(
+    db_session: AsyncSession, status: str, version: int
+) -> None:
+    """Else a deploy that raises the version, or a worker on newer rules than this process, puts
+    every waiting copy back in the queues."""
+    db = db_session
+    assert RULE_VERSION > 2
+    project_id, kept, copy = await _copies(db, 2)
+    await _wait(db, project_id, (copy, kept))
+    now = datetime.now(UTC)
+    db.add(
+        ArticleDuplicateCheck(
+            project_id=project_id,
+            status=status,
+            requested_at=now,
+            started_at=now,
+            rule_version=version,
+        )
+    )
+    await db.flush()
+
+    assert await _held(db, MANAGER, project_id) == {copy}
+    # It still reads as made by other rules.
+    assert (await DuplicateCheckService(db).read(project_id)).outdated is True
 
 
 async def test_a_full_text_report_is_held_too(db_session: AsyncSession) -> None:
@@ -970,7 +1007,7 @@ async def test_a_stored_usual_reason_stays_after_the_protocol_gains_its_own(
     await _set_eligibility(db_session, project_id, _ELIGIBILITY)
 
     data = await _records(db_session, reviewer, project_id, _FT)
-    assert data["exclusion_reasons"] == ["Wrong population", "Not ML"]
+    assert data["exclusion_reasons"] == ["Not met: Adults", "Wrong population", "Not ML", "Other"]
     assert [r["my_exclusion_reason"] for r in data["rows"]] == ["Wrong comparator"]
     counts = await prisma_counts(db_session, project_id)
     assert [r.model_dump() for r in counts.reports_excluded_by_reason or []] == [
@@ -1049,3 +1086,45 @@ async def test_without_a_choice_nothing_reads_as_undoable(db_session: AsyncSessi
     refused = await request(db, me, "POST", f"/api/v1/projects/{project_id}/screening/undo", undo)
     assert refused.status_code == 409, refused.text
     assert (await _records(db, me, project_id))["undoable"] is None
+
+
+async def test_second_look_gives_the_reasons_only_on_a_conflict_i_may_see(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    ana, ben, third = [await add_member(db, project_id, "reviewer") for _ in range(3)]
+    viewer = await add_member(db, project_id, "viewer")
+    await set_policy(db, project_id, title_abstract="two_people", full_text="two_people")
+    names = ("differ", "held", "waiting")
+    articles = [await make_screening_article(db, project_id) for _ in names]
+    for kept in await enroll_articles(db, project_id, articles, by=MANAGER):
+        await add_ruling(db, kept, MANAGER, "include", created_at=JAN_1)
+    full_text = await enroll_articles(db, project_id, articles, by=MANAGER, phase=FULL_TEXT)
+    ids = dict(zip(names, full_text, strict=True))
+    now = datetime.now(UTC)
+    for name, user, reason, at in (
+        ("differ", ana, "Wrong outcome", JAN_1),
+        ("differ", ben, "Wrong comparator", JAN_2),
+        ("waiting", ana, "Wrong outcome", JAN_1),
+        ("held", ana, "Wrong outcome", now),
+        ("held", ben, "Wrong comparator", now),
+    ):
+        await add_decision(db, ids[name], user, "exclude", reason=reason, created_at=at)
+
+    async def reasons(user: UUID) -> dict[str, Any]:
+        rows = _by_article(await _ft_records(db, user, project_id))
+        looks = {n: rows[str(a)]["second_look"] for n, a in zip(names, articles, strict=True)}
+        return {
+            n: look and [a["exclusion_reason"] for a in look["answers"]]
+            for n, look in looks.items()
+        }
+
+    for user in (ana, ben, MANAGER):
+        assert await reasons(user) == {
+            "differ": ["Wrong outcome", "Wrong comparator"],
+            "held": None,
+            "waiting": None,
+        }
+    for user in (third, viewer):
+        assert set((await reasons(user)).values()) == {None}

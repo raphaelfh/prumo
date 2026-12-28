@@ -81,6 +81,8 @@ test("two logged searches fold, and PRISMA counts the same", async ({ page }) =>
   await expect(embase.getByText("Jan 10, 2026", { exact: true })).toHaveCount(0);
   await fold.click();
   await expect(embase.getByText("Jan 10, 2026", { exact: true })).toBeVisible();
+  // Under the pointer the button has the ink of its hover, whatever its own is.
+  await page.mouse.move(0, 0);
   await expectAccessible(page, "a fold open");
   expect(await reported()).toEqual(before);
 
@@ -88,7 +90,7 @@ test("two logged searches fold, and PRISMA counts the same", async ({ page }) =>
   await embase.getByRole("button", { name: "More actions", exact: true }).first().click();
   await page.getByRole("menuitem", { name: "Withdraw", exact: true }).click();
   await page.getByRole("alertdialog", { name: "Withdraw this search?" }).getByRole("button", { name: "Withdraw", exact: true }).click();
-  await expect(embase.getByRole("button", { name: "1 withdrawn run, not counted", exact: true })).toBeVisible();
+  await expect(embase.getByRole("button", { name: "1 withdrawn run, no longer reported as a source", exact: true })).toBeVisible();
   await expect(fold).toHaveCount(0);
   expect(await reported()).toEqual({ figures: before.figures, searches: 1 });
   await expectNothingLeaked(page);
@@ -214,7 +216,11 @@ test("a viewer reads Sources", async ({ page, browser }) => {
   await fold.click();
   await expect(source(viewer, "Embase").getByRole("button", { name: "Show the query" })).toHaveCount(2);
   // What is left to press only opens what can be read.
-  await expect(viewer.locator("main").getByRole("button", { name: /^(More actions|Run and import|Log a search|Add files)/ })).toHaveCount(0);
+  const writes =
+    /^(More actions|Run and import|Log a search|Search ClinicalTrials\.gov|Build a search|Run the working strategy|Split and run in parts|Check it as a PubMed query)/;
+  await expect(viewer.locator("main").getByRole("button", { name: writes })).toHaveCount(0);
+  await expect(view(viewer, "Sources")).toBeVisible();
+  await expect(viewer.locator("header").getByRole("button", { name: "Add files or log a search" })).toHaveCount(0);
   await expectAccessible(viewer, "a viewer in Sources");
   expect({ runs, checks }).toEqual({ runs: [], checks: [] });
   await expectNothingLeaked(viewer);

@@ -13,7 +13,7 @@ const rows = () =>
 
 describe('KeysView', () => {
   it('lists every key of the reading screen, and none that it does not have', () => {
-    render(<KeysView />);
+    render(<KeysView phase="title_abstract" />);
     expect(rows()).toEqual([
       'Exclude: E',
       'Maybe: M',
@@ -29,8 +29,29 @@ describe('KeysView', () => {
     ]);
   });
 
+  it('at full text lists its own keys, those of the question and of the PDF', () => {
+    render(<KeysView phase="full_text" />);
+    expect(rows()).toEqual([
+      'Exclude, then its reason: E',
+      'The reason, while it is asked: 1 to 9',
+      'Not retrieved, without a PDF: N',
+      'Include: I',
+      'Undo: U',
+      'Look again at the last record: B',
+      'Skip to the next record: J',
+      'Previous record, no answer: K',
+      'Scroll the text: Space, Shift+Space, Page Up, Page Down, Up, Down, Home, End',
+      'Turn the page, with the pointer over the PDF: R',
+      'Search the PDF: Ctrl+F',
+      'Check or uncheck a row of All records: Space',
+      'The main button: Enter',
+      'Close the question or this view, then go back: Esc',
+      'Show the keys: ?',
+    ]);
+  });
+
   it('turns single keys off and on, at once and in this browser', async () => {
-    render(<KeysView />);
+    render(<KeysView phase="title_abstract" />);
     const single = screen.getByRole('switch', {name: 'Single-key shortcuts'});
     expect(single).toBeChecked();
     expect(single).toHaveAccessibleDescription('Off, only Enter, Space, Esc, the arrows and keys with ⌘ or Ctrl work. Saved in this browser.');

@@ -76,7 +76,7 @@ describe('the menu', () => {
     serveSearches(() => [mine({withdrawn_at: '2026-12-02T10:00:00Z', withdrawn_by_name: 'Ana'})]);
     const user = userEvent.setup();
     renderSearch();
-    await user.click(await screen.findByRole('button', {name: '1 withdrawn run, not counted'}));
+    await user.click(await screen.findByRole('button', {name: '1 withdrawn run, no longer reported as a source'}));
     await screen.findByText(/Withdrawn by Ana/);
     expect(await rowActions()).toEqual(['Log it again']);
   });
@@ -311,7 +311,7 @@ describe('withdraw', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     // Its fold opened by itself.
     const item = document.querySelector<HTMLElement>('[data-search-id="s1"]')!;
-    expect(screen.getByRole('list', {name: '1 withdrawn run, not counted'})).toContainElement(item);
+    expect(screen.getByRole('list', {name: '1 withdrawn run, no longer reported as a source'})).toContainElement(item);
     expect(within(item).getByText('Embase').closest('s')).not.toBeNull();
     await waitFor(() => expect(within(item).getByRole('button', {name: 'More actions'})).toHaveFocus());
   });
@@ -332,7 +332,7 @@ describe('withdraw', () => {
     await user.click(within(confirm).getByRole('button', {name: 'Withdraw'}));
     await waitFor(() => expect(document.querySelector('[data-search-id="s1"] [data-row-menu]')).toHaveFocus());
     expect(document.querySelector('[data-search-id="s0"]')).toBeInTheDocument();
-    const fold = screen.getByRole('button', {name: '1 withdrawn run, not counted'});
+    const fold = screen.getByRole('button', {name: '1 withdrawn run, no longer reported as a source'});
     await user.click(fold);
     expect(fold).toHaveAttribute('aria-expanded', 'false');
   });

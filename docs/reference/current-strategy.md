@@ -44,11 +44,18 @@ The strategy is edited in the Search view of the protocol page (`?tab=protocol&p
 and **Save to protocol**, there under the PubMed total, writes its query and limits in the protocol
 (`POST /protocol/search`, managers only).
 
-Four places read it: the Search view, which compares it with the working strategy; the Searches section
-of the protocol; **Sources**, the second view of Articles (`?tab=articles&articlesTab=sources`); and the
-searches list, which says of each run whether its query is still the protocol's. The strategy's PubMed run
-is started only from Sources, with the query and the `strategy_version` that
-`GET /search-strategy/protocol` returned. No other code matches the protocol's text by itself.
+Five places read it: the Search view, which compares it with the working strategy; the Searches section
+of the protocol; **Sources**, the second view of Articles (`?tab=articles&articlesTab=sources`); the
+searches list, which says of each run whether its query is still the protocol's; and the Word export of the
+protocol (`backend/app/services/protocol_word_service.py`, with `find_query`). **Save to protocol** reads it too, to
+know what it replaces (`backend/app/services/search/protocol_save.py`). No other code matches the protocol's
+text by itself.
+
+The strategy's PubMed run is started only from Sources. `frontend/lib/search/queryOnOffer.ts` says what it sends:
+
+- the protocol holds the query (`saved`): the query and the `strategy_version` that
+  `GET /search-strategy/protocol` returned;
+- else, **Run the working strategy**: the working strategy's query text and its `row_version`.
 
 The colour of a concept is drawn by the page and never stored.
 

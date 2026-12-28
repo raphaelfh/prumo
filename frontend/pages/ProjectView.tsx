@@ -27,7 +27,7 @@ import {useProject} from "@/contexts/ProjectContext";
 import {ViewActive} from "@/contexts/ViewActiveContext";
 import {t} from "@/lib/copy";
 import {focusableUntilBlur, focusedOpener, returnFocus} from "@/lib/dialogOpener";
-import {ARTICLES_VIEW_PARAM, articlesViewOf} from "@/lib/protocol/view";
+import {ARTICLES_VIEW_PARAM, articlesViewOf, FOCUS_SOURCES} from "@/lib/protocol/view";
 import {invalidateProjectArticles} from "@/lib/query-keys/articles";
 import {invalidateScreening} from "@/lib/query-keys/screening";
 
@@ -128,7 +128,7 @@ export default function ProjectView() {
             const next = new URLSearchParams(prev);
             next.set(ARTICLES_VIEW_PARAM, 'sources');
             return next;
-        });
+        }, {state: FOCUS_SOURCES});
     };
 
     const openArticleEditorEdit = (articleId: string) => {

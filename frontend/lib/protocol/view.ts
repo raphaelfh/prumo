@@ -24,6 +24,9 @@ export function articlesViewOf(params: URLSearchParams): ArticlesView {
 export const sourcesLink = (projectId: string): string =>
   `/projects/${projectId}?tab=articles&${ARTICLES_VIEW_PARAM}=sources`;
 
+/** The history state of a link to Sources: the control that was pressed is gone there, so the view takes the focus. */
+export const FOCUS_SOURCES = {focusSources: true} as const;
+
 /**
  * The new address of an old link to the section Search, or null: its strategy is a view of the protocol,
  * the rest of it the Sources view of Articles, with the panel it names.

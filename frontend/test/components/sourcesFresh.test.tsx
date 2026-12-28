@@ -25,10 +25,16 @@ import {
   servePubmed,
   serveSearches,
   serveStrategy,
+  strategyRead,
+  textStrategy,
 } from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 
-const UNREAD = 'Could not read the protocol and the searches. Nothing runs until both are read.';
+const UNREAD = {
+  protocol: 'Could not read the protocol. Nothing runs until it is read.',
+  searches: 'Could not read the searches. Nothing runs until they are read.',
+  both: 'Could not read the protocol and the searches. Nothing runs until both are read.',
+};
 const theirs = searchRow({id: 'theirs', source: 'pubmed', query_origin: 'run_here', query_text: QUERY});
 
 function start(rows: SearchRow[] = []) {
@@ -59,7 +65,9 @@ const HOLDS = {protocol: holdProtocol, searches: ({list}: Served) => list.hold()
 const FAILS = {
   protocol: ({protocol}: Served, fail: (() => Response) | null) => void (protocol.query.fail = fail),
   searches: ({list}: Served, fail: (() => Response) | null) => void (list.fail = fail),
+  both: ({protocol, list}: Served, fail: (() => Response) | null) => void (protocol.query.fail = list.fail = fail),
 };
+const UNREADABLE = ['protocol', 'searches', 'both'] as const;
 const newVersion = ({protocol, pubmed}: Served) => {
   protocol.query.read = {...protocol.query.read, query_text: 'new[tiab]', strategy_version: 5, saved_at: '2026-12-26T12:00:00Z'};
   pubmed.answer = (query) => checkRead({count: query === 'new[tiab]' ? 40 : 812});
@@ -156,7 +164,7 @@ describe('when both are read again', () => {
     served.list.fail = lostAnswer;
     release();
     const row = await inPubmed();
-    expect(await row.findByText(UNREAD)).toBeInTheDocument();
+    expect(await row.findByText(UNREAD.searches)).toBeInTheDocument();
     await settle();
     for (const button of row.queryAllByRole('button', {name: /^Run/})) {
       expect(button).toHaveAttribute('aria-disabled', 'true');
@@ -241,27 +249,51 @@ describe('the press', () => {
     await waitFor(() => expect(runs.bodies).toMatchObject([{query_text: QUERY, strategy_version: 9}]));
   });
 
-  it.each(['protocol', 'searches'] as const)(
-    'the %s cannot be read at the press: nothing is sent, Try again reads both and runs nothing',
+  it.each(UNREADABLE)(
+    'not read at the press (%s): nothing is sent, Try again reads both and runs nothing',
     async (which) => {
       const served = start();
       const run = await runReady();
       FAILS[which](served, lostAnswer);
       await userEvent.click(run);
       const row = await inPubmed();
-      expect(await row.findByText(UNREAD, {}, {timeout: 4000})).toBeInTheDocument();
-      expect(row.getByRole('status')).toHaveTextContent(UNREAD);
+      expect(await row.findByText(UNREAD[which], {}, {timeout: 4000})).toBeInTheDocument();
+      expect(row.getByRole('status')).toHaveTextContent(UNREAD[which]);
       expect(row.getByRole('button', {name: RUN})).toHaveAttribute('aria-disabled', 'true');
-      expect(row.getByRole('button', {name: RUN})).toHaveAccessibleDescription(new RegExp(UNREAD.slice(0, 30)));
+      expect(row.getByRole('button', {name: RUN})).toHaveAccessibleDescription(new RegExp(UNREAD[which].slice(0, 30)));
       FAILS[which](served, null);
       const [reads, lists] = [served.protocol.query.gets, served.list.count];
       await userEvent.click(row.getByRole('button', {name: 'Try again'}));
       await runReady();
-      expect(row.queryByText(UNREAD)).toBeNull();
+      expect(row.queryByText(UNREAD[which])).toBeNull();
       expect(served.protocol.query.gets).toBeGreaterThan(reads);
       expect(served.list.count).toBeGreaterThan(lists);
       expect(document.activeElement).not.toBe(document.body);
       expect(served.runs.bodies).toHaveLength(0);
+    },
+    10_000,
+  );
+
+  it.each(UNREADABLE)(
+    'not read at the press (%s), and Articles is shown by then: one toast that names it alone',
+    async (which) => {
+      const said = vi.spyOn(toast, 'error');
+      const served = start();
+      const run = await runReady();
+      const release = holdProtocol(served);
+      FAILS[which](served, lostAnswer);
+      await userEvent.click(run);
+      await press('Articles view');
+      release();
+      await waitFor(() => expect(said).toHaveBeenCalled());
+      expect(said.mock.calls.map(([message]) => message)).toEqual([`Your PubMed search: ${UNREAD[which]}`]);
+      FAILS[which](served, null);
+      await press('Sources view');
+      await runReady();
+      expect(screen.queryByText(/^Could not read/)).toBeNull();
+      expect(said).toHaveBeenCalledTimes(1);
+      expect(served.runs.bodies).toHaveLength(0);
+      said.mockRestore();
     },
     10_000,
   );
@@ -300,8 +332,7 @@ describe('the press', () => {
     const now = readAgain(client, 'p1');
     await settle();
     letOld();
-    expect((await now).searches.map(({id}) => id)).toEqual(['theirs']);
-    expect((await now).read?.query_text).toBe(QUERY);
+    expect(await now).toMatchObject({searches: [{id: 'theirs'}], read: {query_text: QUERY}});
   });
 });
 
@@ -311,10 +342,13 @@ it('the protocol cannot be read at all: the rows stay, nothing runs, no line on 
   servePubmed();
   const runs = serveRuns();
   serveSearches(() => [searchRow()]);
-  serveStrategy(null);
+  const stored = serveStrategy(strategyRead(textStrategy('asthma[tiab]')));
   renderSearch(undefined, {protocol});
-  const alert = await screen.findByText(UNREAD, {}, {timeout: 4000});
+  const alert = await screen.findByText(UNREAD.protocol, {}, {timeout: 4000});
   expect(within(await screen.findByRole('region', {name: 'Databases'})).getByText('Embase')).toBeInTheDocument();
+  expect(stored.gets).toBeGreaterThan(0);
+  // The strategy was read: it gives PubMed its row.
+  expect(await pubmedRow()).toBeInTheDocument();
   expect(screen.queryByText(/^The strategy in Search is different/)).toBeNull();
   expect(alert).toBeInTheDocument();
   expect(runs.bodies).toHaveLength(0);

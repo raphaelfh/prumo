@@ -130,6 +130,8 @@ guard that drifted or was never made.
   `LoadedAssignments.states`: the record reads `conflict` with `copies_differ` until a ruling made
   while the copy was merged into it (`ruled_while_merged`). A read serves `copies_differ` only to
   a caller whose status is `conflict`, and never the copy's answer.
+- **Which reasons a full-text answer may cite** → `project_ai_context.exclusion_reasons_for`,
+  and those that stand on the record (`ScreeningReviewService._check_reason`).
 - **Screening lock order:** project row, then the article's key
   (`DuplicateRepository.lock_articles`), then the title/abstract assignment, then the
   full-text one. Answer, undo, ruling and extraction creation take the project

@@ -37,7 +37,7 @@ import {
   records,
   RECORDS_URL,
   row,
-} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+} from '@/components/screening/__tests__/screening.fixtures';
 import {Announcer} from '@/components/screening/title/Announcer';
 import {TitleHome} from '@/components/screening/title/TitleHome';
 import {TitleRecord} from '@/components/screening/title/TitleRecord';
@@ -214,7 +214,7 @@ function Screens({cfg}: {cfg: ScreeningConfigRead}) {
           views={[{id: 'setup', label: 'Setup', icon: SlidersHorizontal, content: <p>Who decides here</p>}]}
         />
       ) : params.get('article') ? null : (
-        <TitleHome projectId="p1" config={cfg} check={undefined} request={request} onSetup={vi.fn()} onMethods={vi.fn()} />
+        <TitleHome phase="title_abstract" projectId="p1" config={cfg} check={undefined} request={request} onSetup={vi.fn()} onMethods={vi.fn()} />
       )}
     </>
   );

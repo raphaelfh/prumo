@@ -17,6 +17,7 @@ export function groupCopy(id: string, over: Partial<DuplicateCopyRead> = {}): Du
     selected: false,
     in_study: false,
     direct: true,
+    match_label: null,
     joined_through: null,
     told_apart: null,
     ...over,

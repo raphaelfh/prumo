@@ -17,6 +17,7 @@ from sqlalchemy import (
     Row,
     Select,
     case,
+    cast,
     delete,
     exists,
     func,
@@ -26,7 +27,7 @@ from sqlalchemy import (
     true,
     tuple_,
 )
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import JSONPATH, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article import Article
@@ -63,6 +64,11 @@ from app.repositories.screening_repository import (
     selected_elsewhere,
 )
 from app.schemas.duplicates import Work
+
+# How much of a record's translated titles is read. One over the length is passed over, not cut:
+# the rules match whole titles. The length is the most an imported title may have.
+_TRANSLATED_TITLES = 20
+_TRANSLATED_TITLE_LENGTH = 5_000
 
 
 def _full_text_work(article: type[Article]) -> ColumnElement[bool]:
@@ -156,6 +162,8 @@ class CandidateSource:
     authors: tuple[str, ...]
     volume: str | None
     pages: str | None
+    translated_titles: tuple[str, ...]
+    """The title in other languages (RIS tag TT), each value whole; empty when none is known."""
     work: Work | None
     """Orders the kept copy; what a rule may not remove is ``protected``, which it implies."""
     protected: bool
@@ -186,6 +194,18 @@ class PairVerdict:
     created_at: datetime
 
 
+def _translated_titles(article: type[Article]) -> ColumnElement[Any]:
+    """The values of the RIS tag TT, the only part of the payload that leaves the database."""
+    value = func.jsonb_array_elements_text(
+        func.jsonb_path_query_array(
+            article.source_payload,
+            cast(f"$.ris_fields.TT[0 to {_TRANSLATED_TITLES - 1}]", JSONPATH),
+        )
+    ).column_valued("translated_title")
+    short = select(value).where(func.char_length(value) <= _TRANSLATED_TITLE_LENGTH)
+    return func.array(short.scalar_subquery())
+
+
 def _sources_stmt(project_id: UUID) -> Select[Any]:
     return select(
         Article.id.label("article_id"),
@@ -199,6 +219,7 @@ def _sources_stmt(project_id: UUID) -> Select[Any]:
         Article.authors,
         Article.volume,
         Article.pages,
+        _translated_titles(Article).label("translated_titles"),
         _work(Article).label("work"),
         protected(Article).label("protected"),
         has_main_pdf(Article).label("has_pdf"),
@@ -215,6 +236,7 @@ def _source(row: Any) -> CandidateSource:
             "pmid": (values["pmid"] or "").strip() or None,
             "doi_key": values["doi_key"] or None,
             "authors": tuple(values["authors"] or ()),
+            "translated_titles": tuple(values["translated_titles"]),
         }
     )
 

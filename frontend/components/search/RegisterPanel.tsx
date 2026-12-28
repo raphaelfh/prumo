@@ -7,12 +7,15 @@
 import {ChevronRight} from 'lucide-react';
 import {useEffect, useEffectEvent, useId, useRef, useState, type RefObject} from 'react';
 
-import {ErrorState} from '@/components/patterns/ErrorState';
+import {LINE_LINK} from '@/components/protocol/draftCopy';
+import {MayGo} from '@/components/search/MayGo';
+import type {Unread} from '@/components/search/PubmedPlan';
 import {StrategySkeleton} from '@/components/search/strategy/StrategySkeleton';
 import {Button} from '@/components/ui/button';
 import {Checkbox} from '@/components/ui/checkbox';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {Label} from '@/components/ui/label';
+import {TOUCH_LABEL} from '@/components/ui/touch';
 import {SECTION_HEADING} from '@/components/ui/typography';
 import {useForgetRunOnClose} from '@/hooks/search/useHeldRun';
 import {useRegisterCheck, useRegisterWords, type useRunRegister} from '@/hooks/search/useRegisterSearch';
@@ -27,7 +30,6 @@ import {
   isTooLarge,
   registerErrorMessage,
   registerTooManyMessage,
-  strategyReadMessage,
 } from '@/lib/search/searchErrors';
 import type {BlocksStrategy} from '@/lib/search/strategyDocument';
 import {cn} from '@/lib/utils';
@@ -44,10 +46,8 @@ interface RegisterPanelProps {
   from: RegisterReading['from'];
   /** Check and Run are off, and the ticks stay. */
   held: boolean;
-  /** The last read of the protocol or of the searches failed: the panel says so. */
-  unread: boolean;
-  /** Reads the two again; `null`: the section offers that already. */
-  onAskAgain: (() => void) | null;
+  /** While it is open the panel is the place that says it. */
+  unread: Unread | null;
   /** Opens the Search view of the protocol. */
   onBuild: () => void;
   onLogIctrp: () => void;
@@ -59,12 +59,14 @@ interface RegisterPanelProps {
 }
 
 export function RegisterPanel(props: RegisterPanelProps) {
-  const {reading, from, run, unread, onAskAgain, onBuild, onLogIctrp, onClose} = props;
+  const {reading, from, run, unread, onBuild, onLogIctrp, onClose} = props;
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
   useForgetRunOnClose(run);
-  const {page, document: strategy, loadError} = reading;
+  const {page, document: strategy} = reading;
+  // A button that goes gives the title the focus it held.
+  const focusTitle = () => heading.current?.focus();
 
   return (
     <section aria-labelledby={`${id}-title`} className="space-y-3 border-b border-border/40 pb-3 wrap-anywhere">
@@ -88,43 +90,28 @@ export function RegisterPanel(props: RegisterPanelProps) {
       )}
 
       {!page ? (
-        loadError ? (
-          <ErrorState
-            title={t('strategy', 'loadErrorTitle')}
-            message={strategyReadMessage(loadError)}
-            onRetry={reading.reload}
-          />
-        ) : (
-          <StrategySkeleton />
-        )
+        // What could not be read is said below.
+        unread ? null : <StrategySkeleton />
       ) : strategy?.mode === 'blocks' ? (
-        <ConceptSearch {...props} strategy={strategy} unreadId={unread ? `${id}-unread` : undefined} />
+        <ConceptSearch {...props} strategy={strategy} unreadId={unread?.id} />
       ) : strategy ? (
         <p className="max-w-[36em]">{t('register', 'needsConcepts')}</p>
       ) : (
         <div className="max-w-[36em]">
           <p>{t('register', 'noStrategy')}</p>
-          <Button variant="link" size="xs" className="-ml-2" onClick={onBuild}>
+          <Button variant="link" size="xs" className={LINE_LINK} onClick={onBuild}>
             {t('strategy', 'build')}
           </Button>
         </div>
       )}
       {unread && (
         <div role="alert" className="flex max-w-[36em] flex-wrap items-center gap-x-2 text-destructive">
-          <p id={`${id}-unread`}>{t('search', 'sourcesUnread')}</p>
-          {onAskAgain && (
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => {
-                // The button goes: the title takes the focus it held.
-                heading.current?.focus();
-                onAskAgain();
-              }}
-            >
+          <p id={unread.id}>{unread.text}</p>
+          <MayGo onGone={focusTitle}>
+            <Button variant="ghost" size="xs" onClick={unread.onRetry}>
               {t('search', 'retry')}
             </Button>
-          )}
+          </MayGo>
         </div>
       )}
 
@@ -225,7 +212,8 @@ function ConceptSearch(props: ConceptSearchProps) {
   };
   const sendRun = () => {
     if (!pick || held || run.isBusy) return;
-    run.mutate(pick, {onSuccess: onStarted, onError: readAgainIfChanged});
+    // Refused or lost: what was read may be old.
+    run.mutate(pick, {onSuccess: onStarted, onError: () => void reading.reload()});
   };
 
   const askRest = () => {
@@ -261,19 +249,19 @@ function ConceptSearch(props: ConceptSearchProps) {
         <p>{t('register', 'limitsNotSent')}</p>
       </div>
 
-      <fieldset aria-describedby={`${id}-help`} className="space-y-1.5">
+      <fieldset aria-describedby={`${id}-help`} className="space-y-1.5 [@media(pointer:coarse)]:space-y-0">
         <legend className="font-medium text-foreground">{t('register', 'pick')}</legend>
         <p id={`${id}-help`} className="text-muted-foreground">
           {t('register', 'pickHelp')}
         </p>
         {strategy.concepts.map((concept) => (
-          <div key={concept.id} className="flex items-center gap-2">
+          <div key={concept.id} className="flex items-center gap-2 [@media(pointer:coarse)]:min-h-11">
             <Checkbox
               id={`${id}-${concept.id}`}
               checked={picked.includes(concept.id)}
               onCheckedChange={(on) => toggle(concept.id, on === true)}
             />
-            <Label htmlFor={`${id}-${concept.id}`} className="min-w-0 font-normal leading-normal">
+            <Label htmlFor={`${id}-${concept.id}`} className={cn(TOUCH_LABEL, 'min-w-0 font-normal leading-normal')}>
               {concept.name}
             </Label>
           </div>
@@ -404,7 +392,7 @@ function CheckResult({result, outdated, tooMany, limitId, regionRef, words, onBu
               <li key={`${word.concept_id}:${word.text}`}>{word.text}</li>
             ))}
           </ul>
-          <Button variant="link" size="xs" className="-ml-2" onClick={onBuild}>
+          <Button variant="link" size="xs" className={LINE_LINK} onClick={onBuild}>
             {t('register', 'writeWords')}
           </Button>
         </div>
@@ -421,7 +409,7 @@ function CheckResult({result, outdated, tooMany, limitId, regionRef, words, onBu
       )}
       <Collapsible>
         <CollapsibleTrigger asChild>
-          <Button variant="ghost" size="xs" className="group -ml-2 text-muted-foreground">
+          <Button variant="ghost" size="xs" className="group -ml-2 text-muted-foreground data-[state=open]:text-foreground">
             <ChevronRight
               className="transition-transform group-data-[state=open]:rotate-90"
               strokeWidth={1.5}

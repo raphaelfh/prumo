@@ -3,17 +3,34 @@ import type {StrategyReading} from '@/hooks/search/useStrategyRead';
 import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
+import type {QueryOnOffer} from '@/lib/search/queryOnOffer';
 import type {PubmedCheckRead} from '@/services/searchService';
+
+/** Which of the two that a run from Sources stands on could not be read. */
+export type SourcesUnread = 'protocol' | 'searches' | 'both';
+
+const UNREAD_COPY = {protocol: 'protocolUnread', searches: 'searchesUnread', both: 'sourcesUnread'} as const;
+
+/** Names what could not be read, and that alone. */
+export const sourcesUnreadMessage = (unread: SourcesUnread): string => t('search', UNREAD_COPY[unread]);
 
 /** The press read the protocol and the searches again, and for this reason sent nothing. */
 export class RunNotSent extends Error {
-  constructor(public reason: 'query' | 'ran' | 'unread') {
-    super(reason);
+  /** What could not be read, when that is the reason. */
+  readonly unread: SourcesUnread | null;
+
+  constructor(public reason: 'query' | 'ran' | {unread: SourcesUnread}) {
+    const unread = typeof reason === 'string' ? null : reason.unread;
+    super(unread ? `unread: ${unread}` : String(reason));
     this.name = 'RunNotSent';
+    this.unread = unread;
   }
 }
 
-const NOT_SENT_COPY = {query: 'protocolChanged', ran: 'ranMeanwhile', unread: 'sourcesUnread'} as const;
+function notSentMessage({reason}: RunNotSent): string {
+  if (typeof reason !== 'string') return sourcesUnreadMessage(reason.unread);
+  return t('search', reason === 'ran' ? 'ranMeanwhile' : 'protocolChanged');
+}
 
 export type RunSource = 'pubmed' | 'clinicaltrials';
 
@@ -63,7 +80,7 @@ export function isRouteMissing(error: unknown): boolean {
 }
 
 export function searchErrorMessage(error: unknown): string {
-  if (error instanceof RunNotSent) return t('search', NOT_SENT_COPY[error.reason]);
+  if (error instanceof RunNotSent) return notSentMessage(error);
   if (isAnswerLost(error)) return t('search', 'errLost');
   if (!(error instanceof ApiError)) return t('search', 'errGeneric');
   if (isRateLimited(error)) return t('search', 'errTryLater');
@@ -84,6 +101,12 @@ export function searchErrorMessage(error: unknown): string {
   return error.status === 409 ? error.message : t('search', 'errGeneric');
 }
 
+/** Why a PubMed run did not happen. Who may not, and what is not there, in the server's own words. */
+export function runErrorMessage(error: unknown): string {
+  if (isRouteMissing(error)) return t('search', 'errUnavailable');
+  return error instanceof ApiError && [403, 404].includes(error.status) ? error.message : searchErrorMessage(error);
+}
+
 /** The count, now above the limit, for which the server refused a run. */
 export function refusedCount(error: unknown): Pick<PubmedCheckRead, 'count' | 'limit'> | null {
   if (!(error instanceof ApiError) || !isTooLarge(error)) return null;
@@ -93,11 +116,14 @@ export function refusedCount(error: unknown): Pick<PubmedCheckRead, 'count' | 'l
   return Number.isFinite(count) && Number.isFinite(limit) ? {count, limit} : null;
 }
 
-/** Why a run started from PubMed's row did not happen. The row itself offers what to do about too many records. */
-export function plannedRunMessage(error: unknown): string {
+/**
+ * Why a run started from PubMed's row did not happen. The row itself offers what to do about too many records.
+ * `from`: whose query it was; the count of one that is not the protocol's says so.
+ */
+export function plannedRunMessage(error: unknown, from: QueryOnOffer['from'] = 'protocol'): string {
   if (isStrategyChanged(error)) return t('search', 'protocolChanged');
   const over = refusedCount(error);
-  return over ? tooLargeMessage(over.count, over.limit) : searchErrorMessage(error);
+  return over ? tooLargeMessage(over.count, over.limit, from) : runErrorMessage(error);
 }
 
 /** A check saves nothing: an unanswered one is only not checked. */
@@ -105,8 +131,8 @@ export function checkFailureMessage(error: unknown, otherwise = searchErrorMessa
   return isPubmedUnanswered(error) ? t('strategy', 'notChecked') : otherwise(error);
 }
 
-export function tooLargeMessage(count: number, limit: number): string {
-  return fill(t('search', 'tooMany'), {count: count.toLocaleString('en-US'), limit: limit.toLocaleString('en-US')});
+export function tooLargeMessage(count: number, limit: number, from: QueryOnOffer['from'] = 'protocol'): string {
+  return fill(t('search', from === 'working' ? 'workingTooMany' : 'tooMany'), {count: count.toLocaleString('en-US'), limit: limit.toLocaleString('en-US')});
 }
 
 const isUnavailable = (error: unknown): error is ApiError =>

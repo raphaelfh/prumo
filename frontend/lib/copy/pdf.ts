@@ -31,6 +31,10 @@ export const pdf = {
     viewerSearchQueryLabel: 'Search query',
     viewerSearchSearching: 'Searching…',
     viewerSearchNoResults: 'No results',
+    viewerPagesRegion: 'PDF pages',
+    viewerTextRegion: 'Parsed text',
+    viewerLoadFailed: 'This PDF did not load.',
+    viewerRetry: 'Retry',
     readerEmpty:
       'The parsed text is not ready yet. Parsing usually finishes shortly after upload — try again in a minute, or switch back to the original file.',
     readerLoading: 'Loading parsed text…',

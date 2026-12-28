@@ -1,8 +1,9 @@
-/** One record opened by its address, with the real screens around it, and a server that holds what was stored. */
+/** One record of either phase opened by its address, with the real screens around it, and a server that holds what was stored. */
 import {QueryClientProvider} from '@tanstack/react-query';
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {http, HttpResponse} from 'msw';
-import {MemoryRouter, useLocation, useSearchParams} from 'react-router';
+import {useEffect} from 'react';
+import {MemoryRouter, useLocation, useNavigate, useSearchParams, type NavigateFunction} from 'react-router';
 import {expect, vi} from 'vitest';
 
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
@@ -17,7 +18,7 @@ import {
   records,
   RECORDS_URL,
   row,
-} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+} from '@/components/screening/__tests__/screening.fixtures';
 import {AllRecords} from '@/components/screening/title/AllRecords';
 import {Announcer} from '@/components/screening/title/Announcer';
 import {SecondLook} from '@/components/screening/title/SecondLook';
@@ -28,6 +29,7 @@ import {HeaderActionsProvider, useHeaderActions, useHeaderBack, usePanelToggle} 
 import {SidebarProvider} from '@/contexts/SidebarContext';
 import {useGuardedAction} from '@/hooks/useLeaveGuard';
 import {AppQueryClient, queryDefaultOptions} from '@/lib/query-client';
+import {screeningKeys} from '@/lib/query-keys/screening';
 import {screeningPlace} from '@/lib/screening/place';
 import type {
   ScreeningArbitrationCreate,
@@ -40,28 +42,40 @@ import {quiet} from '@/test/helpers/answerClock';
 import {server} from '@/test/mocks/server';
 const ASSIGNMENT_URL = '*/api/v1/screening/assignments/:assignmentId';
 const UNDO_URL = '*/api/v1/projects/:projectId/screening/undo';
+const FILES_URL = '*/api/v1/articles/:articleId/files';
 
 export const ONE = config({title_abstract_decides: 'one_person', reviewer_count: 1, full_text_reviewer_count: 1});
 export const TWO = config({title_abstract_decides: 'two_people', reviewer_count: 2, full_text_reviewer_count: 1});
 
 type Decision = ScreeningDecisionCreate['decision'];
 type Outcome = NonNullable<ScreeningAssignmentRead['outcome']>;
-export const mine = (id: string, decision: Decision, rationale: string | null = null) => ({
+export const mine = (id: string, decision: Decision, rationale: string | null = null, reason: string | null = null) => ({
   id,
   decision,
-  exclusion_reason: null,
+  exclusion_reason: reason,
   rationale,
   created_at: '2026-01-01T00:00:00Z',
 });
-export const peer = (id: string, decision: Decision, name = 'Ana', rationale: string | null = null) => ({
-  ...mine(id, decision, rationale),
+export const peer = (
+  id: string,
+  decision: Decision,
+  name = 'Ana',
+  rationale: string | null = null,
+  reason: string | null = null,
+) => ({
+  ...mine(id, decision, rationale, reason),
   reviewer_id: `u-${name}`,
   reviewer_name: name,
 });
-export const outcome = (kind: Outcome['kind'], decision: Decision, settledByMe = false): Outcome => ({
+export const outcome = (
+  kind: Outcome['kind'],
+  decision: Decision,
+  settledByMe = false,
+  reason: string | null = null,
+): Outcome => ({
   kind,
   decision,
-  exclusion_reason: null,
+  exclusion_reason: reason,
   reasons_differ: false,
   settled_by_me: settledByMe,
 });
@@ -81,12 +95,23 @@ export const listRow = (n: number, overrides: Partial<ScreeningRecordRow> = {}) 
 const LISTED = {include: 'included', exclude: 'excluded', maybe: 'maybe', not_retrieved: 'not_retrieved'} as const;
 type Refusal = () => HttpResponse<never> | ReturnType<typeof fail>;
 
-/** Records by number, each as the server reads it; the rows follow the reads. */
-export function backend(reads: Record<number, Partial<ScreeningAssignmentRead>>, {fullText = [] as ScreeningRecordRow[]} = {}) {
+type Reads = Record<number, Partial<ScreeningAssignmentRead>>;
+/** The reasons of a full-text record, in the order of their numbers. */
+const REASONS = ['Not met: Adults', 'Animal study', 'Wrong dose', 'Other'];
+
+/**
+ * Records by number, each as the server reads it; the rows follow the reads. `texts`: the same of full
+ * text, assignment `f1` of article `art1`, each with a PDF unless `state.withoutPdf` has its article.
+ */
+export function backend(reads: Reads, {fullText = [] as ScreeningRecordRow[], texts = {} as Reads} = {}) {
+  const listed = (prefix: string, of: Reads, more: Partial<ScreeningAssignmentRead> = {}) =>
+    Object.entries(of).map(([n, read]) => {
+      const id = `${prefix}${n}`;
+      return [id, {...assignmentFor(listRow(Number(n), {assignment_id: id})), ruling_id: null, ...more, ...read}] as const;
+    });
   const state = {
-    reads: new Map(
-      Object.entries(reads).map(([n, read]) => [`a${n}` as string, {...assignmentFor(listRow(Number(n))), ruling_id: null, ...read}] as const),
-    ),
+    reads: new Map([...listed('a', reads), ...listed('f', texts, {exclusion_reasons: REASONS})]),
+    withoutPdf: new Set<string>(),
     decisions: [] as Array<ScreeningDecisionCreate & {id: string}>,
     rulings: [] as Array<ScreeningArbitrationCreate & {id: string}>,
     undone: [] as unknown[],
@@ -100,8 +125,8 @@ export function backend(reads: Record<number, Partial<ScreeningAssignmentRead>>,
     state.reads.set(id, {...state.reads.get(id)!, ...read});
     return state.reads.get(id)!;
   };
-  const rows = () =>
-    [...state.reads].map(([id, read]) => {
+  const rows = (prefix: 'a' | 'f') =>
+    [...state.reads].filter(([id]) => id.startsWith(prefix)).map(([id, read]) => {
       const n = Number(id.slice(1));
       let status: ScreeningRecordRow['status'] = 'in_review';
       if (read.status === 'decided' && read.outcome) status = LISTED[read.outcome.decision];
@@ -111,6 +136,12 @@ export function backend(reads: Record<number, Partial<ScreeningAssignmentRead>>,
         status,
         my_decision: read.my_decision?.decision ?? null,
         my_answered_at: read.my_decision?.created_at ?? null,
+        ...(prefix === 'f' && {
+          phase: 'full_text' as const,
+          assignment_id: id,
+          my_exclusion_reason: read.my_decision?.exclusion_reason ?? null,
+          has_pdf: !state.withoutPdf.has(`art${n}`),
+        }),
       });
     });
   const write = async (): Promise<ReturnType<Refusal> | undefined> => {
@@ -120,8 +151,26 @@ export function backend(reads: Record<number, Partial<ScreeningAssignmentRead>>,
   server.use(
     http.get(RECORDS_URL, ({request}) => {
       const phase = new URL(request.url).searchParams.get('phase');
-      if (phase === 'full_text') return ok(records(fullText, 'full_text'));
-      return ok({...records(rows()), undoable: state.undoable});
+      const undoable = (prefix: string) => (state.undoable?.assignment_id.startsWith(prefix) ? state.undoable : null);
+      if (phase === 'full_text') {
+        const read = records([...rows('f'), ...fullText], 'full_text');
+        return ok({...read, inclusion_criteria: ['Adults'], exclusion_reasons: REASONS, undoable: undoable('f')});
+      }
+      return ok({...records(rows('a')), undoable: undoable('a')});
+    }),
+    http.get(FILES_URL, ({params}) => {
+      const id = params.articleId as string;
+      const main = {
+        id: `file-${id}`,
+        fileRole: 'MAIN',
+        fileType: 'PDF',
+        originalFilename: 'main.pdf',
+        extractionStatus: 'parsed',
+        bytes: 1,
+        storageKey: id,
+        createdAt: '2026-01-01T00:00:00Z',
+      };
+      return ok(state.withoutPdf.has(id) ? [] : [main]);
     }),
     http.get(ASSIGNMENT_URL, ({params}) => {
       if (state.unreadable) return fail(state.unreadable, 'NO');
@@ -133,10 +182,16 @@ export function backend(reads: Record<number, Partial<ScreeningAssignmentRead>>,
       const refused = await write();
       if (refused) return refused;
       state.decisions.push({id, ...body});
-      const decision = mine(`new${state.decisions.length}`, body.decision, body.rationale ?? null);
+      const reason = body.exclusion_reason ?? null;
+      const decision = mine(`new${state.decisions.length}`, body.decision, body.rationale ?? null, reason);
       state.undoable = {assignment_id: id, decision_id: decision.id};
       return ok(
-        patch(id, {status: 'decided', my_decision: decision, can_change: true, outcome: outcome('solo', body.decision)}),
+        patch(id, {
+          status: 'decided',
+          my_decision: decision,
+          can_change: true,
+          outcome: outcome('solo', body.decision, false, reason),
+        }),
       );
     }),
     http.post(ARBITRATE_URL, async ({params, request}) => {
@@ -151,7 +206,7 @@ export function backend(reads: Record<number, Partial<ScreeningAssignmentRead>>,
           status: 'decided',
           can_resolve: true,
           ruling_id: `mine${state.rulings.length}`,
-          outcome: outcome('arbitrated', body.decision!, true),
+          outcome: outcome('arbitrated', body.decision!, true, body.exclusion_reason ?? null),
         }),
       );
     }),
@@ -183,21 +238,32 @@ function Header() {
   );
 }
 
+/** As the browser's Back and Forward, or a link, would. */
+export let navigate: NavigateFunction;
+function Navigator() {
+  const go = useNavigate();
+  useEffect(() => {
+    navigate = go;
+  }, [go]);
+  return null;
+}
+
 const request = {requesting: false, requestFailed: false, request: vi.fn(), stopped: false, retry: vi.fn()};
 function Screens({cfg}: {cfg: ScreeningConfigRead}) {
   const [params] = useSearchParams();
-  const {view, record} = screeningPlace(params, {canManage: false, chosen: true});
+  const {view, phase, record} = screeningPlace(params, {canManage: false, chosen: true});
   let page = (
-    <TitleHome projectId="p1" config={cfg} check={undefined} request={request} onSetup={vi.fn()} onMethods={vi.fn()} />
+    <TitleHome phase="title_abstract" projectId="p1" config={cfg} check={undefined} request={request} onSetup={vi.fn()} onMethods={vi.fn()} />
   );
-  if (view === 'full_text') page = <p>Full text here</p>;
+  if (phase === 'full_text' && record === null && view !== 'queue') page = <p>Full text here</p>;
   else if (record !== null || view === 'queue') {
-    page = <TitleRecord projectId="p1" config={cfg} view={view} record={record} views={[]} />;
-  } else if (view === 'all_records') page = <AllRecords projectId="p1" config={cfg} />;
+    page = <TitleRecord phase={phase} projectId="p1" config={cfg} view={view} record={record} views={[]} />;
+  } else if (view === 'all_records') page = <AllRecords phase="title_abstract" projectId="p1" config={cfg} />;
   else if (view === 'second_look') page = <SecondLook projectId="p1" config={cfg} />;
   return (
     <>
       <output data-testid="address">{useLocation().search}</output>
+      <Navigator />
       <Announcer projectId="p1" />
       <main>{page}</main>
     </>
@@ -207,6 +273,8 @@ function Screens({cfg}: {cfg: ScreeningConfigRead}) {
 export let client: AppQueryClient;
 export function mount(cfg: ScreeningConfigRead, path: string) {
   client = new AppQueryClient({defaultOptions: {queries: {...queryDefaultOptions.queries, retry: false}}});
+  // The full-text queue reads its list only once the config says that there is that step.
+  client.setQueryData(screeningKeys.config('p1'), cfg);
   return render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
@@ -245,7 +313,7 @@ export const button = (name: string) => screen.getByRole('button', {name});
 export const answers = () =>
   within(screen.getByRole('group', {name: 'Your answer'}))
     .getAllByRole('button')
-    .map((each) => each.textContent!.replace(/[EMI↵]$/, ''));
+    .map((each) => each.textContent!.replace(/[EMIN↵]$/, ''));
 export const noAnswers = () => expect(screen.queryByRole('group', {name: 'Your answer'})).toBeNull();
 export const live = () => document.querySelector('body > [role="status"]')!;
 export const address = () => screen.getByTestId('address').textContent!.replace('?tab=screening&screeningTab=', '');

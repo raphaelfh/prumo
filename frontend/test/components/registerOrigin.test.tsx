@@ -29,7 +29,8 @@ import {
 
 const FROM_PROTOCOL = 'Concepts of the strategy saved in the protocol.';
 const FROM_WORKING = 'Concepts of the strategy in Search, which is not in the protocol yet.';
-const UNREAD = 'Could not read the protocol and the searches. Nothing runs until both are read.';
+const UNREAD = 'Could not read the protocol. Nothing runs until it is read.';
+const LIST_UNREAD = 'Could not read the searches. Nothing runs until they are read.';
 
 const blocks = (...names: string[]) =>
   ({
@@ -177,21 +178,19 @@ describe('while the protocol is read', () => {
     expect([register.checks, register.asked, register.runs]).toEqual([[], [], []]);
   });
 
-  it('the searches fail, and the section offers Try again: the panel says why it is off, without a second one', async () => {
+  it('the searches fail: the panel says why it is off, with the one Try again of the page', async () => {
     const {list, open} = setUp();
     open();
     await checkBoth();
     list.fail = lostAnswer;
     await lookAgain();
-    expect(await (await panel()).findByText(UNREAD, {}, {timeout: 4000})).toBeInTheDocument();
-    expect(screen.getByText('Could not load the searches')).toBeInTheDocument();
-    for (const name of ['Check', 'Run']) expect(await button(name)).toHaveAccessibleDescription(UNREAD);
-    expect((await panel()).queryByRole('button', {name: 'Try again'})).toBeNull();
-    const beside = screen.getByText('Could not load the searches').parentElement as HTMLElement;
+    expect(await (await panel()).findByText(LIST_UNREAD, {}, {timeout: 4000})).toBeInTheDocument();
+    expect(screen.queryByText('Could not load the searches')).toBeNull();
+    for (const name of ['Check', 'Run']) expect(await button(name)).toHaveAccessibleDescription(LIST_UNREAD);
     list.fail = null;
-    await userEvent.click(within(beside).getByRole('button', {name: 'Try again'}));
+    await press('Try again');
     await ready();
-    expect(screen.queryByText(UNREAD)).toBeNull();
+    expect(screen.queryByText(LIST_UNREAD)).toBeNull();
   }, 10_000);
 
   it('a viewer at the address of the panel is still told that the protocol was not read', async () => {
@@ -230,6 +229,30 @@ describe('while the protocol is read', () => {
     expect(await box('Elderly')).toBeInTheDocument();
     expect(await box('Heart failure')).toBeChecked();
     expect(screen.getByRole('alert')).toHaveTextContent('The strategy was changed.');
+  });
+
+  it.each([
+    ['refused', () => refusal(502, 'EXTERNAL_SERVICE_ERROR')],
+    ['lost', lostAnswer],
+  ])('a %s run reads the protocol and the searches again, and Run is off until both answered', async (_, answer) => {
+    const {protocol, register, list, open} = setUp();
+    open();
+    await checkBoth();
+    register.started = answer;
+    const [reads, lists] = [protocol.query.gets, list.count];
+    let release = () => {};
+    protocol.query.hold = new Promise<void>((resolve) => (release = resolve));
+    await press('Run');
+    await (await panel()).findByRole('alert');
+    await waitFor(() => expect(protocol.query.gets).toBeGreaterThan(reads));
+    await settle();
+    expect(list.count).toBeGreaterThan(lists);
+    expect(await button('Run')).toHaveAttribute('aria-disabled', 'true');
+    await press('Run');
+    expect(register.runs).toHaveLength(1);
+    release();
+    await ready();
+    expect(await button('Run')).toHaveAttribute('aria-disabled', 'false');
   });
 
   it.each(['the second read answers', 'it fails'])('a tick outlives a window focus, %s', async (how) => {

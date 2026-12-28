@@ -22,7 +22,7 @@ describe('FilterButtonWithPopover', () => {
     const button = screen.getByRole('button', {name: 'Filter'});
     expect(button).toHaveAttribute('aria-keyshortcuts', 'F');
     await userEvent.hover(button);
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Filter');
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Filter');
     expect(document.querySelector('kbd')).toHaveTextContent('F');
   });
 

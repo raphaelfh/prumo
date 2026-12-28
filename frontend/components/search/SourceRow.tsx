@@ -4,6 +4,7 @@ import {useId, useState} from 'react';
 
 import {PubmedPlan, type PubmedPlanSource} from '@/components/search/PubmedPlan';
 import {SearchListRow, type RowActions} from '@/components/search/SearchListRow';
+import {SourceName} from '@/components/search/SourceName';
 import {SourceState, StateIcon} from '@/components/search/SourceState';
 import {DISCLOSURE_TRIGGER} from '@/components/search/disclosure';
 import {Button} from '@/components/ui/button';
@@ -49,7 +50,7 @@ function Fold({title, rows, nameId, comparedWith, focusId, actions}: FoldProps) 
     if (wanted) setOpen(true);
   }
   return (
-    <Collapsible open={open} onOpenChange={setOpen}>
+    <Collapsible open={open} onOpenChange={setOpen} className="basis-full [@media(pointer:coarse)]:mt-3">
       <CollapsibleTrigger asChild>
         <Button
           id={triggerId}
@@ -124,8 +125,19 @@ export function SourceRow({group, ...props}: {group: SourceGroup} & SourceRowAct
           : fill(t('search', 'withdrawnRuns'), {n: withdrawn.length}),
     },
   ];
+  const plan = source === 'pubmed' && state === 'planned';
+  // Until the protocol was read nobody knows whether a source is planned.
+  const waitingState = (group.planned || pubmed.sources.answered) && (
+    <SourceState tone={group.planned ? 'planned' : 'plain'}>{waitingWords(group)}</SourceState>
+  );
   return (
-    <li className={isNarrow ? 'rounded-lg border border-border/40 p-3' : 'py-2'}>
+    <li
+      className={cn(
+        isNarrow ? 'rounded-lg border border-border/40 p-3' : 'py-2',
+        // PubMed's plan stands beside its name, in the columns of the other rows.
+        plan && !isNarrow && 'flex flex-wrap items-baseline gap-x-3',
+      )}
+    >
       {newest ? (
         <>
           {/* Keyed: what was opened or refused on a run stays with it when a newer one takes its place. */}
@@ -136,6 +148,8 @@ export function SourceRow({group, ...props}: {group: SourceGroup} & SourceRowAct
             isLatest
             comparedWith={comparedWith}
             actions={updates ? actions : {...actions, onUpdate: undefined}}
+            // Its searches of ICTRP are made on its own site: the next one is logged from here too.
+            next={register || (source === 'ictrp' && log)}
           />
           {earlierUnfinished && (
             <p className="flex max-w-[36em] items-start gap-1.5 text-muted-foreground">
@@ -143,29 +157,24 @@ export function SourceRow({group, ...props}: {group: SourceGroup} & SourceRowAct
               {t('search', 'earlierUnfinished')}
             </p>
           )}
-          {register && <div className="mt-1">{register}</div>}
-          {/* Its searches are made on its own site: the next one is logged from here too. */}
-          {source === 'ictrp' && log && <div className="mt-1">{log}</div>}
         </>
       ) : (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span id={nameId} className={cn('min-w-0 break-words font-medium', !isNarrow && 'w-40')}>
-            {sourceRowName(source, label)}
-          </span>
-          {state === 'planned' && (
+          <SourceName id={nameId} name={sourceRowName(source, label)} />
+          {state === 'planned' && source !== 'pubmed' && (
             <>
               <div className={cn('min-w-0 text-muted-foreground', isNarrow ? 'basis-full' : 'flex-1')}>
-                <SourceState tone={group.planned ? 'planned' : 'plain'}>{waitingWords(group)}</SourceState>
+                {waitingState}
                 {help && canReview && <p>{t('register', help)}</p>}
               </div>
-              {register || (source !== 'pubmed' && log)}
+              {register || log}
             </>
           )}
         </div>
       )}
       {/* In one place, waiting or searched: what a press said stays, and its status is read out. */}
       {source === 'pubmed' && (
-        <PubmedPlan {...pubmed} waiting={state === 'planned'} canReview={canReview} nameId={nameId} />
+        <PubmedPlan {...pubmed} waiting={plan} waitingState={waitingState} canReview={canReview} nameId={nameId} />
       )}
       {folds.map(
         ({key, rows, title}) =>
