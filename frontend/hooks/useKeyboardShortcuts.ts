@@ -3,6 +3,7 @@
  * See docs/superpowers/design-system/sidebar-and-panels.md §7.
  */
 import {useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent} from 'react';
+import {useViewActive} from '@/contexts/ViewActiveContext';
 import {modifierKey} from '@/lib/platform';
 import {isSingleKey, singleKeysOn} from '@/lib/singleKeys';
 
@@ -39,6 +40,7 @@ export type Binding = ChordBinding | SequenceBinding;
 
 interface UseKeyboardShortcutsOptions {
   bindings: Binding[];
+  /** A view that is kept but hidden never listens, whatever this says. */
   enabled: boolean;
 }
 
@@ -108,6 +110,8 @@ export function useKeyboardShortcuts({
   bindings,
   enabled,
 }: UseKeyboardShortcutsOptions): void {
+  const active = useViewActive();
+  const listening = enabled && active;
   // Latest-bindings mirror for the keydown listener; written in an effect
   // (refs must not be written during render).
   const bindingsRef = useRef(bindings);
@@ -116,7 +120,7 @@ export function useKeyboardShortcuts({
   }, [bindings]);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!listening) return;
     const modProp = modifierKey();
     const isModActive = (e: KeyboardEvent) => (e as unknown as Record<string, boolean>)[modProp] === true;
 
@@ -198,5 +202,5 @@ export function useKeyboardShortcuts({
       mountedHooks -= 1;
       if (mountedHooks === 0) waiting = null;
     };
-  }, [enabled]);
+  }, [listening]);
 }

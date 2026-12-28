@@ -456,16 +456,14 @@ describe('beside the other buttons', () => {
     await save();
     expect(await headerSave()).toHaveClass('border-input');
     expect(await save()).toHaveClass('bg-primary');
-    expect(await screen.findByRole('button', {name: /^Run and import/})).toHaveClass('border-input');
     await press('Document view');
     await waitFor(async () => expect(await headerSave()).toHaveClass('bg-primary'));
   });
 
-  it('a reviewer reads who saves; the run is then the filled button', async () => {
+  it('a reviewer reads who saves', async () => {
     open({read: (stored) => ({...stored, can_edit: false})});
     expect(await screen.findByText('A manager saves this to the protocol.')).toBeVisible();
     expect(screen.queryByRole('button', SAVE)).toBeNull();
-    expect(await screen.findByRole('button', {name: /^Run and import/})).toHaveClass('bg-primary');
   });
 });
 
@@ -513,6 +511,6 @@ describe('after a save', () => {
     await press('Go to Sources');
     expect(await screen.findByRole('alertdialog', {name: 'Leave without saving?'})).toBeVisible();
     await press('Leave without saving');
-    await waitFor(() => expect(window.location.search).toBe('?tab=search'));
+    await waitFor(() => expect(window.location.search).toBe('?tab=articles&articlesTab=sources'));
   });
 });

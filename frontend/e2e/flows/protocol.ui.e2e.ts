@@ -13,7 +13,7 @@ import { loginViaUi } from "../_fixtures/auth";
 import { loadE2EEnv } from "../_fixtures/env";
 import { REVIEWER_B_EMAIL } from "../_fixtures/fixture-ids";
 import { createProject, made, removeMade, uniqueName } from "../_fixtures/new-project";
-import { saveOnPage, sendSave, windowOf } from "../_fixtures/protocol-final";
+import { savedProject, saveOnPage, sendSave, windowOf } from "../_fixtures/protocol-final";
 
 const QUESTION = "In adults with heart failure, do machine-learning models predict 30-day readmission better than the LACE index?";
 const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
@@ -531,5 +531,47 @@ test.describe("Protocol page", () => {
     await expect(versions.getByRole("list", { name: "Versions" })).toBeVisible();
     await settled(page);
     await scanBoth("versions dialog");
+  });
+
+  test("in forced colours all that is inside the chosen section takes the highlight's ink", async ({ page }, testInfo) => {
+    await savedProject(page, "protocol forced", {
+      review_title: "Base title",
+      search_strategy: "asthma",
+      "protocol_metadata.databases": ["PubMed", "Embase", "Scopus"],
+    });
+    // The strip of sections: at this width the sidebar does not list them.
+    await page.setViewportSize({ width: 900, height: 800 });
+    const strip = page.getByRole("navigation", { name: "Protocol outline" });
+    const searches = strip.getByRole("button", { name: /^Searches ?, Done$/ });
+    const question = strip.getByRole("button", { name: /^Research question/ });
+    const ink = (target: Locator) => target.evaluate((element) => getComputedStyle(element).color);
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ forcedColors: "none" });
+      await setTheme(page, scheme);
+      await searches.click();
+      await expect(searches).toHaveAttribute("data-active", "true");
+      const check = searches.locator("svg").last();
+      const own = await ink(check);
+      expect(own, `${scheme}: its own colour outside forced colours`).not.toBe(await ink(searches));
+
+      await page.emulateMedia({ forcedColors: "active" });
+      const [highlight, highlightText] = await page.evaluate(() => {
+        const probe = document.body.appendChild(document.createElement("div"));
+        probe.style.cssText = "forced-color-adjust: none; background: Highlight; color: HighlightText";
+        const { backgroundColor, color } = getComputedStyle(probe);
+        probe.remove();
+        return [backgroundColor, color];
+      });
+      await expect(searches).toHaveCSS("background-color", highlight);
+      await page.screenshot({ path: testInfo.outputPath(`forced-colours-pill-${scheme}.png`) });
+      const painted = await check.evaluate((element) => [getComputedStyle(element).color, getComputedStyle(element.querySelector("path")!).stroke]);
+      expect(painted, `${scheme}: the done check`).toEqual([highlightText, highlightText]);
+
+      // How many are left, in a section chosen that is not done.
+      await question.click();
+      await expect(question).toHaveCSS("background-color", highlight);
+      await expect(question.getByText(/^\d+ left$/)).toHaveCSS("color", highlightText);
+      expect(await ink(check), `${scheme}: not chosen, it is on the page's own colour`).not.toBe(highlightText);
+    }
   });
 });

@@ -1,4 +1,5 @@
 import { t } from '@/lib/copy';
+import { ARTICLES_VIEW_PARAM } from '@/lib/protocol/view';
 
 export interface SectionView {
   value: string;
@@ -12,6 +13,10 @@ export interface SectionView {
 }
 
 const sectionViews: Record<string, SectionView[]> = {
+  articles: [
+    { value: 'articles', label: t('articles', 'viewArticles'), urlParam: ARTICLES_VIEW_PARAM, isDefault: true },
+    { value: 'sources', label: t('articles', 'viewSources'), urlParam: ARTICLES_VIEW_PARAM },
+  ],
   extraction: [
     { value: 'extraction', label: t('extraction', 'tabWorklist'), urlParam: 'extractionTab' },
     { value: 'dashboard', label: t('extraction', 'tabDashboard'), urlParam: 'extractionTab' },

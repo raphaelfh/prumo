@@ -11,9 +11,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 DuplicateVerdictValue = Literal["duplicate", "distinct", "cleared"]
 DuplicateBasis = Literal["pmid", "doi", "title", "manual"]
-# ``translated_title`` (the title of one record is a translated title of the other) is known here
-# before any rule gives it: web and worker do not change over together, and a process that meets
-# a stored label it does not know may fail. So every reader learns a label one release earlier.
+# ``translated_title``: the title of one record is a translated title of the other.
+# Web and worker do not change over together, and a process that meets a stored label it does not
+# know may fail. So every reader learns a new label one release before a rule gives it.
 MatchLabel = Literal["pmid", "doi_title", "title", "doi_only", "similar_title", "translated_title"]
 # The most advanced work on a record: that it exists, never what it says.
 Work = Literal["extraction", "full_text", "title_abstract"]

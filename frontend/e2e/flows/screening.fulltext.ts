@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { ensurePdfObject, pdfBytes } from "../_fixtures/article-pdf";
 import { loginViaUiAs } from "../_fixtures/auth";
@@ -23,11 +23,13 @@ import {
   fullTextTitle,
   headline,
   homeUrl,
+  idOf,
   panelView,
   projectToScreen,
   recordsOf,
   recordTitle,
   storedAnswers,
+  windowOf,
 } from "../_fixtures/screening-title";
 import { settled } from "../_fixtures/settled";
 import { adminInsert, adminSelect } from "../_fixtures/supabase-admin";
@@ -42,15 +44,6 @@ const pdf = (page: Page): Locator => page.locator("[data-pdf-viewer-body]");
 const question = (page: Page): Locator => page.getByRole("group", { name: "What is the main reason?" });
 const button = (page: Page, name: string | RegExp): Locator => page.getByRole("button", { name, exact: true });
 
-async function windowOf(browser: Browser, email: string, width = 1440, height = 900): Promise<Page> {
-  const context = await browser.newContext({ viewport: { width, height } });
-  made.windows.add(context);
-  const page = await context.newPage();
-  page.setDefaultTimeout(15_000);
-  await loginViaUiAs(page, email, FIXTURE_PASSWORD);
-  return page;
-}
-
 interface ProjectOptions {
   /** How many come to full text. */
   records: number;
@@ -59,8 +52,6 @@ interface ProjectOptions {
   /** Records that stay at title/abstract, without an answer. */
   unread?: number;
 }
-
-const idOf = (token: string) => JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()).sub as string;
 
 async function addPdfs(projectId: string, articleIds: string[]): Promise<void> {
   if (articleIds.length === 0) return;

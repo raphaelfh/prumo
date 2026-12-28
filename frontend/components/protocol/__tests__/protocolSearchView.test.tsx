@@ -1,7 +1,6 @@
 /** Search is the third view of the protocol page: what it keeps, asks and sends beside the document and the board. */
 import {act, fireEvent, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {http, HttpResponse} from 'msw';
 import {describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -17,8 +16,6 @@ import {
   DOCUMENT_PATH,
   lostAnswer,
   renderSearch,
-  RUN_URL,
-  searchStarted,
   servePubmed,
   serveSearches,
   serveStrategy,
@@ -28,7 +25,6 @@ import {
   suggestionRun,
   word,
 } from '@/test/helpers/searchHarness';
-import {server} from '@/test/mocks/server';
 
 const START_BOX = {name: 'What do you want to find out?'};
 const empty = (stored: ProtocolRead): ProtocolRead => ({...stored, is_empty: true, version: null});
@@ -50,12 +46,13 @@ interface SetUp extends NonNullable<Parameters<typeof renderSearch>[1]> {
   path?: string;
   strategy?: ReturnType<typeof strategyRead> | null;
   concepts?: NonNullable<Parameters<typeof serveStrategy>[1]>['concepts'];
+  canReview?: boolean;
 }
 
-function open({path = STRATEGY_PATH, strategy = strategyRead(blocksStrategy(word('asthma'))), concepts, ...page}: SetUp = {}) {
+function open({path = STRATEGY_PATH, strategy = strategyRead(blocksStrategy(word('asthma'))), concepts, canReview, ...page}: SetUp = {}) {
   serveSearches(() => []);
   const pubmed = servePubmed();
-  const api = serveStrategy(strategy, {concepts});
+  const api = serveStrategy(strategy, {concepts, canReview});
   const protocol = page.protocol ?? createProtocolServer({review_title: 'Stored title'});
   renderSearch(path, {...page, protocol});
   return {api, pubmed, protocol};
@@ -63,6 +60,26 @@ function open({path = STRATEGY_PATH, strategy = strategyRead(blocksStrategy(word
 
 /** A term added to the strategy, which waits for its save. */
 const addTerm = async (text: string) => userEvent.type(await findTerm(), `${text}{Enter}`);
+
+describe('the Search view: what a person who cannot edit the protocol is told', () => {
+  const reader = (stored: ProtocolRead): ProtocolRead => ({...stored, can_edit: false});
+  const REVIEWER = 'You can edit the strategy. Only project managers can edit the protocol.';
+  const VIEWER = 'You can read the strategy. Only reviewers and managers can change it.';
+  const DOCUMENT = /^Only project managers can edit the protocol/;
+
+  it.each([
+    ['a reviewer: that the strategy is theirs to edit', true, REVIEWER, VIEWER],
+    ['a viewer: that they can read, once', false, VIEWER, REVIEWER],
+  ])('%s', async (_, canReview, said, notSaid) => {
+    open({read: reader, canReview});
+    expect(await screen.findByText(said)).toBeVisible();
+    expect(screen.queryByText(notSaid)).toBeNull();
+    expect(screen.queryByText(DOCUMENT)).toBeNull();
+    await press('Document view');
+    expect(await screen.findByText(DOCUMENT)).toBeVisible();
+    expect(screen.queryByText(REVIEWER)).toBeNull();
+  });
+});
 
 describe('the Search view: how it is reached', () => {
   it('the old link opens the Search view, replacing itself', async () => {
@@ -184,29 +201,6 @@ describe('the Search view beside the document: what is kept, asked and sent', ()
     await press('Go to PRISMA');
     noQuestion();
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 500});
-  });
-
-  it('a run stays in the view and keeps a title edit; Go to Sources asks about the edit', async () => {
-    open({path: DOCUMENT_PATH});
-    server.use(http.post(RUN_URL, () => HttpResponse.json({ok: true, data: searchStarted()}, {status: 202})));
-    await editTitle();
-    await press('Strategy view');
-    const run = await screen.findByRole('button', {name: /^Run and import/});
-    await waitFor(() => expect(run).toBeEnabled());
-    await userEvent.click(run);
-    const line = (await screen.findByText('Search saved')).closest<HTMLElement>('[role="status"]');
-    expect(line).toBeVisible();
-    expect(address()).toBe(STRATEGY_PATH);
-    noQuestion();
-    await press('Go to Sources');
-    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', {name: 'Keep editing'}));
-    expect(address()).toBe(STRATEGY_PATH);
-    await press('Document view');
-    expect(await title()).toHaveValue('A new title');
-    await press('Strategy view');
-    await press('Go to Sources');
-    await press('Leave without saving');
-    await waitFor(() => expect(address()).toBe('/projects/p1?tab=search'));
   });
 });
 

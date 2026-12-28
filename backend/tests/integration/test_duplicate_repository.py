@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 
+import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -119,3 +121,43 @@ async def test_candidate_sources_carry_the_citation_and_what_a_rule_may_not_remo
     cited, plain = sources["cited"], sources["plain"]
     assert (cited.authors, cited.volume, cited.pages) == (("Smith J", "Li W"), "12", "123-30")
     assert (plain.authors, plain.volume, plain.pages) == ((), None, None)
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected"),
+    [
+        ({"ris_fields": {"TT": ["One title", "Another title"], "TI": ["Own"]}}, 2),
+        ({"ris_fields": {"TT": "One title"}}, 1),
+        ({"ris_fields": {"TT": []}}, 0),
+        ({"ris_fields": {"TI": ["Own"]}}, 0),
+        ({"ris_fields": {}}, 0),
+        ({"data": {"itemType": "journalArticle"}}, 0),
+        (None, 0),
+    ],
+    ids=["list", "one_text", "empty", "no_tag", "no_tags", "zotero", "no_payload"],
+)
+async def test_a_source_carries_its_translated_titles(
+    db_session: AsyncSession, payload: dict[str, Any] | None, expected: int
+) -> None:
+    project_id = await make_project(db_session)
+    await make_screening_article(db_session, project_id, source_payload=payload)
+
+    (source,) = await DuplicateRepository(db_session).article_sources(project_id=project_id)
+
+    assert source.translated_titles == ("One title", "Another title")[:expected]
+
+
+async def test_translated_titles_are_read_up_to_a_count_and_a_length(
+    db_session: AsyncSession,
+) -> None:
+    """One over the length is passed over, never cut: a part of a title would match another."""
+    project_id = await make_project(db_session)
+    longest = "x" * 5_000
+    values = [longest + "x", longest, *(f"Title {n}" for n in range(2, 25))]
+    await make_screening_article(
+        db_session, project_id, source_payload={"ris_fields": {"TT": values}}
+    )
+
+    (source,) = await DuplicateRepository(db_session).article_sources(project_id=project_id)
+
+    assert source.translated_titles == tuple(values[1:20])

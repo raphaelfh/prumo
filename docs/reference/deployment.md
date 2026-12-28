@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 owner: '@raphaelfh'
 ---
 
@@ -202,7 +202,7 @@ password": `prumo-web` and `prumo-worker` both hold the current one.
 | `prumo-web` | `DB_POOL_TIMEOUT` | Seconds a request waits for a pooled connection (default 10). Past it, or when the database refuses or drops the connection, `/mcp` answers 503 with `Retry-After: 2`, during the token lookup or the tool call alike. |
 | `prumo-web` | `RATE_LIMIT_STORAGE_URI` | The `prumo-redis` internal URL. Unset falls back to `memory://`, which is per process: limits then reset on restart and are not shared across instances. |
 | `prumo-web` | `TRUSTED_CLIENT_IP_HEADER` | `X-Real-Ip` in production. The request header every per-IP rate-limit key reads (OAuth `/register` and `/token`, unauthenticated `/mcp`, anonymous REST). Unset keys on the TCP peer, which behind Traefik is the proxy: every caller then shares one bucket. Trust assumption: Traefik overwrites a caller-supplied `X-Real-Ip`, and `prumo-web` publishes no port that bypasses Traefik. A value that is not one IP literal falls back to the peer. Never set it on a service reachable without the proxy. |
-| `prumo-web` | `NCBI_EMAIL` | Required for the Search section (check a PubMed query, run it, try its import again) and for PMID imports; the process boots without it. Contact email sent to NCBI E-utilities with `tool=prumo` (NCBI asks for one). Use a shared address, never a person's: the screen promises that no personal e-mail is sent. Unset, those routes answer 503 `NCBI_EMAIL_NOT_CONFIGURED`; only a dry run of a PMID import needs none. Set it on `prumo-worker` too. |
+| `prumo-web` | `NCBI_EMAIL` | Required for Search and Sources (check a PubMed query, run it, try its import again) and for PMID imports; the process boots without it. Contact email sent to NCBI E-utilities with `tool=prumo` (NCBI asks for one). Use a shared address, never a person's: the screen promises that no personal e-mail is sent. Unset, those routes answer 503 `NCBI_EMAIL_NOT_CONFIGURED`; only a dry run of a PMID import needs none. Set it on `prumo-worker` too. |
 | `prumo-worker` | `NCBI_EMAIL` | Required for the same features, with the same value as `prumo-web`: the worker's efetch calls send it with `tool=prumo`. Set only on `prumo-web`, a search is saved and answered 202, then its import fails in the worker with no cause shown, and *Try again* fails the same way (the worker log says `pubmed_import.aborted`). |
 
 ### Feedback / Linear
@@ -448,6 +448,11 @@ schema step: this image reads the pairs, and its next check replaces them.
 boot on this schema, and could not read a pair with the label. Stop web and worker, run
 `alembic downgrade 0117_feedback_report_source` with the **new** image, then start the previous
 one. The waiting pairs with the label go; every answer stays.
+
+**After sorting** (migration 0119), roll forward: an older web image exits at boot, and going
+back past 0119, which the step above now also does, loses every person's order and the mark of
+which answers a sorted list brought. The answers stay. A worker that does not know the task yet
+drops it; an answer asks again after five minutes.
 
 ## Backups
 

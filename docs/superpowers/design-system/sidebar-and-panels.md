@@ -72,8 +72,8 @@ hung on a hairline under it (`border-l border-border`). The child whose view is 
 active state; the group takes the active look only while it is closed over that child. The children of Planning & Protocol are Research
 question, Eligibility, Search, Methods and Registration, all of `?tab=protocol`, which stays one routable
 section. Four are places of the document; Search opens a view of its own (`protocolTab=search`), where the
-search strategy is edited. Research question has the shortcut `G P` and Search has `G F`; the section
-Sources, outside the group, has none. While the page is open it tells the sidebar, through `stores/protocolOutline.ts`, which section
+search strategy is edited. Research question has the shortcut `G P` and Search has `G F`. Articles, outside
+the group, has two views in the top bar, Articles and Sources (`articlesTab=sources`). While the page is open it tells the sidebar, through `stores/protocolOutline.ts`, which section
 is on screen and how many needed fields each has left (`SectionStatus`, in the place of the shortcut). The
 Criteria board is not an entry: it is a view of Research question, chosen at the top of that section
 (`ProtocolViewTabs`). A group with one child still renders as a

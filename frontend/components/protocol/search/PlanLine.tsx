@@ -54,7 +54,8 @@ export function PlanLine({doc, concepts, loading, onEdit, editRef}: PlanLineProp
     {name: t('protocolSearch', 'languages'), value: waiting ?? (languages || t('protocolSearch', 'any'))},
   ];
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-2 pt-2 text-[13px]">
+    // The button stays on the first line when the values take more.
+    <div className="flex items-baseline gap-x-4 px-2 pt-2 text-[13px]">
       <dl className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
         {parts.map(({name, value}) => (
           <div key={name} className="flex min-w-0 items-baseline gap-1.5">
@@ -64,7 +65,7 @@ export function PlanLine({doc, concepts, loading, onEdit, editRef}: PlanLineProp
         ))}
       </dl>
       {onEdit && (
-        <Button ref={editRef} variant="outline" size="xs" aria-label={t('protocolSearch', 'editLabel')} onClick={onEdit}>
+        <Button ref={editRef} variant="outline" size="xs" className="shrink-0" aria-label={t('protocolSearch', 'editLabel')} onClick={onEdit}>
           {t('protocolSearch', 'edit')}
         </Button>
       )}

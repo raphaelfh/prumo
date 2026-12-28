@@ -49,7 +49,7 @@ export function SourceGuide({source, onPaste, onSearchRegister}: SourceGuideProp
       {pages.map((page) => (
         <p key={page.url} className="text-muted-foreground">
           <a
-            className="underline underline-offset-2 hover:text-foreground"
+            className="underline underline-offset-2 hover:text-foreground [@media(pointer:coarse)]:inline-flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:items-center"
             href={page.url}
             target="_blank"
             rel="noreferrer"

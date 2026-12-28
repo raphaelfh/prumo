@@ -103,10 +103,11 @@ describe('ProjectSidebar', () => {
     expect(screen.getByRole('button', {name: 'projects'})).not.toHaveAttribute('aria-current');
   });
 
-  it('opens Sources from the rail', async () => {
-    renderSidebar('p1', '/projects/p1?tab=articles');
-    await userEvent.click(screen.getByRole('button', {name: 'navSources'}));
-    expect(screen.getByTestId('url')).toHaveTextContent('/projects/p1?tab=search');
+  it('opens Articles from the rail, which has no Sources', async () => {
+    renderSidebar('p1', '/projects/p1?tab=prisma', 'prisma');
+    expect(screen.queryByRole('button', {name: /Sources/})).toBeNull();
+    await userEvent.click(screen.getByRole('button', {name: 'navArticles'}));
+    expect(screen.getByTestId('url')).toHaveTextContent('/projects/p1?tab=articles');
   });
 
   it('navigates a project section by writing the URL', async () => {

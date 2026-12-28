@@ -3,8 +3,9 @@
  * outside prumo (hand search, a registry, an earlier review). It previews
  * exactly what the write would do before it is confirmed: the titles that
  * enter the external scope and the ones an internal screening exclusion keeps
- * out (that exclusion always wins). The body mounts only while the dialog is
- * open, so the fields and the preview start fresh each time.
+ * out (that exclusion always wins). The fields, the preview and the write are
+ * held above the content, which goes while Sources is shown and comes back with
+ * what was typed; each opening starts fresh.
  */
 
 import {useId, useState} from 'react';
@@ -84,19 +85,15 @@ function PreviewSummary({preview}: {preview: ExternalPreviewRead}) {
   );
 }
 
-function ExternalSelectionForm({
-  projectId,
-  articleIds,
-  onOpenChange,
-  onSelected,
-}: Omit<ExternalSelectionDialogProps, 'open'>) {
+/** One opening of the dialog. */
+function OneSelection({projectId, articleIds, open, onOpenChange, onSelected}: ExternalSelectionDialogProps) {
   const ids = useId();
   const [source, setSource] = useState('');
   const [selectedOn, setSelectedOn] = useState('');
   const [note, setNote] = useState('');
   // Above the server's cap preview and write answer 422: do not ask, say why.
   const overLimit = articleIds.length > MAX_EXTERNAL_SELECTION_IDS;
-  const preview = useExternalPreview(projectId, overLimit ? [] : articleIds);
+  const preview = useExternalPreview(projectId, open && !overLimit ? articleIds : []);
   const select = useSelectExternal(projectId);
 
   const today = new Date().toISOString().slice(0, 10);
@@ -154,55 +151,56 @@ function ExternalSelectionForm({
         : null;
 
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>{t('external', 'dialogTitle')}</DialogTitle>
-        <DialogDescription>{t('external', 'dialogDescription')}</DialogDescription>
-      </DialogHeader>
-      <DialogBody className="grid gap-4">
-        {previewBody}
-        <div className="space-y-2">
-          <Label htmlFor={`${ids}-source`}>{t('external', 'sourceLabel')}</Label>
-          <Input id={`${ids}-source`} value={source} maxLength={200} onChange={(e) => setSource(e.target.value)} />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor={`${ids}-date`}>{t('external', 'dateLabel')}</Label>
-          <Input
-            id={`${ids}-date`}
-            type="date"
-            value={selectedOn}
-            max={today}
-            onChange={(e) => setSelectedOn(e.target.value)}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor={`${ids}-note`}>{t('external', 'noteLabel')}</Label>
-          <Textarea id={`${ids}-note`} value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} />
-        </div>
-        {writeError && (
-          <p role="alert" className="text-sm text-destructive">
-            {writeError}
-          </p>
-        )}
-      </DialogBody>
-      <DialogFooter>
-        <Button size="sm" variant="outline" onClick={() => onOpenChange(false)} disabled={select.isPending}>
-          {t('common', 'cancel')}
-        </Button>
-        <Button size="sm" onClick={confirm} disabled={!canConfirm} aria-busy={select.isPending}>
-          {select.isPending ? t('external', 'confirming') : t('external', 'confirm')}
-        </Button>
-      </DialogFooter>
-    </>
-  );
-}
-
-export function ExternalSelectionDialog({open, onOpenChange, ...form}: ExternalSelectionDialogProps) {
-  return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent size="md">
-        <ExternalSelectionForm onOpenChange={onOpenChange} {...form} />
+        <DialogHeader>
+          <DialogTitle>{t('external', 'dialogTitle')}</DialogTitle>
+          <DialogDescription>{t('external', 'dialogDescription')}</DialogDescription>
+        </DialogHeader>
+        <DialogBody className="grid gap-4">
+          {previewBody}
+          <div className="space-y-2">
+            <Label htmlFor={`${ids}-source`}>{t('external', 'sourceLabel')}</Label>
+            <Input id={`${ids}-source`} value={source} maxLength={200} onChange={(e) => setSource(e.target.value)} />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor={`${ids}-date`}>{t('external', 'dateLabel')}</Label>
+            <Input
+              id={`${ids}-date`}
+              type="date"
+              value={selectedOn}
+              max={today}
+              onChange={(e) => setSelectedOn(e.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor={`${ids}-note`}>{t('external', 'noteLabel')}</Label>
+            <Textarea id={`${ids}-note`} value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)} />
+          </div>
+          {writeError && (
+            <p role="alert" className="text-sm text-destructive">
+              {writeError}
+            </p>
+          )}
+        </DialogBody>
+        <DialogFooter>
+          <Button size="sm" variant="outline" onClick={() => onOpenChange(false)} disabled={select.isPending}>
+            {t('common', 'cancel')}
+          </Button>
+          <Button size="sm" onClick={confirm} disabled={!canConfirm} aria-busy={select.isPending}>
+            {select.isPending ? t('external', 'confirming') : t('external', 'confirm')}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );
+}
+
+export function ExternalSelectionDialog(props: ExternalSelectionDialogProps) {
+  const {open} = props;
+  const [opening, setOpening] = useState({open, count: open ? 1 : 0});
+  if (open !== opening.open) setOpening({open, count: opening.count + (open ? 1 : 0)});
+  // Nothing to hold before the first opening.
+  if (opening.count === 0) return null;
+  return <OneSelection key={opening.count} {...props} />;
 }

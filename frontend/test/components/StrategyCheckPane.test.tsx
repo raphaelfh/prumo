@@ -1,8 +1,8 @@
-/** The pane beside the strategy: what PubMed says of it, its terms' counts and the run. */
+/** The pane beside the strategy: what PubMed says of it, and its terms' counts. It imports nothing. */
+import {focusManager} from '@tanstack/react-query';
 import {act, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {http, HttpResponse} from 'msw';
-import {describe, expect, it, vi} from 'vitest';
+import {describe, expect, it, onTestFinished, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
@@ -12,19 +12,15 @@ vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}))
 import {
   blocksStrategy,
   checkRead,
-  clickTwice,
   EARLIER_LOOK,
   lostAnswer,
   refusal,
   renderSearch,
-  RUN_URL,
-  searchRow,
   sentence,
   servePubmed,
   serveSearches,
   serveStrategy,
   STRATEGY_PATH,
-  STRATEGY_URL,
   strategyRead,
   termCount,
   textStrategy,
@@ -32,43 +28,22 @@ import {
 } from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 import {formatLocalDate} from '@/lib/format-date';
-import type {StrategyDocument} from '@/lib/search/strategyDocument';
-import type {SearchRow} from '@/services/searchService';
+import type {BlocksStrategy, StrategyDocument} from '@/lib/search/strategyDocument';
+import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
 
 const box = () => screen.getByRole('textbox', {name: 'PubMed query'});
-const run = () => screen.getByRole('button', {name: /^(Run and import|Log it as zero)/});
-const findRun = () => screen.findByRole('button', {name: /^(Run and import|Log it as zero)/});
 const press = (name: string) => userEvent.click(screen.getByRole('button', {name}));
 const row = (text: string) => screen.getByText(text, {selector: 'li > span'}).closest('li')!;
 
-function start(document: StrategyDocument = textStrategy(), setUp?: (pubmed: ReturnType<typeof servePubmed>) => void) {
-  const rows: SearchRow[] = [];
-  const reads = serveSearches(() => rows);
+type Setup = (pubmed: ReturnType<typeof servePubmed>) => void;
+function start(document: StrategyDocument = textStrategy(), setUp?: Setup, protocol?: Parameters<typeof renderSearch>[1]) {
+  serveSearches(() => []);
   const api = serveStrategy(strategyRead(document));
   const pubmed = servePubmed();
   setUp?.(pubmed);
-  renderSearch(STRATEGY_PATH);
-  return {api, pubmed, reads, rows};
+  renderSearch(STRATEGY_PATH, protocol);
+  return {api, pubmed};
 }
-
-/** The run route: the search it saves appears in the list. `held` keeps its answer back. */
-function serveRun(rows: SearchRow[], importStatus: 'pending' | 'failed' = 'pending', held?: Promise<void>) {
-  const sent: Record<string, unknown>[] = [];
-  server.use(
-    http.post(RUN_URL, async ({request}) => {
-      sent.push((await request.json()) as Record<string, unknown>);
-      await held;
-      rows.push(searchRow({id: 'ran', source: 'pubmed', query_origin: 'run_here'}));
-      const data = {search_id: 'ran', sync_run_id: 'r1', count: 812, import_status: importStatus};
-      return HttpResponse.json({ok: true, data}, {status: 202});
-    }),
-  );
-  return sent;
-}
-
-const IN_VIEW = '?tab=protocol&protocolTab=search';
-/** The line in the pane that says how the last run ended. */
-const outcome = (text: string | RegExp) => within(screen.getByRole('complementary')).findByText(text);
 
 describe('StrategyCheckPane', () => {
   it('the count with its date', async () => {
@@ -81,6 +56,160 @@ describe('StrategyCheckPane', () => {
     expect(screen.getByText('read by PubMed')).toBeInTheDocument();
     await press('Show the query');
     expect(screen.getByText('asthma', {selector: 'p'})).toBeInTheDocument();
+  });
+
+  describe('the query by concept', () => {
+    const TWO: StrategyDocument = {
+      ...(blocksStrategy() as BlocksStrategy),
+      concepts: [
+        {id: 'p', name: 'Adults', element: 'population', terms: [word('heart failure'), word('cardiac')]},
+        {id: 'e', name: 'Empty', element: null, terms: []},
+        {id: 'i', name: 'Marker', element: 'index_models', terms: [word('troponin')]},
+      ],
+    };
+    const query = () => {
+      const opened = screen.getByRole('button', {name: 'Show the query'}).getAttribute('aria-controls')!;
+      return document.getElementById(opened)!.querySelector<HTMLElement>('p.whitespace-pre-wrap')!;
+    };
+
+    it('the query is cut by concept and its text is the server\'s', async () => {
+      const {api} = start(TWO);
+      await userEvent.click(await screen.findByRole('button', {name: 'Show the query'}));
+      expect(query().textContent).toBe(api.stored?.query_text);
+      const parts = [...query().querySelectorAll('span')];
+      expect(parts.map((part) => [part.textContent, part.dataset.n])).toEqual([
+        ['("heart failure"[tiab] OR "cardiac"[tiab])', '1'],
+        ['("troponin"[tiab])', '3'],
+      ]);
+      const drawn = ['border-b-2', 'box-decoration-clone', 'concept-number'];
+      expect(parts[0]).toHaveClass('bg-pico-population-soft', 'border-pico-population', ...drawn);
+      expect(parts[1]).toHaveClass('bg-pico-index-soft', 'border-pico-index', ...drawn);
+    });
+
+    it('the open button of the query is in the text colour: muted grey is too weak on its fill', async () => {
+      start(TWO);
+      const button = await screen.findByRole('button', {name: 'Show the query'});
+      await userEvent.click(button);
+      expect(button).toHaveAttribute('data-state', 'open');
+      expect(button).toHaveClass('data-[state=open]:text-foreground');
+    });
+
+    it('the pane has one key', async () => {
+      start(TWO);
+      await userEvent.click(await screen.findByRole('button', {name: 'Show the query'}));
+      expect(query().querySelectorAll('span')).toHaveLength(2);
+      expect(screen.queryByRole('list', {name: 'Concepts'})).toBeNull();
+      const best = await screen.findByRole('button', {name: 'Best match'});
+      await waitFor(() => expect(best).not.toHaveAttribute('aria-disabled', 'true'));
+      await userEvent.click(best);
+      expect(await screen.findAllByRole('list', {name: 'Concepts'})).toHaveLength(1);
+      expect(query()).toBeInTheDocument();
+    });
+
+    it('an ordinary edit puts no line above the open query: the page does not move', async () => {
+      const {api} = start(TWO);
+      await userEvent.click(await screen.findByRole('button', {name: 'Show the query'}));
+      const above = () => query().previousElementSibling;
+      const answer = api.hold();
+      await userEvent.click(within(screen.getByRole('group', {name: 'Adults'})).getByRole('button', {name: 'Remove concept'}));
+      expect(above()).toBeNull();
+      await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
+      expect(above()).toBeNull();
+      answer();
+      await waitFor(() => expect([...query().querySelectorAll('span')].map((part) => part.dataset.n)).toEqual(['2']));
+      expect(above()).toBeNull();
+    });
+
+    const SAVED = 'This is the saved query, without your last changes.';
+    const LAST_READ = 'This is the query as you last read it. The strategy was changed elsewhere.';
+
+    it('when a save failed, the open query says that it is the saved one', async () => {
+      const {api} = start(TWO);
+      await userEvent.click(await screen.findByRole('button', {name: 'Show the query'}));
+      expect(screen.queryByText(SAVED)).toBeNull();
+      api.next = {response: lostAnswer};
+      await userEvent.click(within(screen.getByRole('group', {name: 'Adults'})).getByRole('button', {name: 'Remove concept'}));
+      await screen.findByText('Not saved', {}, {timeout: 3000});
+      expect(screen.getByText(SAVED)).toBeInTheDocument();
+      expect(screen.queryByText(LAST_READ)).toBeNull();
+      expect([...query().querySelectorAll('span')].map((part) => part.dataset.n)).toEqual(['1', '3']);
+      await press('Try again');
+      await waitFor(() => expect(screen.queryByText(SAVED)).toBeNull());
+      expect([...query().querySelectorAll('span')].map((part) => part.dataset.n)).toEqual(['2']);
+    });
+
+    it('over a text that the server refuses, the open query says that it is the saved one', async () => {
+      start();
+      await userEvent.click(await screen.findByRole('button', {name: 'Show the query'}));
+      await userEvent.clear(box());
+      expect(query().textContent).toBe('asthma');
+      expect(screen.getByText(SAVED)).toBeInTheDocument();
+      expect(screen.queryByText(LAST_READ)).toBeNull();
+    });
+
+    it.each([
+      ['a save that failed', false],
+      ['a text that the server refuses', true],
+    ])('over %s, once a newer version was read the open query is no longer called the saved one', async (_, refused) => {
+      const {api} = start();
+      await userEvent.click(await screen.findByRole('button', {name: 'Show the query'}));
+      if (refused) await userEvent.clear(box());
+      else {
+        api.next = {response: () => refusal(429, 'RATE_LIMIT_EXCEEDED')};
+        await userEvent.type(box(), ' mine');
+      }
+      await screen.findByText(SAVED, {}, {timeout: 3000});
+      api.stored = strategyRead(textStrategy('theirs'), 2);
+      act(() => {
+        focusManager.setFocused(false);
+        focusManager.setFocused(true);
+      });
+      onTestFinished(() => focusManager.setFocused(undefined));
+      expect(await screen.findByText(LAST_READ)).toBeInTheDocument();
+      expect(screen.queryByText(SAVED)).toBeNull();
+      expect(query().textContent).toBe('asthma');
+      // Unmounting would send the unsaved draft, into the next test's server.
+      act(() => clearAllStrategyDrafts());
+    });
+
+    it.each([
+      ['alone', false],
+      ['after a save that failed', true],
+    ])('in a conflict, %s, the open query is the one last read, never the saved one', async (_, failedFirst) => {
+      const {api} = start();
+      await userEvent.click(await screen.findByRole('button', {name: 'Show the query'}));
+      if (failedFirst) {
+        api.next = {response: () => refusal(429, 'RATE_LIMIT_EXCEEDED')};
+        await userEvent.type(box(), ' first');
+        await screen.findByText(SAVED, {}, {timeout: 3000});
+      }
+      api.stored = strategyRead(textStrategy('theirs'), 2);
+      await userEvent.type(box(), ' mine');
+      const dialog = await screen.findByRole('dialog', {}, {timeout: 3000});
+      await userEvent.click(within(dialog).getByRole('button', {name: 'Close'}));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(query().textContent).toBe('asthma');
+      expect(query().previousElementSibling).toHaveTextContent(LAST_READ);
+      // Nor does anything else on the page call it that.
+      expect(document.body).not.toHaveTextContent(/saved query|last one saved/i);
+
+      await press('See the other version');
+      await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Use the other version'}));
+      await waitFor(() => expect(query().textContent).toBe('theirs'));
+      expect(query().previousElementSibling).toBeNull();
+    });
+
+    it('a query that cannot be cut is shown plain', async () => {
+      const text = '("heart failure"[tiab]) AND ("troponin"[tiab])';
+      serveSearches(() => []);
+      serveStrategy({...strategyRead(TWO), query_text: text});
+      servePubmed();
+      renderSearch(STRATEGY_PATH);
+      await userEvent.click(await screen.findByRole('button', {name: 'Show the query'}));
+      expect(query().textContent).toBe(text);
+      expect(query().childNodes).toHaveLength(1);
+      expect(query().querySelector('span')).toBeNull();
+    });
   });
 
   it('nothing to check', async () => {
@@ -170,7 +299,6 @@ describe('StrategyCheckPane', () => {
     expect(await pane.findByText('Not checked: PubMed did not answer')).toBeInTheDocument();
     expect(pane.getByText(sentence(/^812 records on/)).closest(EARLIER_LOOK)).not.toBeNull();
     expect(pane.getByText('This result is about an earlier query.')).toBeInTheDocument();
-    expect(pane.queryByRole('button', {name: /^(Run and import|Log it as zero)/})).toBeNull();
     pubmed.answer = () => checkRead({count: 5});
     await press('Check again');
     expect(await pane.findByText(sentence(/^5 records on/))).toBeInTheDocument();
@@ -267,249 +395,51 @@ describe('StrategyCheckPane', () => {
     expect(screen.getByRole('button', {name: 'Count again'})).toBeInTheDocument();
   });
 
-  it('above 9,999 the count is shown and Run is closed with the reason', async () => {
-    start(textStrategy(), (p) => (p.answer = () => checkRead({count: 23_713})));
-    expect(await screen.findByText(sentence(/^23,713 records on/))).toBeInTheDocument();
-    expect(run()).toBeDisabled();
-    expect(run()).toHaveAccessibleDescription(/PubMed found 23,713 records\. One search can bring in 9,999\./);
-    expect(screen.getAllByText(/23,713 records\. One|Too many records/)).toHaveLength(1);
+  it.each([
+    ['manager', true],
+    ['reviewer', false],
+  ])('the pane checks and shows records, and offers no run: %s', async (_, can_edit) => {
+    const sent: string[] = [];
+    const hear = ({request}: {request: Request}) => void (request.url.endsWith('/searches/pubmed') && sent.push(request.url));
+    server.events.on('request:start', hear);
+    onTestFinished(() => server.events.removeListener('request:start', hear));
+    const {pubmed} = start(textStrategy(), undefined, {read: (stored) => ({...stored, can_edit})});
+    const pane = within(await screen.findByRole('complementary'));
+    await pane.findByText(sentence(/^812 records on/));
+    expect(pubmed.checks).toEqual(['asthma']);
+    await userEvent.click(pane.getByRole('button', {name: 'Best match'}));
+    expect((await within(pane.getByRole('region', {name: 'Records'})).findAllByRole('listitem')).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', {name: /^(Run|Log it as zero)/})).toBeNull();
+    // Save to protocol is the one filled button, for who can press it.
+    const filled = screen.getAllByRole('button').filter((one) => one.classList.contains('bg-primary'));
+    expect(filled.map((one) => one.textContent)).toEqual(can_edit ? ['Save to protocol'] : []);
+    expect(sent).toEqual([]);
   });
-
-  it('Run is closed while an edit is not saved or not checked', async () => {
-    const {pubmed} = start();
-    expect(await findRun()).toBeEnabled();
-    const answer = pubmed.hold('check');
-    await userEvent.type(box(), ' more');
-    expect(run()).toBeDisabled();
-    expect(run()).toHaveAccessibleDescription('Save your changes first.');
-    await waitFor(() => expect(pubmed.checks).toHaveLength(2), {timeout: 3000});
-    expect(run()).toBeDisabled();
-    expect(run()).toHaveAccessibleDescription('Wait for the check of this query.');
-    answer();
-    await waitFor(() => expect(run()).toBeEnabled());
-  });
-
-  it('Run sends the version, stays in the view and says Search saved', async () => {
-    const {rows} = start();
-    const sent = serveRun(rows);
-    await userEvent.click(await findRun());
-    expect(await outcome('Search saved')).toHaveRole('status');
-    expect(window.location.search).toBe(IN_VIEW);
-    expect(sent).toEqual([expect.objectContaining({query_text: 'asthma', strategy_version: 1})]);
-    expect(screen.queryByText(/its import did not start/)).toBeNull();
-  });
-
-  it('a run whose import did not start says in the pane that the search is saved', async () => {
-    const {rows} = start();
-    serveRun(rows, 'failed');
-    await userEvent.click(await findRun());
-    expect(await outcome(/The search is saved, but its import did not start/)).toHaveRole('status');
-    expect(screen.queryByText('Search saved')).toBeNull();
-    await press('Go to Sources');
-    expect(await screen.findByRole('region', {name: 'Databases'})).toBeInTheDocument();
-  });
-
-  it('Run is closed while the query box has a text that was not saved', async () => {
-    start();
-    await findRun();
-    await userEvent.clear(box());
-    expect(run()).toBeDisabled();
-    expect(run()).toHaveAccessibleDescription('Save your changes first.');
-  });
-
-  it('two presses make one run', async () => {
-    const {rows} = start();
-    const sent = serveRun(rows);
-    await clickTwice(await findRun());
-    await outcome('Search saved');
-    expect(window.location.search).toBe(IN_VIEW);
-    expect(sent).toHaveLength(1);
-  });
-
-  it('a lost answer says the search may have been saved', async () => {
-    const {reads} = start();
-    server.use(http.post(RUN_URL, () => lostAnswer()));
-    await userEvent.click(await findRun());
-    expect(await screen.findByRole('alert')).toHaveTextContent('The search may have been saved');
-    expect(window.location.search).toBe(IN_VIEW);
-    expect(screen.queryByText('Search saved')).toBeNull();
-    // Where the person looks for it reads the list again.
-    const before = reads.count;
-    await press('Sources view');
-    await waitFor(() => expect(reads.count).toBeGreaterThan(before));
-  });
-
-  it('a strategy changed meanwhile, by whoever it was: nothing was run, and the new version is loaded', async () => {
-    const {api, pubmed} = start();
-    server.use(http.post(RUN_URL, () => refusal(409, 'STRATEGY_CHANGED')));
-    await findRun();
-    api.stored = strategyRead(textStrategy('theirs'), 2);
-    await userEvent.click(run());
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The strategy changed before this run. Nothing was run.',
-    );
-    await waitFor(() => expect(box()).toHaveValue('theirs'));
-    await waitFor(() => expect(pubmed.checks).toEqual(['asthma', 'theirs']));
-    await act(() => Promise.resolve());
-    expect(screen.getByRole('alert')).toHaveTextContent('Nothing was run.');
-  });
-
-  /** A run whose answer is kept back, and a query edited while it is. */
-  async function editDuringRun(serve: (held: Promise<void>) => void) {
-    let answer = () => {};
-    serve(new Promise<void>((resolve) => (answer = resolve)));
-    await userEvent.click(await findRun());
-    await userEvent.type(box(), ' more');
-    return () => answer();
-  }
 
   it.each([
-    ['pending', 'Search saved'],
-    ['failed', /The search is saved, but its import did not start/],
-  ] as const)('an edit during a run keeps its outcome: import %s', async (importStatus, said) => {
-    const {api, rows} = start();
-    const answer = await editDuringRun((held) => serveRun(rows, importStatus, held));
-    answer();
-    expect(await outcome(said)).toBeVisible();
-    expect(window.location.search).toBe(IN_VIEW);
-    await waitFor(() => expect(api.puts.map((put) => put.document)).toEqual([textStrategy('asthma more')]), {
-      timeout: 3000,
-    });
-    expect(await outcome(said)).toBeVisible();
-  });
-
-  it('a refusal that arrives after an edit is said, until the edit after the next save', async () => {
-    const {api} = start();
-    const answer = await editDuringRun((held) =>
-      server.use(
-        http.post(RUN_URL, async () => {
-          await held;
-          return refusal(409, 'STRATEGY_CHANGED');
-        }),
-      ),
-    );
-    const reads = api.gets;
-    answer();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Nothing was run.');
-    await waitFor(() => expect(api.gets).toBeGreaterThan(reads));
-    // Still the same spell of typing.
-    await userEvent.type(box(), ' text');
-    expect(screen.getByRole('alert')).toHaveTextContent('Nothing was run.');
-    await waitFor(() => expect(screen.getByText('Saved')).toBeInTheDocument(), {timeout: 3000});
-    expect(screen.getByRole('alert')).toBeInTheDocument();
-    await userEvent.type(box(), ' again');
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  it('a run stays busy, and Start over closed, through an edit that is saved and checked', async () => {
-    const {pubmed, rows} = start();
-    let sent: unknown[] = [];
-    const answer = await editDuringRun((held) => (sent = serveRun(rows, 'pending', held)));
-    await waitFor(() => expect(pubmed.checks).toHaveLength(2), {timeout: 3000});
-    const button = await screen.findByRole('button', {name: 'Running...'});
-    await waitFor(() => expect(button).toBeEnabled());
-    expect(button).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('button', {name: 'Start over'})).toBeDisabled();
-    await userEvent.click(button);
-    expect(sent).toHaveLength(1);
-    answer();
-    await outcome('Search saved');
-    expect(window.location.search).toBe(IN_VIEW);
+    ['a pasted query', textStrategy()],
+    ['a strategy in blocks', blocksStrategy(word('asthma'))],
+  ])('above 9,999 it says where to run it in parts, and says nothing of dates: %s', async (_, document) => {
+    start(document, (p) => (p.answer = () => checkRead({count: 23_713})));
+    const pane = within(await screen.findByRole('complementary'));
+    expect(await pane.findByText(sentence(/^23,713 records on/))).toBeInTheDocument();
+    expect(
+      pane.getByText('PubMed gives at most 9,999 records of one search. Sources, in Articles, can run it in parts.'),
+    ).toBeInTheDocument();
+    expect(pane.queryByText(/\[dp\]|publication date|One search can bring in/)).toBeNull();
   });
 
   it('the PubMed notice names showing records', async () => {
     start();
     expect(screen.queryByRole('link', {name: 'NCBI disclaimer and copyright notice'})).toBeNull();
     expect(await screen.findByRole('link', {name: 'NCBI disclaimer and copyright notice'})).toBeInTheDocument();
-    expect(screen.getByText(/Checking, showing records or running sends this text to PubMed/)).toBeInTheDocument();
+    expect(screen.getByText(/^Checking or showing records sends this text to PubMed, at the U\.S\. National Library of Medicine\./)).toBeInTheDocument();
     expect(screen.getByText(/Data from PubMed/)).toBeInTheDocument();
   });
 
-  it('a strategy in blocks is titled by its concepts, and split by a limit of dates', async () => {
-    start(blocksStrategy(word('asthma')), (p) => (p.answer = () => checkRead({count: 23_713})));
-    expect(await screen.findByText(sentence(/^23,713 records on/))).toBeInTheDocument();
-    expect(screen.getByRole('heading', {name: 'PubMed, all concepts together'})).toBeInTheDocument();
-    expect(run()).toHaveAccessibleDescription(/Add a limit of publication dates and run each period in turn\./);
-    expect(screen.queryByText(/\[dp\]/)).toBeNull();
-  });
-
-  it('a run refused as too large says the same of a strategy in blocks', async () => {
+  it('a strategy in blocks is titled by its concepts', async () => {
     start(blocksStrategy(word('asthma')));
-    server.use(
-      http.post(RUN_URL, () =>
-        HttpResponse.json(
-          {ok: false, error: {code: 'SEARCH_TOO_LARGE', message: 'x', details: {count: 10_000, limit: 9999}}},
-          {status: 422},
-        ),
-      ),
-    );
-    await userEvent.click(await findRun());
-    expect(await screen.findByRole('alert')).toHaveTextContent(/limit of publication dates/);
-    expect(screen.getByRole('alert')).not.toHaveTextContent('[dp]');
-  });
-
-  const dated = (): StrategyDocument => {
-    const document = blocksStrategy(word('asthma')) as Extract<StrategyDocument, {mode: 'blocks'}>;
-    const dates = {from_date: '2000-01-01', to_date: null, reason: 'Since then'};
-    return {...document, limits: {languages: null, types: null, humans: null, dates}};
-  };
-  const REPLACE_DATES = 'Remove the limit of publication dates, add one with a shorter period, and run each period in turn.';
-
-  it('with a limit of dates in place, a count too large says to replace it', async () => {
-    start(dated(), (p) => (p.answer = () => checkRead({count: 23_713})));
-    expect(await screen.findByText(REPLACE_DATES)).toBeInTheDocument();
-    expect(run()).toHaveAccessibleDescription(new RegExp(REPLACE_DATES));
-    expect(screen.queryByText(/^Add a limit of publication dates/)).toBeNull();
-  });
-
-  it('with a limit of dates in place, a run refused as too large says the same', async () => {
-    start(dated());
-    server.use(
-      http.post(RUN_URL, () =>
-        HttpResponse.json(
-          {ok: false, error: {code: 'SEARCH_TOO_LARGE', message: 'x', details: {count: 10_000, limit: 9999}}},
-          {status: 422},
-        ),
-      ),
-    );
-    await userEvent.click(await findRun());
-    expect(await screen.findByRole('alert')).toHaveTextContent(REPLACE_DATES);
-  });
-
-  it.each([403, 404])('a run refused with %i says why in the words of the server', async (status) => {
-    start();
-    server.use(
-      http.post(RUN_URL, () =>
-        HttpResponse.json({ok: false, error: {code: 'REFUSED', message: 'Reviewer role required'}}, {status}),
-      ),
-    );
-    await userEvent.click(await findRun());
-    expect(await screen.findByRole('alert')).toHaveTextContent('Reviewer role required');
-  });
-
-  it('a refused run is not left on a page that became read-only', async () => {
-    let canReview = true;
-    serveSearches(() => []);
-    serveStrategy(strategyRead());
-    server.use(
-      http.get(STRATEGY_URL, () =>
-        HttpResponse.json({
-          ok: true,
-          data: {strategy: strategyRead(), concepts: [], keywords: [], can_review: canReview},
-        }),
-      ),
-      http.post(RUN_URL, () => {
-        canReview = false;
-        return HttpResponse.json({ok: false, error: {code: 'FORBIDDEN', message: 'Reviewer role required'}}, {status: 403});
-      }),
-    );
-    servePubmed();
-    renderSearch(STRATEGY_PATH);
-    await userEvent.click(await findRun());
-    expect(await screen.findByText(/You can read the strategy/)).toBeInTheDocument();
-    await act(() => Promise.resolve());
-    expect(screen.queryByRole('alert')).toBeNull();
-    expect(screen.queryByText('Reviewer role required')).toBeNull();
+    expect(await screen.findByRole('heading', {name: 'PubMed, all concepts together'})).toBeInTheDocument();
   });
 
   it('in two columns the pane is never taller than the view, and scrolls by itself', async () => {

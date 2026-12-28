@@ -1,6 +1,6 @@
 ---
-status: approved
-last_reviewed: 2026-12-27
+status: in_progress
+last_reviewed: 2026-12-28
 owner: '@raphaelfh'
 ---
 
@@ -176,7 +176,8 @@ off and says which.
 - "Different from the protocol" has **Compare** beside it, and a menu with **Use the protocol's strategy** (`saved` only): after a
   confirmation the frozen document becomes the working strategy by the normal autosave, known articles and peer review kept.
 - `question_changed`: one line, "The research question changed after this strategy was saved."
-- Not a manager: "A manager saves this to the protocol." Viewer: reads all, checks nothing.
+- Not a manager: "A manager saves this to the protocol." Viewer: reads all, checks nothing. Above the view a reviewer reads "You can edit
+  the strategy. Only project managers can edit the protocol."; a viewer only that they can read the strategy.
 - Save is off, with the reason said, while: the strategy is unsaved or in conflict, the query is empty, a protocol save
   runs, a clash is open, an idea draft is running, or the page holds an unsaved edit of the strategy text, dates or languages
   typed in the document ("Save or discard your edits first.", Go to field; with a text strategy only the strategy text counts,
@@ -222,26 +223,37 @@ Section **Searches** keeps its fields. `search_strategy` shows its text, "Same a
   search has the label, case ignored.
 - PubMed planned: **Run and import N** with the protocol's query (`saved`); `typed`: "The protocol's text was typed by hand"
   with **Check it as a PubMed query** (opens the paste box filled) and, when there is a working strategy, **Run the working
-  strategy** with "Not in the protocol yet. A manager saves it in Search."; `none`: **Run the working strategy** when there is
+  strategy** with "Not in the protocol yet. Save it to the protocol in Search." for who can save to the protocol (as **Save to
+  protocol** in Search), else "Not in the protocol yet. A manager saves it in Search."; while it is not known who can save, only
+  "Not in the protocol yet.", also in the box of **Update search**, whose line follows the answer; `none`: **Run the working strategy** when there is
   one, else **Build a search**. Above 9,999 the run is off, says why, and offers **Split and run in parts**: the paste box with
   the protocol's query and the existing advice. No text tells the person to change the strategy's own dates to split it.
+- A count names its strategy when it is not the protocol's ("Strategy in Search: 812 records"), also above the limit and when
+  a run is refused as too large; the protocol's is on Run. While the
+  paste box is open it alone has Run and the line on what is sent; the box is titled by the action that opened it. A text that a row put in the box is not in the address: after a reload that box is not
+  opened, and the row offers its action again (`searchPanel=filled`; `paste`, the person's own box, opens as before).
 - PubMed also has a row when it is not planned but the protocol holds a query or a working strategy exists, because the workspace runs nothing.
 - For reviewers and managers, opening Sources asks PubMed for the count by itself, once per version, and only for the protocol's query
   (`saved`) or a stored working strategy, never for a typed text. The line on what is sent to PubMed stands under the row.
 - On each return to the view, when the window is looked at again and after a refused or lost run, the protocol's query and the list of searches are
   both read again, and Run is off until both have answered. When a press sends nothing (R7), the row is drawn again and says why: the query
-  changed, PubMed was searched meanwhile, or the two could not be read, with **Try again**, which reads and never runs.
+  changed, PubMed was searched meanwhile, or what could not be read (the protocol, the searches, or both, also in the toast of a person
+  who left), with **Try again**, which reads and never runs.
+- One run of a source at a time in a project: a person who leaves Articles during a run and comes back finds it under way, in the row, the
+  paste box and the ClinicalTrials.gov panel, and nothing sends a second one.
+- What could not be read is named alone (the protocol, the searches, or both) and said once on the page, with one **Try again**: by the open panel that needs it, else by PubMed's row while it
+  waits, else above the rows. A strategy that could not be read is not "no strategy": neither **Build a search** nor "No search yet".
 - Other databases: "Planned · needs its own query", **Log a search** with the source chosen. ClinicalTrials.gov and WHO
   ICTRP always have a row; the ClinicalTrials.gov panel offers the concepts of the protocol's document when `origin` is
   `saved`, else of the working strategy, and says which.
-- `saved` and the working strategy differs: one line, "The strategy in Search is different. Runs use the protocol's
+- `saved` and the working strategy differs: one line, "The strategy in Search is different. Sources uses the protocol's
   query.", **Open Search**.
 - A source with several runs shows the newest; the others fold under "N other runs, also counted in PRISMA"; withdrawn
-  ones listed apart as not counted; an earlier run that failed or is incomplete is said on the parent row.
+  ones listed apart as no longer reported as a source; an earlier run that failed or is incomplete is said on the parent row.
 - Row menu: **Update search** (the protocol's query; says when it differs from the last run and when an end date leaves out
   recent records), **Repeat the exact query**, add file, correct, withdraw.
 - **Add files or log a search**: import files, paste a PubMed query, log a search, search ClinicalTrials.gov.
-- Empty Articles list: adds **Run planned searches** when databases are planned.
+- Empty Articles list: adds **Run planned searches** when databases are planned. It and **Go to Sources** give Sources the focus.
 
 ### 4.4 Old links and leaving
 - Before the section is resolved, with replace: `tab=search&searchTab=strategy` → the Search view; any other `tab=search` →
@@ -279,8 +291,14 @@ Tokens `--pico-population-soft`, `-index-soft`, `-comparator-soft`, `-outcomes-s
 own hue; timing, setting and custom concepts take the free hues in document order and keep them while the page is open;
 from the fifth on, neutral. Always with the position number: concept header, words in titles and abstracts (soft fill and
 underline on every mark; the number only at the first mark of each concept in one title and in one abstract, so that the page
-stays calm), Show the query, "missed by". Sources states: icon, words, 10% tint. Text on a soft fill ≥ 4.5:1 in both themes,
+stays calm), Show the query, "missed by". Above the open query, "This is the saved query, without your last changes." stands only while a save
+failed or the text is one the server refuses. Once a newer version was read, as in a conflict, the saved query is that one, so the line says
+"This is the query as you last read it. The strategy was changed elsewhere." Neither stands during an ordinary save: it would move the page. Sources states: icon, words, 10% tint, that of a failed one of its text
+token, because the dark fill at 10% is nearly the page. Text on a soft fill ≥ 4.5:1 in both themes,
 tested. `frontend-ux` rule 11 is rewritten to allow it.
+A reader hears no number inside a title. An opened record says once, for a reader only, which concepts are marked in it. A copied text has no numbers.
+In forced colours a mark keeps its underline and number on the page's own colour, and the button that is pressed has the system's highlight.
+A print has the light theme whatever the screen has, is as long as what it holds, and leaves the sidebar and the bar of the total out.
 
 ### 4.6 States
 | Where | loading | empty | error | no right |

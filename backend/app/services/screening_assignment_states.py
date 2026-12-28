@@ -132,6 +132,7 @@ def _current_decision(row: ScreeningDecision, settled: bool) -> CurrentDecision:
         created_at=row.created_at,
         rationale=row.rationale,
         ai_visible_at_decision=row.ai_visible_at_decision,
+        sorting_version=row.sorting_version,
         settled=settled,
     )
 
