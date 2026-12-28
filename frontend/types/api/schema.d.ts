@@ -1889,6 +1889,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/screening/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Screening Order
+         * @description The caller's own sorting; nobody else's can be asked for.
+         */
+        get: operations["get_screening_order_api_v1_projects__project_id__screening_order_get"];
+        /**
+         * Put Screening Order
+         * @description Turn the caller's own sorting on or off. Off keeps the order for when it is on again.
+         */
+        put: operations["put_screening_order_api_v1_projects__project_id__screening_order_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/screening/policy": {
         parameters: {
             query?: never;
@@ -5327,6 +5351,23 @@ export interface components {
         ApiResponse_ScreeningConfigRead_: {
             /** @description Response data */
             data?: components["schemas"]["ScreeningConfigRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[ScreeningOrderRead] */
+        ApiResponse_ScreeningOrderRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["ScreeningOrderRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -8978,6 +9019,8 @@ export interface components {
              * @description Searches that brought no records, oldest search date first. None of them is in `counts` or `sources`.
              */
             searches_without_records: components["schemas"]["MethodsSearchWithoutRecords"][];
+            /** @description Null while nobody has chosen who decides. */
+            sorting?: components["schemas"]["MethodsSorting"] | null;
             /**
              * Sources
              * @description The same rows as `counts.identified`.
@@ -9063,6 +9106,32 @@ export interface components {
              * @enum {string}
              */
             source: "pubmed" | "embase" | "central" | "scopus" | "wos" | "lilacs" | "ictrp" | "clinicaltrials" | "other";
+        };
+        /**
+         * MethodsSorting
+         * @description Whether a person's own sorted list brought the records they answered at title and abstract.
+         *
+         *     From the answers that count now, each with what was stored with it. All four are null while
+         *     two people decide and records wait: a figure would tell one how far the other is.
+         */
+        MethodsSorting: {
+            /** Answers */
+            answers: number | null;
+            /**
+             * Sorted Answers
+             * @description Answers on records that a sorted list brought; the others came in random order or are `unrecorded`.
+             */
+            sorted_answers: number | null;
+            /**
+             * Unrecorded
+             * @description Answers given before the order was stored.
+             */
+            unrecorded: number | null;
+            /**
+             * Versions
+             * @description The versions of the sorting behind `sorted_answers`, ascending.
+             */
+            versions: number[] | null;
         };
         /**
          * NearbyTerm
@@ -13367,6 +13436,12 @@ export interface components {
             decision: "include" | "exclude" | "maybe" | "not_retrieved";
             /** Exclusion Reason */
             exclusion_reason?: string | null;
+            /**
+             * From Sorted List
+             * @description The caller's own sorted list brought this record. Only the caller's first answer on a record counts for it; without effect at full text.
+             * @default false
+             */
+            from_sorted_list: boolean;
             /** Rationale */
             rationale?: string | null;
         };
@@ -13391,6 +13466,34 @@ export interface components {
             id: string;
             /** Rationale */
             rationale: string | null;
+        };
+        /**
+         * ScreeningOrderRead
+         * @description The caller's own sorting of the title/abstract records, likely relevant first.
+         *
+         *     ``kept`` and ``excluded`` count the caller's answers as they are now; ``learned_from`` is
+         *     the number of answers the stored order learned from. ``learned_at`` and ``learned_from``
+         *     are null until the first order.
+         */
+        ScreeningOrderRead: {
+            /** Excluded */
+            excluded: number;
+            /** Is On */
+            is_on: boolean;
+            /** Kept */
+            kept: number;
+            /** Learned At */
+            learned_at: string | null;
+            /** Learned From */
+            learned_from: number | null;
+        };
+        /**
+         * ScreeningOrderWrite
+         * @description Turn the caller's own sorting on or off.
+         */
+        ScreeningOrderWrite: {
+            /** Is On */
+            is_on: boolean;
         };
         /** ScreeningOutcomeRead */
         ScreeningOutcomeRead: {
@@ -13514,6 +13617,8 @@ export interface components {
          *     of a full-text row. ``phase`` is the phase the row's status and decisions
          *     come from. ``queue_rank`` is the 0-based position in the returned list: the
          *     phase's queue order, or the merged list's order on a read without ``phase``.
+         *     ``my_place`` is the record's place in the caller's own sorted list, on a title/abstract
+         *     read only: set on every row or on none. The places are not consecutive.
          *     ``held_as_duplicate`` is a ``to_screen`` record that may be a copy of another one, so
          *     it waits outside the queue until a manager settles it; it can still be answered.
          *     ``selected_elsewhere`` is a title/abstract record without an outcome that is selected
@@ -13553,6 +13658,8 @@ export interface components {
             my_decision: ("include" | "exclude" | "maybe" | "not_retrieved") | null;
             /** My Exclusion Reason */
             my_exclusion_reason: string | null;
+            /** My Place */
+            my_place?: number | null;
             /** Outcome */
             outcome: ("include" | "exclude" | "maybe" | "not_retrieved") | null;
             /** Outcome Exclusion Reason */
@@ -13598,13 +13705,17 @@ export interface components {
          *     order, the full-text row replacing the title/abstract one once the article is
          *     in full text; ``reviewer_count`` is the title/abstract count (null while nobody has
          *     chosen who decides), and the removed duplicates are listed by id only in ``removed_duplicate_ids`` (empty on a
-         *     phased read). ``undoable`` belongs to a phase: null without one.
+         *     phased read). ``undoable`` belongs to a phase: null without one. ``my_order_at`` is when
+         *     the caller's own sorted list, which the rows' ``my_place`` belong to, was learned; null
+         *     when the rows have no place.
          */
         ScreeningRecordsRead: {
             /** Exclusion Reasons */
             exclusion_reasons: string[];
             /** Inclusion Criteria */
             inclusion_criteria: string[];
+            /** My Order At */
+            my_order_at?: string | null;
             /** Phase */
             phase: ("title_abstract" | "full_text") | null;
             /**
@@ -20035,6 +20146,86 @@ export interface operations {
             };
             /** @description Project not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_screening_order_api_v1_projects__project_id__screening_order_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningOrderRead_"];
+                };
+            };
+            /** @description Reviewer role required in the project */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    put_screening_order_api_v1_projects__project_id__screening_order_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreeningOrderWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ScreeningOrderRead_"];
+                };
+            };
+            /** @description Reviewer role required in the project */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

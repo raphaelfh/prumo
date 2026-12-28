@@ -1,15 +1,31 @@
-/** The home's quiet rows, written as sentences: who decides, all records, the Methods text. */
+/** The home's quiet rows, written as sentences: who decides, the reading order, all records, the Methods text. */
 import {ChevronRight} from 'lucide-react';
 
 import {t} from '@/lib/copy';
 import type {Decides} from '@/lib/screening/home';
+import type {ScreeningOrderRead} from '@/services/screeningService';
 
 const DECIDES = {one_person: 'decidesOne', two_people: 'decidesTwo'} as const;
 const COUNT = new Intl.NumberFormat('en-US');
 
+/** The answers of each kind before the first order. */
+const EACH = 5;
+
+/** In which order this person reads. Fewer than 5 and 5 after an order, by Undo, keep the order there is. */
+function orderText({is_on: isOn, learned_at: learnedAt, learned_from: from, kept, excluded}: ScreeningOrderRead): string {
+  if (!isOn) return t('screeningHome', 'orderOff');
+  if (learnedAt !== null) return t('screeningHome', 'orderSorted').replace('{{n}}', COUNT.format(from ?? 0));
+  if (kept >= EACH && excluded >= EACH) return t('screeningHome', 'orderDue');
+  return t('screeningHome', 'orderLearning')
+    .replace('{{kept}}', COUNT.format(kept))
+    .replace('{{excluded}}', COUNT.format(excluded));
+}
+
 interface HomeRowsProps {
   /** Who decides in the phase of the home; null while nothing is chosen. */
   decides: Decides | null;
+  /** The person's own sorting; left out where nobody reads by it. */
+  order?: ScreeningOrderRead;
   answered: number;
   total: number;
   onSetup: () => void;
@@ -17,10 +33,11 @@ interface HomeRowsProps {
   onMethods: () => void;
 }
 
-export function HomeRows({decides, answered, total, onSetup, onAllRecords, onMethods}: HomeRowsProps) {
+export function HomeRows({decides, order, answered, total, onSetup, onAllRecords, onMethods}: HomeRowsProps) {
   const who = decides === null || decides === 'none' ? 'decidesUnchosen' : DECIDES[decides];
   const rows = [
     {label: t('screeningHome', 'rowWho'), text: t('screeningHome', who), onClick: onSetup},
+    ...(order ? [{label: t('screeningHome', 'rowOrder'), text: orderText(order), onClick: onSetup}] : []),
     {
       label: t('screeningHome', 'rowAll'),
       text: t('screeningHome', 'allAnswered')

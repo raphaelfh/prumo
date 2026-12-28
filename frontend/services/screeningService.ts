@@ -21,12 +21,16 @@ export type ScreeningCalibrationRead = components['schemas']['ScreeningCalibrati
 export type CalibrationKeyRead = components['schemas']['CalibrationKeyRead'];
 export type ScreeningAiStateRead = components['schemas']['ScreeningAiStateRead'];
 export type ScreeningAiRunRead = components['schemas']['ScreeningAiRunRead'];
-export type ScreeningDecisionCreate = components['schemas']['ScreeningDecisionCreate'];
+type GeneratedDecision = components['schemas']['ScreeningDecisionCreate'];
+/** The generated type makes a field with a server default required; left out, it is false. */
+export type ScreeningDecisionCreate = Omit<GeneratedDecision, 'from_sorted_list'> &
+  Partial<Pick<GeneratedDecision, 'from_sorted_list'>>;
 export type ScreeningArbitrationCreate = components['schemas']['ScreeningArbitrationCreate'];
 export type ScreeningUndo = components['schemas']['ScreeningUndo'];
 export type ScreeningUndoResult = components['schemas']['ScreeningUndoResult'];
 export type PrismaCountsRead = components['schemas']['PrismaCountsRead'];
 export type ScreeningRecordsRead = components['schemas']['ScreeningRecordsRead'];
+export type ScreeningOrderRead = components['schemas']['ScreeningOrderRead'];
 export type ScreeningRecordRow = components['schemas']['ScreeningRecordRow'];
 export type ScreeningPhase = ScreeningRecordRow['phase'];
 
@@ -91,6 +95,26 @@ export function fetchScreeningRecords(
   return toResult(
     () => apiClient<ScreeningRecordsRead>(`/api/v1/projects/${projectId}/screening/records${query}`),
     'screeningService.fetchScreeningRecords',
+  );
+}
+
+/** The caller's own sorting of the title/abstract records, likely relevant first. 403 for a viewer. */
+export function fetchScreeningOrder(projectId: string): Promise<ErrorResult<ScreeningOrderRead>> {
+  return toResult(
+    () => apiClient<ScreeningOrderRead>(`/api/v1/projects/${projectId}/screening/order`),
+    'screeningService.fetchScreeningOrder',
+  );
+}
+
+/** Turns the caller's own sorting on or off, for nobody else. 403 for a viewer. */
+export function setScreeningOrder(projectId: string, isOn: boolean): Promise<ErrorResult<ScreeningOrderRead>> {
+  return toResult(
+    () =>
+      apiClient<ScreeningOrderRead>(`/api/v1/projects/${projectId}/screening/order`, {
+        method: 'PUT',
+        body: {is_on: isOn},
+      }),
+    'screeningService.setScreeningOrder',
   );
 }
 

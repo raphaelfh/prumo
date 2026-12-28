@@ -29,6 +29,7 @@ from app.models.screening import (
     ScreeningArbitration,
     ScreeningAssignment,
     ScreeningDecision,
+    ScreeningOrder,
     ScreeningPolicy,
 )
 from app.services.project_delete_service import delete_project_row
@@ -455,6 +456,7 @@ async def test_every_foreign_key_leads_an_index(db_session: AsyncSession) -> Non
                     "'public.screening_decisions'::regclass, "
                     "'public.screening_arbitrations'::regclass, "
                     "'public.screening_policies'::regclass, "
+                    "'public.screening_orders'::regclass, "
                     "'public.article_duplicate_verdicts'::regclass, "
                     "'public.article_duplicate_pairs'::regclass, "
                     "'public.article_duplicate_checks'::regclass) "
@@ -890,3 +892,99 @@ async def test_deleting_a_record_or_project_drops_its_waiting_pairs_and_check(
         await _count_for(db_session, "article_duplicate_checks", "project_id", SEED.primary_project)
         == 0
     )
+
+
+# --- One person's order and the mark on the answer (screening_orders) -----------
+
+
+def _order(**values: Any) -> ScreeningOrder:
+    return ScreeningOrder(
+        **{"project_id": SEED.primary_project, "person_id": SEED.primary_profile, **values}
+    )
+
+
+def _learned() -> dict[str, Any]:
+    now = datetime.now(UTC)
+    return {
+        "assignment_ids": [uuid4()],
+        "learned_at": now,
+        "learned_through": now,
+        "learned_from": 10,
+        "version": 1,
+    }
+
+
+async def test_screening_orders_are_closed_to_the_client_roles(db_session: AsyncSession) -> None:
+    posture = await db_session.execute(
+        text(
+            "SELECT relrowsecurity, (SELECT count(*) FROM pg_policies WHERE schemaname = 'public' "
+            "AND tablename = 'screening_orders') FROM pg_class "
+            "WHERE oid = 'public.screening_orders'::regclass"
+        )
+    )
+    assert tuple(posture.one()) == (True, 0)
+    for role in ("authenticated", "anon"):
+        for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE"):
+            assert not await _privilege(db_session, role, "screening_orders", privilege)
+
+
+async def test_an_order_is_stored_whole_or_not_at_all(db_session: AsyncSession) -> None:
+    for missing in _learned():
+        partial = {name: value for name, value in _learned().items() if name != missing}
+        with pytest.raises(IntegrityError, match="ck_screening_orders_learned_together"):
+            async with db_session.begin_nested():
+                db_session.add(_order(**partial))
+                await db_session.flush()
+    for name in ("learned_from", "version"):
+        with pytest.raises(IntegrityError, match=f"ck_screening_orders_{name}"):
+            async with db_session.begin_nested():
+                db_session.add(_order(**{**_learned(), name: -1}))
+                await db_session.flush()
+
+    asked_only = _order(requested_at=datetime.now(UTC))
+    db_session.add(asked_only)
+    await db_session.flush()
+    await db_session.refresh(asked_only)
+    assert asked_only.is_on is True
+    for name, value in _learned().items():
+        setattr(asked_only, name, value)
+    await db_session.flush()
+
+
+@pytest.mark.parametrize("gone", ["project", "person"])
+async def test_an_order_goes_with_its_project_or_person(
+    db_session: AsyncSession, gone: str
+) -> None:
+    project_id = await make_project(db_session)
+    person_id = await add_member(db_session, project_id, "reviewer")
+    db_session.add(_order(project_id=project_id, person_id=person_id, **_learned()))
+    await db_session.flush()
+
+    if gone == "project":
+        await delete_project_row(db_session, project_id)
+    else:
+        await db_session.execute(
+            text("DELETE FROM public.profiles WHERE id = :id"), {"id": str(person_id)}
+        )
+    assert await _count_for(db_session, "screening_orders", "person_id", person_id) == 0
+
+
+async def test_an_answer_stores_the_version_of_its_list_or_nothing(
+    db_session: AsyncSession,
+) -> None:
+    assignment = await _assignment(db_session)
+    not_recorded = await _decision(db_session, assignment.id)
+    await db_session.refresh(not_recorded)
+    assert not_recorded.sorting_version is None
+
+    with pytest.raises(IntegrityError, match="ck_screening_decisions_sorting_version"):
+        async with db_session.begin_nested():
+            db_session.add(
+                ScreeningDecision(
+                    assignment_id=assignment.id,
+                    reviewer_id=SEED.primary_profile,
+                    decision="include",
+                    sorting_version=-1,
+                )
+            )
+            await db_session.flush()

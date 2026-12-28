@@ -173,8 +173,8 @@ function holdAnswer(phase: ScreeningPhase = 'title_abstract'): AnswerQueue {
       ended: () => undefined,
     }),
   );
-  const record = (id: string, rank: number) => ({id, articleId: id, name: id, rank, awaitsMe: true, queued: true});
-  queue.list({records: [record('a1', 1), record('a2', 2), record('a3', 3)], undoable: null, started: true, begun: queue.mark()});
+  const record = (id: string, rank: number) => ({id, articleId: id, name: id, rank, order: null, awaitsMe: true, queued: true});
+  queue.list({records: [record('a1', 1), record('a2', 2), record('a3', 3)], order: null, undoable: null, started: true, begun: queue.mark()});
   queue.answer('a1', {decision: 'include'});
   return queue;
 }

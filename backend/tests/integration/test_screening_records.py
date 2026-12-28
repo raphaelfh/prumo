@@ -54,6 +54,7 @@ _WIRE_FIELDS = {
     "assignment_id",
     "phase",
     "queue_rank",
+    "my_place",
     "title",
     "first_author",
     "publication_year",

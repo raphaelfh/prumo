@@ -37,6 +37,7 @@ _WIRE_FIELDS = {
     "assignment_id",
     "phase",
     "queue_rank",
+    "my_place",
     "title",
     "first_author",
     "publication_year",
@@ -211,6 +212,7 @@ def _service(
     monkeypatch.setattr(module, "load_policy", AsyncMock(return_value=_policy(counts)))
     monkeypatch.setattr(module, "screening_roles", AsyncMock(return_value=ROLES))
     monkeypatch.setattr(module, "held_copies", AsyncMock(return_value={}))
+    monkeypatch.setattr(module.ScreeningOrderService, "order_for", AsyncMock(return_value=None))
     monkeypatch.setattr(module, "assignment_states", AsyncMock(return_value=_Every()))
     monkeypatch.setattr(module, "selected_without_outcome", AsyncMock(return_value=set()))
     monkeypatch.setattr(module, "load_inclusion_criteria", AsyncMock(return_value=["Adults"]))

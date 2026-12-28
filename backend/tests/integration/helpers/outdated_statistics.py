@@ -78,8 +78,8 @@ async def rereads(db: AsyncSession, read: Callable[[], Awaitable[Any]]) -> list[
     """What the statements of ``read`` do again for each row, other than one lookup by its key.
 
     Each is a step whose cost is the rows of one table times those of another once the planner
-    guesses wrong: a join inside a subquery run per row, or a table read per row by no index or
-    by the project's alone.
+    guesses wrong: a join inside a subquery run per row, two reads joined by comparing every
+    pair of their rows, or a table read per row by no index or by the project's alone.
     """
     conn = await db.connection()
     sent: list[tuple[str, Any]] = []
@@ -115,6 +115,8 @@ def _repeated(node: dict[str, Any], hashed: set[str], *, per_row: bool) -> Itera
     kind, table = node["Node Type"], node.get("Relation Name")
     if per_row and (kind == "Nested Loop" or kind.endswith("Join")):
         yield f"{kind} for each row"
+    if kind == "Nested Loop" and " = " in (compared := node.get("Join Filter", "")):
+        yield f"{kind} of every pair of rows, by {compared}"
     if per_row and table and not _ROW_KEY.search(_conditions(node)):
         yield f"{kind} of {table} for each row, by {_conditions(node) or 'no key'}"
     for child in node.get("Plans", ()):

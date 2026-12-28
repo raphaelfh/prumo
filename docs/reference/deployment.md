@@ -1,6 +1,6 @@
 ---
 status: stable
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 owner: '@raphaelfh'
 ---
 
@@ -448,6 +448,11 @@ schema step: this image reads the pairs, and its next check replaces them.
 boot on this schema, and could not read a pair with the label. Stop web and worker, run
 `alembic downgrade 0117_feedback_report_source` with the **new** image, then start the previous
 one. The waiting pairs with the label go; every answer stays.
+
+**After sorting** (migration 0119), roll forward: an older web image exits at boot, and going
+back past 0119, which the step above now also does, loses every person's order and the mark of
+which answers a sorted list brought. The answers stay. A worker that does not know the task yet
+drops it; an answer asks again after five minutes.
 
 ## Backups
 

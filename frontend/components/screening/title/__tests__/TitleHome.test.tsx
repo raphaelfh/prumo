@@ -371,7 +371,7 @@ describe('TitleHome', () => {
         void answerQueueOf('u1', 'p1', 'title_abstract', () => {
           throw new Error('the home made it');
         }).change(
-          {id: last.assignment_id, articleId: last.article_id, name: 'Barros 2022', rank: 1},
+          {id: last.assignment_id, articleId: last.article_id, name: 'Barros 2022', rank: 1, order: null},
           {decision: 'exclude'},
         );
       });

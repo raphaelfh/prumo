@@ -72,6 +72,17 @@ describe('CalibrationReport', () => {
     expect(within(region).getByText(/first 10 records/)).toBeInTheDocument();
   });
 
+  it('says why the sample ends where a sorted list began', async () => {
+    renderReport();
+    const region = await loaded();
+    expect(
+      within(region).getByText(
+        'Only records read in random order count, so the sample ends at the first one that a sorted list brought. ' +
+          'To let it grow further, each person turns off Likely relevant first in Setup before keeping 5 and excluding 5.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('shows the 2x2 table with headers', async () => {
     renderReport();
     const table = await screen.findByRole('table', {name: 'Reviewers against the AI'});

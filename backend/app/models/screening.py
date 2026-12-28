@@ -1,10 +1,11 @@
-"""Screening: assignments, reviewer decisions, arbitrations, who decides.
+"""Screening: assignments, reviewer decisions, arbitrations, who decides, each person's order.
 
 Backend-only tables (RLS deny-all, no PostgREST read path): blind review needs
 the API to decide what each reviewer sees. Decisions, arbitrations and policies
 are append-only; the current one is the latest row per coordinate, ordered by a
 ``created_at`` that defaults to ``clock_timestamp()`` (the INSERT), not ``now()``
 (the transaction start, which a writer waiting on the assignment lock predates).
+``ScreeningOrder`` is working state and is written over.
 """
 
 from __future__ import annotations
@@ -20,12 +21,16 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
+    SmallInteger,
     Text,
     UniqueConstraint,
     false,
     func,
+    true,
 )
 from sqlalchemy import text as sql_text
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -109,12 +114,16 @@ class ScreeningDecision(Base, UUIDMixin):
     ai_visible_at_decision: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=false()
     )
+    # Whether a sorted list brought the record: null = not recorded, 0 = no, else the
+    # version of the sorting (``screening_sorting.SORTING_VERSION``).
+    sorting_version: Mapped[int | None] = mapped_column(SmallInteger)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.clock_timestamp()
     )
 
     __table_args__ = (
         CheckConstraint(_DECISION_CHECK, name="decision"),
+        CheckConstraint("sorting_version >= 0", name="sorting_version"),
         CheckConstraint(_REASON_CHECK, name="reason_on_exclude"),
         CheckConstraint(_AI_FLAG_CHECK, name="ai_flag"),
         CheckConstraint(
@@ -262,3 +271,43 @@ Index(
     ScreeningPolicy.created_at.desc(),
     ScreeningPolicy.id.desc(),
 )
+
+
+class ScreeningOrder(Base):
+    """One person's own order of the title/abstract records of one project, learned from that
+    person's answers only. No response gives it, or whether it is on, to anyone else."""
+
+    __tablename__ = "screening_orders"
+
+    project_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("public.projects.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    person_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("public.profiles.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    is_on: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=true())
+    # A learning is asked for and has not ended; past five minutes it is taken for lost.
+    requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The learned list, all null until the first one.
+    assignment_ids: Mapped[list[UUID] | None] = mapped_column(ARRAY(PG_UUID(as_uuid=True)))
+    learned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The time of the newest answer it learned from.
+    learned_through: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    learned_from: Mapped[int | None] = mapped_column(Integer)
+    version: Mapped[int | None] = mapped_column(SmallInteger)
+
+    __table_args__ = (
+        CheckConstraint(
+            "num_nulls(assignment_ids, learned_at, learned_through, learned_from, version) "
+            "IN (0, 5)",
+            name="learned_together",
+        ),
+        CheckConstraint("learned_from >= 0", name="learned_from"),
+        CheckConstraint("version >= 0", name="version"),
+        Index("ix_screening_orders_person_id", "person_id"),
+        {"schema": "public"},
+    )

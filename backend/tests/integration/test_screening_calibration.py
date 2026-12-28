@@ -128,6 +128,17 @@ async def _world(
     return World(project_id, reviewer, assignments)
 
 
+async def _mark(
+    db: AsyncSession, assignment: UUID, version: int, *, by: UUID | None = None
+) -> None:
+    """What a sorted list left on the record's answers, or on ``by``'s."""
+    stmt = update(ScreeningDecision).where(ScreeningDecision.assignment_id == assignment)
+    if by is not None:
+        stmt = stmt.where(ScreeningDecision.reviewer_id == by)
+    await db.execute(stmt.values(sorting_version=version))
+    db.expire_all()
+
+
 async def test_matches_the_hand_computed_two_by_two(db_session: AsyncSession) -> None:
     human = ["include"] * 5 + ["exclude"] * 5
     ai = ["include"] * 4 + ["exclude"] + ["exclude"] * 3 + ["include"] * 2
@@ -161,6 +172,38 @@ async def test_the_prefix_stops_at_the_first_ai_exposed_outcome(db_session: Asyn
     (key,) = data["keys"]
     assert data["prefix_size"] == 3
     assert (key["tp"], key["fn"], key["fp"], key["tn"]) == (2, 0, 0, 1)
+
+
+async def test_the_prefix_ends_at_the_first_record_a_sorted_list_brought(
+    db_session: AsyncSession,
+) -> None:
+    """Though it is decided with the AI hidden. The answers before it, from the random order or
+    of before that was recorded, count."""
+    world = await _world(db_session, ["include", "exclude", None, "exclude"], ["include"] * 4)
+    await _mark(db_session, world.assignments[1], 0)
+    await add_decision(
+        db_session, world.assignments[2], world.reviewer, "include", sorting_version=1
+    )
+
+    data = await _get(db_session, MANAGER, world.project_id)
+
+    (key,) = data["keys"]
+    assert data["prefix_size"] == 2
+    assert (key["tp"], key["fn"], key["fp"], key["tn"]) == (1, 0, 1, 0)
+
+
+@pytest.mark.parametrize("ruled", [False, True])
+async def test_one_of_two_answers_from_a_sorted_list_ends_the_prefix(
+    db_session: AsyncSession, ruled: bool
+) -> None:
+    world = await _dual_world(db_session, ["include"] * 3, ["include"] * 3)
+    await _mark(db_session, world.assignments[1], 1, by=world.reviewer)
+    if ruled:
+        await add_ruling(db_session, world.assignments[1], MANAGER, "include")
+
+    data = await _get(db_session, MANAGER, world.project_id)
+
+    assert data["prefix_size"] == 1
 
 
 async def test_the_prefix_stops_at_a_pending_record(db_session: AsyncSession) -> None:

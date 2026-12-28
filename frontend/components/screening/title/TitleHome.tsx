@@ -4,6 +4,8 @@
  * set-up step stands before the button, whatever is chosen. The tab holds the panel and the
  * duplicate check.
  *
+ * Title & abstract says in which order this person reads, while something is left.
+ *
  * Full text also says how many of what is left have no PDF, with the way to add them, and why
  * there is nothing to read: nobody has chosen, no full-text step, or nothing kept yet.
  */
@@ -19,6 +21,7 @@ import {useAuth} from '@/contexts/AuthContext';
 import {useAnswerQueue, useNewRefusal} from '@/hooks/screening/useAnswerQueue';
 import type {DuplicateCheckRequest} from '@/hooks/screening/useDuplicates';
 import {useScreeningCounts} from '@/hooks/screening/useScreeningCounts';
+import {useScreeningOrder} from '@/hooks/screening/useScreeningOrder';
 import {screeningRecordsQueryOptions, useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useIsPhone} from '@/hooks/use-mobile';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
@@ -40,6 +43,7 @@ import {inMyQueue, isReadOnly} from '@/lib/screening/records';
 import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
 import type {
   ScreeningConfigRead,
+  ScreeningOrderRead,
   ScreeningPhase,
   ScreeningRecordRow,
   ScreeningRecordsRead,
@@ -156,6 +160,9 @@ function ReadHome(props: TitleHomeProps) {
       !viewer && state.data && isWaiting(homeCounts(state.data.rows)) ? WAITING_READ_MS : false,
   });
 
+  // Asked for beside the records, so that its row does not come after the others.
+  const {data: order} = useScreeningOrder(projectId, phase === 'title_abstract' && config.can_review);
+
   if (records.data === undefined) {
     return (
       <WithoutRows {...props}>
@@ -178,14 +185,15 @@ function ReadHome(props: TitleHomeProps) {
       </WithoutRows>
     );
   }
-  return <Home {...props} list={records.data} />;
+  return <Home {...props} list={records.data} order={order} />;
 }
 
 interface HomeProps extends TitleHomeProps {
   list: ScreeningRecordsRead;
+  order: ScreeningOrderRead | undefined;
 }
 
-function Home({phase, projectId, config, list, check, request, onSetup, onMethods}: HomeProps) {
+function Home({phase, projectId, config, list, order, check, request, onSetup, onMethods}: HomeProps) {
   const viewer = isReadOnly(config);
   const userId = useAuth().user?.id ?? '';
   const phone = useIsPhone();
@@ -370,6 +378,7 @@ function Home({phase, projectId, config, list, check, request, onSetup, onMethod
           {config.can_manage && <DuplicateCheckLine check={check} request={request} />}
           <HomeRows
             decides={whoDecides(config)[phase]}
+            order={left > 0 ? order : undefined}
             answered={viewer ? decided : answered}
             total={total}
             onSetup={onSetup}

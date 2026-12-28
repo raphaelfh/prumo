@@ -10,7 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article_duplicate import ArticleDuplicateVerdict
-from app.models.screening import ScreeningPolicy
+from app.models.screening import ScreeningOrder, ScreeningPolicy
 from app.schemas.external_selection import ExternalSelectionWrite
 from app.services import external_selection_service as selection
 from app.services.duplicate_check_service import DuplicateCheckService
@@ -28,6 +28,7 @@ from tests.integration.helpers.screening_fixtures import (
     make_screening_article,
     remove_duplicate,
     set_policy,
+    withdraw_decision,
 )
 from tests.integration.helpers.search_events import (
     add_event,
@@ -546,6 +547,92 @@ async def test_at_full_text_a_report_found_later_is_not_a_difference_but_two_rea
     phase = body["data"]["full_text"]
     assert phase["decided_by_two"] == 2
     assert _settled(phase) == (1, 0)
+
+
+def _sorting(
+    answers: int | None = None,
+    sorted_answers: int | None = None,
+    unrecorded: int | None = None,
+    versions: list[int] | None = None,
+) -> dict:
+    return {
+        "answers": answers,
+        "sorted_answers": sorted_answers,
+        "unrecorded": unrecorded,
+        "versions": versions,
+    }
+
+
+async def _records(db: AsyncSession, project_id: UUID, count: int) -> list[UUID]:
+    articles = [await make_screening_article(db, project_id) for _ in range(count)]
+    return await enroll_articles(db, project_id, articles, by=MANAGER)
+
+
+async def test_the_order_is_counted_from_the_stored_answers(db_session: AsyncSession) -> None:
+    """One person decides, so the figures show at any time."""
+    db = db_session
+    project_id = await make_project(db)
+    a = await add_member(db, project_id, "reviewer")
+    b = await add_member(db, project_id, "reviewer")
+    nobody_chose = await _facts(db, project_id)
+    assert nobody_chose[1]["data"]["sorting"] is None
+    await set_policy(db, project_id, title_abstract="one_person", full_text="one_person")
+    _, body = await _facts(db, project_id)
+    assert body["data"]["sorting"] == _sorting(0, 0, 0, [])
+
+    first, second, third, changed, old, undone, removed, _unread = await _records(db, project_id, 8)
+    await add_decision(db, first, a, "include", sorting_version=0)
+    await add_decision(db, second, a, "maybe", sorting_version=2)
+    await add_decision(db, third, b, "exclude", sorting_version=1)
+    before = await _clock(db) - timedelta(minutes=90)
+    await add_decision(db, changed, a, "include", sorting_version=1, created_at=before)
+    await add_decision(db, changed, a, "exclude", sorting_version=1)
+    await add_decision(db, old, a, "exclude")
+    taken_back = await add_decision(db, undone, a, "include", sorting_version=1)
+    await withdraw_decision(db, undone, a, taken_back)
+    await add_decision(db, removed, a, "include", sorting_version=1)
+    [article] = (
+        await db.execute(
+            text("SELECT article_id FROM public.screening_assignments WHERE id = :i"),
+            {"i": str(removed)},
+        )
+    ).scalars()
+    kept = await make_screening_article(db, project_id)
+    await remove_duplicate(db, project_id, article, kept)
+
+    _, body = await _facts(db, project_id)
+    assert body["data"]["title_abstract"]["waiting"] > 0
+    assert body["data"]["sorting"] == _sorting(5, 3, 1, [1, 2])
+
+    db.add(ScreeningOrder(project_id=project_id, person_id=a, is_on=False))
+    await db.flush()
+    _, off = await _facts(db, project_id)
+    assert off["data"] == body["data"], "turned off later changes nothing"
+
+
+async def test_two_people_get_no_figure_while_records_wait(db_session: AsyncSession) -> None:
+    """Else it would tell one how far the other is."""
+    db = db_session
+    project_id = await make_project(db)
+    a = await add_member(db, project_id, "reviewer")
+    b = await add_member(db, project_id, "reviewer")
+    await set_policy(db, project_id, title_abstract="two_people")
+    records = await _records(db, project_id, 50)
+    for record in records:
+        await add_decision(db, record, a, "include", sorting_version=0)
+    _, none = await _facts(db, project_id, a)
+    assert none["data"]["sorting"] == _sorting()
+
+    for record in records:
+        await add_decision(db, record, b, "exclude", sorting_version=1, created_at=await _clock(db))
+    _, fifty = await _facts(db, project_id, a)
+    assert fifty["data"] == none["data"]
+
+    for record in records:
+        await add_ruling(db, record, a, "include")
+    _, done = await _facts(db, project_id, a)
+    assert done["data"]["title_abstract"]["waiting"] == 0
+    assert done["data"]["sorting"] == _sorting(100, 50, 0, [1])
 
 
 async def _title_abstract_phase(db: AsyncSession, project_id: UUID, assignment: UUID) -> str:
