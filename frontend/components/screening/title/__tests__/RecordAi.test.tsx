@@ -25,6 +25,7 @@ import {stopAnswerClock} from '@/test/helpers/answerClock';
 import {
   address, backend, button, CHANGEABLE, key, listRow, live, mine, mount, ONE, outcome, pause, peer, reading, TWO,
 } from '@/test/helpers/openedRecord';
+import {PROTOCOL, serveTerms} from '@/test/helpers/keyTerms';
 import {FOUND, serveAi} from '@/test/helpers/screeningAi';
 import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 
@@ -231,6 +232,17 @@ describe('Look again', () => {
     expect(screen.queryByRole('button', {name: 'Adults walked'})).toBeNull();
     key('1');
     expect(lit()).toEqual([]);
+  });
+
+  it('with findings open the key terms turn grey, and a digit lights the quote', async () => {
+    serveTerms(PROTOCOL);
+    await look();
+    await screen.findByRole('button', {name: 'Adults walked'});
+    const marks = () => [...document.querySelectorAll('[data-key-term]')];
+    await waitFor(() => expect(marks().length).toBeGreaterThan(0));
+    marks().forEach((mark) => expect(mark).toHaveClass('decoration-muted-foreground'));
+    key('1');
+    expect(lit()).toEqual(['Adults walked']);
   });
 
   it('a digit lights the first quote of its criterion, and the same one again turns it off', async () => {
