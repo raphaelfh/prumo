@@ -59,10 +59,6 @@ export const screeningKeys = {
   prisma: (projectId: string) => [...screeningKeys.project(projectId), 'prisma'] as const,
   /** The Overview projection: under `project`, so every screening write refreshes it. */
   overview: (projectId: string) => [...screeningKeys.project(projectId), 'overview'] as const,
-  /** The AI pre-screen state (active or latest run, visibility): under `project`, so every screening write refreshes it. */
-  aiState: (projectId: string) => [...screeningKeys.project(projectId), 'ai-state'] as const,
-  /** The calibration read: under `project`, so every screening write (a decision, a run) refreshes it. */
-  calibration: (projectId: string) => [...screeningKeys.project(projectId), 'calibration'] as const,
   /** The consensus quality summary of a scope and template: under `project`, so every screening write refreshes it. */
   qualitySummary: (projectId: string, scope: ListScope, templateId: string | null) =>
     [...screeningKeys.project(projectId), 'quality-summary', scope, templateId] as const,

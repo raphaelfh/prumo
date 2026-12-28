@@ -25,7 +25,6 @@
  * because that save is what starts screening. `close` (another account) drops everything: nothing
  * more is sent, and a late response changes nothing.
  */
-import {ApiError} from '@/integrations/api/client';
 import {
   bodyOf,
   canTake,
@@ -37,7 +36,7 @@ import {
   type Sent,
   type Write,
 } from '@/lib/screening/answerWrite';
-import {answerFailure, RECORD_CHANGED, SETTLED_BY_COLLEAGUE} from '@/lib/screening/errors';
+import {answerFailure, SETTLED_BY_COLLEAGUE} from '@/lib/screening/errors';
 import {createQueueList, type ListedRecord, type RecordRef} from '@/lib/screening/queueList';
 import {recordName} from '@/lib/screening/recordMeta';
 import type {
@@ -63,8 +62,6 @@ export interface GivenAnswer {
   exclusionReason?: string | null;
   /** As it stood on screen; one edited after a failure is read from `notes` by Retry. */
   note?: string;
-  /** The suggestion that was on screen, if one was. */
-  aiSuggestionId?: string | null;
 }
 
 /** An answer given outside the queue. */
@@ -471,9 +468,7 @@ export function createAnswerQueue(deps: AnswerQueueDeps): AnswerQueue {
       const theirs = settledByColleague(write, read);
       const takes = canTake(write, read);
       if (theirs) return {is: takes && theirs.code !== SETTLED_BY_COLLEAGUE ? 'again' : 'refused', error: theirs};
-      if (takes) return {is: 'again', error};
-      const isSuggestion = error instanceof ApiError && error.code === 'SCREENING_AI_SUGGESTION_STALE';
-      return {is: 'refused', error: isSuggestion ? new ApiError(RECORD_CHANGED, 'changed', 409) : error};
+      return {is: takes ? 'again' : 'refused', error};
     } catch (unreadable) {
       // Not read again, so nobody may be told that it was. Retry reads it first.
       return {is: 'failed', error: unreadable};

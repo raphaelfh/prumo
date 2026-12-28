@@ -264,7 +264,7 @@ function Navigator() {
 const request = {requesting: false, requestFailed: false, request: vi.fn(), stopped: false, retry: vi.fn()};
 function Screens({cfg}: {cfg: ScreeningConfigRead}) {
   const [params] = useSearchParams();
-  const {view, phase, record} = screeningPlace(params, {canManage: false, chosen: true});
+  const {view, phase, record} = screeningPlace(params, {canManage: false});
   let page = (
     <TitleHome phase="title_abstract" projectId="p1" config={cfg} check={undefined} request={request} onSetup={vi.fn()} onMethods={vi.fn()} />
   );

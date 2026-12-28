@@ -47,7 +47,6 @@ function fakeServer() {
     /** The ruling that stands, by record. */
     rulingIds: new Map<string, string>(),
     canResolve: false,
-    suggestion: null as string | null,
     /** The exclusion reasons offered; null takes any. */
     reasons: null as string[] | null,
     failures: [] as Array<Failure | null>,
@@ -101,7 +100,6 @@ function fakeServer() {
       if (reason !== null && server.reasons?.includes(reason) === false) throw refusal('SCREENING_UNKNOWN_EXCLUSION_REASON');
       if (server.byOthers.has(id)) throw refusal('SCREENING_REVIEWER_CAP');
       if (mine && server.twoPeople) throw refusal('SCREENING_DECISION_FINAL');
-      if (body.ai_suggestion_id && body.ai_suggestion_id !== server.suggestion) throw refusal('SCREENING_AI_SUGGESTION_STALE');
       server.log.push(`${id}:${inWords(body)}`);
       server.marks.push(`${id}:${body.from_sorted_list ?? 'left out'}`);
       server.counted.set(id, {
@@ -207,7 +205,7 @@ export function start(options: {started?: boolean} = {}) {
 }
 
 export const open = () => queue.snapshot().open?.id ?? null;
-export const press = (decision: Decision['decision'], extra: {note?: string; aiSuggestionId?: string; exclusionReason?: string} = {}) =>
+export const press = (decision: Decision['decision'], extra: {note?: string; exclusionReason?: string} = {}) =>
   queue.answer(open() ?? 'none', {decision, ...extra});
 export const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 export const ref = (id: string) => ({id, articleId: `article-${id}`, name: id.toUpperCase(), rank: NAMES.indexOf(id), order: null});

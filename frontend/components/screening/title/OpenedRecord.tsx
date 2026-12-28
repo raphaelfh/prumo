@@ -167,12 +167,7 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
       order: null,
     };
     const keeps = isKept(decision, exclusionReason) && onlyKeeps && here;
-    const given = {
-      decision,
-      exclusionReason,
-      note: keeps ? kept : note,
-      aiSuggestionId: read.ai_suggestion?.id,
-    };
+    const given = {decision, exclusionReason, note: keeps ? kept : note};
     let on: RuledOn | null = null;
     if (then) on = then.on;
     else if (mode.is === 'settle') on = mode.on;

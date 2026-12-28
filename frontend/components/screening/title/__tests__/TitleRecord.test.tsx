@@ -633,39 +633,16 @@ describe('TitleRecord: what is said', () => {
     expect(screen.getByRole('heading', {name: 'Costa title'})).toBeInTheDocument();
   });
 
-  it('the suggestion shows only when served, and its id is sent', async () => {
+  it('an answer carries no suggestion id', async () => {
     const state = backend();
+    // A server of before the AI match still sends one.
+    state.suggestion = SUGGESTION;
     mount();
     await reading('Barros');
     expect(screen.queryByText(SUGGESTION.reason)).toBeNull();
     key('i');
-    await waitFor(() => expect(state.bodies[0]).not.toHaveProperty('ai_suggestion_id'));
-    cleanup();
-    clearAnswerQueues();
-    client.clear();
-
-    state.suggestion = SUGGESTION;
-    mount();
-    await reading('Costa');
-    expect(screen.getByText(SUGGESTION.reason)).toBeInTheDocument();
-    key('i');
-    await waitFor(() => expect(state.bodies[1]).toMatchObject({id: 'a2', ai_suggestion_id: 's1'}));
-  });
-
-  it('a suggestion that went stale: the record was read again, and the answer is given again', async () => {
-    const state = backend();
-    state.suggestion = SUGGESTION;
-    state.saves = [() => fail(409, 'SCREENING_AI_SUGGESTION_STALE')];
-    mount();
-    await reading('Barros');
-    state.suggestion = {...SUGGESTION, id: 's2', reason: 'Another reading.'};
-    key('i');
-    expect(await screen.findByText('The AI suggestion changed, so the record was read again. Answer it again.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Retry'})).toBeNull();
-    expect(screen.getByText('Another reading.')).toBeInTheDocument();
-    expect(await reading('Barros')).toHaveFocus();
-    key('i');
-    await waitFor(() => expect(state.bodies).toMatchObject([{id: 'a1', ai_suggestion_id: 's2'}]));
+    await waitFor(() => expect(state.bodies).toHaveLength(1));
+    expect(state.bodies[0]).not.toHaveProperty('ai_suggestion_id');
   });
 });
 

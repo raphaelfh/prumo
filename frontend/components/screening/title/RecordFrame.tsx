@@ -41,7 +41,6 @@ import type {
   ScreeningRecordsRead,
 } from '@/services/screeningService';
 
-import {AiSuggestionPanel} from '../AiSuggestionPanel';
 import {NoteField, useDecisionNoteForm} from '../NoteField';
 import {FullTextBody} from '../fulltext/FullTextBody';
 import type {AddPdf} from '../fulltext/NoPdf';
@@ -478,7 +477,7 @@ interface ReadingProps {
 }
 
 function Reading({read, headingRef, children}: ReadingProps) {
-  const {article, ai_suggestion: suggestion} = read;
+  const {article} = read;
   return (
     <div className="grid gap-x-10 gap-y-6 p-4 min-[50rem]:p-6 @[50rem]/record:grid-cols-[minmax(0,36rem)_10rem]">
       <article className="flex min-w-0 max-w-[36rem] flex-col gap-4 text-base wrap-anywhere">
@@ -486,7 +485,6 @@ function Reading({read, headingRef, children}: ReadingProps) {
           <MarkedText text={article.title} />
         </RecordHeading>
         <RecordAbstract article={article} />
-        {suggestion && <AiSuggestionPanel suggestion={suggestion} />}
         {children}
       </article>
       <RecordDetails article={article} />

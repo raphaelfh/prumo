@@ -38,12 +38,11 @@ export function rationaleOf(note: string | undefined): {rationale?: string} {
   return rationale ? {rationale} : {};
 }
 
-export function bodyOf({decision, exclusionReason, note, aiSuggestionId}: GivenAnswer): ScreeningDecisionCreate {
+export function bodyOf({decision, exclusionReason, note}: GivenAnswer): ScreeningDecisionCreate {
   return {
     decision,
     ...(exclusionReason ? {exclusion_reason: exclusionReason} : {}),
     ...rationaleOf(note),
-    ...(aiSuggestionId ? {ai_suggestion_id: aiSuggestionId} : {}),
   };
 }
 

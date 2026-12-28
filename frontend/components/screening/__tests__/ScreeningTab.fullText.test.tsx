@@ -107,13 +107,9 @@ describe('ScreeningTab: an answer that is not stored after the person went to an
     expect(await within(screen.getByRole('main')).findByText(/already has all its reviewers/)).toBeInTheDocument();
   });
 
-  it('Calibration says it too, and Retry leaves no filter in the address', async () => {
+  it('Retry leaves no filter in the address', async () => {
     await answerAndLeave(VIEWS[0], () => HttpResponse.error());
     await within(screen.getByRole('main')).findByText(/^Title & abstract, not saved: /);
-    cleanup();
-    open('screeningTab=calibration');
-    await SCREENS.calibration();
-    expect(within(screen.getByRole('main')).getByText(/^Title & abstract, not saved: /)).toBeInTheDocument();
     cleanup();
     open('screeningTab=full_text&status=all&list=1&pdf=missing&phase=full_text');
     await SCREENS['full-text list']();

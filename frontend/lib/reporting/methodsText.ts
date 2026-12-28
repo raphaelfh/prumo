@@ -244,8 +244,7 @@ function externalLines(facts: MethodsFacts): string[] {
   return [fill(t('reporting', n === 1 ? 'mExternalOne' : 'mExternal'), {n, list})];
 }
 
-/** `aiText` is the AI-use statement, or the sentence saying none is recorded: the caller decides, after both AI reads succeeded. */
-export function buildMethodsText(facts: MethodsFacts, aiText: string, screeningBeganAt: string | null): string {
+export function buildMethodsText(facts: MethodsFacts, screeningBeganAt: string | null): string {
   return [
     sourcesLine(facts),
     ...noRecordsLines(facts),
@@ -259,6 +258,5 @@ export function buildMethodsText(facts: MethodsFacts, aiText: string, screeningB
     ...eligibilityLines(facts, screeningBeganAt),
     ...retrievalLines(facts),
     ...externalLines(facts),
-    fill(t('reporting', 'mAi'), {text: aiText}),
   ].join('\n');
 }

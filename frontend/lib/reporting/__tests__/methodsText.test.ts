@@ -34,11 +34,9 @@ const FACTS = {
   counts: COUNTS,
 } as unknown as MethodsFacts;
 
-const NO_AI = 'No AI pre-screening is recorded.';
-
 describe('buildMethodsText', () => {
   it('states sources with import dates, deduplication, reviewers and retrieval', () => {
-    const text = buildMethodsText(FACTS, NO_AI, null);
+    const text = buildMethodsText(FACTS, null);
     expect(text).toContain('PubMed (n = 10, imported Nov 1, 2026 to Nov 3, 2026)');
     expect(text).toContain('Records identified: 10');
     expect(text).toContain('Records screened: 8');
@@ -52,13 +50,14 @@ describe('buildMethodsText', () => {
     expect(text.split('\n')).toContain('At full text, one person decided 1 record.');
     expect(text).toContain('1 report could not be retrieved');
     expect(text).toContain('2 reports were selected outside prumo (Registry, 2 reports, selected Dec 1, 2026)');
-    expect(text).toContain(`AI use: ${NO_AI}`);
+    // Nothing about AI, neither used nor not used.
+    expect(text).not.toMatch(/\bAI\b/);
   });
 
   // A half-done deploy: the new page reads the old server's response.
   it('leaves the phase sentences out when the response has no phase facts', () => {
     const old = {...FACTS, title_abstract: undefined, full_text: undefined} as unknown as MethodsFacts;
-    const text = buildMethodsText(old, NO_AI, null);
+    const text = buildMethodsText(old, null);
     expect(text).toContain('Records screened: 8');
     expect(text).not.toContain('At title and abstract');
     expect(text).not.toContain('undefined');
@@ -66,11 +65,11 @@ describe('buildMethodsText', () => {
 
   it.each([[{first_imported: null, last_imported: null}], [{}]])('names a source without import dates %o', (dates) => {
     const undated = {...FACTS, sources: [{source: 'pubmed', count: 1, ...dates}]} as unknown as MethodsFacts;
-    expect(buildMethodsText(undated, NO_AI, null)).toMatch(/PubMed \(n = 1\)/);
+    expect(buildMethodsText(undated, null)).toMatch(/PubMed \(n = 1\)/);
   });
 
   const sourcesSentence = (...sources: Record<string, unknown>[]) =>
-    buildMethodsText({...FACTS, sources} as unknown as MethodsFacts, NO_AI, null).split('\n')[0];
+    buildMethodsText({...FACTS, sources} as unknown as MethodsFacts, null).split('\n')[0];
 
   const EMBASE = {
     source: 'embase',
@@ -121,7 +120,7 @@ describe('buildMethodsText', () => {
         externally_selected_groups: [{source: 'Registry', selected_on: null, count: 1}]},
       external_groups: [{source: 'Registry', selected_on: null, count: 1}],
     } as unknown as MethodsFacts;
-    const text = buildMethodsText(one, NO_AI, null);
+    const text = buildMethodsText(one, null);
     expect(text).toContain('RIS (n = 1, imported Nov 1, 2026)');
     expect(text).toContain('1 duplicate was removed (PMID: 1)');
     expect(text).toContain(
@@ -137,7 +136,7 @@ describe('buildMethodsText', () => {
 
   it('tells removals by rule from removals by a person, with the rule version', () => {
     const removed = (over: Partial<MethodsFacts>) =>
-      buildMethodsText({...FACTS, ...over, counts: {...FACTS.counts, duplicates_removed: 44}}, NO_AI, null);
+      buildMethodsText({...FACTS, ...over, counts: {...FACTS.counts, duplicates_removed: 44}}, null);
     expect(removed({duplicates_by_rule: 41, duplicates_by_person: 3, duplicate_rule_version: 1})).toContain(
       '41 duplicate records were removed automatically by matching rules (version 1) and 3 by a person.',
     );
@@ -147,11 +146,11 @@ describe('buildMethodsText', () => {
   });
 
   it('says nothing of rules when none removed a record', () => {
-    expect(buildMethodsText(FACTS, NO_AI, null)).not.toContain('matching rules');
+    expect(buildMethodsText(FACTS, null)).not.toContain('matching rules');
   });
 
   it('states what people removed also when no rule removed anything', () => {
-    const text = (n: number) => buildMethodsText({...FACTS, duplicates_by_person: n}, NO_AI, null);
+    const text = (n: number) => buildMethodsText({...FACTS, duplicates_by_person: n}, null);
     expect(text(1)).toContain('1 duplicate record was removed by a person.');
     expect(text(3)).toContain('3 duplicate records were removed by a person.');
     expect(text(0)).not.toContain('by a person');
@@ -160,7 +159,7 @@ describe('buildMethodsText', () => {
   it('states the records decided again after a merge, apart from settled differences', () => {
     const text = (n: number | undefined) =>
       buildMethodsText(
-        {...FACTS, full_text: {...FACTS.full_text, settled_after_merge: n}} as MethodsFacts, NO_AI, null,
+        {...FACTS, full_text: {...FACTS.full_text, settled_after_merge: n}} as MethodsFacts, null,
       ).split('\n').find((line) => line.startsWith('At full text'));
     expect(text(2)).toBe(
       'At full text, one person decided 1 record. 2 records whose copies had different answers were decided again.',
@@ -172,7 +171,7 @@ describe('buildMethodsText', () => {
 
   it('says only how many duplicates were removed when an older server sends no more', () => {
     const {duplicates_by_rule, duplicates_by_person, duplicate_rule_version, ...older} = FACTS;
-    const line = buildMethodsText(older as MethodsFacts, NO_AI, null)
+    const line = buildMethodsText(older as MethodsFacts, null)
       .split('\n')
       .find((each) => each.startsWith('Deduplication'));
     expect(line).toBe('Deduplication: 2 duplicates were removed (DOI: 1, matched at import: 1).');
@@ -181,14 +180,14 @@ describe('buildMethodsText', () => {
   it('says nothing of a phase whose figures are all zero', () => {
     const none = {decided_by_one: 0, decided_by_two: 0, waiting: 0, settled_by_pair: 0, settled_by_other: 0,
       settled_after_merge: 0, choice_changes: []};
-    const text = buildMethodsText({...FACTS, title_abstract: none, full_text: none}, NO_AI, null);
+    const text = buildMethodsText({...FACTS, title_abstract: none, full_text: none}, null);
     expect(text).not.toMatch(/title and abstract|full text,|decided|wait|Differences|Who decides/);
   });
 
   it('prints "not recorded" for every fact with no stored row', () => {
     const empty = {...FACTS, sources: [], dedup_bases: [], reports_not_retrieved: null,
       external_groups: []} as unknown as MethodsFacts;
-    const text = buildMethodsText(empty, NO_AI, null);
+    const text = buildMethodsText(empty, null);
     expect(text).toContain('Sources and import dates: not recorded.');
     expect(text).toContain('Deduplication: not recorded.');
     expect(text).toContain('Full-text retrieval: not recorded.');
@@ -198,19 +197,14 @@ describe('buildMethodsText', () => {
   it('reports no duplicates, and flags full-text screening still in progress', () => {
     const f = {...FACTS, dedup_bases: [], full_text_in_progress: true, reports_not_retrieved: 0,
       counts: {...COUNTS, duplicates_removed: 0}} as unknown as MethodsFacts;
-    const text = buildMethodsText(f, NO_AI, null);
+    const text = buildMethodsText(f, null);
     expect(text).toContain('Deduplication: no duplicates were removed.');
     expect(text).toContain('Full-text retrieval: every report sought was retrieved.');
     expect(text).toContain('Full-text screening was still in progress');
   });
 
-  it('keeps the AI statement paragraphs as given', () => {
-    const text = buildMethodsText(FACTS, 'First paragraph.\n\nSecond paragraph.', null);
-    expect(text).toContain('AI use: First paragraph.\n\nSecond paragraph.');
-  });
-
   it('counts what waits as one number: nothing tells a held record from a disagreement', () => {
-    const text = buildMethodsText(FACTS, NO_AI, null);
+    const text = buildMethodsText(FACTS, null);
     expect(text).not.toMatch(/pending|held|in conflict|\d+ conflicts?|\d+ disagreements?/i);
   });
 });
@@ -224,7 +218,7 @@ const recordingBegan = (day: string) =>
 
 function changes(count: number, dates: string[], recorded_from: string | null, began = BEGAN) {
   const facts = {...FACTS, eligibility_changes_after_screening: {count, dates, recorded_from}};
-  return buildMethodsText(facts, NO_AI, began);
+  return buildMethodsText(facts, began);
 }
 
 const line = (...args: Parameters<typeof changes>) =>
@@ -262,7 +256,7 @@ describe('buildMethodsText: eligibility changes after screening began', () => {
   });
 
   it('says nothing before screening begins', () => {
-    const text = buildMethodsText(FACTS, NO_AI, null);
+    const text = buildMethodsText(FACTS, null);
     expect(text).not.toContain('Changes to eligibility');
   });
 
@@ -289,7 +283,7 @@ describe('buildMethodsText: eligibility changes after screening began', () => {
       {source: 'embase', label: null, searched_on: '2026-12-03', reported_count: 1, reason: 'print only'},
     ];
     const facts = {...FACTS, searches_without_records: without} as unknown as MethodsFacts;
-    expect(buildMethodsText(facts, NO_AI, null).split('\n')[1]).toBe(
+    expect(buildMethodsText(facts, null).split('\n')[1]).toBe(
       'Also searched, with no record imported: ICTRP (37 results, searched Dec 24, 2026; not imported: no format prumo reads); ' +
         'LILACS (0 results, searched Dec 20, 2026); ' +
         'PsycINFO (number of results not recorded, searched Dec 2, 2026; not imported: no export); ' +
@@ -299,20 +293,20 @@ describe('buildMethodsText: eligibility changes after screening began', () => {
 
   it.each([[{searches_without_records: []}], [{}]])('adds nothing for %o', (without) => {
     const facts = {...FACTS, ...without} as unknown as MethodsFacts;
-    expect(buildMethodsText(facts, NO_AI, null)).toBe(
+    expect(buildMethodsText(facts, null)).toBe(
       [
         'Sources and import dates: PubMed (n = 10, imported Nov 1, 2026 to Nov 3, 2026).',
-        ...buildMethodsText(FACTS, NO_AI, null).split('\n').slice(1),
+        ...buildMethodsText(FACTS, null).split('\n').slice(1),
       ].join('\n'),
     );
-    expect(buildMethodsText(facts, NO_AI, null).split('\n')[1]).toBe('Records identified: 10.');
+    expect(buildMethodsText(facts, null).split('\n')[1]).toBe('Records identified: 10.');
   });
 });
 
 describe('the key terms the AI suggested', () => {
   const PLACE = /^At full text, /;
   const lines = (term_suggestions?: MethodsFacts['term_suggestions']) =>
-    buildMethodsText({...FACTS, term_suggestions}, NO_AI, null).split('\n');
+    buildMethodsText({...FACTS, term_suggestions}, null).split('\n');
   const said = (suggested: number, used: number) =>
     lines({suggested, used}).filter((line) => !lines().includes(line));
 
@@ -345,8 +339,8 @@ describe('the order of the records', () => {
 
   /** The lines the field adds to the text. */
   function added(sorting: Sorting | null): string[] {
-    const without = buildMethodsText(FACTS, NO_AI, null).split('\n');
-    const lines = buildMethodsText({...FACTS, sorting}, NO_AI, null).split('\n');
+    const without = buildMethodsText(FACTS, null).split('\n');
+    const lines = buildMethodsText({...FACTS, sorting}, null).split('\n');
     expect(lines.filter((line) => without.includes(line))).toEqual(without);
     return lines.filter((line) => !without.includes(line));
   }
@@ -359,7 +353,7 @@ describe('the order of the records', () => {
 
   it('stands after the paragraph of title and abstract', () => {
     const sorting = {answers: 1, sorted_answers: 0, unrecorded: 0, versions: []};
-    const lines = buildMethodsText({...FACTS, sorting}, NO_AI, null).split('\n');
+    const lines = buildMethodsText({...FACTS, sorting}, null).split('\n');
     const place = lines.indexOf(RANDOM);
     expect(lines[place - 1]).toMatch(/^At title and abstract, /);
     expect(lines[place + 1]).toMatch(/^At full text, /);
@@ -402,7 +396,7 @@ describe('the order of the records', () => {
   it('says nothing without an answer, before anybody chose who decides, or from an older server', () => {
     expect(counted(0)).toEqual([]);
     expect(added(null)).toEqual([]);
-    expect(buildMethodsText(FACTS, NO_AI, null)).not.toContain('order');
+    expect(buildMethodsText(FACTS, null)).not.toContain('order');
   });
 
   it('does not call it AI, or deny that it is', () => {
@@ -425,7 +419,7 @@ describe('import days in the reader\'s time zone', () => {
     const {buildMethodsText: build} = await import('@/lib/reporting/methodsText');
     const source = {source: 'embase', count: 3, first_searched_on: '2026-12-24', last_searched_on: '2026-12-24',
       first_imported: first, last_imported: last};
-    return build({...FACTS, sources: [source]} as unknown as MethodsFacts, NO_AI, null).split('\n')[0];
+    return build({...FACTS, sources: [source]} as unknown as MethodsFacts, null).split('\n')[0];
   }
 
   it('dates the import and keeps the searched day as written', async () => {

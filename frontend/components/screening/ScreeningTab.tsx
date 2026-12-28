@@ -9,8 +9,7 @@
  * manager's watch on the project's duplicate check.
  *
  * A view has one right panel at most. The home and the lists share one (`PanelViews`), a record
- * screen and Duplicates hold their own. Calibration has none for Setup, so its Setup button goes to
- * the home with Setup open. Full text goes through the same views as Title & abstract.
+ * screen and Duplicates hold their own. Full text goes through the same views as Title & abstract.
  */
 import {FileText, Keyboard, SlidersHorizontal, Underline} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
@@ -32,7 +31,6 @@ import {PLACE_PARAMS, screeningPlace, type ScreeningPlace} from '@/lib/screening
 import {isReadOnly} from '@/lib/screening/records';
 import type {ScreeningConfigRead, ScreeningPhase} from '@/services/screeningService';
 
-import {CalibrationView} from './calibration/CalibrationView';
 import {DuplicatesView} from './duplicates/DuplicatesView';
 import {LoadingState} from './ScreeningParts';
 import {SetupButton} from './SetupButton';
@@ -115,7 +113,7 @@ export function ScreeningTab({projectId}: {projectId: string}) {
   );
 }
 
-/** The Setup button of a view with no panel to hold it. */
+/** The Setup button while there is no view, so no panel to hold it. */
 function GoToSetup() {
   const goTo = useGoToView();
   return <SetupButton open={false} onToggle={() => goTo('settings', {replace: true})} />;
@@ -130,10 +128,7 @@ interface ViewProps {
 function CurrentView({projectId, config, check}: ViewProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const {state: historyState} = useLocation();
-  const place = screeningPlace(searchParams, {
-    canManage: config.can_manage,
-    chosen: whoDecides(config).title_abstract !== null,
-  });
+  const place = screeningPlace(searchParams, {canManage: config.can_manage});
 
   // Without the step nothing of full text can be read, whatever the address names: its home says why.
   // A viewer has no queue: the home has their counts.
@@ -152,15 +147,14 @@ function CurrentView({projectId, config, check}: ViewProps) {
     if (replaceWith !== null) replaceRef.current();
   }, [replaceWith]);
 
-  let other;
-  if (place.view === 'duplicates') other = <DuplicatesView projectId={projectId} config={config} check={check} />;
-  else if (place.view === 'calibration') other = <Calibration projectId={projectId} config={config} />;
-  if (other) {
+  if (place.view === 'duplicates') {
     return (
       // An answer given in Title & abstract may fail or be refused after the person came here.
       <div className="flex h-full flex-col">
         <UnsavedLine projectId={projectId} className="px-3 pt-2" />
-        <div className="min-h-0 flex-1">{other}</div>
+        <div className="min-h-0 flex-1">
+          <DuplicatesView projectId={projectId} config={config} check={check} />
+        </div>
       </div>
     );
   }
@@ -279,20 +273,10 @@ function PanelViews({
   );
 }
 
-/** All records and Calibration belong to a phase, and are no header views. */
+/** All records belongs to a phase, and is no header view. */
 function BackToHome({phase}: {phase: ScreeningPhase}) {
   const goTo = useGoToView();
   const label = phase === 'full_text' ? t('screeningLists', 'fullText') : t('navigation', 'tabTitleAbstract');
   useSetHeaderBack({label, onBack: () => goTo(phase)});
   return null;
-}
-
-function Calibration({projectId, config}: Omit<ViewProps, 'check'>) {
-  return (
-    <>
-      <GoToSetup />
-      <BackToHome phase="title_abstract" />
-      <CalibrationView projectId={projectId} enrolled={config.enrolled} />
-    </>
-  );
 }

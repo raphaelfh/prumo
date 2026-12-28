@@ -24,8 +24,6 @@ export type AnswerFailure = 'go_on' | 'stay' | 'look_again' | 'send_again' | 'wa
 export const SETTLED_BY_COLLEAGUE = 'SETTLED_BY_COLLEAGUE';
 /** Nor this one: a colleague settled it another way since the person read the record. */
 export const SETTLED_DIFFERENTLY = 'SETTLED_DIFFERENTLY';
-/** Nor this one: the AI suggestion changed, and the record takes no answer any more. Why is not known. */
-export const RECORD_CHANGED = 'RECORD_CHANGED';
 
 /** Nor this one: a 404 at full text. The record is still there, but its title/abstract answer changed or the step is off. */
 export const LEFT_FULL_TEXT = 'LEFT_FULL_TEXT';
@@ -42,7 +40,6 @@ const CODES: Record<string, readonly [ScreeningCopyKey, AnswerFailure]> = {
   SERVICE_UNAVAILABLE: ['errQueueUnavailable', 'send_again'],
   SCREENING_REVIEWER_CAP: ['errReviewerCap', 'go_on'],
   SETTLED_BY_COLLEAGUE: ['errSettledByColleague', 'go_on'],
-  RECORD_CHANGED: ['errRecordChanged', 'go_on'],
   LEFT_FULL_TEXT: ['errLeftFullText', 'go_on'],
   SCREENING_UNKNOWN_EXCLUSION_REASON: ['errReasonsChanged', 'look_again'],
   SCREENING_NOT_CONFIGURED: ['errNotConfigured', 'stay'],
@@ -54,13 +51,6 @@ const CODES: Record<string, readonly [ScreeningCopyKey, AnswerFailure]> = {
   SCREENING_UNDO_CLOSED: ['errUndoClosed', 'go_on'],
   SCREENING_DECISION_NOT_IN_PHASE: ['errDecisionNotInPhase', 'stay'],
   SCREENING_REASON_REQUIRED: ['errReasonRequired', 'stay'],
-  SCREENING_AI_SUGGESTION_STALE: ['errAiSuggestionStale', 'look_again'],
-  SCREENING_AI_RUN_ACTIVE: ['errAiRunActive', 'stay'],
-  SCREENING_AI_NO_PROTOCOL: ['errAiNoProtocol', 'stay'],
-  SCREENING_AI_NOTHING_TO_RUN: ['errAiNothingToRun', 'stay'],
-  SCREENING_AI_NO_ACTIVE_RUN: ['errAiNoActiveRun', 'stay'],
-  SCREENING_AI_VISIBLE_LOCKED: ['errAiVisibleLocked', 'stay'],
-  MISSING_API_KEY: ['errAiMissingKey', 'stay'],
 };
 
 export function screeningErrorMessage(error: unknown): string {
@@ -121,27 +111,6 @@ export function answerErrorMessage(error: unknown): string {
     return t('screening', reason ? 'errSettledDifferentlyReason' : 'errSettledDifferently').replace('{{answer}}', () =>
       answerWithReason(decision, reason),
     );
-  }
-  return screeningErrorMessage(error);
-}
-
-/**
- * The wording of a refused AI pre-screen start or cancel: the cap names its count and limit from
- * `details`, and an unavailable queue is the pre-screen's, not the import's; the rest is the
- * screening wording.
- */
-export function aiRunErrorMessage(error: unknown): string {
-  if (error instanceof ApiError) {
-    if (error.code === 'SCREENING_AI_RUN_TOO_LARGE') {
-      const count = Number(error.details?.count);
-      const limit = Number(error.details?.limit);
-      if (Number.isFinite(count) && Number.isFinite(limit)) {
-        return t('screeningAi', 'errAiRunTooLarge')
-          .replace('{{n}}', COUNT.format(count))
-          .replace('{{limit}}', COUNT.format(limit));
-      }
-    }
-    if (error.code === 'SERVICE_UNAVAILABLE') return t('screeningAi', 'errAiQueueUnavailable');
   }
   return screeningErrorMessage(error);
 }

@@ -30,7 +30,7 @@ const sectionViews: Record<string, SectionView[]> = {
     { value: 'configuration', label: t('qa', 'tabConfiguration'), urlParam: 'qaTab', managerOnly: true },
   ],
   screening: [
-    // All records and Calibration (`all_records`, `calibration`) belong to the default view, which stays the active one.
+    // All records (`all_records`) belongs to the default view, which stays the active one.
     {
       value: 'title_abstract',
       label: t('navigation', 'tabTitleAbstract'),

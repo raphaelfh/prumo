@@ -162,7 +162,4 @@ export const reporting = {
   mReports: '{{n}} reports',
   mReportsOne: '1 report',
   mSelectedOn: ', selected {{date}}',
-  mAi: 'AI use: {{text}}',
-  mNoAi: 'No AI pre-screening is recorded.',
-  mAiPending: 'An AI pre-screen was started and has recorded no suggestions yet.',
 } as const;

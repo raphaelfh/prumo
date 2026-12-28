@@ -98,7 +98,7 @@ function QueueRecord(props: RecordScreenProps) {
     isBlocked,
     onAnswer: (decision, exclusionReason) => {
       if (!open) return false;
-      const isTaken = queue.answer(open.id, {decision, exclusionReason, note, aiSuggestionId: read?.ai_suggestion?.id});
+      const isTaken = queue.answer(open.id, {decision, exclusionReason, note});
       if (!isTaken) setRefusedAt(turn);
       return isTaken;
     },

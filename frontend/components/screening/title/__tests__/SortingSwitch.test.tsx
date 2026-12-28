@@ -26,7 +26,6 @@ vi.mock('@/components/runs/RunPdfContent', () => ({RunPdfContent: () => <div dat
 
 import {config, fail, MANAGER, ok, row, VIEWER} from '@/components/screening/__tests__/screening.fixtures';
 import {reporting} from '@/lib/copy/reporting';
-import {screeningAi} from '@/lib/copy/screeningAi';
 import {screeningHome} from '@/lib/copy/screeningHome';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
@@ -285,10 +284,9 @@ describe('the switch', () => {
 });
 
 it('no text of the sorting calls it AI, says that it is not, or speaks of a score, a filter or an end', () => {
-  const texts = [
-    ...Object.entries({...screeningHome, ...reporting}).filter(([key]) => /^(sorting|order|rowOrder|mOrder)/.test(key)),
-    ['calibration', screeningAi.calibrationSortedNote],
-  ] as [string, string][];
+  const texts = Object.entries({...screeningHome, ...reporting}).filter(([key]) =>
+    /^(sorting|order|rowOrder|mOrder)/.test(key),
+  );
   expect(texts.length).toBeGreaterThan(12);
   for (const [key, text] of texts) {
     // Where the texts go, which is no claim about what the sorting is.
