@@ -78,6 +78,27 @@ describe('SectionViewSwitcher', () => {
     expect(screen.getByTestId('search').textContent).toContain('extractionTab=dashboard');
   });
 
+  it('one tab is in the tab order; the arrows, Home and End move the focus, and Enter opens the view', async () => {
+    roleMock.mockReturnValue({ isManager: false, role: 'reviewer', loading: false });
+    renderWith('extraction');
+    const tab = (name: string) => screen.getByRole('tab', { name });
+    const [first, second, last] = ['tabWorklist', 'tabDashboard', 'tabAnalysis'];
+    const inOrder = () => screen.getAllByRole('tab').filter((one) => one.tabIndex === 0).map((one) => one.textContent);
+    expect(inOrder()).toEqual([first]);
+    await userEvent.tab();
+    expect(tab(first)).toHaveFocus();
+    for (const [key, name] of [['ArrowRight', second], ['End', last], ['ArrowRight', first], ['ArrowLeft', last], ['Home', first], ['ArrowRight', second]]) {
+      await userEvent.keyboard(`{${key}}`);
+      expect(tab(name)).toHaveFocus();
+    }
+    // Moving the focus opens nothing: leaving a view may ask about what was typed in it.
+    expect(tab(first)).toHaveAttribute('aria-selected', 'true');
+    await userEvent.keyboard('{Enter}');
+    expect(tab(second)).toHaveAttribute('aria-selected', 'true');
+    expect(tab(second)).toHaveFocus();
+    expect(inOrder()).toEqual([second]);
+  });
+
   it('renders nothing for a section without views', () => {
     roleMock.mockReturnValue({ isManager: false, role: null, loading: false });
     const { container } = renderWith('overview');
