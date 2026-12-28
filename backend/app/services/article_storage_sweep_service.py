@@ -252,31 +252,27 @@ async def cleanup_deleted_articles_objects(
     return CleanupResult(articles=len(article_ids), skipped=skipped, removed=removed, failed=failed)
 
 
-def enqueue_storage_sweep(*, project_id: UUID, article_id: UUID) -> None:
-    """Queue the sweep of one article's folder; raises whatever the broker raises.
-
-    ``retry=False``: kombu's default publish retry would hold the request for seconds
-    when the broker is down, and the caller drops the failure anyway.
-    """
+async def enqueue_storage_sweep(*, project_id: UUID, article_id: UUID) -> None:
+    """Queue the sweep of one article's folder; raises whatever ``publish`` raises."""
+    from app.worker.publish import publish
     from app.worker.tasks.storage_sweep_tasks import sweep_unregistered_objects_task
 
-    sweep_unregistered_objects_task.apply_async(
-        args=(str(project_id), str(article_id)), retry=False
-    )
+    await publish(sweep_unregistered_objects_task, (str(project_id), str(article_id)))
 
 
-def enqueue_deleted_article_cleanup(*, project_id: UUID, article_ids: Sequence[UUID]) -> None:
+async def enqueue_deleted_article_cleanup(*, project_id: UUID, article_ids: Sequence[UUID]) -> None:
     """Queue the leftover cleanup of deleted articles, ``CLEANUP_BATCH`` per task.
 
     Best effort and never raises: the first failed publish (a broker outage) is logged
     and ends the queuing, the objects that were not queued stay in storage.
     """
+    from app.worker.publish import publish
     from app.worker.tasks.storage_sweep_tasks import cleanup_deleted_articles_task
 
     for start in range(0, len(article_ids), CLEANUP_BATCH):
         batch = [str(a) for a in article_ids[start : start + CLEANUP_BATCH]]
         try:
-            cleanup_deleted_articles_task.apply_async(args=(str(project_id), batch), retry=False)
+            await publish(cleanup_deleted_articles_task, (str(project_id), batch))
         except Exception as exc:
             logger.warning(
                 "article_storage_cleanup_enqueue_failed",

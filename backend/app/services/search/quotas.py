@@ -1,4 +1,5 @@
-"""Quotas of the search module, per person: every token and browser of one share them."""
+"""Quotas of the search module and of suggested key terms, per person: every token and browser
+of one share them."""
 
 from __future__ import annotations
 
@@ -27,6 +28,9 @@ TERM_COUNTS = parse("60/minute")
 SUGGESTIONS = parse("5/minute")
 #: Spent with it: a request may use 40,000 tokens of a key the project shares.
 SUGGESTIONS_HOURLY = parse("30/hour")
+#: The same two for the key terms of screening, counted apart.
+KEY_TERMS = parse("5/minute")
+KEY_TERMS_HOURLY = parse("30/hour")
 
 _COUNTED = {
     "check": "PubMed checks",
@@ -37,6 +41,7 @@ _COUNTED = {
     "mesh": "MeSH lookups",
     "term": "PubMed term counts",
     "suggest": "term suggestions",
+    "key_terms": "key term suggestions",
 }
 
 

@@ -54,7 +54,7 @@ import {DuplicateCheckLine} from '../duplicates/DuplicateCheckLine';
 import {LoadingState, NoFullTexts, NoRecords, Notice} from '../ScreeningParts';
 import {MissingPdfsShortcut} from '../ScreeningToolbarActions';
 import {CriteriaView} from './CriteriaView';
-import {HomeRows} from './HomeRows';
+import {HomeRows, type HomeTerms} from './HomeRows';
 import {LastAnswers} from './LastAnswers';
 import {LastRecord} from './LastRecord';
 import {HeldCopies, NothingLeft} from './NothingLeft';
@@ -78,6 +78,7 @@ interface TitleHomeProps {
   check: DuplicateCheckRead | undefined;
   request: DuplicateCheckRequest;
   onSetup: () => void;
+  terms?: HomeTerms;
   onMethods: () => void;
 }
 
@@ -193,7 +194,7 @@ interface HomeProps extends TitleHomeProps {
   order: ScreeningOrderRead | undefined;
 }
 
-function Home({phase, projectId, config, list, order, check, request, onSetup, onMethods}: HomeProps) {
+function Home({phase, projectId, config, list, order, check, request, onSetup, terms, onMethods}: HomeProps) {
   const viewer = isReadOnly(config);
   const userId = useAuth().user?.id ?? '';
   const phone = useIsPhone();
@@ -383,6 +384,7 @@ function Home({phase, projectId, config, list, order, check, request, onSetup, o
             total={total}
             onSetup={onSetup}
             onAllRecords={() => (isFullText ? go('full_text', {list: '1'}) : go('all_records'))}
+            terms={terms}
             onMethods={onMethods}
           />
           {isFullText && (

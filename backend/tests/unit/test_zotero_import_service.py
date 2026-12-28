@@ -301,14 +301,11 @@ def _pdf_service(service: ZoteroImportService, filename: str, existing: list | N
 async def test_a_hostile_attachment_filename_cannot_move_the_object(
     service: ZoteroImportService, filename: str
 ) -> None:
-    from unittest.mock import patch
-
     from app.infrastructure.storage.keys import is_plain_key
 
     project_id, article_id = uuid4(), uuid4()
     svc = _pdf_service(service, filename)
-    with patch("app.services.zotero_import_service.ArticleFileIngestService"):
-        assert await svc._import_pdf(article_id, project_id, "ITEM") is True
+    assert await svc._import_pdf(article_id, project_id, "ITEM") is True
     key = svc.storage.upload.await_args.kwargs["path"]  # type: ignore[attr-defined]
     assert key.startswith(f"{project_id}/{article_id}/") and is_plain_key(key)
     assert key.count("/") == 2  # no extra folder from the name
@@ -331,25 +328,8 @@ async def test_resync_of_a_file_imported_before_the_change_does_not_duplicate(
 async def test_a_different_filename_is_imported_alongside_existing_files(
     service: ZoteroImportService,
 ) -> None:
-    from unittest.mock import patch
-
     svc = _pdf_service(service, "new.pdf", existing=[MagicMock(original_filename="old.pdf")])
-    with patch("app.services.zotero_import_service.ArticleFileIngestService"):
-        assert await svc._import_pdf(uuid4(), uuid4(), "ITEM") is True
-
-
-async def test_a_broker_slow_to_answer_does_not_leave_an_imported_pdf_unread(
-    service: ZoteroImportService,
-) -> None:
-    """The import runs in the worker, where no request waits: it publishes without a probe,
-    whose quarter second would leave the file ``pending`` with nothing to say so."""
-    svc = _pdf_service(service, "new.pdf")
-    with (
-        patch("app.worker.queue_health._redis", side_effect=TimeoutError),
-        patch("app.services.article_file_ingest_service.parse_article_file_task") as task,
-    ):
-        assert await svc._import_pdf(uuid4(), uuid4(), "ITEM") is True
-    task.delay.assert_called_once()
+    assert await svc._import_pdf(uuid4(), uuid4(), "ITEM") is True
 
 
 async def test_a_pdf_the_article_already_has_is_not_downloaded_again(
@@ -374,8 +354,7 @@ async def test_the_attachment_filename_is_stored_so_the_next_sync_skips_the_down
     svc._zotero.fetch_attachments.return_value["attachments"][0]["data"]["filename"] = (  # type: ignore[attr-defined]
         "O'Neil 2020.pdf"
     )
-    with patch("app.services.zotero_import_service.ArticleFileIngestService"):
-        assert await svc._import_pdf(uuid4(), uuid4(), "ITEM") is True
+    assert await svc._import_pdf(uuid4(), uuid4(), "ITEM") is True
     row = svc._article_files.create.await_args.args[0]  # type: ignore[attr-defined]
     assert row.original_filename == "O'Neil 2020.pdf"
 

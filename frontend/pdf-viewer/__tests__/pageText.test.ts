@@ -49,4 +49,9 @@ describe('buildPageText', () => {
   it('normalizes the query the same way as the page text', () => {
     expect(normalizeQuery('  Café  ﬁn  ')).toBe('Cafe fin');
   });
+
+  it('keeps the stroke of a sign: "≠" is not found as "="', () => {
+    expect(buildPageText([{text: 'dose = 5'}]).text).not.toContain(normalizeQuery('≠ 5'));
+    expect(buildPageText([{text: 'dose ≠ 5'}]).text).toContain(normalizeQuery('=\u0338 5'));
+  });
 });

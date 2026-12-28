@@ -415,7 +415,7 @@ export function titleTests() {
           await settled(page);
           const found = await page.evaluate(() => {
             const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-            const abstract = [...document.querySelectorAll("article p")].at(-1)!;
+            const abstract = [...document.querySelectorAll("article p")].find((p) => p.textContent!.includes("We followed"))!;
             return {
               sideways: document.documentElement.scrollWidth - window.innerWidth,
               headers: [...document.querySelectorAll("header")].map((header) => header.getBoundingClientRect().height),

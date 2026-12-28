@@ -8,6 +8,7 @@ from collections.abc import AsyncGenerator
 from dataclasses import replace
 from datetime import datetime
 from typing import Any
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -54,7 +55,7 @@ def kicked(monkeypatch: pytest.MonkeyPatch) -> list[UUID]:
     """The queue answers and keeps the draft ids; nothing runs them."""
     ids: list[UUID] = []
 
-    def kick(draft_id: UUID) -> bool:
+    async def kick(draft_id: UUID) -> bool:
         ids.append(draft_id)
         return True
 
@@ -308,7 +309,7 @@ async def test_a_repeat_that_cannot_be_queued_closes_the_draft_and_gives_its_use
 ) -> None:
     path, body, before = f"{project_id}/protocol/draft", _body(), await _uses(db_session)
     assert (await _request(db_session, "POST", path, json=body)).status_code == 202
-    monkeypatch.setattr(endpoint, "kick_protocol_draft", lambda _id: False)
+    monkeypatch.setattr(endpoint, "kick_protocol_draft", AsyncMock(return_value=False))
 
     again = await _request(db_session, "POST", path, json=body)
 

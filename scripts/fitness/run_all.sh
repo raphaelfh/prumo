@@ -110,6 +110,9 @@ run_check "check_retired_symbols.py" \
 run_check "check_protocol_boundary.py" \
   python3 "${SCRIPT_DIR}/check_protocol_boundary.py"
 
+run_check "check_queue_calls.py" \
+  python3 "${SCRIPT_DIR}/check_queue_calls.py"
+
 # The /ship-spec ceiling guard is a PreToolUse hook; its rules are the only
 # thing standing between a dev-ceiling run and a promotion, so they are gated
 # like any other fitness function. Deterministic, no network (~3 s).

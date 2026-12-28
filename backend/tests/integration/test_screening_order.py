@@ -9,7 +9,6 @@ Celery task itself, on a committed project.
 from __future__ import annotations
 
 import asyncio
-import threading
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -18,6 +17,7 @@ from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
 
 import pytest
+from fastapi import BackgroundTasks
 from sqlalchemy import delete, insert, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -29,8 +29,8 @@ from app.repositories.screening_order_repository import ScreeningOrderRepository
 from app.services import screening_order_service
 from app.services.screening_order_service import ScreeningOrderService
 from app.services.screening_sorting import AGAIN_EVERY, MIN_EACH, SORTING_VERSION
-from app.worker import queue_health
 from app.worker.celery_app import celery_app
+from app.worker.off_loop import QueueNotAnsweringError
 from app.worker.tasks import screening_order_tasks
 from tests.integration.conftest import SEED
 from tests.integration.helpers.outdated_statistics import outdated_statistics, rereads
@@ -482,11 +482,8 @@ def order(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
     monkeypatch.setattr(ScreeningOrderService, "ask_if_due", ask)
     monkeypatch.setattr(
-        screening_order_tasks.sort_records_task,
-        "apply_async",
-        MagicMock(side_effect=lambda **_: calls.append("kick")),
+        screening_order_tasks, "publish", AsyncMock(side_effect=lambda *_: calls.append("kick"))
     )
-    monkeypatch.setattr(queue_health, "is_queue_available", lambda: True)
     return calls
 
 
@@ -500,19 +497,26 @@ def _db(order: list[str]) -> MagicMock:
 PROJECT = SEED.primary_project
 
 
-async def test_the_kick_follows_the_commit(order: list[str]) -> None:
-    await screening_order_tasks.sort_if_due(_db(order), PROJECT, ME)
+async def test_the_kick_waits_for_the_commit_and_for_the_response(order: list[str]) -> None:
+    """The server runs ``after`` once the answer is sent: nobody waits for the queue."""
+    after = BackgroundTasks()
+    await screening_order_tasks.sort_if_due(_db(order), after, PROJECT, ME)
+    assert order == ["ask", "commit"]
+
+    await after()
 
     assert order == ["ask", "commit", "kick"]
-    screening_order_tasks.sort_records_task.apply_async.assert_called_once_with(
-        args=(str(PROJECT), str(ME)), retry=False
+    screening_order_tasks.publish.assert_awaited_once_with(  # type: ignore[attr-defined]
+        screening_order_tasks.sort_records_task, (str(PROJECT), str(ME))
     )
 
 
 async def test_not_due_does_not_kick(order: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ScreeningOrderService, "ask_if_due", AsyncMock(return_value=False))
 
-    await screening_order_tasks.sort_if_due(_db(order), PROJECT, ME)
+    after = BackgroundTasks()
+    await screening_order_tasks.sort_if_due(_db(order), after, PROJECT, ME)
+    await after()
 
     assert order == ["commit"]
 
@@ -522,7 +526,9 @@ async def test_a_check_that_raises_is_rolled_back_and_swallowed(
 ) -> None:
     monkeypatch.setattr(ScreeningOrderService, "ask_if_due", AsyncMock(side_effect=RuntimeError))
 
-    await screening_order_tasks.sort_if_due(_db(order), PROJECT, ME)
+    after = BackgroundTasks()
+    await screening_order_tasks.sort_if_due(_db(order), after, PROJECT, ME)
+    await after()
 
     assert order == ["rollback"]
 
@@ -533,80 +539,23 @@ async def test_a_dead_connection_is_swallowed_too(order: list[str]) -> None:
         rollback=AsyncMock(side_effect=RuntimeError("still away")),
     )
 
-    await screening_order_tasks.sort_if_due(db, PROJECT, ME)
+    after = BackgroundTasks()
+    await screening_order_tasks.sort_if_due(db, after, PROJECT, ME)
+    await after()
 
     assert order == ["ask"]
 
 
-@pytest.mark.parametrize("away", ["no answer", "refused"])
+@pytest.mark.parametrize("away", [QueueNotAnsweringError(), OSError("refused")])
 async def test_a_broker_that_is_away_raises_nothing(
-    order: list[str], monkeypatch: pytest.MonkeyPatch, away: str
+    order: list[str], monkeypatch: pytest.MonkeyPatch, away: Exception
 ) -> None:
-    if away == "no answer":
-        monkeypatch.setattr(queue_health, "is_queue_available", lambda: False)
-    else:
-        monkeypatch.setattr(
-            screening_order_tasks.sort_records_task,
-            "apply_async",
-            MagicMock(side_effect=OSError("no broker")),
-        )
+    monkeypatch.setattr(screening_order_tasks, "publish", AsyncMock(side_effect=away))
 
-    await screening_order_tasks.sort_if_due(_db(order), PROJECT, ME)
+    after = BackgroundTasks()
+    await screening_order_tasks.sort_if_due(_db(order), after, PROJECT, ME)
+    await after()
 
-    assert order == ["ask", "commit"]
-
-
-async def test_the_publish_runs_outside_the_event_loop(
-    order: list[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    threads: list[int] = []
-
-    def probe() -> bool:
-        threads.append(threading.get_ident())
-        return True
-
-    monkeypatch.setattr(queue_health, "is_queue_available", probe)
-    monkeypatch.setattr(
-        screening_order_tasks.sort_records_task,
-        "apply_async",
-        MagicMock(side_effect=lambda **_: threads.append(threading.get_ident())),
-    )
-
-    await screening_order_tasks.sort_if_due(_db(order), PROJECT, ME)
-
-    assert len(threads) == 2
-    assert threading.get_ident() not in threads
-
-
-async def test_a_broker_that_stalls_after_the_probe_does_not_hold_the_answer(
-    order: list[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A publish has no time limit of its own: it can wait for minutes."""
-    broker_answers = threading.Event()
-    monkeypatch.setattr(screening_order_tasks, "_KICK_SECONDS", 0.05, raising=False)
-    monkeypatch.setattr(
-        screening_order_tasks.sort_records_task,
-        "apply_async",
-        MagicMock(side_effect=lambda **_: broker_answers.wait(10)),
-    )
-    try:
-        async with asyncio.timeout(5):
-            await screening_order_tasks.sort_if_due(_db(order), PROJECT, ME)
-    finally:
-        broker_answers.set()
-
-    assert order == ["ask", "commit"]
-
-
-async def test_no_thread_for_the_kick_raises_nothing(
-    order: list[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    no_thread = AsyncMock(side_effect=RuntimeError("can't start new thread"))
-    monkeypatch.setattr(asyncio, "to_thread", no_thread)
-
-    await screening_order_tasks.sort_if_due(_db(order), PROJECT, ME)
-
-    no_thread.assert_awaited_once()
     assert order == ["ask", "commit"]
 
 
@@ -620,9 +569,9 @@ def test_the_task_has_its_own_rate_and_is_never_retried() -> None:
 
 
 @pytest.fixture
-def kicks(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+def kicks(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     """What the routes would have sent to the queue."""
-    kick = MagicMock()
+    kick = AsyncMock()
     monkeypatch.setattr(screening_order_tasks, "kick_sorting", kick)
     return kick
 
@@ -681,7 +630,7 @@ async def test_the_mark_is_the_version_of_my_own_order_on_or_off(records: Record
 
 
 async def test_full_text_has_no_mark_and_asks_for_nothing(
-    records: Records, kicks: MagicMock
+    records: Records, kicks: AsyncMock
 ) -> None:
     await set_policy(
         records.db, records.project_id, title_abstract="one_person", full_text="one_person"
@@ -763,7 +712,7 @@ def test_no_response_has_the_mark() -> None:
     assert "sorting_version" not in str(app.openapi())
 
 
-async def test_the_answer_that_makes_it_due_kicks_once(records: Records, kicks: MagicMock) -> None:
+async def test_the_answer_that_makes_it_due_kicks_once(records: Records, kicks: AsyncMock) -> None:
     await records.answered(5, "exclude")
     await records.answered(4, "include")
     last, after = await records.add(2)
@@ -917,7 +866,7 @@ async def test_a_viewer_and_a_stranger_have_no_order(records: Records) -> None:
     assert row is not None and row.is_on
 
 
-async def test_off_and_on_again_keeps_the_stored_order(records: Records, kicks: MagicMock) -> None:
+async def test_off_and_on_again_keeps_the_stored_order(records: Records, kicks: AsyncMock) -> None:
     await records.first_order()
     sorted_list = await _listed(records)
 
@@ -936,7 +885,7 @@ async def test_off_and_on_again_keeps_the_stored_order(records: Records, kicks: 
 
 
 async def test_on_again_asks_for_a_new_order_when_one_is_due(
-    records: Records, kicks: MagicMock
+    records: Records, kicks: AsyncMock
 ) -> None:
     await records.first_order()
     await _switch(records, False)
@@ -951,7 +900,7 @@ async def test_on_again_asks_for_a_new_order_when_one_is_due(
 
 
 async def test_off_before_the_first_order_learns_nothing(
-    records: Records, kicks: MagicMock
+    records: Records, kicks: AsyncMock
 ) -> None:
     await _switch(records, False)
     await records.answered(5, "exclude")
@@ -1098,7 +1047,7 @@ async def test_a_task_that_breaks_leaves_the_old_order_and_is_asked_for_again(
         assert await _ask(session_factory, project_id)
 
 
-async def test_the_switch_is_stored(session_factory: Factory, kicks: MagicMock) -> None:
+async def test_the_switch_is_stored(session_factory: Factory, kicks: AsyncMock) -> None:
     async with _committed(session_factory) as project_id:
         for is_on in (False, True):
             async with session_factory() as s:
@@ -1118,7 +1067,9 @@ async def test_an_answer_is_stored_and_returned_when_its_sorting_fails(
     if fails == "the check":
         ask = AsyncMock(side_effect=RuntimeError("while asking"))
     monkeypatch.setattr(ScreeningOrderService, "ask_if_due", ask)
-    monkeypatch.setattr(queue_health, "is_queue_available", lambda: False)
+    monkeypatch.setattr(
+        screening_order_tasks, "publish", AsyncMock(side_effect=QueueNotAnsweringError)
+    )
     async with _committed(session_factory) as project_id:
         async with session_factory() as s:
             [record] = await Records(s, project_id).add(1)

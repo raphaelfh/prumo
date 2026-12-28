@@ -34,6 +34,7 @@ from app.services.search.quotas import REGISTER_CHECKS, RUNS, spend
 from app.services.search.register_run import check_register, run_register_search
 from app.services.search.render.pubmed import render_query
 from app.worker import queue_health
+from tests.fakes.queue import published
 from tests.integration.helpers.protocol_search import (
     commit_frozen,
     commit_to_protocol,
@@ -90,8 +91,8 @@ async def project(
     monkeypatch.setattr(settings, "NCBI_EMAIL", "dev@prumo.test")
     monkeypatch.setattr(queue_health, "is_queue_available", lambda: True)
     delay, pubmed_delay = MagicMock(), MagicMock()
-    monkeypatch.setattr(pubmed_import.import_register_task, "delay", delay)
-    monkeypatch.setattr(pubmed_import.import_pubmed_task, "delay", pubmed_delay)
+    monkeypatch.setattr(pubmed_import.import_register_task, "apply_async", published(delay))
+    monkeypatch.setattr(pubmed_import.import_pubmed_task, "apply_async", published(pubmed_delay))
     register = RegisterStub()
     pubmed = PubMedStub(lambda _query: found("41000001"))
     app.dependency_overrides[clinicaltrials_opener] = lambda: register.open

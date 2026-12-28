@@ -2,13 +2,15 @@
  * The one live region of the Screening screens. The tab mounts it once, above every view and
  * loading branch: an answer can be stored, refused or undone after its screen is gone. It hears the
  * queues of both phases itself, because a render may miss a notice. The focus reads the record that
- * opens, so this says only what became of another one.
+ * opens, so this says only what became of another one, and
+ * what a key does that nothing else says (`announce`).
  */
 import {useEffect, useState} from 'react';
 import {createPortal} from 'react-dom';
 
 import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
 import {t} from '@/lib/copy';
+import {onAnnounced} from '@/lib/screening/announce';
 import type {AnswerQueue} from '@/lib/screening/answerQueue';
 import {noticeText} from '@/lib/screening/notices';
 
@@ -24,6 +26,7 @@ export function Announcer({projectId}: {projectId: string}) {
     <div role="status" aria-atomic="false" className="sr-only">
       <LastNotice queue={titles.queue} />
       <LastNotice queue={texts.queue} />
+      <LastSaid />
       {gone && !gone.why && <p>{goneText(gone)}</p>}
       {(titles.state.listStale || texts.state.listStale) && <p>{t('screeningRead', 'listNotRead')}</p>}
     </div>,
@@ -45,5 +48,12 @@ function LastNotice({queue}: {queue: AnswerQueue}) {
     });
   }, [queue]);
 
+  return said.text && <p key={said.id}>{said.text}</p>;
+}
+
+/** What a key did that answers nothing: the places of a criterion's words, a term that was added. */
+function LastSaid() {
+  const [said, setSaid] = useState({id: 0, text: ''});
+  useEffect(() => onAnnounced((text) => setSaid(({id}) => ({id: id + 1, text}))), []);
   return said.text && <p key={said.id}>{said.text}</p>;
 }

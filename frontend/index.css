@@ -249,7 +249,8 @@
 
     /* PICO hues. The ink is the letter of ElementLabel (on its own 10% fill,
        beside the element's name) and, in Search, the number of a concept in its
-       chip and the underline of its words. `-soft` is the fill under page text:
+       chip and the underline of its words; in Screening, the line under a key
+       term. `-soft` is the fill under page text:
        never muted grey or error text on it. Hues stay off success, destructive,
        warning, info and AI. */
     --pico-population: 231 59% 48%; /* indigo */

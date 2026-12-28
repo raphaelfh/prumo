@@ -413,7 +413,8 @@ without saying so. Each rule is checkable; the gates are named.
     muted grey. A concept without a hue (from the fifth on, a second one of an element,
     or one whose hue a custom concept holds) has `bg-muted` and a `muted-foreground`
     underline, with its number. Outside Search only
-    the letter chip uses the hues. A state in Sources is an icon, words in `text-foreground`
+    the letter chip and the 2px line under a key term of Screening use the hues: no fill, no number
+    in the text, and the same line under the term in Criteria and Key terms, which name its criterion. A state in Sources is an icon, words in `text-foreground`
     and the status at 10%; one that is no status (0 results, not searched, withdrawn) has
     `bg-muted`; a number of results is never coloured.
 12. **Hit targets.** Checkbox and radio keep a 16px glyph and a 24x24 target (a

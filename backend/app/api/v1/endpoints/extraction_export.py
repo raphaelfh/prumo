@@ -52,6 +52,8 @@ from app.services.extraction_export_service import (
 )
 from app.utils.rate_limiter import limiter
 from app.worker import queue_health
+from app.worker.off_loop import QueueNotAnsweringError, off_loop
+from app.worker.publish import publish, read_job, revoke_job
 from app.worker.tasks.extraction_export_tasks import export_extraction_task
 
 router = APIRouter()
@@ -219,7 +221,7 @@ async def start_extraction_export(
         )
 
     # --- async path -------------------------------------------------------
-    if not queue_health.is_queue_available():
+    if not await queue_health.queue_available():
         return _envelope_failure(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             code="SERVICE_UNAVAILABLE",
@@ -229,17 +231,20 @@ async def start_extraction_export(
             trace_id=trace_id,
         )
     try:
-        task = export_extraction_task.delay(
-            project_id=str(project_id),
-            template_id=str(payload.template_id),
-            mode=payload.mode.value,
-            article_ids=[str(aid) for aid in payload.article_ids],
-            user_id=user.sub,
-            reviewer_id=(str(payload.reviewer_id) if payload.reviewer_id else None),
-            include_ai_metadata=payload.include_ai_metadata,
-            anonymize_reviewer_names=payload.anonymize_reviewer_names,
-            shape=payload.shape.value,
-            scope=payload.scope,
+        job_id = await publish(
+            export_extraction_task,
+            kwargs={
+                "project_id": str(project_id),
+                "template_id": str(payload.template_id),
+                "mode": payload.mode.value,
+                "article_ids": [str(aid) for aid in payload.article_ids],
+                "user_id": user.sub,
+                "reviewer_id": (str(payload.reviewer_id) if payload.reviewer_id else None),
+                "include_ai_metadata": payload.include_ai_metadata,
+                "anonymize_reviewer_names": payload.anonymize_reviewer_names,
+                "shape": payload.shape.value,
+                "scope": payload.scope,
+            },
         )
     except Exception:
         return _envelope_failure(
@@ -251,11 +256,12 @@ async def start_extraction_export(
             trace_id=trace_id,
         )
 
-    _remember_export_owner(task.id, user.sub)
+    with contextlib.suppress(QueueNotAnsweringError):  # the job is queued
+        await off_loop(_remember_export_owner, job_id, user.sub)
     return JSONResponse(
         status_code=status.HTTP_202_ACCEPTED,
         content=ApiResponse.success(
-            data=ExtractionExportStartedResponse(job_id=task.id),
+            data=ExtractionExportStartedResponse(job_id=job_id),
             trace_id=trace_id,
         ).model_dump(),
     )
@@ -377,13 +383,9 @@ async def get_extraction_export_status(
     user: CurrentUser,
 ) -> ApiResponse[ExtractionExportStatusResponse]:
     """Map the Celery AsyncResult state into the API envelope shape."""
-    from celery.result import AsyncResult
-
-    from app.worker.celery_app import celery_app
-
     trace_id = request.headers.get("x-trace-id") or str(uuid.uuid4())
 
-    result = AsyncResult(job_id, app=celery_app)
+    result = await read_job(job_id)
     state = result.state
 
     # Ownership gate before any state-dependent return: every branch
@@ -393,7 +395,7 @@ async def get_extraction_export_status(
     # Redis owner record is authoritative; fall back to the SUCCESS
     # payload's user_id when the TTL expired but Celery still has the
     # result cached.
-    owner = _lookup_export_owner(job_id)
+    owner = await off_loop(_lookup_export_owner, job_id)
     if owner is None and state == "SUCCESS" and isinstance(result.result, dict):
         owner = result.result.get("user_id")
 
@@ -476,14 +478,10 @@ async def cancel_extraction_export(
     user: CurrentUser,
 ) -> ApiResponse[ExtractionExportCancelResponse]:
     """Revoke the Celery job; no-op for already-terminal states."""
-    from celery.result import AsyncResult
-
-    from app.worker.celery_app import celery_app
-
     trace_id = request.headers.get("x-trace-id") or str(uuid.uuid4())
 
-    owner = _lookup_export_owner(job_id)
-    result = AsyncResult(job_id, app=celery_app)
+    owner = await off_loop(_lookup_export_owner, job_id)
+    result = await read_job(job_id)
     if owner is None and result.state == "SUCCESS" and isinstance(result.result, dict):
         owner = result.result.get("user_id")
 
@@ -505,7 +503,7 @@ async def cancel_extraction_export(
             data=ExtractionExportCancelResponse(cancelled=False),
             trace_id=trace_id,
         )
-    celery_app.control.revoke(job_id, terminate=True)
+    await revoke_job(job_id)
     return ApiResponse.success(
         data=ExtractionExportCancelResponse(cancelled=True),
         trace_id=trace_id,

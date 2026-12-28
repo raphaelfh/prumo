@@ -33,6 +33,7 @@ EXPECTED_TASK_MODULES = (
     ("app.worker.tasks.screening_ai_tasks", "advance_screening_ai_run"),
     ("app.worker.tasks.protocol_draft_tasks", "run_protocol_draft_task"),
     ("app.worker.tasks.search_suggestion_tasks", "run_search_suggestion_task"),
+    ("app.worker.tasks.screening_term_tasks", "run_screening_terms_task"),
     ("app.worker.tasks.import_tasks", "import_zotero_collection_task"),
     ("app.worker.tasks.duplicate_tasks", "check_duplicates_task"),
     ("app.worker.tasks.screening_order_tasks", "sort_records_task"),

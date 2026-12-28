@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -898,7 +898,7 @@ async def test_a_translated_title_of_an_import_is_asked_answered_and_taken_back(
 ) -> None:
     db = db_session
     project_id = await make_project(db)
-    monkeypatch.setattr(duplicate_tasks, "kick_duplicate_check", MagicMock())
+    monkeypatch.setattr(duplicate_tasks, "kick_duplicate_check", AsyncMock())
     records = [
         {
             "title": title,

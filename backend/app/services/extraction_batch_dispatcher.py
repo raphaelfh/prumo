@@ -38,7 +38,7 @@ snapshotted while the session is still clean.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -79,7 +79,7 @@ from app.services.run_lifecycle_service import InvalidStageTransitionError
 
 logger = get_logger(__name__)
 
-EnqueueAttempt = Callable[[ExtractionAttempt, UUID], None]
+EnqueueAttempt = Callable[[ExtractionAttempt, UUID], Awaitable[None]]
 
 _REQUEST_NAMESPACE = UUID("6f0d0c1e-7a47-4f5e-9d61-3b1f0f4a9b20")
 
@@ -194,7 +194,7 @@ class ExtractionBatchDispatcher:
             )
             await self.db.commit()
             for attempt in stale:
-                self.enqueue(attempt, ctx.batch_id)
+                await self.enqueue(attempt, ctx.batch_id)
 
         # G6/G7 are constant for the whole advance: same owner, same project,
         # same tool. Resolve once rather than per item.
@@ -313,7 +313,7 @@ class ExtractionBatchDispatcher:
         item.attempt_id, item.status = attempt.id, "dispatched"
         await self.db.commit()
         if attempt.status in ATTEMPT_LIVE:
-            self.enqueue(attempt, ctx.batch_id)
+            await self.enqueue(attempt, ctx.batch_id)
 
     async def _preflight(
         self,

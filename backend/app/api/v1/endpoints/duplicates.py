@@ -3,7 +3,6 @@ the removed records."""
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Annotated
@@ -70,7 +69,7 @@ async def post_duplicate_check(
     must_kick = await service.request(project_id)
     await db.commit()
     if must_kick:
-        await asyncio.to_thread(kick_duplicate_check, project_id)
+        await kick_duplicate_check(project_id)
     read = await service.read(project_id)
     return ApiResponse.success(read, trace_id=getattr(request.state, "trace_id", None))
 

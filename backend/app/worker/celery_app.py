@@ -21,6 +21,7 @@ celery_app = Celery(
         "app.worker.tasks.screening_ai_tasks",
         "app.worker.tasks.protocol_draft_tasks",
         "app.worker.tasks.search_suggestion_tasks",
+        "app.worker.tasks.screening_term_tasks",
         "app.worker.tasks.import_tasks",
         "app.worker.tasks.duplicate_tasks",
         "app.worker.tasks.screening_order_tasks",
@@ -42,6 +43,9 @@ celery_app.conf.update(
     enable_utc=True,
     # Result settings
     result_expires=3600,  # 1 hour
+    # Celery waits 120 s for a result store that says nothing.
+    redis_socket_connect_timeout=1.0,
+    redis_socket_timeout=5.0,
     # Task execution
     task_acks_late=True,
     task_reject_on_worker_lost=True,
@@ -85,6 +89,7 @@ celery_app.conf.update(
         "app.worker.tasks.screening_ai_tasks.*": {"queue": "extractions"},
         "app.worker.tasks.protocol_draft_tasks.*": {"queue": "extractions"},
         "app.worker.tasks.search_suggestion_tasks.*": {"queue": "extractions"},
+        "app.worker.tasks.screening_term_tasks.*": {"queue": "extractions"},
         "app.worker.tasks.import_tasks.*": {"queue": "imports"},
         # The duplicate check follows an import.
         "app.worker.tasks.duplicate_tasks.*": {"queue": "imports"},

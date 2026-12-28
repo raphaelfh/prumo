@@ -8,7 +8,6 @@ or logged.
 
 from __future__ import annotations
 
-import asyncio
 import re
 from typing import Annotated, Literal
 
@@ -23,6 +22,7 @@ from app.schemas.mcp_feedback import McpFeedbackSent
 from app.services.feedback_service import FeedbackDailyLimitError, FeedbackService
 from app.services.mcp_oauth_service import ACCESS_PREFIX, REFRESH_PREFIX
 from app.services.pat_service import PAT_PREFIX
+from app.worker.publish import publish
 from app.worker.tasks.feedback_tasks import forward_feedback_to_linear_task
 
 logger = get_logger(__name__)
@@ -93,7 +93,7 @@ async def send_feedback(
     await db.commit()  # releases the service's lock; the worker must see the row
     if report.created:
         try:
-            await asyncio.to_thread(forward_feedback_to_linear_task.delay, str(report.report_id))
+            await publish(forward_feedback_to_linear_task, (str(report.report_id),))
         except Exception as exc:  # noqa: BLE001 - the report is stored; only its forwarding failed
             logger.error(
                 "mcp_feedback_queue_failed",

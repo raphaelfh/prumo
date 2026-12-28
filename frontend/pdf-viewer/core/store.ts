@@ -44,6 +44,7 @@ const initialData: ViewerData = {
   mode: 'canvas',
   readerLocate: null,
   search: initialSearch,
+  searchRequest: 0,
 };
 
 /**
@@ -71,6 +72,8 @@ export function createViewerStore(
     // request after a clear would be silently dropped. A closure counter
     // survives clearReaderLocate() and reset().
     let locateNonce = 0;
+    // The same for the finds asked for from outside.
+    let searchRequest = 0;
 
     const actions: ViewerActions = {
       setSource(source: PDFSource | null) {
@@ -142,6 +145,11 @@ export function createViewerStore(
 
       clearReaderLocate() {
         set({readerLocate: null});
+      },
+
+      openSearch(query: string) {
+        // Without results the same word is found anew, so it is shown from its first place.
+        set({search: {...clearedResults(get().search), query}, searchRequest: ++searchRequest});
       },
 
       setSearchQuery(query: string) {

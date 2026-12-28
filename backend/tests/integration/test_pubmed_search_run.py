@@ -46,6 +46,7 @@ from app.services.search.pubmed_run import run_pubmed_search
 from app.services.search.queued_run import QueuedImport, outstanding_ids, retry_search
 from app.services.search.quotas import CHECKS, RUNS, spend
 from app.worker import queue_health
+from tests.fakes.queue import published
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.ris_import import Factory, count_rows, run_sql
 from tests.integration.helpers.search_events import add_search, withdraw_search
@@ -203,7 +204,7 @@ def delay(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     monkeypatch.setattr(settings, "NCBI_EMAIL", "dev@prumo.test")
     monkeypatch.setattr(queue_health, "is_queue_available", lambda: True)
     fake = MagicMock()
-    monkeypatch.setattr(pubmed_import.import_pubmed_task, "delay", fake)
+    monkeypatch.setattr(pubmed_import.import_pubmed_task, "apply_async", published(fake))
     return fake
 
 

@@ -103,7 +103,16 @@ const REASONS = ['Not met: Adults', 'Animal study', 'Wrong dose', 'Other'];
  * Records by number, each as the server reads it; the rows follow the reads. `texts`: the same of full
  * text, assignment `f1` of article `art1`, each with a PDF unless `state.withoutPdf` has its article.
  */
-export function backend(reads: Reads, {fullText = [] as ScreeningRecordRow[], texts = {} as Reads} = {}) {
+export function backend(
+  reads: Reads,
+  {
+    fullText = [],
+    texts = {},
+    /** The inclusion criteria of the protocol, as the title/abstract list has them. */
+    inclusion = [],
+    onList = () => {},
+  }: {fullText?: ScreeningRecordRow[]; texts?: Reads; inclusion?: string[]; onList?: () => void} = {},
+) {
   const listed = (prefix: string, of: Reads, more: Partial<ScreeningAssignmentRead> = {}) =>
     Object.entries(of).map(([n, read]) => {
       const id = `${prefix}${n}`;
@@ -159,7 +168,8 @@ export function backend(reads: Reads, {fullText = [] as ScreeningRecordRow[], te
         const read = records([...rows('f'), ...fullText], 'full_text');
         return ok({...read, inclusion_criteria: ['Adults'], exclusion_reasons: REASONS, undoable: undoable('f')});
       }
-      return ok({...records(rows('a')), my_order_at: state.sortedAt, undoable: undoable('a')});
+      onList();
+      return ok({...records(rows('a')), inclusion_criteria: inclusion, my_order_at: state.sortedAt, undoable: undoable('a')});
     }),
     http.get(FILES_URL, ({params}) => {
       const id = params.articleId as string;
