@@ -22,7 +22,8 @@ strategy text. Building and refining a strategy is planning, and the protocol ne
 Anti-goals: a second strategy text to keep equal by hand; a protocol that changes because somebody edited a term;
 a run whose query cannot be named; colour as the only sign of anything; a word that judges a result as good or bad.
 
-Non-goals: strategies for Embase, LILACS and others (slice `translate` of the earlier spec); the search report (`report`);
+Non-goals: strategies for Embase, LILACS and others (slice `translate` of the earlier spec); the search report (`report`, built
+after this: a view of Reporting);
 colour in Screening (next, with the same tokens); a PRESS workflow with roles; changes to PRISMA counting.
 
 ## 2. Approaches

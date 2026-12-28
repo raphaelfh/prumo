@@ -182,8 +182,11 @@ interface RecordFrameProps {
   screen: ReturnType<typeof useRecordScreen>;
   /** Null until its text is there. */
   read: ScreeningAssignmentRead | null;
-  /** What did not load, in the place of the text. `focus`: Retry takes the focus. */
-  unread?: {text: string; focus?: boolean; onRetry: () => void};
+  /**
+   * What did not load, in the place of the text. `focus`: Retry takes the focus. `isList`: it is the
+   * list, so no line over the text says it too.
+   */
+  unread?: {text: string; focus?: boolean; isList?: boolean; onRetry: () => void};
   /** Changes each time a record opens or comes back: then the focus moves, and an opened empty note closes. */
   turn: number;
   terms: RecordTerms;
@@ -381,7 +384,7 @@ function Frame({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <SetupButton open={isOpen(SETUP_VIEW)} onToggle={() => toggleView(SETUP_VIEW)} />
-      {state.loaded && state.listStale && (
+      {state.loaded && state.listStale && !unread?.isList && (
         <div className="shrink-0 border-b border-border/40">
           <NotRead
             text={t('screeningRead', 'listNotRead')}

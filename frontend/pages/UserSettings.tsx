@@ -11,14 +11,15 @@
 
 import {useState} from 'react';
 import {useSearchParams} from 'react-router';
-import {Plug, Shield, User, type LucideIcon} from 'lucide-react';
+import {Info, Plug, Shield, User, type LucideIcon} from 'lucide-react';
 import {SectionLayout} from '@/components/settings/SectionLayout';
 import {ProfileSection} from '@/components/user/ProfileSection';
 import {SecuritySection} from '@/components/user/SecuritySection';
 import {IntegrationsSection} from '@/components/user/IntegrationsSection';
+import {AboutSection} from '@/components/user/AboutSection';
 import {t} from '@/lib/copy';
 
-type TabId = 'profile' | 'security' | 'integrations';
+type TabId = 'profile' | 'security' | 'integrations' | 'about';
 
 interface Tab {
   id: TabId;
@@ -30,9 +31,10 @@ const TABS: Tab[] = [
   {id: 'profile', label: t('user', 'tabProfile'), icon: User},
   {id: 'security', label: t('user', 'tabSecurity'), icon: Shield},
   {id: 'integrations', label: t('user', 'tabIntegrations'), icon: Plug},
+  {id: 'about', label: t('user', 'tabAbout'), icon: Info},
 ];
 
-const VALID_TAB_IDS: TabId[] = ['profile', 'security', 'integrations'];
+const VALID_TAB_IDS: TabId[] = ['profile', 'security', 'integrations', 'about'];
 
 export default function UserSettings() {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -67,6 +69,8 @@ export default function UserSettings() {
         return <SecuritySection />;
       case 'integrations':
         return <IntegrationsSection />;
+      case 'about':
+        return <AboutSection />;
     }
   };
 

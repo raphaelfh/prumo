@@ -8,8 +8,14 @@ import {useProtocolOutline} from '@/stores/protocolOutline';
 import {MobileSidebar} from './MobileSidebar';
 
 vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
-// The footer pulls in the authed user menu; not under test here.
-vi.mock('./SidebarFooter', () => ({SidebarFooter: () => null}));
+// The footer's controls pull in auth and theme; the menu stands in for the one that navigates.
+vi.mock('./UserMenu', () => ({
+  UserMenu: ({onNavigate}: {onNavigate?: () => void}) => (
+    <button type="button" onClick={onNavigate}>menu navigated</button>
+  ),
+}));
+vi.mock('./ThemeToggle', () => ({ThemeToggle: () => null}));
+vi.mock('@/components/feedback/FeedbackButton', () => ({FeedbackButton: () => null}));
 
 function LocationProbe() {
   const location = useLocation();
@@ -28,6 +34,19 @@ describe('MobileSidebar', () => {
     expect(screen.queryByRole('button', {name: /Sources/})).toBeNull();
     await userEvent.click(screen.getByRole('button', {name: 'navArticles'}));
     expect(screen.getByTestId('url')).toHaveTextContent('/projects/p1?tab=articles');
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('closes when the user menu navigates', async () => {
+    const onOpenChange = vi.fn();
+    render(
+      <MemoryRouter>
+        <MobileSidebar open onOpenChange={onOpenChange} projectId={null} activeTab="" />
+      </MemoryRouter>,
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'menu navigated'}));
+
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 

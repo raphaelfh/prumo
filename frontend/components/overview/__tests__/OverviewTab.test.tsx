@@ -3,7 +3,7 @@
  * One projection request per load; the role-specific figures are the cards' (OverviewCards).
  */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen, waitFor} from '@testing-library/react';
+import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {delay, http, HttpResponse} from 'msw';
 import {MemoryRouter} from 'react-router';
@@ -21,7 +21,7 @@ vi.mock('@/hooks/useZoteroIntegration', () => ({useZoteroIntegration: () => ({is
 
 import {OverviewTab} from '@/components/overview/OverviewTab';
 import type {ProjectOverviewRead} from '@/services/projectOverviewService';
-import {overviewFixture} from '@/test/helpers/overviewFixtures';
+import {overviewFixture, phaseFixture} from '@/test/helpers/overviewFixtures';
 import {server} from '@/test/mocks/server';
 
 const ENDPOINT = '*/api/v1/projects/:projectId/overview';
@@ -39,12 +39,15 @@ function renderTab() {
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={['/projects/p1?tab=overview']}>
-        <OverviewTab projectId="p1" onOpenImport={onOpenImport} onOpenAddArticle={onOpenAddArticle}/>
+        <OverviewTab projectId="p1" projectName="Sepsis models" onOpenImport={onOpenImport} onOpenAddArticle={onOpenAddArticle}/>
       </MemoryRouter>
     </QueryClientProvider>,
   );
   return {onOpenImport, onOpenAddArticle};
 }
+
+// Every card title is a link too, so the next action is read inside its own panel.
+const nextStep = () => screen.getByRole('region', {name: 'Next step'});
 
 const serve = (over: Partial<ProjectOverviewRead> = {}) =>
   server.use(http.get(ENDPOINT, () => ok(overviewFixture(over))));
@@ -106,7 +109,8 @@ describe('OverviewTab next action', () => {
     const link = await screen.findByRole('link', {name: 'Screen titles and abstracts'});
 
     expect(link).toHaveAttribute('href', expect.stringContaining('tab=screening&screeningTab=title_abstract'));
-    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(within(nextStep()).getAllByRole('link')).toEqual([link]);
+    expect(nextStep()).toHaveClass('bg-info/10');
   });
 
   const LABELS: Record<NonNullable<ProjectOverviewRead['next_action']>['label_key'], string> = {
@@ -142,7 +146,8 @@ describe('OverviewTab next action', () => {
     renderTab();
 
     expect(await screen.findByText('Nothing needs your attention right now.')).toBeInTheDocument();
-    expect(screen.queryByRole('link')).toBeNull();
+    expect(within(nextStep()).queryByRole('link')).toBeNull();
+    expect(nextStep()).not.toHaveClass('bg-info/10');
   });
 
   it('gives a viewer no action and no button, only a note', async () => {
@@ -150,9 +155,88 @@ describe('OverviewTab next action', () => {
     renderTab();
 
     expect(await screen.findByText('You have view-only access to this project.')).toBeInTheDocument();
-    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByRole('region', {name: 'Next step'})).toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.queryByText('Nothing needs your attention right now.')).toBeNull();
+  });
+});
+
+describe('OverviewTab heading', () => {
+  it('is the project name, and the view does not name itself again', async () => {
+    serve();
+    renderTab();
+
+    expect(await screen.findByRole('heading', {level: 2, name: 'Sepsis models'})).toHaveClass('text-2xl', 'break-words');
+    expect(screen.queryByText('Overview')).toBeNull();
+  });
+});
+
+describe('OverviewTab next step reason', () => {
+  type Key = NonNullable<ProjectOverviewRead['next_action']>['label_key'];
+  const phase = (to_screen: number, conflicts_for_you: number) =>
+    phaseFixture({personal: {to_screen, conflicts_for_you}});
+  /** The figures behind every reason, all equal to n. */
+  const figures = (n: number): Partial<ProjectOverviewRead> => ({
+    screening: {configured: true, title_abstract: phase(n, n)},
+    full_text: {enabled: true, missing_pdfs: n, progress: phase(n, n)},
+    extraction: {active_templates: 1, in_scope: n, published: 0},
+  });
+
+  const serveReason = async (label_key: Key, over: Partial<ProjectOverviewRead>) => {
+    serve({...over, next_action: {label_key, href: '?tab=articles'}});
+    renderTab();
+    return within(await screen.findByRole('region', {name: 'Next step'}));
+  };
+
+  it.each<[Key, number, string, string]>([
+    ['resolve_conflicts', 1, '1 record needs a second look', 'Full text'],
+    ['resolve_conflicts', 3, '3 records need a second look', 'Full text'],
+    ['screen_title_abstract', 1, '1 record to screen', 'Title and abstract'],
+    ['screen_title_abstract', 9, '9 records to screen', 'Title and abstract'],
+    ['screen_full_text', 1, '1 full text to screen', 'Full text'],
+    ['screen_full_text', 3, '3 full texts to screen', 'Full text'],
+    ['attach_missing_pdfs', 1, '1 full text has no PDF', 'Full text'],
+    ['attach_missing_pdfs', 2, '2 full texts have no PDF', 'Full text'],
+    ['plan_eligibility', 2, 'No eligibility criteria yet', 'Next step'],
+    ['set_up_screening', 2, 'Screening has not started', 'Next step'],
+    ['set_up_extraction', 1, '1 included report', 'Next step'],
+    ['open_included_reports', 5, '5 included reports', 'Next step'],
+    ['import_references', 2, 'No references yet', 'Next step'],
+  ])('says why for %s with %i', async (labelKey, n, reason, context) => {
+    const panel = await serveReason(labelKey, figures(n));
+
+    expect(panel.getByRole('heading', {level: 3, name: reason})).toHaveClass('text-base');
+    expect(panel.getByText(context)).toHaveClass('text-muted-foreground');
+  });
+
+  it.each<[string, Key, Partial<ProjectOverviewRead>]>([
+    ['null', 'attach_missing_pdfs', {full_text: {enabled: true, missing_pdfs: null, progress: null}}],
+    ['0', 'screen_full_text', figures(0)],
+  ])('says only "Next step" when the figure is %s', async (_name, labelKey, over) => {
+    const panel = await serveReason(labelKey, over);
+
+    expect(panel.getByRole('heading', {level: 3, name: 'Next step'})).toBeInTheDocument();
+    expect(panel.getAllByText('Next step')).toHaveLength(1);
+    expect(panel.queryByText(/full text|PDF|\b0\b/i, {selector: 'p, h3'})).toBeNull();
+  });
+
+  it('counts the title and abstract conflicts when full text has none', async () => {
+    const panel = await serveReason('resolve_conflicts', {
+      screening: {configured: true, title_abstract: phase(0, 4)},
+      full_text: {enabled: true, missing_pdfs: 0, progress: phase(0, 0)},
+    });
+
+    expect(panel.getByText('4 records need a second look')).toBeInTheDocument();
+    expect(panel.getByText('Title and abstract')).toBeInTheDocument();
+  });
+
+  it('counts the full-text conflicts, not both, when both phases have some', async () => {
+    const panel = await serveReason('resolve_conflicts', {
+      screening: {configured: true, title_abstract: phase(0, 4)},
+      full_text: {enabled: true, missing_pdfs: 0, progress: phase(0, 2)},
+    });
+
+    expect(panel.getByText('2 records need a second look')).toBeInTheDocument();
   });
 });
 
