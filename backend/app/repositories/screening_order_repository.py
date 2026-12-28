@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Select, and_, func, or_, select, true, update
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -53,14 +53,6 @@ class MyAnswer:
 
 
 @dataclass(frozen=True, slots=True)
-class AnswerCounts:
-    kept: int
-    excluded: int
-    # Of both, those given after the order was learned.
-    newer: int
-
-
-@dataclass(frozen=True, slots=True)
 class RecordText:
     assignment_id: UUID
     title: str
@@ -69,13 +61,9 @@ class RecordText:
     mesh_terms: list[str] | None
 
 
-def my_answers(project_id: UUID, person_id: UUID) -> Select[tuple[UUID, bool, datetime]]:
-    """THE set an order is learned from, and every count of it: the person's newest counted
-    answer on each live title/abstract record. Kept is Include or Maybe, the rest Exclude.
-
-    It starts from the person's decisions, which DISTINCT keeps apart from the rest.
-    """
-    mine = (
+def _counted_answers(person_id: UUID) -> Select[tuple[UUID, bool, datetime]]:
+    """The person's newest counted answer on each record, of any project and phase."""
+    return (
         select(
             ScreeningDecision.assignment_id,
             (ScreeningDecision.decision != "exclude").label("kept"),
@@ -88,12 +76,6 @@ def my_answers(project_id: UUID, person_id: UUID) -> Select[tuple[UUID, bool, da
             ScreeningDecision.created_at.desc(),
             ScreeningDecision.id.desc(),
         )
-        .subquery("mine")
-    )
-    return (
-        live_assignments(project_id, TITLE_ABSTRACT)
-        .join(mine, mine.c.assignment_id == ScreeningAssignment.id)
-        .with_only_columns(ScreeningAssignment.id, mine.c.kept, mine.c.created_at)
     )
 
 
@@ -112,24 +94,22 @@ class ScreeningOrderRepository:
         row = (await self.db.execute(stmt)).one_or_none()
         return None if row is None else OrderState(*row)
 
-    async def counts(
-        self, *, project_id: UUID, person_id: UUID, since: datetime | None
-    ) -> AnswerCounts:
-        """``my_answers``, counted; ``newer`` than ``since``, or all of them without one."""
-        mine = my_answers(project_id, person_id).subquery()
-        newer = true() if since is None else mine.c.created_at > since
-        stmt = select(
-            func.count().filter(mine.c.kept),
-            func.count().filter(~mine.c.kept),
-            func.count().filter(newer),
-        ).select_from(mine)
-        async with by_index(self.db):
-            return AnswerCounts(*(await self.db.execute(stmt)).one())
+    async def my_answers(self, *, project_id: UUID, person_id: UUID) -> list[MyAnswer]:
+        """THE set an order is learned from, and every count of it: the person's newest counted
+        answer on each live title/abstract record. Kept is Include or Maybe, the rest Exclude.
 
-    async def answers(self, *, project_id: UUID, person_id: UUID) -> list[MyAnswer]:
+        Two reads on purpose: joined in one, and with statistics that expect a few rows, Postgres
+        compares every record of the project with every answer.
+        """
         async with by_index(self.db):
-            rows = await self.db.execute(my_answers(project_id, person_id))
-        return [MyAnswer(*row) for row in rows]
+            rows = (await self.db.execute(_counted_answers(person_id))).all()
+            here = (
+                live_assignments(project_id, TITLE_ABSTRACT)
+                .with_only_columns(ScreeningAssignment.id)
+                .where(any_of(ScreeningAssignment.id, [row.assignment_id for row in rows]))
+            )
+            live = set((await self.db.execute(here)).scalars())
+        return [MyAnswer(*row) for row in rows if row.assignment_id in live]
 
     async def request(self, *, project_id: UUID, person_id: UUID) -> bool:
         """Mark a learning as asked for, unless one is on its way or sorting is off.

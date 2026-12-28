@@ -693,18 +693,14 @@ async def test_no_read_depends_on_the_statistics(_engine: AsyncEngine) -> None:
             read = repo.texts(project_id=project_id, assignment_ids=ids[:1_000])
             return len([record async for record in read])
 
-        async def counted() -> int:
-            return (await repo.counts(**mine, since=None)).newer
-
         async def answers() -> int:
-            return len(await repo.answers(**mine))
+            return len(await repo.my_answers(**mine))
 
         async def live() -> int:
             return len(await repo.live_ids(project_id=project_id))
 
         await db.execute(text("SET LOCAL statement_timeout = '5s'"))
         reads: list[tuple[Callable[[], Awaitable[int]], int]] = [
-            (counted, 2_000),
             (answers, 2_000),
             (live, 10_000),
             (texts, 1_000),
