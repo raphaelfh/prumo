@@ -1,6 +1,6 @@
 /**
  * About section: what prumo is, how to cite it and how to help. A reading page,
- * not a settings form (design 2026-12-27 § 8). Every address that leaves the app
+ * not a settings form (design 2026-12-27 § 9). Every address that leaves the app
  * is a plain link; nothing is loaded from GitHub.
  */
 
@@ -187,7 +187,7 @@ export function AboutSection() {
 
       <p className="text-muted-foreground">
         {t('about', 'starBefore')}
-        <NewTabLink href={REPO_URL} className={ACTION}>{t('about', 'starLink')}</NewTabLink>
+        <NewTabLink href={REPO_URL} className={cn(ACTION, 'underline')}>{t('about', 'starLink')}</NewTabLink>
         {t('about', 'starAfter')}
       </p>
 

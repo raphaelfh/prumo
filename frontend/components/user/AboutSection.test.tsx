@@ -101,6 +101,8 @@ describe('AboutSection', () => {
       expect(link).toHaveAccessibleName(/opens in a new tab/);
     }
     expect(links[3]).toHaveAccessibleName(/^a star on GitHub/);
+    // Inside muted text, colour alone would not mark it as a link.
+    expect(links[3]).toHaveClass('underline');
   });
 
   it('reads as a page: one title, two sections, two lists', () => {

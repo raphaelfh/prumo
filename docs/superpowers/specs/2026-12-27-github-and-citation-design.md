@@ -21,6 +21,8 @@ given in return for a star; any of this on the screening, extraction or consensu
 
 ## 2. What the person sees
 
+The page sketch below is superseded by section 9, which fixes the About section's look and copy. The menu still holds.
+
 User menu, the group above "Sign out":
 
 ```
@@ -66,7 +68,7 @@ The last sentence is plain text with one link. It is the only mention of a star 
 - **R5 The form is the same one.** All "Open form" actions use `FeedbackDialog`. "Suggest an extraction template" opens it with
   the type already on "suggestion". Reports go to the private Linear team, not to GitHub.
 - **R6 Accessible.** Links that leave the app say so to a screen reader; the format choice works from the keyboard; copying is
-  announced (`CopyBlock` already does it). All copy lives in `frontend/lib/copy/`.
+  announced. All copy lives in `frontend/lib/copy/`.
 
 ## 4. In the repository
 
@@ -114,7 +116,7 @@ No backend, database or API change.
 One slice, built after the two slices of `2026-12-27-mcp-skill-feedback-design.md`, in its own worktree. It shares no file with
 them, so either order would work; waiting only keeps one merge at a time.
 
-## 8. Look of the About section (owner's choice, 2026-12-27)
+## 9. Look of the About section (owner's choice, 2026-12-27)
 
 The first build used the settings form rows; the owner found it hard to read. It becomes a reading page:
 

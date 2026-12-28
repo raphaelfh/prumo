@@ -22,7 +22,7 @@ Interaction-primitive rules (docs/superpowers/specs/
   one string literal holding an all-sides ``border``/``border-dashed`` token
   together with a ``rounded*`` token: the raw framed box. Settings are flat
   groups and rows (docs/superpowers/specs/2026-09-13-borderless-density-pass-
-  design.md § 6).
+  design.md § 6). ``READING_PAGES`` are exempt from the box check only.
 * ``field-affordance`` — a field must be visible at rest and keep its focus
   ring (frontend-ux § Forms and fields). Flags, on ``<Input>``, ``<Textarea>``,
   ``<SelectTrigger>`` and ``<CommandInput>``: ``variant="quiet"`` (retired),
@@ -178,10 +178,10 @@ def scan_file(rel: str, text: str) -> dict[str, int]:
         for _ in EMPTY_PLACEHOLDER.finditer(src):
             bump("field-affordance")
 
-    if rel.startswith(SETTINGS_FRAME_SCOPE) and rel not in READING_PAGES:
+    if rel.startswith(SETTINGS_FRAME_SCOPE):
         for _ in FRAME_IMPORT.finditer(src):
             bump("settings-frame")
-        for line in src.splitlines():
+        for line in [] if rel in READING_PAGES else src.splitlines():
             for m in STRING_LITERAL.finditer(line):
                 if is_framed_box(next(g for g in m.groups() if g is not None)):
                     bump("settings-frame")

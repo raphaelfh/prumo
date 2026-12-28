@@ -5,7 +5,7 @@ export const about = {
     opensNewTab: 'opens in a new tab',
 
     aboutTitle: 'About prumo',
-    aboutText: 'Free and open-source software for systematic reviews.',
+    aboutText: 'Free and open-source software (AGPL-3.0) for systematic reviews.',
     viewCode: 'View the code',
 
     citeTitle: 'Cite prumo in your paper',
