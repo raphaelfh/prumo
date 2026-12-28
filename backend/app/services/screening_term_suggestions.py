@@ -131,7 +131,7 @@ async def start_suggestions(
             ApiErrorCode.SCREENING_AI_NO_PROTOCOL, _MISSING[missing or "criteria"]
         )
     await db.commit()  # ends the read: the probe and the quota are blocking calls to Redis
-    if not await asyncio.to_thread(queue_health.is_worker_alive):
+    if not await queue_health.worker_alive():
         raise QueueUnavailableError
     await asyncio.to_thread(spend, KEY_TERMS, "key_terms", person_id)
     await asyncio.to_thread(spend, KEY_TERMS_HOURLY, "key_terms", person_id)

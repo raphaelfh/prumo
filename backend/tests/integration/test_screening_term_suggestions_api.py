@@ -10,6 +10,7 @@ import asyncio
 import threading
 from collections.abc import AsyncGenerator, AsyncIterator, Callable
 from typing import Any
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -29,6 +30,11 @@ from app.services import screening_term_suggestions as suggestions
 from app.services.llm_connection_service import LlmConnectionService
 from app.services.search.quotas import KEY_TERMS, KEY_TERMS_HOURLY, spend
 from app.worker import queue_health
+from app.worker.tasks.screening_term_tasks import (
+    kick_screening_terms,
+    run_screening_terms_task,
+)
+from tests.fakes.queue import published
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.ris_import import Factory
@@ -165,7 +171,7 @@ async def api(session_factory: Factory, monkeypatch: pytest.MonkeyPatch) -> Asyn
                         made.sessions.append(session)
                         yield session
 
-                def kick(run_id: UUID) -> bool:
+                async def kick(run_id: UUID) -> bool:
                     made.kicked.append(run_id)
                     return True
 
@@ -262,7 +268,7 @@ async def test_a_queue_that_is_down_is_503_and_stores_nothing(
 
 
 async def test_a_refused_enqueue_closes_the_run(api: _Api, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(endpoint, "kick_screening_terms", lambda _run_id: False)
+    monkeypatch.setattr(endpoint, "kick_screening_terms", AsyncMock(return_value=False))
 
     assert _error(await api.start()) == (503, "SERVICE_UNAVAILABLE")
     (run,) = await api.scene.runs()
@@ -323,8 +329,9 @@ async def test_every_call_to_redis_is_off_the_loop_with_no_transaction_open(
         queue_health, "is_worker_alive", watched("probe", queue_health.is_worker_alive)
     )
     monkeypatch.setattr(suggestions, "spend", watched("spend", spend))
+    monkeypatch.setattr(endpoint, "kick_screening_terms", kick_screening_terms)
     monkeypatch.setattr(
-        endpoint, "kick_screening_terms", watched("kick", endpoint.kick_screening_terms)
+        run_screening_terms_task, "apply_async", published(watched("kick", lambda _run_id: None))
     )
 
     assert (await api.start()).status_code == 202

@@ -26,6 +26,7 @@ from app.utils.rate_limiter import limiter
 from app.worker import _session
 from app.worker.celery_app import celery_app
 from app.worker.tasks import screening_term_tasks as tasks
+from tests.fakes.queue import published
 
 _MARKER = "TYPED-MARKER-7f3a"
 _CRITERIA: list[tuple[CriterionSide, str]] = [
@@ -166,17 +167,17 @@ def test_the_time_limit_is_between_the_run_and_its_deadline() -> None:
     assert celery_app.amqp.router.route({}, task.name)["queue"].name == "extractions"
 
 
-def test_a_kick_queues_only_the_run_id_and_tells_a_refusal(
+async def test_a_kick_queues_only_the_run_id_and_tells_a_refusal(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    delay = MagicMock()
-    monkeypatch.setattr(tasks.run_screening_terms_task, "delay", delay)
+    queued = MagicMock()
+    monkeypatch.setattr(tasks.run_screening_terms_task, "apply_async", published(queued))
     run_id = uuid4()
 
-    assert tasks.kick_screening_terms(run_id) is True
-    delay.assert_called_once_with(str(run_id))
+    assert await tasks.kick_screening_terms(run_id) is True
+    queued.assert_called_once_with(str(run_id))
 
-    delay.side_effect = ConnectionError(_MARKER)
+    queued.side_effect = ConnectionError(_MARKER)
     with capture_logs() as logs:
-        assert tasks.kick_screening_terms(run_id) is False
+        assert await tasks.kick_screening_terms(run_id) is False
     assert _MARKER not in repr(logs)

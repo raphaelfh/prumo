@@ -9,7 +9,6 @@ record's project is the record's own, so there is no second id to compare.
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Iterator
 from contextlib import contextmanager
 from uuid import UUID
@@ -266,7 +265,7 @@ async def _start(
         )
     except QueueUnavailableError:
         return queue_unavailable_response(str(trace_id))
-    queued = not started.waiting or await asyncio.to_thread(kick_screening_terms, started.run_id)
+    queued = not started.waiting or await kick_screening_terms(started.run_id)
     # A run that was already there may have its first message in the queue: it stays open,
     # and its deadline ends it should that message be lost.
     if started.new and not queued:

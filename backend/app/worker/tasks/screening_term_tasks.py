@@ -14,6 +14,7 @@ from celery import Task
 from app.core.logging import get_logger
 from app.worker._runner import run_task
 from app.worker.celery_app import celery_app
+from app.worker.publish import publish
 
 logger = get_logger(__name__)
 
@@ -50,10 +51,11 @@ def run_screening_terms_task(self: Task[Any, Any], run_id: str) -> None:
         logger.error("screening_terms.task_failed", run_id=run_id, error_type=type(error).__name__)
 
 
-def kick_screening_terms(run_id: UUID) -> bool:
-    """Enqueue a COMMITTED run. Never raises: ``False`` means nobody will run it."""
+async def kick_screening_terms(run_id: UUID) -> bool:
+    """Enqueue a COMMITTED run. Never raises. ``False``: it was not seen to be queued, though a
+    message that was given up may still arrive; a worker leaves a closed run alone."""
     try:
-        run_screening_terms_task.delay(str(run_id))
+        await publish(run_screening_terms_task, (str(run_id),))
     except Exception as error:
         logger.error(
             "screening_terms.enqueue_failed", run_id=str(run_id), error_type=type(error).__name__
