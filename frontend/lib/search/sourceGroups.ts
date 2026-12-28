@@ -26,7 +26,8 @@ export interface SourceGroup {
 const REGISTERS: readonly SearchSource[] = ['clinicaltrials', 'ictrp'];
 const STATES: readonly SourceGroup['state'][] = ['action', 'planned', 'done', 'withdrawn'];
 
-const keyOf = (source: SearchSource, label: string | null) =>
+/** What makes two names one source; `source` can also be a way in, as the counts have it (`ris`, `zotero`). */
+export const keyOf = (source: string, label: string | null | undefined) =>
   source === 'other' ? `other:${(label ?? '').trim().toLowerCase()}` : source;
 
 /** Its import failed, can be tried again, or left a file not complete. One under way is none of these. */

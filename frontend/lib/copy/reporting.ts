@@ -3,6 +3,7 @@ export const reporting = {
   tabCounts: 'Counts',
   tabDiagram: 'Diagram',
   tabMethods: 'Methods',
+  tabSearch: 'Search report',
   tabAudit: 'Audit log',
 
   // Flow diagram
