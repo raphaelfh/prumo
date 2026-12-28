@@ -31,6 +31,7 @@ import {screeningAi} from './screeningAi';
 import {screeningHome} from './screeningHome';
 import {screeningLists} from './screeningLists';
 import {screeningRead} from './screeningRead';
+import {keyTerms} from './keyTerms';
 import {pubmedImport} from './pubmedImport';
 import {duplicates} from './duplicates';
 import {protocol} from './protocol';
@@ -98,6 +99,7 @@ const copy = {
     screeningHome,
     screeningLists,
     screeningRead,
+    keyTerms,
     pubmedImport,
     duplicates,
     protocol,

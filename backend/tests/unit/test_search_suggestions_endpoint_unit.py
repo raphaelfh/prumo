@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -56,7 +56,7 @@ class _Start:
         self.may = AsyncMock(side_effect=lambda *_a: self.order.append("role"))
         self.gate = AsyncMock(side_effect=self._gate)
         self.start = AsyncMock(return_value=Started(self.run_id, waiting=True, new=True))
-        self.kick = MagicMock(return_value=True)
+        self.kick = AsyncMock(return_value=True)
         self.close = AsyncMock(return_value=True)
         monkeypatch.setattr(ep, "ensure_can_search", self.may)
         monkeypatch.setattr(ep, "assert_ai_kickoff", self.gate)

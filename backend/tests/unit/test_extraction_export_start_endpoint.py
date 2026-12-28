@@ -75,14 +75,13 @@ async def _call_sync(
 
 
 async def _call_async(payload: ExtractionExportRequest) -> tuple[MagicMock, object]:
-    """Drive the Celery branch; return (patched ``.delay`` mock, response)."""
+    """Drive the Celery branch; return (patched ``publish`` mock, response)."""
     with (
         patch(f"{_EP}.authorize_export", new=AsyncMock()),
         patch("app.worker.queue_health.is_queue_available", return_value=True),
         patch(f"{_EP}._remember_export_owner"),
-        patch(f"{_EP}.export_extraction_task") as task,
+        patch(f"{_EP}.publish", new=AsyncMock(return_value="job-1")) as publish,
     ):
-        task.delay.return_value = MagicMock(id="job-1")
         response = await _start(
             request=_request(),
             project_id=uuid4(),
@@ -90,16 +89,16 @@ async def _call_async(payload: ExtractionExportRequest) -> tuple[MagicMock, obje
             db=AsyncMock(),
             user=MagicMock(sub="user-1"),
         )
-    return task.delay, response
+    return publish, response
 
 
 async def _call_refused(payload: ExtractionExportRequest, exc: Exception) -> tuple:
-    """``authorize_export`` raises; return (build mock, delay mock, response)."""
+    """``authorize_export`` raises; return (build mock, publish mock, response)."""
     with (
         patch(f"{_EP}.authorize_export", new=AsyncMock(side_effect=exc)),
         patch(f"{_EP}.build_export", new=AsyncMock()) as build,
         patch("app.worker.queue_health.is_queue_available", return_value=True),
-        patch(f"{_EP}.export_extraction_task") as task,
+        patch(f"{_EP}.publish", new=AsyncMock(return_value="job-1")) as publish,
     ):
         response = await _start(
             request=_request(),
@@ -108,7 +107,7 @@ async def _call_refused(payload: ExtractionExportRequest, exc: Exception) -> tup
             db=AsyncMock(),
             user=MagicMock(sub="user-1"),
         )
-    return build, task.delay, response
+    return build, publish, response
 
 
 def _error(response) -> dict:
@@ -140,20 +139,20 @@ async def test_sync_path_returns_the_file_with_its_disposition() -> None:
 @pytest.mark.asyncio
 async def test_async_path_carries_the_shape_into_the_celery_kwargs() -> None:
     """all_users always queues — the QA export that would silently lose shape."""
-    delay, response = await _call_async(
+    publish, response = await _call_async(
         _payload(
             mode=ExtractionExportMode.ALL_USERS,
             shape=ExtractionExportShape.DICTIONARY,
         )
     )
     assert response.status_code == 202
-    assert delay.call_args.kwargs["shape"] == "dictionary"
+    assert publish.await_args.kwargs["kwargs"]["shape"] == "dictionary"
 
 
 @pytest.mark.asyncio
 async def test_async_path_defaults_to_the_complete_workbook() -> None:
-    delay, _ = await _call_async(_payload(mode=ExtractionExportMode.ALL_USERS))
-    assert delay.call_args.kwargs["shape"] == "complete"
+    publish, _ = await _call_async(_payload(mode=ExtractionExportMode.ALL_USERS))
+    assert publish.await_args.kwargs["kwargs"]["shape"] == "complete"
 
 
 # ---------------------------------------------------------------------------
@@ -183,11 +182,11 @@ async def test_async_path_defaults_to_the_complete_workbook() -> None:
 async def test_authorize_refusal_maps_to_its_status_on_both_paths(
     exc: Exception, status_code: int, code: str, mode: ExtractionExportMode
 ) -> None:
-    build, delay, response = await _call_refused(_payload(mode=mode), exc)
+    build, publish, response = await _call_refused(_payload(mode=mode), exc)
     assert response.status_code == status_code
     assert _error(response)["code"] == code
     build.assert_not_awaited()
-    delay.assert_not_called()
+    publish.assert_not_awaited()
 
 
 # ---------------------------------------------------------------------------

@@ -5,15 +5,17 @@
  *
  * The title is cut to one line and opens on a click; a screen reader always has the whole of it.
  */
-import {useState, type ReactNode, type RefObject} from 'react';
+import {useImperativeHandle, useState, type MouseEvent, type ReactNode, type Ref, type RefObject} from 'react';
+import type {StoreApi} from 'zustand';
 
 import {ArticleDocumentsBody} from '@/components/articles/ArticleDocumentsBody';
 import {RunPdfContent} from '@/components/runs/RunPdfContent';
 import {cn} from '@/lib/utils';
-import {createViewerStore} from '@/pdf-viewer/core';
+import {createViewerStore, type ViewerState} from '@/pdf-viewer/core';
 import type {ScreeningAssignmentRead} from '@/services/screeningService';
 
 import {FullTextFileNotice} from '../FullTextFileNotice';
+import {MarkedText} from '../terms/MarkedText';
 import {authorsText} from '../title/RecordDetails';
 import {NoPdf, type AddPdf} from './NoPdf';
 
@@ -30,6 +32,8 @@ interface FullTextBodyProps {
   /** The reason is asked. On a narrow page the list has the room of the title. */
   asked: boolean;
   headingRef: RefObject<HTMLHeadingElement | null>;
+  /** The store of the viewer, for a find from outside it. */
+  viewerRef: Ref<StoreApi<ViewerState>>;
   /** One sentence over the text. */
   said?: string | null;
   /** Without a PDF, where the bar does not hold it. */
@@ -47,15 +51,23 @@ export function FullTextBody({
   isNarrow,
   asked,
   headingRef,
+  viewerRef,
   said,
   addPdf,
   children,
 }: FullTextBodyProps) {
   const {article} = read;
   const [store] = useState(() => createViewerStore());
+  useImperativeHandle(viewerRef, () => store, [store]);
   const [isWhole, setIsWhole] = useState(false);
   const authors = hasPdf ? authorsText(article.authors) : null;
   const hasLine = !(hasPdf && isNarrow) && (authors !== null || titleAnswer !== null);
+
+  /** The click that ends a selection leaves the title as it was; the first of a double one has turned it. */
+  const onTitleClick = ({detail}: MouseEvent) => {
+    if (getSelection()?.isCollapsed !== false) setIsWhole(!isWhole);
+    else if (detail > 1) setIsWhole(true);
+  };
 
   return (
     <div className={cn('flex flex-col', hasPdf && 'h-full')}>
@@ -71,14 +83,14 @@ export function FullTextBody({
         <h2
           ref={headingRef}
           tabIndex={-1}
-          onClick={() => setIsWhole(!isWhole)}
+          onClick={onTitleClick}
           className={cn(
             'font-semibold leading-snug text-foreground outline-hidden wrap-anywhere',
             hasPdf ? 'text-base' : 'max-w-[36rem] text-xl',
             hasPdf && !isWhole && 'truncate',
           )}
         >
-          {article.title}
+          <MarkedText text={article.title} />
         </h2>
         {hasLine && (
           <p className="flex min-w-0 gap-x-3 text-[13px] text-muted-foreground">

@@ -29,6 +29,7 @@ from app.api.mcp.tools import feedback as feedback_tool
 from app.core.config import settings
 from app.models.feedback import FeedbackReport
 from app.services.feedback_service import MCP_DAILY_LIMIT
+from tests.fakes.queue import published
 from tests.integration.conftest import SEED
 from tests.integration.mcp.conftest import SeededPat, _seed_pat, seed_oauth_principal
 from tests.integration.mcp.tool_calls import call_tool, error_payload, structured
@@ -41,7 +42,7 @@ _TOOL = "send_feedback"
 
 
 class _Queue:
-    """Stands in for the Celery task's ``delay``."""
+    """Stands in for the Celery task."""
 
     def __init__(self) -> None:
         self.calls: list[str] = []
@@ -55,7 +56,9 @@ class _Queue:
 @pytest.fixture(autouse=True)
 def queue(monkeypatch: pytest.MonkeyPatch) -> _Queue:
     stub = _Queue()
-    monkeypatch.setattr(feedback_tool.forward_feedback_to_linear_task, "delay", stub.delay)
+    monkeypatch.setattr(
+        feedback_tool.forward_feedback_to_linear_task, "apply_async", published(stub.delay)
+    )
     return stub
 
 
@@ -275,7 +278,9 @@ async def test_a_dead_queue_still_answers_received(
     def refuse(report_id: str) -> None:
         raise ConnectionError(f"broker down for {report_id}: The export stops")
 
-    monkeypatch.setattr(feedback_tool.forward_feedback_to_linear_task, "delay", refuse)
+    monkeypatch.setattr(
+        feedback_tool.forward_feedback_to_linear_task, "apply_async", published(refuse)
+    )
 
     with capture_logs() as logs:
         sent = structured(await call_tool(mcp_client, pat_primary_read, _TOOL, _report()))
@@ -349,7 +354,9 @@ async def test_the_report_is_committed_before_it_is_queued(
     def delay(report_id: str) -> None:  # runs in a worker thread: its own loop
         seen.append(asyncio.run(read_back(report_id)))
 
-    monkeypatch.setattr(feedback_tool.forward_feedback_to_linear_task, "delay", delay)
+    monkeypatch.setattr(
+        feedback_tool.forward_feedback_to_linear_task, "apply_async", published(delay)
+    )
     try:
         arguments = _report(summary=summary)
         structured(await call_tool(mcp_client, pat_primary_read, _TOOL, arguments))

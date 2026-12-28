@@ -28,6 +28,8 @@ from app.schemas.common import ApiResponse
 from app.services.articles_export_service import ArticlesExportService
 from app.utils.rate_limiter import limiter
 from app.worker import queue_health
+from app.worker.off_loop import QueueNotAnsweringError, off_loop
+from app.worker.publish import publish, read_job, revoke_job
 from app.worker.tasks.export_tasks import export_articles_task
 
 router = APIRouter()
@@ -172,7 +174,7 @@ async def start_export(
         )
 
     # Async: enqueue the task
-    if not queue_health.is_queue_available():
+    if not await queue_health.queue_available():
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             content=ApiResponse.failure(
@@ -182,12 +184,15 @@ async def start_export(
             ).model_dump(),
         )
     try:
-        task = export_articles_task.delay(
-            project_id=str(project_id),
-            article_ids=[str(aid) for aid in article_ids],
-            formats=formats,
-            file_scope=file_scope,
-            user_id=user.sub,
+        job_id = await publish(
+            export_articles_task,
+            kwargs={
+                "project_id": str(project_id),
+                "article_ids": [str(aid) for aid in article_ids],
+                "formats": formats,
+                "file_scope": file_scope,
+                "user_id": user.sub,
+            },
         )
     except Exception:
         return JSONResponse(
@@ -199,11 +204,12 @@ async def start_export(
             ).model_dump(),
         )
     # Record the owner so cancel_export can later authorize the caller.
-    _remember_export_owner(task.id, user.sub)
+    with contextlib.suppress(QueueNotAnsweringError):  # the job is queued
+        await off_loop(_remember_export_owner, job_id, user.sub)
     return JSONResponse(
         status_code=status.HTTP_202_ACCEPTED,
         content=ApiResponse.success(
-            data=ExportStartedResponse(job_id=task.id),
+            data=ExportStartedResponse(job_id=job_id),
             trace_id=trace_id,
         ).model_dump(),
     )
@@ -221,13 +227,9 @@ async def get_export_status(
     user: CurrentUser,
 ) -> ApiResponse[ExportStatusResponse]:
     """Return the job status; when completed, includes downloadUrl and expiresAt."""
-    from celery.result import AsyncResult
-
-    from app.worker.celery_app import celery_app
-
     trace_id = request.headers.get("x-trace-id") or str(uuid.uuid4())
 
-    result = AsyncResult(job_id, app=celery_app)
+    result = await read_job(job_id)
     state = result.state
 
     # Ownership gate before any state-dependent return. Every branch below
@@ -243,7 +245,7 @@ async def get_export_status(
     # owner record still yields NOT_FOUND (covering the never-enqueued /
     # expired case), and now every other state is gated too instead of only
     # SUCCESS.
-    owner = _lookup_export_owner(job_id)
+    owner = await off_loop(_lookup_export_owner, job_id)
     if owner is None and state == "SUCCESS" and isinstance(result.result, dict):
         owner = result.result.get("user_id")
 
@@ -352,14 +354,10 @@ async def cancel_export(
     carries ``user_id``). If neither source can confirm ownership the
     request is rejected with 404 so an attacker cannot probe job ids.
     """
-    from celery.result import AsyncResult
-
-    from app.worker.celery_app import celery_app
-
     trace_id = request.headers.get("x-trace-id") or str(uuid.uuid4())
 
-    owner = _lookup_export_owner(job_id)
-    result = AsyncResult(job_id, app=celery_app)
+    owner = await off_loop(_lookup_export_owner, job_id)
+    result = await read_job(job_id)
     if owner is None and result.state == "SUCCESS" and isinstance(result.result, dict):
         owner = result.result.get("user_id")
 
@@ -381,7 +379,7 @@ async def cancel_export(
             data=ExportCancelResponse(cancelled=False),
             trace_id=trace_id,
         )
-    celery_app.control.revoke(job_id, terminate=True)
+    await revoke_job(job_id)
     return ApiResponse.success(
         data=ExportCancelResponse(cancelled=True),
         trace_id=trace_id,

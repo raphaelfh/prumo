@@ -10,13 +10,16 @@
  * unless the person is in the panel, Criteria or the note. It goes there too when a question closes
  * by anything but Cancel. The live region is `Announcer`.
  */
-import {Keyboard, ListChecks} from 'lucide-react';
+import {Keyboard, ListChecks, Underline} from 'lucide-react';
 import {useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref} from 'react';
 import {useSearchParams} from 'react-router';
+import type {StoreApi} from 'zustand';
 
 import {SidePanel, type SidePanelView} from '@/components/layout/SidePanel';
 import {Button} from '@/components/ui/button';
+import {KbdBadge} from '@/components/ui/kbd-badge';
 import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
+import type {RecordTerms} from '@/hooks/screening/useRecordTerms';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useIsPanelCover} from '@/hooks/use-mobile';
 import {useHeldWhile} from '@/hooks/useHeldWhile';
@@ -30,6 +33,7 @@ import {PLACE_PARAMS} from '@/lib/screening/place';
 import type {GivenReason} from '@/lib/screening/reasons';
 import {recordName} from '@/lib/screening/recordMeta';
 import {cn} from '@/lib/utils';
+import type {ViewerState} from '@/pdf-viewer/core';
 import type {
   ScreeningAssignmentRead,
   ScreeningConfigRead,
@@ -44,6 +48,12 @@ import type {AddPdf} from '../fulltext/NoPdf';
 import {QuestionHeading, ReasonQuestion} from '../fulltext/ReasonQuestion';
 import {decisionLabel, LoadingState, RecordHeading} from '../ScreeningParts';
 import {SetupButton} from '../SetupButton';
+import {KeyTermsView} from '../terms/KeyTermsView';
+import {MarkedText} from '../terms/MarkedText';
+import {SelectionMenu} from '../terms/SelectionMenu';
+import {SuggestKeyTerms} from '../terms/SuggestKeyTerms';
+import {TermLine} from '../terms/TermLine';
+import {MarksContext} from '../terms/termLines';
 import {AnswerBar, type AnswerBarProps} from './AnswerBar';
 import type {Answer} from './AnswerMark';
 import {CriteriaView} from './CriteriaView';
@@ -53,6 +63,7 @@ import {UnsavedLine} from './RecordRows';
 
 const CRITERIA_VIEW = 'criteria';
 const SETUP_VIEW = 'setup';
+const TERMS_VIEW = 'terms';
 const KEYS_VIEW = 'keys';
 
 export interface RecordScreenProps {
@@ -60,7 +71,7 @@ export interface RecordScreenProps {
   phase?: ScreeningPhase;
   projectId: string;
   config: ScreeningConfigRead;
-  /** The panel views of the tab, Setup (`setup`) among them; Criteria and Keys are this screen's own. */
+  /** The panel views of the tab, Setup (`setup`) among them; Criteria, Key terms and Keys are this screen's own. */
   views: SidePanelView[];
 }
 
@@ -93,11 +104,17 @@ export function useRecordScreen({phase = 'title_abstract', projectId, config, vi
   const cover = useIsPanelCover();
   const panel = useSidePanel('screening-record', {start: CRITERIA_VIEW, openFirst: true});
 
+  const criteria = records.data?.inclusion_criteria && {
+    inclusion: records.data.inclusion_criteria,
+    exclusion: config.exclusion_reasons,
+  };
+
   const isOpen = (view: string) => panel.open && panel.view === view;
   const toggleView = (view: string) => (isOpen(view) ? panel.close() : panel.show(view));
 
-  // Criteria, the first view, is drawn by `RecordFrame`: at full text it holds the question of the open record.
+  // What Criteria, the first view, and Key terms hold is of the open record: `RecordFrame` fills them in.
   const otherViews: SidePanelView[] = [
+    {id: TERMS_VIEW, label: t('keyTerms', 'view'), icon: Underline, shortcut: ['W'], content: null},
     ...views,
     {
       id: KEYS_VIEW,
@@ -123,6 +140,8 @@ export function useRecordScreen({phase = 'title_abstract', projectId, config, vi
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  /** The menu over selected words, where there is one. */
+  const openMenuRef = useRef<() => boolean>(null);
   /** What the scroll keys move: the PDF or its text, while the focus is on the title or nowhere. */
   const scrollBox = () => {
     const active = document.activeElement;
@@ -137,6 +156,7 @@ export function useRecordScreen({phase = 'title_abstract', projectId, config, vi
     queue,
     state,
     records,
+    criteria,
     cover,
     panel,
     otherViews,
@@ -145,6 +165,11 @@ export function useRecordScreen({phase = 'title_abstract', projectId, config, vi
     isOpen,
     toggleView,
     toggleKeys: () => toggleView(KEYS_VIEW),
+    /** Words that are selected are what is meant: then their menu opens instead. */
+    toggleTerms: () => {
+      if (!openMenuRef.current?.()) toggleView(TERMS_VIEW);
+    },
+    openMenuRef,
     go,
     lastShown,
     headingRef,
@@ -161,6 +186,7 @@ interface RecordFrameProps {
   unread?: {text: string; focus?: boolean; onRetry: () => void};
   /** Changes each time a record opens or comes back: then the focus moves, and an opened empty note closes. */
   turn: number;
+  terms: RecordTerms;
   /** Under the text; with a PDF, in Abstract and details. */
   children?: ReactNode;
   /**
@@ -190,11 +216,20 @@ interface RecordFrameProps {
   line: ReactNode;
 }
 
-export function RecordFrame({
+export function RecordFrame(props: RecordFrameProps) {
+  return (
+    <MarksContext value={props.terms.drawn}>
+      <Frame {...props} />
+    </MarksContext>
+  );
+}
+
+function Frame({
   screen,
   read,
   unread,
   turn,
+  terms,
   children,
   fullText,
   question,
@@ -204,12 +239,13 @@ export function RecordFrame({
   decidesOn,
   line,
 }: RecordFrameProps) {
-  const {phase, projectId, config, queue, state, records, cover, panel, otherViews, isOpen, toggleView, headingRef, bodyRef} =
+  const {phase, projectId, config, queue, state, records, criteria, cover, panel, otherViews, isOpen, toggleView, headingRef, bodyRef, openMenuRef} =
     screen;
   const retryRef = useRef<HTMLButtonElement>(null);
   const reloadRef = useRef<HTMLButtonElement>(null);
   const noteRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
+  const viewerRef = useRef<StoreApi<ViewerState>>(null);
 
   const asked = question?.asked === true;
   const wasAsked = useRef(asked);
@@ -246,10 +282,6 @@ export function RecordFrame({
     queue.keepNote(note.id, text);
   };
 
-  const criteria = records.data?.inclusion_criteria && {
-    inclusion: records.data.inclusion_criteria,
-    exclusion: config.exclusion_reasons,
-  };
   // As `useAnswerKeys` holds its digits: no number changes under the person.
   const listed = useHeldWhile(asked, {criteria, reasons: read?.exclusion_reasons ?? [], given: fullText?.given});
   const questionId = useId();
@@ -260,7 +292,21 @@ export function RecordFrame({
   const criteriaIn = (asks: boolean) => {
     // Nothing while the read is on its way: an empty list would say that the protocol has no criteria.
     if (!criteria) return null;
-    if (phase === 'title_abstract') return <CriteriaView criteria={criteria} />;
+    const openTerms = (
+      <Button type="button" variant="ghost" size="sm" className="self-start" onClick={() => panel.show(TERMS_VIEW)}>
+        <Underline strokeWidth={1.5} aria-hidden="true" />
+        {t('keyTerms', 'view')}
+        <KbdBadge keys={['W']} />
+      </Button>
+    );
+    if (phase === 'title_abstract') {
+      return (
+        <div className="flex flex-col gap-3">
+          <CriteriaView criteria={criteria} terms={terms} />
+          {openTerms}
+        </div>
+      );
+    }
     return (
       read &&
       listed.criteria && (
@@ -272,7 +318,9 @@ export function RecordFrame({
             asked={asks}
             headingId={questionId}
             onPick={(reason) => question?.onPick(reason)}
+            found={terms.found}
           />
+          {!asked && openTerms}
           {fullText?.hasPdf && !asked && (
             <AbstractAndDetails article={read.article} given={children}>
               {cover && titleAnswer}
@@ -291,6 +339,18 @@ export function RecordFrame({
     content: <div className="p-3">{criteriaIn(asked && isInPanel)}</div>,
   };
 
+  const findInPdf = (word: string) => {
+    viewerRef.current?.getState().actions.openSearch(word);
+    // The PDF and Criteria are back, and the answer keys work.
+    panel.close();
+  };
+  const termsView = (
+    <KeyTermsView terms={terms.panel} panelId={panel.id} onFind={read && fullText?.hasPdf ? findInPdf : undefined}>
+      {/* A closed view stays mounted: these ask the server, so they go with it. */}
+      {isOpen(TERMS_VIEW) && <SuggestKeyTerms terms={terms.panel} />}
+    </KeyTermsView>
+  );
+
   let body: ReactNode = <LoadingState />;
   if (read && fullText) {
     body = (
@@ -303,6 +363,7 @@ export function RecordFrame({
         isNarrow={cover}
         asked={asked}
         headingRef={headingRef}
+        viewerRef={viewerRef}
         said={fullText.said}
         addPdf={fullText.addPdf}
       >
@@ -338,12 +399,23 @@ export function RecordFrame({
         only={phase === 'full_text' ? 'title_abstract' : 'full_text'}
         className="border-b border-border/40 px-4 py-2"
       />
-      <div ref={bodyRef} className="@container/record flex min-h-0 flex-1 flex-col">
+      <div ref={bodyRef} className="@container/record relative flex min-h-0 flex-1 flex-col">
         {/* Another record is read from its top. With a PDF its viewer scrolls, not the page. */}
         <div key={read?.id} className={cn('min-h-0 flex-1', !(read && fullText?.hasPdf) && 'overflow-y-auto')}>
           {body}
         </div>
+        {terms.line && !asked && !isOpen(terms.isInCriteria ? CRITERIA_VIEW : TERMS_VIEW) && (
+          <TermLine
+            note={terms.line}
+            onGone={terms.dismiss}
+            isOwnScroll={terms.isOwnScroll}
+            onDone={() => headingRef.current?.focus()}
+          />
+        )}
       </div>
+      {read && !asked && terms.targets.length > 0 && (
+        <SelectionMenu key={`menu-${read.id}`} targets={terms.targets} onPick={terms.onAdd} bodyRef={bodyRef} openRef={openMenuRef} />
+      )}
       {((cover && isOpen(CRITERIA_VIEW)) || (asked && !isInPanel)) && (
         <CriteriaSheet
           ref={sheetRef}
@@ -391,7 +463,10 @@ export function RecordFrame({
       >
         {line}
       </AnswerBar>
-      <SidePanel panel={panel} views={[criteriaView, ...otherViews]} />
+      <SidePanel
+        panel={panel}
+        views={[criteriaView, ...otherViews.map((view) => (view.id === TERMS_VIEW ? {...view, content: termsView} : view))]}
+      />
     </div>
   );
 }
@@ -408,7 +483,7 @@ function Reading({read, headingRef, children}: ReadingProps) {
     <div className="grid gap-x-10 gap-y-6 p-4 min-[50rem]:p-6 @[50rem]/record:grid-cols-[minmax(0,36rem)_10rem]">
       <article className="flex min-w-0 max-w-[36rem] flex-col gap-4 text-base wrap-anywhere">
         <RecordHeading ref={headingRef}>
-          {article.title}
+          <MarkedText text={article.title} />
         </RecordHeading>
         <RecordAbstract article={article} />
         {suggestion && <AiSuggestionPanel suggestion={suggestion} />}

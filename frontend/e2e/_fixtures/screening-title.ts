@@ -116,7 +116,8 @@ export function countAnswers(page: Page): () => number {
 
 /** The record's text is on screen and may be answered: the bar stands before it, and takes no answer until then. */
 export async function readyToAnswer(page: Page): Promise<void> {
-  await expect(page.locator("article").getByRole("heading").first()).toBeVisible();
+  // Three reads in a row on the first open: who decides, the records, the record.
+  await expect(page.locator("article").getByRole("heading").first()).toBeVisible({ timeout: 30_000 });
   await pastKeyGuard(page);
 }
 

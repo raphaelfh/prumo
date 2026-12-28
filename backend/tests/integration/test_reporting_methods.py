@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import text
@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article_duplicate import ArticleDuplicateVerdict
 from app.models.screening import ScreeningOrder, ScreeningPolicy
+from app.models.screening_term import ScreeningTerm, ScreeningTermRun
 from app.schemas.external_selection import ExternalSelectionWrite
 from app.services import external_selection_service as selection
 from app.services.duplicate_check_service import DuplicateCheckService
@@ -633,6 +634,102 @@ async def test_two_people_get_no_figure_while_records_wait(db_session: AsyncSess
     _, done = await _facts(db, project_id, a)
     assert done["data"]["title_abstract"]["waiting"] == 0
     assert done["data"]["sorting"] == _sorting(100, 50, 0, [1])
+
+
+async def _term_run(
+    db: AsyncSession, project_id: UUID, who: UUID, *words: str, outcome: str | None = "done"
+) -> UUID:
+    now = await _clock(db)
+    run = ScreeningTermRun(
+        project_id=project_id,
+        created_by=who,
+        request_id=uuid4(),
+        criteria_hash="h",
+        engine={},
+        prompt={},
+        deadline=now + timedelta(minutes=5),
+        finished_at=now if outcome else None,
+        outcome=outcome,
+        error_code="STOPPED" if outcome == "failed" else None,
+        candidates=[{"term": word} for word in words],
+    )
+    db.add(run)
+    await db.flush()
+    return run.id
+
+
+async def _choose_candidate(
+    db: AsyncSession, project_id: UUID, who: UUID, run: UUID, candidate: int, kind: str = "used"
+) -> None:
+    word = {"term_id": uuid4(), "term": "ward", "term_key": "ward"} if kind == "used" else {}
+    db.add(
+        ScreeningTerm(
+            project_id=project_id,
+            person_id=who,
+            kind=kind,
+            run_id=run,
+            candidate=candidate,
+            **word,
+        )
+    )
+    await db.flush()
+
+
+async def test_suggested_key_terms_are_counted_and_one_used_twice_once(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project_id = await make_project(db)
+    a = await add_member(db, project_id, "reviewer")
+    b = await add_member(db, project_id, "reviewer")
+    await set_policy(db, project_id, title_abstract="one_person")
+    await _records(db, project_id, 1)
+    await _term_run(db, project_id, a, outcome="nothing")
+    await _term_run(db, project_id, a, outcome="failed")
+    _, none = await _facts(db, project_id)
+    assert none["data"]["term_suggestions"] is None
+
+    first = await _term_run(db, project_id, a, "ward", "home", "care")
+    second = await _term_run(db, project_id, b, "ward", "night")
+    await _term_run(db, project_id, b, outcome=None)
+    for run, who, candidate in ((first, a, 0), (first, a, 0), (first, a, 2), (second, b, 0)):
+        await _choose_candidate(db, project_id, who, run, candidate)
+    await _choose_candidate(db, project_id, a, first, 1, "dismissed")
+    elsewhere = await make_project(db)
+    await set_policy(db, elsewhere, title_abstract="one_person")
+    other = await _term_run(db, elsewhere, a, "ward")
+    await _choose_candidate(db, elsewhere, a, other, 0)
+
+    _, body = await _facts(db, project_id)
+    assert body["data"]["term_suggestions"] == {"suggested": 5, "used": 3}
+
+
+async def test_two_people_get_no_count_of_key_terms_while_a_record_waits(
+    db_session: AsyncSession,
+) -> None:
+    """It would move with a colleague's click. Managers get none either."""
+    db = db_session
+    project_id = await make_project(db)
+    a = await add_member(db, project_id, "reviewer")
+    b = await add_member(db, project_id, "reviewer")
+    unset = await _term_run(db, project_id, b, "ward", "night")
+    _, body = await _facts(db, project_id)
+    assert body["data"]["term_suggestions"] is None, "nobody has chosen who decides"
+    await set_policy(db, project_id, title_abstract="two_people")
+    [record] = await _records(db, project_id, 1)
+    await add_decision(db, record, a, "include")
+    before = [await _facts(db, project_id, who) for who in (a, MANAGER)]
+    assert before[0][1]["data"]["term_suggestions"] is None
+
+    await _choose_candidate(db, project_id, b, unset, 0)
+    after = [await _facts(db, project_id, who) for who in (a, MANAGER)]
+    assert [body["data"] for _, body in after] == [body["data"] for _, body in before]
+
+    await add_decision(db, record, b, "exclude")
+    await add_ruling(db, record, a, "include")
+    _, done = await _facts(db, project_id, a)
+    assert done["data"]["title_abstract"]["waiting"] == 0
+    assert done["data"]["term_suggestions"] == {"suggested": 2, "used": 1}
 
 
 async def _title_abstract_phase(db: AsyncSession, project_id: UUID, assignment: UUID) -> str:

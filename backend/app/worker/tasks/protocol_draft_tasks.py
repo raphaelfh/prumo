@@ -15,6 +15,7 @@ from app.core.logging import get_logger
 from app.services.protocol_draft_engine import draft_model_for
 from app.worker._runner import run_task
 from app.worker.celery_app import celery_app
+from app.worker.publish import publish
 
 logger = get_logger(__name__)
 
@@ -51,10 +52,11 @@ def run_protocol_draft_task(self: Task[Any, Any], draft_id: str) -> None:
         )
 
 
-def kick_protocol_draft(draft_id: UUID) -> bool:
-    """Enqueue a COMMITTED draft. Never raises: ``False`` means nobody will run it."""
+async def kick_protocol_draft(draft_id: UUID) -> bool:
+    """Enqueue a COMMITTED draft. Never raises. ``False``: it was not seen to be queued, though a
+    message that was given up may still arrive; a worker leaves a closed draft alone."""
     try:
-        run_protocol_draft_task.delay(str(draft_id))
+        await publish(run_protocol_draft_task, (str(draft_id),))
     except Exception as error:
         logger.error(
             "protocol_draft.enqueue_failed",

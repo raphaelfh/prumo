@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 
 from app.api.deps.scope import load_assignment_for_member
 from app.api.deps.security import (
@@ -178,6 +178,7 @@ async def put_screening_order(
     project_id: UUID,
     body: ScreeningOrderWrite,
     db: DbSession,
+    after: BackgroundTasks,
     user_sub: UUID = Depends(get_current_user_sub),
 ) -> ApiResponse[ScreeningOrderRead]:
     """Turn the caller's own sorting on or off. Off keeps the order for when it is on again."""
@@ -186,7 +187,7 @@ async def put_screening_order(
     await db.commit()
     response = ApiResponse.success(order, trace_id=getattr(request.state, "trace_id", None))
     if body.is_on:
-        await sort_if_due(db, project_id, user_sub)
+        await sort_if_due(db, after, project_id, user_sub)
     return response
 
 
@@ -271,6 +272,7 @@ async def post_screening_decision(
     assignment_id: UUID,
     body: ScreeningDecisionCreate,
     db: DbSession,
+    after: BackgroundTasks,
     user_sub: UUID = Depends(get_current_user_sub),
 ) -> ApiResponse[ScreeningAssignmentRead]:
     ref = await load_assignment_for_member(db, assignment_id, user_sub)
@@ -284,7 +286,7 @@ async def post_screening_decision(
     await db.commit()
     response = ApiResponse.success(assignment, trace_id=getattr(request.state, "trace_id", None))
     if ref.phase == "title_abstract":
-        await sort_if_due(db, ref.project_id, user_sub)
+        await sort_if_due(db, after, ref.project_id, user_sub)
     return response
 
 

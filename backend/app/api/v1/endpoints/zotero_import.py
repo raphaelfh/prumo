@@ -19,6 +19,7 @@ from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.security import is_project_member, is_project_reviewer
+from app.api.v1.endpoints.pubmed_import import queue_import_run
 from app.core.deps import CurrentUser, DbSession, SupabaseClient
 from app.core.error_handler import AppError, AuthorizationError, NotFoundError
 from app.core.factories import create_storage_adapter
@@ -48,6 +49,7 @@ from app.schemas.zotero import (
     ZoteroActionData,
     ZoteroSyncErrorCode,
 )
+from app.services.queued_import_service import ImportQueueUnavailableError
 from app.services.zotero_import_service import ZoteroImportService
 from app.services.zotero_service import ZoteroService
 from app.utils.rate_limiter import limiter
@@ -199,15 +201,23 @@ async def zotero_action(
                     search=sync_req.search,
                 )
                 await db.commit()
-                _ = import_zotero_collection_task.delay(
-                    project_id=str(project_id),
-                    collection_key=sync_req.collection_key,
-                    user_id=user.sub,
-                    import_pdfs=sync_req.include_attachments,
-                    max_items=sync_req.max_items,
-                    update_existing=sync_req.update_existing,
-                    sync_run_id=str(sync_run.id),
-                )
+                if not await queue_import_run(
+                    db,
+                    import_zotero_collection_task,
+                    {
+                        "project_id": str(project_id),
+                        "collection_key": sync_req.collection_key,
+                        "user_id": user.sub,
+                        "import_pdfs": sync_req.include_attachments,
+                        "max_items": sync_req.max_items,
+                        "update_existing": sync_req.update_existing,
+                        "sync_run_id": str(sync_run.id),
+                    },
+                    project_id=project_id,
+                    sync_run_id=sync_run.id,
+                    source="zotero",
+                ):
+                    raise ImportQueueUnavailableError()
                 response = ApiResponse.success(
                     SyncCollectionResponse(
                         syncRunId=str(sync_run.id),
@@ -273,13 +283,21 @@ async def zotero_action(
                     search_run_id=run.search_run_id,
                 )
                 await db.commit()
-                retry_failed_zotero_sync_task.delay(
-                    project_id=str(run.project_id),
-                    source_sync_run_id=str(run.id),
-                    user_id=user.sub,
-                    sync_run_id=str(retry_run.id),
-                    limit=retry_req.limit,
-                )
+                if not await queue_import_run(
+                    db,
+                    retry_failed_zotero_sync_task,
+                    {
+                        "project_id": str(run.project_id),
+                        "source_sync_run_id": str(run.id),
+                        "user_id": user.sub,
+                        "sync_run_id": str(retry_run.id),
+                        "limit": retry_req.limit,
+                    },
+                    project_id=run.project_id,
+                    sync_run_id=retry_run.id,
+                    source="zotero",
+                ):
+                    raise ImportQueueUnavailableError()
                 response = ApiResponse.success(
                     SyncRetryFailedResponse(
                         syncRunId=str(retry_run.id),
