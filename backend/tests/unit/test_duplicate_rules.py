@@ -378,6 +378,7 @@ def test_basis_of_each_label() -> None:
         "doi_only": "doi",
         "title": "title",
         "similar_title": "title",
+        "translated_title": "title",
     }
 
 

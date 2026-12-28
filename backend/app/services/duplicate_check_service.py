@@ -30,6 +30,7 @@ from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.duplicates import DuplicateCheckRead
 from app.services.duplicate_rules import (
     BASIS,
+    FIRST_UNMOVED_VERSION,
     RULE_VERSION,
     FoundPair,
     Plan,
@@ -75,6 +76,12 @@ async def wait_again(
 def made_by_other_rules(check: ArticleDuplicateCheck | None) -> bool:
     """The pairs stored now come from a check on other rules than today's."""
     return check is not None and check.rule_version not in (None, RULE_VERSION)
+
+
+def stored_moved_pairs(check: ArticleDuplicateCheck | None) -> bool:
+    """The pairs stored now were moved first: the two may share nothing, and nothing says so."""
+    version = None if check is None else check.rule_version
+    return version is not None and version < FIRST_UNMOVED_VERSION
 
 
 def _on_its_way(check: ArticleDuplicateCheck, now: datetime) -> bool:

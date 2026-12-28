@@ -20,6 +20,7 @@ from app.models.article import ArticleFile
 from app.models.article_duplicate import ArticleDuplicateCheck
 from app.models.screening import FULL_TEXT
 from app.services import screening_review_service
+from app.services.duplicate_check_service import DuplicateCheckService
 from app.services.duplicate_rules import RULE_VERSION
 from app.services.prisma_service import prisma_counts
 from app.services.profile_names import profile_names
@@ -812,9 +813,7 @@ async def test_a_copy_that_matches_the_kept_record_is_held(db_session: AsyncSess
 
 
 @pytest.mark.parametrize("status", ["done", "running"])
-async def test_nothing_is_held_on_pairs_of_other_rules(
-    db_session: AsyncSession, status: str
-) -> None:
+async def test_nothing_is_held_on_pairs_stored_moved(db_session: AsyncSession, status: str) -> None:
     """Version 1 stored a pair already moved: the copy may share nothing with the kept record."""
     db = db_session
     project_id, kept, copy = await _copies(db, 2)
@@ -831,6 +830,25 @@ async def test_nothing_is_held_on_pairs_of_other_rules(
     check.rule_version = RULE_VERSION
     await db.flush()
     assert await _held(db, MANAGER, project_id) == {copy}
+
+
+@pytest.mark.parametrize("status", ["done", "pending", "running", "failed"])
+async def test_a_check_of_newer_rules_still_holds(db_session: AsyncSession, status: str) -> None:
+    """Else a worker on newer rules than this process puts every waiting copy back in the queues."""
+    db = db_session
+    project_id, kept, copy = await _copies(db, 2)
+    await _wait(db, project_id, (copy, kept))
+    now = datetime.now(UTC)
+    db.add(
+        ArticleDuplicateCheck(
+            project_id=project_id, status=status, requested_at=now, started_at=now, rule_version=3
+        )
+    )
+    await db.flush()
+
+    assert await _held(db, MANAGER, project_id) == {copy}
+    # It still reads as made by other rules.
+    assert (await DuplicateCheckService(db).read(project_id)).outdated is True
 
 
 async def test_a_full_text_report_is_held_too(db_session: AsyncSession) -> None:

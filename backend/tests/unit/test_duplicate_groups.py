@@ -11,9 +11,16 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from app.models.article_duplicate import ArticleDuplicatePair
 from app.repositories.duplicate_repository import CandidateSource, LatestVerdict
-from app.schemas.duplicates import Work
-from app.services.duplicate_groups import Group, groups, held_for, held_in_phase
+from app.schemas.duplicates import MatchLabel, Work
+from app.services.duplicate_groups import (
+    Group,
+    groups,
+    held_for,
+    held_in_phase,
+    stored_finding,
+)
 from app.services.duplicate_rules import Finding, FoundPair, WaitingPair, waiting_pairs
 
 JAN_1 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -107,6 +114,69 @@ def test_a_pair_is_a_group_with_the_kept_copy_first() -> None:
 
     assert _shape(group) == [(2, True, None), (1, True, None)]
     assert [c.told_apart for c in group.copies] == [None, None]
+
+
+def test_only_a_copy_that_matches_the_kept_one_itself_says_how() -> None:
+    translated = Finding(certain=False, label="translated_title", score=0.1)
+
+    (group,) = _groups(4, [(1, 2, translated), (2, 3), (1, 4)])
+
+    assert {c.article_id.int: c.label for c in group.copies} == {
+        1: None,
+        2: "translated_title",
+        3: None,
+        4: "similar_title",
+    }
+
+
+@pytest.mark.parametrize(
+    ("own", "moved"),
+    [
+        ("translated_title", "title"),
+        ("title", "translated_title"),
+        ("doi_only", "pmid"),
+    ],
+)
+@pytest.mark.parametrize("better", ["own", "moved"])
+def test_a_copy_says_how_it_matches_itself_not_how_a_removed_record_did(
+    own: MatchLabel, moved: MatchLabel, better: str
+) -> None:
+    """Else the card gives a reason that the two records shown do not bear out."""
+    best = {"certain": True, "score": 1.0}
+    own_pair = replace(POSSIBLE, label=own, **(best if better == "own" else {}))
+    moved_pair = replace(POSSIBLE, label=moved, **(best if better == "moved" else {}))
+    edges: list[Edge] = [(1, 4, own_pair), (2, 4, moved_pair), (3, 4, moved_pair)]
+
+    for order in permutations(edges):
+        (group,) = _groups(4, order, removed_into={2: 1, 3: 1})
+        assert _shape(group) == [(1, True, None), (4, True, None)]
+        assert group.copies[1].label == own
+
+
+def test_the_better_match_of_a_removed_copy_still_puts_the_group_first() -> None:
+    moved = replace(CERTAIN, score=1.0)
+
+    got = _groups(5, [(4, 5), (1, 3), (2, 3, moved)], removed_into={2: 1})
+    assert _members(got) == [[1, 3], [4, 5]]
+
+    got = _groups(5, [(1, 2), (3, 5), (4, 5, moved)], removed_into={4: 3})
+    assert _members(got) == [[3, 5], [1, 2]]
+
+
+def test_a_label_of_later_rules_is_grouped_and_ordered_like_any_other() -> None:
+    """A worker on newer rules may have stored it while this one still serves the page."""
+    later = [
+        ArticleDuplicatePair(
+            article_id=_id(b), kept_article_id=_id(a), certain=False, label="isbn", score=0.96
+        )
+        for a, b in ((1, 2), (3, 4))
+    ]
+    edges = [(p.kept_article_id.int, p.article_id.int, stored_finding(p)) for p in later]
+
+    got = _groups(4, [*edges, (1, 2)])
+
+    assert _members(got) == [[1, 2], [3, 4]]
+    assert [g.copies[1].label for g in got] == ["similar_title", "isbn"]
 
 
 def test_no_waiting_pair_no_group() -> None:
