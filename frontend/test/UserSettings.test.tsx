@@ -10,12 +10,13 @@
 import {describe, expect, it, vi} from 'vitest';
 import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {MemoryRouter, useLocation} from 'react-router';
+import {Link, MemoryRouter, useLocation} from 'react-router';
 
 vi.mock('@/lib/copy', () => ({t: (_ns: string, key: string) => key}));
 vi.mock('@/components/user/ProfileSection', () => ({ProfileSection: () => <div>profile section</div>}));
 vi.mock('@/components/user/SecuritySection', () => ({SecuritySection: () => <div>security section</div>}));
 vi.mock('@/components/user/IntegrationsSection', () => ({IntegrationsSection: () => <div>integrations section</div>}));
+vi.mock('@/components/user/AboutSection', () => ({AboutSection: () => <div>about section</div>}));
 
 import UserSettings from '@/pages/UserSettings';
 
@@ -55,6 +56,37 @@ describe('UserSettings', () => {
     expect(screen.getByText('integrations section')).toBeInTheDocument();
   });
 
+  it('has four sections', () => {
+    renderSettings();
+
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'tabProfile',
+      'tabSecurity',
+      'tabIntegrations',
+      'tabAbout',
+    ]);
+  });
+
+  it('opens About from ?tab=about', () => {
+    renderSettings('/settings?tab=about');
+
+    expect(screen.getByRole('tab', {name: 'tabAbout'})).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('about section')).toBeInTheDocument();
+  });
+
+  it('moves to About when the address changes while the page is open', async () => {
+    render(
+      <MemoryRouter initialEntries={['/settings']}>
+        <UserSettings />
+        <Link to="/settings?tab=about">go</Link>
+      </MemoryRouter>,
+    );
+
+    await userEvent.click(screen.getByRole('link', {name: 'go'}));
+
+    expect(screen.getByText('about section')).toBeInTheDocument();
+  });
+
   it('falls back to Profile for an unknown tab', () => {
     renderSettings('/settings?tab=bogus');
 
@@ -82,7 +114,7 @@ describe('UserSettings', () => {
   it('offers no back control — the sidebar is the way back', () => {
     renderSettings();
 
-    // The three tabs are role="tab", so a surviving back arrow would be the
+    // The tabs are role="tab", so a surviving back arrow would be the
     // only role="button" on the page.
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });

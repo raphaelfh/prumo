@@ -10,7 +10,9 @@ export const layout = {
     signOutFailed: 'Could not sign out. Try again.',
     profile: 'Profile',
     inviteMembers: 'Invite members',
-    helpAndSupport: 'Help & support',
+    reportOrSuggest: 'Report a problem or suggest an idea',
+    citeOrContribute: 'Cite or contribute',
+    openSourceOnGitHub: 'Open source on GitHub',
     projects: 'Projects',
     loadingProjects: 'Loading projects…',
     // The switcher only ever sees the active-filtered list

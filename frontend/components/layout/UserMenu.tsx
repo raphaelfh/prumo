@@ -1,9 +1,12 @@
 /**
- * Sidebar footer user menu: avatar + dropdown with Profile/Settings/Invite/Help/Sign out.
+ * Sidebar footer user menu: avatar + dropdown with Profile/Settings/Invite, the ways to
+ * report, cite and contribute, and Sign out.
  * Placeholder items show a toast until backed by real flows.
  */
-import React from 'react';
-import {ChevronDown, Folder, HelpCircle, LogOut, Settings, UserPlus, User as UserIcon} from 'lucide-react';
+import React, {useRef, useState} from 'react';
+import {ArrowUpRight, ChevronDown, CodeXml, Folder, LogOut, MessageSquare, Quote, Settings, UserPlus, User as UserIcon} from 'lucide-react';
+import {FeedbackDialog} from '@/components/feedback/FeedbackDialog';
+import {REPO_URL} from '@/lib/citation';
 import {useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {useSignOut} from '@/hooks/useSignOut';
 import {toast} from 'sonner';
@@ -28,15 +31,31 @@ export const UserMenu: React.FC<UserMenuProps> = ({collapsed}) => {
   const {user} = useUserProfile();
   const navigate = useGuardedNavigate();
   const handleSignOut = useSignOut();
+  // Outside the menu's content, so that the form outlives the closing menu.
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const feedbackAsked = useRef(false);
 
   if (!user) return null;
+
+  // The form opens once the menu has closed and the trigger has focus again:
+  // a dialog gives focus back to whatever had it when it opened.
+  const openFeedbackAfterClose = (event: Event) => {
+    if (!feedbackAsked.current) return;
+    feedbackAsked.current = false;
+    event.preventDefault();
+    triggerRef.current?.focus();
+    setFeedbackOpen(true);
+  };
 
   const showPlaceholder = (label: string) => toast.info(`${label}: ${t('layout', 'comingSoonTitle').toLowerCase()}`);
 
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
+          ref={triggerRef}
           aria-haspopup="menu"
           className="flex items-center gap-2.5 w-full h-8 px-2.5 rounded-md text-left text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-colors duration-75"
         >
@@ -52,7 +71,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({collapsed}) => {
           )}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" side="top" className="w-64 p-1 shadow-elev-popover border-border/50">
+      <DropdownMenuContent align="end" side="top" className="w-64 p-1 shadow-elev-popover border-border/50" onCloseAutoFocus={openFeedbackAfterClose}>
         <DropdownMenuLabel className="font-normal px-2 py-1.5 flex items-center gap-2">
           <Avatar className="h-7 w-7 border border-border/40">
             <AvatarImage src={user.avatar} alt={user.name} />
@@ -82,9 +101,21 @@ export const UserMenu: React.FC<UserMenuProps> = ({collapsed}) => {
           {t('layout', 'inviteMembers')}
         </DropdownMenuItem>
         <DropdownMenuSeparator className="bg-border/30" />
-        <DropdownMenuItem onClick={() => showPlaceholder(t('layout', 'helpAndSupport'))} className="px-2 py-1.5 rounded-md text-[13px] focus:bg-muted/60">
-          <HelpCircle className="mr-2 h-4 w-4" strokeWidth={1.5} />
-          {t('layout', 'helpAndSupport')}
+        <DropdownMenuItem onClick={() => { feedbackAsked.current = true; }} className="px-2 py-1.5 rounded-md text-[13px] focus:bg-muted/60">
+          <MessageSquare className="mr-2 h-4 w-4 shrink-0" strokeWidth={1.5} />
+          {t('layout', 'reportOrSuggest')}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => navigate('/settings?tab=about')} className="px-2 py-1.5 rounded-md text-[13px] focus:bg-muted/60">
+          <Quote className="mr-2 h-4 w-4 shrink-0" strokeWidth={1.5} />
+          {t('layout', 'citeOrContribute')}
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild className="px-2 py-1.5 rounded-md text-[13px] focus:bg-muted/60">
+          <a href={REPO_URL} target="_blank" rel="noopener noreferrer">
+            <CodeXml className="mr-2 h-4 w-4 shrink-0" strokeWidth={1.5} />
+            <span className="flex-1">{t('layout', 'openSourceOnGitHub')}</span>
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
+            <span className="sr-only">, {t('about', 'opensNewTab')}</span>
+          </a>
         </DropdownMenuItem>
         <DropdownMenuItem onClick={handleSignOut} className="px-2 py-1.5 rounded-md text-[13px] focus:bg-muted/60">
           <LogOut className="mr-2 h-4 w-4" strokeWidth={1.5} />
@@ -93,6 +124,8 @@ export const UserMenu: React.FC<UserMenuProps> = ({collapsed}) => {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    {feedbackOpen && <FeedbackDialog open onOpenChange={setFeedbackOpen} />}
+    </>
   );
 };
 

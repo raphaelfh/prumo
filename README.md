@@ -200,6 +200,12 @@ If you discover a security vulnerability in Prumo, please report it responsibly
 instead of opening a public issue. All legitimate reports are investigated
 promptly — see the [security policy](.github/SECURITY.md) for how to reach us.
 
+## 📖 How to cite
+
+> Haddad RF. prumo [software]. 2025. Available from: <https://github.com/raphaelfh/prumo>
+
+For BibTeX or RIS, use **Cite this repository** on GitHub, or **Settings → About** in the app.
+
 ## 🤝 Contributing
 
 - Report [bugs](https://github.com/raphaelfh/prumo/issues/new/choose) or submit feature requests.
