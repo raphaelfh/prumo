@@ -1,6 +1,6 @@
 /**
  * Reporting > Methods: a draft Methods paragraph built only from stored facts,
- * for the author to edit. It says nothing about AI, neither used nor not used.
+ * for the author to edit. It says what AI did where that is stored, and never that none was used.
  * The protocol read says when screening began. The text and Copy are held while
  * it or the facts are being read, and until both agree on whether it has.
  */

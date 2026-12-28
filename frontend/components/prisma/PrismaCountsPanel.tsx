@@ -180,7 +180,7 @@ export function PrismaCountsPanel({projectId}: {projectId: string}) {
         <CountsSection title={t('screening', 'prismaFullText')} lines={reportsLines(counts)} />
       )}
       <StudiesReconciliation projectId={projectId} counts={counts} />
-      <AiUseStatement />
+      <AiUseStatement projectId={projectId} />
     </div>
   );
 }
