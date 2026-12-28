@@ -20,7 +20,7 @@ export function ArticlesPage({view, articles, sources}: ArticlesPageProps) {
   const box = (name: ArticlesView, content: ReactNode) =>
     seen.includes(name) && (
       <ViewActive value={view === name}>
-        <div hidden={view !== name} className="h-full overflow-y-auto">
+        <div hidden={view !== name} className="h-full overflow-y-auto print:overflow-visible">
           {content}
         </div>
       </ViewActive>

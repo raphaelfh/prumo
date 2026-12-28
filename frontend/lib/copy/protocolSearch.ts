@@ -15,6 +15,7 @@ export const protocolSearch = {
     betweenDates: '{{from}} to {{to}}',
     edit: 'Edit',
     editLabel: 'Edit where and when to search',
+    reviewerNote: 'You can edit the strategy. Only project managers can edit the protocol.',
     panelTitle: 'Where and when to search',
     done: 'Done',
     more: 'More',

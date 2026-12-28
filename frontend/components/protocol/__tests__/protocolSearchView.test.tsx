@@ -46,12 +46,13 @@ interface SetUp extends NonNullable<Parameters<typeof renderSearch>[1]> {
   path?: string;
   strategy?: ReturnType<typeof strategyRead> | null;
   concepts?: NonNullable<Parameters<typeof serveStrategy>[1]>['concepts'];
+  canReview?: boolean;
 }
 
-function open({path = STRATEGY_PATH, strategy = strategyRead(blocksStrategy(word('asthma'))), concepts, ...page}: SetUp = {}) {
+function open({path = STRATEGY_PATH, strategy = strategyRead(blocksStrategy(word('asthma'))), concepts, canReview, ...page}: SetUp = {}) {
   serveSearches(() => []);
   const pubmed = servePubmed();
-  const api = serveStrategy(strategy, {concepts});
+  const api = serveStrategy(strategy, {concepts, canReview});
   const protocol = page.protocol ?? createProtocolServer({review_title: 'Stored title'});
   renderSearch(path, {...page, protocol});
   return {api, pubmed, protocol};
@@ -59,6 +60,26 @@ function open({path = STRATEGY_PATH, strategy = strategyRead(blocksStrategy(word
 
 /** A term added to the strategy, which waits for its save. */
 const addTerm = async (text: string) => userEvent.type(await findTerm(), `${text}{Enter}`);
+
+describe('the Search view: what a person who cannot edit the protocol is told', () => {
+  const reader = (stored: ProtocolRead): ProtocolRead => ({...stored, can_edit: false});
+  const REVIEWER = 'You can edit the strategy. Only project managers can edit the protocol.';
+  const VIEWER = 'You can read the strategy. Only reviewers and managers can change it.';
+  const DOCUMENT = /^Only project managers can edit the protocol/;
+
+  it.each([
+    ['a reviewer: that the strategy is theirs to edit', true, REVIEWER, VIEWER],
+    ['a viewer: that they can read, once', false, VIEWER, REVIEWER],
+  ])('%s', async (_, canReview, said, notSaid) => {
+    open({read: reader, canReview});
+    expect(await screen.findByText(said)).toBeVisible();
+    expect(screen.queryByText(notSaid)).toBeNull();
+    expect(screen.queryByText(DOCUMENT)).toBeNull();
+    await press('Document view');
+    expect(await screen.findByText(DOCUMENT)).toBeVisible();
+    expect(screen.queryByText(REVIEWER)).toBeNull();
+  });
+});
 
 describe('the Search view: how it is reached', () => {
   it('the old link opens the Search view, replacing itself', async () => {

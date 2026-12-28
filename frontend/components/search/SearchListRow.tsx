@@ -5,6 +5,9 @@ import {useEffect, useId, type ReactNode} from 'react';
 import {IconButton} from '@/components/patterns/IconButton';
 import {ChoiceMenu, type Choice} from '@/components/search/ChoiceMenu';
 import {SourceName} from '@/components/search/SourceName';
+import {SourceState} from '@/components/search/SourceState';
+import {DATE_COLUMN, FOUND_COLUMN} from '@/components/search/columns';
+import {DISCLOSURE_TRIGGER} from '@/components/search/disclosure';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {useIsNarrow} from '@/hooks/use-mobile';
@@ -237,7 +240,7 @@ export function SearchListRow({row, nameId: givenId, isLatest, comparedWith, act
   // Many rows have buttons of the same name: each is told apart by its search.
   const describedBy = `${nameId} ${dateId}`;
   const isNarrow = useIsNarrow();
-  const {text, notes} = rowStatus(row);
+  const {text, notes, tone} = rowStatus(row);
   const withdrawn = row.withdrawn_at !== null;
   const name = sourceRowName(row.source, row.source_label);
   const date = formatCalendarDate(row.searched_on);
@@ -252,18 +255,18 @@ export function SearchListRow({row, nameId: givenId, isLatest, comparedWith, act
       className="focus-visible:outline-2 focus-visible:outline-ring"
     >
       <div className="flex items-start gap-2">
-        <div className={cn('flex min-w-0 flex-1 gap-x-3 gap-y-0.5', isNarrow ? 'flex-col' : 'items-baseline')}>
+        <div className={cn('flex min-w-0 flex-1 gap-x-3', isNarrow ? 'flex-col gap-y-1.5' : 'items-baseline')}>
           <Identity className={cn('flex min-w-0 shrink-0 gap-x-3', withdrawn && 'text-muted-foreground')}>
             <SourceName id={nameId} name={name} />
-            <span id={dateId} className={cn('shrink-0 text-muted-foreground', !isNarrow && 'w-24')}>
+            <span id={dateId} className={cn('shrink-0 text-muted-foreground', !isNarrow && DATE_COLUMN)}>
               {date}
             </span>
           </Identity>
-          <span className={cn('shrink-0 tabular-nums text-muted-foreground', !isNarrow && 'w-24')}>
+          <span className={cn('shrink-0 tabular-nums text-muted-foreground empty:hidden', !isNarrow && [FOUND_COLUMN, 'empty:block'])}>
             {row.reported_count ? fill(t('search', 'foundCount'), {n: row.reported_count.toLocaleString('en-US')}) : null}
           </span>
-          <div className="min-w-0 max-w-[36em] break-words">
-            <p className={cn(withdrawn && 'text-muted-foreground')}>{text}</p>
+          <div className="min-w-0 max-w-[36em] space-y-1 break-words">
+            <SourceState tone={tone}>{text}</SourceState>
             {notes.map((note, index) => (
               // Two files of one name make the same line, so the place is the key.
               <p key={index} className="text-muted-foreground">
@@ -282,13 +285,13 @@ export function SearchListRow({row, nameId: givenId, isLatest, comparedWith, act
         <RowMenu row={row} isLatest={isLatest} describedBy={describedBy} actions={actions} />
       </div>
       <Collapsible>
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 [@media(pointer:coarse)]:gap-y-3">
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 [@media(pointer:coarse)]:gap-y-3">
           <CollapsibleTrigger asChild>
             <Button
               variant="ghost"
               size="xs"
               aria-describedby={describedBy}
-              className="group -ml-2 text-muted-foreground data-[state=open]:text-foreground"
+              className={DISCLOSURE_TRIGGER}
             >
               <ChevronRight
                 className="transition-transform group-data-[state=open]:rotate-90"
@@ -304,7 +307,7 @@ export function SearchListRow({row, nameId: givenId, isLatest, comparedWith, act
           <Details row={row} />
         </CollapsibleContent>
       </Collapsible>
-      {isNarrow && next && <div className="mt-1 [@media(pointer:coarse)]:mt-3">{next}</div>}
+      {isNarrow && next && <div className="mt-2 [@media(pointer:coarse)]:mt-3">{next}</div>}
     </div>
   );
 }

@@ -1,7 +1,8 @@
 /** In PubMed's row: the query on offer, its count and its run, and what the last press of that run said. */
-import {useId, useLayoutEffect, useRef} from 'react';
+import {useId, useLayoutEffect, useRef, type ReactNode} from 'react';
 
 import {MayGo} from '@/components/search/MayGo';
+import {STATE_AFTER_NAME, STATE_COLUMN} from '@/components/search/columns';
 import {Button} from '@/components/ui/button';
 import {useViewActive} from '@/contexts/ViewActiveContext';
 import type {FreshSources} from '@/hooks/search/useFreshSources';
@@ -60,8 +61,8 @@ export interface PubmedPlanSource extends Pick<FreshSources, 'sources' | 'state'
 interface PubmedPlanProps extends PubmedPlanSource {
   /** PubMed has no live run. */
   waiting: boolean;
-  /** What is said of a source that waits, once it is known. */
-  words: string | null;
+  /** The state of a source that waits, once it is known. */
+  waitingState: ReactNode;
   canReview: boolean;
   /** The id of the source's name. */
   nameId: string;
@@ -69,7 +70,7 @@ interface PubmedPlanProps extends PubmedPlanSource {
 
 export function PubmedPlan(props: PubmedPlanProps) {
   const {projectId, sources, state, unread, saysUnread, reading, offer, canSave, run, pasteBusy, panel, onRun, onSearch, onOpenBox} = props;
-  const {waiting, words, canReview, nameId} = props;
+  const {waiting, waitingState, canReview, nameId} = props;
   const {read} = sources;
   const id = useId();
   const isNarrow = useIsNarrow();
@@ -141,21 +142,22 @@ export function PubmedPlan(props: PubmedPlanProps) {
   const primary = panel === null ? 'default' : 'outline';
   // Run says the number itself: beside it the status is for who hears the page.
   const onRunItself = hasRun && !over && !run.isBusy;
-  const line = cn('flex gap-y-1', isNarrow ? 'flex-col' : 'items-baseline gap-x-3');
-  const said = 'min-w-0 max-w-[36em] flex-1 [&>:not(:empty)+:not(:empty)]:mt-1';
+  const line = cn('flex gap-y-2', isNarrow ? 'flex-col' : 'flex-wrap items-baseline gap-x-3');
+  // Where the words would have less than this the buttons go under them.
+  const said = cn('min-w-0 max-w-[36em]', !isNarrow && 'grow basis-40', '[&>:not(:empty)+:not(:empty)]:mt-1');
   const buttons = cn(
     'flex flex-wrap items-center gap-2 empty:hidden [@media(pointer:coarse)]:gap-y-3',
-    !isNarrow && 'ml-auto max-w-[50%] justify-end',
+    !isNarrow && 'ml-auto justify-end',
   );
 
   return (
     <div
       ref={root}
-      className={cn('min-w-0 [&>:not(:empty)]:mt-1', !isNarrow && (waiting ? 'flex-1' : 'ml-43'))}
+      className={cn('min-w-0 [&>:not(:empty)]:mt-1', !isNarrow && (waiting ? ['flex-1', STATE_AFTER_NAME] : STATE_COLUMN))}
     >
       <div className={line}>
         <div className={said}>
-          {waiting && words && <p className="text-muted-foreground">{words}</p>}
+          {waiting && waitingState}
           {/* There from the start: a status that arrives with its words is not read out. */}
           <div role="status" id={statusId} className="text-muted-foreground">
             {notSent && !notSent.unread && <p className="text-foreground">{searchErrorMessage(notSent)}</p>}

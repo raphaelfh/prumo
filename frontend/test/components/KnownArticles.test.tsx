@@ -22,7 +22,7 @@ import {
   word,
 } from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
-import type {StrategyDocument} from '@/lib/search/strategyDocument';
+import type {BlocksStrategy, StrategyDocument} from '@/lib/search/strategyDocument';
 import type {components} from '@/types/api/schema';
 
 type ArticleRead = components['schemas']['KnownArticleRead'];
@@ -32,6 +32,10 @@ const KNOWN_URL = '*/api/v1/projects/:projectId/search-strategy/known-articles';
 const pmid = (value: string) => ({kind: 'pmid', value}) as const;
 const withKnown = (...values: string[]) =>
   ({...blocksStrategy(word('asthma')), known_articles: values.map(pmid)}) as StrategyDocument;
+
+const [POPULATION] = (blocksStrategy(word('asthma')) as BlocksStrategy).concepts;
+const withKnownOf = (concepts: BlocksStrategy['concepts'], ...values: string[]) =>
+  ({...withKnown(...values), concepts}) as StrategyDocument;
 
 const read = (value: string, over: Partial<ArticleRead> = {}): ArticleRead => ({
   kind: 'pmid',
@@ -71,6 +75,8 @@ const box = () => screen.findByRole('textbox', {name: 'Add a PMID or DOI'});
 const check = () => screen.getByRole('button', {name: 'Check these articles'});
 const press = async (name: string) => userEvent.click(await screen.findByRole('button', {name}));
 const row = (value: string) => within(screen.getByText(value, {selector: 'li span'}).closest('li')!);
+/** What the row says of its article. */
+const statusOf = (value: string) => screen.getByText(value, {selector: 'li span'}).nextElementSibling;
 const pastTheSave = () => new Promise((resolve) => setTimeout(resolve, 1100));
 
 describe('KnownArticles', () => {
@@ -109,7 +115,7 @@ describe('KnownArticles', () => {
   });
 
   it('found, missed by one concept, missed by the limits, not in PubMed', async () => {
-    const {known} = start(withKnown('111', '222', '333', '444'), () => [
+    const {known} = start(withKnownOf([{...POPULATION, element: 'population'}], '111', '222', '333', '444'), () => [
       read('111'),
       read('222', {status: 'missed', missed_by: ['c1']}),
       read('333', {status: 'missed', missed_by_limits: true}),
@@ -118,10 +124,22 @@ describe('KnownArticles', () => {
     await press('Check these articles');
     expect(await screen.findByText('1 of 4 found')).toBeInTheDocument();
     expect(row('111').getByText('Found')).toBeInTheDocument();
-    expect(row('222').getByText('Missed by Population')).toBeInTheDocument();
+    expect(statusOf('222')).toHaveTextContent(/^Missed by 1Population$/);
+    const number = row('222').getByText('1');
+    expect(number).toHaveAttribute('aria-hidden', 'true');
+    expect(number).toHaveClass('bg-pico-population-soft');
     expect(row('333').getByText('Missed because of the limits')).toBeInTheDocument();
     expect(row('444').getByText('Not found in PubMed')).toBeInTheDocument();
     expect(known.sent).toEqual([{strategy_version: 1}]);
+  });
+
+  it('missed by two concepts names both, each with its number', async () => {
+    const concepts = [POPULATION, {...POPULATION, id: 'c2', name: 'Index'}, {...POPULATION, id: 'c3', name: 'Outcomes'}];
+    // The order is that of the document, whatever the answer has.
+    start(withKnownOf(concepts, '222'), () => [read('222', {status: 'missed', missed_by: ['c3', 'c1']})]);
+    await press('Check these articles');
+    expect(await screen.findByText('0 of 1 found')).toBeInTheDocument();
+    expect(statusOf('222')).toHaveTextContent(/^Missed by 1Population, 3Outcomes$/);
   });
 
   it('a query with nothing to search is not tested, never none found', async () => {
