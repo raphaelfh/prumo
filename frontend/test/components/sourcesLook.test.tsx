@@ -38,18 +38,19 @@ const live = (over: Partial<SearchRow> = {}) =>
   searchRow({id: 'run', source: 'pubmed', query_text: 'old', query_origin: 'run_here', ...over});
 
 interface Start {
+  path?: string;
   protocol?: ReturnType<typeof protocolHolding>;
   strategy?: typeof working | null;
   rows?: SearchRow[];
   count?: number;
 }
-function start({protocol = protocolHolding(), strategy = null, rows = [], count = 812}: Start = {}) {
+function start({path, protocol = protocolHolding(), strategy = null, rows = [], count = 812}: Start = {}) {
   const pubmed = servePubmed();
   pubmed.answer = () => checkRead({count});
   serveRuns();
   serveSearches(() => rows);
   serveStrategy(strategy);
-  renderSearch(undefined, {protocol});
+  return renderSearch(path, {protocol});
 }
 
 describe('the count of what is on offer', () => {
@@ -107,6 +108,25 @@ describe('too many records', () => {
     await userEvent.click(panel.getByRole('button', {name: 'Check on PubMed'}));
     expect(await panel.findByText(/^PubMed found 12,000 records/)).toBeInTheDocument();
     expect(panel.getAllByText(/Split it by publication date/)).toHaveLength(1);
+  });
+
+  it('after a reload, which drops its text, the box is not opened empty and the row offers Split again', async () => {
+    const page = start({count: 12_000});
+    const split = async () => userEvent.click(await (await inPubmed()).findByRole('button', {name: 'Split and run in parts'}));
+    await split();
+    const box = () => screen.findByRole('textbox', {name: 'PubMed query'});
+    // Emptied by the person, it is still the open one.
+    await userEvent.clear(await box());
+    expect(await box()).toHaveValue('');
+    const {pathname, search} = window.location;
+    page.unmount();
+    start({count: 12_000, path: pathname + search});
+    await (await inPubmed()).findByRole('button', {name: 'Split and run in parts'});
+    expect(screen.queryByRole('textbox', {name: 'PubMed query'})).toBeNull();
+    await waitFor(() => expect(window.location.search).not.toContain('searchPanel'));
+    await split();
+    expect(await box()).not.toHaveValue('');
+    expect(screen.getByRole('region', {name: 'Split and run in parts'})).toBeInTheDocument();
   });
 });
 

@@ -5,6 +5,8 @@ import {useId, useLayoutEffect, useRef, useState} from 'react';
 import {ArticleViewButton} from '@/components/articles/ArticleViewButton';
 import {QUIET_LINK} from '@/components/protocol/draftCopy';
 import {StructuredAbstract} from '@/components/screening/StructuredAbstract';
+import {ConceptKey} from '@/components/search/strategy/ConceptKey';
+import {MarkedText} from '@/components/search/strategy/MarkedText';
 import {Button} from '@/components/ui/button';
 import {COARSE_HIT} from '@/components/ui/touch';
 import {SECTION_HEADING} from '@/components/ui/typography';
@@ -15,7 +17,10 @@ import {focusableUntilBlur} from '@/lib/dialogOpener';
 import {doiUrl} from '@/lib/doi';
 import {fill} from '@/lib/reporting/fill';
 import {scrollIntoPane} from '@/lib/runs/paneScroll';
+import {parseStructuredAbstract} from '@/lib/screening/abstract';
 import {pubmedUrl} from '@/lib/screening/recordMeta';
+import type {ConceptSign} from '@/lib/search/conceptSigns';
+import type {Piece} from '@/lib/search/conceptWords';
 import {EARLIER} from '@/lib/search/earlier';
 import {isPubmedUnanswered, isRandomTooLarge, isRouteMissing, searchErrorMessage} from '@/lib/search/searchErrors';
 import {cn} from '@/lib/utils';
@@ -31,6 +36,12 @@ interface PubmedRecordsProps {
   /** Id of the sentence that says so beside the total. */
   outdatedId: string;
   visible: boolean;
+  /** Finds the words of the saved strategy's concepts. */
+  find: (text: string) => Piece[];
+  /** Of the concepts of the saved strategy. */
+  signs: ConceptSign[];
+  /** Those of them that have a term: the key. */
+  keySigns: ConceptSign[];
 }
 
 function failureMessage(error: Error): string {
@@ -76,7 +87,17 @@ function OutLink({href, children}: {href: string | null; children: string}) {
   );
 }
 
-function RecordRow({record}: {record: PubmedRecordsRead['records'][number]}) {
+/** Its texts without the labels, which have no marks. */
+function textsOf(abstract: string | null): string[] {
+  if (!abstract) return [];
+  return parseStructuredAbstract(abstract)?.map(({text}) => text) ?? [abstract];
+}
+
+interface RecordRowProps extends Pick<PubmedRecordsProps, 'find' | 'signs'> {
+  record: PubmedRecordsRead['records'][number];
+}
+
+function RecordRow({record, find, signs}: RecordRowProps) {
   const [open, setOpen] = useState(false);
   const detailsId = useId();
   const row = useRef<HTMLLIElement>(null);
@@ -84,6 +105,8 @@ function RecordRow({record}: {record: PubmedRecordsRead['records'][number]}) {
   useLayoutEffect(() => {
     if (open && row.current) scrollIntoPane(row.current, 'nearest');
   }, [open]);
+  const marked = new Set([record.title, ...textsOf(record.abstract)].flatMap(find).map(({conceptId}) => conceptId));
+  const concepts = signs.filter(({id}) => marked.has(id)).map(({number, name}) => `${number} ${name}`);
   const source = [record.journal, record.year].filter(Boolean).join(' · ');
   return (
     <li ref={row}>
@@ -102,16 +125,29 @@ function RecordRow({record}: {record: PubmedRecordsRead['records'][number]}) {
             aria-hidden="true"
           />
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-medium text-foreground">{record.title}</span>{' '}
+            <span className="block text-sm font-medium text-foreground">
+              <MarkedText text={record.title} find={find} signs={signs} />
+            </span>{' '}
             {source && <span className="block text-muted-foreground">{source}</span>}
           </span>
         </span>
       </button>
-      <div id={detailsId} hidden={!open} className="space-y-2 px-1 pb-3 pt-1 break-words">
+      {/* In line with the title. */}
+      <div id={detailsId} hidden={!open} className="relative space-y-2 pr-1 pb-3 pl-5.5 pt-1 break-words">
         {open && (
           <>
+            {/* The marks are drawn only: this says them once, and is not copied with the abstract. */}
+            {concepts.length > 0 && (
+              <p className="sr-only select-none">
+                {fill(t('strategy', 'conceptsMarked'), {concepts: concepts.join(', ')})}
+              </p>
+            )}
             {record.abstract ? (
-              <StructuredAbstract abstract={record.abstract} labelLevel="h4" />
+              <StructuredAbstract
+                abstract={record.abstract}
+                labelLevel="h4"
+                renderText={(text, earlier) => <MarkedText text={text} earlier={earlier} find={find} signs={signs} />}
+              />
             ) : (
               <p className="text-muted-foreground">{t('screening', 'noAbstract')}</p>
             )}
@@ -132,7 +168,8 @@ function RecordRow({record}: {record: PubmedRecordsRead['records'][number]}) {
   );
 }
 
-export function PubmedRecords({projectId, check, queryText, outdated, outdatedId, visible}: PubmedRecordsProps) {
+export function PubmedRecords(props: PubmedRecordsProps) {
+  const {projectId, check, queryText, outdated, outdatedId, visible, find, signs, keySigns} = props;
   const id = useId();
   const titleId = `${id}-title`;
   const earlierId = `${id}-earlier`;
@@ -290,6 +327,7 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
       {list !== null && list.order === 'random' && list.read.records.length > 0 && (
         <p className="text-muted-foreground">{t('strategy', 'randomExpected')}</p>
       )}
+      {list !== null && list.read.records.length > 0 && <ConceptKey signs={keySigns} />}
       {list !== null && list.read.records.length > 0 && (
         <ul
           // Another ten start closed.
@@ -298,7 +336,7 @@ export function PubmedRecords({projectId, check, queryText, outdated, outdatedId
           className={cn('divide-y divide-border/40', (earlier || waiting) && EARLIER)}
         >
           {list.read.records.map((record) => (
-            <RecordRow key={record.pmid} record={record} />
+            <RecordRow key={record.pmid} record={record} find={find} signs={signs} />
           ))}
         </ul>
       )}

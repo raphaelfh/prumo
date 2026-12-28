@@ -130,8 +130,8 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
   return (
     // The strategy's columns and its bar ask this one box for the width: they turn together.
     <div hidden={!visible} className="@container/strategy flex min-h-0 flex-1 flex-col">
-      {/* It scrolls by itself, and the results pane measures its own height from it. */}
-      <div ref={container} className="min-h-0 flex-1 overflow-y-auto outline-hidden [container-type:size]">
+      {/* It scrolls by itself, and the results pane measures its own height from it. On paper both are as high as what they hold. */}
+      <div ref={container} className="min-h-0 flex-1 overflow-y-auto outline-hidden [container-type:size] print:overflow-visible print:[container-type:normal]">
         <PlanLine
           doc={doc}
           concepts={concepts}

@@ -10,6 +10,7 @@ import {useEffect, useEffectEvent, useId, useRef, useState, type RefObject} from
 import {LINE_LINK} from '@/components/protocol/draftCopy';
 import {MayGo} from '@/components/search/MayGo';
 import type {Unread} from '@/components/search/PubmedPlan';
+import {DISCLOSURE_TRIGGER} from '@/components/search/disclosure';
 import {StrategySkeleton} from '@/components/search/strategy/StrategySkeleton';
 import {Button} from '@/components/ui/button';
 import {Checkbox} from '@/components/ui/checkbox';
@@ -409,7 +410,7 @@ function CheckResult({result, outdated, tooMany, limitId, regionRef, words, onBu
       )}
       <Collapsible>
         <CollapsibleTrigger asChild>
-          <Button variant="ghost" size="xs" className="group -ml-2 text-muted-foreground data-[state=open]:text-foreground">
+          <Button variant="ghost" size="xs" className={DISCLOSURE_TRIGGER}>
             <ChevronRight
               className="transition-transform group-data-[state=open]:rotate-90"
               strokeWidth={1.5}

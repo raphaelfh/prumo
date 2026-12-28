@@ -16,6 +16,7 @@ import type {ScreeningAssignmentRead} from '@/services/screeningService';
 
 import {RecordLink} from '../RecordMeta';
 import {StructuredAbstract} from '../StructuredAbstract';
+import {MarkedText} from '../terms/MarkedText';
 import {MarksContext} from '../terms/termLines';
 
 const AUTHORS_SHOWN = 6;
@@ -30,11 +31,13 @@ export function authorsText(authors: string[] | null): string | null {
 
 type Article = ScreeningAssignmentRead['article'];
 
+const withTerms = (text: string) => <MarkedText text={text} />;
+
 export function RecordAbstract({article}: {article: Article}) {
   const hint = useContext(MarksContext)?.hint;
   return article.abstract ? (
     <>
-      <StructuredAbstract abstract={article.abstract} />
+      <StructuredAbstract abstract={article.abstract} renderText={withTerms} />
       {hint && <p className="text-[13px] text-muted-foreground">{t('keyTerms', 'selectHint')}</p>}
     </>
   ) : (

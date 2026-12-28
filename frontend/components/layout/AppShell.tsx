@@ -8,7 +8,8 @@
  * The frame never scrolls, only what is inside it. `h-dvh`, not `h-screen`:
  * on a tablet `100vh` counts the browser bar, and the page scrolled by it.
  * `overflow-clip`, not `overflow-hidden`: a hidden box still scrolls when
- * focus or a soft keyboard asks it to, and then stays there.
+ * focus or a soft keyboard asks it to, and then stays there. On paper nothing
+ * scrolls: there the frame grows with the page (`print:`), without the sidebar.
  *
  * It derives everything from the URL and deliberately does NOT consume
  * ProjectContext — ProjectProvider stays wrapping ProjectView alone
@@ -68,7 +69,7 @@ export const AppShell: React.FC = () => {
         data-testid="app-shell"
         data-project-id={projectId ?? ''}
         data-rail={sidebarCollapsed ? 'hidden' : 'shown'}
-        className="group/shell relative flex h-dvh overflow-clip bg-background"
+        className="group/shell relative flex h-dvh overflow-clip bg-background print:h-auto print:overflow-visible"
       >
         {/* First, so Tab goes toggle, sidebar, header, panel toggle, page. */}
         <PinnedToggle side="left" ref={leftPin}>
@@ -102,7 +103,7 @@ export const AppShell: React.FC = () => {
         <div className="flex min-w-0 flex-1 flex-col">
           <Topbar className="h-12 shrink-0" />
           <PanelTogglePin />
-          <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden print:overflow-visible">
             <Outlet />
           </main>
         </div>

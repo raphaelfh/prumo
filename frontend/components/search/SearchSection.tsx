@@ -55,19 +55,26 @@ import {usePubmedImportRuns, type RunFrom} from '@/stores/pubmedImportRuns';
 /**
  * What is in the paste box. `seed` is the text a row put there, `notes` its lines on why, for who may save to
  * the protocol as it is known by then; `load` remounts the panel. `version`: the seed is the query on offer,
- * and runs as such for as long as it is not edited.
+ * and runs as such for as long as it is not edited. `filled`: something was put in it, also when it is empty by now.
  */
 interface Box {
   text: string;
   seed: string;
   load: number;
+  filled: boolean;
   title: BoxTitle;
   notes: (canSave: boolean | null) => string[];
   version: number | null;
   /** The PubMed runs known as an update was opened: one more since then stops it once. `null`: those shown. */
   seen: string[] | null;
 }
-const EMPTY_BOX: Box = {text: '', seed: '', load: 0, title: 'pasteOpen', notes: () => [], version: null, seen: null};
+const EMPTY_BOX: Box = {text: '', seed: '', load: 0, filled: false, title: 'pasteOpen', notes: () => [], version: null, seen: null};
+
+/**
+ * The paste box in the address, when a row put the text in it. That text is not in the address: after a reload
+ * there is none, and the box is not opened without it.
+ */
+const FILLED_BOX = 'filled';
 
 /** The log panel besides its form. `session` remounts it; `saved` is the search its first file made. */
 const EMPTY_LOG = {session: 0, saved: null as LoggedSearch | null, lostAt: null as number | null};
@@ -185,8 +192,10 @@ export function SearchSection({projectId}: {projectId: string}) {
   // Once a file made the search, nothing typed is left to lose.
   const logUnsaved = isDirty && log.saved === null;
   const unsaved = pasteUnsaved || logUnsaved;
+  const queryBack = sentQuery ?? refusedQuery;
   const guard = usePanelGuard({
     panel,
+    isLost: panel === FILLED_BOX && !box.filled && !queryBack,
     unsaved,
     // In the header, always there for a person who may write.
     fallbackFocus: () => document.querySelector<HTMLElement>('[data-add-search]'),
@@ -197,20 +206,19 @@ export function SearchSection({projectId}: {projectId: string}) {
     },
   });
   // Unsaved text keeps its panel while the URL is away from it.
-  const shown = logUnsaved ? 'log' : pasteUnsaved ? 'paste' : guard.panel;
+  const shown = logUnsaved ? 'log' : pasteUnsaved || guard.panel === FILLED_BOX ? 'paste' : guard.panel;
 
   // As the paste panel opens, whatever opened it, or as the refusal arrives while it is open,
   // its empty box gets back the text of a run under way or refused.
   const [seen, setSeen] = useState<{shown: string | null; refusedQuery?: string}>({shown: null});
   if (shown !== seen.shown || refusedQuery !== seen.refusedQuery) {
     setSeen({shown, refusedQuery});
-    const queryBack = sentQuery ?? refusedQuery;
     if (shown === 'paste' && box.text === '' && queryBack) {
       // The query of an update stays one: unedited, it is not the person's own text.
       const version = sent?.strategyVersion ?? null;
       const seed = version === null ? box.seed : queryBack;
       const title = version === null ? 'pasteOpen' : 'updateSearch';
-      setBox((current) => ({...current, text: queryBack, title, seed, version, seen: sent?.checked?.seen ?? null}));
+      setBox((current) => ({...current, text: queryBack, filled: true, title, seed, version, seen: sent?.checked?.seen ?? null}));
     }
   }
   // From then on the text is the box's own. Not before the refusal shows: until then nothing asks about it.
@@ -294,12 +302,14 @@ export function SearchSection({projectId}: {projectId: string}) {
   const openPaste = () => {
     setSaved(null);
     forgetEndedRuns('plan');
-    guard.open('paste');
+    if (shown !== 'paste') guard.open('paste');
   };
-  const openBox = (text: string, title: BoxTitle, filled: Partial<Pick<Box, 'notes' | 'version' | 'seen'>> = {}) => {
+  const openBox = (text: string, title: BoxTitle, why: Partial<Pick<Box, 'notes' | 'version' | 'seen'>> = {}) => {
     setSaved(null);
     forgetEndedRuns('plan');
-    guard.open('paste', () => setBox(({load}) => ({...EMPTY_BOX, text, seed: text, load: load + 1, title, ...filled})));
+    guard.open(FILLED_BOX, () =>
+      setBox(({load}) => ({...EMPTY_BOX, text, seed: text, load: load + 1, filled: true, title, ...why})),
+    );
   };
 
   /** What a run of the query on offer stands on: its press reads both again before it sends. */

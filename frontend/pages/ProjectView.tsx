@@ -385,7 +385,7 @@ export default function ProjectView() {
       <div className="h-full bg-background flex flex-col">
       <div
           ref={content}
-          className="flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          className="flex-1 overflow-y-auto print:overflow-visible focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
           {renderContent()}
       </div>
