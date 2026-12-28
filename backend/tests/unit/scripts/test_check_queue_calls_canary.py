@@ -43,6 +43,14 @@ def _plant(root: Path, rel: str, body: str) -> subprocess.CompletedProcess[str]:
         ("async def f():\n    return queue_health.is_worker_alive()\n", "is_worker_alive"),
         ("async def f():\n    publish_now(task)\n", "publish_now"),
         ("def f():\n    publish_now(task)\n", "publish_now"),
+        ("async def f():\n    getattr(task, 'delay')(1)\n", ".delay"),
+        ("async def f():\n    methodcaller('delay', 1)(task)\n", ".delay"),
+        ("async def f():\n    c = celery_app.control\n    c.revoke(job)\n", "control"),
+        ("async def f():\n    from celery.app.control import Control\n", "control"),
+        ("async def f():\n    from celery.result import AsyncResult as R\n", "AsyncResult"),
+        ("async def f():\n    from x import is_queue_available as up\n", "is_queue_available"),
+        ("async def f():\n    from x import publish_now as send\n", "publish_now"),
+        ("async def f():\n    from celery import group\n", "group"),
     ],
 )
 def test_fires_on_a_blocking_call(tmp_path: Path, body: str, named: str) -> None:
@@ -50,6 +58,12 @@ def test_fires_on_a_blocking_call(tmp_path: Path, body: str, named: str) -> None
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert "backend/app/services/planted.py:2" in proc.stdout
     assert named in proc.stdout
+
+
+def test_fires_on_a_renamed_publish_now_in_the_worker(tmp_path: Path) -> None:
+    """Under another name the check could not tell where it is called."""
+    proc = _plant(tmp_path, "worker/tasks/planted.py", "from x import publish_now as send\n")
+    assert proc.returncode == 1, proc.stdout + proc.stderr
 
 
 def test_fires_on_publish_now_in_async_worker_code(tmp_path: Path) -> None:
@@ -66,6 +80,9 @@ def test_fires_on_publish_now_in_async_worker_code(tmp_path: Path) -> None:
         ("services/ok.py", "async def f():\n    return await queue_health.queue_available()\n"),
         ("services/ok.py", "async def f():\n    settings.delay_seconds, run.revoke()\n"),
         ("worker/tasks/ok.py", "def task():\n    publish_now(other)\n"),
+        ("worker/tasks/ok.py", "from app.worker.publish import publish_now\n"),
+        ("services/ok.py", "def f(self, trial):\n    self.delay = trial.arms.control\n"),
+        ("services/ok.py", "from itertools import chain\nFIELDS = getattr(x, 'group')\n"),
         ("worker/publish.py", "def publish_now(task):\n    task.apply_async()\n"),
         ("worker/queue_health.py", "def is_queue_available():\n    return is_worker_alive()\n"),
     ],
