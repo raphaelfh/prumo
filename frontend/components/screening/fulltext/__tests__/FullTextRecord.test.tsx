@@ -288,6 +288,10 @@ describe.each([
     await waitFor(() => expect(within(question()).getAllByRole('button')).toHaveLength(2));
     key('2');
     await waitFor(() => expect(stored(state)).toEqual(['ft1:exclude, Other']));
+    // The next one was read before the list changed.
+    await reading('Costa');
+    ask();
+    await waitFor(() => expect(within(question()).getAllByRole('button')).toHaveLength(2));
   });
 });
 
