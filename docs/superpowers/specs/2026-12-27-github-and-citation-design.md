@@ -102,10 +102,11 @@ Public settings of the repository, changed only with the owner's separate yes:
 
 No backend, database or API change.
 
-## 7. Open, for the owner
+## 7. Decided by the owner, and later
 
-- The design was approved on 2026-12-27, up to `dev`. The author name was not answered: work with "Haddad RF" (Raphael Federicci
-  Haddad) as sole author, and confirm it with the owner before the pull request is armed.
+- Approved on 2026-12-27, up to `dev`. Sole author, "Haddad RF", year 2025.
+- When other people contribute, the author line becomes "Haddad RF, prumo contributors": a group author, as ASReview, JASP
+  and pandas use, so the citation does not change with each new person. "et al." is never stored; the journal's style adds it.
 - Later, if wanted: a first numbered release and a DOI through Zenodo, which needs the owner's own authorization there.
 
 ## 8. Order

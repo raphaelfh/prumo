@@ -23,7 +23,7 @@ owner: '@raphaelfh'
 - R2: no version and no DOI. R3: links only, nothing loads from GitHub. R4: `target="_blank"`, `rel="noopener noreferrer"`, no id in the address.
 - One sentence about a star, in About only. No banner, badge or count.
 - Reuse `FeedbackDialog`, `CopyBlock`, `ToggleGroup`, `SettingsPage`, `SettingsGroup`, `SettingsRow`. No new pattern component.
-- Author: given names `Raphael Federicci`, family name `Haddad`; Vancouver form `Haddad RF`. Year `2025` (the repository was created on 2025-12-15). The owner confirms both before the merge.
+- Author: given names `Raphael Federicci`, family name `Haddad`; Vancouver form `Haddad RF`. Year `2025` (the repository was created on 2025-12-15). The owner confirmed both on 2026-12-27.
 - Commits end with `Co-Authored-By: Claude Code <noreply@anthropic.com>`. No model name.
 
 ## Review focus
@@ -61,4 +61,4 @@ owner: '@raphaelfh'
 
 ## After the build (orchestrator)
 
-Visual check of the menu and the section at 360 px and 1280 px, light and dark. `CITATION.cff` against the CFF 1.2.0 schema once, by hand. Ask the owner to confirm the author name and the year.
+Visual check of the menu and the section at 360 px and 1280 px, light and dark. `CITATION.cff` against the CFF 1.2.0 schema once, by hand.
