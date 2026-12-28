@@ -6,7 +6,7 @@
  * With a mouse it stands beside the words. On touch the system's own menu is there, so it stands just
  * above the answer bar, and words it would cover are scrolled above it.
  */
-import {useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject} from 'react';
+import {useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, type Ref, type RefObject} from 'react';
 import {createPortal} from 'react-dom';
 
 import {SELECTION_MENU, useTextSelection} from '@/hooks/screening/useTextSelection';
@@ -25,6 +25,8 @@ interface SelectionMenuProps {
   onPick: (text: string, target: TermTarget) => void;
   /** The box above the answer bar. */
   bodyRef: RefObject<HTMLElement | null>;
+  /** Opens it over what is selected now; false where that is no word of the record. */
+  openRef: Ref<() => boolean>;
 }
 
 /** What scrolls the words, also when it has nothing to scroll yet. */
@@ -34,9 +36,10 @@ function scrollBoxOf(element: HTMLElement | null): HTMLElement | null {
   return box;
 }
 
-export function SelectionMenu({targets, onPick, bodyRef}: SelectionMenuProps) {
+export function SelectionMenu({targets, onPick, bodyRef, openRef}: SelectionMenuProps) {
   const isTouch = useIsCoarsePointer();
-  const {selected, close} = useTextSelection(isTouch);
+  const {selected, read, close} = useTextSelection(isTouch);
+  useImperativeHandle(openRef, () => read);
   const ref = useRef<HTMLDivElement>(null);
   /** What had the focus before the menu. */
   const beforeRef = useRef<HTMLElement | null>(null);

@@ -26,6 +26,8 @@ interface KeyTermsViewProps {
   terms: TermPanel;
   /** The element id of the side panel. */
   panelId: string;
+  /** Finds a word in the PDF of the record; left out where there is none. */
+  onFind?: (word: string) => void;
   /** After the field to add one. */
   children?: ReactNode;
 }
@@ -53,7 +55,7 @@ function withTaken(read: KeyTermsRead, taken: readonly Taken[]) {
   return {terms, gone};
 }
 
-export function KeyTermsView({terms, panelId, children}: KeyTermsViewProps) {
+export function KeyTermsView({terms, panelId, onFind, children}: KeyTermsViewProps) {
   const {read, isUnread, placeKey, note, targets} = terms;
   const boxRef = useRef<HTMLDivElement>(null);
   const [taken, setTaken] = useState<readonly Taken[]>([]);
@@ -118,6 +120,7 @@ export function KeyTermsView({terms, panelId, children}: KeyTermsViewProps) {
                   term={term}
                   look={termLook(read, term)}
                   of={key === 'gone' || key === 'others' ? term.criterion_text : null}
+                  onFind={onFind}
                   isTaken={gone.has(same)}
                   onTake={read.can_add && !(term.mine && !term.id) ? press(() => take(term), same) : undefined}
                   onUndo={press(() => undo(term), same)}
@@ -182,7 +185,7 @@ function Group({number = null, title, children}: {number?: number | null; title:
   return (
     <section aria-labelledby={id} className="flex flex-col gap-0.5">
       <h3 id={id} className="flex gap-1.5 font-semibold leading-5 wrap-anywhere">
-        {number !== null && <span className="shrink-0 tabular-nums text-muted-foreground">{number} </span>}
+        {number !== null && <span className="shrink-0 tabular-nums text-muted-foreground">{number}</span>}{' '}
         <span className="min-w-0">{title}</span>
       </h3>
       <ul>{children}</ul>

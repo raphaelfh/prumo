@@ -13,9 +13,11 @@
 import {Keyboard, ListChecks, Underline} from 'lucide-react';
 import {useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref} from 'react';
 import {useSearchParams} from 'react-router';
+import type {StoreApi} from 'zustand';
 
 import {SidePanel, type SidePanelView} from '@/components/layout/SidePanel';
 import {Button} from '@/components/ui/button';
+import {KbdBadge} from '@/components/ui/kbd-badge';
 import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
 import type {RecordTerms} from '@/hooks/screening/useRecordTerms';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
@@ -31,6 +33,7 @@ import {PLACE_PARAMS} from '@/lib/screening/place';
 import type {GivenReason} from '@/lib/screening/reasons';
 import {recordName} from '@/lib/screening/recordMeta';
 import {cn} from '@/lib/utils';
+import type {ViewerState} from '@/pdf-viewer/core';
 import type {
   ScreeningAssignmentRead,
   ScreeningConfigRead,
@@ -110,7 +113,7 @@ export function useRecordScreen({phase = 'title_abstract', projectId, config, vi
 
   // What Criteria, the first view, and Key terms hold is of the open record: `RecordFrame` fills them in.
   const otherViews: SidePanelView[] = [
-    {id: TERMS_VIEW, label: t('keyTerms', 'view'), icon: Underline, content: null},
+    {id: TERMS_VIEW, label: t('keyTerms', 'view'), icon: Underline, shortcut: ['W'], content: null},
     ...views,
     {
       id: KEYS_VIEW,
@@ -136,6 +139,8 @@ export function useRecordScreen({phase = 'title_abstract', projectId, config, vi
 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  /** The menu over selected words, where there is one. */
+  const openMenuRef = useRef<() => boolean>(null);
   /** What the scroll keys move: the PDF or its text, while the focus is on the title or nowhere. */
   const scrollBox = () => {
     const active = document.activeElement;
@@ -159,6 +164,11 @@ export function useRecordScreen({phase = 'title_abstract', projectId, config, vi
     isOpen,
     toggleView,
     toggleKeys: () => toggleView(KEYS_VIEW),
+    /** Words that are selected are what is meant: then their menu opens instead. */
+    toggleTerms: () => {
+      if (!openMenuRef.current?.()) toggleView(TERMS_VIEW);
+    },
+    openMenuRef,
     go,
     lastShown,
     headingRef,
@@ -228,12 +238,13 @@ function Frame({
   decidesOn,
   line,
 }: RecordFrameProps) {
-  const {phase, projectId, config, queue, state, records, criteria, cover, panel, otherViews, isOpen, toggleView, headingRef, bodyRef} =
+  const {phase, projectId, config, queue, state, records, criteria, cover, panel, otherViews, isOpen, toggleView, headingRef, bodyRef, openMenuRef} =
     screen;
   const retryRef = useRef<HTMLButtonElement>(null);
   const reloadRef = useRef<HTMLButtonElement>(null);
   const noteRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
+  const viewerRef = useRef<StoreApi<ViewerState>>(null);
 
   const asked = question?.asked === true;
   const wasAsked = useRef(asked);
@@ -280,7 +291,21 @@ function Frame({
   const criteriaIn = (asks: boolean) => {
     // Nothing while the read is on its way: an empty list would say that the protocol has no criteria.
     if (!criteria) return null;
-    if (phase === 'title_abstract') return <CriteriaView criteria={criteria} terms={terms} />;
+    const openTerms = (
+      <Button type="button" variant="ghost" size="sm" className="self-start" onClick={() => panel.show(TERMS_VIEW)}>
+        <Underline strokeWidth={1.5} aria-hidden="true" />
+        {t('keyTerms', 'view')}
+        <KbdBadge keys={['W']} />
+      </Button>
+    );
+    if (phase === 'title_abstract') {
+      return (
+        <div className="flex flex-col gap-3">
+          <CriteriaView criteria={criteria} terms={terms} />
+          {openTerms}
+        </div>
+      );
+    }
     return (
       read &&
       listed.criteria && (
@@ -294,6 +319,7 @@ function Frame({
             onPick={(reason) => question?.onPick(reason)}
             found={terms.found}
           />
+          {!asked && openTerms}
           {fullText?.hasPdf && !asked && (
             <AbstractAndDetails article={read.article} given={children}>
               {cover && titleAnswer}
@@ -312,7 +338,14 @@ function Frame({
     content: <div className="p-3">{criteriaIn(asked && isInPanel)}</div>,
   };
 
-  const termsView = <KeyTermsView terms={terms.panel} panelId={panel.id} />;
+  const findInPdf = (word: string) => {
+    viewerRef.current?.getState().actions.openSearch(word);
+    // The PDF and Criteria are back, and the answer keys work.
+    panel.close();
+  };
+  const termsView = (
+    <KeyTermsView terms={terms.panel} panelId={panel.id} onFind={read && fullText?.hasPdf ? findInPdf : undefined} />
+  );
 
   let body: ReactNode = <LoadingState />;
   if (read && fullText) {
@@ -326,6 +359,7 @@ function Frame({
         isNarrow={cover}
         asked={asked}
         headingRef={headingRef}
+        viewerRef={viewerRef}
         said={fullText.said}
         addPdf={fullText.addPdf}
       >
@@ -376,7 +410,7 @@ function Frame({
         )}
       </div>
       {read && !asked && terms.targets.length > 0 && (
-        <SelectionMenu key={`menu-${read.id}`} targets={terms.targets} onPick={terms.onAdd} bodyRef={bodyRef} />
+        <SelectionMenu key={`menu-${read.id}`} targets={terms.targets} onPick={terms.onAdd} bodyRef={bodyRef} openRef={openMenuRef} />
       )}
       {((cover && isOpen(CRITERIA_VIEW)) || (asked && !isInPanel)) && (
         <CriteriaSheet

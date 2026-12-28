@@ -57,6 +57,7 @@ import {
   setupPanel,
   togglePanel,
 } from '@/test/helpers/screeningTab';
+import {HOME, keepTerms, serveTerms} from '@/test/helpers/keyTerms';
 import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
 
@@ -278,6 +279,56 @@ describe('ScreeningTab: going from view to view', () => {
     expect(screen.queryByText('Draft methods')).toBeNull();
     await userEvent.click(button(/^Methods/));
     expect(await screen.findByRole('complementary', {name: 'Methods'})).toHaveTextContent('Draft methods');
+  });
+});
+
+describe('ScreeningTab: Key terms', () => {
+  const panel = () => screen.findByRole('complementary', {name: 'Key terms'});
+
+  it('the home says how many the person has in use, and its row opens them', async () => {
+    const terms = keepTerms();
+    backend();
+    open();
+    await userEvent.click(await screen.findByRole('button', {name: /^Key terms 5 in use\./}));
+    await userEvent.type(await screen.findByRole('textbox', {name: 'Add a term'}), 'ward{Enter}');
+    expect(await screen.findByRole('button', {name: /^Key terms 6 in use\./})).toBeInTheDocument();
+    expect(within(await panel()).getByRole('heading', {name: '1 Adults'})).toBeInTheDocument();
+    await waitFor(() => expect(terms.added).toEqual([{assignmentId: HOME, body: {text: 'ward', criterion_id: 'c1'}}]));
+  });
+
+  it('an API without them has no row', async () => {
+    backend();
+    open();
+    await SCREENS.home();
+    await screen.findByRole('button', {name: /^Methods/});
+    expect(screen.queryByRole('button', {name: /^Key terms/})).toBeNull();
+  });
+
+  it.each([
+    ['home', ''],
+    ['all records', 'screeningTab=all_records'],
+    ['second look', 'screeningTab=second_look'],
+    ['full text', 'screeningTab=full_text'],
+    ['full-text list', 'screeningTab=full_text&list=1'],
+  ] as [Screen, string][])('W opens and closes them from %s', async (shown, place) => {
+    const {asked} = serveTerms();
+    backend();
+    open(place);
+    await SCREENS[shown]();
+    press('w');
+    expect(within(await panel()).getByRole('heading', {level: 2})).toHaveFocus();
+    await screen.findByRole('textbox', {name: 'Add a term'});
+    expect(new Set(asked)).toEqual(new Set([HOME]));
+    press('w');
+    expect(button('Toggle side panel')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('a list asks for them only once they are open', async () => {
+    const {asked} = serveTerms();
+    backend();
+    open('screeningTab=all_records');
+    await SCREENS['all records']();
+    expect(asked).toEqual([]);
   });
 });
 

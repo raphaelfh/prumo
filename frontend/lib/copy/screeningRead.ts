@@ -68,6 +68,7 @@ export const screeningRead = {
   keyPrevious: 'Previous record, no answer',
   keyCriterion: 'Find the words of a criterion',
   keyMarks: 'Show or hide the lines under key terms',
+  keyTerms: 'Key terms',
   keyCheck: 'Check or uncheck a row of All records',
   keyEnter: 'The main button',
   keyEsc: 'Leave this view, then go back',

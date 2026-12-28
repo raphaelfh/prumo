@@ -115,6 +115,7 @@ function QueueRecord(props: RecordScreenProps) {
     onCriterion: terms.onCriterion,
     onMarks: terms.toggleMarks,
     onKeys: screen.toggleKeys,
+    onTerms: screen.toggleTerms,
     scrollBox: isFullText ? screen.scrollBox : undefined,
   });
 

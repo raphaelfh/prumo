@@ -44,6 +44,7 @@ export const keyTerms = {
   hide: 'Hide {{term}} for me',
   isRemoved: 'Removed',
   isHidden: 'Hidden for you',
+  findInPdf: 'Find {{term}} in the PDF',
   showAgain: 'Show again',
   none: 'No key terms yet.',
   underline: 'Underline key terms',

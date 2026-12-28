@@ -24,17 +24,19 @@ export function useTextSelection(isTouch: boolean) {
     isOpenRef.current = selected !== null;
   }, [selected]);
 
+  /** Whether any word of the record is selected. */
+  const read = () => {
+    const selection = getSelection();
+    const range = selection && !selection.isCollapsed && selection.rangeCount > 0 ? selection.getRangeAt(0).cloneRange() : null;
+    const words = range && selectedWords(range);
+    setSelected(words && range && {...words, range});
+    return words !== null;
+  };
+
   useEffect(() => {
     let press: 'none' | 'page' | 'menu' = 'none';
     let atPress = pointsOf(null);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const read = () => {
-      const selection = getSelection();
-      if (!selection || selection.isCollapsed || selection.rangeCount === 0) return setSelected(null);
-      const range = selection.getRangeAt(0).cloneRange();
-      const words = selectedWords(range);
-      setSelected(words && {...words, range});
-    };
     const onDown = ({target}: Event) => {
       press = target instanceof Element && target.closest(`[${SELECTION_MENU}]`) ? 'menu' : 'page';
       if (press === 'menu') return;
@@ -70,5 +72,5 @@ export function useTextSelection(isTouch: boolean) {
     };
   }, [isTouch]);
 
-  return {selected, close: () => setSelected(null)};
+  return {selected, read, close: () => setSelected(null)};
 }

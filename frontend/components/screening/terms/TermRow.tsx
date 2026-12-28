@@ -1,5 +1,5 @@
-/** One word of the Key terms view: how it is underlined, where it comes from, and the way to be rid of it. */
-import {X} from 'lucide-react';
+/** One word of the Key terms view: how it is underlined, where it comes from, its find in the PDF, and the way to be rid of it. */
+import {TextSearch, X} from 'lucide-react';
 
 import {IconButton} from '@/components/patterns/IconButton';
 import {Button} from '@/components/ui/button';
@@ -21,6 +21,7 @@ interface TermRowProps {
   look: TermLook;
   /** What it was a word of, where its group does not say. */
   of?: string | null;
+  onFind?: (word: string) => void;
   /** It was removed or hidden just now. */
   isTaken: boolean;
   /** Left out where the person changes nothing. */
@@ -28,7 +29,7 @@ interface TermRowProps {
   onUndo: () => void;
 }
 
-export function TermRow({term, look, of, isTaken, onTake, onUndo}: TermRowProps) {
+export function TermRow({term, look, of, onFind, isTaken, onTake, onUndo}: TermRowProps) {
   const {text, mine} = term;
   const about = [of, originText(term)].filter(Boolean).join(' · ');
   return (
@@ -41,6 +42,14 @@ export function TermRow({term, look, of, isTaken, onTake, onUndo}: TermRowProps)
           {isTaken ? t('keyTerms', mine ? 'isRemoved' : 'isHidden') : about}
         </span>
       </p>
+      {onFind && !isTaken && (
+        <IconButton
+          size="icon-xs"
+          label={t('keyTerms', 'findInPdf').replace('{{term}}', () => text)}
+          icon={<TextSearch strokeWidth={1.5} aria-hidden="true" />}
+          onClick={() => onFind(text)}
+        />
+      )}
       {isTaken ? (
         <WordButton key="undo" label={t('screeningRead', 'undo')} word={text} onClick={onUndo} />
       ) : (

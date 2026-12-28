@@ -24,6 +24,7 @@ describe('KeysView', () => {
       'Previous record, no answer: K',
       'Find the words of a criterion: 1 to 9',
       'Show or hide the lines under key terms: H',
+      'Key terms: W',
       'Check or uncheck a row of All records: Space',
       'The main button: Enter',
       'Leave this view, then go back: Esc',
@@ -43,6 +44,7 @@ describe('KeysView', () => {
       'Skip to the next record: J',
       'Previous record, no answer: K',
       'Show or hide the lines under key terms: H',
+      'Key terms: W',
       'Scroll the text: Space, Shift+Space, Page Up, Page Down, Up, Down, Home, End',
       'Turn the page, with the pointer over the PDF: R',
       'Search the PDF: Ctrl+F',
@@ -71,6 +73,6 @@ describe('KeysView', () => {
 
     await userEvent.click(single);
     expect(singleKeysOn()).toBe(true);
-    expect(rows()).toHaveLength(13);
+    expect(rows()).toHaveLength(14);
   });
 });

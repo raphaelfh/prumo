@@ -264,6 +264,7 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
     onCriterion: terms.onCriterion,
     onMarks: terms.toggleMarks,
     onKeys: screen.toggleKeys,
+    onTerms: screen.toggleTerms,
     scrollBox: isFullText ? screen.scrollBox : undefined,
   });
 

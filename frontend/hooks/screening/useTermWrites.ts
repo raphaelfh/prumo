@@ -245,4 +245,3 @@ export function useTermWrites(projectId: string, place: TermsPlace | null) {
   };
 }
 
-export type TermWrites = ReturnType<typeof useTermWrites>;
