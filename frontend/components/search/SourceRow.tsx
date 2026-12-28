@@ -5,6 +5,7 @@ import {useId, useState} from 'react';
 import {PubmedPlan, type PubmedPlanSource} from '@/components/search/PubmedPlan';
 import {SearchListRow, type RowActions} from '@/components/search/SearchListRow';
 import {SourceState, StateIcon} from '@/components/search/SourceState';
+import {DISCLOSURE_TRIGGER} from '@/components/search/disclosure';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {useIsNarrow} from '@/hooks/use-mobile';
@@ -55,7 +56,7 @@ function Fold({title, rows, nameId, comparedWith, focusId, actions}: FoldProps) 
           variant="ghost"
           size="xs"
           aria-describedby={nameId}
-          className="group -ml-2 text-muted-foreground"
+          className={DISCLOSURE_TRIGGER}
         >
           <ChevronRight
             className="transition-transform group-data-[state=open]:rotate-90"

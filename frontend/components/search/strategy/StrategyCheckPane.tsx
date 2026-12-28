@@ -4,6 +4,7 @@ import {useId, useLayoutEffect, useRef, type ReactNode, type RefObject} from 're
 
 import {PubmedCheckResult} from '@/components/search/PubmedCheckResult';
 import {PubmedCredit} from '@/components/search/PubmedCredit';
+import {DISCLOSURE_TRIGGER} from '@/components/search/disclosure';
 import {KnownArticles} from '@/components/search/strategy/KnownArticles';
 import {PubmedRecords} from '@/components/search/strategy/PubmedRecords';
 import {QueryText} from '@/components/search/strategy/QueryText';
@@ -149,7 +150,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
         {saved?.query_text && (
           <Collapsible>
             <CollapsibleTrigger asChild>
-              <Button variant="ghost" size="xs" className="group -ml-2 text-muted-foreground">
+              <Button variant="ghost" size="xs" className={DISCLOSURE_TRIGGER}>
                 <ChevronRight
                   className="transition-transform group-data-[state=open]:rotate-90"
                   strokeWidth={1.5}

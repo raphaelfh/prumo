@@ -5,6 +5,7 @@ import {useEffect, useId, type ReactNode} from 'react';
 import {IconButton} from '@/components/patterns/IconButton';
 import {ChoiceMenu, type Choice} from '@/components/search/ChoiceMenu';
 import {SourceState} from '@/components/search/SourceState';
+import {DISCLOSURE_TRIGGER} from '@/components/search/disclosure';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {useIsNarrow} from '@/hooks/use-mobile';
@@ -286,7 +287,7 @@ export function SearchListRow({row, nameId: givenId, isLatest, comparedWith, act
               variant="ghost"
               size="xs"
               aria-describedby={describedBy}
-              className="group -ml-2 text-muted-foreground"
+              className={DISCLOSURE_TRIGGER}
             >
               <ChevronRight
                 className="transition-transform group-data-[state=open]:rotate-90"

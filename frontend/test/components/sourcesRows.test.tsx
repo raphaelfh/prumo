@@ -294,6 +294,17 @@ describe('what is folded under a source', () => {
     expect(fold).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('an open button is in the text colour: muted grey is too weak on its fill', async () => {
+    start(many().slice(0, 2));
+    const embase = await inRow('Databases', 'Embase');
+    for (const name of ['1 other run, also counted in PRISMA', 'Show the query']) {
+      const button = embase.getAllByRole('button', {name})[0];
+      await userEvent.click(button);
+      expect(button).toHaveAttribute('data-state', 'open');
+      expect(button).toHaveClass('data-[state=open]:text-foreground');
+    }
+  });
+
   it('both folds say whether they are open, and name their list', async () => {
     start(many());
     for (const [name, count] of [[OTHERS, 2], [GONE, 1]] as const) {

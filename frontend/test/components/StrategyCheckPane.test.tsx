@@ -84,6 +84,14 @@ describe('StrategyCheckPane', () => {
       expect(parts[1]).toHaveClass('bg-pico-index-soft', 'border-pico-index', ...drawn);
     });
 
+    it('the open button of the query is in the text colour: muted grey is too weak on its fill', async () => {
+      start(TWO);
+      const button = await screen.findByRole('button', {name: 'Show the query'});
+      await userEvent.click(button);
+      expect(button).toHaveAttribute('data-state', 'open');
+      expect(button).toHaveClass('data-[state=open]:text-foreground');
+    });
+
     it('the pane has one key', async () => {
       start(TWO);
       await userEvent.click(await screen.findByRole('button', {name: 'Show the query'}));
