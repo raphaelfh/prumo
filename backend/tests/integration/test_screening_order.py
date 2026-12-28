@@ -21,7 +21,7 @@ from sqlalchemy import delete, insert, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.models.article import Article
-from app.models.screening import ScreeningDecision, ScreeningOrder
+from app.models.screening import FULL_TEXT, ScreeningDecision, ScreeningOrder
 from app.repositories import screening_order_repository
 from app.repositories.screening_order_repository import ScreeningOrderRepository
 from app.services import screening_order_service
@@ -194,6 +194,55 @@ async def test_answers_on_records_removed_since_do_not_count(records: Records) -
     assert not await records.ask()
 
 
+async def test_my_answers_at_full_text_or_in_another_project_do_not_count(
+    records: Records,
+) -> None:
+    kept = await records.answered(4, "include")
+    await records.answered(5, "exclude")
+    reports = await enroll_articles(
+        records.db,
+        records.project_id,
+        [records.articles[i] for i in kept],
+        by=ME,
+        phase=FULL_TEXT,
+    )
+    await records.answer(reports, "include")
+    elsewhere = Records(records.db, await make_project(records.db))
+    await elsewhere.answered(MIN_EACH, "include")
+
+    assert not await records.ask()
+    await records.answered(1, "include")
+    assert await records.ask()
+    await records.learn()
+
+    row = await records.row()
+    assert row is not None and row.assignment_ids is not None
+    assert row.learned_from == 10
+    assert set(row.assignment_ids) == set(records.articles), "title/abstract records of here only"
+
+
+async def test_a_learning_writes_the_one_row_it_is_for(records: Records) -> None:
+    """Not a colleague's in the same project, nor mine in another project."""
+    colleague = await add_member(records.db, records.project_id, "reviewer")
+    elsewhere = Records(records.db, await make_project(records.db))
+    others: list[tuple[Records, UUID]] = [(records, colleague), (elsewhere, ME)]
+    for place, person in others:
+        await place.answer(await place.add(MIN_EACH), "include", by=person)
+        await place.answer(await place.add(MIN_EACH), "exclude", by=person)
+        assert await place.ask(by=person)
+
+    await records.first_order()  # saves
+    await records.answered(1, "include")
+    await _set(records.db, records.project_id, is_on=False)
+    await records.learn()  # ends the request without saving
+
+    for place, person in others:
+        row = await place.row(by=person)
+        assert row is not None
+        assert row.assignment_ids is None
+        assert row.requested_at is not None
+
+
 async def test_off_asks_for_nothing(records: Records) -> None:
     await records.first_order()
     await _set(records.db, records.project_id, is_on=False)
@@ -294,6 +343,32 @@ async def test_undo_after_the_first_order_keeps_it(records: Records) -> None:
     row = await records.row()
     assert row is not None
     assert row.learned_from == 10
+
+
+async def test_under_five_again_keeps_the_order_whatever_is_newer(records: Records) -> None:
+    """Nothing kept teaches nothing: a new list would be the starting order, stored as sorted."""
+    kept = await records.add(5, "Sepsis")
+    answers = await records.answer(kept, "include")
+    unlikely = await records.add(5, "Mice")
+    await records.answer(unlikely, "exclude")
+    assert await records.ask()
+    await records.learn()
+    first = await records.row()
+    assert first is not None and first.assignment_ids
+    stored = list(first.assignment_ids)
+    for assignment_id, answer in zip(kept, answers, strict=True):
+        await withdraw_decision(records.db, assignment_id, ME, answer)
+    await records.answered(AGAIN_EVERY, "exclude")
+
+    assert not await records.ask()
+    await records.learn()
+
+    row = await records.row()
+    assert row is not None
+    assert (row.assignment_ids, row.learned_from) == (stored, 10)
+
+    await records.answered(MIN_EACH, "include")
+    assert await records.ask()
 
 
 async def test_an_older_task_does_not_replace_a_newer_order(records: Records) -> None:
@@ -565,6 +640,11 @@ async def test_a_task_that_breaks_leaves_the_old_order_and_is_asked_for_again(
             assert (row.assignment_ids, row.learned_at) == (old.assignment_ids, old.learned_at)
             assert row.requested_at is not None
         assert not await _ask(session_factory, project_id), "it may still be on its way"
+
+        async with session_factory() as s:
+            await _set(s, project_id, requested_at=row.requested_at - timedelta(minutes=4))
+            await s.commit()
+        assert not await _ask(session_factory, project_id), "taken for lost only after five minutes"
 
         async with session_factory() as s:
             await _set(s, project_id, requested_at=row.requested_at - timedelta(minutes=5))

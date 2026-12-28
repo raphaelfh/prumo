@@ -39,10 +39,9 @@ class ScreeningOrderService:
             return False
         since = None if state is None else state.learned_through
         counts = await self.repo.counts(project_id=project_id, person_id=person_id, since=since)
-        if since is None:
-            due = min(counts.kept, counts.excluded) >= MIN_EACH
-        else:
-            due = counts.newer >= AGAIN_EVERY
+        # A later order needs both groups too: without them the starting order would pass for sorted.
+        enough = min(counts.kept, counts.excluded) >= MIN_EACH
+        due = enough and (since is None or counts.newer >= AGAIN_EVERY)
         return due and await self.repo.request(project_id=project_id, person_id=person_id)
 
     async def learn(self, project_id: UUID, person_id: UUID) -> None:
@@ -60,10 +59,11 @@ class ScreeningOrderService:
             return False
         answers = await self.repo.answers(project_id=project_id, person_id=person_id)
         kept_ids = {answer.assignment_id for answer in answers if answer.kept}
-        if state.learned_through is None:
-            if min(len(kept_ids), len(answers) - len(kept_ids)) < MIN_EACH:
-                return False
-        elif not any(answer.created_at > state.learned_through for answer in answers):
+        if min(len(kept_ids), len(answers) - len(kept_ids)) < MIN_EACH:
+            return False
+        if state.learned_through is not None and not any(
+            answer.created_at > state.learned_through for answer in answers
+        ):
             return False
 
         kept: list[tuple[str, ...]] = []
