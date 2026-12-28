@@ -44,10 +44,11 @@ The strategy is edited in the Search view of the protocol page (`?tab=protocol&p
 and **Save to protocol**, there under the PubMed total, writes its query and limits in the protocol
 (`POST /protocol/search`, managers only).
 
-Five places read it: the Search view, which compares it with the working strategy; the Searches section
+Six places read it: the Search view, which compares it with the working strategy; the Searches section
 of the protocol; **Sources**, the second view of Articles (`?tab=articles&articlesTab=sources`); the
-searches list, which says of each run whether its query is still the protocol's; and the Word export of the
-protocol (`backend/app/services/protocol_word_service.py`, with `find_query`). **Save to protocol** reads it too, to
+searches list, which says of each run whether its query is still the protocol's; the Word export of the
+protocol (`backend/app/services/protocol_word_service.py`, with `find_query`); and the
+[search report](./search-log.md) (`backend/app/services/search/report.py`, with `report_strategy`). **Save to protocol** reads it too, to
 know what it replaces (`backend/app/services/search/protocol_save.py`). No other code matches the protocol's
 text by itself.
 
@@ -73,6 +74,7 @@ text goes into a message or a log.
 | `document_of_source(source)` | the document a query was printed from |
 | `runnable(db, project_id, version, query=None)` | the strategy and query a run uses |
 | `run_snapshot(db, project_id, version, ran, by_document=False)` | what a search keeps of the strategy it ran |
+| `report_strategy(db, project_id)` | what the search report tells of the protocol and the strategy |
 
 **The block rule.** A query is in the text when it stands there as whole lines exactly once
 (`block_of`); a line ends with `\n`, `\r\n` or the end of the text. The line breaks at the

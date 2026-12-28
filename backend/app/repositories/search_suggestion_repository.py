@@ -53,6 +53,18 @@ class FoundRun:
     expired: bool  # still open, past its deadline
 
 
+@dataclass(frozen=True, slots=True)
+class ModelUse:
+    """What one model offered over its runs, and what became of it."""
+
+    provider: str
+    model: str
+    question_sent: bool
+    offered: int
+    accepted: int
+    dismissed: int
+
+
 _S = TypeVar("_S", bound=Select[Any] | Update)
 
 
@@ -290,3 +302,57 @@ class SearchSuggestionRepository:
             (run_id, candidate): "accepted" if accepted else "dismissed"
             for run_id, candidate, accepted in await self.db.execute(statement)
         }
+
+    async def use_by_model(self, project_id: UUID) -> list[ModelUse]:
+        """What each model offered, over the runs whose text may have been sent to it.
+
+        A failed or stopped run counts too; one still in time does not: it has no result yet.
+        A candidate counts once, as accepted when anybody accepted it (``verdicts``).
+        """
+        run, decision = SearchSuggestionRun, SearchSuggestionDecision
+        decided = (
+            select(
+                decision.run_id,
+                decision.candidate,
+                func.bool_or(decision.verdict == "accepted").label("accepted"),
+            )
+            .where(decision.project_id == project_id)
+            .group_by(decision.run_id, decision.candidate)
+            .subquery()
+        )
+        by_run = (
+            select(
+                decided.c.run_id,
+                func.count().filter(decided.c.accepted).label("accepted"),
+                func.count().filter(~decided.c.accepted).label("dismissed"),
+            )
+            .group_by(decided.c.run_id)
+            .subquery()
+        )
+        sent = (
+            run.generation_snapshot["engine"]["provider"].astext,
+            run.generation_snapshot["engine"]["model"].astext,
+            run.generation_snapshot["question_sent"].as_boolean(),
+        )
+        statement = (
+            select(
+                *sent,
+                func.sum(func.jsonb_array_length(run.candidates)),
+                func.coalesce(func.sum(by_run.c.accepted), 0),
+                func.coalesce(func.sum(by_run.c.dismissed), 0),
+            )
+            .outerjoin(by_run, by_run.c.run_id == run.id)
+            .where(
+                run.project_id == project_id,
+                run.generation_snapshot.is_not(None),
+                ~and_(_open(), _in_time()),
+            )
+            .group_by(*sent)
+            .order_by(*sent)
+        )
+        return [
+            ModelUse(provider, model, question_sent, int(offered), int(accepted), int(dismissed))
+            for provider, model, question_sent, offered, accepted, dismissed in (
+                await self.db.execute(statement)
+            )
+        ]

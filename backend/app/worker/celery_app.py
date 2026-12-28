@@ -202,11 +202,44 @@ celery_app.Task = LoggedTask
 # production. Keep both paths: the signal is the runtime hook, the
 # on_failure branch is defense in depth in case Celery changes routing.
 from celery.signals import (  # noqa: E402
+    celeryd_init,
     heartbeat_sent,
+    setup_logging,
     task_unknown,
     worker_init,
     worker_process_init,
 )
+
+
+@setup_logging.connect(weak=False)
+def _configure_worker_logging(**_kwargs: Any) -> None:
+    """The app's log lines instead of Celery's, from the parent on; ``--loglevel`` is not read.
+
+    Each child configures again after the fork, where Logfire is set up.
+    """
+    import logging
+
+    from billiard.util import get_logger as get_pool_logger
+
+    from app.core.logging import configure_logging
+
+    configure_logging(traced=False)
+    # Says that a child was killed. Billiard keeps it from the root, and Celery, which would
+    # give it a handler at this level, leaves that to whoever sets up logging.
+    pool_logger = get_pool_logger()
+    pool_logger.handlers = logging.getLogger().handlers[:]
+    pool_logger.propagate = False
+    pool_logger.setLevel(logging.ERROR)
+
+
+@celeryd_init.connect(weak=False)
+def _configure_worker_logging_first(instance: Any, **_kwargs: Any) -> None:
+    """Before ``worker_init``, whose handlers log already; Celery asks for its set-up later.
+
+    The banner is drawn text, printed past every logger: for the console only.
+    """
+    _configure_worker_logging()
+    instance.quiet = instance.quiet or not settings.DEBUG
 
 
 @worker_init.connect(weak=False)

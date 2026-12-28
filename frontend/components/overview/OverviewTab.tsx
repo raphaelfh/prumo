@@ -17,6 +17,7 @@ import {OverviewNextAction} from './OverviewNextAction';
 
 interface OverviewTabProps {
   projectId: string;
+  projectName: string;
   onOpenImport: (method: ImportMethod) => void;
   onOpenAddArticle: () => void;
 }
@@ -29,14 +30,17 @@ function OverviewSkeleton() {
       aria-label={t('overview', 'loading')}
       className="mx-auto flex max-w-4xl flex-col gap-4 px-6 py-8"
     >
-      <Skeleton className="h-5 w-24"/>
-      <Skeleton className="h-7 w-56"/>
-      <Skeleton className="h-24 w-full"/>
+      <Skeleton className="h-8 w-64"/>
+      <Skeleton className="mt-2 h-20 w-full"/>
+      <div className="mt-2 grid gap-3 md:grid-cols-2">
+        <Skeleton className="h-36 w-full"/>
+        <Skeleton className="h-36 w-full"/>
+      </div>
     </section>
   );
 }
 
-export function OverviewTab({projectId, onOpenImport, onOpenAddArticle}: OverviewTabProps) {
+export function OverviewTab({projectId, projectName, onOpenImport, onOpenAddArticle}: OverviewTabProps) {
   const {data, error, isError, refetch} = useProjectOverview(projectId);
   if (data === undefined) {
     if (!isError) return <OverviewSkeleton/>;
@@ -55,7 +59,7 @@ export function OverviewTab({projectId, onOpenImport, onOpenAddArticle}: Overvie
   const readOnly = isReadOnly(data);
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6 px-6 py-8">
-      <h2 className="text-[15px] font-medium text-foreground">{t('overview', 'title')}</h2>
+      <h2 className="text-2xl font-semibold break-words text-foreground">{projectName}</h2>
       {data.references.total === 0 ? (
         <OverviewNewProject
           projectId={projectId}
@@ -66,7 +70,7 @@ export function OverviewTab({projectId, onOpenImport, onOpenAddArticle}: Overvie
       ) : readOnly ? (
         <p className="text-[13px] text-muted-foreground">{t('overview', 'viewerNote')}</p>
       ) : (
-        <OverviewNextAction action={data.next_action}/>
+        <OverviewNextAction data={data}/>
       )}
       {data.references.total > 0 && <OverviewCards data={data}/>}
     </div>

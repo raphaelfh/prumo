@@ -10,4 +10,14 @@ describe('fill', () => {
   it.each(['$&', "a $' b", '$`', '$$'])('a `$` in a value is no pattern: %s', (term) => {
     expect(fill('Options for {{term}}.', {term})).toBe(`Options for ${term}.`);
   });
+
+  it('a value that itself holds a name in braces is not filled', () => {
+    expect(fill('{{name}}: a search of {{source}}.', {name: 'My {{source}}', source: 'Embase'})).toBe(
+      'My {{source}}: a search of Embase.',
+    );
+  });
+
+  it('a name with no value stays as it is', () => {
+    expect(fill('{{n}} of {{toString}}', {n: 1})).toBe('1 of {{toString}}');
+  });
 });

@@ -118,13 +118,15 @@ class ZoteroImportService(LoggerMixin):
         project_id: UUID,
         collection_key: str | None,
         search: ImportSearch | None = None,
-        search_run_id: UUID | None = None,
+        retry_of: ArticleSyncRun | None = None,
     ) -> ArticleSyncRun:
         """A ``pending`` run; flush only.
 
-        ``search`` is what the user names, checked here; ``search_run_id`` is the search a
-        retry takes from its source run, kept even when it was withdrawn since.
+        ``search`` is what the user names, checked here. ``retry_of`` is the source run of a
+        retry: its search is kept even when it was withdrawn since, and the new run says that it
+        brings that run's failed items and does not read the collection.
         """
+        search_run_id = retry_of.search_run_id if retry_of else None
         if search is not None:
             search_run_id = await logged_search_id(
                 self.db, project_id=project_id, user_id=self._user_uuid(), requested=search
@@ -135,6 +137,7 @@ class ZoteroImportService(LoggerMixin):
             source="zotero",
             source_collection_key=collection_key,
             search_run_id=search_run_id,
+            failure_summary={"retry_of": str(retry_of.id)} if retry_of else None,
         )
 
     async def get_owned_sync_run(self, sync_run_id: UUID) -> ArticleSyncRun | None:
@@ -211,7 +214,15 @@ class ZoteroImportService(LoggerMixin):
             "removed_at_source": 0,
             "reactivated": 0,
         }
-        await self._sync_runs.update_counts(run, initial_counts, "running")
+        # Stored before the first item: a worker that dies later leaves it told. What an
+        # earlier delivery of the run stored is written over, with nothing if need be.
+        summary = self._read_summary(run, fetched)
+        await self._sync_runs.update_counts(
+            run,
+            initial_counts,
+            "running",
+            failure_summary=summary if summary or run.failure_summary else None,
+        )
         await self.db.commit()
         await self.db.refresh(run)
 
@@ -324,23 +335,16 @@ class ZoteroImportService(LoggerMixin):
             "removed_at_source": removed_at_source,
             "reactivated": reactivated,
         }
-        error_code: ZoteroSyncErrorCode | None = None
         if out_of_time:
-            error_code = "IMPORT_TIME_LIMIT"
-        elif fetched and fetched.failed:
-            error_code = "ZOTERO_PAGE_FAILED"
-
-        failure_summary: dict[str, Any] | None = None
-        if error_code:
-            failure_summary = {"error_code": error_code}
-        elif fetched and fetched.truncated:
-            failure_summary = {"truncated_at": len(items)}
+            error_code: ZoteroSyncErrorCode = "IMPORT_TIME_LIMIT"
+            summary = {**summary, "error_code": error_code}
+            summary.pop("truncated_at", None)  # fewer items came in than the limit let through
 
         await self._sync_runs.update_counts(
             run,
             counts,
-            "failed" if failed or error_code else "completed",
-            failure_summary=failure_summary,
+            "failed" if failed or "error_code" in summary else "completed",
+            failure_summary=summary or None,
         )
         await self.db.commit()
         await self.db.refresh(run)
@@ -356,6 +360,25 @@ class ZoteroImportService(LoggerMixin):
             results=results,
             sync_run_id=str(run.id),
         )
+
+    @staticmethod
+    def _read_summary(run: ArticleSyncRun, fetched: CollectionFetch | None) -> dict[str, Any]:
+        """Why the read was not of the whole collection; empty when it was.
+
+        The search report tells a complete import by it (``search/unfiled_imports.py``).
+        """
+        if fetched is None:  # replayed items: the collection was not read
+            retry_of = (run.failure_summary or {}).get("retry_of")
+            return {"retry_of": retry_of} if retry_of else {}
+        summary: dict[str, Any] = {}
+        if fetched.failed:
+            error_code: ZoteroSyncErrorCode = "ZOTERO_PAGE_FAILED"
+            summary["error_code"] = error_code
+        elif fetched.truncated:
+            summary["truncated_at"] = len(fetched.items)
+        if fetched.changed:
+            summary["changed_while_read"] = True
+        return summary
 
     async def _fetch_collection(self, collection_key: str, max_items: int) -> CollectionFetch:
         """Read the collection's pages until it ends or ``max_items`` are held."""
@@ -422,7 +445,7 @@ class ZoteroImportService(LoggerMixin):
             retry_run = await self.create_sync_run(
                 project_id=project_id,
                 collection_key=source_run.source_collection_key,
-                search_run_id=source_run.search_run_id,
+                retry_of=source_run,
             )
         predefined_items = [
             (event.event_payload or {}).get("item")

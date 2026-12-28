@@ -359,6 +359,7 @@ export default function ProjectView() {
         return (
             <OverviewTab
                 projectId={projectId || ''}
+                projectName={project.name}
                 onOpenImport={openImportDialog}
                 onOpenAddArticle={openArticleEditorAdd}
             />

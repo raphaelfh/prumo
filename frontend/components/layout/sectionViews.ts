@@ -46,6 +46,7 @@ const sectionViews: Record<string, SectionView[]> = {
     { value: 'counts', label: t('reporting', 'tabCounts'), urlParam: 'reportingTab', isDefault: true },
     { value: 'diagram', label: t('reporting', 'tabDiagram'), urlParam: 'reportingTab' },
     { value: 'methods', label: t('reporting', 'tabMethods'), urlParam: 'reportingTab' },
+    { value: 'search', label: t('reporting', 'tabSearch'), urlParam: 'reportingTab' },
     { value: 'audit', label: t('reporting', 'tabAudit'), urlParam: 'reportingTab', managerOnly: true },
   ],
 };

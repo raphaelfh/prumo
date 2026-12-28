@@ -298,6 +298,8 @@ anything under 24×24.
 - [ ] Configuration lives in a view; a popup is a confirm, a short form or a sheet (§ 8).
 - [ ] Overlays use a `size` and header/body/footer — no size or padding class on the content.
 
+**Reading pages** (Settings → About only): because it is read, not operated, it takes one column up to 640px, headings at 24px and 18px, 14px text (16px citation), bordered boxes and a `default`-size primary (`READING_PAGES` in `check_ui_primitives.py`).
+
 ## 8. Overlays (popups, confirmations, sheets)
 
 **Prefer a view.** Anything with tabs, sections, a list, or its own save and
@@ -442,6 +444,7 @@ One style per tier (`ui/typography.ts`; `Label`, `SettingsRow`, `SettingsGroup` 
 | Tier | Style | Use |
 |---|---|---|
 | Page heading | `text-lg font-semibold` | One per page |
+| Overview heading and lead figure | `text-2xl font-semibold`, `text-xl font-semibold` | The project Overview only: the project name, and the one large figure of each card (a state sentence stays 13px) |
 | Section heading | `SECTION_HEADING` = `text-sm font-semibold text-foreground` | Settings groups, report and panel headings |
 | Field label | `FIELD_LABEL` = `text-[13px] font-medium text-foreground` | Every top-level field: Population, Timing, Project name, Send to the AI. The `Label` primitive default. |
 | Child label | `text-[13px] font-normal text-muted-foreground` | A labelled part inside a field: Inclusion / Exclusion criteria under Population |

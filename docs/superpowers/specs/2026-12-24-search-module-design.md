@@ -1,6 +1,6 @@
 ---
 status: approved
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-28
 owner: '@raphaelfh'
 ---
 
@@ -446,6 +446,8 @@ ledger rows), then deploy the old images
 | A5 | Each model call is metered with the pass kind `suggest` and has a name where a person sees the kind (the audit log) | migration up and down with a `suggest` row present; the ledger row of a run; the audit log shows the name |
 
 ### 8.7 `report`: search report, PRISMA per source, Methods
+
+> **Changed 2026-12-28** ([plan](../plans/2026-12-28-search-report.md)): the report is a view of Reporting; P3 is met in Planning > Search; "not tested" and "not searched" (P2) became rules R9 and R14 of the plan.
 
 The report is the third view of the Search section.
 

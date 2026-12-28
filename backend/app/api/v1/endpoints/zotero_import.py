@@ -280,7 +280,7 @@ async def zotero_action(
                 retry_run = await import_service.create_sync_run(
                     project_id=run.project_id,
                     collection_key=run.source_collection_key,
-                    search_run_id=run.search_run_id,
+                    retry_of=run,
                 )
                 await db.commit()
                 if not await queue_import_run(

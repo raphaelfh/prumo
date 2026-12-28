@@ -105,3 +105,14 @@ export async function saveStrategy(
   await expect(page.getByLabel("Title", { exact: true })).toBeVisible({ timeout: 30_000 });
   return data;
 }
+
+/** Two searches of Embase that brought no record, logged through the real API. */
+export async function logTwoEmbase({ page, token, projectId }: Seat): Promise<void> {
+  for (const searched_on of ["2026-01-10", "2026-02-10"]) {
+    const response = await page.request.post(`${loadE2EEnv().apiUrl}/api/v1/projects/${projectId}/searches`, {
+      headers: authHeaders(token, createTraceId("e2e-search")),
+      data: { source: "embase", searched_on, reported_count: 0 },
+    });
+    expect(response.ok(), await response.text()).toBe(true);
+  }
+}

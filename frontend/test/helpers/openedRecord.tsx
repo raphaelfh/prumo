@@ -284,10 +284,12 @@ function Screens({cfg}: {cfg: ScreeningConfigRead}) {
 }
 
 export let client: AppQueryClient;
-export function mount(cfg: ScreeningConfigRead, path: string) {
+/** `before`: what the cache holds as the screen opens. */
+export function mount(cfg: ScreeningConfigRead, path: string, before?: (cache: AppQueryClient) => void) {
   client = new AppQueryClient({defaultOptions: {queries: {...queryDefaultOptions.queries, retry: false}}});
   // The full-text queue reads its list only once the config says that there is that step.
   client.setQueryData(screeningKeys.config('p1'), cfg);
+  before?.(client);
   return render(
     <QueryClientProvider client={client}>
       <TooltipProvider>

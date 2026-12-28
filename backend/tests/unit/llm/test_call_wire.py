@@ -5,7 +5,6 @@ replaced, so nothing leaves the process."""
 from __future__ import annotations
 
 import json
-import logging
 from typing import Any
 
 import anthropic
@@ -13,7 +12,6 @@ import httpx
 import openai
 import pydantic_ai.models
 import pytest
-import structlog
 from pydantic import BaseModel
 
 from app.core.config import settings
@@ -22,6 +20,7 @@ from app.llm.adapters import sdk_retries_for, timeout_for
 from app.llm.extractor import DEFAULT_USAGE_LIMITS, CallOptions, extract_structured
 from app.llm.provider import build_model
 from app.worker.celery_app import celery_app
+from tests.unit.helpers.logging_state import logging_state_kept
 
 HOST = "http://localhost:11434/v1"
 
@@ -171,15 +170,10 @@ def test_the_longest_single_claude_call_is_shorter_than_the_visibility_timeout()
 @pytest.fixture
 def debug_logging(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture):
     """The app's logging as a DEBUG deployment configures it."""
-    before = structlog.get_config()
-    levels = {name: logging.getLogger(name).level for name in ("openai", "anthropic")}
     monkeypatch.setattr(settings, "DEBUG", True)
-    caplog.set_level(logging.DEBUG)
-    configure_logging()
-    yield caplog
-    structlog.configure(**before)
-    for name, level in levels.items():
-        logging.getLogger(name).setLevel(level)
+    with logging_state_kept():
+        configure_logging()
+        yield caplog
 
 
 @pytest.mark.parametrize("provider", MODELS)

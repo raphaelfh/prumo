@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, case, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute, selectinload
 
@@ -47,6 +47,19 @@ def asked_id() -> ColumnElement[str | None]:
             (ArticleSyncRun.source == channel, ArticleSyncEvent.event_payload[key].astext)
             for channel, key in QUEUED_CHANNELS.items()
         )
+    )
+
+
+def found_id() -> ColumnElement[str | None]:
+    """The id of an event's record, one per record whichever worker wrote it; joins the run too.
+
+    A worker older than ``source_record_id`` left a Zotero item's key alone: the id is then the
+    one ``zotero_import_service._record_id`` writes. Null for an event that names no record.
+    """
+    return func.coalesce(
+        asked_id(),
+        ArticleSyncEvent.source_record_id,
+        literal("zotero:").concat(func.nullif(ArticleSyncEvent.zotero_item_key, "")),
     )
 
 
@@ -387,6 +400,7 @@ class ArticleSyncRunRepository(BaseRepository[ArticleSyncRun]):
         file_name: str | None = None,
         file_sha256: str | None = None,
         search_run_id: UUID | None = None,
+        failure_summary: dict[str, Any] | None = None,
     ) -> ArticleSyncRun:
         run = ArticleSyncRun(
             project_id=project_id,
@@ -399,6 +413,8 @@ class ArticleSyncRunRepository(BaseRepository[ArticleSyncRun]):
             file_sha256=file_sha256,
             search_run_id=search_run_id,
         )
+        if failure_summary is not None:  # else SQL NULL, not a JSON null
+            run.failure_summary = failure_summary
         return await self.create(run)
 
     async def get_owned_run(self, sync_run_id: UUID, user_id: UUID) -> ArticleSyncRun | None:

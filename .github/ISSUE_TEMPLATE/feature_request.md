@@ -6,6 +6,8 @@ labels: enhancement
 assignees: ''
 ---
 
+> This page is public. Do not paste patient data, article text or unpublished results.
+
 ## Problem
 
 Is your feature request related to a problem? Describe what's frustrating

@@ -14,6 +14,7 @@ from datetime import date, datetime
 from pydantic import BaseModel, Field
 
 from app.schemas.prisma import PrismaCountsRead, PrismaExternalGroup, PrismaSourceCount
+from app.schemas.search_report import SearchAiUse
 from app.schemas.search_run import SearchSource
 
 
@@ -235,4 +236,14 @@ class MethodsFactsRead(BaseModel):
     )
     screening_ai: MethodsScreeningAi | None = Field(
         default=None, description="Null while no AI read a record for screening here."
+    )
+    # Always sent; the factories only make them optional in the generated type, for an older API.
+    search_term_suggestions: list[SearchAiUse] = Field(
+        default_factory=list,
+        description="The search terms that AI offered, per model; empty when none was asked.",
+    )
+    every_search_has_query: bool = Field(
+        default_factory=lambda: False,
+        description="Whether every search that was not withdrawn holds its query; false when "
+        "there is no search.",
     )

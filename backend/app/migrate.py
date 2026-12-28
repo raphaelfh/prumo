@@ -18,7 +18,7 @@ from collections.abc import Callable, Iterator
 from sqlalchemy.exc import DBAPIError, StatementError
 
 from alembic import command
-from app.core.logging import get_logger
+from app.core.logging import configure_logging, get_logger
 from app.core.schema_version import alembic_config
 
 logger = get_logger(__name__)
@@ -76,4 +76,5 @@ def main(sleep: Callable[[float], None] = time.sleep) -> int:
 
 
 if __name__ == "__main__":
+    configure_logging(traced=False)
     sys.exit(main())

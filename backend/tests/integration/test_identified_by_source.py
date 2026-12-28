@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
 
@@ -58,6 +58,7 @@ async def _rows(db: AsyncSession, project_id: UUID, *, articles: int) -> list[Pr
     assert held == articles
     assert all(row.count >= 0 for row in rows)
     assert sum(row.count for row in rows) >= articles
+    assert all(0 <= row.unsearched_count <= row.count for row in rows)
     return rows
 
 
@@ -390,6 +391,158 @@ async def test_the_read_returns_every_field(db_session: AsyncSession) -> None:
     assert (manual.source, manual.count, manual.kind, manual.label) == ("manual", 1, None, None)
     assert (manual.first_searched_on, manual.last_searched_on) == (None, None)
     assert manual.first_imported is not None and manual.last_imported is not None
+    assert (pubmed.unsearched_count, embase.unsearched_count, manual.unsearched_count) == (1, 0, 1)
+    assert pubmed.first_unsearched_import == pubmed.first_imported is not None
+    assert pubmed.last_unsearched_import == pubmed.last_imported is not None
+    assert (embase.first_unsearched_import, embase.last_unsearched_import) == (None, None)
+    assert manual.first_unsearched_import == manual.first_imported
+    assert manual.last_unsearched_import == manual.last_imported
+
+
+# ----------------------------- records with no search recorded -----------------------------
+
+
+async def _unlogged_pubmed(db: AsyncSession, project_id: UUID, *pmids: str) -> UUID:
+    """One PubMed article that a run without a search found, under each of ``pmids``."""
+    article = await _pubmed(db, project_id)
+    run = await add_run(db, project_id, "pubmed")
+    for pmid in pmids:
+        await add_event(db, run, article, "inserted", pmid, pmid)
+    return article
+
+
+async def _unsearched(db: AsyncSession, project_id: UUID, *, articles: int) -> dict[str, Any]:
+    """Per source: its count, and how many of it no search found."""
+    rows = await _rows(db, project_id, articles=articles)
+    return {row.source: (row.count, row.unsearched_count) for row in rows}
+
+
+async def test_a_source_with_searched_and_unsearched_records(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    unlogged = await add_run(db_session, pid, "pubmed")
+    _, logged = await _logged_run(db_session, pid, "pubmed", "pubmed")
+    for day, run in ((1, logged), (2, unlogged), (3, logged), (4, unlogged), (5, logged)):
+        article = await make_screening_article(
+            db_session,
+            pid,
+            ingestion_source="PubMed",
+            created_at=datetime(2026, 3, day, tzinfo=UTC),
+        )
+        await add_event(db_session, run, article, "inserted", f"1{day}", f"1{day}")
+
+    [row] = await _rows(db_session, pid, articles=5)
+
+    assert (row.count, row.unsearched_count) == (5, 2)
+    assert (row.first_unsearched_import, row.last_unsearched_import) == (
+        datetime(2026, 3, 2, tzinfo=UTC),
+        datetime(2026, 3, 4, tzinfo=UTC),
+    )
+
+
+async def test_a_later_search_of_the_same_source_covers_the_record(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    article = await _unlogged_pubmed(db_session, pid, "11")
+    assert await _unsearched(db_session, pid, articles=1) == {"pubmed": (1, 1)}
+    _, run = await _logged_run(db_session, pid, "pubmed", "pubmed")
+    await add_event(db_session, run, article, "unchanged", "11", "11")
+
+    [row] = await _rows(db_session, pid, articles=1)
+
+    assert (row.count, row.unsearched_count) == (1, 0)
+    assert (row.first_unsearched_import, row.last_unsearched_import) == (None, None)
+
+
+async def test_a_search_of_another_source_does_not_cover_it(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    article = await _unlogged_pubmed(db_session, pid, "11")
+    _, run = await _logged_run(db_session, pid, "embase")
+    await add_event(db_session, run, article, "skipped", "L1")
+
+    assert await _unsearched(db_session, pid, articles=1) == {"pubmed": (1, 1), "embase": (1, 0)}
+
+
+async def test_a_match_by_a_run_without_a_search_is_unsearched_and_has_no_dates(
+    db_session: AsyncSession,
+) -> None:
+    """The article counts under Embase, so PubMed's record has no import to date it."""
+    pid = await make_project(db_session)
+    article = await _ris(db_session, pid)
+    _, embase_run = await _logged_run(db_session, pid, "embase")
+    await add_event(db_session, embase_run, article, "inserted", "L1")
+    unlogged = await add_run(db_session, pid, "pubmed")
+    await add_event(db_session, unlogged, article, "updated", "11", "11")
+
+    pubmed, embase = await _rows(db_session, pid, articles=1)
+
+    assert (pubmed.source, pubmed.count, pubmed.unsearched_count) == ("pubmed", 1, 1)
+    assert (pubmed.first_unsearched_import, pubmed.last_unsearched_import) == (None, None)
+    assert (embase.source, embase.count, embase.unsearched_count) == ("embase", 1, 0)
+
+
+async def test_a_further_id_of_a_searched_article_is_unsearched_and_has_no_dates(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    article = await _pubmed(db_session, pid)
+    _, logged = await _logged_run(db_session, pid, "pubmed", "pubmed")
+    await add_event(db_session, logged, article, "inserted", "11", "11")
+    unlogged = await add_run(db_session, pid, "pubmed")
+    await add_event(db_session, unlogged, article, "updated", "12", "12")
+
+    [row] = await _rows(db_session, pid, articles=1)
+
+    assert (row.count, row.unsearched_count) == (2, 1)
+    assert (row.first_unsearched_import, row.last_unsearched_import) == (None, None)
+
+
+@pytest.mark.parametrize("status", ["failed", "not_found"])
+async def test_a_search_that_did_not_find_the_record_does_not_cover_it(
+    db_session: AsyncSession, status: str
+) -> None:
+    pid = await make_project(db_session)
+    article = await _unlogged_pubmed(db_session, pid, "11")
+    _, run = await _logged_run(db_session, pid, "pubmed", "pubmed")
+    await add_event(db_session, run, article, status, "11", "11")
+
+    assert await _unsearched(db_session, pid, articles=1) == {"pubmed": (1, 1)}
+
+
+async def test_a_withdrawn_file_import_covers_nothing(db_session: AsyncSession) -> None:
+    """Its article falls back to its own channel, ``ris``."""
+    pid = await make_project(db_session)
+    search, run = await _logged_run(db_session, pid, "embase")
+    await add_event(db_session, run, await _ris(db_session, pid), "inserted", "L1")
+    assert await _unsearched(db_session, pid, articles=1) == {"embase": (1, 0)}
+
+    await withdraw_search(db_session, search)
+
+    assert await _unsearched(db_session, pid, articles=1) == {"ris": (1, 1)}
+
+
+async def test_a_withdrawn_search_covers_nothing(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    search, run = await _logged_run(db_session, pid, "pubmed", "pubmed")
+    await add_event(db_session, run, await _pubmed(db_session, pid), "inserted", "11", "11")
+    assert await _unsearched(db_session, pid, articles=1) == {"pubmed": (1, 0)}
+
+    await withdraw_search(db_session, search)
+
+    assert await _unsearched(db_session, pid, articles=1) == {"pubmed": (1, 1)}
+
+
+async def test_a_further_id_of_a_run_without_a_search_is_unsearched(
+    db_session: AsyncSession,
+) -> None:
+    pid = await make_project(db_session)
+    article = await _unlogged_pubmed(db_session, pid, "11", "12")
+    assert await _unsearched(db_session, pid, articles=1) == {"pubmed": (2, 2)}
+
+    # A search that found the further id covers it, and the article with it.
+    _, run = await _logged_run(db_session, pid, "pubmed", "pubmed")
+    await add_event(db_session, run, article, "unchanged", "12", "12")
+    assert await _unsearched(db_session, pid, articles=1) == {"pubmed": (2, 0)}
 
 
 async def test_a_search_that_brought_nothing_lends_no_dates_label_or_kind(

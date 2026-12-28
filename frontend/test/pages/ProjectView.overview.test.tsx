@@ -12,8 +12,8 @@ vi.mock('@/services/projectsService', async (importOriginal) => ({
     loadProjectArticles: vi.fn(),
 }));
 vi.mock('@/components/overview/OverviewTab', () => ({
-    OverviewTab: ({projectId, onOpenAddArticle}: {projectId: string; onOpenAddArticle: () => void}) => (
-        <div data-testid="overview-tab" data-project-id={projectId}>
+    OverviewTab: ({projectId, projectName, onOpenAddArticle}: {projectId: string; projectName: string; onOpenAddArticle: () => void}) => (
+        <div data-testid="overview-tab" data-project-id={projectId} data-project-name={projectName}>
             <button type="button" onClick={onOpenAddArticle}>add article</button>
         </div>
     ),
@@ -61,6 +61,7 @@ describe('ProjectView overview tab', () => {
         renderAt('/projects/p1?tab=overview');
 
         expect(await screen.findByTestId('overview-tab')).toHaveAttribute('data-project-id', 'p1');
+        expect(screen.getByTestId('overview-tab')).toHaveAttribute('data-project-name', 'Project');
         expect(screen.queryByText('Coming soon')).toBeNull();
     });
 

@@ -5888,6 +5888,54 @@
         "title": "ApiResponse[SearchListRead]",
         "type": "object"
       },
+      "ApiResponse_SearchReportRead_": {
+        "properties": {
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchReportRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Response data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorDetail"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Error details"
+          },
+          "ok": {
+            "description": "Whether the operation succeeded",
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "trace_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Trace identifier",
+            "title": "Trace Id"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "title": "ApiResponse[SearchReportRead]",
+        "type": "object"
+      },
       "ApiResponse_SearchRunRead_": {
         "properties": {
           "data": {
@@ -14918,6 +14966,11 @@
             ],
             "description": "Null while screening has not begun. Otherwise the eligibility changes recorded since it did; `recorded_from` later than the start means earlier ones were not recorded."
           },
+          "every_search_has_query": {
+            "description": "Whether every search that was not withdrawn holds its query; false when there is no search.",
+            "title": "Every Search Has Query",
+            "type": "boolean"
+          },
           "external_groups": {
             "items": {
               "$ref": "#/components/schemas/PrismaExternalGroup"
@@ -14965,6 +15018,14 @@
               }
             ],
             "description": "Null while no AI read a record for screening here."
+          },
+          "search_term_suggestions": {
+            "description": "The search terms that AI offered, per model; empty when none was asked.",
+            "items": {
+              "$ref": "#/components/schemas/SearchAiUse"
+            },
+            "title": "Search Term Suggestions",
+            "type": "array"
           },
           "searches_without_records": {
             "description": "Searches that brought no records, oldest search date first. None of them is in `counts` or `sources`.",
@@ -17240,6 +17301,19 @@
             ],
             "title": "First Searched On"
           },
+          "first_unsearched_import": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Earliest import of an article of this source with no search recorded. Null when there is none, also with `unsearched_count` above 0: the record is then one more of an article that counts under another source or that a search of this one found.",
+            "title": "First Unsearched Import"
+          },
           "kind": {
             "anyOf": [
               {
@@ -17293,9 +17367,27 @@
             ],
             "title": "Last Searched On"
           },
+          "last_unsearched_import": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest import of such an article; null as above.",
+            "title": "Last Unsearched Import"
+          },
           "source": {
             "title": "Source",
             "type": "string"
+          },
+          "unsearched_count": {
+            "description": "Of `count`, the records that no logged search of this source found.",
+            "title": "Unsearched Count",
+            "type": "integer"
           }
         },
         "required": [
@@ -26493,6 +26585,49 @@
         "title": "ScreeningUndoable",
         "type": "object"
       },
+      "SearchAiUse": {
+        "description": "The search terms that one model offered, over all its runs in the project.",
+        "properties": {
+          "accepted": {
+            "description": "Terms that somebody accepted.",
+            "title": "Accepted",
+            "type": "integer"
+          },
+          "dismissed": {
+            "description": "Terms that somebody dismissed and nobody accepted.",
+            "title": "Dismissed",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "offered": {
+            "description": "Terms left after prumo's checks, not all that the model wrote.",
+            "title": "Offered",
+            "type": "integer"
+          },
+          "question_sent": {
+            "description": "Whether the review question went with the request.",
+            "title": "Question Sent",
+            "type": "boolean"
+          },
+          "undecided": {
+            "title": "Undecided",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "model",
+          "question_sent",
+          "offered",
+          "accepted",
+          "dismissed",
+          "undecided"
+        ],
+        "title": "SearchAiUse",
+        "type": "object"
+      },
       "SearchCorrection": {
         "additionalProperties": false,
         "description": "What to change in a logged search: only the fields sent change.",
@@ -26922,6 +27057,415 @@
           "searched_on"
         ],
         "title": "SearchLog",
+        "type": "object"
+      },
+      "SearchReportPeerReview": {
+        "description": "Who reviewed the PubMed query, and when.",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ran_in": {
+            "description": "The live PubMed searches that ran exactly the reviewed query.",
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Ran In",
+            "type": "array"
+          },
+          "reviewed_on": {
+            "format": "date",
+            "title": "Reviewed On",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "reviewed_on",
+          "ran_in"
+        ],
+        "title": "SearchReportPeerReview",
+        "type": "object"
+      },
+      "SearchReportRead": {
+        "description": "The facts of the search report.",
+        "properties": {
+          "ai_use": {
+            "items": {
+              "$ref": "#/components/schemas/SearchAiUse"
+            },
+            "title": "Ai Use",
+            "type": "array"
+          },
+          "databases": {
+            "description": "The databases the protocol names, as written.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Databases",
+            "type": "array"
+          },
+          "identified": {
+            "description": "The rows of the PRISMA diagram, by the same count.",
+            "items": {
+              "$ref": "#/components/schemas/PrismaSourceCount"
+            },
+            "title": "Identified",
+            "type": "array"
+          },
+          "identified_total": {
+            "title": "Identified Total",
+            "type": "integer"
+          },
+          "other_methods": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The protocol's Other sources, as written.",
+            "title": "Other Methods"
+          },
+          "searches": {
+            "description": "Without the withdrawn, oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/SearchReportRun"
+            },
+            "title": "Searches",
+            "type": "array"
+          },
+          "strategy": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchReportStrategy"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null without a strategy, and when it cannot be read."
+          },
+          "strategy_unreadable": {
+            "description": "A newer prumo saved the strategy.",
+            "title": "Strategy Unreadable",
+            "type": "boolean"
+          },
+          "title": {
+            "description": "The review title, else the project's name.",
+            "title": "Title",
+            "type": "string"
+          },
+          "unpublished_studies": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The protocol's Unpublished studies, as written.",
+            "title": "Unpublished Studies"
+          }
+        },
+        "required": [
+          "title",
+          "identified",
+          "identified_total",
+          "searches",
+          "strategy",
+          "strategy_unreadable",
+          "databases",
+          "other_methods",
+          "unpublished_studies",
+          "ai_use"
+        ],
+        "title": "SearchReportRead",
+        "type": "object"
+      },
+      "SearchReportRun": {
+        "description": "One live search, with the limits it kept: never those of today's strategy.",
+        "properties": {
+          "found": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the source reported; null when not recorded.",
+            "title": "Found"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "imported": {
+            "title": "Imported",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "database",
+              "register"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "limits": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Limits"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only with `listed`."
+          },
+          "limits_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only with `note`.",
+            "title": "Limits Note"
+          },
+          "limits_state": {
+            "description": "`listed`: in `limits`; `none`: its strategy had none; `note`: in `limits_note`; `not_sent`: the source got no limit; `in_query`: any limits are part of the query; `not_recorded`: made outside prumo, without a note; `unreadable`: kept by a newer prumo.",
+            "enum": [
+              "listed",
+              "none",
+              "note",
+              "not_sent",
+              "in_query",
+              "not_recorded",
+              "unreadable"
+            ],
+            "title": "Limits State",
+            "type": "string"
+          },
+          "not_found": {
+            "description": "Records asked for that the source did not return.",
+            "title": "Not Found",
+            "type": "integer"
+          },
+          "not_imported_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Imported Reason"
+          },
+          "platform": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Platform"
+          },
+          "protocol_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The protocol version whose query it ran. A ClinicalTrials.gov search sends an expression of its own: there, the version whose strategy its concepts were taken from. Null when it is another query or strategy.",
+            "title": "Protocol Version"
+          },
+          "query_origin": {
+            "enum": [
+              "run_here",
+              "as_copied",
+              "changed",
+              "pasted",
+              "not_recorded"
+            ],
+            "title": "Query Origin",
+            "type": "string"
+          },
+          "query_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Text"
+          },
+          "reading": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How PubMed read the query.",
+            "title": "Reading"
+          },
+          "refused": {
+            "description": "Records of its files that could not be imported.",
+            "title": "Refused",
+            "type": "integer"
+          },
+          "register_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RegisterRunRead"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only for a search run on ClinicalTrials.gov."
+          },
+          "searched_on": {
+            "format": "date",
+            "title": "Searched On",
+            "type": "string"
+          },
+          "skipped": {
+            "description": "Parts of the query that PubMed left out.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Skipped",
+            "type": "array"
+          },
+          "source": {
+            "enum": [
+              "pubmed",
+              "embase",
+              "central",
+              "scopus",
+              "wos",
+              "lilacs",
+              "ictrp",
+              "clinicaltrials",
+              "other"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "source_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name of an `other` source; else null.",
+            "title": "Source Label"
+          },
+          "unfinished": {
+            "description": "Whether records of it may still come in.",
+            "title": "Unfinished",
+            "type": "boolean"
+          },
+          "unreadable": {
+            "description": "Records that came back and could not be read; no retry brings them.",
+            "title": "Unreadable",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "source_label",
+          "kind",
+          "platform",
+          "searched_on",
+          "query_text",
+          "query_origin",
+          "reading",
+          "skipped",
+          "register_run",
+          "found",
+          "imported",
+          "refused",
+          "not_found",
+          "unreadable",
+          "not_imported_reason",
+          "unfinished",
+          "limits_state",
+          "limits",
+          "limits_note",
+          "protocol_version"
+        ],
+        "title": "SearchReportRun",
+        "type": "object"
+      },
+      "SearchReportStrategy": {
+        "description": "What is kept about the strategy beside its query.",
+        "properties": {
+          "known_articles": {
+            "description": "Articles listed to test the search.",
+            "title": "Known Articles",
+            "type": "integer"
+          },
+          "peer_review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchReportPeerReview"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reused": {
+            "items": {
+              "$ref": "#/components/schemas/ReusedSource"
+            },
+            "title": "Reused",
+            "type": "array"
+          },
+          "reused_from": {
+            "description": "Whose strategy `reused` is of: the protocol's or the working one.",
+            "enum": [
+              "protocol",
+              "working"
+            ],
+            "title": "Reused From",
+            "type": "string"
+          }
+        },
+        "required": [
+          "known_articles",
+          "reused",
+          "reused_from",
+          "peer_review"
+        ],
+        "title": "SearchReportStrategy",
         "type": "object"
       },
       "SearchRow": {
@@ -37563,6 +38107,57 @@
         "summary": "Put Reconciliation",
         "tags": [
           "studies"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/reporting/search": {
+      "get": {
+        "operationId": "get_search_report_api_v1_projects__project_id__reporting_search_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_SearchReportRead_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Not a member of this project"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "Supabase JWT": []
+          }
+        ],
+        "summary": "Get Search Report",
+        "tags": [
+          "reporting"
         ]
       }
     },

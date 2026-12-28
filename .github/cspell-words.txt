@@ -70,6 +70,7 @@ efetch
 eqdc
 extractor
 fastapi
+Federicci
 Fernet
 FHIR
 finalised
@@ -90,6 +91,7 @@ graphify
 graphifyy
 GROBID
 gunicorn
+Haddad
 healthcheck
 healthnumbers
 HIPAA
@@ -101,6 +103,7 @@ hosmer
 Hostinger
 hotspots
 httpx
+ictrp
 idempotently
 ImageUrl
 IMRaD
@@ -275,6 +278,7 @@ ungated
 ungroundable
 univariable
 unrepresentable
+unsearched
 unwired
 upserted
 upserts
@@ -326,3 +330,4 @@ Worklists
 workstreams
 xhigh
 zzqxvbnm
+unfiled
