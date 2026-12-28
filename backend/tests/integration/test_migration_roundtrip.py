@@ -1389,7 +1389,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0120_screening_terms"
+    expected_head = "0121_screening_ai_match"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -4424,12 +4424,13 @@ _R114_ASSIGNMENTS = text(
     "SELECT to_jsonb(a) FROM public.screening_assignments a "
     f"WHERE project_id IN {_R114_IDS} ORDER BY id"
 )
-# Everything the migration must leave as it is, as JSON text; 0119 adds ``sorting_version``.
+# Everything the migration must leave as it is, as JSON text; 0119 adds ``sorting_version``
+# and 0121 the AI columns of a policy.
 _R114_REST = text(
     "SELECT (to_jsonb(d) - 'sorting_version')::text FROM public.screening_decisions d "
     "JOIN public.screening_assignments a ON a.id = d.assignment_id "
     f"WHERE a.project_id IN {_R114_IDS} "
-    "UNION ALL SELECT to_jsonb(p)::text FROM public.screening_policies p "
+    "UNION ALL SELECT (to_jsonb(p) - 'ai_match' - 'line')::text FROM public.screening_policies p "
     f"WHERE p.project_id IN {_R114_IDS} "
     "UNION ALL SELECT to_jsonb(v)::text FROM public.article_duplicate_verdicts v "
     f"WHERE v.project_id IN {_R114_IDS} "
@@ -5028,3 +5029,235 @@ async def test_0120_screening_terms_roundtrip(
                 f"DELETE FROM auth.users WHERE id = '{_R120_PROFILE}'",
             )
         )
+
+
+# --- 0121: AI match of screening --------------------------------------------------
+_R121_ID = "01210000-0000-4000-8000-0000000000{:02x}".format
+_R121_PROFILE, _R121_COLLEAGUE, _R121_PROJECT, _R121_RUN = (_R121_ID(n) for n in range(1, 5))
+_R121_SUGGESTION, _R121_MARKED, _R121_MARKED_AGAIN, _R121_CONSENT = (
+    _R121_ID(n) for n in range(5, 9)
+)
+_R121_OLD_SHAPE = (
+    "outcome, suggestion, criteria, confidence, reason, error_code, input_text, generation_snapshot"
+)
+
+
+def _r121_article(n: int) -> str:
+    return _R121_ID(0x20 + n)
+
+
+def _r121_record(n: int) -> str:
+    return (
+        "(SELECT id FROM public.screening_assignments WHERE phase = 'title_abstract' "
+        f"AND article_id = '{_r121_article(n)}')"
+    )
+
+
+_R121_SEED = (
+    *(
+        statement
+        for person, name in ((_R121_PROFILE, "one"), (_R121_COLLEAGUE, "two"))
+        for statement in (
+            "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES "
+            f"('{person}', 'match-{name}-0121@integration-test.prumo.local', "
+            "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')",
+            "INSERT INTO public.profiles (id, email) VALUES "
+            f"('{person}', 'match-{name}-0121@integration-test.prumo.local')",
+        )
+    ),
+    "INSERT INTO public.projects (id, name, created_by_id, is_active, settings) VALUES "
+    f"('{_R121_PROJECT}', 'Match 0121', '{_R121_PROFILE}', true, "
+    '\'{"screening": {"ai_visible": true, "ai_visible_since": "2026-11-03"}}\')',
+    *(
+        "INSERT INTO public.articles (id, project_id, title) VALUES "
+        f"('{_r121_article(n)}', '{_R121_PROJECT}', 'Record {n}')"
+        for n in range(12)
+    ),
+    "INSERT INTO public.screening_policies (project_id, phase, decides) VALUES "
+    f"('{_R121_PROJECT}', 'title_abstract', 'one_person'), ('{_R121_PROJECT}', 'full_text', 'none')",
+    # The two answers of production, which no AI touched.
+    "INSERT INTO public.screening_decisions (assignment_id, reviewer_id, decision, rationale) "
+    f"VALUES ({_r121_record(0)}, '{_R121_PROFILE}', 'include', 'a note'), "
+    f"({_r121_record(1)}, '{_R121_PROFILE}', 'exclude', NULL)",
+    # An old run with a row of each old outcome.
+    "INSERT INTO public.screening_ai_runs (id, project_id, created_by, engine, prompt, "
+    f"assignment_ids) SELECT '{_R121_RUN}', '{_R121_PROJECT}', '{_R121_PROFILE}', "
+    '\'{"provider": "openai", "model": "m"}\', \'{"name": "screening_title_abstract", '
+    '"version": "v1", "protocol_revision": 1}\', array_agg(id) '
+    f"FROM public.screening_assignments WHERE project_id = '{_R121_PROJECT}'",
+    f"INSERT INTO public.screening_ai_suggestions (id, run_id, assignment_id, {_R121_OLD_SHAPE}) "
+    f"VALUES ('{_R121_SUGGESTION}', '{_R121_RUN}', {_r121_record(2)}, 'ok', 'include', '[]', 0.8, "
+    "'because', NULL, 'text', '{}')",
+    f"INSERT INTO public.screening_ai_suggestions (run_id, assignment_id, {_R121_OLD_SHAPE}) "
+    f"VALUES ('{_R121_RUN}', {_r121_record(3)}, 'failed', NULL, NULL, NULL, NULL, 'X', 'text', "
+    f"NULL), ('{_R121_RUN}', {_r121_record(4)}, 'no_abstract', NULL, NULL, NULL, NULL, NULL, NULL, "
+    "NULL)",
+    # Two marked answers of one person on one suggestion, and a marked ruling of another.
+    "INSERT INTO public.screening_decisions (id, assignment_id, reviewer_id, decision, "
+    "ai_suggestion_id, ai_visible_at_decision, created_at) VALUES "
+    f"('{_R121_MARKED}', {_r121_record(2)}, '{_R121_PROFILE}', 'include', '{_R121_SUGGESTION}', "
+    f"true, '2026-11-03 10:00+00'), ('{_R121_MARKED_AGAIN}', {_r121_record(2)}, "
+    f"'{_R121_PROFILE}', 'maybe', '{_R121_SUGGESTION}', true, '2026-11-03 11:00+00')",
+    "INSERT INTO public.screening_arbitrations (assignment_id, decision, decided_by, "
+    "ai_suggestion_id, ai_visible_at_decision, created_at) VALUES "
+    f"({_r121_record(2)}, 'include', '{_R121_COLLEAGUE}', '{_R121_SUGGESTION}', true, "
+    "'2026-11-03 12:00+00')",
+)
+# Every row that was there, without the columns the migration adds.
+_R121_OLD_ROWS = text(
+    "SELECT to_jsonb(a)::text FROM public.screening_assignments a WHERE project_id = :p "
+    "UNION ALL SELECT to_jsonb(d)::text FROM public.screening_decisions d "
+    "JOIN public.screening_assignments a ON a.id = d.assignment_id WHERE a.project_id = :p "
+    "UNION ALL SELECT to_jsonb(r)::text FROM public.screening_arbitrations r "
+    "JOIN public.screening_assignments a ON a.id = r.assignment_id WHERE a.project_id = :p "
+    "UNION ALL SELECT (to_jsonb(p) - 'ai_match' - 'line')::text "
+    "FROM public.screening_policies p WHERE p.project_id = :p "
+    "UNION ALL SELECT (to_jsonb(r) - 'phase' - 'identity' - 'consent_id')::text "
+    "FROM public.screening_ai_runs r WHERE r.project_id = :p AND r.id = :run "
+    "UNION ALL SELECT (to_jsonb(s) - 'side' - 'match' - 'input_hash')::text "
+    "FROM public.screening_ai_suggestions s WHERE s.run_id = :run "
+    "UNION ALL SELECT settings::text FROM public.projects WHERE id = :p "
+    "ORDER BY 1"
+)
+_R121_ADDED = text(
+    "SELECT (SELECT array_agg(DISTINCT (phase, identity, consent_id)::text) "
+    " FROM public.screening_ai_runs WHERE project_id = :p), "
+    "(SELECT array_agg(DISTINCT (s.side, s.match, s.input_hash)::text) "
+    " FROM public.screening_ai_suggestions s WHERE s.run_id = :run), "
+    "(SELECT array_agg(DISTINCT (ai_match, line)::text) "
+    " FROM public.screening_policies WHERE project_id = :p)"
+)
+_R121_VIEWS = text(
+    "SELECT v.person_id::text, v.suggestion_id::text, v.what, v.show_now, v.first_seen_at "
+    "FROM public.screening_ai_views v "
+    "JOIN public.screening_assignments a ON a.id = v.assignment_id "
+    "WHERE a.project_id = :p ORDER BY v.first_seen_at"
+)
+_R121_STATE = text(
+    "SELECT to_regclass('public.screening_ai_consents') IS NOT NULL, "
+    "to_regclass('public.screening_ai_views') IS NOT NULL, "
+    "to_regprocedure('public.refuse_screening_ai_consent_change()') IS NOT NULL, "
+    "(SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND "
+    " (table_name, column_name) IN (('screening_ai_runs', 'phase'), "
+    " ('screening_ai_runs', 'identity'), ('screening_ai_runs', 'consent_id'), "
+    " ('screening_ai_suggestions', 'side'), ('screening_ai_suggestions', 'match'), "
+    " ('screening_ai_suggestions', 'input_hash'), ('screening_policies', 'ai_match'), "
+    " ('screening_policies', 'line'))), "
+    "(SELECT count(*) FROM pg_constraint WHERE conname IN "
+    " ('ck_screening_decisions_ai_flag', 'ck_screening_arbitrations_ai_flag'))"
+)
+# What the new server stores: a policy with AI and a line, a consent, its run, a scored record,
+# one that cannot be scored, a failed one and a view.
+_R121_NEW_ROWS = (
+    "INSERT INTO public.screening_policies (project_id, phase, decides, ai_match, line) VALUES "
+    f"('{_R121_PROJECT}', 'title_abstract', 'one_person', true, 45)",
+    "INSERT INTO public.screening_ai_consents (id, project_id, phase, created_by, engine, "
+    f"key_owner, identity, record_limit) VALUES ('{_R121_CONSENT}', '{_R121_PROJECT}', "
+    f"'title_abstract', '{_R121_PROFILE}', '{{}}', 'user', 'i', 500)",
+    "INSERT INTO public.screening_ai_runs (id, project_id, created_by, engine, prompt, identity, "
+    f"consent_id, assignment_ids) SELECT '{_R121_ID(9)}', '{_R121_PROJECT}', '{_R121_PROFILE}', "
+    f"'{{}}', '{{}}', 'i', '{_R121_CONSENT}', array_agg(id) "
+    f"FROM public.screening_assignments WHERE project_id = '{_R121_PROJECT}'",
+    "INSERT INTO public.screening_ai_suggestions (id, run_id, assignment_id, outcome, criteria, "
+    "reason, side, match, input_hash, generation_snapshot) VALUES "
+    f"('{_R121_ID(10)}', '{_R121_ID(9)}', {_r121_record(5)}, 'read', '[]', 'because', 'exclude', "
+    "18, 'h', '{}')",
+    "INSERT INTO public.screening_ai_suggestions (run_id, assignment_id, outcome, error_code, "
+    f"input_hash) VALUES ('{_R121_ID(9)}', {_r121_record(6)}, 'too_long', NULL, 'h'), "
+    f"('{_R121_ID(9)}', {_r121_record(7)}, 'failed', 'X', 'h')",
+    "INSERT INTO public.screening_ai_views (assignment_id, person_id, suggestion_id, what) VALUES "
+    f"({_r121_record(5)}, '{_R121_PROFILE}', '{_R121_ID(10)}', 'match')",
+)
+
+
+@pytest_asyncio.fixture
+async def match_0121(
+    migration_db_url: str, migration_session: AsyncSession
+) -> AsyncGenerator[None, None]:
+    """The scratch database one step before 0121 with the rows a project can hold there,
+    upgraded; cleaned after the test, since the whole session shares it."""
+    session = migration_session
+    try:
+        _run_alembic("downgrade", "0121_screening_ai_match-1", database_url=migration_db_url)
+        for statement in _R121_SEED:
+            await session.execute(text(statement))
+        await session.commit()
+        yield
+    finally:
+        await session.rollback()
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        people = f"('{_R121_PROFILE}', '{_R121_COLLEAGUE}')"
+        for statement in (
+            f"DELETE FROM public.projects WHERE id = '{_R121_PROJECT}'",
+            f"DELETE FROM public.profiles WHERE id IN {people}",
+            f"DELETE FROM auth.users WHERE id IN {people}",
+        ):
+            await session.execute(text(statement))
+        await session.commit()
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("match_0121")
+async def test_the_two_production_answers_and_every_old_ai_row_survive(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """Up, down and up, the second time with the rows of the new server: nothing that was
+    there changes, and the AI is off. The downgrade takes only what the new server stored."""
+    session = migration_session
+
+    async def rows(statement: TextClause) -> list[tuple[object, ...]]:
+        params = {"p": _R121_PROJECT, "run": _R121_RUN}
+        wanted = {name: params[name] for name in params if f":{name}" in statement.text}
+        found = [tuple(row) for row in await session.execute(statement, wanted)]
+        await session.rollback()
+        return found
+
+    assert await rows(_R121_STATE) == [(False, False, False, 0, 2)]
+    before = await rows(_R121_OLD_ROWS)
+    # 12 records and the full-text one of each record with a counted Include, 4 answers,
+    # a ruling, 2 choices, a run with 3 rows, the settings.
+    assert len(before) >= 24
+
+    head = [(True, True, True, 8, 0)]
+    added = [(["(title_abstract,,)"], ["(,,)"], ["(f,)"])]
+    _run_alembic("upgrade", "head", database_url=migration_db_url)
+    assert await rows(_R121_STATE) == head
+    assert await rows(_R121_OLD_ROWS) == before
+    assert await rows(_R121_ADDED) == added
+
+    for statement in _R121_NEW_ROWS:
+        await session.execute(text(statement))
+    await session.commit()
+    _run_alembic("downgrade", "0121_screening_ai_match-1", database_url=migration_db_url)
+    assert await rows(_R121_STATE) == [(False, False, False, 0, 2)]
+    left = await rows(_R121_OLD_ROWS)
+    assert [row for row in left if row in before] == before
+    assert len(left) == len(before) + 1, "only the choice of who decides stays"
+    runs = text("SELECT id::text FROM public.screening_ai_runs WHERE project_id = :p")
+    assert await rows(runs) == [(_R121_RUN,)]
+
+    _run_alembic("upgrade", "head", database_url=migration_db_url)
+    assert await rows(_R121_STATE) == head
+    assert await rows(_R121_OLD_ROWS) == left
+    assert await rows(_R121_ADDED) == added
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("match_0121")
+async def test_a_marked_answer_gets_one_earlier_view(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """One mark for a person and a suggestion, at that person's first marked answer, so that
+    no marked answer is older than its view. A ruling marks who ruled."""
+    _run_alembic("upgrade", "head", database_url=migration_db_url)
+    found = await migration_session.execute(_R121_VIEWS, {"p": _R121_PROJECT})
+    assert [tuple(row) for row in found] == [
+        (_R121_PROFILE, _R121_SUGGESTION, "earlier", False, datetime(2026, 11, 3, 10, tzinfo=UTC)),
+        (
+            _R121_COLLEAGUE,
+            _R121_SUGGESTION,
+            "earlier",
+            False,
+            datetime(2026, 11, 3, 12, tzinfo=UTC),
+        ),
+    ]

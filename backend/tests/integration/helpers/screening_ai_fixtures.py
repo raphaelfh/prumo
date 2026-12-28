@@ -1,4 +1,4 @@
-"""Seed helpers for the AI pre-screen suites. Flush only; tests commit when the code under test does."""
+"""Seed helpers for the screening AI suites. Flush only; tests commit when the code under test does."""
 
 from __future__ import annotations
 
@@ -10,7 +10,12 @@ from httpx import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
-from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
+from app.models.screening_ai import (
+    ScreeningAiConsent,
+    ScreeningAiRun,
+    ScreeningAiSuggestion,
+    ScreeningAiView,
+)
 from app.schemas.screening_ai import CriterionSnapshot, RunPrompt
 from tests.integration.helpers.engine_setup import client_as
 
@@ -111,6 +116,59 @@ async def add_suggestion(
     db.add(row)
     await db.flush()
     return row.id
+
+
+async def make_consent(db: AsyncSession, project_id: UUID, created_by: UUID, **values: Any) -> UUID:
+    fields: dict[str, Any] = {
+        "phase": "title_abstract",
+        "engine": dict(ENGINE),
+        "key_owner": "user",
+        "identity": "identity",
+        "record_limit": 500,
+    } | values
+    row = ScreeningAiConsent(project_id=project_id, created_by=created_by, **fields)
+    db.add(row)
+    await db.flush()
+    return row.id
+
+
+async def add_reading(db: AsyncSession, run_id: UUID, assignment_id: UUID, **values: Any) -> UUID:
+    """One scored record: a ``read`` row as the AI match stores it."""
+    fields: dict[str, Any] = {
+        "outcome": "read",
+        "criteria": [
+            {"id": "1", "verdict": "met", "quotes": [], "lost": False, "said": None},
+        ],
+        "reason": "because",
+        "side": "include",
+        "match": 71,
+        "input_text": "title\n\nabstract",
+        "input_hash": "0" * 64,
+        "generation_snapshot": dict(SNAPSHOT),
+    } | values
+    row = ScreeningAiSuggestion(run_id=run_id, assignment_id=assignment_id, **fields)
+    db.add(row)
+    await db.flush()
+    return row.id
+
+
+async def add_view(
+    db: AsyncSession,
+    suggestion_id: UUID,
+    assignment_id: UUID,
+    person_id: UUID,
+    *,
+    what: str = "match",
+) -> None:
+    db.add(
+        ScreeningAiView(
+            suggestion_id=suggestion_id,
+            assignment_id=assignment_id,
+            person_id=person_id,
+            what=what,
+        )
+    )
+    await db.flush()
 
 
 async def request(

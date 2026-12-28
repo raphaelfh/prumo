@@ -45,7 +45,6 @@ _RULING_CHECK = "decision IN ('include', 'exclude', 'maybe', 'not_retrieved')"
 # A reviewer may also take an answer back; an arbitrator may not.
 _DECISION_CHECK = "decision IN ('include', 'exclude', 'maybe', 'not_retrieved', 'withdrawn')"
 _REASON_CHECK = "exclusion_reason IS NULL OR decision = 'exclude'"
-_AI_FLAG_CHECK = "ai_visible_at_decision = (ai_suggestion_id IS NOT NULL)"
 
 
 class ScreeningAssignment(Base, UUIDMixin):
@@ -125,7 +124,6 @@ class ScreeningDecision(Base, UUIDMixin):
         CheckConstraint(_DECISION_CHECK, name="decision"),
         CheckConstraint("sorting_version >= 0", name="sorting_version"),
         CheckConstraint(_REASON_CHECK, name="reason_on_exclude"),
-        CheckConstraint(_AI_FLAG_CHECK, name="ai_flag"),
         CheckConstraint(
             "(decision = 'withdrawn') = (withdraws_id IS NOT NULL)", name="withdrawn_names_one"
         ),
@@ -199,7 +197,6 @@ class ScreeningArbitration(Base, UUIDMixin):
     __table_args__ = (
         CheckConstraint(_RULING_CHECK, name="decision"),
         CheckConstraint(_REASON_CHECK, name="reason_on_exclude"),
-        CheckConstraint(_AI_FLAG_CHECK, name="ai_flag"),
         ForeignKeyConstraint(
             ["assignment_id", "selected_decision_id"],
             ["public.screening_decisions.assignment_id", "public.screening_decisions.id"],
@@ -244,6 +241,9 @@ class ScreeningPolicy(Base, UUIDMixin):
     )
     phase: Mapped[str] = mapped_column(Text, nullable=False)
     decides: Mapped[str] = mapped_column(Text, nullable=False)
+    # The AI also reads every record, and the line set by hand (null: the suggested one).
+    ai_match: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=false())
+    line: Mapped[int | None] = mapped_column(SmallInteger)
     set_by: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True), ForeignKey("public.profiles.id", ondelete="SET NULL")
     )
@@ -255,6 +255,11 @@ class ScreeningPolicy(Base, UUIDMixin):
         CheckConstraint("phase IN ('title_abstract', 'full_text')", name="phase"),
         CheckConstraint("decides IN ('one_person', 'two_people', 'none')", name="decides"),
         CheckConstraint("decides <> 'none' OR phase = 'full_text'", name="none_is_full_text"),
+        CheckConstraint("decides <> 'none' OR NOT ai_match", name="none_has_no_ai"),
+        CheckConstraint(
+            "line IS NULL OR (ai_match AND decides = 'one_person')", name="line_needs_ai"
+        ),
+        CheckConstraint("line BETWEEN 0 AND 100", name="line_range"),
         Index(
             "ix_screening_policies_set_by",
             "set_by",

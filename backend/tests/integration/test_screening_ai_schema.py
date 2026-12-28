@@ -1,28 +1,42 @@
-"""Schema contract of ``0099_screening_ai``: posture (deny_all, no client privilege),
-the suggestion ``shape`` CHECK in both directions, the append-only trigger, the
-``ai_flag`` CHECK on decisions and rulings, and the unique (run, assignment) key.
+"""Schema contract of the screening AI tables (``0099_screening_ai``, ``0121_screening_ai_match``):
+posture (deny_all, no client privilege), the ``shape`` CHECK of each outcome, the consent that a
+reading needs, what a policy may say about the AI, the append-only triggers and the deletes.
 """
 
 from __future__ import annotations
 
+from typing import Any
 from uuid import UUID
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.models.screening import ScreeningDecision
-from app.models.screening_ai import ScreeningAiRun, ScreeningAiSuggestion
+from app.models.screening import ScreeningAssignment, ScreeningDecision, ScreeningPolicy
+from app.models.screening_ai import (
+    ScreeningAiConsent,
+    ScreeningAiRun,
+    ScreeningAiSuggestion,
+    ScreeningAiView,
+)
+from app.services.project_delete_service import delete_project_row
 from tests.integration.conftest import SEED
+from tests.integration.helpers.screening_ai_fixtures import add_reading, add_view, make_consent
 from tests.integration.helpers.screening_fixtures import (
     add_member,
     enroll_articles,
     make_screening_article,
 )
-from tests.integration.helpers.shared_fixtures import make_project
+from tests.integration.helpers.shared_fixtures import make_project, throwaway_project
 
-_TABLES = ["screening_ai_runs", "screening_ai_suggestions"]
+_TABLES = [
+    "screening_ai_runs",
+    "screening_ai_suggestions",
+    "screening_ai_consents",
+    "screening_ai_views",
+]
+_APPEND_ONLY = ["screening_ai_suggestions", "screening_ai_views"]
 _SNAPSHOT = {
     "provider": "openai",
     "model": "gpt-4o-mini",
@@ -216,54 +230,18 @@ async def test_suggestions_are_append_only_for_a_non_owner_role(
     await db_session.rollback()
 
 
-async def test_the_append_only_trigger_is_installed(db_session: AsyncSession) -> None:
+@pytest.mark.parametrize("table", _APPEND_ONLY)
+async def test_the_append_only_trigger_is_installed(db_session: AsyncSession, table: str) -> None:
     trigger = (
         await db_session.execute(
             text(
                 "SELECT count(*) FROM pg_trigger WHERE tgname = 'refuse_append_only_change' "
-                "AND tgrelid = CAST('public.screening_ai_suggestions' AS regclass)"
-            )
+                "AND tgrelid = CAST(:t AS regclass)"
+            ),
+            {"t": f"public.{table}"},
         )
     ).scalar_one()
     assert trigger == 1
-
-
-async def test_ai_flag_ties_the_flag_to_the_suggestion_id(db_session: AsyncSession) -> None:
-    project_id, assignment, reviewer = await _assignment(db_session)
-    run_id = await _run(db_session, project_id, assignment)
-    suggestion = _ok(run_id, assignment)
-    db_session.add(suggestion)
-    await db_session.flush()
-    db_session.add(
-        ScreeningDecision(
-            assignment_id=assignment,
-            reviewer_id=reviewer,
-            decision="include",
-            ai_visible_at_decision=True,
-            ai_suggestion_id=None,
-        )
-    )
-    with pytest.raises(IntegrityError, match="ck_screening_decisions_ai_flag"):
-        await db_session.flush()
-    await db_session.rollback()
-
-    project_id, assignment, reviewer = await _assignment(db_session)
-    run_id = await _run(db_session, project_id, assignment)
-    suggestion = _ok(run_id, assignment)
-    db_session.add(suggestion)
-    await db_session.flush()
-    db_session.add(
-        ScreeningDecision(
-            assignment_id=assignment,
-            reviewer_id=reviewer,
-            decision="include",
-            ai_visible_at_decision=False,
-            ai_suggestion_id=suggestion.id,
-        )
-    )
-    with pytest.raises(IntegrityError, match="ck_screening_decisions_ai_flag"):
-        await db_session.flush()
-    await db_session.rollback()
 
 
 async def test_deleting_an_assignment_cascades_suggestions_and_decisions(
@@ -294,3 +272,393 @@ async def test_deleting_an_assignment_cascades_suggestions_and_decisions(
         )
     ).scalar_one()
     assert left == 0
+
+
+# --- a reading (0121) -----------------------------------------------------------------
+
+
+async def _reading_place(db: AsyncSession) -> tuple[UUID, UUID, UUID]:
+    """(project_id, assignment_id, run_id) of a run that a consent lets read."""
+    project_id, assignment, _ = await _assignment(db)
+    consent = await make_consent(db, project_id, SEED.primary_profile)
+    run = ScreeningAiRun(
+        project_id=project_id,
+        created_by=SEED.primary_profile,
+        engine={"provider": "openai", "model": "gpt-4o-mini"},
+        prompt={"name": "screening_match", "version": "v1", "protocol_revision": 1},
+        assignment_ids=[assignment],
+        identity="identity",
+        consent_id=consent,
+    )
+    db.add(run)
+    await db.flush()
+    return project_id, assignment, run.id
+
+
+_READ: dict[str, Any] = {
+    "outcome": "read",
+    "suggestion": None,
+    "confidence": None,
+    "side": "exclude",
+    "match": 18,
+    "input_hash": "0" * 64,
+}
+_NO_RESULT: dict[str, Any] = {
+    "suggestion": None,
+    "criteria": None,
+    "confidence": None,
+    "reason": None,
+    "generation_snapshot": None,
+    "input_text": None,
+    "request_id": None,
+}
+_RESULT_FIELDS: dict[str, Any] = {
+    "suggestion": "include",
+    "criteria": [],
+    "confidence": 0.5,
+    "reason": "because",
+    "side": "include",
+    "match": 50,
+}
+
+
+async def _refused(db: AsyncSession, row: object, constraint: str) -> None:
+    with pytest.raises(IntegrityError, match=constraint):
+        async with db.begin_nested():
+            db.add(row)
+            await db.flush()
+
+
+async def test_a_read_row_needs_side_match_and_hash(db_session: AsyncSession) -> None:
+    _, assignment, run_id = await _reading_place(db_session)
+    shape = "ck_screening_ai_suggestions_shape"
+    for field in ("side", "match", "input_hash", "criteria", "reason", "generation_snapshot"):
+        row = _ok(run_id, assignment, **{**_READ, field: None})
+        await _refused(db_session, row, shape)
+    for field, value in (("suggestion", "include"), ("confidence", 0.5), ("error_code", "X")):
+        row = _ok(run_id, assignment, **{**_READ, field: value})
+        await _refused(db_session, row, shape)
+    await _refused(
+        db_session,
+        _ok(run_id, assignment, **{**_READ, "side": "maybe"}),
+        "ck_screening_ai_suggestions_side_value",
+    )
+    for match in (-1, 101):
+        await _refused(
+            db_session,
+            _ok(run_id, assignment, **{**_READ, "match": match}),
+            "ck_screening_ai_suggestions_match_range",
+        )
+    db_session.add(_ok(run_id, assignment, **_READ))
+    await db_session.flush()
+
+
+async def test_an_ok_row_keeps_the_old_rule(db_session: AsyncSession) -> None:
+    project_id, assignment, _ = await _assignment(db_session)
+    run_id = await _run(db_session, project_id, assignment)
+    shape = "ck_screening_ai_suggestions_shape"
+    for field in ("suggestion", "criteria", "confidence", "reason", "generation_snapshot"):
+        await _refused(db_session, _ok(run_id, assignment, **{field: None}), shape)
+    await _refused(db_session, _ok(run_id, assignment, error_code="X"), shape)
+    for field, value in (("side", "include"), ("match", 50), ("input_hash", "0")):
+        await _refused(db_session, _ok(run_id, assignment, **{field: value}), shape)
+    db_session.add(_ok(run_id, assignment))
+    await db_session.flush()
+
+
+@pytest.mark.parametrize("outcome", ["no_abstract", "no_pdf", "unreadable", "too_long"])
+async def test_a_not_scored_row_holds_no_result(db_session: AsyncSession, outcome: str) -> None:
+    _, assignment, run_id = await _reading_place(db_session)
+    bare = {**_NO_RESULT, "outcome": outcome, "input_hash": "0" * 64}
+    extra = {**_RESULT_FIELDS, "error_code": "X", "input_text": "A", "generation_snapshot": {}}
+    for field, value in extra.items():
+        row = _ok(run_id, assignment, **{**bare, field: value})
+        await _refused(db_session, row, "ck_screening_ai_suggestions_shape")
+    db_session.add(_ok(run_id, assignment, **bare))
+    await db_session.flush()
+
+
+async def test_a_failed_reading_holds_its_hash_and_no_result(db_session: AsyncSession) -> None:
+    _, assignment, run_id = await _reading_place(db_session)
+    bare = {**_NO_RESULT, "outcome": "failed", "input_hash": "0" * 64}
+    shape = "ck_screening_ai_suggestions_shape"
+    await _refused(db_session, _ok(run_id, assignment, **bare), shape)
+    for field, value in _RESULT_FIELDS.items():
+        row = _ok(run_id, assignment, **{**bare, "error_code": "X", field: value})
+        await _refused(db_session, row, shape)
+    db_session.add(_ok(run_id, assignment, **bare, error_code="INVALID_OUTPUT"))
+    await db_session.flush()
+
+
+# ``ScreeningAiRepository.current_suggestion`` as the server before 0121 sends it: that
+# server runs beside the new worker during a deploy, and again after a rollback.
+_OLD_CURRENT_SUGGESTION = text(
+    "SELECT s.id FROM public.screening_ai_suggestions s "
+    "JOIN public.screening_ai_runs r ON r.id = s.run_id "
+    "JOIN public.screening_assignments a ON a.id = s.assignment_id "
+    "WHERE a.id = :a AND a.project_id = :p AND r.project_id = :p AND s.outcome = 'ok' "
+    "ORDER BY s.created_at DESC, s.id DESC LIMIT 1"
+)
+
+
+async def test_the_old_current_suggestion_query_never_selects_a_read_row(
+    db_session: AsyncSession,
+) -> None:
+    project_id, assignment, run_id = await _reading_place(db_session)
+    params = {"a": str(assignment), "p": str(project_id)}
+    await add_reading(db_session, run_id, assignment)
+    assert (await db_session.execute(_OLD_CURRENT_SUGGESTION, params)).first() is None
+
+    old = _ok(await _run(db_session, project_id, assignment), assignment)
+    db_session.add(old)
+    await db_session.flush()
+    later = await _reading_run_again(db_session, project_id, assignment)
+    await add_reading(db_session, later, assignment)
+    assert (await db_session.execute(_OLD_CURRENT_SUGGESTION, params)).scalar_one() == old.id
+
+
+async def _reading_run_again(db: AsyncSession, project_id: UUID, assignment_id: UUID) -> UUID:
+    consent = (
+        await db.execute(
+            select(ScreeningAiConsent.id).where(ScreeningAiConsent.project_id == project_id)
+        )
+    ).scalar_one()
+    run_id = await _run(db, project_id, assignment_id)
+    await db.execute(
+        text("UPDATE public.screening_ai_runs SET identity = 'i', consent_id = :c WHERE id = :r"),
+        {"c": str(consent), "r": str(run_id)},
+    )
+    return run_id
+
+
+# --- consent (0121) -------------------------------------------------------------------
+
+
+async def test_a_run_names_its_consent_and_its_identity_together(
+    db_session: AsyncSession,
+) -> None:
+    project_id, assignment, _ = await _assignment(db_session)
+    consent = await make_consent(db_session, project_id, SEED.primary_profile)
+    for half in ({"identity": "identity"}, {"consent_id": consent}):
+        run = ScreeningAiRun(
+            project_id=project_id,
+            created_by=SEED.primary_profile,
+            engine={},
+            prompt={},
+            assignment_ids=[assignment],
+            **half,
+        )
+        await _refused(db_session, run, "ck_screening_ai_runs_consented")
+
+
+async def test_an_old_run_reads_title_and_abstract(db_session: AsyncSession) -> None:
+    """The server before 0121 names no phase when it stores a run."""
+    project_id, assignment, _ = await _assignment(db_session)
+    phase = await db_session.scalar(
+        text(
+            "INSERT INTO public.screening_ai_runs (project_id, created_by, engine, prompt, "
+            "assignment_ids) VALUES (:p, :u, '{}', '{}', ARRAY[CAST(:a AS uuid)]) RETURNING phase"
+        ),
+        {"p": str(project_id), "u": str(SEED.primary_profile), "a": str(assignment)},
+    )
+    assert phase == "title_abstract"
+
+
+async def test_a_second_open_consent_is_refused(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    first = await make_consent(db_session, project_id, SEED.primary_profile)
+    with pytest.raises(IntegrityError, match="uq_screening_ai_consents_open"):
+        async with db_session.begin_nested():
+            await make_consent(db_session, project_id, SEED.primary_profile)
+    await make_consent(db_session, project_id, SEED.primary_profile, phase="full_text")
+
+    row = await db_session.get_one(ScreeningAiConsent, first)
+    row.ended_at, row.ended_why = func.clock_timestamp(), "replaced"
+    await db_session.flush()
+    await make_consent(db_session, project_id, SEED.primary_profile)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "constraint"),
+    [
+        ("phase", "other", "phase"),
+        ("key_owner", "deployment", "key_owner"),
+        ("record_limit", 0, "record_limit"),
+        ("ended_why", "turned_off", "ended_together"),
+    ],
+)
+async def test_a_consent_names_a_known_phase_key_and_limit(
+    db_session: AsyncSession, field: str, value: object, constraint: str
+) -> None:
+    project_id = await make_project(db_session)
+    with pytest.raises(IntegrityError, match=f"ck_screening_ai_consents_{constraint}"):
+        async with db_session.begin_nested():
+            await make_consent(db_session, project_id, SEED.primary_profile, **{field: value})
+
+
+async def test_a_consent_changes_only_when_it_ends(db_session: AsyncSession) -> None:
+    """The backend writes as the owner, so this trigger holds for the owner too."""
+    project_id = await make_project(db_session)
+    consent = await make_consent(db_session, project_id, SEED.primary_profile)
+
+    async def refused(change: str) -> None:
+        with pytest.raises(DBAPIError, match="screening_ai_consents") as caught:
+            async with db_session.begin_nested():
+                await db_session.execute(
+                    text(f"{change} WHERE id = :id"),  # noqa: S608 - fixed text of this test
+                    {"id": str(consent)},
+                )
+        assert getattr(caught.value.orig, "sqlstate", None) == "42501"
+
+    table = "public.screening_ai_consents"
+    await refused(f"UPDATE {table} SET record_limit = 1000000")
+    await refused(
+        f"UPDATE {table} SET identity = 'other', ended_at = now(), ended_why = 'replaced'"
+    )
+    await refused(f"DELETE FROM {table}")
+    await db_session.execute(
+        text(f"UPDATE {table} SET ended_at = now(), ended_why = 'turned_off' WHERE id = :id"),
+        {"id": str(consent)},
+    )
+    await refused(f"UPDATE {table} SET ended_at = NULL, ended_why = NULL")
+
+
+async def test_the_consent_key_is_deferred_no_action(db_session: AsyncSession) -> None:
+    """Read from the catalogue: the order in which Postgres deletes the tables of a project
+    can hide a key that would refuse it."""
+    key = await db_session.execute(
+        text(
+            "SELECT confdeltype::text, condeferrable, condeferred FROM pg_constraint "
+            "WHERE conname = 'fk_screening_ai_runs_consent_id'"
+        )
+    )
+    assert tuple(key.one()) == ("a", True, True)
+
+
+# --- who decides (0121) ---------------------------------------------------------------
+
+
+def _policy(project_id: UUID, **values: Any) -> ScreeningPolicy:
+    fields = {"phase": "title_abstract", "decides": "one_person"} | values
+    return ScreeningPolicy(project_id=project_id, **fields)
+
+
+async def test_a_line_needs_ai_and_one_person(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    rule = "ck_screening_policies_line_needs_ai"
+    await _refused(db_session, _policy(project_id, line=45), rule)
+    await _refused(
+        db_session, _policy(project_id, decides="two_people", ai_match=True, line=45), rule
+    )
+    for line in (-1, 101):
+        await _refused(
+            db_session,
+            _policy(project_id, ai_match=True, line=line),
+            "ck_screening_policies_line_range",
+        )
+    db_session.add(_policy(project_id, ai_match=True, line=0))
+    db_session.add(_policy(project_id, decides="two_people", ai_match=True))
+    await db_session.flush()
+
+
+async def test_no_full_text_step_has_no_ai(db_session: AsyncSession) -> None:
+    project_id = await make_project(db_session)
+    none = {"phase": "full_text", "decides": "none"}
+    await _refused(
+        db_session,
+        _policy(project_id, **none, ai_match=True),
+        "ck_screening_policies_none_has_no_ai",
+    )
+    row = _policy(project_id, **none)
+    db_session.add(row)
+    await db_session.flush()
+    await db_session.refresh(row)
+    assert (row.ai_match, row.line) == (False, None)
+
+
+# --- seen marks (0121) ----------------------------------------------------------------
+
+
+async def test_one_view_for_a_person_a_result_and_what_was_shown(
+    db_session: AsyncSession,
+) -> None:
+    _, assignment, run_id = await _reading_place(db_session)
+    suggestion = await add_reading(db_session, run_id, assignment)
+    person = SEED.primary_profile
+    for what in ("match", "findings", "second_look", "earlier"):
+        await add_view(db_session, suggestion, assignment, person, what=what)
+    with pytest.raises(IntegrityError, match="uq_screening_ai_views_person_result_what"):
+        async with db_session.begin_nested():
+            await add_view(db_session, suggestion, assignment, person, what="match")
+    with pytest.raises(IntegrityError, match="ck_screening_ai_views_what"):
+        async with db_session.begin_nested():
+            await add_view(db_session, suggestion, assignment, person, what="order")
+
+
+@pytest.mark.parametrize("change", ["UPDATE", "DELETE"])
+async def test_views_cannot_be_changed_or_deleted_by_a_client_role(
+    db_session: AsyncSession, change: str
+) -> None:
+    _, assignment, run_id = await _reading_place(db_session)
+    suggestion = await add_reading(db_session, run_id, assignment)
+    await add_view(db_session, suggestion, assignment, SEED.primary_profile)
+    statement = {
+        "UPDATE": "UPDATE public.screening_ai_views SET what = 'earlier'",
+        "DELETE": "DELETE FROM public.screening_ai_views",
+    }[change]
+    with pytest.raises(DBAPIError, match="permission denied"):
+        async with db_session.begin_nested():
+            await db_session.execute(text("SET LOCAL ROLE authenticated"))
+            await db_session.execute(text(statement))
+    # ``service_role`` passes RLS and gets the grant here, so only the trigger is left.
+    with pytest.raises(DBAPIError, match="append-only table"):
+        async with db_session.begin_nested():
+            await db_session.execute(
+                text("GRANT SELECT, UPDATE, DELETE ON public.screening_ai_views TO service_role")
+            )
+            await db_session.execute(text("SET LOCAL ROLE service_role"))
+            await db_session.execute(text(statement))
+
+
+async def test_deleting_an_article_or_project_takes_its_views(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    """Committed, so that the deferred consent key is checked."""
+    async with throwaway_project(session_factory) as pid, session_factory() as db:
+        articles = [await make_screening_article(db, pid) for _ in range(2)]
+        assignments = await enroll_articles(db, pid, articles, by=SEED.primary_profile)
+        consent = await make_consent(db, pid, SEED.primary_profile)
+        run = ScreeningAiRun(
+            project_id=pid,
+            created_by=SEED.primary_profile,
+            engine={},
+            prompt={},
+            assignment_ids=assignments,
+            identity="identity",
+            consent_id=consent,
+        )
+        db.add(run)
+        await db.flush()
+        for assignment in assignments:
+            suggestion = await add_reading(db, run.id, assignment)
+            await add_view(db, suggestion, assignment, SEED.primary_profile)
+        await db.commit()
+
+        async def left() -> tuple[int, ...]:
+            counts = [
+                select(func.count()).where(ScreeningAiConsent.project_id == pid),
+                select(func.count()).where(ScreeningAiRun.project_id == pid),
+                select(func.count()).where(ScreeningAiSuggestion.assignment_id.in_(assignments)),
+                select(func.count()).where(ScreeningAiView.assignment_id.in_(assignments)),
+                select(func.count()).where(ScreeningAssignment.project_id == pid),
+            ]
+            return tuple([await db.scalar(count) or 0 for count in counts])
+
+        assert await left() == (1, 1, 2, 2, 2)
+        await db.execute(text("DELETE FROM public.articles WHERE id = :a"), {"a": str(articles[0])})
+        await db.commit()
+        assert await left() == (1, 1, 1, 1, 1)
+
+        await delete_project_row(db, pid)
+        await db.commit()
+        assert await left() == (0, 0, 0, 0, 0)
