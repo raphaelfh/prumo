@@ -94,6 +94,14 @@ class ScreeningOrderRepository:
         row = (await self.db.execute(stmt)).one_or_none()
         return None if row is None else OrderState(*row)
 
+    async def count_rows_since(self, *, person_id: UUID, since: datetime) -> int:
+        """The person's rows after ``since``, of any project and withdrawn or not: never fewer
+        than the newer ones of ``my_answers``, and cheap to ask after every answer."""
+        stmt = select(func.count()).where(
+            ScreeningDecision.reviewer_id == person_id, ScreeningDecision.created_at > since
+        )
+        return (await self.db.execute(stmt)).scalar_one()
+
     async def my_answers(self, *, project_id: UUID, person_id: UUID) -> list[MyAnswer]:
         """THE set an order is learned from, and every count of it: the person's newest counted
         answer on each live title/abstract record. Kept is Include or Maybe, the rest Exclude.

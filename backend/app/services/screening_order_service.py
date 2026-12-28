@@ -49,8 +49,12 @@ class ScreeningOrderService:
         state = await self.repo.state(project_id=project_id, person_id=person_id)
         if state is not None and not state.is_on:
             return False
-        answers = await self.repo.my_answers(project_id=project_id, person_id=person_id)
         since = None if state is None else state.learned_through
+        if since is not None:
+            at_most = await self.repo.count_rows_since(person_id=person_id, since=since)
+            if at_most < AGAIN_EVERY:
+                return False
+        answers = await self.repo.my_answers(project_id=project_id, person_id=person_id)
         due = _enough(answers) and (
             since is None or sum(answer.created_at > since for answer in answers) >= AGAIN_EVERY
         )

@@ -151,6 +151,28 @@ async def test_twenty_five_newer_answers_ask_again_at_once(records: Records) -> 
     assert await records.ask()
 
 
+async def test_before_the_twenty_fifth_no_answers_are_read(
+    records: Records, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The check runs in the request of every answer, and a person may have 20,000."""
+    # Someone with no row in any other project: those count in the first look.
+    person = await add_member(records.db, records.project_id, "reviewer")
+    await records.answer(await records.add(MIN_EACH), "include", by=person)
+    await records.answer(await records.add(MIN_EACH), "exclude", by=person)
+    assert await records.ask(by=person)
+    await records.learn(by=person)
+    *newer, last = await records.add(AGAIN_EVERY)
+    await records.answer(newer, "exclude", by=person)
+    read = AsyncMock(side_effect=AssertionError("read every answer"))
+    monkeypatch.setattr(ScreeningOrderRepository, "my_answers", read)
+
+    assert not await records.ask(by=person)
+
+    await records.answer([last], "exclude", by=person)
+    with pytest.raises(AssertionError, match="read every answer"):
+        await records.ask(by=person)
+
+
 async def test_maybe_counts_as_kept(records: Records) -> None:
     await records.answered(5, "maybe")
     await records.answered(5, "exclude")
