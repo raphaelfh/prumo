@@ -12,7 +12,7 @@ import {FULL_REPORT, pubmedRun, reportRead} from '@/test/helpers/searchReport';
 
 const HEAD = {title: FULL_REPORT.title, date: 'Dec 28, 2026'};
 const REPORT = buildSearchReport(FULL_REPORT);
-const GOLDEN = resolve(process.cwd(), 'frontend/lib/reporting/__tests__/searchReport.golden.md');
+const GOLDEN = resolve(process.cwd(), 'frontend/lib/reporting/__tests__/searchReport.golden.txt');
 
 const facts = (items: ReportItem[]): ReportItem[] =>
   items.flatMap((item) => (item.kind === 'entry' ? facts(item.items) : [item]));

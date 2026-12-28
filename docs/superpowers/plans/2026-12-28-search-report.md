@@ -315,7 +315,7 @@ Copy: `groupDatabases: 'Databases:'`, `groupRegisters: 'Registers:'`, `groupOthe
 **Files:**
 - Create: `frontend/lib/reporting/searchReport.ts`, `frontend/lib/reporting/reportText.ts`, `frontend/lib/copy/searchReport.ts`, `frontend/hooks/reporting/useSearchReport.ts`, `frontend/components/reporting/{SearchReportView,CopyReportMenu}.tsx`
 - Modify: `frontend/lib/copy/{index,reporting}.ts` (`tabSearch: 'Search report'`), `frontend/components/layout/sectionViews.ts`, `frontend/components/reporting/ReportingTab.tsx`, `frontend/services/reportingService.ts`, `frontend/lib/query-keys/screening.ts`, `frontend/lib/search/reviewText.ts` (`limitLines` exported), `frontend/lib/search/sourceGroups.ts` (`keyOf` exported, its `source` a string), `frontend/lib/search/sourceNames.ts` (`namesHeldIn`)
-- Test: create `frontend/lib/reporting/__tests__/{searchReport,reportText}.test.ts` and `searchReport.golden.md`, `frontend/components/reporting/__tests__/SearchReportView.test.tsx`; modify `ReportingTab.test.tsx`, `sectionViews.reporting.test.ts`, `frontend/lib/search/sourceNames.test.ts`; the answers of the read stand once, in `frontend/test/helpers/searchReport.ts`
+- Test: create `frontend/lib/reporting/__tests__/{searchReport,reportText}.test.ts` and `searchReport.golden.txt`, `frontend/components/reporting/__tests__/SearchReportView.test.tsx`; modify `ReportingTab.test.tsx`, `sectionViews.reporting.test.ts`, `frontend/lib/search/sourceNames.test.ts`; the answers of the read stand once, in `frontend/test/helpers/searchReport.ts`
 
 **Interfaces, produces:**
 
