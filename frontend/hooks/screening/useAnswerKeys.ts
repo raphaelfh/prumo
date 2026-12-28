@@ -6,7 +6,7 @@
  * button, answers it. While it is asked, every other key but Esc and `?` does nothing. A new
  * record, a refusal, another panel view or an Exclude that is offered no more closes the question.
  *
- * All keys but `?` wait while a panel view other than Criteria, a menu or a dialog is open. The
+ * All keys but `?` and `W` wait while a panel view other than Criteria, a menu or a dialog is open. The
  * buttons still work then, and `waits` is the sentence that says why the keys do not.
  */
 import {useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject} from 'react';
@@ -47,7 +47,13 @@ export interface AnswerKeysOptions {
   onPrevious?: () => void;
   onLookAgain?: () => void;
   onBack: () => void;
+  /** Title/abstract, `1` to `9`: finds the words of the criterion with that number. At full text a digit only picks a reason. */
+  onCriterion?: (number: number) => void;
+  /** Hides the lines under the key terms, or shows them. It answers nothing. */
+  onMarks?: () => void;
   onKeys: () => void;
+  /** Key terms, also from beside another view. */
+  onTerms?: () => void;
   /**
    * The box that Space, the arrows, Page Up and Down, Home and End scroll now; null leaves each key to
    * what has the focus. They answer nothing, so they work with single keys off and beside any view.
@@ -152,6 +158,7 @@ export function useAnswerKeys(options: AnswerKeysOptions): AnswerKeys {
 
   const bare = (key: string, handler: (() => void) | undefined): Binding[] =>
     handler ? [{type: 'chord', key, ignoreRepeat: true, handler}] : [];
+  const onCriterion = options.reasons ? undefined : options.onCriterion;
   const enter = onRetry ?? (keep && (() => give(keep)));
   const answering = [
     ...ANSWER_KEYS.flatMap(([key, answer]) => bare(key, () => (reasons && answer === 'exclude' ? ask() : give(answer)))),
@@ -159,6 +166,9 @@ export function useAnswerKeys(options: AnswerKeysOptions): AnswerKeys {
     ...bare('j', options.onNext),
     ...bare('k', options.onPrevious),
     ...bare('b', options.onLookAgain),
+    ...bare('h', options.onMarks),
+    // Not through the guard: it answers nothing, and the next answer does not wait for it.
+    ...DIGITS.flatMap((digit) => bare(digit, onCriterion && (() => onCriterion(Number(digit))))),
     ...bare('Escape', options.onBack),
     ...bare('Enter', enter).map((binding) => ({...binding, yieldToControls: true})),
   ];
@@ -182,7 +192,11 @@ export function useAnswerKeys(options: AnswerKeysOptions): AnswerKeys {
     : [];
   useKeyboardShortcuts({
     enabled: true,
-    bindings: [{type: 'chord', key: '?', shift: true, ignoreRepeat: true, handler: options.onKeys}, ...scrolling],
+    bindings: [
+      {type: 'chord', key: '?', shift: true, ignoreRepeat: true, handler: options.onKeys},
+      ...bare('w', asked ? undefined : options.onTerms),
+      ...scrolling,
+    ],
   });
 
   let waits: string | null = null;

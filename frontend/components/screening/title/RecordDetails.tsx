@@ -4,7 +4,7 @@
  * abstract goes with them, and with a PDF both are folded under the criteria.
  */
 import {ChevronRight} from 'lucide-react';
-import {useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
+import {useContext, useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 
 import {Button} from '@/components/ui/button';
 import {t} from '@/lib/copy';
@@ -16,6 +16,8 @@ import type {ScreeningAssignmentRead} from '@/services/screeningService';
 
 import {RecordLink} from '../RecordMeta';
 import {StructuredAbstract} from '../StructuredAbstract';
+import {MarkedText} from '../terms/MarkedText';
+import {MarksContext} from '../terms/termLines';
 
 const AUTHORS_SHOWN = 6;
 
@@ -29,9 +31,15 @@ export function authorsText(authors: string[] | null): string | null {
 
 type Article = ScreeningAssignmentRead['article'];
 
+const withTerms = (text: string) => <MarkedText text={text} />;
+
 export function RecordAbstract({article}: {article: Article}) {
+  const hint = useContext(MarksContext)?.hint;
   return article.abstract ? (
-    <StructuredAbstract abstract={article.abstract} />
+    <>
+      <StructuredAbstract abstract={article.abstract} renderText={withTerms} />
+      {hint && <p className="text-[13px] text-muted-foreground">{t('keyTerms', 'selectHint')}</p>}
+    </>
   ) : (
     <p className="text-muted-foreground">{t('screening', 'noAbstract')}</p>
   );

@@ -48,6 +48,7 @@ from app.api.v1.endpoints import (
     reporting_methods,
     screening,
     screening_ai,
+    screening_terms,
     search_runs,
     search_strategies,
     search_suggestions,
@@ -67,6 +68,7 @@ api_router.include_router(template_catalogue.router, tags=["template-catalogue"]
 api_router.include_router(pubmed_import.router, tags=["imports"])
 api_router.include_router(screening.router, tags=["screening"])
 api_router.include_router(screening_ai.router, tags=["screening"])
+api_router.include_router(screening_terms.router, tags=["screening"])
 api_router.include_router(duplicates.router, tags=["duplicates"])
 api_router.include_router(external_selection.router, tags=["external-selection"])
 api_router.include_router(studies.router, tags=["studies"])
