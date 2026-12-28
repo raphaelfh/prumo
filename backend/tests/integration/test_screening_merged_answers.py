@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import re
-import time
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
@@ -41,6 +40,7 @@ from tests.integration.helpers.screening_fixtures import (
     set_policy,
 )
 from tests.integration.helpers.shared_fixtures import make_project
+from tests.integration.helpers.statement_limit import read_within
 from tests.integration.test_duplicate_answers import JAN_1, _ok, _restore, _undo, _wait
 from tests.integration.test_duplicate_answers import _answer as _settle
 from tests.integration.test_reporting_methods import _facts
@@ -568,13 +568,9 @@ async def test_the_copies_are_read_fast_before_the_tables_are_analyzed(
     The statistics are made so: left to autovacuum, they are that bad in one run of many.
     """
     async with outdated_statistics(_engine, _many_copies) as (db, project_id):
-        await db.execute(text("SET LOCAL statement_timeout = '1s'"))
-        started = time.perf_counter()
-        merged = await load_merged_answers(db, project_id)
-        took = time.perf_counter() - started
+        merged = await read_within(db, "1s", lambda: load_merged_answers(db, project_id))
 
     assert len(merged) == 1000
-    assert took < 3, f"{took:.1f} s"
 
 
 # --- PRISMA and Methods -------------------------------------------------------------
