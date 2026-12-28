@@ -181,7 +181,8 @@ const numbered = (n: number) => fill(t('strategy', 'numberedConcept'), {n});
 
 export function addConcept(document: BlocksStrategy, proposal: ConceptProposal | null): BlocksStrategy {
   if (document.concepts.length >= MAX_CONCEPTS) return document;
-  let n = 1;
+  // The number of its place, as its header has it.
+  let n = document.concepts.length + 1;
   while (document.concepts.some((concept) => concept.name.trim() === numbered(n))) n += 1;
   const added = newConcept(proposal?.name ?? numbered(n), proposal?.element ?? null);
   return {...document, concepts: [...document.concepts, added]};

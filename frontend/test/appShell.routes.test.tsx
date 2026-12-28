@@ -64,7 +64,8 @@ describe('AppShell', () => {
 
         const shell = await screen.findByTestId('app-shell');
         expect(shell).toHaveAttribute('data-project-id', 'p1');
-        expect(within(shell).getByRole('button', {name: 'Articles'})).toBeInTheDocument();
+        // The rail's entry: the view switcher has a button of that name too.
+        expect(within(shell).getByRole('button', {name: 'Articles', current: 'page'})).toBeInTheDocument();
         expect(await screen.findByText('project view')).toBeInTheDocument();
     });
 
@@ -88,7 +89,7 @@ describe('AppShell', () => {
         renderAt('/settings');
 
         const shell = await screen.findByTestId('app-shell');
-        expect(shell).toHaveClass('relative', 'overflow-hidden');
+        expect(shell).toHaveClass('relative', 'overflow-clip');
     });
 
     it('renders the workspace shell on /settings — and the route match yielded no project id', async () => {

@@ -80,7 +80,7 @@ describe('SectionViewSwitcher', () => {
 
   it('renders nothing for a section without views', () => {
     roleMock.mockReturnValue({ isManager: false, role: null, loading: false });
-    const { container } = renderWith('articles');
+    const { container } = renderWith('overview');
     expect(container).toBeEmptyDOMElement();
   });
 

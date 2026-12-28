@@ -8,7 +8,18 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 
 import {localToday} from '@/lib/search/sources';
-import {clickTwice, LIST_PATH, renderSearch, searchRow, serveSearches, SEARCHES_URL} from '@/test/helpers/searchHarness';
+import {
+  addButton,
+  addSearch,
+  clickTwice,
+  LIST_PATH,
+  renderSearch,
+  rowAction,
+  rowActions,
+  searchRow,
+  serveSearches,
+  SEARCHES_URL,
+} from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
 import type {SearchRow} from '@/services/searchService';
@@ -76,20 +87,15 @@ async function fill(name: string, outcome: string) {
 const nothingFound = () => fill('Embase', 'It found nothing');
 
 describe('opening the panel', () => {
-  it('the empty state offers to log a search, once: the header does with a list', async () => {
+  it('Add offers to log a search and to paste a query, also with no search', async () => {
     serveSearches(() => []);
     renderSearch();
-    const empty = (await screen.findByText('No search yet')).parentElement!;
-    const header = within(screen.getByRole('banner'));
-    for (const name of ['Paste a PubMed query', OPEN]) {
-      expect(within(empty).getByRole('button', {name})).toBeInTheDocument();
-      expect(header.queryByRole('button', {name})).toBeNull();
-    }
-    await userEvent.click(within(empty).getByRole('button', {name: OPEN}));
+    await screen.findByText('No search yet');
+    await addSearch(OPEN);
     expect(panelParam()).toBe('log');
     expect(panel()).toBeInTheDocument();
     await userEvent.click(button('Close'));
-    await userEvent.click(within(empty).getByRole('button', {name: 'Paste a PubMed query'}));
+    await addSearch('Paste a PubMed query');
     expect(panelParam()).toBe('paste');
     expect(noPanel()).toBeNull();
   });
@@ -98,8 +104,7 @@ describe('opening the panel', () => {
     serveSearches(() => [], false);
     renderSearch(LOG_PATH);
     await screen.findByText('No search yet');
-    expect(screen.queryByRole('button', {name: OPEN})).toBeNull();
-    expect(screen.queryByRole('button', {name: 'Paste a PubMed query'})).toBeNull();
+    expect(screen.queryByRole('button', {name: 'Add files or log a search'})).toBeNull();
     expect(noPanel()).toBeNull();
   });
 
@@ -107,11 +112,10 @@ describe('opening the panel', () => {
     serveSearches(() => [searchRow()]);
     renderSearch();
     await screen.findByRole('region', {name: 'Databases'});
-    const opener = within(screen.getByRole('banner')).getByRole('button', {name: OPEN});
-    await userEvent.click(opener);
+    await addSearch(OPEN);
     await waitFor(() => expect(source()).toHaveFocus());
     await userEvent.click(button('Close'));
-    await waitFor(() => expect(opener).toHaveFocus());
+    await waitFor(async () => expect(await addButton()).toHaveFocus());
   });
 });
 
@@ -354,7 +358,7 @@ describe('leaving', () => {
     serveSearches(() => [searchRow({query_text: MARKER})]);
     renderSearch();
     await screen.findByRole('region', {name: 'Databases'});
-    await userEvent.click(screen.getByRole('button', {name: 'Log it again'}));
+    await rowAction('Log it again');
     expect(query()).toHaveValue(MARKER);
     expect(date()).toHaveValue(TODAY);
     expect(source()).toHaveTextContent('Embase');
@@ -494,24 +498,24 @@ describe('the files of a logged search', () => {
     await waitFor(() => expect(button('Add another file')).toHaveFocus());
   });
 
-  it("gives the focus back to the row's Add file, or to the row once that is gone", async () => {
+  it("gives the focus back to the row's menu, or to the row once that is gone", async () => {
     let row = searchRow({imported: 1});
     serveImport({joins: {...ref, id: 's1'}});
     serveSearches(() => [row]);
     renderSearch();
     const item = within(await screen.findByRole('region', {name: 'Databases'})).getByRole('listitem');
-    const add = within(item).getByRole('button', {name: 'Add file'});
-    await userEvent.click(add);
+    const menu = within(item).getByRole('button', {name: 'More actions'});
+    await rowAction('Add file');
     await screen.findByRole('dialog');
     await closeDialog();
-    await waitFor(() => expect(add).toHaveFocus());
+    await waitFor(() => expect(menu).toHaveFocus());
 
-    await userEvent.click(add);
+    await rowAction('Add file');
     await screen.findByRole('dialog');
     // Withdrawn by someone else meanwhile.
     row = searchRow({withdrawn_at: '2026-12-02T10:00:00Z', withdrawn_by_name: 'Ana'});
     await importFile();
-    await waitFor(() => expect(add).not.toBeInTheDocument());
+    await waitFor(() => expect(menu).not.toBeInTheDocument());
     await closeDialog();
     await waitFor(() => expect(document.querySelector('[data-search-id="s1"]')).toHaveFocus());
   });
@@ -540,8 +544,7 @@ describe('the files of a logged search', () => {
         'No answer came back. Check whether this search is already in the list: if it is, add the file on its row. If it is not, add it here.',
       ),
     ).toBeInTheDocument();
-    const row = document.querySelector<HTMLElement>('[data-search-id="new"]')!;
-    expect(within(row).getByRole('button', {name: 'Add file'})).toBeInTheDocument();
+    expect(await rowActions('new')).toContain('Add file');
     expect(button('Add file')).toBeEnabled();
     expect(query()).toHaveValue(MARKER);
     expect(bodies).toHaveLength(1);
@@ -587,8 +590,7 @@ describe('the files of a logged search', () => {
     rows = [searchRow({id: 'new', imported: 1, reported_count: null})];
     await act(async () => release());
     await waitFor(() => expect(button('Add file')).toBeEnabled());
-    const row = document.querySelector<HTMLElement>('[data-search-id="new"]')!;
-    expect(within(row).getByRole('button', {name: 'Add file'})).toBeInTheDocument();
+    expect(await rowActions('new')).toContain('Add file');
     expect(bodies).toHaveLength(1);
   });
 
@@ -650,8 +652,8 @@ describe('the files of a logged search', () => {
     await screen.findByText(/Broke\./);
     await closeDialog();
     await userEvent.click(button('Close'));
-    const row = await waitFor(() => document.querySelector<HTMLElement>('[data-search-id="new"]')!);
-    await userEvent.click(within(row).getByRole('button', {name: 'Add file'}));
+    await waitFor(() => expect(document.querySelector('[data-search-id="new"]')).not.toBeNull());
+    await rowAction('Add file', 'new');
     await userEvent.upload(document.getElementById('ris-file-input') as HTMLInputElement, new File([many], 'a.ris'));
     await userEvent.click(await screen.findByRole('button', {name: 'Continue'}));
     await waitFor(() => expect(bodies).toHaveLength(3));

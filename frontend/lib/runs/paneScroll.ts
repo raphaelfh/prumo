@@ -11,6 +11,8 @@
 
 /** Matches the `scroll-mt-4` the section wrappers carry. */
 const TOP_GAP = 16;
+/** `nearest` leaves room for a focus ring. */
+const RING = 4;
 
 /**
  * The pane the form actually scrolls in — a nested one (`RunSplitShell`), not
@@ -51,8 +53,8 @@ export function scrollIntoPane(el: HTMLElement, block: 'start' | 'center' | 'nea
   const target = el.getBoundingClientRect();
   const view = pane.getBoundingClientRect();
   if (block === 'nearest') {
-    const above = target.top - view.top;
-    const below = above + target.height - view.height;
+    const above = target.top - view.top - RING;
+    const below = target.top - view.top + target.height - view.height + RING;
     if (above < 0) pane.scrollTop += above;
     // One taller than the pane shows its top.
     else if (below > 0) pane.scrollTop += Math.min(above, below);

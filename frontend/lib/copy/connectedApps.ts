@@ -42,7 +42,7 @@ export const connectedApps = {
     claudeTeamLink: "Open the owner's page",
     claudePhone: 'On a phone: do this once on a computer. The Claude app has it the next time you sign in there.',
     claudeStepAllow: 'Sign in to prumo and tick "Edit project setup"',
-    claudeStepAllowBody: 'prumo asks what Claude may do. The box starts empty. Without it, Claude can read but not write.',
+    claudeStepAllowBody: 'prumo asks what Claude may do. The box starts empty. Without it, Claude can read but not change your projects.',
     agentStepBack: 'Come back to this page',
     agentStepBackBody: 'It checks the connection by itself.',
     agentStatusHeading: 'Connection',
@@ -51,7 +51,7 @@ export const connectedApps = {
     agentCheckFailed: 'Could not check the connection.',
     agentNone: 'None yet.',
     agentEdit: '{{name}} can read and edit.',
-    agentRead: '{{name}} can only read.',
+    agentRead: '{{name}} can read, and send problem reports.',
     agentSince: 'Connected {{from}}. Access ends {{to}}.',
     claudeReadFix:
         'To let it edit, connect prumo again from {{name}} and tick "Edit project setup". In Claude: open your connectors, select prumo, choose Disconnect, then Connect.',

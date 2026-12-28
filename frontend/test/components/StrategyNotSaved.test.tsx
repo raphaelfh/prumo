@@ -140,13 +140,12 @@ describe('work that is unfinished', () => {
     await userEvent.click(await screen.findByRole('button', {name: 'Keep editing'}));
   };
 
-  it('half a reused source asks before leaving, and stops neither the save nor the run', async () => {
+  it('half a reused source asks before leaving, and does not stop the save', async () => {
     const {api} = start();
     await writeNote();
     await addWord('sepsis');
     await waitFor(() => expect(api.puts).toHaveLength(1), LATER);
     expect(await screen.findByText('Saved')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('button', {name: /^Run and import/})).toBeEnabled());
     await keepEditing();
     expect(field('What you took from it')).toHaveValue('The trial terms');
   });
@@ -180,13 +179,12 @@ describe('work that is unfinished', () => {
     expect(window.location.search).toContain('tab=prisma');
   });
 
-  it('a half-typed term stops neither the save nor the run', async () => {
+  it('a half-typed term does not stop the save', async () => {
     const {api} = start();
     await userEvent.type(await findField('Add a term'), 'seps');
     await userEvent.type(field('Concept name'), ' adults');
     await waitFor(() => expect(api.puts).toHaveLength(1), LATER);
     expect(await screen.findByText('Saved')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('button', {name: /^Run and import/})).toBeEnabled());
     await keepEditing();
     expect(field('Add a term')).toHaveValue('seps');
   });

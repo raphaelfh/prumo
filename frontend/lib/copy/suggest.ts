@@ -2,6 +2,10 @@
 export const suggest = {
   suggest: 'Suggest terms',
   suggestFor: 'Suggest terms for {{name}}',
+  sendsShort: 'Sends to {{model}}: concept names and these terms.',
+  sendsQuestionShort:
+    'Sends to {{model}}: concept names, these terms, review question, criteria and study designs.',
+  inFull: 'What is sent, in full',
   sends:
     'Sends to {{model}}, on your key or the key of the project: the names of the concepts and the terms of this one.',
   sendsQuestion:

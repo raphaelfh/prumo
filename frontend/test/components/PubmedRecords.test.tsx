@@ -16,9 +16,11 @@ import type {BlocksStrategy, Concept, StrategyDocument} from '@/lib/search/strat
 import {
   blocksStrategy,
   checkRead,
+  EARLIER_LOOK,
   recordsRead,
   refusal,
   renderSearch,
+  sentence,
   servePubmed,
   serveSearches,
   serveStrategy,
@@ -81,7 +83,7 @@ async function shown(setUp?: (pubmed: Pubmed) => void, options?: Parameters<type
 describe('the records of a strategy', () => {
   it('nothing is asked for before Best match is pressed', async () => {
     const pubmed = start();
-    await screen.findByText(/^1,234 records on/);
+    await screen.findByText(sentence(/^1,234 records on/));
     await wait();
     expect(pubmed.records).toEqual([]);
     expect(best()).toHaveAttribute('aria-pressed', 'false');
@@ -109,6 +111,49 @@ describe('the records of a strategy', () => {
     await userEvent.click(first);
     expect(first).toHaveAttribute('aria-expanded', 'false');
     expect(list().queryByText('Abstract 1')).toBeNull();
+  });
+
+  it('a sign before the title says it opens, and is no part of its name', async () => {
+    await shown((p) => {
+      const read = recordsRead({n: 1});
+      p.recordsAnswer = () => ({...read, records: [{...read.records[0], journal: 'A journal', year: 2024}]});
+    });
+    const title = row('Record 1 A journal · 2024');
+    const sign = title.querySelector('svg')!;
+    expect(sign).toHaveAttribute('aria-hidden', 'true');
+    expect(sign.compareDocumentPosition(list().getByText('Record 1'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('only what changed in the line is read, never the range before it again', async () => {
+    const pubmed = await shown();
+    const heard: string[] = [];
+    // What a reader hears of a status that is not atomic: each node put in, and each text rewritten.
+    const reader = new MutationObserver((changes) => {
+      for (const {type, target, addedNodes} of changes) {
+        for (const node of type === 'characterData' ? [target] : addedNodes) heard.push(node.textContent ?? '');
+      }
+    });
+    expect(said()).toHaveAttribute('aria-atomic', 'false');
+    reader.observe(said(), {childList: true, characterData: true, subtree: true});
+    const answer = pubmed.hold('records');
+    await press('Another 10');
+    await within(said()).findByText('Checking PubMed');
+    expect(within(said()).getByText('Records 1 to 10 of 1,234')).toBeInTheDocument();
+    expect(heard).toEqual(['Checking PubMed']);
+    answer();
+    await within(said()).findByText('Records 11 to 20 of 1,234');
+    expect(heard).toEqual(['Checking PubMed', 'Records 11 to 20 of 1,234']);
+    reader.disconnect();
+  });
+
+  it('a list of the same range but another query is read as new', async () => {
+    await shown();
+    const before = within(said()).getByText('Records 1 to 10 of 1,234');
+    await userEvent.type(box(), ' more');
+    await within(said()).findByText(EARLIER);
+    expect(before).toBeInTheDocument();
+    await waitFor(() => expect(within(said()).queryByText(EARLIER)).toBeNull(), SLOW);
+    expect(within(said()).getByText('Records 1 to 10 of 1,234')).not.toBe(before);
   });
 
   it('what a record does not have is left out', async () => {
@@ -267,8 +312,19 @@ describe('the words of the concepts', () => {
     // Not in the list that dims.
     const answer = pubmed.hold('records');
     await press('Another 10');
-    expect(titleButton().closest('.opacity-60')).not.toBeNull();
-    expect(key()!.closest('.opacity-60')).toBeNull();
+    expect(titleButton().closest(EARLIER_LOOK)).not.toBeNull();
+    expect(key()!.closest(EARLIER_LOOK)).toBeNull();
+    answer();
+  });
+
+  it('a mark in a list that dims keeps the text colour, its fill and its underline', async () => {
+    const pubmed = await open('Troponin');
+    const answer = pubmed.hold('records');
+    await press('Another 10');
+    const [mark] = marksIn(titleButton());
+    expect(mark.closest(EARLIER_LOOK)).not.toBeNull();
+    // Important, or the muted colour that the list gives to all in it wins.
+    expect(mark).toHaveClass('text-foreground!', 'bg-pico-index-soft', 'border-b-2', 'border-pico-index');
     answer();
   });
 
@@ -310,7 +366,7 @@ describe('of which query', () => {
       return {...read, records: read.records.map((one, n) => ({...one, title: `${query_text} ${n + 1}`}))};
     });
   const edit = () => userEvent.type(box(), ' more');
-  const isDimmed = (title: string) => expect(list().getByText(title).closest('.opacity-60')).not.toBeNull();
+  const isDimmed = (title: string) => expect(list().getByText(title).closest(EARLIER_LOOK)).not.toBeNull();
 
   /** The old ten, dimmed under the sentence, and Best match off with it as the reason. */
   async function isEarlier(pubmed: Pubmed) {
@@ -325,7 +381,7 @@ describe('of which query', () => {
   }
 
   async function isPresent(title: string) {
-    expect((await list().findByText(title, {}, SLOW)).closest('.opacity-60')).toBeNull();
+    expect((await list().findByText(title, {}, SLOW)).closest(EARLIER_LOOK)).toBeNull();
     expect(list().queryByText('Record 1')).toBeNull();
     expect(screen.queryByText(EARLIER)).toBeNull();
     expect(best()).not.toHaveAttribute('aria-disabled', 'true');
@@ -465,7 +521,7 @@ describe('records that do not come', () => {
     pubmed.recordsAnswer = () => HttpResponse.error();
     await press(name);
     expect(await within(said()).findByText(NO_ANSWER)).toBeInTheDocument();
-    expect(list().getByText('Record 1').closest('.opacity-60')).not.toBeNull();
+    expect(list().getByText('Record 1').closest(EARLIER_LOOK)).not.toBeNull();
     // Off, so no page is passed over.
     await press('Another 10');
     await press('Check again');
@@ -498,7 +554,7 @@ describe('records that do not come', () => {
     start((p) => (p.recordsAnswer = answer));
     await pressBest();
     expect(await list().findByText('Searching is not available now. Nothing was saved.')).toBeInTheDocument();
-    expect(screen.getByText(/^1,234 records on/)).toBeInTheDocument();
+    expect(screen.getByText(sentence(/^1,234 records on/))).toBeInTheDocument();
   });
 
   it('too many lists in a minute', async () => {
@@ -529,7 +585,7 @@ describe('random, and the next ten', () => {
   const END = 'Those are all the records.';
   const TOO_LARGE =
     'PubMed lists only the first 9,999 records of a search, so ten cannot be drawn at random from 10,400. Use Best match, or narrow the search.';
-  const dimmed = (title: string) => list().getByText(title).closest('.opacity-60') !== null;
+  const dimmed = (title: string) => list().getByText(title).closest(EARLIER_LOOK) !== null;
   /** A list titled by its order: "best 1", "random 11" and so on. */
   const byOrder = (p: Pubmed) =>
     (p.recordsAnswer = ({order, page}) => {
@@ -621,6 +677,26 @@ describe('random, and the next ten', () => {
     answer();
     expect(await list().findByText('random 1')).toBeInTheDocument();
     expect(dimmed('random 1')).toBe(false);
+  });
+
+  it.each([
+    ['Best match', 'Random 10', 'Records 1 to 10 of 1,234'],
+    ['Random 10', 'Best match', 'Random records 1 to 10 of 1,234'],
+  ])('the list of %s still says which it is while %s is asked, and when that fails', async (first, second, range) => {
+    const pubmed = start(byOrder);
+    await screen.findByRole('button', {name: first});
+    await press(first);
+    await within(said()).findByText(range);
+    const answer = pubmed.hold('records');
+    pubmed.recordsAnswer = down;
+    await press(second);
+    expect(within(said()).getByText('Checking PubMed')).toBeInTheDocument();
+    expect(within(said()).getByText(range)).toBeInTheDocument();
+    answer();
+    expect(await within(said()).findByText(NO_ANSWER)).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: second})).toHaveAttribute('aria-pressed', 'true');
+    expect(within(said()).getByText(range)).toBeInTheDocument();
+    expect(another()).toHaveAccessibleDescription(NO_ANSWER);
   });
 
   it.each([

@@ -5,7 +5,6 @@ export const protocolSearch = {
     buildFromQuestion: 'Build from your question',
     saveToBuild: 'To build the search from your question and its elements, save the protocol first.',
     goToSources: 'Go to Sources',
-    searchSaved: 'Search saved',
     databases: 'Databases',
     dates: 'Dates',
     languages: 'Languages',

@@ -8,6 +8,7 @@
 import type {QueryClient} from '@tanstack/react-query';
 
 import type {ListScope} from '@/lib/scope';
+import type {QueryOnOffer} from '@/lib/search/queryOnOffer';
 import type {DuplicateGroupsRequest} from '@/services/duplicateGroupsService';
 import type {RecordsOrder} from '@/services/searchService';
 import type {components} from '@/types/api/schema';
@@ -37,6 +38,12 @@ export const screeningKeys = {
    */
   pubmedCheck: (projectId: string, queryText: string | null) =>
     [...screeningKeys.all, 'pubmed-check', projectId, queryText] as const,
+  /**
+   * PubMed's answer about the query on offer in Sources, named by where it stands, never by its text.
+   * Outside `project`, as the check above.
+   */
+  sourceCheck: (projectId: string, from?: QueryOnOffer['from'], version?: number, savedAt?: string | null) =>
+    [...screeningKeys.all, 'source-check', projectId, from, version, savedAt] as const,
   /** PubMed's counts of one concept of a saved version. Outside `project` for the same reason. */
   conceptCounts: (projectId: string, strategyVersion: number, conceptId: string) =>
     [...screeningKeys.all, 'concept-counts', projectId, strategyVersion, conceptId] as const,

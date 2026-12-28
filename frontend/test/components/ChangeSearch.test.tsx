@@ -1,5 +1,5 @@
 /** Correcting and withdrawing a search, from the row's menu. */
-import {screen, waitFor, within} from '@testing-library/react';
+import {fireEvent, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {delay, http, HttpResponse} from 'msw';
 import {describe, expect, it, vi} from 'vitest';
@@ -8,7 +8,7 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 
-import {renderSearch, searchRow, clickTwice, serveSearches} from '@/test/helpers/searchHarness';
+import {renderSearch, rowActions, searchRow, clickTwice, serveSearches} from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 import type {SearchRow} from '@/services/searchService';
 
@@ -72,11 +72,13 @@ describe('the menu', () => {
     expect(screen.queryByRole('menuitem', {name: 'Correct'})).not.toBeInTheDocument();
   });
 
-  it('is absent on a withdrawn search', async () => {
+  it('has nothing to change on a withdrawn search', async () => {
     serveSearches(() => [mine({withdrawn_at: '2026-12-02T10:00:00Z', withdrawn_by_name: 'Ana'})]);
+    const user = userEvent.setup();
     renderSearch();
+    await user.click(await screen.findByRole('button', {name: '1 withdrawn run, not counted'}));
     await screen.findByText(/Withdrawn by Ana/);
-    expect(screen.queryByRole('button', {name: 'More actions'})).not.toBeInTheDocument();
+    expect(await rowActions()).toEqual(['Log it again']);
   });
 });
 
@@ -248,9 +250,23 @@ describe('correct', () => {
     const {user, dialog, save} = await openCorrect(() => [row]);
     await pickSource(user, dialog, 'ClinicalTrials.gov');
     await user.click(save());
-    await screen.findByRole('region', {name: 'Registers'});
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    await waitFor(async () => expect(await menuButton()).toHaveFocus());
+    const registers = within(screen.getByRole('region', {name: 'Registers'}));
+    await waitFor(() => expect(registers.getByRole('button', {name: 'More actions'})).toHaveFocus());
+  });
+
+  it('a corrected date that puts the run behind another opens its fold for the focus', async () => {
+    let rows = [mine(), searchRow({id: 's0', searched_on: '2026-11-01'})];
+    serveCorrect(() => {
+      rows = [mine({searched_on: '2026-10-01'}), rows[1]];
+      return ok();
+    });
+    const {user, dialog, save} = await openCorrect(() => rows);
+    fireEvent.change(within(dialog).getByLabelText('Date of the search'), {target: {value: '2026-10-01'}});
+    await user.click(save());
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const list = await screen.findByRole('list', {name: '1 other run, also counted in PRISMA'});
+    await waitFor(() => expect(within(list).getByRole('button', {name: 'More actions'})).toHaveFocus());
   });
 
   it('returns the focus to the menu when closed without saving', async () => {
@@ -293,10 +309,32 @@ describe('withdraw', () => {
 
     answer();
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
-    const item = within(screen.getByRole('region', {name: 'Databases'})).getByRole('listitem');
+    // Its fold opened by itself.
+    const item = document.querySelector<HTMLElement>('[data-search-id="s1"]')!;
+    expect(screen.getByRole('list', {name: '1 withdrawn run, not counted'})).toContainElement(item);
     expect(within(item).getByText('Embase').closest('s')).not.toBeNull();
-    expect(screen.queryByRole('button', {name: 'More actions'})).not.toBeInTheDocument();
-    await waitFor(() => expect(item).toHaveFocus());
+    await waitFor(() => expect(within(item).getByRole('button', {name: 'More actions'})).toHaveFocus());
+  });
+
+  it('a withdrawn run of a source with another live one takes the focus in its fold, and opens nothing later', async () => {
+    let rows = [mine(), mine({id: 's0', searched_on: '2026-10-01'})];
+    server.use(
+      http.post(WITHDRAW_URL, () => {
+        rows = [searchRow({withdrawn_at: '2026-12-02T10:00:00Z', withdrawn_by_name: 'Ana'}), rows[1]];
+        return ok();
+      }),
+    );
+    serveSearches(() => rows);
+    const user = userEvent.setup();
+    renderSearch();
+    await choose(user, 'Withdraw');
+    const confirm = await screen.findByRole('alertdialog');
+    await user.click(within(confirm).getByRole('button', {name: 'Withdraw'}));
+    await waitFor(() => expect(document.querySelector('[data-search-id="s1"] [data-row-menu]')).toHaveFocus());
+    expect(document.querySelector('[data-search-id="s0"]')).toBeInTheDocument();
+    const fold = screen.getByRole('button', {name: '1 withdrawn run, not counted'});
+    await user.click(fold);
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('withdraws once for two clicks in one tick', async () => {

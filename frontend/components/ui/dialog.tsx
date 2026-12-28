@@ -14,6 +14,7 @@ import {
   overlayHeader,
   overlayTitle,
 } from '@/components/ui/overlay-frame';
+import {useViewActive} from '@/contexts/ViewActiveContext';
 import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
 
@@ -42,23 +43,27 @@ interface DialogContentProps
  * padding of its own, so the body can scroll under a fixed header and footer.
  */
 const DialogContent = React.forwardRef<React.ElementRef<typeof DialogPrimitive.Content>, DialogContentProps>(
-  ({className, children, size, showCloseButton = true, ...props}, ref) => (
-    <DialogPrimitive.Portal>
-      <DialogOverlay />
-      <DialogPrimitive.Content ref={ref} className={cn(dialogFrame({size}), className)} {...props}>
-        {children}
-        {showCloseButton && (
-          // No tooltip: autofocus would pop it the moment the dialog opens.
-          <DialogPrimitive.Close
-            aria-label={t('common', 'close')}
-            className={cn(buttonVariants({variant: 'ghost', size: 'icon-xs'}), overlayCloseButton)}
-          >
-            <X />
-          </DialogPrimitive.Close>
-        )}
-      </DialogPrimitive.Content>
-    </DialogPrimitive.Portal>
-  ),
+  ({className, children, size, showCloseButton = true, ...props}, ref) => {
+    const active = useViewActive();
+    if (!active) return null;
+    return (
+      <DialogPrimitive.Portal>
+        <DialogOverlay />
+        <DialogPrimitive.Content ref={ref} className={cn(dialogFrame({size}), className)} {...props}>
+          {children}
+          {showCloseButton && (
+            // No tooltip: autofocus would pop it the moment the dialog opens.
+            <DialogPrimitive.Close
+              aria-label={t('common', 'close')}
+              className={cn(buttonVariants({variant: 'ghost', size: 'icon-xs'}), overlayCloseButton)}
+            >
+              <X />
+            </DialogPrimitive.Close>
+          )}
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    );
+  },
 );
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 

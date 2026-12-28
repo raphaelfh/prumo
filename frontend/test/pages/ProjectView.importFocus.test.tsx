@@ -89,7 +89,7 @@ describe('closing an import dialog', () => {
   it('gives the focus to the page content when the opener is gone', async () => {
     const user = renderAt('articles');
     const trigger = await screen.findByRole('button', {name: 'Import articles'});
-    const content = trigger.closest<HTMLElement>('.overflow-y-auto')!;
+    const content = trigger.closest<HTMLElement>('.overflow-y-auto')!.parentElement!.closest<HTMLElement>('.overflow-y-auto')!;
     // Focusable at all times, it would take the focus from a click in any tab.
     expect(content).not.toHaveAttribute('tabindex');
     trigger.focus();

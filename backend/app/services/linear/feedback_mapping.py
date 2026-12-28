@@ -1,5 +1,6 @@
 """Pure mapping from a feedback report to Linear issue fields."""
 
+import re
 from typing import Any
 
 # Linear native priority: 0 none, 1 urgent, 2 high, 3 medium, 4 low.
@@ -8,7 +9,7 @@ _PRIORITY_BY_SEVERITY = {"critical": 1, "high": 2, "medium": 3, "low": 4}
 # Feedback type -> Linear label name. 'other' intentionally has no type label.
 _TYPE_LABEL = {"bug": "Bug", "suggestion": "Feature", "question": "Question"}
 
-SOURCE_LABEL = "source:in-app"
+_SOURCE_LABEL = {"in_app": "source:in-app", "mcp": "source:mcp"}
 
 # Ordered route-substring -> area label. First match wins.
 _AREA_RULES: list[tuple[str, str]] = [
@@ -35,7 +36,7 @@ def area_label_for(route: str | None) -> str | None:
 
 
 def label_names_for(report: Any) -> list[str]:
-    names = [SOURCE_LABEL]
+    names = [_SOURCE_LABEL[report.source]]
     type_label = _TYPE_LABEL.get(report.type)
     if type_label:
         names.append(type_label)
@@ -47,16 +48,27 @@ def label_names_for(report: Any) -> list[str]:
 
 def issue_title(report: Any) -> str:
     if report.summary:
-        return report.summary
+        # A tool's summary may carry line breaks; a title is one line.
+        return " ".join(report.summary.split()) if report.source == "mcp" else report.summary
     snippet = " ".join(report.description.split())[:80]
     return f"[{report.type.capitalize()}] {snippet}"
+
+
+def _fenced(text: str) -> str:
+    """``text`` as one code block that nothing inside it can close."""
+    longest = max((len(run) for run in re.findall("`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return f"{fence}text\n{text}\n{fence}"
 
 
 def issue_body(report: Any) -> str:
     vp = report.viewport_size or {}
     vp_str = f"{vp.get('width', '?')}×{vp.get('height', '?')}" if vp else "—"
     lines = [
-        report.description.strip(),
+        # An AI tool wrote it: no markdown, image or mention in it may take effect.
+        _fenced(report.description.strip())
+        if report.source == "mcp"
+        else report.description.strip(),
         "",
         "---",
         "**Context**",

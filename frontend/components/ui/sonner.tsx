@@ -1,5 +1,10 @@
 import {useTheme} from "@/contexts/ThemeContext";
 import {Toaster as Sonner} from "sonner";
+import {COARSE_HIT} from "@/components/ui/touch";
+
+/** On touch, 44px from the corner of the message inwards. The library draws Close 7px out of that corner; its own border is 1px. */
+const CLOSE_HIT =
+  "[@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:left-1.5 [@media(pointer:coarse)]:after:top-1.5 [@media(pointer:coarse)]:after:size-11";
 
 type ToasterProps = React.ComponentProps<typeof Sonner>;
 
@@ -19,7 +24,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
           toast:
             "group toast group-[.toaster]:bg-background group-[.toaster]:text-foreground group-[.toaster]:border-border group-[.toaster]:shadow-lg",
           description: "group-[.toast]:text-muted-foreground",
-          actionButton: "group-[.toast]:bg-primary group-[.toast]:text-primary-foreground",
+          actionButton: `relative group-[.toast]:bg-primary group-[.toast]:text-primary-foreground ${COARSE_HIT}`,
+          // It is placed on the corner by the library: no `relative`.
+          closeButton: CLOSE_HIT,
           cancelButton: "group-[.toast]:bg-muted group-[.toast]:text-muted-foreground",
         },
       }}

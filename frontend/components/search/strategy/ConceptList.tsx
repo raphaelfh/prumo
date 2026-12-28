@@ -41,7 +41,7 @@ interface ConceptListProps {
   saved: StrategyDraft['saved'];
   countOf: TermCounts['countOf'];
   figureOf: ConceptFigures['figureOf'];
-  /** The concepts are not all counted, for the person's quota. */
+  /** The concepts are not all counted, for the person's quota, and can be now. */
   quotaSpent: boolean;
   suggestions: Suggestions;
   closed: Closed;
@@ -213,7 +213,7 @@ export function ConceptList(props: ConceptListProps) {
           {unused.length > 0 && (
             <div className="grid gap-1">
               <p className="text-muted-foreground">{t('strategy', 'notUsed')}</p>
-              <div className="flex flex-wrap gap-1">
+              <div className="flex flex-wrap gap-2">
                 {unused.map((proposal) => {
                   const name = fill(t('strategy', 'use'), {name: proposal.name});
                   return (
@@ -241,10 +241,10 @@ export function ConceptList(props: ConceptListProps) {
               </div>
             </div>
           )}
-          <p className="text-xs text-muted-foreground">{t('strategy', 'sentTo')}</p>
         </>
       )}
-      <p className="text-xs text-muted-foreground">{t('strategy', 'meshCredit')}</p>
+      {/* For who can review, the notice of the results pane says it, with what is sent. */}
+      {!canReview && <p className="text-xs text-muted-foreground">{t('strategy', 'meshCredit')}</p>}
     </div>
   );
 }

@@ -12,6 +12,8 @@ type Schemas = components["schemas"];
 type Check = Schemas["PubmedCheckRead"];
 type Started = Schemas["SearchStarted"];
 type Counts = Schemas["TermCountsRead"];
+type ConceptCounts = Schemas["ConceptCounts"];
+type ConceptAsked = Schemas["ConceptCountsRequest"];
 type Known = Schemas["KnownArticlesRead"];
 type Headings = Schemas["MeshHeadingsRead"];
 type Records = Schemas["PubmedRecordsRead"];
@@ -22,11 +24,12 @@ export const TOTAL = 1234;
 
 /**
  * Ten records of the page asked. A title says its number and order, so that a new list is told from
- * the one before. The first has an abstract in sections, the second none, the third a title of 300
- * characters and a word of 180.
+ * the one before. The first has an abstract in sections, the fourth none, any other one of its own; the
+ * third has a title of 300 characters that ends in a word of 180.
  */
 function tenRecords({ order, page = 0 }: RecordsBody, count: number): Records {
-  const long = `${"a very long title ".repeat(20).slice(0, 120 - 1)} ${"x".repeat(180)}`;
+  const word = "x".repeat(180);
+  const filler = "a very long title ".repeat(20);
   return {
     count,
     not_shown: 0,
@@ -35,13 +38,17 @@ function tenRecords({ order, page = 0 }: RecordsBody, count: number): Records {
       const name = `Record ${n}, ${order} order`;
       return {
         pmid: String(40_000_000 + n),
-        title: index === 2 ? `${name}: ${long}`.slice(0, 300) : name,
+        title: index === 2 ? `${`${name}: ${filler}`.slice(0, 300 - 1 - word.length)} ${word}` : name,
         journal: "Journal of Test Animals",
         year: 2024,
         doi: `10.1000/test.${n}`,
         mesh: ["Animals", "Telemetry"],
         abstract:
-          index === 1 ? null : index === 0 ? "BACKGROUND: Fish were watched.\nMETHODS: They were counted twice." : "One plain paragraph.",
+          index === 3
+            ? null
+            : index === 0
+              ? "BACKGROUND: Fish were watched.\nMETHODS: They were counted twice."
+              : `One plain paragraph of record ${n}.`,
       };
     }),
   };
@@ -53,7 +60,8 @@ const OUTSIDE = [
   "**/api/v1/projects/*/searches/clinicaltrials/**",
   "**/api/v1/projects/*/searches/*/import",
   "**/api/v1/projects/*/imports/pubmed",
-  "**/api/v1/projects/*/search-strategy/concept-counts",
+  // Those of PubMed the test answers are added below: any other fails.
+  "**/api/v1/projects/*/searches/pubmed/**",
   "**/api/v1/projects/*/search-strategy/suggestions",
   "**/api/v1/projects/*/search-strategy/mesh/**",
   // The AI draft of the protocol.
@@ -68,13 +76,22 @@ async function answer(route: Route, data: unknown, status = 200): Promise<void> 
   await route.fulfill({ status, headers, json: { ok: true, data, trace_id: "e2e" } });
 }
 
-/** `runs`, `checks` and `records` hold what the page sent, in order. A run is stored nowhere: its import has nothing to track. */
+/** `runs`, `checks`, `records` and `concepts` hold what the page sent, in order. A run is stored nowhere: its import has nothing to track. */
 export async function pubmedRoute(
   page: Page,
-  { count = TOTAL, records }: { count?: number; records?: (body: RecordsBody) => Records } = {},
+  {
+    count = TOTAL,
+    records,
+    concept = () => ({ count: 500, without: 300 }),
+  }: { count?: number; records?: (body: RecordsBody) => Records; concept?: (id: string) => ConceptCounts } = {},
 ) {
   await onlyThisMachine(page);
-  const asked = { runs: [] as Schemas["PubmedRunQuery"][], checks: [] as string[], records: [] as RecordsBody[] };
+  const asked = {
+    runs: [] as Schemas["PubmedRunQuery"][],
+    checks: [] as string[],
+    records: [] as RecordsBody[],
+    concepts: [] as ConceptAsked[],
+  };
   // The route added last is asked first: these are what is left over.
   for (const outside of OUTSIDE) {
     await page.route(outside, async (route) => {
@@ -100,6 +117,11 @@ export async function pubmedRoute(
   await page.route("**/api/v1/projects/*/search-strategy/term-counts", async (route) => {
     const { terms } = route.request().postDataJSON() as Schemas["TermCountsRequest"];
     await answer(route, { counts: terms.map(() => ({ count, skipped: false, status: "counted" })) } satisfies Counts);
+  });
+  await page.route("**/api/v1/projects/*/search-strategy/concept-counts", async (route) => {
+    const body = route.request().postDataJSON() as ConceptAsked;
+    asked.concepts.push(body);
+    await answer(route, concept(body.concept_id) satisfies ConceptCounts);
   });
   await page.route("**/api/v1/projects/*/search-strategy/known-articles", (route) =>
     answer(route, { articles: [], checked_at: new Date().toISOString() } satisfies Known),

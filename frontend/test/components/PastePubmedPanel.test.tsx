@@ -1,5 +1,5 @@
 import {localToday} from '@/lib/search/sources';
-import {act, fireEvent, screen, waitFor, within} from '@testing-library/react';
+import {act, fireEvent, screen, waitFor} from '@testing-library/react';
 import {focusManager} from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import {delay, http, HttpResponse} from 'msw';
@@ -9,7 +9,19 @@ vi.mock('@/integrations/supabase/client', () => ({
   supabase: {auth: {getSession: async () => ({data: {session: {access_token: 'test-token'}}})}},
 }));
 
-import {clickTwice, LIST_PATH, renderSearch, searchRow, serveSearches, SEARCHES_URL} from '@/test/helpers/searchHarness';
+import {
+  addButton,
+  addSearch,
+  clickTwice,
+  LIST_PATH,
+  renderSearch,
+  rowAction,
+  rowActions,
+  SEARCHES_URL,
+  searchRow,
+  sentence,
+  serveSearches,
+} from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
@@ -73,32 +85,27 @@ function post(url: string, answer: () => Response | Promise<Response>) {
 const box = () => screen.getByRole('textbox', {name: 'PubMed query'});
 const noBox = () => screen.queryByRole('textbox', {name: 'PubMed query'});
 const button = (name: string | RegExp) => screen.getByRole('button', {name});
-const inHeader = () => within(screen.getByRole('banner'));
-/** The one button that opens the panel: in the empty state, or in the header once there is a search. */
-const openButton = () => screen.findByRole('button', {name: OPEN});
+const openPanel = () => addSearch(OPEN);
 const panelParam = () => new URLSearchParams(window.location.search).get('searchPanel');
 const back = () => act(async () => window.history.back());
 
 /** Opens the panel and types `text`. */
 async function openAndType(text = 'asthma') {
-  await userEvent.click(await openButton());
+  await openPanel();
   await userEvent.type(box(), text);
 }
 /** Types a query, checks it and waits for the result. */
 async function check(text = 'asthma', shown = /records on /) {
   await openAndType(text);
   await userEvent.click(button('Check on PubMed'));
-  return screen.findByText(shown);
+  return screen.findByText(sentence(shown));
 }
 
 describe('opening the panel', () => {
-  it('the empty state offers to paste a query, once: the header does with a list', async () => {
+  it('Add offers to paste a query, also with no search', async () => {
     serveSearches(() => []);
     renderSearch();
-    const inEmptyState = await openButton();
-    expect(inHeader().queryByRole('button', {name: OPEN})).toBeNull();
-
-    await userEvent.click(inEmptyState);
+    await openPanel();
     expect(panelParam()).toBe('paste');
     expect(box()).toHaveFocus();
 
@@ -122,7 +129,7 @@ describe('opening the panel', () => {
     const reads = serveSearches(() => [row], false);
     const open = reads.hold();
     renderSearch();
-    const writes = () => [OPEN, 'Try again', 'Run again'].flatMap((name) => screen.queryAllByRole('button', {name}));
+    const writes = () => ['Add files or log a search', 'More actions', 'Try again'].flatMap((name) => screen.queryAllByRole('button', {name}));
     expect(screen.getByTestId('search-list-skeleton')).toBeInTheDocument();
     expect(writes()).toEqual([]);
     open();
@@ -146,7 +153,7 @@ describe('opening the panel', () => {
     );
     await userEvent.type(box(), 'asthma');
     await userEvent.click(button('Check on PubMed'));
-    const result = await screen.findByText(/12 records on /);
+    const result = await screen.findByText(sentence(/12 records on /));
     expect(result.closest('[role="status"]')).not.toBeNull();
   });
 });
@@ -170,7 +177,7 @@ describe('checking', () => {
     );
     renderSearch();
     await check();
-    expect(screen.getByText(/^154,074 records on /)).toBeInTheDocument();
+    expect(screen.getByText(sentence(/^154,074 records on /))).toBeInTheDocument();
     expect(screen.getByText('"asthma"[MeSH Terms]')).toBeInTheDocument();
     expect(screen.getByText(/PubMed skipped 2 parts of the query/)).toBeInTheDocument();
     expect(screen.getByText('"xyz"[tiab]')).toBeInTheDocument();
@@ -200,7 +207,7 @@ describe('checking', () => {
 
     await userEvent.type(box(), ' AND child');
     expect(screen.getByText('You changed the query after this check. Check it again.')).toBeInTheDocument();
-    expect(screen.getByText(/12 records on /)).toBeInTheDocument();
+    expect(screen.getByText(sentence(/12 records on /))).toBeInTheDocument();
     expect(button('Run and import 12 records')).toBeDisabled();
 
     await userEvent.click(button('Check on PubMed'));
@@ -238,7 +245,7 @@ describe('running', () => {
     await openAndType('asthma{Enter}child');
     expect(checks.count + runs.count).toBe(0);
     await userEvent.click(button('Check on PubMed'));
-    await screen.findByText(/12 records on /);
+    await screen.findByText(sentence(/12 records on /));
     expect(checks.body).toEqual({query_text: 'asthma\nchild'});
     expect(runs.count).toBe(0);
 
@@ -312,7 +319,7 @@ describe('running', () => {
     expect(busy).toHaveFocus();
     await userEvent.keyboard('{Enter}');
     await act(async () => answer());
-    await screen.findByText(/12 records on /);
+    await screen.findByText(sentence(/12 records on /));
     expect(checks.count).toBe(1);
     expect(button('Check on PubMed')).toHaveFocus();
     expect(button('Check on PubMed')).toHaveAttribute('aria-disabled', 'false');
@@ -527,7 +534,7 @@ describe('from one panel straight to another', () => {
     [
       'Forward',
       async () => {
-        await userEvent.click(await openButton());
+        await openPanel();
         await another();
         await back();
         await userEvent.type(await screen.findByRole('textbox', {name: 'PubMed query'}), 'asthma');
@@ -558,7 +565,7 @@ describe('from one panel straight to another', () => {
       await userEvent.click(await screen.findByRole('button', {name: 'Leave without saving'}));
       await waitFor(() => expect(noBox()).toBeNull());
       expect(panelParam()).toBe('log');
-      await userEvent.click(await openButton());
+      await openPanel();
       expect(box()).toHaveValue('');
     });
   });
@@ -606,28 +613,28 @@ describe('rows', () => {
     expect(reads.count).toBe(before + 1);
   });
 
-  it('Run again opens the panel with the text of the row, unchecked', async () => {
+  it('Repeat the exact query opens the panel with the text of the row, unchecked', async () => {
     serveSearches(() => [failedRow({query_text: 'asthma AND child'}), searchRow()]);
     const checks = post(CHECK_URL, () => ok(checked()));
     renderSearch();
     await screen.findByRole('region', {name: 'Databases'});
-    expect(screen.getAllByRole('button', {name: 'Run again'})).toHaveLength(1);
-    await userEvent.click(button('Run again'));
+    expect(await rowActions('s1')).not.toContain('Repeat the exact query');
+    await rowAction('Repeat the exact query', 'new');
     expect(box()).toHaveValue('asthma AND child');
     expect(panelParam()).toBe('paste');
-    expect(screen.queryByText(/records on /)).toBeNull();
+    expect(screen.queryByText(sentence(/records on /))).toBeNull();
     expect(screen.queryByRole('button', {name: /Run and import/})).toBeNull();
     expect(checks.count).toBe(0);
   });
 
-  it('Run again asks before it replaces unsaved text', async () => {
+  it('Repeat the exact query asks before it replaces unsaved text', async () => {
     serveSearches(() => [failedRow({query_text: 'kept query'})]);
     renderSearch();
     await openAndType('mine');
-    await userEvent.click(button('Run again'));
+    await rowAction('Repeat the exact query');
     await userEvent.click(await screen.findByRole('button', {name: 'Keep editing'}));
     expect(box()).toHaveValue('mine');
-    await userEvent.click(button('Run again'));
+    await rowAction('Repeat the exact query');
     await userEvent.click(await screen.findByRole('button', {name: 'Leave without saving'}));
     await waitFor(() => expect(box()).toHaveValue('kept query'));
     expect(panelParam()).toBe('paste');
@@ -667,8 +674,8 @@ describe.each([
     await waitFor(() => expect(noBox()).toBeNull());
     expect(panelParam()).not.toBe('paste');
     // The text is gone with the panel.
-    if (new URLSearchParams(window.location.search).get('tab') === 'search') {
-      await userEvent.click(await openButton());
+    if (new URLSearchParams(window.location.search).get('tab') === 'articles') {
+      await openPanel();
       expect(box()).toHaveValue('');
     }
   });
@@ -678,21 +685,21 @@ describe('no question', () => {
   it('with an empty box', async () => {
     serveSearches(() => []);
     renderSearch();
-    await userEvent.click(await openButton());
+    await openPanel();
     await userEvent.click(button('Close'));
     await waitFor(() => expect(noBox()).toBeNull());
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
-  it('with the unedited text of Run again, which closing drops', async () => {
+  it('with the unedited text of Repeat the exact query, which closing drops', async () => {
     serveSearches(() => [failedRow()]);
     renderSearch();
     await screen.findByRole('region', {name: 'Databases'});
-    await userEvent.click(button('Run again'));
+    await rowAction('Repeat the exact query');
     await back();
     await waitFor(() => expect(noBox()).toBeNull());
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    await userEvent.click(await openButton());
+    await openPanel();
     expect(box()).toHaveValue('');
   });
 
@@ -712,28 +719,25 @@ describe('no question', () => {
 
 describe('focus', () => {
   it.each([
-    ['the header button', [searchRow()], true],
-    ['the empty state button', [], false],
-  ])('returns to %s on closing', async (_name, rows, header) => {
+    ['with a search', [searchRow()]],
+    ['with none', []],
+  ])('returns to Add on closing, %s', async (_name, rows) => {
     serveSearches(() => rows);
     renderSearch();
-    const opener = await openButton();
-    expect(screen.getByRole('banner').contains(opener)).toBe(header);
-    await userEvent.click(opener);
+    await openPanel();
     expect(box()).toHaveFocus();
     await userEvent.click(button('Close'));
-    await waitFor(() => expect(opener).toHaveFocus());
+    await waitFor(async () => expect(await addButton()).toHaveFocus());
   });
 });
 
-it('returns the focus to the header button after unsaved text is left', async () => {
+it('returns the focus to Add after unsaved text is left', async () => {
   serveSearches(() => [searchRow()]);
   renderSearch();
-  const opener = await openButton();
   await openAndType();
   await userEvent.click(button('Close'));
   await userEvent.click(await screen.findByRole('button', {name: 'Leave without saving'}));
-  await waitFor(() => expect(opener).toHaveFocus());
+  await waitFor(async () => expect(await addButton()).toHaveFocus());
 });
 
 it('a later try takes the notice of a search that did not start away', async () => {
@@ -774,7 +778,7 @@ it('the query never enters the URL or browser storage', async () => {
   await userEvent.click(button(/Run and import/));
   await waitFor(() => expect(noBox()).toBeNull());
   expect(seen()).not.toContain(marker);
-  await userEvent.click(button('Run again'));
+  await rowAction('Repeat the exact query');
   expect(box()).toHaveValue(marker);
   await userEvent.type(box(), 'x');
   await back();

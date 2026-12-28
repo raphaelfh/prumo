@@ -72,7 +72,7 @@ describe('Search view', () => {
     expect(await term()).toBeVisible();
     expect(screen.getByText(/Only reviewers and managers can change it/)).toBeVisible();
     expect(screen.queryByRole('textbox', {name: 'Add a term'})).toBeNull();
-    for (const name of ['Start over', 'Add a limit', 'Options for asthma', /^Run and import/, /^Suggest/]) {
+    for (const name of ['Start over', 'Add a limit', 'Options for asthma', /^Suggest/]) {
       expect(screen.queryByRole('button', {name})).toBeNull();
     }
   });

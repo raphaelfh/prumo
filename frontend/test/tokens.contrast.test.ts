@@ -171,16 +171,19 @@ describe.each(Object.entries(themes))('%s theme contrast', (name, t) => {
 
 /**
  * The soft fill of a concept in Search: page text and the number sit on it, the chip letter's hue is its ink.
- * A dimmed list paints text and fill at 60% over the page.
+ * A list of an earlier query changes neither: its marks keep the page's text colour.
  */
 describe.each(Object.entries(themes))('%s theme concept fills', (_name, t) => {
+  it('page text on the fill of a neutral concept is >= 4.5:1', () => {
+    expect(ratio(t.foreground, t.muted)).toBeGreaterThanOrEqual(4.5);
+  });
+
   describe.each(PICO)('%s', (element) => {
     const fill = () => t[`pico-${element}-soft`];
     const ink = () => t[`pico-${element}`];
 
     it(`page text on the ${element} fill is >= 4.5:1`, () => {
       expect(ratio(t.foreground, fill())).toBeGreaterThanOrEqual(4.5);
-      expect(ratio(tint(t.foreground, fill(), 0.6), fill()), 'earlier').toBeGreaterThanOrEqual(4.5);
       expect(ratio(t.foreground, tint(t.primary, fill(), 0.1)), 'selected').toBeGreaterThanOrEqual(4.5);
     });
 
@@ -190,12 +193,6 @@ describe.each(Object.entries(themes))('%s theme concept fills', (_name, t) => {
 
     it(`the ring on the ${element} fill is >= 3:1`, () => {
       expect(ratio(t.ring, fill())).toBeGreaterThanOrEqual(3);
-    });
-
-    it(`the number on the ${element} fill is >= 4.5:1 in a dimmed list`, () => {
-      const dimmed = (colour: Rgb) => tint(colour, t.background, 0.6);
-      expect(ratio(dimmed(t.foreground), dimmed(fill()))).toBeGreaterThanOrEqual(4.5);
-      expect(ratio(dimmed(t.foreground), dimmed(t.muted)), 'neutral').toBeGreaterThanOrEqual(4.5);
     });
 
     it(`the ${element} fill is a utility`, () => {

@@ -1,0 +1,29 @@
+/** What a person should know before the query on offer is run again: said above it in the box. */
+import {t} from '@/lib/copy';
+import {formatCalendarDate} from '@/lib/format-date';
+import {sameQuery} from '@/lib/protocol/searchState';
+import {fill} from '@/lib/reporting/fill';
+import type {QueryOnOffer} from '@/lib/search/queryOnOffer';
+import type {StrategyDocument} from '@/lib/search/strategyDocument';
+import type {SearchRow} from '@/services/searchService';
+
+const FULL_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** `document` is the strategy the offer was written from; `today` is `YYYY-MM-DD`. */
+export function updateNotes(
+  offer: QueryOnOffer,
+  document: StrategyDocument | null,
+  last: SearchRow,
+  today: string,
+): string[] {
+  const notes: string[] = [];
+  if (offer.from === 'working') notes.push(t('search', 'workingNotSaved'));
+  // A query that was not kept cannot be compared.
+  if (last.query_text && !sameQuery(offer.query, last.query_text)) notes.push(t('search', 'updateDiffers'));
+  // The limits of a text strategy are inside its query.
+  const end = document?.mode === 'blocks' ? document.limits?.dates?.to_date : null;
+  if (end && FULL_DATE.test(end) && end < today) {
+    notes.push(fill(t('search', 'updateEnds'), {date: formatCalendarDate(end)}));
+  }
+  return notes;
+}

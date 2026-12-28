@@ -26,6 +26,7 @@ interface Props {
 
 export function FlagOverlapDialog({projectId, articleId, flaggedIds, onOpenChange}: Props) {
   const create = useCreateFlag(projectId);
+  const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Article | null>(null);
   const [reason, setReason] = useState('');
   const pending = create.isPending;
@@ -53,6 +54,8 @@ export function FlagOverlapDialog({projectId, articleId, flaggedIds, onOpenChang
           currentId={articleId}
           linkedLabels={NO_STUDY_LABELS}
           excludeIds={flaggedIds}
+          query={query}
+          onQueryChange={setQuery}
           selectedId={selected?.id ?? null}
           onSelect={setSelected}
         />

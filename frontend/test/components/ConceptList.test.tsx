@@ -116,12 +116,12 @@ describe('ConceptList', () => {
     expect(screen.getByText('Write a name. Until then the last one is kept.')).toBeInTheDocument();
     await userEvent.type(box, 'Adults');
     await press('Add a concept');
-    expect(nameBox(concept('Concept 1'))).toHaveFocus();
-    await saved(api, [{name: 'Adults'}, {name: 'Concept 1'}]);
+    expect(nameBox(concept('Concept 2'))).toHaveFocus();
+    await saved(api, [{name: 'Adults'}, {name: 'Concept 2'}]);
     await openConcept('Adults');
     await press('Remove concept', concept('Adults'));
-    expect(conceptHeader('Concept 1')).toHaveFocus();
-    await saved(api, [{name: 'Concept 1'}]);
+    expect(conceptHeader('Concept 2')).toHaveFocus();
+    await saved(api, [{name: 'Concept 2'}]);
   });
 
   it('a heading is added with its narrower headings, and can be used without them', async () => {
@@ -224,7 +224,7 @@ describe('ConceptList', () => {
     expect(people.getAllByRole('button')).toEqual([conceptHeader('People')]);
     for (const name of ['Add a concept', 'Use Outcomes', 'Keywords of the protocol', 'Add sepsis'])
       expect(screen.queryByRole('button', {name})).toBeNull();
-    expect(screen.queryByText(/goes to the U\.S\. National Library/)).toBeNull();
+    expect(screen.queryByText(/both at the U\.S\. National Library/)).toBeNull();
   });
 
   it('the MeSH credit is shown', async () => {
@@ -237,7 +237,7 @@ describe('ConceptList', () => {
     const api = start(blocks(['People', []]));
     expect(
       await screen.findByText(
-        'A heading you look up goes to the U.S. National Library of Medicine (MeSH). A word you add goes to PubMed, to be checked and counted. Your name and e-mail are not sent.',
+        'Checking, counting or showing records sends the text to PubMed, and a heading you look up goes to MeSH, both at the U.S. National Library of Medicine. Your name and e-mail are not sent.',
       ),
     ).toBeVisible();
     expect(asked).toEqual([]);

@@ -222,6 +222,9 @@ ignore_names = [
     "exchange_refresh_token",
     "load_access_token",
     "revoke_token",
+    # MCP Extension protocol: read by the SDK, never by name
+    "identifier",
+    "methods",
 ]
 min_confidence = 60
 

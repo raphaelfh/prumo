@@ -359,7 +359,8 @@ without saying so. Each rule is checkable; the gates are named.
    plus ring, with the message wired through `aria-describedby`. Disabled: muted
    fill and muted text.
 5. **Size.** Default is `h-10` text-base/sm; settings, protocol and toolbar
-   forms use `size="sm"` (`h-8`, 13px, `px-2.5`). Never a height class.
+   forms use `size="sm"` (`h-8`, 13px, `px-2.5`; 44px and 16px on a coarse
+   pointer, by itself). Never a height class.
 6. **Text areas grow.** `Textarea` auto-sizes (`field-sizing: content`) from a
    one-row (`sm`, the height of the sm Input) or two-row minimum to a 24rem cap,
    then scrolls; `rows` is ignored by it. Where the property is unsupported

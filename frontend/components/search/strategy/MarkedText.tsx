@@ -32,7 +32,8 @@ export function MarkedText({text, earlier = NONE, find, signs}: MarkedTextProps)
             role="none"
             data-n={isFirst ? sign.number : undefined}
             className={cn(
-              'text-inherit rounded-t-[3px] border-b-2 px-0.5 box-decoration-clone',
+              // Over what dims the list of an earlier query (`EARLIER`): muted grey is too weak on a fill.
+              'text-foreground! rounded-t-[3px] border-b-2 px-0.5 box-decoration-clone',
               fill,
               line,
               isFirst && 'concept-number',

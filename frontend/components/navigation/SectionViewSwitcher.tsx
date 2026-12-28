@@ -111,7 +111,9 @@ export function SectionViewSwitcher() {
         ? t('navigation', 'viewsScreeningAria')
         : section === 'prisma'
           ? t('navigation', 'viewsReportingAria')
-          : t('navigation', 'viewsExtractionAria');
+          : section === 'articles'
+            ? t('articles', 'viewsLabel')
+            : t('navigation', 'viewsExtractionAria');
 
   return (
     <div className={cn('flex min-w-0 items-center', fold.wrapper)}>

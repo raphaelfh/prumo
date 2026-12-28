@@ -1,14 +1,16 @@
 /**
  * The Search view of the protocol page and Sources as the shell mounts them: a real history, the
  * header slot and the leave guard. They are two pages: going from one to the other unmounts the first.
+ * Articles, the other view of the page of Sources, is a text box here: Sources is kept, hidden, under it.
  * A test file that opens the Search view mocks `useAuth` itself.
  */
-import {act, render, screen, within} from '@testing-library/react';
+import {act, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {QueryClient, QueryClientProvider, type DefaultOptions} from '@tanstack/react-query';
 import {BrowserRouter, Route, Routes, useLocation, useNavigate} from 'react-router';
 import {http, HttpResponse} from 'msw';
 
+import {ArticlesPage} from '@/components/articles/ArticlesPage';
 import {LeaveGuardDialog} from '@/components/layout/LeaveGuardDialog';
 import {OldLinks} from '@/components/navigation/OldLinks';
 import {ProtocolPage} from '@/components/protocol/ProtocolPage';
@@ -17,8 +19,9 @@ import {HeaderActionsProvider, useHeaderActions} from '@/contexts/HeaderActionsC
 import {useGuardedAction, useGuardedNavigate} from '@/hooks/useLeaveGuard';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
 import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
-import {createProtocolServer} from '@/test/helpers/protocolFixtures';
+import {createProtocolServer, protocolQueryRead} from '@/test/helpers/protocolFixtures';
 import {server} from '@/test/mocks/server';
+import {articlesViewOf} from '@/lib/protocol/view';
 import type {ProtocolRead} from '@/lib/protocol/fields';
 import type {PubmedCheckRead, PubmedRecordsRead, SearchRow, SearchStarted} from '@/services/searchService';
 import type {StrategyDocument, Term} from '@/lib/search/strategyDocument';
@@ -37,7 +40,7 @@ type SuggestionStart = components['schemas']['SuggestionStart'];
 type SuggestionDecisions = components['schemas']['SuggestionDecisions'];
 
 export const SEARCHES_URL = '*/api/v1/projects/:projectId/searches';
-export const LIST_PATH = '/projects/p1?tab=search';
+export const LIST_PATH = '/projects/p1?tab=articles&articlesTab=sources';
 
 export const searchRow = (over: Partial<SearchRow> = {}): SearchRow => ({
   id: 's1',
@@ -77,6 +80,8 @@ export function serveSearches(searches: () => SearchRow[], canReview = true) {
   let gate: Promise<void> | null = null;
   const reads = {
     count: 0,
+    /** Answers instead of the list. */
+    fail: null as null | (() => Response),
     hold(): () => void {
       let open = () => {};
       gate = new Promise<void>((resolve) => (open = resolve));
@@ -90,7 +95,7 @@ export function serveSearches(searches: () => SearchRow[], canReview = true) {
     http.get(SEARCHES_URL, async () => {
       reads.count += 1;
       await gate;
-      return HttpResponse.json({ok: true, data: {searches: searches(), can_review: canReview}});
+      return reads.fail?.() ?? HttpResponse.json({ok: true, data: {searches: searches(), can_review: canReview}});
     }),
   );
   return reads;
@@ -381,23 +386,65 @@ export async function termAction(term: string, item: string): Promise<void> {
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 }
 
+/** The change is made after the menu has closed. */
+const chooseItem = async (entry: string) => {
+  await userEvent.click(await screen.findByRole('menuitem', {name: entry}));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+};
+
+export const ADD = 'Add files or log a search';
+/** Waits for the header's button that adds a search. */
+export const addButton = () => screen.findByRole('button', {name: ADD});
+/** Chooses an entry of the header's menu. */
+export async function addSearch(entry: string): Promise<void> {
+  await userEvent.click(await addButton());
+  await chooseItem(entry);
+}
+
+/** The run of that id; without one, whatever the page shows. */
+const runOf = (id?: string) =>
+  id === undefined ? screen : within(document.querySelector<HTMLElement>(`[data-search-id="${id}"]`)!);
+/** Chooses an item of a run's menu. */
+export async function rowAction(entry: string, id?: string): Promise<void> {
+  await userEvent.click(await runOf(id).findByRole('button', {name: 'More actions'}));
+  await chooseItem(entry);
+}
+/** What the menu of a run offers, in its order; closes it again. No menu: nothing. */
+export async function rowActions(id?: string): Promise<(string | null)[]> {
+  const menu = runOf(id).queryByRole('button', {name: 'More actions'});
+  if (!menu) return [];
+  await userEvent.click(menu);
+  const names = (await screen.findAllByRole('menuitem')).map((item) => item.textContent);
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => {
+    if (screen.queryByRole('menu')) throw new Error('the menu is open');
+  });
+  return names;
+}
+
+/** Reads the slot apart from the page, as `Topbar` does: a page under its reader would fill it again and again. */
+const Header = () => <header>{useHeaderActions()}</header>;
+
 function Shell() {
-  const actions = useHeaderActions();
   const go = useGuardedNavigate();
   const guarded = useGuardedAction();
   const navigate = useNavigate();
   const {pathname, search} = useLocation();
   const projectId = pathname.split('/')[2];
-  const tab = new URLSearchParams(search).get('tab');
+  const params = new URLSearchParams(search);
+  const tab = params.get('tab');
   return (
     <>
-      <header>{actions}</header>
+      <Header />
       <nav>
         <button type="button" onClick={() => go(STRATEGY_PATH)}>
           Strategy view
         </button>
         <button type="button" onClick={() => go(LIST_PATH)}>
           Sources view
+        </button>
+        <button type="button" onClick={() => go('/projects/p1?tab=articles')}>
+          Articles view
         </button>
         <button type="button" onClick={() => go(DOCUMENT_PATH)}>
           Document view
@@ -423,10 +470,24 @@ function Shell() {
       </nav>
       {/* Keyed as `ProjectView` does it. */}
       {tab === 'protocol' && <ProtocolPage key={projectId} projectId={projectId} projectName="Heart study" />}
-      {tab === 'search' && <SearchSection key={projectId} projectId={projectId} />}
+      {tab === 'articles' && (
+        <ArticlesPage
+          key={projectId}
+          view={articlesViewOf(params)}
+          articles={<input aria-label="Find an article" />}
+          sources={<SearchSection projectId={projectId} />}
+        />
+      )}
       <LeaveGuardDialog />
     </>
   );
+}
+
+/** A protocol of project p1 that names these databases and holds no query. */
+export function protocolNaming(...databases: string[]) {
+  const protocol = createProtocolServer();
+  protocol.query.read = protocolQueryRead({databases});
+  return protocol;
 }
 
 interface ProtocolOf {
@@ -450,7 +511,7 @@ export function renderSearch(path: string = LIST_PATH, {protocol = createProtoco
   window.history.replaceState(null, '', '/dashboard');
   window.history.pushState(null, '', path);
   const queryClient = new QueryClient({defaultOptions: {queries: {...queries, retry: false, gcTime: queries?.gcTime ?? 0}}});
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <HeaderActionsProvider>
@@ -463,6 +524,7 @@ export function renderSearch(path: string = LIST_PATH, {protocol = createProtoco
       </BrowserRouter>
     </QueryClientProvider>,
   );
+  return {...view, queryClient};
 }
 
 export const REGISTER_URL = '*/api/v1/projects/:projectId/searches/clinicaltrials';
@@ -638,3 +700,10 @@ export function serveSuggestions(initial: Partial<SuggestionsRead> = {}) {
   );
   return api;
 }
+
+/** A sentence whose number is an element of its own: the total of PubMed. */
+export const sentence = (says: RegExp) => (_: string, element: Element | null) =>
+  element?.tagName === 'P' && says.test(element.textContent ?? '');
+
+/** Around what is about an earlier query: all of it in the muted colour, which still reads. */
+export const EARLIER_LOOK = '[class~="**:text-muted-foreground"]';

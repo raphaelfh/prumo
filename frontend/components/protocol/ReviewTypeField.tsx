@@ -4,7 +4,6 @@ import {AiMark, describedBy, FieldError} from '@/components/protocol/FieldNotes'
 import {Button} from '@/components/ui/button';
 import {Label} from '@/components/ui/label';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
-import {COARSE_HIT} from '@/components/ui/touch';
 import type {ProtocolDocumentApi} from '@/hooks/protocol/useProtocolDocument';
 import {useProtocolField} from '@/hooks/protocol/useProtocolField';
 import {t} from '@/lib/copy';
@@ -60,7 +59,6 @@ export function ReviewTypeField({doc}: {doc: ProtocolDocumentApi}) {
           ref={trigger}
           id={id}
           size="sm"
-          className={`relative ${COARSE_HIT}`}
           aria-invalid={error ? 'true' : undefined}
           aria-describedby={[describedBy(id, aiDraft, error), hintId, unconfirmedId, onSaveId].filter(Boolean).join(' ') || undefined}
         >

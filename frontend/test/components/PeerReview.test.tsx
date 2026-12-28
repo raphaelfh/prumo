@@ -16,6 +16,7 @@ import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
 import {
   blocksStrategy,
   renderSearch,
+  sentence,
   servePubmed,
   serveSearches,
   serveStrategy,
@@ -87,7 +88,6 @@ afterEach(() => {
 describe('a peer review', () => {
   it('a review is saved with the query it is about', async () => {
     const api = start();
-    expect(await screen.findByText('Optional. Somebody else reads the query before it is run.')).toBeInTheDocument();
     await press('Record a review');
     expect(reviewer()).toHaveFocus();
     expect(day()).toHaveValue(localToday());
@@ -421,14 +421,13 @@ describe('the form', () => {
     expect(window.location.search).toContain('tab=prisma');
   });
 
-  it('a review half written stops neither the save nor the run', async () => {
+  it('a review half written does not stop the save', async () => {
     const api = start();
     await press('Record a review');
     await userEvent.type(reviewer(), 'Ana');
     await addWord('sepsis');
     await putCount(api, 1);
     await saved();
-    await waitFor(() => expect(button('Run and import 812 records')).toBeEnabled());
     expect(reviewer()).toHaveValue('Ana');
   });
 });
@@ -437,11 +436,12 @@ describe('Copy for review', () => {
   it('Copy for review copies plain text and says so', async () => {
     const write = clipboard();
     start();
-    await screen.findByRole('button', {name: 'Run and import 812 records'});
+    await screen.findByText(sentence(/^812 records on/));
     await settle(100);
     const asked: string[] = [];
     const hear = ({request}: {request: Request}) => void asked.push(request.url);
     server.events.on('request:start', hear);
+    await press('Record a review');
     await press('Copy for review');
     expect(await within(await section()).findByRole('status')).toHaveTextContent('Copied');
     expect(write).toHaveBeenCalledExactlyOnceWith(reviewText(ASTHMA, QUERY));
@@ -455,6 +455,7 @@ describe('Copy for review', () => {
     const said = vi.spyOn(toast, 'error');
     clipboard().mockRejectedValueOnce(new Error('denied'));
     start();
+    await press('Record a review');
     await press('Copy for review');
     await waitFor(() =>
       expect(said).toHaveBeenCalledWith('Could not copy to the clipboard. Check browser permissions and try again.'),
@@ -473,6 +474,17 @@ describe('Copy for review', () => {
     start(reviewed(RUI), {canReview: false});
     expect(await screen.findByText('Reviewed by Rui Lima on Feb 11, 2026')).toBeInTheDocument();
     expect(screen.getByText(EARLIER)).toBeInTheDocument();
+    noForm();
+    await press('Copy for review');
+    await waitFor(() => expect(write).toHaveBeenCalledWith(reviewText(ASTHMA, QUERY)));
+  });
+
+  it('a viewer copies a strategy that nobody reviewed, from the line of the title', async () => {
+    const write = clipboard();
+    start(ASTHMA, {canReview: false});
+    const row = await section();
+    expect(within(row).getByText('None')).toBeVisible();
+    expect(within(row).queryByText(/^Optional\./)).toBeNull();
     noForm();
     await press('Copy for review');
     await waitFor(() => expect(write).toHaveBeenCalledWith(reviewText(ASTHMA, QUERY)));

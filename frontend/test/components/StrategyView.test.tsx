@@ -83,10 +83,12 @@ describe('StrategyView', () => {
     expect(await screen.findByText('Saved')).toBeInTheDocument();
   });
 
-  it('with a saved strategy and no search, Build a search on Sources shows it and sends no PUT', async () => {
+  it('with a saved strategy and no search, Sources has a row for PubMed, and Search shows the strategy and sends no PUT', async () => {
     const api = start(LIST_PATH);
-    await screen.findByText('No search yet');
-    await press('Build a search');
+    const databases = within(await screen.findByRole('region', {name: 'Databases'}));
+    expect(databases.getByText('PubMed')).toBeInTheDocument();
+    expect(databases.getByText('Not searched')).toBeInTheDocument();
+    await press('Strategy view');
     expect(await findBox()).toHaveValue('asthma');
     await afterDelay();
     expect(api.puts).toHaveLength(0);
@@ -289,7 +291,7 @@ describe('StrategyView', () => {
     const answer = api.hold();
     await press('Sources view');
     await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 500});
-    await screen.findByText('No search yet');
+    await screen.findByRole('region', {name: 'Databases'});
     answer();
     await press('Strategy view');
     expect(await findBox()).toHaveValue('asthma more');

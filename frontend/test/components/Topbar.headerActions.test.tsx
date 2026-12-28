@@ -118,7 +118,7 @@ describe('Topbar left slot: the views start at a fixed place', () => {
         projects = [];
     });
 
-    it.each(['extraction', 'quality', 'prisma', 'screening'])(
+    it.each(['extraction', 'quality', 'prisma', 'screening', 'articles'])(
         '%s: same slot with a short name, a long name and every view',
         (section) => {
             for (const collapsed of [false, true]) {
@@ -166,7 +166,7 @@ describe('Topbar left slot: the views start at a fixed place', () => {
 
     it('without views the breadcrumb gets the free width and nothing stands in the centre', () => {
         projects = [{id: 'p1', name: 'Alpha'}];
-        render(<Harness path="/projects/p1?tab=articles" />);
+        render(<Harness path="/projects/p1?tab=overview" />);
         expect(leftSlot()).toHaveClass('min-w-0', 'flex-1');
         const right = screen.getByTestId('notification-center').parentElement!;
         expect(right).toHaveClass('ml-auto', 'shrink-0');

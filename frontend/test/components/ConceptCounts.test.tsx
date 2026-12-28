@@ -319,20 +319,23 @@ describe('whose figures', () => {
     expect(versions(pubmed)).toEqual([1, 2, 2]);
   });
 
-  it('after an edit the figure is dimmed and says earlier, until the new one', async () => {
+  it('after an edit the figure says earlier, until the new one', async () => {
     const {pubmed} = await start({concepts: THREE});
     await header('Outcome').findByText('500 records');
     pubmed.conceptCount = () => ({count: 7, without: 6});
     const answer = pubmed.hold('concepts');
     await addTo('People', 'wheeze');
-    expect(await header('People').findByText('500 records · earlier', {}, LATER)).toHaveClass('opacity-60');
+    expect(await header('People').findByText('500 records · earlier', {}, LATER)).toBeVisible();
     // The query without it is another once the save has landed.
-    expect(await group('People').findByText('Without this concept: 300 records · earlier', {}, LATER)).toHaveClass(
-      'opacity-60',
-    );
+    expect(await group('People').findByText('Without this concept: 300 records · earlier', {}, LATER)).toBeVisible();
+    // Muted is as light as a text may be: an opacity on it, or around it, would take it under the contrast it needs.
+    const blocks = screen.getAllByRole('group').filter((one) => one.querySelector('[data-concept-header]'));
+    const muted = blocks.flatMap((block) => [...block.querySelectorAll('.text-muted-foreground')]);
+    expect(muted.map((one) => one.textContent)).toContain('Without this concept: 300 records · earlier');
+    expect(muted.filter((one) => one.closest('[class^="opacity-"], [class*=" opacity-"]'))).toEqual([]);
     answer();
-    expect(await header('People').findByText('7 records')).not.toHaveClass('opacity-60');
-    expect(group('People').getByText('Without this concept: 6 records')).not.toHaveClass('opacity-60');
+    expect(await header('People').findByText('7 records')).toBeVisible();
+    expect(group('People').getByText('Without this concept: 6 records')).toBeVisible();
     await waitFor(() => expect(screen.queryByText(/earlier$/)).toBeNull());
   });
 
@@ -342,7 +345,7 @@ describe('whose figures', () => {
     strategy.next = {response: lostAnswer};
     await addTo('People', 'wheeze');
     // At once, before the save is even sent.
-    expect(header('People').getByText('500 records · earlier')).toHaveClass('opacity-60');
+    expect(header('People').getByText('500 records · earlier')).toBeVisible();
     await screen.findByText('Not saved', {}, LATER);
     expect(header('People').getByText('2 terms')).toBeVisible();
     expect(header('People').getByText('500 records · earlier')).toBeVisible();
@@ -372,7 +375,7 @@ describe('whose figures', () => {
     await screen.findByText('Saved');
     await settle();
     expect(pubmed.concepts).toHaveLength(2);
-    expect(header('People all').getByText('500 records')).not.toHaveClass('opacity-60');
+    expect(header('People all').getByText('500 records')).toBeVisible();
     await press('Record a review');
     await userEvent.type(screen.getByRole('textbox', {name: 'Reviewer'}), 'Ana');
     await press('Save');
@@ -381,7 +384,7 @@ describe('whose figures', () => {
     await settle();
     expect(strategy.stored?.document.peer_review).toMatchObject({name: 'Ana'});
     expect(pubmed.concepts).toHaveLength(2);
-    expect(header('People all').getByText('500 records')).not.toHaveClass('opacity-60');
+    expect(header('People all').getByText('500 records')).toBeVisible();
   });
 
   it('hidden, nothing is asked, and coming back asks once', async () => {

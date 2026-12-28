@@ -144,7 +144,7 @@ describe('the colour of a concept', () => {
     await press('Build from your question');
     await press('Add a concept');
     expect(fillOf('Population')).toBe('bg-pico-population-soft');
-    expect(fillOf('Concept 1')).toBe('bg-pico-outcomes-soft');
+    expect(fillOf('Concept 2')).toBe('bg-pico-outcomes-soft');
   });
 
   it('a renamed concept keeps its hue', async () => {
