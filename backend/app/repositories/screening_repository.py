@@ -404,7 +404,7 @@ class ScreeningRepository:
             any_of(ScreeningAssignment.id, assignment_ids),
             looked_up(
                 ScreeningDecision.assignment_id == ScreeningAssignment.id,
-                ScreeningDecision.reviewer_id == reviewer_id,
+                ScreeningDecision.reviewer_id.is_not_distinct_from(reviewer_id),
                 ScreeningDecision.decision != _WITHDRAWN,
             ),
         )

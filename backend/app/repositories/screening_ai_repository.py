@@ -15,8 +15,8 @@ from typing import Any, Literal
 from uuid import UUID
 
 from sqlalchemy import (
-    CTE,
     ColumnElement,
+    Lateral,
     Text,
     cast,
     func,
@@ -177,29 +177,31 @@ def _input_hash(article: type[Article]) -> ColumnElement[str]:
     return func.encode(func.sha256(func.convert_to(joined, "UTF8")), "hex")
 
 
-def _newest(project_id: UUID, phase: ScreeningPhase, identity: str | None) -> CTE:
-    """Each record's newest row under one identity. It compares no text."""
-    row = rows_of(ScreeningAiSuggestion, "run_id", ScreeningAiRun.id)
-    return (
-        select(row.assignment_id, row.outcome, row.match, row.created_at)
-        .select_from(ScreeningAiRun)
-        .join(row, true())
-        .where(
-            ScreeningAiRun.project_id == project_id,
-            ScreeningAiRun.phase == phase,
-            ScreeningAiRun.consent_id.is_not(None),
-            ScreeningAiRun.identity == identity,
-        )
-        .distinct(row.assignment_id)
-        .order_by(row.assignment_id, row.created_at.desc(), row.id.desc())
-        .cte("newest")
-        .prefix_with("MATERIALIZED", dialect="postgresql")
-    )
-
-
 class ScreeningAiRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
+
+    async def _newest(
+        self, project_id: UUID, phase: ScreeningPhase, identity: str | None
+    ) -> Lateral:
+        """The newest row under one identity of the assignment it is joined to, one lookup for
+        each: ``.join(newest, true())``. It compares no text."""
+        row, run = ScreeningAiSuggestion, ScreeningAiRun
+        runs = await self.db.scalars(
+            select(run.id).where(
+                run.project_id == project_id,
+                run.phase == phase,
+                run.consent_id.is_not(None),
+                run.identity == identity,
+            )
+        )
+        return (
+            select(row.outcome, row.match, row.created_at)
+            .where(row.assignment_id == ScreeningAssignment.id, any_of(row.run_id, runs.all()))
+            .order_by(row.created_at.desc(), row.id.desc())
+            .limit(1)
+            .lateral("newest")
+        )
 
     async def get_run(self, run_id: UUID) -> ScreeningAiRun | None:
         """The worker's by-id read: the Celery step carries nothing but the run id."""
@@ -314,26 +316,18 @@ class ScreeningAiRepository:
     ) -> PhaseProgress:
         """Over the live records of the phase. It compares no text, so it is cheap enough to be
         polled. A record selected elsewhere counts only when the AI read it."""
-        newest = _newest(project_id, phase, identity)
-        live = (
-            live_assignments(project_id, phase)
-            .with_only_columns(
-                ScreeningAssignment.id, selected_elsewhere(LIVE_ARTICLE).label("elsewhere")
-            )
-            .cte("live")
-            .prefix_with("MATERIALIZED", dialect="postgresql")
-        )
+        newest = await self._newest(project_id, phase, identity)
         outcome = newest.c.outcome
         stmt = (
-            select(
-                func.count().filter(or_(outcome.is_not(None), ~live.c.elsewhere)),
+            live_assignments(project_id, phase)
+            .outerjoin(newest, true())
+            .with_only_columns(
+                func.count().filter(or_(outcome.is_not(None), ~selected_elsewhere(LIVE_ARTICLE))),
                 func.count().filter(outcome == "read"),
                 func.count().filter(outcome == "no_abstract"),
                 func.count().filter(outcome == "failed"),
                 func.max(newest.c.created_at).filter(outcome == "read"),
             )
-            .select_from(live)
-            .outerjoin(newest, newest.c.assignment_id == live.c.id)
         )
         return PhaseProgress(*(await self.db.execute(stmt)).one())
 
@@ -442,10 +436,10 @@ class ScreeningAiRepository:
     ) -> tuple[int, int]:
         """How many live records were read under ``identity``, and how many of them match
         lower."""
-        newest = _newest(project_id, phase, identity)
+        newest = await self._newest(project_id, phase, identity)
         stmt = (
             live_assignments(project_id, phase)
-            .join(newest, newest.c.assignment_id == ScreeningAssignment.id)
+            .join(newest, true())
             .where(newest.c.outcome == "read")
             .with_only_columns(func.count(), func.count().filter(newest.c.match < match))
         )
@@ -457,10 +451,10 @@ class ScreeningAiRepository:
     ) -> dict[UUID, int]:
         """The match under ``identity`` of each live record that somebody kept or ruled on.
         Whether it is kept today is for ``screening_outcome.is_kept``."""
-        newest = _newest(project_id, phase, identity)
+        newest = await self._newest(project_id, phase, identity)
         stmt = (
             live_assignments(project_id, phase)
-            .join(newest, newest.c.assignment_id == ScreeningAssignment.id)
+            .join(newest, true())
             .where(
                 newest.c.outcome == "read",
                 or_(
