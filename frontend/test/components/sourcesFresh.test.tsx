@@ -3,6 +3,7 @@ import {act, screen, waitFor, within} from '@testing-library/react';
 import {focusManager, QueryClient} from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import {http, HttpResponse} from 'msw';
+import {toast} from 'sonner';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('@/integrations/supabase/client', () => ({
@@ -211,6 +212,25 @@ describe('the press', () => {
     expect(served.runs.bodies).toHaveLength(0);
     await userEvent.click(await runReady('Run and import 40 records'));
     await waitFor(() => expect(served.runs.bodies).toMatchObject([{query_text: 'new[tiab]', strategy_version: 5}]));
+  });
+
+  it('nothing was sent, and Articles is shown by then: one toast, and nothing on return', async () => {
+    const said = vi.spyOn(toast, 'error');
+    const served = start();
+    const run = await runReady();
+    newVersion(served);
+    const release = holdProtocol(served);
+    await userEvent.click(run);
+    await press('Articles view');
+    release();
+    await waitFor(() => expect(said).toHaveBeenCalled());
+    await press('Sources view');
+    await runReady('Run and import 40 records');
+    expect(said).toHaveBeenCalledTimes(1);
+    expect(said.mock.calls[0][0]).toContain('The query changed before this run. Nothing was run.');
+    expect(screen.queryByText(/^The query changed before this run/)).toBeNull();
+    expect(served.runs.bodies).toHaveLength(0);
+    said.mockRestore();
   });
 
   it('the same text under a newer version runs, with the newer version', async () => {

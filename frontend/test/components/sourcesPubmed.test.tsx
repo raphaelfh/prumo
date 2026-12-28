@@ -287,6 +287,23 @@ describe('when it is not run', () => {
     expect(pubmed.checks).toEqual([QUERY]);
   });
 
+  it('the protocol answers while Articles is shown: its query is counted only on return', async () => {
+    const protocol = protocolHolding();
+    let release = () => {};
+    protocol.query.hold = new Promise<void>((resolve) => (release = resolve));
+    const {pubmed} = start({protocol});
+    // The searches are on screen; PubMed has no row yet.
+    await screen.findByRole('region', {name: 'Registers'});
+    await userEvent.click(screen.getByRole('button', {name: 'Articles view'}));
+    protocol.query.hold = null;
+    release();
+    await settle();
+    expect(pubmed.checks).toEqual([]);
+    await userEvent.click(screen.getByRole('button', {name: 'Sources view'}));
+    await runReady();
+    expect(pubmed.checks).toEqual([QUERY]);
+  });
+
   it('hidden from the start of an answer, the new version is counted only on return', async () => {
     const {pubmed, protocol} = start();
     await runReady();
