@@ -74,7 +74,8 @@ export const readLine = ({read, total}: ScreeningAiProgressRead): string =>
 /** How many records are not read; null for none. */
 export function countLine(n: number, key: 'noAbstract' | 'notRead'): string | null {
   if (n === 0) return null;
-  return n === 1 ? say(`${key}One`) : say(key, {n: count(n)});
+  if (n === 1) return say(key === 'noAbstract' ? 'noAbstractOne' : 'notReadOne');
+  return say(key, {n: count(n)});
 }
 
 /** What the home's row says. `isShared`: two people decide, so there is no line. */
