@@ -123,8 +123,13 @@ describe.each(Object.entries(themes))('%s theme contrast', (name, t) => {
       expect(r).toBeGreaterThanOrEqual(floor ?? 4.5);
     });
 
-    it('page text on bg-<status>/10 is >= 4.5:1', () => {
-      expect(ratio(t.foreground, tint(t[s], t.background, 0.1))).toBeGreaterThanOrEqual(4.5);
+    it.each(['background', 'card', 'muted'])('page text on bg-<status>/10 is >= 4.5:1 over %s', (surface) => {
+      expect(ratio(t.foreground, tint(t[s], t[surface], 0.1))).toBeGreaterThanOrEqual(4.5);
+    });
+
+    // The pill of a source (SourceState.tsx): the icon takes the text token, the tint the fill's hue.
+    it.each(['background', 'card', 'muted'])('the state icon on its tint is >= 3:1 over %s', (surface) => {
+      expect(ratio(t[`${s}-text`], tint(t[s], t[surface], 0.1))).toBeGreaterThanOrEqual(3);
     });
   });
 

@@ -4,6 +4,7 @@ import {useId, useState} from 'react';
 
 import {PubmedPlan, type PubmedPlanSource} from '@/components/search/PubmedPlan';
 import {SearchListRow, type RowActions} from '@/components/search/SearchListRow';
+import {SourceState, StateIcon} from '@/components/search/SourceState';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {useIsNarrow} from '@/hooks/use-mobile';
@@ -135,7 +136,12 @@ export function SourceRow({group, ...props}: {group: SourceGroup} & SourceRowAct
             comparedWith={comparedWith}
             actions={updates ? actions : {...actions, onUpdate: undefined}}
           />
-          {earlierUnfinished && <p className="max-w-[36em] text-muted-foreground">{t('search', 'earlierUnfinished')}</p>}
+          {earlierUnfinished && (
+            <p className="flex max-w-[36em] items-start gap-1.5 text-muted-foreground">
+              <StateIcon tone="attention" />
+              {t('search', 'earlierUnfinished')}
+            </p>
+          )}
           {register && <div className="mt-1">{register}</div>}
           {/* Its searches are made on its own site: the next one is logged from here too. */}
           {source === 'ictrp' && log && <div className="mt-1">{log}</div>}
@@ -148,7 +154,7 @@ export function SourceRow({group, ...props}: {group: SourceGroup} & SourceRowAct
           {state === 'planned' && (
             <>
               <div className={cn('min-w-0 text-muted-foreground', isNarrow ? 'basis-full' : 'flex-1')}>
-                <p>{waitingWords(group)}</p>
+                <SourceState tone={group.planned ? 'planned' : 'plain'}>{waitingWords(group)}</SourceState>
                 {help && canReview && <p>{t('register', help)}</p>}
               </div>
               {register || (source !== 'pubmed' && log)}

@@ -4,6 +4,7 @@ import {useEffect, useId, type ReactNode} from 'react';
 
 import {IconButton} from '@/components/patterns/IconButton';
 import {ChoiceMenu, type Choice} from '@/components/search/ChoiceMenu';
+import {SourceState} from '@/components/search/SourceState';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {useIsNarrow} from '@/hooks/use-mobile';
@@ -234,7 +235,7 @@ export function SearchListRow({row, nameId: givenId, isLatest, comparedWith, act
   // Many rows have buttons of the same name: each is told apart by its search.
   const describedBy = `${nameId} ${dateId}`;
   const isNarrow = useIsNarrow();
-  const {text, notes} = rowStatus(row);
+  const {text, notes, tone} = rowStatus(row);
   const withdrawn = row.withdrawn_at !== null;
   const name = sourceRowName(row.source, row.source_label);
   const date = formatCalendarDate(row.searched_on);
@@ -261,7 +262,7 @@ export function SearchListRow({row, nameId: givenId, isLatest, comparedWith, act
             {row.reported_count ? fill(t('search', 'foundCount'), {n: row.reported_count.toLocaleString('en-US')}) : null}
           </span>
           <div className="min-w-0 max-w-[36em] break-words">
-            <p className={cn(withdrawn && 'text-muted-foreground')}>{text}</p>
+            <SourceState tone={tone}>{text}</SourceState>
             {notes.map((note, index) => (
               // Two files of one name make the same line, so the place is the key.
               <p key={index} className="text-muted-foreground">
