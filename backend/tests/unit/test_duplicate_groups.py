@@ -46,6 +46,7 @@ def _source(n: int, **fields: Any) -> CandidateSource:
         "authors": (),
         "volume": None,
         "pages": None,
+        "translated_titles": (),
         "work": None,
         "protected": fields.get("work") is not None,
         "has_pdf": False,
