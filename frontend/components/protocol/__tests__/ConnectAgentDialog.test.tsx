@@ -79,7 +79,7 @@ const again = () => screen.getByRole('button', {name: 'Connect another agent, or
 const STATES: [string, OAuthConnectionRead[], string][] = [
   ['none', [], 'None yet.'],
   ['editing', [row()], 'Claude can read and edit.'],
-  ['read-only', [row({scope: 'read'})], 'Claude can only read.'],
+  ['read-only', [row({scope: 'read'})], 'Claude can read, and send problem reports.'],
 ];
 
 beforeEach(() => vi.stubEnv('VITE_API_URL', 'https://api.test'));
@@ -99,7 +99,7 @@ describe('ConnectAgentDialog', () => {
     mount();
 
     await waitFor(() => expect(status()).toHaveTextContent('Cursor can read and edit.'));
-    expect(screen.getByText(/^Claude can only read\. To let it edit, connect prumo again from Claude/)).toBeInTheDocument();
+    expect(screen.getByText(/^Claude can read, and send problem reports\. To let it edit, connect prumo again from Claude/)).toBeInTheDocument();
     expect(screen.queryByText(/^More connections/)).toBeNull();
   });
 
@@ -114,7 +114,7 @@ describe('ConnectAgentDialog', () => {
     ]);
     mount();
 
-    expect(await screen.findByText('App A can only read.')).toBeInTheDocument();
+    expect(await screen.findByText('App A can read, and send problem reports.')).toBeInTheDocument();
     expect(screen.getByText('App B can read and edit.')).toBeInTheDocument();
     expect(screen.getByText('More connections: 2.')).toBeInTheDocument();
     expect(screen.queryByText(/App [CDE]/)).toBeNull();
@@ -208,7 +208,7 @@ describe('ConnectAgentDialog', () => {
     connections([row({scope: 'read'})]);
     mount();
 
-    await waitFor(() => expect(status()).toHaveTextContent('Claude can only read.'));
+    await waitFor(() => expect(status()).toHaveTextContent('Claude can read, and send problem reports.'));
     expect(screen.getByRole('link', {name: "Open Claude's connectors"})).toHaveAttribute('href', CLAUDE_CONNECTORS_URL);
     expect(screen.getByText(/connect prumo again from Claude and tick "Edit project setup"/)).toBeInTheDocument();
     expect(requestButtons()).toHaveLength(1);
@@ -295,7 +295,7 @@ describe('ConnectAgentDialog', () => {
   it('read-only with another app: the advice names it, and says where Claude does it', async () => {
     connections([row({scope: 'read', client_name: 'Cursor $&'})]);
     mount();
-    await waitFor(() => expect(status()).toHaveTextContent('Cursor $& can only read.'));
+    await waitFor(() => expect(status()).toHaveTextContent('Cursor $& can read, and send problem reports.'));
 
     expect(
       screen.getByText(
@@ -534,7 +534,7 @@ describe('ConnectAgentDialog', () => {
     connections([row({scope: 'read'})], 'fail');
     const user = userEvent.setup();
     mount();
-    await waitFor(() => expect(status()).toHaveTextContent('Claude can only read.'));
+    await waitFor(() => expect(status()).toHaveTextContent('Claude can read, and send problem reports.'));
     expect(requestButtons()).toHaveLength(1);
     await user.click(again());
     await user.click(screen.getByRole('radio', {name: 'Codex'}));

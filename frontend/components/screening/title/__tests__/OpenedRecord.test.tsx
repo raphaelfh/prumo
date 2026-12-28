@@ -16,7 +16,7 @@ vi.mock('@/services/articleScopeService', async () =>
   (await import('@/test/helpers/scopeMocks')).scopeServiceMock([], 'configured'),
 );
 
-import {config, fail, VIEWER} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+import {config, fail, VIEWER} from '@/components/screening/__tests__/screening.fixtures';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {ScreeningAssignmentRead, ScreeningConfigRead} from '@/services/screeningService';
 
@@ -274,13 +274,13 @@ describe('OpenedRecord: settling', () => {
     expect(state.rulings).toHaveLength(2);
   });
 
-  it('after the last of title/abstract comes the first of full text, in its own view', async () => {
+  it('after the last of title/abstract comes the first of full text, with its phase', async () => {
     backend({1: DIFFER}, {fullText: [listRow(3, {phase: 'full_text', assignment_id: 'f3', status: 'conflict'})]});
     mount(TWO, 'second_look&article=art1');
     await reading('Barros');
     await waitFor(() => expect(client.isFetching()).toBe(0)); // what comes next is in the full-text list
     key('i');
-    await waitFor(() => expect(address()).toBe('full_text&article=art3'));
+    await waitFor(() => expect(address()).toBe('second_look&article=art3&phase=full_text'));
   });
 
   it('there is no Maybe without a full-text step', async () => {

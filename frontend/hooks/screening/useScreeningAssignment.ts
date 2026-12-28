@@ -5,7 +5,7 @@ import {ApiError} from '@/integrations/api/client';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {fetchAssignment, type ScreeningAssignmentRead} from '@/services/screeningService';
 
-/** The record read, shared by the hook and the workspace's prefetch of the next records. */
+/** The record read, shared by the hook and the queue's prefetch of the next records. */
 export function assignmentQueryOptions(assignmentId: string) {
   return queryOptions({
     queryKey: screeningKeys.assignment(assignmentId),

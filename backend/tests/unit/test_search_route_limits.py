@@ -10,6 +10,7 @@ from app.api.v1.endpoints import (
 from app.services.search.quotas import (
     CHECKS,
     LOOKUPS,
+    RECORDS,
     REGISTER_CHECKS,
     REGISTER_WORDS,
     RUNS,
@@ -42,6 +43,11 @@ def test_every_search_route_has_a_limit() -> None:
 def test_the_check_limit_is_above_the_quota() -> None:
     (limit,) = limiter._route_limits[_name(pubmed_searches.check_pubmed_query)]
     assert limit.limit.amount == 60 > CHECKS.amount
+
+
+def test_the_records_limit_is_above_the_quota() -> None:
+    (limit,) = limiter._route_limits[_name(pubmed_searches.read_pubmed_records)]
+    assert limit.limit.amount == 60 > RECORDS.amount
 
 
 def test_the_run_limits_are_above_the_quota() -> None:

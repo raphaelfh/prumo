@@ -1,6 +1,6 @@
 /**
  * Every project article in one screening phase, as the caller may see it: the
- * workspace's list. Status and outcome are server-computed (and blind-safe), so
+ * lists and the queue. Status and outcome are server-computed (and blind-safe), so
  * a decision refetches this read rather than patching it.
  */
 import {queryOptions, useQuery} from '@tanstack/react-query';

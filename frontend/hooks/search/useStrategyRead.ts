@@ -13,8 +13,8 @@ export interface StrategyReading {
   page: StrategyPageRead | undefined;
   /** Why the strategy could not be read. */
   loadError: Error | null;
-  /** Reads the strategy and the searches list again. */
-  reload(): void;
+  /** Reads the strategy and the searches list again; ends when the strategy was read, or could not be. */
+  reload(): Promise<void>;
   /** `null`: nothing saved, or after the draft's `startOver`. */
   document: StrategyDocument | null;
   /** The version the draft started from, with its query text. */
@@ -84,9 +84,9 @@ export function useStrategyRead(projectId: string, enabled: boolean): StrategyRe
   return {
     page: query.data,
     loadError: query.error,
-    reload() {
-      void query.refetch();
+    async reload() {
       void queryClient.invalidateQueries({queryKey: screeningKeys.searches(projectId)});
+      await query.refetch();
     },
     document,
     saved,

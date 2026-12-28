@@ -9,8 +9,19 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}));
 
-import {assignmentFor, config, DECIDE_URL, ok, row, RECORDS_URL, VIEWER} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
+import {
+  assignmentFor,
+  config,
+  DECIDE_URL,
+  FT,
+  ftConfig,
+  ok,
+  RECORDS_URL,
+  row,
+  VIEWER,
+} from '@/components/screening/__tests__/screening.fixtures';
 import {AllRecords} from '@/components/screening/title/AllRecords';
+import {TooltipProvider} from '@/components/ui/tooltip';
 import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
 import type {AnswerQueue} from '@/lib/screening/answerQueue';
@@ -26,7 +37,7 @@ const BETA = row({article_id: 'art2', assignment_id: 'a2', queue_rank: 2, title:
 const GAMMA = row({article_id: 'art3', assignment_id: 'a3', queue_rank: 3, title: 'Gamma review'});
 
 const show = (overrides: Parameters<typeof config>[0] = {}) =>
-  renderList(<AllRecords projectId="p1" config={config(overrides)} />, 'all_records');
+  renderList(<AllRecords phase="title_abstract" projectId="p1" config={config(overrides)} />, 'all_records');
 
 const many = (count: number) =>
   Array.from({length: count}, (_, n) =>
@@ -166,6 +177,21 @@ describe('AllRecords', () => {
     expect(address().get('article')).toBe('art2');
   });
 
+  it('opening a record keeps which list it is, and nothing else of the place', async () => {
+    const user = userEvent.setup();
+    serveLists([ALPHA, BETA]);
+    renderList(<AllRecords phase="title_abstract" projectId="p1" config={config()} />, 'all_records', '&list=1&pdf=missing&read=1&phase=x&status=all');
+    await screen.findByRole('table');
+    await user.click(opener('Beta cohort'));
+    expect(Object.fromEntries(address())).toEqual({
+      tab: 'screening',
+      screeningTab: 'all_records',
+      list: '1',
+      pdf: 'missing',
+      article: 'art2',
+    });
+  });
+
   it('Space checks and unchecks the focused row, once per press, and opens nothing', async () => {
     const user = userEvent.setup();
     serveLists([ALPHA, BETA]);
@@ -208,7 +234,7 @@ describe('AllRecords', () => {
     renderList(
       <>
         <ShellKeys />
-        <AllRecords projectId="p1" config={config()} />
+        <AllRecords phase="title_abstract" projectId="p1" config={config()} />
       </>,
       'all_records',
     );
@@ -274,9 +300,17 @@ describe('AllRecords', () => {
   it('export holds the checked rows', async () => {
     const user = userEvent.setup();
     const blobs: Blob[] = [];
+    const names: string[] = [];
+    let isRevokedAtOnce: boolean | null = null;
     URL.createObjectURL = vi.fn((blob: Blob) => (blobs.push(blob), 'blob:x'));
-    URL.revokeObjectURL = vi.fn();
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const revoke = (URL.revokeObjectURL = vi.fn());
+    // Safari and Firefox cancel a download whose address is gone in the same task.
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      names.push(this.download);
+      queueMicrotask(() => {
+        isRevokedAtOnce = revoke.mock.calls.length > 0;
+      });
+    });
     serveLists([ALPHA, BETA, GAMMA]);
     show();
     await screen.findByRole('table');
@@ -285,6 +319,9 @@ describe('AllRecords', () => {
     const csv = await blobs[0].text();
     expect(csv.split('\r\n')).toHaveLength(2);
     expect(csv).toContain('art2');
+    expect(names).toEqual(['screening-records.csv']);
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:x'));
+    expect(isRevokedAtOnce).toBe(false);
   });
 
   it('shift-click checks a range, and the header box checks every shown row', async () => {
@@ -299,6 +336,52 @@ describe('AllRecords', () => {
     expect(screen.getByText('3 selected')).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', {name: 'Select all records'}));
     expect(screen.getByText('5 selected')).toBeInTheDocument();
+  });
+
+  it('⌘A checks only what the search shows, and Esc unchecks it', async () => {
+    const user = userEvent.setup();
+    serveLists([ALPHA, BETA, GAMMA]);
+    show();
+    await screen.findByRole('table');
+    await user.type(screen.getByPlaceholderText('Search records…'), 'beta');
+    await user.click(document.body);
+    await user.keyboard('{Meta>}a{/Meta}');
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByText(/selected/)).toBeNull();
+    expect(screen.getByRole('checkbox', {name: 'Select Beta cohort'})).not.toBeChecked();
+  });
+
+  it('a later read moves no focus, and a checked record that is gone is not counted', async () => {
+    const user = userEvent.setup();
+    serveLists([ALPHA, BETA, GAMMA]);
+    const {client} = show();
+    await screen.findByRole('table');
+    await user.click(screen.getByRole('checkbox', {name: 'Select Alpha trial'}));
+    await user.click(screen.getByRole('checkbox', {name: 'Select Beta cohort'}));
+    opener('Alpha trial').focus();
+    const box = screen.getByRole('checkbox', {name: 'Select Gamma review'});
+    box.focus();
+    serveLists([{...ALPHA, queue_rank: 9}, GAMMA]);
+    await act(() => client.refetchQueries());
+    await waitFor(() => expect(screen.queryByRole('button', {name: 'Beta cohort'})).toBeNull());
+    const [, first] = within(screen.getByRole('table')).getAllByRole('row');
+    expect(first).toHaveTextContent('Gamma review');
+    expect(box).toHaveFocus();
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+  });
+
+  it.each([1280, 390])('at %s says why a record is in nobody’s queue', async (at) => {
+    width.set(at);
+    serveLists([
+      row({held_as_duplicate: true}),
+      row({article_id: 'art2', assignment_id: 'a2', queue_rank: 2, title: 'Beta cohort', selected_elsewhere: true}),
+    ]);
+    show();
+    const line = (name: string) => opener(name).closest<HTMLElement>('[data-record-row]')!;
+    await screen.findByRole('button', {name: 'Alpha trial'});
+    expect(line('Alpha trial')).toHaveTextContent('Possible duplicate');
+    expect(line('Beta cohort')).toHaveTextContent('Selected elsewhere');
   });
 
   it('says when nothing matches the search, and clears it', async () => {
@@ -327,7 +410,7 @@ describe('AllRecords', () => {
     );
     let queue: AnswerQueue | undefined;
     function Holder() {
-      const held = useAnswerQueue('p1');
+      const held = useAnswerQueue('p1', 'title_abstract');
       useEffect(() => {
         queue = held.queue;
       }, [held.queue]);
@@ -336,22 +419,22 @@ describe('AllRecords', () => {
     renderList(
       <>
         <Holder />
-        <AllRecords projectId="p1" config={config()} />
+        <AllRecords phase="title_abstract" projectId="p1" config={config()} />
       </>,
       'all_records',
+      '&list=1&pdf=missing&phase=full_text&status=all',
     );
     await screen.findByRole('table');
-    expect(screen.queryByText('1 answer not saved.')).toBeNull();
+    expect(screen.queryByText('Title & abstract, not saved: Barros 2021.')).toBeNull();
     await act(async () => {
       void queue!.change(
         {id: 'a2', articleId: 'art2', name: 'Barros 2021', rank: 2},
         {decision: 'include'},
       );
     });
-    const line = await screen.findByText('1 answer not saved.', {}, {timeout: 5000});
+    const line = await screen.findByText('Title & abstract, not saved: Barros 2021.', {}, {timeout: 5000});
     await user.click(within(line).getByRole('button', {name: 'Retry'}));
-    expect(address().get('screeningTab')).toBe('title_abstract');
-    expect(address().get('article')).toBe('art2');
+    expect(Object.fromEntries(address())).toEqual({tab: 'screening', screeningTab: 'title_abstract', article: 'art2'});
   });
 
   it('keeps the list, its search and its focus when a later read fails', async () => {
@@ -399,5 +482,202 @@ describe('AllRecords', () => {
     server.use(http.get(RECORDS_URL, () => HttpResponse.json({ok: false, error: {code: 'X', message: 'Broke'}}, {status: 500})));
     show();
     expect(await screen.findByRole('button', {name: 'Try again'}, {timeout: 5000})).toBeInTheDocument();
+  });
+});
+
+describe('AllRecords at full text', () => {
+  const READ = row({...FT, title: 'Alpha trial', has_pdf: true, my_decision: 'exclude', status: 'excluded', outcome: 'exclude', my_exclusion_reason: 'Animal study', outcome_exclusion_reason: 'Animal study'});
+  const LOST = row({...FT, article_id: 'art2', assignment_id: 'a2', queue_rank: 2, title: 'Beta cohort', status: 'not_retrieved', my_decision: 'not_retrieved'});
+  const LEFT = row({...FT, article_id: 'art3', assignment_id: 'a3', queue_rank: 3, title: 'Gamma review'});
+  const FULL_ROWS = [READ, LOST, LEFT];
+
+  function showFull(rest = '&list=1', overrides: Parameters<typeof config>[0] = {}) {
+    return renderList(
+      <TooltipProvider>
+        <AllRecords phase="full_text" projectId="p1" config={ftConfig(overrides)} />
+      </TooltipProvider>,
+      'full_text',
+      rest,
+    );
+  }
+
+  /** The CSV files a person downloads, as text. */
+  function downloads() {
+    const blobs: Blob[] = [];
+    URL.createObjectURL = vi.fn((blob: Blob) => (blobs.push(blob), 'blob:x'));
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    return blobs;
+  }
+
+  it('has the PDF, my answer with its reason, and Not retrieved', async () => {
+    serveLists([], FULL_ROWS);
+    showFull();
+    const table = await screen.findByRole('table');
+    expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual([
+      '',
+      'Record',
+      'Year',
+      'Source',
+      'PDF',
+      'Your answer',
+    ]);
+    const [, read, lost, left] = within(table).getAllByRole('row');
+    expect(read).toHaveTextContent(/Alpha trial.*Added.*Exclude.*Animal study/);
+    expect(lost).toHaveTextContent(/Beta cohort.*Missing.*Not retrieved/);
+    expect(left).toHaveTextContent(/Gamma review.*Missing$/);
+  });
+
+  it('in a narrow list the PDF state goes under the title, so that the title keeps its room', async () => {
+    serveLists([], FULL_ROWS);
+    showFull();
+    const table = await screen.findByRole('table');
+    // jsdom has no layout: each state is there twice, and the width of the list shows one of them.
+    expect(within(table).getByRole('columnheader', {name: 'PDF'})).toHaveClass('hidden', '@2xl:table-cell');
+    const [, read, lost] = within(table).getAllByRole('row');
+    expect(within(read).getByText('PDF added')).toHaveClass('@2xl:hidden');
+    expect(within(lost).getByText('PDF missing')).toHaveClass('@2xl:hidden');
+  });
+
+  it('without an author the PDF state starts where the title starts', async () => {
+    serveLists([], [{...READ, first_author: null}]);
+    showFull();
+    const line = (await screen.findByText('PDF added')).parentElement!;
+    expect(line.children).toHaveLength(1);
+  });
+
+  it('Add PDFs has the focus again when its dialog closes', async () => {
+    serveLists([], FULL_ROWS);
+    showFull();
+    await userEvent.click(await screen.findByRole('button', {name: 'Add PDFs'}));
+    await screen.findByRole('dialog', {name: 'Add PDFs to full-text reports'});
+    // The list behind it takes no key.
+    fireEvent.keyDown(window, {key: 'x'});
+    expect(screen.queryByText('1 selected')).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Add PDFs'})).toHaveFocus());
+  });
+
+  it('a viewer reads the outcome with its reason, and adds nothing', async () => {
+    serveLists([], [{...READ, my_decision: null, my_exclusion_reason: null}]);
+    showFull('&list=1', VIEWER);
+    const table = await screen.findByRole('table');
+    expect(within(table).getAllByRole('row')[1]).toHaveTextContent(/Exclude.*Animal study/);
+    expect(screen.queryByRole('button', {name: /Add PDF/})).toBeNull();
+    expect(screen.getByRole('button', {name: 'Export excluded reports'})).toBeInTheDocument();
+  });
+
+  it('the filter and the search work together, and Back keeps both', async () => {
+    const user = userEvent.setup();
+    serveLists([], FULL_ROWS);
+    showFull();
+    await screen.findByRole('table');
+    const filter = () => screen.getByRole('button', {name: 'Missing PDFs (2)'});
+    expect(filter()).toHaveAttribute('aria-pressed', 'false');
+    await user.click(filter());
+    expect(address().toString()).toBe('tab=screening&screeningTab=full_text&list=1&pdf=missing');
+    expect(filter()).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', {name: 'Alpha trial'})).toBeNull();
+    await user.type(screen.getByPlaceholderText('Search records…'), 'gamma');
+    expect(screen.queryByRole('button', {name: 'Beta cohort'})).toBeNull();
+
+    await user.click(opener('Gamma review'));
+    expect(address().toString()).toBe('tab=screening&screeningTab=full_text&list=1&pdf=missing&article=art3');
+    await user.click(screen.getByRole('button', {name: 'Back to the list'}));
+    await waitFor(() => expect(opener('Gamma review')).toHaveFocus());
+    expect(screen.getByPlaceholderText('Search records…')).toHaveValue('gamma');
+    expect(filter()).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', {name: 'Beta cohort'})).toBeNull();
+
+    await user.click(filter());
+    expect(address().has('pdf')).toBe(false);
+  });
+
+  it('nothing matches: Clear filters takes the search and the PDF filter away', async () => {
+    const user = userEvent.setup();
+    serveLists([], FULL_ROWS);
+    showFull('&list=1&pdf=missing');
+    await screen.findByRole('table');
+    await user.type(screen.getByPlaceholderText('Search records…'), 'alpha');
+    expect(screen.getByText('No records match')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Clear filters'}));
+    expect(opener('Alpha trial')).toBeInTheDocument();
+    expect(address().toString()).toBe('tab=screening&screeningTab=full_text&list=1');
+  });
+
+  it('nothing without a PDF: one sentence, and the way to every record', async () => {
+    const user = userEvent.setup();
+    serveLists([], [READ]);
+    showFull('&list=1&pdf=missing');
+    expect(await screen.findByText('Every full text has a PDF.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Show all reports'}));
+    expect(opener('Alpha trial')).toBeInTheDocument();
+  });
+
+  it('an address with only the ones that have a PDF can be left', async () => {
+    const user = userEvent.setup();
+    serveLists([], FULL_ROWS);
+    showFull('&list=1&pdf=attached');
+    await screen.findByRole('table');
+    expect(screen.queryByRole('button', {name: 'Beta cohort'})).toBeNull();
+    await user.click(screen.getByRole('button', {name: 'Show all reports'}));
+    expect(opener('Beta cohort')).toBeInTheDocument();
+  });
+
+  it('export holds the checked rows, with reasons', async () => {
+    const user = userEvent.setup();
+    const blobs = downloads();
+    serveLists([], FULL_ROWS);
+    showFull();
+    await screen.findByRole('table');
+    await user.click(screen.getByRole('checkbox', {name: 'Select Alpha trial'}));
+    await user.click(screen.getByRole('button', {name: 'Export selected'}));
+    const csv = await blobs[0].text();
+    expect(csv.split('\r\n')).toHaveLength(2);
+    expect(csv).toContain('Animal study');
+  });
+
+  it('Export excluded reports holds all of them, whatever the filter', async () => {
+    const user = userEvent.setup();
+    const blobs = downloads();
+    serveLists([], FULL_ROWS);
+    showFull('&list=1&pdf=missing');
+    await screen.findByRole('table');
+    expect(screen.queryByRole('button', {name: 'Alpha trial'})).toBeNull();
+    await user.click(screen.getByRole('button', {name: 'Export excluded reports'}));
+    const csv = await blobs[0].text();
+    expect(csv.split('\r\n')).toHaveLength(2);
+    expect(csv).toContain('Alpha trial');
+    expect(csv).toContain('Animal study');
+  });
+
+  it('nothing kept yet: the way back to Title & abstract', async () => {
+    const user = userEvent.setup();
+    serveLists([ALPHA], []);
+    showFull('&list=1&pdf=missing');
+    await user.click(await screen.findByRole('button', {name: 'Title & abstract'}));
+    expect(address().toString()).toBe('tab=screening&screeningTab=title_abstract');
+  });
+
+  it('a list that did not load: one line and Retry', async () => {
+    const user = userEvent.setup();
+    server.use(http.get(RECORDS_URL, () => HttpResponse.json({ok: false, error: {code: 'X', message: 'Broke'}}, {status: 400})));
+    showFull();
+    expect(await screen.findByText('Could not load screening')).toBeInTheDocument();
+    serveLists([], FULL_ROWS);
+    await user.click(screen.getByRole('button', {name: 'Try again'}));
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+  });
+
+  it('at 390 the rows are cards with title, answer and PDF', async () => {
+    width.set(390);
+    serveLists([], FULL_ROWS);
+    showFull();
+    const card = (name: string) => opener(name).closest<HTMLElement>('[role="listitem"]')!;
+    await screen.findByRole('button', {name: 'Alpha trial'});
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(card('Alpha trial')).toHaveTextContent(/Alpha trial.*Animal study.*PDF added.*Exclude/);
+    expect(card('Beta cohort')).toHaveTextContent(/Beta cohort.*PDF missing.*Not retrieved/);
   });
 });

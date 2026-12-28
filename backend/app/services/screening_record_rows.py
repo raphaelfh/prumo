@@ -50,6 +50,7 @@ def _second_look(
                 reviewer_name=names.get(d.reviewer_id),
                 mine=d.reviewer_id == viewer_id,
                 decision=d.decision,
+                exclusion_reason=d.exclusion_reason,
             )
             for d in snapshot.decisions
         ],

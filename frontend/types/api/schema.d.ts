@@ -2281,6 +2281,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/searches/pubmed/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read Pubmed Records
+         * @description Ten records of the query, by relevance or at random. Nothing is saved to the project.
+         */
+        post: operations["read_pubmed_records_api_v1_projects__project_id__searches_pubmed_records_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/searches/{search_run_id}": {
         parameters: {
             query?: never;
@@ -4967,6 +4987,23 @@ export interface components {
         ApiResponse_PubmedCheckRead_: {
             /** @description Response data */
             data?: components["schemas"]["PubmedCheckRead"] | null;
+            /** @description Error details */
+            error?: components["schemas"]["ErrorDetail"] | null;
+            /**
+             * Ok
+             * @description Whether the operation succeeded
+             */
+            ok: boolean;
+            /**
+             * Trace Id
+             * @description Trace identifier
+             */
+            trace_id?: string | null;
+        };
+        /** ApiResponse[PubmedRecordsRead] */
+        ApiResponse_PubmedRecordsRead_: {
+            /** @description Response data */
+            data?: components["schemas"]["PubmedRecordsRead"] | null;
             /** @description Error details */
             error?: components["schemas"]["ErrorDetail"] | null;
             /**
@@ -11919,6 +11956,63 @@ export interface components {
             query_text: string;
         };
         /**
+         * PubmedRecord
+         * @description One record as PubMed holds it.
+         */
+        PubmedRecord: {
+            /** Abstract */
+            abstract: string | null;
+            /** Doi */
+            doi: string | null;
+            /** Journal */
+            journal: string | null;
+            /** Mesh */
+            mesh: string[];
+            /** Pmid */
+            pmid: string;
+            /** Title */
+            title: string;
+            /** Year */
+            year: number | null;
+        };
+        /**
+         * PubmedRecordsQuery
+         * @description A PubMed query and the ten of its records to read.
+         */
+        PubmedRecordsQuery: {
+            /**
+             * Order
+             * @description PubMed's relevance, or one random order that is fixed for each query.
+             * @enum {string}
+             */
+            order: "best" | "random";
+            /**
+             * Page
+             * @description Which ten of that order; 0 is the first.
+             */
+            page: number;
+            /** Query Text */
+            query_text: string;
+        };
+        /**
+         * PubmedRecordsRead
+         * @description At most ten records of a query, in the order asked; nothing is saved to the project.
+         */
+        PubmedRecordsRead: {
+            /**
+             * Count
+             * @description Every record PubMed has for the query.
+             */
+            count: number;
+            /**
+             * Not Shown
+             * @description Records of this page left out: a book, or one without details.
+             */
+            not_shown: number;
+            /** Records */
+            records: components["schemas"]["PubmedRecord"][];
+        };
+        /**
          * PubmedRunQuery
          * @description A PubMed query to run now, and the day it is where the person runs it.
          */
@@ -13542,6 +13636,8 @@ export interface components {
              * @enum {string}
              */
             decision: "include" | "exclude" | "maybe" | "not_retrieved";
+            /** Exclusion Reason */
+            exclusion_reason?: string | null;
             /** Mine */
             mine: boolean;
             /** Reviewer Name */
@@ -21272,6 +21368,74 @@ export interface operations {
                 content?: never;
             };
             /** @description NCBI_EMAIL unset */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    read_pubmed_records_api_v1_projects__project_id__searches_pubmed_records_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PubmedRecordsQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_PubmedRecordsRead_"];
+                };
+            };
+            /** @description A member without a reviewer role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a member of the project, or no such project */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A blank query, one over 50,000 characters or with NUL, a page outside 0 to 99, an unknown order or field, or a random order of more than 9,999 records (RANDOM_TOO_LARGE) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Over 20 record lists a minute */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PubMed did not answer within 40 s, or answered with an error */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description NCBI_EMAIL unset (NCBI_EMAIL_NOT_CONFIGURED); PubMed was not asked */
             503: {
                 headers: {
                     [name: string]: unknown;

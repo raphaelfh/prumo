@@ -130,6 +130,8 @@ guard that drifted or was never made.
   `LoadedAssignments.states`: the record reads `conflict` with `copies_differ` until a ruling made
   while the copy was merged into it (`ruled_while_merged`). A read serves `copies_differ` only to
   a caller whose status is `conflict`, and never the copy's answer.
+- **Which reasons a full-text answer may cite** → `project_ai_context.exclusion_reasons_for`,
+  and those that stand on the record (`ScreeningReviewService._check_reason`).
 - **Screening lock order:** project row, then the article's key
   (`DuplicateRepository.lock_articles`), then the title/abstract assignment, then the
   full-text one. Answer, undo, ruling and extraction creation take the project
@@ -199,6 +201,7 @@ guard that drifted or was never made.
 - **Counting a query in a source** → `search.preview.preview_search`
   (`docs/reference/search-preview.md`); it checks the reviewer role and the person's quota
   itself, and never commits the caller's session.
+- **Reading records of a query** → `search.records.read_records`; never EFetch from a route.
 - **The search strategy** is read and written only through `search.strategy`
   (`docs/reference/current-strategy.md`); its query text is made only by
   `search/render/pubmed.py`. Where a query stands in the protocol comes only from
@@ -280,7 +283,13 @@ guard that drifted or was never made.
   non-raising `is_project_manager` (false → `MANAGER_REQUIRED`). It maps
   the booleans, never `ensure_*` (their 403s differ only in detail text).
   Register tools through `@agent_tool`, never the SDK's `@mcp.tool()`; no
-  tool re-checks membership or role.
+  tool re-checks membership or role. A `requires="read"` tool that writes
+  (`send_feedback`) states all five rule fields, with `project_arg=None` and
+  `role="member"`: no membership is checked, so it may touch only the
+  caller's own rows. After changing a tool or prompt, read
+  `app/api/mcp/skill/SKILL.md` and run
+  `uv run python -m scripts.mcp_guide_surface`;
+  `test_mcp_guide_current.py` names what changed.
 - **Scope goes in the WHERE clause**, never a compare after `db.get` /
   `get_by_id`. A scoped SELECT never locks a foreign row, and makes
   "missing" and "foreign" indistinguishable — no existence oracle.

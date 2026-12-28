@@ -40,11 +40,15 @@ def _html(file: str = "draft_review.html") -> str:
     return Path(mcp_apps.__file__).with_name(file).read_text(encoding="utf-8")
 
 
-async def test_only_the_two_apps_are_listed(mcp_client, pat_primary_read):
+async def test_only_the_apps_and_the_guide_are_listed(mcp_client, pat_primary_read):
     async with mcp_client(pat_primary_read) as client:
         listed = await client.list_resources()
 
-    assert {str(r.uri) for r in listed.resources} == {_DRAFT_REVIEW, _AI_RUN}
+    assert {str(r.uri) for r in listed.resources} == {
+        _DRAFT_REVIEW,
+        _AI_RUN,
+        "skill://prumo/SKILL.md",
+    }
 
 
 @pytest.mark.parametrize("uri", [_DRAFT_REVIEW, _AI_RUN])

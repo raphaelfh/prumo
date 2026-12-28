@@ -1,9 +1,11 @@
 /** The search strategy: the ways in, the document, how its saving goes, a conflict, and PubMed beside it. */
 import {useRef, useState, type ReactNode} from 'react';
+import {createPortal} from 'react-dom';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
 import {ConceptList} from '@/components/search/strategy/ConceptList';
 import {LimitsSection} from '@/components/search/strategy/LimitsSection';
+import {PeerReview} from '@/components/search/strategy/PeerReview';
 import {ReusedSources} from '@/components/search/strategy/ReusedSources';
 import {StrategyCheckPane} from '@/components/search/strategy/StrategyCheckPane';
 import {StartOverDialog} from '@/components/search/strategy/StartOverDialog';
@@ -12,17 +14,20 @@ import {StrategyConflictDialog} from '@/components/search/strategy/StrategyConfl
 import {StrategySkeleton} from '@/components/search/strategy/StrategySkeleton';
 import {StrategyStart} from '@/components/search/strategy/StrategyStart';
 import {TextStrategyEditor} from '@/components/search/strategy/TextStrategyEditor';
+import {TotalBar} from '@/components/search/strategy/TotalBar';
 import {Button} from '@/components/ui/button';
+import {useConceptCounts} from '@/hooks/search/useConceptCounts';
 import {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
-import {useStrategyCheck} from '@/hooks/search/useStrategyCheck';
+import {isOutdated, useStrategyCheck} from '@/hooks/search/useStrategyCheck';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useSuggestions} from '@/hooks/search/useSuggestions';
 import {useTermCounts} from '@/hooks/search/useTermCounts';
 import type {OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur, focusedOpener, returnFocus} from '@/lib/dialogOpener';
-import {runErrorMessage, splitAdvice, strategyReadMessage, strategySaveMessage} from '@/lib/search/searchErrors';
-import {newBlocksStrategy} from '@/lib/search/strategyDocument';
+import {scrollIntoPane} from '@/lib/runs/paneScroll';
+import {isRateLimited, runErrorMessage, splitAdvice, strategyReadMessage, strategySaveMessage} from '@/lib/search/searchErrors';
+import {conceptsWithTerm, newBlocksStrategy} from '@/lib/search/strategyDocument';
 
 interface StrategyViewProps {
   projectId: string;
@@ -38,21 +43,26 @@ interface StrategyViewProps {
   protocolSlot?: ReactNode;
   /** Beside a strategy the slot holds the filled button of the view. */
   primaryInSlot?: boolean;
+  /** Where the bar with the total is drawn: under what scrolls. */
+  barSlot: HTMLElement | null;
 }
 
 /** Outside the component: there the React Compiler reads a call named `use...` as a hook. */
 const takeTheirs = (draft: StrategyDraft) => draft.useTheirs();
 
 export function StrategyView(props: StrategyViewProps) {
-  const {projectId, draft, visible, onWrite, questionUnsaved, onUnfinished, protocolSlot, primaryInSlot} = props;
+  const {projectId, draft, visible, onWrite, questionUnsaved, onUnfinished, protocolSlot, primaryInSlot, barSlot} = props;
   const {page, document: strategyDocument, saved, state, conflict, revision} = draft;
   // *Paste a PubMed query*: an editor with no document until a good query is in it.
   const [pasting, setPasting] = useState<number | null>(null);
   const [startingOver, setStartingOver] = useState(false);
   // The conflict whose dialog was closed without a choice.
   const [dismissed, setDismissed] = useState<StrategyDraft['conflict']>(null);
+  // The concept that the person opened: `undefined` while nobody chose, `null` once they closed it.
+  const [chosen, setChosen] = useState<string | null | undefined>(undefined);
   const root = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLButtonElement>(null);
+  const pane = useRef<HTMLElement>(null);
   const statusLine = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const run = useRunPubmedQuery(projectId, {
@@ -67,13 +77,35 @@ export function StrategyView(props: StrategyViewProps) {
   const settled = !check.checking && (check.failed !== null || check.askedText === queryText);
   // A draft on its way to the server is counted once it is there; one that failed or conflicts is not.
   const onItsWay = draft.unsaved ? state === 'waiting' || state === 'saving' : queryText !== null;
-  const counts = useTermCounts(
+  const asking = !canAsk || !onItsWay ? 'never' : !draft.unsaved && settled ? 'now' : 'soon';
+  const termCounts = useTermCounts(
     projectId,
     strategyDocument?.mode === 'blocks' ? strategyDocument.concepts.flatMap((concept) => concept.terms) : [],
-    !canAsk || !onItsWay ? 'never' : !draft.unsaved && settled ? 'now' : 'soon',
+    asking,
   );
+  const figures = useConceptCounts(projectId, {
+    saved,
+    unsaved: draft.unsaved ? strategyDocument : null,
+    conceptIds: conceptsWithTerm(strategyDocument),
+    asking,
+    visible,
+    onChanged: draft.reload,
+  });
+  // One *Count again* for both.
+  const counts = {
+    countOf: termCounts.countOf,
+    canCountAgain: termCounts.canCountAgain || figures.canCountAgain,
+    closed: figures.reading ? t('strategy', 'countClosedReading') : null,
+    countAgain() {
+      termCounts.countAgain();
+      figures.countAgain();
+    },
+  };
 
   const concepts = strategyDocument?.mode === 'blocks' ? strategyDocument.concepts : null;
+  // By its id, never its place: another version may reorder them, or lack it.
+  const openId =
+    chosen === null ? null : ((concepts?.find(({id}) => id === chosen) ?? concepts?.[0])?.id ?? null);
   // After a changed strategy it is read again: the next press is about the version then on screen.
   const suggestions = useSuggestions(projectId, visible && canAsk && concepts !== null, draft.reload);
   // A concept with a run open says it itself.
@@ -111,7 +143,7 @@ export function StrategyView(props: StrategyViewProps) {
 
   return (
     // Long text without spaces wraps anywhere, so that no column grows past the view.
-    <div ref={root} className="@container/strategy space-y-3 p-2 text-[13px] wrap-anywhere">
+    <div ref={root} className="space-y-3 p-2 text-[13px] wrap-anywhere">
       {!canReview && <p className="max-w-[36em] text-muted-foreground">{t('strategy', 'readOnly')}</p>}
       {conflict && (
         <div role="status" className="flex max-w-[36em] flex-wrap items-center gap-x-2 text-destructive">
@@ -181,9 +213,11 @@ export function StrategyView(props: StrategyViewProps) {
                   queryText={queryText}
                   counts={counts}
                   canReview={canReview}
+                  visible={visible}
                   onUnfinished={onUnfinished}
                   protocolSlot={protocolSlot}
                   primaryInSlot={primaryInSlot}
+                  paneRef={pane}
                 />
               )
             }
@@ -196,12 +230,17 @@ export function StrategyView(props: StrategyViewProps) {
                 page={page}
                 saved={saved}
                 countOf={counts.countOf}
+                figureOf={figures.figureOf}
+                // The pane says it of the total, and has the button it names.
+                quotaSpent={figures.quotaSpent && counts.canCountAgain && !isRateLimited(check.failed)}
                 suggestions={suggestions}
                 closed={
                   state === 'conflict' || state === 'failed' ? state : state !== 'saved' || draft.unsaved ? 'saving' : null
                 }
                 locked={conflict !== null}
                 visible={visible}
+                openId={openId}
+                onOpen={setChosen}
                 onEdit={draft.edit}
                 onUnfinished={onUnfinished}
               />
@@ -258,10 +297,37 @@ export function StrategyView(props: StrategyViewProps) {
                 onUnfinished={onUnfinished}
               />
             )}
+            {strategyDocument && (
+              <PeerReview
+                // As the sources: a review half written stays over any version.
+                document={strategyDocument}
+                saved={saved}
+                unsaved={draft.unsaved}
+                canReview={canReview}
+                locked={conflict !== null}
+                onEdit={draft.edit}
+                onUnfinished={onUnfinished}
+              />
+            )}
           </StrategyColumns>
         </>
       )}
       {!strategyDocument && protocolSlot}
+      {barSlot &&
+        canReview &&
+        strategyDocument &&
+        createPortal(
+          <TotalBar
+            check={check}
+            outdated={isOutdated(check, queryText, draft.unsaved)}
+            onSee={() => {
+              if (!pane.current) return;
+              scrollIntoPane(pane.current, 'start');
+              focusableUntilBlur(pane.current)?.focus({preventScroll: true});
+            }}
+          />,
+          barSlot,
+        )}
       <StartOverDialog
         // A dialog is not hidden with the view: it waits.
         open={visible && startingOver}
@@ -269,6 +335,7 @@ export function StrategyView(props: StrategyViewProps) {
         onConfirm={() => {
           setStartingOver(false);
           setPasting(null);
+          setChosen(undefined);
           draft.startOver();
         }}
         onCloseAutoFocus={(event) =>

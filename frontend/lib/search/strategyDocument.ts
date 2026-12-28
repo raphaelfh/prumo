@@ -15,11 +15,15 @@ export type TextStrategy = components['schemas']['TextStrategy'];
 type Concept = components['schemas']['Concept'];
 export type Term = Concept['terms'][number];
 type ConceptProposal = components['schemas']['ConceptProposal'];
+type PeerReview = components['schemas']['PeerReview'];
 
 const NO_LIMITS = {dates: null, languages: null, types: null, humans: null};
 
 /** In a term or heading a run of spaces is one; everywhere else only the ends are trimmed. */
 export const collapse = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+/** What the server strips from the ends of a text: `trim` leaves U+0085 (next line), and a document stored without it would never be the one sent. */
+const strip = (text: string) => text.replace(/^[\s\u0085]+|[\s\u0085]+$/g, '');
 
 const termToSave = (term: Term): Term =>
   term.kind === 'mesh'
@@ -27,21 +31,23 @@ const termToSave = (term: Term): Term =>
     : {...term, text: collapse(term.text)};
 
 const reasoned = <T extends {reason: string}>(limit: T | null | undefined) =>
-  limit ? {...limit, reason: limit.reason.trim()} : null;
+  limit ? {...limit, reason: strip(limit.reason)} : null;
 
-export function documentToSave(document: StrategyDocument): StrategyDocument {
+export function documentToSave({peer_review: review, ...document}: StrategyDocument): StrategyDocument {
   const shared = {
+    // `QueryText` is not stripped. Without a review an older prumo reads no key it does not know.
+    ...(review && {peer_review: {...review, name: strip(review.name), note: strip(review.note ?? '') || null}}),
     known_articles: document.known_articles.map((article) =>
       article.kind === 'doi' ? {...article, value: article.value.toLowerCase()} : article,
     ),
     reused: document.reused.map((source) => ({
       ...source,
-      note: source.note.trim(),
-      reference: source.reference.trim(),
+      note: strip(source.note),
+      reference: strip(source.reference),
     })),
   };
   if (document.mode === 'text') {
-    return {...document, ...shared, limits_note: document.limits_note?.trim() || null};
+    return {...document, ...shared, limits_note: strip(document.limits_note ?? '') || null};
   }
   const {dates, languages, types, humans} = {...NO_LIMITS, ...document.limits};
   return {
@@ -49,7 +55,7 @@ export function documentToSave(document: StrategyDocument): StrategyDocument {
     ...shared,
     concepts: document.concepts.map((concept) => ({
       ...concept,
-      name: concept.name.trim(),
+      name: strip(concept.name),
       element: concept.element ?? null,
       terms: concept.terms.map(termToSave),
     })),
@@ -62,9 +68,47 @@ export function documentToSave(document: StrategyDocument): StrategyDocument {
   };
 }
 
+/** With a review the document is version 2; without one it is version 1 and has no key for it. */
+export function withPeerReview<D extends StrategyDocument>(document: D, review: PeerReview | null): D {
+  if (review) return {...document, version: 2, peer_review: review};
+  const without: D = {...document, version: 1};
+  delete without.peer_review;
+  return without;
+}
+
 /** Whether the server would store the two the same; the order of keys does not count. */
 export function sameDocument(a: StrategyDocument, b: StrategyDocument): boolean {
   return hashKey([documentToSave(a)]) === hashKey([documentToSave(b)]);
+}
+
+/** The ids of its concepts that have a term, in order: those of its query. */
+export const conceptsWithTerm = (document: StrategyDocument | null): string[] =>
+  document?.mode === 'blocks'
+    ? document.concepts.filter((concept) => concept.terms.length > 0).map((concept) => concept.id)
+    : [];
+
+/** From three concepts on, the query without one says more than the others alone; the server counts it from there. */
+export const canCompare = (document: StrategyDocument | null): boolean => conceptsWithTerm(document).length >= 3;
+
+/** What PubMed is asked about a concept: its own terms, or all the query but them. Names and reasons are no part of it. */
+function askedOf(document: StrategyDocument, id: string) {
+  const stored = documentToSave(document);
+  if (stored.mode !== 'blocks') return null;
+  const others = stored.concepts.filter((concept) => concept.id !== id && concept.terms.length > 0);
+  const limits = Object.entries(stored.limits ?? {}).map(([kind, limit]) => [kind, limit && {...limit, reason: ''}]);
+  return {
+    alone: stored.concepts.find((concept) => concept.id === id)?.terms ?? [],
+    without: [others.map((concept) => concept.terms), limits],
+  };
+}
+
+/** Which figures of a concept are about the one document as about the other. */
+export function sameFigures(a: StrategyDocument, b: StrategyDocument, id: string): {count: boolean; without: boolean} {
+  const [one, other] = [askedOf(a, id), askedOf(b, id)];
+  return {
+    count: hashKey([one?.alone]) === hashKey([other?.alone]),
+    without: hashKey([one?.without]) === hashKey([other?.without]),
+  };
 }
 
 /** Whether there is anything to search PubMed for. */
@@ -97,19 +141,17 @@ const PROBLEM_COPY = {
   empty: 'termEmpty',
   long: 'termLong',
   characters: 'termCharacters',
-  nearby: 'nearbyRefused',
 } as const;
 type TermProblem = keyof typeof PROBLEM_COPY;
 
 /** What the person reads under the box of a refused term. */
 export const termProblemMessage = (problem: TermProblem): string => t('strategy', PROBLEM_COPY[problem]);
 
-export function termProblem(text: string, kind: 'word' | 'nearby'): TermProblem | null {
+export function termProblem(text: string): TermProblem | null {
   const term = collapse(text);
   if (/["[\]]/.test(term)) return 'characters';
   if (!/[\p{L}\p{N}]/u.test(term)) return 'empty';
-  if (tooLong(term)) return 'long';
-  return kind === 'nearby' && !canBeNearby(term) ? 'nearby' : null;
+  return tooLong(term) ? 'long' : null;
 }
 
 /** A heading is its descriptor, with or without the narrower ones; a text has no case in PubMed. */
@@ -139,7 +181,8 @@ const numbered = (n: number) => fill(t('strategy', 'numberedConcept'), {n});
 
 export function addConcept(document: BlocksStrategy, proposal: ConceptProposal | null): BlocksStrategy {
   if (document.concepts.length >= MAX_CONCEPTS) return document;
-  let n = 1;
+  // The number of its place, as its header has it.
+  let n = document.concepts.length + 1;
   while (document.concepts.some((concept) => concept.name.trim() === numbered(n))) n += 1;
   const added = newConcept(proposal?.name ?? numbered(n), proposal?.element ?? null);
   return {...document, concepts: [...document.concepts, added]};

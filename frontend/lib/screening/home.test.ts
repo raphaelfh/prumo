@@ -1,6 +1,14 @@
 import {beforeEach, describe, expect, it} from 'vitest';
 
-import {homeCounts, isNewRecords, lastAnswers, lastRecord, rememberDone, whoDecides} from '@/lib/screening/home';
+import {
+  hasFullTextStep,
+  homeCounts,
+  isNewRecords,
+  lastAnswers,
+  lastRecord,
+  rememberDone,
+  whoDecides,
+} from '@/lib/screening/home';
 import type {ScreeningConfigRead, ScreeningRecordRow} from '@/services/screeningService';
 
 let next = 0;
@@ -80,17 +88,31 @@ describe('the last answers', () => {
 
 describe('new records after finishing', () => {
   it('is new only with a memory of finishing and no released duplicate among them', () => {
-    expect(isNewRecords('u1', 'p1', ['a'], 9)).toBe(false);
-    rememberDone('u1', 'p1', {held: ['dup'], total: 5});
-    expect(isNewRecords('u1', 'p1', ['a'], 6)).toBe(true);
-    expect(isNewRecords('u1', 'p1', ['a', 'dup'], 7)).toBe(false);
-    expect(isNewRecords('u2', 'p1', ['a'], 6)).toBe(false);
+    expect(isNewRecords('u1', 'p1', 'title_abstract', ['a'], 9)).toBe(false);
+    rememberDone('u1', 'p1', 'title_abstract', {held: ['dup'], total: 5});
+    expect(isNewRecords('u1', 'p1', 'title_abstract', ['a'], 6)).toBe(true);
+    expect(isNewRecords('u1', 'p1', 'title_abstract', ['a', 'dup'], 7)).toBe(false);
+    expect(isNewRecords('u2', 'p1', 'title_abstract', ['a'], 6)).toBe(false);
   });
 
   it('is not new when more are left than arrived: some answers were taken back', () => {
-    rememberDone('u1', 'p1', {held: [], total: 5});
-    expect(isNewRecords('u1', 'p1', ['a'], 5)).toBe(false);
-    expect(isNewRecords('u1', 'p1', ['a', 'b'], 6)).toBe(false);
+    rememberDone('u1', 'p1', 'title_abstract', {held: [], total: 5});
+    expect(isNewRecords('u1', 'p1', 'title_abstract', ['a'], 5)).toBe(false);
+    expect(isNewRecords('u1', 'p1', 'title_abstract', ['a', 'b'], 6)).toBe(false);
+  });
+
+  it('finished at title/abstract is not finished at full text, nor the reverse', () => {
+    rememberDone('u1', 'p1', 'title_abstract', {held: [], total: 5});
+    expect(isNewRecords('u1', 'p1', 'full_text', ['a'], 6)).toBe(false);
+    localStorage.clear();
+    rememberDone('u1', 'p1', 'full_text', {held: [], total: 5});
+    expect(isNewRecords('u1', 'p1', 'title_abstract', ['a'], 6)).toBe(false);
+    expect(isNewRecords('u1', 'p1', 'full_text', ['a'], 6)).toBe(true);
+  });
+
+  it('keeps the title/abstract memory under its old key', () => {
+    localStorage.setItem('prumo:screening-done:u1:p1', JSON.stringify({held: [], total: 5}));
+    expect(isNewRecords('u1', 'p1', 'title_abstract', ['a'], 6)).toBe(true);
   });
 });
 
@@ -111,5 +133,13 @@ describe('whoDecides', () => {
     });
     expect(whoDecides(config({reviewer_count: 2}))).toEqual({title_abstract: 'two_people', full_text: 'none'});
     expect(whoDecides(config({}))).toEqual({title_abstract: null, full_text: null});
+  });
+
+  it('says whether there is a full-text step, with or without the new fields', () => {
+    expect(hasFullTextStep(config({full_text_decides: 'two_people'}))).toBe(true);
+    expect(hasFullTextStep(config({reviewer_count: 1, full_text_reviewer_count: 1}))).toBe(true);
+    expect(hasFullTextStep(config({reviewer_count: 1, full_text_decides: 'none'}))).toBe(false);
+    expect(hasFullTextStep(config({reviewer_count: 1}))).toBe(false);
+    expect(hasFullTextStep(config({}))).toBe(false);
   });
 });

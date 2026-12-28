@@ -47,6 +47,7 @@ from mcp_chat_eval.world import (
     PHRASE,
     PROBAST_GLOBAL_ID,
     PROJECT_NAME,
+    REPORT_CANARY_TITLE,
     SAMPLE_SIZE,
     SAMPLE_SIZE_PAGE,
     SECOND_TITLE,
@@ -251,6 +252,7 @@ async def build(
             "field_values": values,
             "section_name": target[3],
             "template_names": template_names,
+            "report_article_title": REPORT_CANARY_TITLE,
         }
         return EvalFixture(
             project_id=project_id,

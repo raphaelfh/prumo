@@ -22,12 +22,11 @@ const EXPAND_KEYS = ['mod', '⇧', '\\'] as const;
  * on the right. Below 32rem of its own width the step buttons (prev/next page,
  * zoom ±) fold away — `[− Fit width +]`, search and the ☰ menu stay.
  *
- * The two `1fr` tracks carry `min-w-0` and clip; the trailing track does not.
- * Grid items floor at min-content by default, so on a phone-width pane the
- * whole grid overflowed instead of shrinking and the viewer root's
- * `overflow-hidden` cut the trailing cluster off the right edge — search,
- * expand and ☰ were on the page but unreachable. Letting the left and centre
- * tracks shrink keeps that cluster inside the bar at any width.
+ * Where the bar is narrow the centre gives way first: a long file name is cut to
+ * what is left, and the page box, search and ☰ stay whole. Below 20rem, as in a
+ * run screen's narrowest pane, the leading cluster gives way too, so search,
+ * expand and ☰ are inside the bar at any width. The clusters clip sideways only,
+ * so the 44px touch area of a control reaches past its paint.
  */
 export function Toolbar({
   className,
@@ -76,8 +75,8 @@ export function Toolbar({
 
   return (
     <div className={cn('@container/viewerbar border-b bg-background', className)}>
-      <div className="grid min-h-10 grid-cols-[1fr_auto_1fr] items-center gap-2 px-2 [&_[data-viewer-step]]:hidden @[32rem]/viewerbar:[&_[data-viewer-step]]:inline-flex">
-        <div className="flex min-w-0 items-center gap-0.5 overflow-hidden">
+      <div className="grid min-h-10 grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(min-content,1fr)] @[20rem]/viewerbar:grid-cols-[minmax(min-content,1fr)_minmax(0,auto)_minmax(min-content,1fr)] items-center gap-2 px-2 [&_[data-viewer-step]]:hidden @[32rem]/viewerbar:[&_[data-viewer-step]]:inline-flex">
+        <div className="flex min-w-0 items-center gap-0.5 overflow-x-clip">
           {modeToggle && (
             <IconButton
               label={t('pdf', 'viewerReaderToggle')}
@@ -94,7 +93,7 @@ export function Toolbar({
           {leading}
           <NavigationControls className="ml-1.5" />
         </div>
-        <div className="flex min-w-0 justify-center overflow-hidden">{center}</div>
+        <div className="flex min-w-0 justify-center overflow-x-clip">{center}</div>
         <div className="flex items-center justify-end gap-0.5">
           {/* Zoom acts on the PDF canvas; the reader is typography, not a
               page surface, so it is hidden in reader mode. */}

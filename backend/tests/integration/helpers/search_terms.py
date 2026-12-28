@@ -5,19 +5,24 @@ No network.
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping, Sequence
 from contextlib import asynccontextmanager
-from typing import Any
+from pathlib import Path
+from typing import Any, Literal
 from uuid import UUID
+from xml.etree import ElementTree as ET
 
 import httpx
 
 from app.services.mesh_client import MeshClient
-from app.services.pubmed_client import PubMedSearch
+from app.services.pubmed_client import PubMedFetchError, PubMedSearch, _parse
 from app.services.search.day_cache import DayCache
 from app.services.search.strategy import save_strategy
 from tests.integration.helpers.ris_import import Factory
 from tests.integration.helpers.search_strategy import document
+
+_FIXTURES = Path(__file__).parents[2] / "fixtures/pubmed"
+Step = Literal["esearch", "efetch"]
 
 
 def found(*ids: str, count: int | None = None, skipped: tuple[str, ...] = ()) -> PubMedSearch:
@@ -51,6 +56,58 @@ class PubMedStub:
         if isinstance(answered, Exception):
             raise answered
         return answered
+
+    @asynccontextmanager
+    async def open(self) -> AsyncIterator[Any]:
+        yield self
+
+
+class RecordsStub:
+    """A search that found ``count`` records, listed as ``ids``, and the fixture ``xml`` of them.
+
+    ``during`` is awaited in both calls with the name of the call; ``fails`` is the call that
+    PubMed does not answer.
+    """
+
+    def __init__(
+        self,
+        count: int,
+        ids: Sequence[str],
+        xml: str,
+        *,
+        during: Callable[[Step], Awaitable[None]] | None = None,
+        fails: Step | None = None,
+    ) -> None:
+        self.searches: list[tuple[int, int, str | None]] = []
+        self.fetched: list[list[str]] = []
+        self._count = count
+        self._ids = ids
+        self._xml = xml
+        self._during = during
+        self._fails = fails
+
+    async def _answering(self, step: Step) -> None:
+        if self._during:
+            await self._during(step)
+        if step == self._fails:
+            raise PubMedFetchError(f"{step} did not answer in time")
+
+    async def esearch(
+        self,
+        query: str,  # noqa: ARG002
+        *,
+        limit: int,
+        start: int = 0,
+        sort: Literal["relevance"] | None = None,
+    ) -> PubMedSearch:
+        self.searches.append((limit, start, sort))
+        await self._answering("esearch")
+        return found(*self._ids[start : start + limit], count=self._count)
+
+    async def efetch(self, pmids: Sequence[str]) -> dict[str, ET.Element]:
+        self.fetched.append(list(pmids))
+        await self._answering("efetch")
+        return _parse((_FIXTURES / self._xml).read_bytes())
 
     @asynccontextmanager
     async def open(self) -> AsyncIterator[Any]:

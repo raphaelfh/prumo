@@ -1,8 +1,8 @@
-"""PubMed searches of a project: check a query, run it, retry the import of any search.
+"""PubMed searches of a project: check a query, read its records, run it, retry an import.
 
 Envelope and enqueue only; the role, the quota and the call live in
-``app.services.search``: ``preview``, ``pubmed_run`` and ``queued_run``. A search that is
-saved is a 202, also when its import could not be queued.
+``app.services.search``: ``preview``, ``records``, ``pubmed_run`` and ``queued_run``.
+A search that is saved is a 202, also when its import could not be queued.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, status
 
-from app.api.deps.pubmed import pubmed_opener
+from app.api.deps.pubmed import day_cache, pubmed_opener
 from app.api.deps.security import get_current_user_sub
 from app.api.v1.endpoints.pubmed_import import enqueue_import
 from app.core.deps import DbSession
@@ -22,13 +22,17 @@ from app.schemas.common import ApiResponse
 from app.schemas.pubmed_search import (
     PubmedCheckRead,
     PubmedQuery,
+    PubmedRecordsQuery,
+    PubmedRecordsRead,
     PubmedRunQuery,
     SearchStarted,
 )
 from app.services.pubmed_client import MAX_SEARCH_RECORDS
+from app.services.search.day_cache import DayCache
 from app.services.search.preview import OpenPubMed, preview_search
 from app.services.search.pubmed_run import run_pubmed_search
 from app.services.search.queued_run import QueuedImport, retry_search
+from app.services.search.records import read_records
 from app.utils.rate_limiter import limiter
 
 logger = get_logger(__name__)
@@ -81,6 +85,50 @@ async def check_pubmed_query(
         skipped=preview.skipped,
         warnings=preview.warnings,
         limit=MAX_SEARCH_RECORDS,
+    )
+    return ApiResponse.success(read, trace_id=getattr(request.state, "trace_id", None))
+
+
+@router.post(
+    "/{project_id}/searches/pubmed/records",
+    response_model=ApiResponse[PubmedRecordsRead],
+    responses={
+        status.HTTP_403_FORBIDDEN: {"description": "A member without a reviewer role"},
+        status.HTTP_404_NOT_FOUND: {
+            "description": "Not a member of the project, or no such project"
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "A blank query, one over 50,000 characters or with NUL, a page outside 0 to 99, an unknown order or field, or a random order of more than 9,999 records (RANDOM_TOO_LARGE)"
+        },
+        status.HTTP_429_TOO_MANY_REQUESTS: {"description": "Over 20 record lists a minute"},
+        status.HTTP_502_BAD_GATEWAY: {
+            "description": "PubMed did not answer within 40 s, or answered with an error"
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": "NCBI_EMAIL unset (NCBI_EMAIL_NOT_CONFIGURED); PubMed was not asked"
+        },
+    },
+)
+@limiter.limit("60/minute")
+async def read_pubmed_records(
+    project_id: UUID,
+    body: PubmedRecordsQuery,
+    request: Request,
+    db: DbSession,
+    user_sub: UUID = Depends(get_current_user_sub),
+    open_client: OpenPubMed = Depends(pubmed_opener),
+    cache: DayCache = Depends(day_cache),
+) -> ApiResponse[PubmedRecordsRead]:
+    """Ten records of the query, by relevance or at random. Nothing is saved to the project."""
+    read = await read_records(
+        db,
+        body.query_text,
+        body.order,
+        body.page,
+        project_id=project_id,
+        user_id=user_sub,
+        open_client=open_client,
+        cache=cache,
     )
     return ApiResponse.success(read, trace_id=getattr(request.state, "trace_id", None))
 

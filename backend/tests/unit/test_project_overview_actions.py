@@ -56,7 +56,7 @@ MANAGER_STEPS = [
     ({"total_references": 0}, ("import_references", "?tab=articles")),
     ({"inclusion_criteria": 0}, ("plan_eligibility", "?tab=protocol&section=eligibility")),
     ({"screening_configured": False}, ("set_up_screening", _TA)),
-    ({"missing_pdfs": 2}, ("attach_missing_pdfs", f"{_FT}&pdf=missing&status=all")),
+    ({"missing_pdfs": 2}, ("attach_missing_pdfs", f"{_FT}&list=1&pdf=missing")),
     (
         {"in_scope": 5, "extraction_templates": 0},
         ("set_up_extraction", "?tab=extraction&extractionTab=configuration"),
@@ -102,7 +102,7 @@ def test_a_reviewer_screens_full_text_before_title_abstract() -> None:
     reviewer = facts(
         can_manage=False, can_arbitrate=False, to_screen_title_abstract=3, to_screen_full_text=2
     )
-    assert pick(reviewer) == ("screen_full_text", f"{_FT}&status=to_screen")
+    assert pick(reviewer) == ("screen_full_text", _FT)
     assert pick(replace(reviewer, to_screen_full_text=0)) == ("screen_title_abstract", _TA)
 
 
@@ -121,7 +121,7 @@ def test_conflicts_come_before_the_callers_own_queue() -> None:
     consensus = facts(
         can_manage=False, can_arbitrate=True, conflicts_full_text=1, to_screen_title_abstract=5
     )
-    assert pick(consensus) == ("resolve_conflicts", f"{_FT}&status=conflict")
+    assert pick(consensus) == ("resolve_conflicts", _SECOND_LOOK)
     only_ta = replace(consensus, conflicts_full_text=0, conflicts_title_abstract=2)
     assert pick(only_ta) == ("resolve_conflicts", _SECOND_LOOK)
 
@@ -153,6 +153,14 @@ def test_a_viewer_gets_no_action_whatever_the_project_needs() -> None:
     assert pick(viewer) is None
 
 
+def test_overview_links_point_to_the_full_text_views() -> None:
+    assert HREFS["screen_full_text"] == _FT
+    assert HREFS["attach_missing_pdfs"] == f"{_FT}&list=1&pdf=missing"
+    for phase in ("title_abstract", "full_text"):
+        conflict = facts(**{f"conflicts_{phase}": 1})
+        assert pick(conflict) == ("resolve_conflicts", _SECOND_LOOK)
+
+
 def test_overview_links_point_to_the_new_views() -> None:
     assert (HREFS["set_up_screening"], HREFS["screen_title_abstract"]) == (_TA, _TA)
     assert HREFS["resolve_conflicts"] == _SECOND_LOOK
@@ -160,12 +168,11 @@ def test_overview_links_point_to_the_new_views() -> None:
 
 def test_every_action_key_has_one_href_and_every_href_names_a_valid_tab() -> None:
     assert set(HREFS) == set(get_args(OverviewActionKey))
-    every = [*HREFS.values(), f"{_FT}&status=conflict"]
-    for href in every:
+    for href in HREFS.values():
         assert href.startswith("?"), href
         assert parse_qs(href[1:])["tab"][0] in _TABS, href
     # Starting and going on with title and abstract open the same home.
-    assert len(set(every)) == len(every) - 1
+    assert len(set(HREFS.values())) == len(HREFS) - 1
 
 
 @pytest.mark.parametrize("phase", ["title_abstract", "full_text"])

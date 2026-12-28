@@ -53,7 +53,7 @@ afterEach(() => clearAllStrategyDrafts());
 
 it('keeps its words and its menu while another version of the strategy is compared, and Save waits', async () => {
   const {api, protocol, release} = await different();
-  await userEvent.type(screen.getByRole('textbox', {name: 'Add a word or a phrase'}), 'sepsis{Enter}');
+  await userEvent.type(screen.getByRole('textbox', {name: 'Add a term'}), 'sepsis{Enter}');
   await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
   await waitFor(() => expect(protocol.query.gets).toBe(2));
   expect(screen.getByText(DIFFERENT)).toBeVisible();

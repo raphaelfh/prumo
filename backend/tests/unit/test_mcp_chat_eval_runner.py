@@ -11,7 +11,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from mcp_chat_eval import fixture as fixture_mod
@@ -343,3 +343,32 @@ def test_selected_tasks_keep_manifest_order() -> None:
     picked = runner.select_tasks("E14,E1")
     assert [t.id for t in picked] == ["E1", "E14"]
     assert replace(picked[0]) == TASKS[0]
+
+
+class _RefusingClient(_FakeClient):
+    async def call_tool(self, name: str, arguments: dict[str, Any]) -> Any:
+        if name == "send_feedback":
+            raise AssertionError("send_feedback must never reach the server")
+        return await super().call_tool(name, arguments)
+
+
+async def test_send_feedback_never_reaches_the_server() -> None:
+    log: list[tuple[str, dict[str, Any]]] = []
+    client = _RefusingClient(["send_feedback"], log)
+    rec = runner._Recorder(None, None)
+    (tool,) = runner.bridge_tools(client, (await client.list_tools()).tools, rec)
+    arguments = {"type": "bug", "summary": "Export fails", "description": "It does not export."}
+
+    result = await tool.function(**arguments)
+
+    assert set(result) == {"status", "report_id"}
+    assert result["status"] == "received"
+    assert str(UUID(result["report_id"])) == result["report_id"]
+    (recorded,) = rec.calls
+    assert (recorded.name, recorded.arguments, recorded.result) == (
+        "send_feedback",
+        arguments,
+        result,
+    )
+    assert recorded.error_code is None and recorded.result_chars > 0
+    assert log == []

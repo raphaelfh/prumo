@@ -4,18 +4,13 @@ import type {components} from '@/types/api/schema';
 
 import {
   RECORD_CSV_COLUMNS,
-  defaultStatusView,
   excludedReportsCsv,
   filterRecords,
   inMyQueue,
+  inQueueOrder,
   isReadOnly,
-  nextToScreen,
-  progress,
   recordsToCsv,
-  sortRecords,
-  statusCounts,
-  visibleStatusViews,
-  type StatusView,
+  secondLookRows,
 } from './records';
 
 type Row = components['schemas']['ScreeningRecordRow'];
@@ -51,57 +46,10 @@ function row(overrides: Partial<Row> = {}): Row {
   };
 }
 
-const COUNTS_FIXTURE: Row[] = [
-  row({status: 'to_screen'}),
-  row({status: 'to_screen'}),
-  row({status: 'waiting'}),
-  row({status: 'in_review'}),
-  row({status: 'included'}),
-  row({status: 'excluded'}),
-  row({status: 'maybe'}),
-];
-
-function zeroCounts(): Record<StatusView, number> {
-  return statusCounts([]);
-}
-
 const MANAGER = {can_manage: true, can_review: true, can_arbitrate: true};
 const CONSENSUS = {can_manage: false, can_review: true, can_arbitrate: true};
 const REVIEWER = {can_manage: false, can_review: true, can_arbitrate: false};
 const VIEWER = {can_manage: false, can_review: false, can_arbitrate: false};
-
-describe('statusCounts', () => {
-  it('counts each status and all', () => {
-    expect(statusCounts(COUNTS_FIXTURE)).toEqual({
-      all: 7,
-      to_screen: 2,
-      waiting: 1,
-      in_review: 1,
-      conflict: 0,
-      included: 1,
-      excluded: 1,
-      maybe: 1,
-      not_retrieved: 0,
-    });
-  });
-});
-
-describe('visibleStatusViews', () => {
-  it('lists the views in order, at zero too, all but an empty Second look; full text has no maybe', () => {
-    expect(visibleStatusViews(zeroCounts())).toEqual([
-      'all', 'to_screen', 'waiting', 'in_review', 'included', 'excluded', 'not_retrieved',
-    ]);
-  });
-
-  it.each([
-    ['with a record in it', {...zeroCounts(), conflict: 1}, undefined],
-    ['at zero while it is the active view', zeroCounts(), 'conflict'],
-  ] as const)('keeps Second look in its place %s', (_, counts, active) => {
-    expect(visibleStatusViews(counts, active)).toEqual([
-      'all', 'to_screen', 'waiting', 'in_review', 'conflict', 'included', 'excluded', 'not_retrieved',
-    ]);
-  });
-});
 
 describe('isReadOnly', () => {
   it('is true only when no role flag is set', () => {
@@ -111,29 +59,6 @@ describe('isReadOnly', () => {
     expect(isReadOnly(MANAGER)).toBe(false);
     expect(isReadOnly({can_manage: true, can_review: false, can_arbitrate: false})).toBe(false);
     expect(isReadOnly({can_manage: false, can_review: false, can_arbitrate: true})).toBe(false);
-  });
-});
-
-describe('defaultStatusView', () => {
-  const withConflict = {...zeroCounts(), conflict: 2, to_screen: 3};
-  const noConflict = {...zeroCounts(), to_screen: 3};
-
-  it('anyone with a record for a second look → that view', () => {
-    for (const roles of [MANAGER, CONSENSUS, REVIEWER]) {
-      expect(defaultStatusView(roles, withConflict)).toBe('conflict');
-    }
-  });
-  it('manager without one → all', () => {
-    expect(defaultStatusView(MANAGER, noConflict)).toBe('all');
-  });
-  it('consensus without a conflict → to_screen', () => {
-    expect(defaultStatusView(CONSENSUS, noConflict)).toBe('to_screen');
-  });
-  it('reviewer without one → to_screen', () => {
-    expect(defaultStatusView(REVIEWER, noConflict)).toBe('to_screen');
-  });
-  it('viewer → all', () => {
-    expect(defaultStatusView(VIEWER, noConflict)).toBe('all');
   });
 });
 
@@ -151,6 +76,7 @@ describe('filterRecords', () => {
   });
   const stroke = row({
     title: 'Stroke rehab',
+    has_pdf: true,
     first_author: 'Jones K',
     journal_title: 'Neurology',
     publication_year: 2022,
@@ -166,15 +92,10 @@ describe('filterRecords', () => {
     status: 'to_screen',
   });
   const rows = [sepsis, stroke, unknown];
-  const base = {search: '', filters: {}, status: 'all' as StatusView};
   const ids = (rs: Row[]) => rs.map((r) => r.article_id);
 
-  it('status all keeps every status', () => {
-    expect(ids(filterRecords(rows, base))).toEqual(ids(rows));
-  });
-
-  it('a status view keeps only that status', () => {
-    expect(ids(filterRecords(rows, {...base, status: 'excluded'}))).toEqual([stroke.article_id]);
+  it('with no search and no filter keeps every record', () => {
+    expect(ids(filterRecords(rows, {search: ' ', pdf: null}))).toEqual(ids(rows));
   });
 
   it.each([
@@ -184,205 +105,45 @@ describe('filterRecords', () => {
     ['pmid', '2345'],
     ['doi', '10.1000/abc'],
   ])('search matches %s case-insensitively', (_field, term) => {
-    expect(ids(filterRecords(rows, {...base, search: term}))).toEqual([sepsis.article_id]);
+    expect(ids(filterRecords(rows, {search: term, pdf: null}))).toEqual([sepsis.article_id]);
   });
 
-  it('title, authors and journal filters are contains matches', () => {
-    expect(ids(filterRecords(rows, {...base, filters: {title: 'REHAB'}}))).toEqual([stroke.article_id]);
-    expect(ids(filterRecords(rows, {...base, filters: {authors: 'jones'}}))).toEqual([stroke.article_id]);
-    expect(ids(filterRecords(rows, {...base, filters: {journal: 'neuro'}}))).toEqual([stroke.article_id]);
-  });
-
-  it('year is inclusive and excludes a null year when a bound is set', () => {
-    expect(ids(filterRecords(rows, {...base, filters: {year: {min: 2019, max: 2022}}}))).toEqual([
-      sepsis.article_id,
-      stroke.article_id,
-    ]);
-    expect(ids(filterRecords(rows, {...base, filters: {year: {min: 2020}}}))).toEqual([stroke.article_id]);
-    expect(ids(filterRecords(rows, {...base, filters: {year: {max: 2019}}}))).toEqual([sepsis.article_id]);
-    expect(ids(filterRecords(rows, {...base, filters: {year: {}}}))).toEqual(ids(rows));
-  });
-
-  it('my_decision matches values, none = no decision', () => {
-    expect(ids(filterRecords(rows, {...base, filters: {my_decision: ['include']}}))).toEqual([sepsis.article_id]);
-    expect(ids(filterRecords(rows, {...base, filters: {my_decision: ['none', 'exclude']}}))).toEqual([
-      stroke.article_id,
-      unknown.article_id,
-    ]);
-  });
-
-  it('exclusion_reason matches mine or the outcome reason', () => {
-    expect(
-      ids(filterRecords(rows, {...base, filters: {exclusion_reason: ['Wrong population', 'Wrong design']}})),
-    ).toEqual([stroke.article_id, unknown.article_id]);
-  });
-
-  it("source matches ingestion_source, null as 'unknown'", () => {
-    expect(ids(filterRecords(rows, {...base, filters: {source: ['unknown']}}))).toEqual([unknown.article_id]);
-    expect(ids(filterRecords(rows, {...base, filters: {source: ['ris', 'pubmed']}}))).toEqual([
-      sepsis.article_id,
-      stroke.article_id,
-    ]);
-  });
-
-  it('a kept row passes the status predicate whatever its status', () => {
-    const keep = new Set([sepsis.article_id]);
-    expect(ids(filterRecords(rows, {...base, status: 'to_screen', keep}))).toEqual([
-      sepsis.article_id,
-      unknown.article_id,
-    ]);
-  });
-
-  it('a kept row is still dropped by a search that excludes it', () => {
-    const keep = new Set([sepsis.article_id]);
-    expect(ids(filterRecords(rows, {...base, status: 'to_screen', keep, search: 'untitled'}))).toEqual([
-      unknown.article_id,
-    ]);
+  it('keeps the ones with or without a PDF, of what the search names', () => {
+    expect(ids(filterRecords(rows, {search: '', pdf: 'attached'}))).toEqual([stroke.article_id]);
+    expect(ids(filterRecords(rows, {search: '', pdf: 'missing'}))).toEqual([sepsis.article_id, unknown.article_id]);
+    expect(ids(filterRecords(rows, {search: 'untitled', pdf: 'missing'}))).toEqual([unknown.article_id]);
   });
 });
 
-describe('sortRecords', () => {
-  const a = row({title: 'beta', publication_year: 2020, status: 'included', queue_rank: 3});
-  const b = row({title: 'Alpha', publication_year: 2018, status: 'to_screen', queue_rank: 2});
-  const c = row({title: 'gamma', publication_year: null, status: 'conflict', queue_rank: 1});
-  const d = row({title: 'delta', publication_year: 2020, status: 'to_screen', queue_rank: 4});
-  const rows = [a, b, c, d];
-  const ids = (rs: Row[]) => rs.map((r) => r.article_id);
-
-  it('queue sorts by queue_rank', () => {
-    expect(ids(sortRecords(rows, 'queue', 'asc'))).toEqual(ids([c, b, a, d]));
-    expect(ids(sortRecords(rows, 'queue', 'desc'))).toEqual(ids([d, a, b, c]));
-  });
-
-  it('title sorts case-insensitively', () => {
-    expect(ids(sortRecords(rows, 'title', 'asc'))).toEqual(ids([b, a, d, c]));
-  });
-
-  it('year sorts with ties by queue_rank', () => {
-    expect(ids(sortRecords([a, b, d], 'year', 'asc'))).toEqual(ids([b, a, d]));
-  });
-
-  it('a missing year sorts last in both directions', () => {
-    expect(ids(sortRecords(rows, 'year', 'asc'))).toEqual(ids([b, a, d, c]));
-    expect(ids(sortRecords(rows, 'year', 'desc'))).toEqual(ids([a, d, b, c]));
-  });
-
-  it('status follows the workflow order with ties by queue_rank', () => {
-    const all = [
-      row({status: 'excluded', queue_rank: 11}),
-      row({status: 'included', queue_rank: 12}),
-      row({status: 'maybe', queue_rank: 13}),
-      row({status: 'waiting', queue_rank: 14}),
-      row({status: 'in_review', queue_rank: 15}),
-      row({status: 'conflict', queue_rank: 16}),
-      row({status: 'to_screen', queue_rank: 18}),
-      row({status: 'to_screen', queue_rank: 17}),
-    ];
-    expect(sortRecords(all, 'status', 'asc').map((r) => [r.status, r.queue_rank])).toEqual([
-      ['to_screen', 17],
-      ['to_screen', 18],
-      ['conflict', 16],
-      ['in_review', 15],
-      ['waiting', 14],
-      ['maybe', 13],
-      ['included', 12],
-      ['excluded', 11],
-    ]);
-  });
-
-  it('does not mutate its input', () => {
-    const input = [a, b, c, d];
-    sortRecords(input, 'title', 'asc');
-    expect(input).toEqual([a, b, c, d]);
+describe('inQueueOrder', () => {
+  it('sorts by queue_rank and does not change its input', () => {
+    const first = row({queue_rank: 1});
+    const second = row({queue_rank: 2});
+    const input = [second, first];
+    expect(inQueueOrder(input)).toEqual([first, second]);
+    expect(input).toEqual([second, first]);
   });
 });
 
-describe('progress', () => {
-  it('counts records, decided and my to-screen rows', () => {
-    expect(progress(COUNTS_FIXTURE)).toEqual({decided: 3, enrolled: 7, myLeft: 2});
+describe('secondLookRows', () => {
+  it('has the conflicts, title/abstract first, each phase in queue order', () => {
+    const [late, early, text] = [9, 2, 1].map((queue_rank) => row({status: 'conflict', queue_rank}));
+    expect(secondLookRows([late, row(), early], [text, row({status: 'included'})])).toEqual([early, late, text]);
+    expect(secondLookRows()).toEqual([]);
   });
 });
 
-describe('a possible duplicate', () => {
-  const held = row({held_as_duplicate: true, queue_rank: 1});
-  const after = row({queue_rank: 2});
-  const rows = [held, after];
-  const base = {search: '', filters: {}};
-
-  it('is left out of my queue, and stays in All', () => {
-    expect(inMyQueue(held)).toBe(false);
-    expect(inMyQueue(after)).toBe(true);
-    expect(statusCounts(rows)).toMatchObject({all: 2, to_screen: 1});
-    expect(progress(rows)).toEqual({decided: 0, enrolled: 2, myLeft: 1});
-    expect(filterRecords(rows, {...base, status: 'to_screen'})).toEqual([after]);
-    expect(filterRecords(rows, {...base, status: 'all'})).toEqual(rows);
-    expect(nextToScreen(rows, null)).toBe(after);
-    expect(nextToScreen(rows, after.article_id)).toBeNull();
+describe('inMyQueue', () => {
+  it('leaves out a possible duplicate, a record selected elsewhere and one that does not wait for me', () => {
+    expect(inMyQueue(row())).toBe(true);
+    expect(inMyQueue(row({held_as_duplicate: true}))).toBe(false);
+    expect(inMyQueue(row({selected_elsewhere: true}))).toBe(false);
+    expect(inMyQueue(row({status: 'waiting'}))).toBe(false);
   });
 
-  it('stays listed once answered in this session', () => {
-    const keep = new Set([held.article_id]);
-    expect(filterRecords(rows, {...base, status: 'to_screen', keep})).toEqual(rows);
-  });
-
-  it('is in the queue when an older server says nothing of it', () => {
-    const {held_as_duplicate: _unsaid, ...old} = after;
+  it('a record is in the queue when an older server says nothing of duplicates', () => {
+    const {held_as_duplicate: _unsaid, ...old} = row();
     expect(inMyQueue(old as Row)).toBe(true);
-  });
-});
-
-describe('a record selected elsewhere', () => {
-  const selected = row({selected_elsewhere: true, queue_rank: 1});
-  const after = row({queue_rank: 2});
-  const rows = [selected, after];
-  const base = {search: '', filters: {}};
-
-  it('is left out of my queue, and stays in All', () => {
-    expect(inMyQueue(selected)).toBe(false);
-    expect(statusCounts(rows)).toMatchObject({all: 2, to_screen: 1});
-    expect(progress(rows)).toEqual({decided: 0, enrolled: 1, myLeft: 1});
-    expect(filterRecords(rows, {...base, status: 'to_screen'})).toEqual([after]);
-    expect(filterRecords(rows, {...base, status: 'all'})).toEqual(rows);
-    expect(nextToScreen(rows, null)).toBe(after);
-  });
-
-  it.each(['to_screen', 'in_review', 'waiting'] as const)(
-    'is no part of the progress total while %s',
-    (status) => {
-      const decided = [row({status: 'included'}), row({status: 'excluded'}), row({status: 'maybe'})];
-      const out = [row({selected_elsewhere: true, status}), row({selected_elsewhere: true})];
-      expect(progress([...decided, ...out])).toMatchObject({decided: 3, enrolled: 3});
-    },
-  );
-});
-
-describe('nextToScreen', () => {
-  const r1 = row({status: 'to_screen', queue_rank: 1});
-  const r2 = row({status: 'included', queue_rank: 2});
-  const r3 = row({status: 'to_screen', queue_rank: 3});
-  const r4 = row({status: 'to_screen', queue_rank: 4});
-  // deliberately out of queue order
-  const rows = [r4, r2, r3, r1];
-
-  it('returns the first to_screen after the current one in queue order', () => {
-    expect(nextToScreen(rows, r1.article_id)).toBe(r3);
-    expect(nextToScreen(rows, r2.article_id)).toBe(r3);
-  });
-
-  it('wraps to the first to_screen overall', () => {
-    expect(nextToScreen(rows, r4.article_id)).toBe(r1);
-  });
-
-  it('with no current row returns the first to_screen', () => {
-    expect(nextToScreen(rows, null)).toBe(r1);
-  });
-
-  it('never returns the current row', () => {
-    expect(nextToScreen([r1, r2], r1.article_id)).toBeNull();
-  });
-
-  it('returns null when nothing is to screen', () => {
-    expect(nextToScreen([r2], null)).toBeNull();
   });
 });
 
@@ -435,27 +196,6 @@ describe('recordsToCsv', () => {
     const line = recordsToCsv([r]).split('\r\n')[1];
     expect(line).toContain(',Plain - title,');
     expect(line).toContain(',2021,');
-  });
-});
-
-describe('full-text vocabulary in the list functions', () => {
-  it('filters by PDF attached and missing', () => {
-    const withPdf = row({has_pdf: true});
-    const without = row({has_pdf: false});
-    const q = {search: '', status: 'all'} as const;
-    expect(filterRecords([withPdf, without], {...q, filters: {pdf: ['attached']}})).toEqual([withPdf]);
-    expect(filterRecords([withPdf, without], {...q, filters: {pdf: ['missing']}})).toEqual([without]);
-    expect(filterRecords([withPdf, without], {...q, filters: {pdf: ['attached', 'missing']}})).toHaveLength(2);
-  });
-
-  it('sorts not_retrieved after excluded', () => {
-    const rows = [row({status: 'not_retrieved'}), row({status: 'excluded'}), row({status: 'included'})];
-    expect(sortRecords(rows, 'status', 'asc').map((r) => r.status)).toEqual(['included', 'excluded', 'not_retrieved']);
-  });
-
-  it('counts not_retrieved as decided', () => {
-    const rows = [row({status: 'not_retrieved'}), row({status: 'to_screen'})];
-    expect(progress(rows).decided).toBe(1);
   });
 });
 

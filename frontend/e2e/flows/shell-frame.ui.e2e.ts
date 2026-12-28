@@ -53,6 +53,8 @@ async function open(page: Page, projectId: string, tab: string, query = ""): Pro
   await page.goto(`/projects/${projectId}?tab=${tab}${query}`);
   await expect(header(page)).toBeVisible({ timeout: 30_000 });
   await expect(trail(page)).toContainText(tab === "protocol" ? "Protocol" : SECTIONS.find(([, id]) => id === tab)![0]);
+  // While the list of projects is read, a shimmer of a name's width stands where the name will be.
+  await expect(trail(page)).not.toContainText("Loading projects");
   await settled(page);
 }
 

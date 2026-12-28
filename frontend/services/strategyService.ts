@@ -10,6 +10,7 @@ export type MeshHeadingRead = components['schemas']['MeshHeadingRead'];
 type StrategySave = components['schemas']['StrategySave'];
 type TermCountsRead = components['schemas']['TermCountsRead'];
 export type TermCount = components['schemas']['TermCount'];
+export type ConceptCounts = components['schemas']['ConceptCounts'];
 export type ProtocolQueryRead = components['schemas']['ProtocolQueryRead'];
 export type KnownArticlesRead = components['schemas']['KnownArticlesRead'];
 type Term = components['schemas']['TermCountsRequest']['terms'][number];
@@ -44,6 +45,22 @@ export function countTerms(projectId: string, terms: Term[]): Promise<ErrorResul
   return toResult(
     () => apiClient<TermCountsRead>(`${url(projectId)}/term-counts`, {method: 'POST', body: {terms}}),
     'strategyService.countTerms',
+  );
+}
+
+/** PubMed's count of one concept of the saved strategy alone, and of its query without that concept. */
+export function countConcept(
+  projectId: string,
+  strategyVersion: number,
+  conceptId: string,
+): Promise<ErrorResult<ConceptCounts>> {
+  return toResult(
+    () =>
+      apiClient<ConceptCounts>(`${url(projectId)}/concept-counts`, {
+        method: 'POST',
+        body: {strategy_version: strategyVersion, concept_id: conceptId},
+      }),
+    'strategyService.countConcept',
   );
 }
 
