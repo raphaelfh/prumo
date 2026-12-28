@@ -1,5 +1,7 @@
 import {create} from 'zustand';
 
+import type {RunSource} from '@/lib/search/searchErrors';
+
 /**
  * The PubMed import a project is tracking: the dialog starts it, a tracker
  * mounted for the whole project view polls it. `settled` is set once the
@@ -9,7 +11,13 @@ import {create} from 'zustand';
  * several in flight, and the dialog shows none of them.
  *
  * `refusedQueries` holds a pasted query whose run was refused, until its box has it again.
+ *
+ * `underWay` holds each run sent from Sources and not answered yet, with what sent it: the page that
+ * sent it may be gone, and the one opened since must neither offer nor send it again.
  */
+/** What starts a run in Sources: a panel, or PubMed's row. */
+export type RunFrom = 'paste' | 'register' | 'plan';
+
 interface TrackedImport {
   runId: string;
   settled: boolean;
@@ -33,6 +41,12 @@ interface PubmedImportRunsStore {
   refusedQueries: Record<string, string>;
   keepRefusedQuery: (projectId: string, query: string) => void;
   dropRefusedQuery: (projectId: string) => void;
+  /** By project, one a source. */
+  underWay: Record<string, Partial<Record<RunSource, RunFrom>>>;
+  /** `false`: one of that source is under way, and stays. */
+  takeRun: (projectId: string, source: RunSource, from: RunFrom) => boolean;
+  /** `signIn`: that of the run. One of an earlier person ends nothing. */
+  endRun: (projectId: string, source: RunSource, signIn: number) => void;
 }
 
 /** Session memory only: a reload drops the tracking, never the import itself. */
@@ -42,9 +56,11 @@ export const usePubmedImportRuns = create<PubmedImportRunsStore>((set, get) => (
   runs: {},
   searchRuns: {},
   refusedQueries: {},
+  underWay: {},
   adoptOwner: (ownerId) => {
     const {ownerId: before, signIn} = get();
-    if (before !== ownerId) set({ownerId, signIn: signIn + 1, runs: {}, searchRuns: {}, refusedQueries: {}});
+    if (before === ownerId) return;
+    set({ownerId, signIn: signIn + 1, runs: {}, searchRuns: {}, refusedQueries: {}, underWay: {}});
   },
   track: (projectId, runId) => set((state) => ({runs: {...state.runs, [projectId]: {runId, settled: false}}})),
   settle: (projectId, runId) =>
@@ -77,4 +93,16 @@ export const usePubmedImportRuns = create<PubmedImportRunsStore>((set, get) => (
       delete refusedQueries[projectId];
       return {refusedQueries};
     }),
+  takeRun: (projectId, source, from) => {
+    const {underWay} = get();
+    if (underWay[projectId]?.[source]) return false;
+    set({underWay: {...underWay, [projectId]: {...underWay[projectId], [source]: from}}});
+    return true;
+  },
+  endRun: (projectId, source, signIn) =>
+    set((state) =>
+      state.signIn === signIn
+        ? {underWay: {...state.underWay, [projectId]: {...state.underWay[projectId], [source]: undefined}}}
+        : state,
+    ),
 }));

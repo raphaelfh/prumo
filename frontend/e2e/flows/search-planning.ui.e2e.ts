@@ -1,9 +1,10 @@
 /**
- * The search planned in the protocol, in a real browser: a strategy built and saved to the protocol,
- * what the protocol already held asked about first, a run that leaves the page's edits alone, the old
- * addresses, the concepts by keyboard alone and on a phone, and a viewer. The strategy, the protocol
- * and the save between them are the real API; what would ask PubMed is answered by the test. Every
- * test makes its own project.
+ * The search planned in the protocol and run from Articles > Sources, in a real browser: a strategy
+ * built, saved to the protocol and run, what the protocol already held asked about first, the page's
+ * edits asked about on the way to Sources, the concepts by keyboard alone and on a phone, and a
+ * viewer. The strategy, the protocol and the save between them are the real API; what would ask PubMed
+ * is answered by the test. Every test makes its own project. What Sources keeps and counts is in
+ * `search-planning-sources`.
  *
  * Runs in `local-ui`.
  */
@@ -14,25 +15,40 @@ import type { components } from "../../types/api/schema";
 import { authHeaders } from "../_fixtures/api";
 import { loginViaUi } from "../_fixtures/auth";
 import { watchConsoleErrors } from "../_fixtures/console-errors";
-import { box, PAGE, setTheme, tabTo, violations } from "../_fixtures/draft-route";
+import { box, tabTo } from "../_fixtures/draft-route";
 import { createTraceId, loadE2EEnv } from "../_fixtures/env";
 import { VIEWER_EMAIL } from "../_fixtures/fixture-ids";
 import { createProject, removeMade, uniqueName } from "../_fixtures/new-project";
 import { expectFitsPhone, settled, touchPage } from "../_fixtures/phone";
-import { savedProject, stored, windowOf, type Seat } from "../_fixtures/protocol-final";
+import { savedProject, stored, windowOf } from "../_fixtures/protocol-final";
 import { pubmedRoute } from "../_fixtures/pubmed-route";
+import {
+  CONCEPT,
+  entry,
+  expectAccessible,
+  expectNothingLeaked,
+  expectSources,
+  group,
+  header,
+  line,
+  NOTE,
+  options,
+  REVIEWER,
+  saveStrategy,
+  saveToProtocol,
+  SECOND,
+  SECOND_TERM,
+  source,
+  TERM,
+  termBox,
+  THIRD,
+  THIRD_TERM,
+  total,
+  view,
+} from "../_fixtures/search-planning";
 
-type Strategy = components["schemas"]["StrategyRead"];
+type ProtocolQuery = components["schemas"]["ProtocolQueryRead"];
 
-/** Words found nowhere else, so that a leak of them is told from the app's own text. */
-const CONCEPT = "Zebrafish monitoring";
-const TERM = "quokka telemetry";
-const SECOND = "Burrow depth";
-const SECOND_TERM = "wombat tunnel";
-const THIRD = "Pouch young";
-const THIRD_TERM = "bilby joey";
-const REVIEWER = "Philippa Quill";
-const NOTE = "Look at the spelling of the second name.";
 const TYPED = "We will also read the lists of references.";
 
 test.use({ actionTimeout: 10_000, viewport: { width: 1440, height: 900 } });
@@ -40,68 +56,7 @@ test.use({ actionTimeout: 10_000, viewport: { width: 1440, height: 900 } });
 test.beforeEach(() => test.slow());
 test.afterEach(removeMade);
 
-const shell = (page: Page): Locator => page.getByTestId("app-shell");
-/** An entry of the sidebar; a count of what is left may follow its name. */
-const entry = (page: Page, name: RegExp): Locator => shell(page).getByRole("complementary").getByRole("button", { name });
-const group = (page: Page, name: string): Locator => page.getByRole("group", { name, exact: true });
-/** The header of the concept at this place, from 1: a button that opens and closes it. */
-const header = (page: Page, number: number): Locator => page.getByRole("button", { name: new RegExp(`^Concept ${number} `) });
-const termBox = (page: Page, name: string): Locator => group(page, name).getByRole("textbox", { name: "Add a term" });
-const options = (page: Page, term: string): Locator => page.getByRole("button", { name: `Options for ${term}`, exact: true });
-const saveToProtocol = (page: Page): Locator => page.getByRole("button", { name: "Save to protocol", exact: true });
-const total = (page: Page): Locator => page.getByText(/^1,234 records on /);
-const line = (page: Page, text: string): Locator => page.getByText(text, { exact: true });
 const strategyField = (page: Page): Locator => page.getByRole("textbox", { name: "Search strategy", exact: true });
-
-/** What the person wrote in the strategy is in no address and in no storage of the browser. */
-async function expectNothingLeaked(page: Page): Promise<void> {
-  const kept = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state]));
-  for (const text of [CONCEPT, TERM, SECOND, SECOND_TERM, THIRD, THIRD_TERM, "numbat", "echidna", REVIEWER, NOTE]) {
-    expect(decodeURIComponent(page.url().replaceAll("+", " ")).toLowerCase()).not.toContain(text.toLowerCase());
-    expect(kept.toLowerCase()).not.toContain(text.toLowerCase());
-  }
-}
-
-/** Nothing that axe finds on the page, in either theme. */
-async function expectAccessible(page: Page, where: string): Promise<void> {
-  for (const scheme of ["dark", "light"] as const) {
-    await setTheme(page, scheme);
-    expect(await violations(page, PAGE), `${where}, ${scheme}`).toEqual([]);
-  }
-}
-
-/** A strategy saved through the real API, of one concept when none is given; `from` limits it to later dates. Then the page is loaded
- * again: its first read may have left before the save, and would answer that there is no strategy. */
-async function saveStrategy(
-  { page, token, projectId }: Seat,
-  from: string | null = null,
-  concepts: [name: string, terms: string[]][] = [[CONCEPT, [TERM]]],
-): Promise<Strategy> {
-  const response = await page.request.put(`${loadE2EEnv().apiUrl}/api/v1/projects/${projectId}/search-strategy`, {
-    headers: authHeaders(token, createTraceId("e2e-search")),
-    data: {
-      row_version: null,
-      document: {
-        version: 1,
-        mode: "blocks",
-        concepts: concepts.map(([name, terms]) => ({
-          id: crypto.randomUUID(),
-          name,
-          element: null,
-          terms: terms.map((text) => ({ kind: "word", text })),
-        })),
-        limits: { dates: from && { from_date: from, to_date: null, reason: "The device was new then." } },
-        known_articles: [],
-        reused: [],
-      },
-    },
-  });
-  expect(response.ok(), await response.text()).toBe(true);
-  const { data } = (await response.json()) as { data: Strategy };
-  await page.reload();
-  await expect(page.getByLabel("Title", { exact: true })).toBeVisible({ timeout: 30_000 });
-  return data;
-}
 
 /** Each save of the strategy to the protocol that the page sends. */
 function savesSent(page: Page): string[] {
@@ -112,9 +67,9 @@ function savesSent(page: Page): string[] {
   return sent;
 }
 
-test("build, save to protocol, and the start box is still offered", async ({ page }) => {
+test("build, save to protocol, run from Sources", async ({ page }) => {
   const watcher = watchConsoleErrors(page);
-  const { checks, concepts } = await pubmedRoute(page);
+  const { checks, concepts, runs } = await pubmedRoute(page, { count: 812 });
   const token = await loginViaUi(page);
   const projectId = await createProject(page, uniqueName("search build"));
   await expect(entry(page, /^Search/)).toBeVisible({ timeout: 30_000 });
@@ -130,7 +85,7 @@ test("build, save to protocol, and the start box is still offered", async ({ pag
   await page.keyboard.press("Enter");
   await expect(concept.getByRole("button", { name: `Options for ${TERM}` })).toBeVisible();
   await expect(line(page, "Saved")).toBeVisible();
-  await expect(total(page)).toBeVisible();
+  await expect(total(page, "812")).toBeVisible();
   expect(checks.at(-1)).toContain(TERM);
   await expect(line(page, "Not in the protocol yet")).toBeVisible();
   await expect(header(page, 1)).toHaveAccessibleName(/1 term 500 records alone, without the limits/);
@@ -165,13 +120,15 @@ test("build, save to protocol, and the start box is still offered", async ({ pag
   await expect(header(page, 1)).toHaveAttribute("aria-expanded", "true");
   await expect(header(page, 2)).toHaveAttribute("aria-expanded", "false");
   await expect(header(page, 3)).toHaveAttribute("aria-expanded", "false");
-  await expect(total(page)).toBeVisible();
+  await expect(total(page, "812")).toBeVisible();
   await expectAccessible(page, "three concepts and a review");
 
   await page.getByRole("button", { name: "Edit where and when to search" }).click();
   const panel = page.getByRole("dialog", { name: "Where and when to search" });
-  await panel.getByRole("textbox", { name: "Databases" }).fill("Embase");
-  await page.keyboard.press("Enter");
+  for (const name of ["PubMed", "Embase"]) {
+    await panel.getByRole("textbox", { name: "Databases" }).fill(name);
+    await page.keyboard.press("Enter");
+  }
   await panel.getByRole("button", { name: "Done" }).click();
   await expect(panel).toHaveCount(0);
   await expect(page.getByRole("definition").filter({ hasText: "Embase" })).toBeVisible();
@@ -196,6 +153,43 @@ test("build, save to protocol, and the start box is still offered", async ({ pag
   await expect(line(page, "Same as the working strategy")).toBeVisible();
   const { document } = await stored({ page, token, projectId });
   expect(JSON.stringify(document)).toContain("Embase");
+  await expectNothingLeaked(page);
+
+  await entry(page, /^Search/).click();
+  await expect(line(page, "Same as the protocol")).toBeVisible();
+  await page.getByRole("button", { name: "Go to Sources", exact: true }).click();
+  await expect(page).toHaveURL(/tab=articles&articlesTab=sources$/);
+  await expectSources(page);
+  await expect(source(page, "PubMed").getByText("Planned", { exact: true })).toBeVisible();
+  await expect(source(page, "Embase")).toContainText("Planned · needs its own query");
+  await expect(source(page, "PubMed")).toContainText("812 records");
+  await expectAccessible(page, "Sources before a run");
+  await page.getByRole("button", { name: "Run and import 812 records", exact: true }).click();
+  await expect(source(page, "PubMed")).toContainText("812 imported");
+  await expect(page.getByRole("button", { name: /^Run and import/ })).toHaveCount(0);
+  const { data: query } = (await (
+    await page.request.get(`${loadE2EEnv().apiUrl}/api/v1/projects/${projectId}/search-strategy/protocol`, {
+      headers: authHeaders(token, createTraceId("e2e-search")),
+    })
+  ).json()) as { data: ProtocolQuery };
+  expect(query.origin).toBe("saved");
+  expect(runs).toHaveLength(1);
+  expect(runs[0]).toMatchObject({ query_text: query.query_text, strategy_version: query.strategy_version });
+  const differs = line(page, "The strategy in Search is different. Sources uses the protocol's query.");
+  await expect(differs).toHaveCount(0);
+  await expectNothingLeaked(page);
+
+  await entry(page, /^Search/).click();
+  await expect(line(page, "Same as the protocol")).toBeVisible();
+  await termBox(page, CONCEPT).fill("numbat tracking");
+  await page.keyboard.press("Enter");
+  await expect(line(page, "Different from the protocol")).toBeVisible();
+  await expect(line(page, "Saved")).toBeVisible();
+  await entry(page, /^Articles/).click();
+  await view(page, "Sources").click();
+  await expect(differs).toBeVisible();
+  expect(runs, "coming back runs nothing").toHaveLength(1);
+  await expectAccessible(page, "Sources after a run");
   await expectNothingLeaked(page);
   watcher.assertNone();
 });
@@ -248,18 +242,17 @@ test("a text and a date typed in the protocol are asked about", async ({ page })
   watcher.assertNone();
 });
 
-test("a run stays, and Go to Sources asks about a title edit", async ({ page }) => {
+test("Go to Sources asks about a title edit", async ({ page }) => {
   const watcher = watchConsoleErrors(page);
   const { runs } = await pubmedRoute(page);
-  const seat = await savedProject(page, "search run", { review_title: "Base title" });
-  const strategy = await saveStrategy(seat);
+  const seat = await savedProject(page, "search leave", { review_title: "Base title" });
+  await saveStrategy(seat);
   await page.getByLabel("Title", { exact: true }).fill("Unsaved title");
   await entry(page, /^Search/).click();
-  await page.getByRole("button", { name: "Run and import 1,234 records" }).click();
-  await expect(line(page, "Search saved")).toBeVisible();
-  await expect(page).toHaveURL(/protocolTab=search/);
-  expect(runs).toHaveLength(1);
-  expect(runs[0]).toMatchObject({ query_text: strategy.query_text, strategy_version: strategy.row_version });
+  await expect(line(page, "Not in the protocol yet")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Run and import/ })).toHaveCount(0);
+  await saveToProtocol(page).click();
+  await expect(line(page, "Saved to the protocol.")).toBeVisible();
 
   await page.getByRole("button", { name: "Go to Sources" }).click();
   const ask = page.getByRole("alertdialog", { name: "Leave without saving?" });
@@ -267,13 +260,22 @@ test("a run stays, and Go to Sources asks about a title edit", async ({ page }) 
   await ask.getByRole("button", { name: "Keep editing" }).click();
   await expect(ask).toHaveCount(0);
   await expect(page).toHaveURL(/protocolTab=search/);
-  await expect(line(page, "Search saved")).toBeVisible();
-  await expectAccessible(page, "after a run");
-  await expectNothingLeaked(page);
+  await expect(line(page, "Saved to the protocol.")).toBeVisible();
+  await expectAccessible(page, "after the question");
 
   await entry(page, /^Research question/).click();
   await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Unsaved title");
   expect((await stored(seat)).document).toMatchObject({ review_title: "Base title" });
+  await page.getByLabel("Title", { exact: true }).fill("Base title");
+  await entry(page, /^Search/).click();
+  await page.getByRole("button", { name: "Go to Sources" }).click();
+  await expectSources(page);
+  await expect(page).toHaveURL(/tab=articles&articlesTab=sources$/);
+  await expect(ask).toHaveCount(0);
+  // The button that was pressed is gone: the view it opened has the focus.
+  await expect(page.locator("main div:focus")).toContainText("Databases");
+  await expect(page.getByRole("button", { name: "Run and import 1,234 records", exact: true })).toBeVisible();
+  expect(runs).toHaveLength(0);
   await expectNothingLeaked(page);
   watcher.assertNone();
 });
@@ -412,26 +414,6 @@ test("reads records of the strategy", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(row(page, 3, "best")).toBeVisible();
   await expect.poll(() => sideways(page)).toEqual([]);
-  await expectNothingLeaked(page);
-  watcher.assertNone();
-});
-
-test("the old link opens Search", async ({ page }) => {
-  const watcher = watchConsoleErrors(page);
-  await pubmedRoute(page);
-  const seat = await savedProject(page, "search old link", { review_title: "Base title" });
-  await saveStrategy(seat);
-  await page.goto(`/projects/${seat.projectId}?tab=search&searchTab=strategy`);
-  await expect(page.getByRole("group", { name: CONCEPT, exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(page).toHaveURL(/tab=protocol&protocolTab=search$/);
-  await expect(entry(page, /^Search/)).toHaveAttribute("aria-current", "page");
-  await expectAccessible(page, "from the old link");
-  await expectNothingLeaked(page);
-
-  await page.goto(`/projects/${seat.projectId}?tab=search&searchPanel=paste`);
-  await expect(page.getByRole("textbox", { name: "PubMed query", exact: true })).toBeVisible({ timeout: 30_000 });
-  await expect(page).toHaveURL(/tab=search/);
-  await expect(entry(page, /^Sources/)).toHaveAttribute("aria-current", "page");
   await expectNothingLeaked(page);
   watcher.assertNone();
 });

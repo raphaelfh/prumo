@@ -14,6 +14,7 @@ import {Label} from '@/components/ui/label';
 import {RadioGroup, RadioGroupItem} from '@/components/ui/radio-group';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 import {Textarea} from '@/components/ui/textarea';
+import {TOUCH_LABEL} from '@/components/ui/touch';
 import {SECTION_HEADING} from '@/components/ui/typography';
 import {useLogSearch} from '@/hooks/search/useSearches';
 import {t} from '@/lib/copy';
@@ -166,7 +167,7 @@ function Fields({projectId, form, lost, onLogged, onAddFile}: LogSearchPanelProp
                 </FormControl>
                 <SelectContent>
                   {SEARCH_SOURCES.map((option) => (
-                    <SelectItem key={option} value={option}>
+                    <SelectItem key={option} value={option} className="[@media(pointer:coarse)]:min-h-11">
                       {searchSourceLabel(option)}
                     </SelectItem>
                   ))}
@@ -204,8 +205,8 @@ function Fields({projectId, form, lost, onLogged, onAddFile}: LogSearchPanelProp
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      <SelectItem value="database">{t('search', 'kindDatabase')}</SelectItem>
-                      <SelectItem value="register">{t('search', 'kindRegister')}</SelectItem>
+                      <SelectItem value="database" className="[@media(pointer:coarse)]:min-h-11">{t('search', 'kindDatabase')}</SelectItem>
+                      <SelectItem value="register" className="[@media(pointer:coarse)]:min-h-11">{t('search', 'kindRegister')}</SelectItem>
                     </SelectContent>
                   </Select>
                 </FormItem>
@@ -259,7 +260,7 @@ function Fields({projectId, form, lost, onLogged, onAddFile}: LogSearchPanelProp
                   }}
                 />
               </FormControl>
-              <FormLabel>{t('search', 'logNotKept')}</FormLabel>
+              <FormLabel className={TOUCH_LABEL}>{t('search', 'logNotKept')}</FormLabel>
             </FormItem>
           )}
         />
@@ -270,12 +271,17 @@ function Fields({projectId, form, lost, onLogged, onAddFile}: LogSearchPanelProp
             <FormItem>
               <FormLabel id={`${id}-outcome`}>{t('search', 'logOutcome')}</FormLabel>
               <FormControl>
-                <RadioGroup aria-labelledby={`${id}-outcome`} value={field.value} onValueChange={field.onChange}>
+                <RadioGroup
+                  aria-labelledby={`${id}-outcome`}
+                  className="[@media(pointer:coarse)]:gap-0"
+                  value={field.value}
+                  onValueChange={field.onChange}
+                >
                   {OUTCOMES.map(([value, label], index) => (
                     <div key={value} className="flex items-center gap-2">
                       {/* The first choice takes the focus of a refused submit. */}
                       <RadioGroupItem ref={index === 0 ? field.ref : undefined} id={`${id}-${value}`} value={value} />
-                      <Label htmlFor={`${id}-${value}`} className="font-normal">
+                      <Label htmlFor={`${id}-${value}`} className={cn(TOUCH_LABEL, 'font-normal')}>
                         {t('search', label)}
                       </Label>
                     </div>

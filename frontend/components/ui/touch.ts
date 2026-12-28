@@ -8,3 +8,7 @@
  */
 export const COARSE_HIT =
   "[@media(pointer:coarse)]:after:absolute [@media(pointer:coarse)]:after:left-1/2 [@media(pointer:coarse)]:after:top-1/2 [@media(pointer:coarse)]:after:h-11 [@media(pointer:coarse)]:after:w-full [@media(pointer:coarse)]:after:min-w-11 [@media(pointer:coarse)]:after:-translate-x-1/2 [@media(pointer:coarse)]:after:-translate-y-1/2";
+
+/** The label of a checkbox or radio: on touch it fills its row, so the row is the target. */
+export const TOUCH_LABEL =
+  "[@media(pointer:coarse)]:flex [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:flex-1 [@media(pointer:coarse)]:items-center";

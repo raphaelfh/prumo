@@ -5,6 +5,7 @@ import * as React from 'react';
 
 import {buttonVariants} from '@/components/ui/button';
 import {overlayBackdrop, overlayCloseButton, overlayDescription, overlayHeader, overlayTitle, sheetFrame} from '@/components/ui/overlay-frame';
+import {useViewActive} from '@/contexts/ViewActiveContext';
 import {t} from '@/lib/copy';
 import {cn} from '@/lib/utils';
 
@@ -25,22 +26,26 @@ interface SheetContentProps
 
 /** `default` (420px) holds persistent context beside the page; `narrow` (320px) is for navigation rails and inspectors. */
 const SheetContent = React.forwardRef<React.ElementRef<typeof SheetPrimitive.Content>, SheetContentProps>(
-  ({side, size, className, children, showCloseButton = true, ...props}, ref) => (
-    <SheetPrimitive.Portal>
-      <SheetOverlay />
-      <SheetPrimitive.Content ref={ref} className={cn(sheetFrame({side, size}), className)} {...props}>
-        {children}
-        {showCloseButton && (
-          <SheetPrimitive.Close
-            aria-label={t('common', 'close')}
-            className={cn(buttonVariants({variant: 'ghost', size: 'icon-xs'}), overlayCloseButton)}
-          >
-            <X />
-          </SheetPrimitive.Close>
-        )}
-      </SheetPrimitive.Content>
-    </SheetPrimitive.Portal>
-  ),
+  ({side, size, className, children, showCloseButton = true, ...props}, ref) => {
+    const active = useViewActive();
+    if (!active) return null;
+    return (
+      <SheetPrimitive.Portal>
+        <SheetOverlay />
+        <SheetPrimitive.Content ref={ref} className={cn(sheetFrame({side, size}), className)} {...props}>
+          {children}
+          {showCloseButton && (
+            <SheetPrimitive.Close
+              aria-label={t('common', 'close')}
+              className={cn(buttonVariants({variant: 'ghost', size: 'icon-xs'}), overlayCloseButton)}
+            >
+              <X />
+            </SheetPrimitive.Close>
+          )}
+        </SheetPrimitive.Content>
+      </SheetPrimitive.Portal>
+    );
+  },
 );
 SheetContent.displayName = SheetPrimitive.Content.displayName;
 

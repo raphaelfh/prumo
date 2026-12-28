@@ -35,6 +35,7 @@ export function useRunRegister(projectId: string) {
         if (isStrategyChanged(error)) setRefusedVersion(pick.strategy_version);
       },
       whenGone: {source: 'clinicaltrials', why: (error) => registerErrorMessage(error, 'unnamed', 'run')},
+      run: {source: 'clinicaltrials', from: 'register'},
     },
   );
   /** `refusedVersion`: known no longer to be the current strategy, before a newer one is read. */

@@ -47,8 +47,9 @@ describe('IconButton', () => {
   it('lets the tooltip differ from the accessible name and adds a hint line', async () => {
     renderNow(<IconButton label="Reader mode" tooltip="Show reader" hint="Typography view" icon={<Glyph />} />);
     await userEvent.hover(screen.getByRole('button', {name: 'Reader mode'}));
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Show reader');
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Typography view');
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Show reader');
+    expect(tooltip).toHaveTextContent('Typography view');
   });
 
   it('suppresses the tooltip with tooltip={false} but keeps the name', async () => {

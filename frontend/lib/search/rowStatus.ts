@@ -1,6 +1,6 @@
 /** What a row of the searches list says about where its records are. */
 import {t} from '@/lib/copy';
-import {formatCalendarDate, formatLocalDate} from '@/lib/format-date';
+import {formatLocalDate} from '@/lib/format-date';
 import {fill} from '@/lib/reporting/fill';
 import {searchSourceLabel} from '@/lib/search/sources';
 import type {SearchRow} from '@/services/searchService';
@@ -73,12 +73,12 @@ export function importUnderWay(row: SearchRow): boolean {
   return row.import_run !== null && row.import_run.status !== 'failed';
 }
 
-/** How long ago a source was searched, in whole months; both dates are `YYYY-MM-DD`. */
-export function lastSearched(searchedOn: string, today: string): string {
+/** How long ago a source was searched, in whole months; both dates are `YYYY-MM-DD`. Under one month the row's date says it. */
+export function lastSearched(searchedOn: string, today: string): string | null {
   const [year, month, day] = searchedOn.split('-').map(Number);
   const [nowYear, nowMonth, nowDay] = today.split('-').map(Number);
   const months = (nowYear - year) * 12 + (nowMonth - month) - (nowDay < day ? 1 : 0);
-  if (months < 1) return fill(t('search', 'lastSearchedOn'), {date: formatCalendarDate(searchedOn)});
+  if (months < 1) return null;
   if (months === 1) return t('search', 'lastSearchedOne');
   return fill(t('search', 'lastSearchedMonths'), {n: months});
 }

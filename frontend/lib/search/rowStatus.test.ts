@@ -142,12 +142,12 @@ describe('rowStatus', () => {
 
 describe('lastSearched', () => {
   it.each([
-    ['2026-12-24', 'Last searched on Dec 24, 2026'],
-    ['2026-11-25', 'Last searched on Nov 25, 2026'],
+    ['2026-12-24', null],
+    ['2026-11-25', null],
     ['2026-11-24', 'Last searched 1 month ago'],
     ['2026-01-24', 'Last searched 11 months ago'],
     ['2025-10-24', 'Last searched 14 months ago'],
-    ['2027-03-02', 'Last searched on Mar 2, 2027'],
+    ['2027-03-02', null],
   ])('%s', (searchedOn, line) => {
     expect(lastSearched(searchedOn, '2026-12-24')).toBe(line);
   });

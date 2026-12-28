@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 
 import {ApiError} from '@/integrations/api/client';
 import type {StrategyDocument} from '@/lib/search/strategyDocument';
-import {isAnswerLost, isRandomTooLarge, registerErrorMessage, searchErrorMessage} from '@/lib/search/searchErrors';
+import {isAnswerLost, isRandomTooLarge, plannedRunMessage, registerErrorMessage, runErrorMessage, searchErrorMessage} from '@/lib/search/searchErrors';
 
 const error = (code: string, status: number, details?: Record<string, unknown>) =>
   new ApiError(code, 'The server sentence', status, undefined, details);
@@ -64,6 +64,22 @@ describe('searchErrorMessage', () => {
     const message = searchErrorMessage(error('SEARCH_TOO_LARGE', 422, {count: 154074, limit: 9999}));
     expect(message).toContain('PubMed found 154,074 records. One search can bring in 9,999.');
     expect(message).toContain('2016:3000[dp]');
+  });
+});
+
+describe.each([
+  ['runErrorMessage', runErrorMessage],
+  ['plannedRunMessage', plannedRunMessage],
+])('%s', (_, message) => {
+  it.each([
+    ['AUTHORIZATION_ERROR', 403, 'The server sentence'],
+    ['NOT_FOUND', 404, 'The server sentence'],
+    ['CONFLICT', 409, 'The server sentence'],
+    ['UNKNOWN_ERROR', 404, 'Searching is not available now. Nothing was saved.'],
+    ['VALIDATION_ERROR', 422, 'That did not work. Try again.'],
+    ['EXTERNAL_SERVICE_ERROR', 502, 'PubMed did not answer. Nothing was saved.'],
+  ])('%s %i', (code, status, words) => {
+    expect(message(error(code, status))).toBe(words);
   });
 });
 

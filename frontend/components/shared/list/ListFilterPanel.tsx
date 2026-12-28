@@ -7,6 +7,9 @@ import {FilterCategoricalField} from './FilterCategoricalField';
 import {FilterNumericRangeField} from './FilterNumericRangeField';
 import {FilterFacetMultiSelectField} from './FilterFacetMultiSelectField';
 
+/** The field whose list of options is open, and the text that narrows it. */
+export type OptionSearch = {field: string; text: string} | null;
+
 interface FacetedValuesMap {
     [fieldId: string]: { value: string; count: number }[];
 }
@@ -16,6 +19,9 @@ interface ListFilterPanelProps {
     values: FilterValues;
     onChange: (values: FilterValues) => void;
     facetedValues?: FacetedValuesMap;
+    /** Given together by a list whose popover may go and come back; without them each field holds its own. */
+    optionSearch?: OptionSearch;
+    onOptionSearchChange?: (search: OptionSearch) => void;
 }
 
 export function ListFilterPanel({
@@ -23,6 +29,8 @@ export function ListFilterPanel({
                                     values,
                                     onChange,
                                     facetedValues = {},
+                                    optionSearch = null,
+                                    onOptionSearchChange,
                                 }: ListFilterPanelProps) {
     const updateField = (fieldId: string, value: FilterValues[string]) => {
         onChange({
@@ -30,6 +38,13 @@ export function ListFilterPanel({
             [fieldId]: value,
         });
     };
+
+    /** The open list of one field, in the shape its component takes; undefined where nobody holds it. */
+    const searchOf = (field: string) =>
+        onOptionSearchChange && {
+            text: optionSearch?.field === field ? optionSearch.text : null,
+            onChange: (text: string | null) => onOptionSearchChange(text === null ? null : {field, text}),
+        };
 
     const activeCount = fields.filter(
         (f) => !isFilterValueEmpty(values[f.id])
@@ -70,6 +85,7 @@ export function ListFilterPanel({
                             value={selected}
                             onChange={(v) => updateField(field.id, v)}
                             counts={Object.keys(counts).length > 0 ? counts : undefined}
+                            search={searchOf(field.id)}
                         />
                     );
                 }
@@ -105,6 +121,7 @@ export function ListFilterPanel({
                             searchPlaceholder={field.placeholder}
                             noDataMessage={field.facetNoDataMessage}
                             noMatchesMessage={field.facetNoMatchesMessage}
+                            search={searchOf(field.id)}
                         />
                     );
                 }

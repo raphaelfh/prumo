@@ -3,6 +3,7 @@
  * endpoint. Removed duplicates and the current report are never offered; reports already
  * in a study are listed as unavailable with the reason.
  */
+import {useState} from 'react';
 import {render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -32,10 +33,16 @@ const read = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-function setup(props: Partial<React.ComponentProps<typeof ReportPicker>> = {}) {
+/** Holds the search text, as the dialogs do. */
+function Picker(props: Omit<React.ComponentProps<typeof ReportPicker>, 'query' | 'onQueryChange'>) {
+  const [query, setQuery] = useState('');
+  return <ReportPicker {...props} query={query} onQueryChange={setQuery} />;
+}
+
+function setup(props: Partial<React.ComponentProps<typeof Picker>> = {}) {
   const onSelect = vi.fn();
   render(
-    <ReportPicker
+    <Picker
       projectId="p1"
       currentId="a1"
       linkedLabels={new Map([['a4', 'ACME trial']])}
