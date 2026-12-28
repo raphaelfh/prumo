@@ -161,6 +161,8 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
       articleId,
       name: recordName(first_author, publication_year, title),
       rank: queue_rank,
+      // Whatever list it stands in, this screen brought it.
+      order: null,
     };
     const keeps = isKept(decision, exclusionReason) && onlyKeeps && here;
     const given = {

@@ -3,7 +3,8 @@
  * and comes back, settles, keeps, and edits a note after a failure; a colleague on the same records,
  * who may answer differently and settle too; AI suggestions that are made again; a start that a
  * manager has to confirm; at full text, main reasons that the protocol changes; and a network that is slow, loses requests and responses, and asks to
- * wait. The seeds are fixed, so a run is always the same one.
+ * wait; at title and abstract, a sorted list of the person's own that is learned, learned again and
+ * turned off and on at any moment. The seeds are fixed, so a run is always the same one.
  *
  * Not in it, because the client cannot help it: a try given up as lost that still reaches the
  * server after another answer has replaced it.
@@ -107,6 +108,10 @@ function serverOf(random: Random, phase: ScreeningPhase, twoPeople: boolean, cho
   const suggestionOf = (id: string) => `s-${id}-${made.get(`s ${id}`) ?? 0}`;
   const peerOf = (id: string) => `p-${id}-${made.get(`p ${id}`) ?? 0}`;
   const state = {confirmed, calm: false, writes: 0, mostWrites: 0, sent: [] as string[], limitedUntil: 0, reasons: [...REASONS]};
+  /** The person's own sorted list, and whether the reads give it. */
+  const sorting = {ids: [...IDS], learned: 0, isOn: false};
+  /** Whether a sorted list brought the record, as each stored answer said. */
+  const marks: string[] = [];
 
   const refuse = (code: string) => new ApiError(code, code, 409);
   const read = (id: string): ScreeningAssignmentRead => {
@@ -150,6 +155,7 @@ function serverOf(random: Random, phase: ScreeningPhase, twoPeople: boolean, cho
         const {status, my_decision: answer, outcome} = read(source.assignment_id!);
         return {
           ...source,
+          my_place: sorting.isOn ? sorting.ids.indexOf(source.assignment_id!) : null,
           status: outcome
             ? STATUS[outcome.decision]
             : ({awaiting_me: 'to_screen', conflict: 'conflict'} as const)[status as 'conflict'] ?? 'waiting',
@@ -164,6 +170,7 @@ function serverOf(random: Random, phase: ScreeningPhase, twoPeople: boolean, cho
     ),
     // The first answer of a project stores who decides.
     reviewer_count: chosenAtStart || log.length > 0 || theirs.size > 0 ? (twoPeople ? 2 : 1) : null,
+    my_order_at: sorting.isOn ? `order ${sorting.learned}` : null,
     undoable: undoable(),
   });
   const offers = (reason: string | null) => {
@@ -181,6 +188,7 @@ function serverOf(random: Random, phase: ScreeningPhase, twoPeople: boolean, cho
     if (body.ai_suggestion_id !== suggestionOf(id)) throw refuse('SCREENING_AI_SUGGESTION_STALE');
     log.push(`${id}:${answerOf(body.decision, reason)}`);
     stored.push(inFull('answer', id, body));
+    marks.push(`${id} ${body.from_sorted_list ?? false}`);
     mine.set(id, {
       id: `d${log.length}`,
       decision: body.decision,
@@ -256,7 +264,7 @@ function serverOf(random: Random, phase: ScreeningPhase, twoPeople: boolean, cho
     state.sent.push(`${auth.userId} undo`);
     return request(() => undo(body.decision_id), true);
   });
-  return {state, log, mine, theirs, differ, rulings, overruled, ruled, stored, again, read, undoable, list};
+  return {state, log, mine, theirs, differ, rulings, overruled, ruled, stored, marks, sorting, again, read, undoable, list};
 }
 
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
@@ -269,6 +277,8 @@ async function run(
   const listKey = screeningKeys.records('p1', phase);
   const offered = OFFERED[phase];
   const random = randomOf(seed);
+  /** Beside `random`, so that everything else is as it would be without a sorted list. */
+  const orders = randomOf(seed + 7_000_000);
   const twoPeople = random.chance(0.5);
   // Who decides is chosen before anything is at full text.
   const chosenAtStart = phase === 'full_text' || twoPeople || random.chance(0.6);
@@ -320,7 +330,7 @@ async function run(
     open.delete(id);
   };
   const cached = (id: string) => client.getQueryData<ScreeningAssignmentRead>(screeningKeys.assignment(id));
-  const refOf = (id: string) => ({id, articleId: `art-${id}`, name: id, rank: IDS.indexOf(id) + 1});
+  const refOf = (id: string) => ({id, articleId: `art-${id}`, name: id, rank: IDS.indexOf(id) + 1, order: null});
   /** What is on screen goes with the answer: the note and the suggestion. */
   const give = (kind: 'answer' | 'ruling', id: string, answer: Answer, note: string) => {
     const {decision, exclusionReason} = partsOf(answer);
@@ -354,8 +364,20 @@ async function run(
   const dropped: string[] = [];
   /** After an undo without a response, only the next list read tells what Undo takes back. */
   let untold = false;
+  /** How the list on screen was ordered each time a record opened. */
+  const openings = new Map<string, Set<boolean>>();
+  let seenTurn = 0;
+  const seeOpening = () => {
+    const {open: record, turn} = queue.snapshot();
+    if (!record || turn === seenTurn) return;
+    seenTurn = turn;
+    const isSorted = client.getQueryData<ScreeningRecordsRead>(listKey)?.my_order_at != null;
+    openings.set(record.id, (openings.get(record.id) ?? new Set()).add(isSorted));
+  };
+  const marked = new Set<string>();
   const watch = queue.subscribe(() => {
     const {notice, undoable} = queue.snapshot();
+    seeOpening();
     if (undoable !== null) untold = false;
     else if (notice?.kind === 'undone') untold = true;
     if (notice?.kind !== 'refused') return;
@@ -386,6 +408,9 @@ async function run(
       taken = queue.answer(record.id, give('answer', record.id, decision, note));
     });
     if (taken) {
+      const isSorted = record.order !== null;
+      expect([...openings.get(record.id)!], problem(`${record.id} was never brought so`)).toContain(isSorted);
+      marked.add(`${record.id} ${isSorted}`);
       choose(record.id, decision, failed !== null);
       noted.set(record.id, note);
     }
@@ -545,6 +570,15 @@ async function run(
       story.push(`${Date.now()} the protocol offers ${server.state.reasons.join()}`);
     }
     if (view && phase === 'full_text' && random.chance(0.05)) act(() => queue.skip());
+    if (phase === 'title_abstract' && orders.chance(0.15)) {
+      const {sorting} = server;
+      if (sorting.learned === 0 || orders.chance(0.6)) {
+        sorting.ids = IDS.map((id) => ({id, at: orders.upTo(1000)})).sort((a, b) => a.at - b.at).map(({id}) => id);
+        sorting.learned += 1;
+        sorting.isOn = true;
+      } else sorting.isOn = !sorting.isOn;
+      story.push(`${Date.now()} the list is ${sorting.isOn ? `${sorting.learned}: ${sorting.ids.join()}` : 'not sorted'}`);
+    }
     const what = random.upTo(160);
     if (what >= 100) {
       const id = random.of(IDS);
@@ -645,6 +679,15 @@ async function run(
   for (const each of server.stored) expect([...given], problem('stored, but never given like that')).toContain(each);
   for (const id of server.overruled) expect([...seenRulings], problem('overruled a colleague unseen')).toContain(id);
   expect(dropped, problem('an answer was dropped')).toEqual([]);
+  // A change, given outside the queue, says nothing of a sorted list.
+  for (const mark of server.marks) {
+    if (mark.endsWith('true')) expect([...marked], problem('a sorted list did not bring it')).toContain(mark);
+  }
+  // The first answer on a record is the one that tells how it came.
+  for (const id of openings.keys()) {
+    const first = server.marks.find((mark) => mark.startsWith(`${id} `));
+    if (first) expect([...marked], problem('the mark of the first answer')).toContain(first);
+  }
   // In order, and nothing that was never chosen.
   let at = 0;
   for (const entry of server.log.filter((line) => !line.endsWith(':undo'))) {
