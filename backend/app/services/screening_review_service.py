@@ -59,7 +59,6 @@ from app.schemas.screening import (
     ScreeningUndoable,
     ScreeningUndoResult,
 )
-from app.schemas.screening_ai import SettleByAnswer, SettleByRuling
 from app.services.duplicate_groups import held_in_phase
 from app.services.duplicate_read_service import held_copies
 from app.services.profile_names import profile_names
@@ -372,8 +371,8 @@ class ScreeningReviewService:
             body.exclusion_reason,
             body.rationale,
         ):
-            if mine.id != body.confirms_decision_id or not await self._keeps(
-                ref, policy, snapshot, reviewer_id
+            if mine.id != body.confirms_decision_id or not await self._second_look_opens(
+                "answer", ref, policy, snapshot, reviewer_id
             ):
                 return await self._read(ref, reviewer_id, policy)  # sent twice: one row
         else:
@@ -412,33 +411,26 @@ class ScreeningReviewService:
         )
         return await self._read(ref, reviewer_id, policy)
 
-    async def _keeps(
+    async def _second_look_opens(
         self,
-        ref: ScreeningAssignmentRef,
-        policy: ProjectPolicy,
-        snapshot: AssignmentSnapshot,
-        reviewer_id: UUID,
-    ) -> bool:
-        """The same answer again settles a difference with the AI that the caller was shown."""
-        door = await self._shown_difference(ref, policy, snapshot, reviewer_id)
-        return door is not None and door.by == "answer"
-
-    async def _shown_difference(
-        self,
+        door: Literal["answer", "ruling"],
         ref: ScreeningAssignmentRef,
         policy: ProjectPolicy,
         snapshot: AssignmentSnapshot,
         person_id: UUID,
-    ) -> SettleByAnswer | SettleByRuling | None:
+    ) -> bool:
+        """Whether the person was shown a difference with the AI here that this door settles:
+        their same answer again, or a ruling on a record that is not in conflict."""
         if ref.phase != TITLE_ABSTRACT:
-            return None
-        return await shown_difference(
+            return False
+        settle = await shown_difference(
             self.db,
             project_id=ref.project_id,
             policy=policy,
             person_id=person_id,
             snapshot=snapshot,
         )
+        return settle is not None and settle.by == door
 
     async def _sorting_version(
         self, ref: ScreeningAssignmentRef, reviewer_id: UUID, body: ScreeningDecisionCreate
@@ -500,7 +492,7 @@ class ScreeningReviewService:
         # refused in the same words as ever.
         if not may_rule(
             snapshot, ref.phase, seated=seated, is_arbitrator=roles.can_arbitrate
-        ) and not await self._shown_difference(ref, policy, snapshot, arbitrator_id):
+        ) and not await self._second_look_opens("ruling", ref, policy, snapshot, arbitrator_id):
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_NOT_IN_CONFLICT, "This record is not in conflict."
             )

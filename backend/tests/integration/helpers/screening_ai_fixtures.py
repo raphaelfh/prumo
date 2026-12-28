@@ -159,13 +159,16 @@ async def add_view(
     person_id: UUID,
     *,
     what: str = "match",
+    at: datetime | None = None,
 ) -> None:
+    dated = {} if at is None else {"first_seen_at": at}
     db.add(
         ScreeningAiView(
             suggestion_id=suggestion_id,
             assignment_id=assignment_id,
             person_id=person_id,
             what=what,
+            **dated,
         )
     )
     await db.flush()

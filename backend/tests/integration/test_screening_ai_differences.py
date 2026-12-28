@@ -31,12 +31,13 @@ from tests.integration.helpers.ai_match import (
     views,
 )
 from tests.integration.helpers.ai_walk import blanked, seen
-from tests.integration.helpers.screening_ai_fixtures import request
+from tests.integration.helpers.screening_ai_fixtures import add_view, request
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
     add_ruling,
     enroll_articles,
+    withdraw_decision,
 )
 
 AGAINST = ("not_met", "not_mentioned")
@@ -165,6 +166,40 @@ async def test_one_who_had_seen_it_is_not_asked(db_session: AsyncSession) -> Non
     assert await _listed(db, MANAGER, project) == []
 
 
+async def test_who_had_seen_it_counts_only_behind_the_outcome(db_session: AsyncSession) -> None:
+    db = db_session
+    project, (one_saw, other_saw), run = await reading_project(
+        db, [ABSTRACT] * 2, decides="two_people"
+    )
+    people = [await add_member(db, project, "reviewer") for _ in range(2)]
+    for record, seen_by in ((one_saw, people[0]), (other_saw, MANAGER)):
+        reading = await store_reading(db, run, record, at=LONG_AGO)
+        await add_view(db, reading, record, seen_by, at=LONG_AGO)
+        for who in people:
+            await add_decision(db, record, who, "exclude")
+    await db.commit()
+    for who in people:
+        assert await _ids(db, who, project) == [str(other_saw)]
+
+
+async def test_one_whose_answer_no_longer_counts_sees_it_only_if_they_can_rule(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project, (record,), run = await reading_project(db, [ABSTRACT])
+    before, author = [await add_member(db, project, "reviewer") for _ in range(2)]
+    await store_reading(db, run, record, at=LONG_AGO)
+    for who in (before, MANAGER):
+        mine = await add_decision(db, record, who, "include")
+        await withdraw_decision(db, record, who, mine)
+    await add_decision(db, record, author, "exclude")
+    await db.commit()
+    assert await _listed(db, before, project) == []
+    (row,) = await _listed(db, MANAGER, project)
+    assert row["settle"] == {"by": "ruling", "seen_ruling_id": None}
+    assert (await _listed(db, author, project))[0]["settle"]["by"] == "answer"
+
+
 async def test_a_record_answered_at_full_text_is_not_listed(db_session: AsyncSession) -> None:
     db = db_session
     project, record, _run = await _excluded(db)
@@ -196,6 +231,34 @@ async def test_keeping_the_same_answer_stores_a_row_and_clears_it(
     again = await answer(db, MANAGER, record, "exclude", **confirms)
     assert again["my_decision"] == read["my_decision"]
     assert await _rows(db, record) == 2
+
+
+async def test_the_door_of_an_answer_takes_no_ruling(db_session: AsyncSession) -> None:
+    """One person's own exclusion is answered again; a ruling would close its Undo."""
+    db = db_session
+    project, record, _run = await _excluded(db)
+    (row,) = await _listed(db, MANAGER, project)
+    assert row["settle"]["by"] == "answer"
+    for decision in ("exclude", "include"):
+        refused = await _rule(db, MANAGER, record, decision, seen_ruling_id=None)
+        assert (refused.status_code, code(refused)) == (409, "SCREENING_NOT_IN_CONFLICT")
+    assert await _ids(db, MANAGER, project) == [str(record)]
+
+
+async def test_a_record_shown_before_opens_only_while_it_is_listed(
+    db_session: AsyncSession,
+) -> None:
+    db = db_session
+    project, (record,), run = await reading_project(db, [ABSTRACT], decides="two_people")
+    people = [await add_member(db, project, "reviewer") for _ in range(2)]
+    await store_reading(db, run, record, at=LONG_AGO)
+    for who in people:
+        await add_decision(db, record, who, "exclude")
+    await db.commit()
+    assert await _ids(db, people[0], project) == [str(record)]
+    assert (await save_choice(db, project, {"match": False})).status_code == 200
+    refused = await _rule(db, people[0], record, "exclude", seen_ruling_id=None)
+    assert (refused.status_code, code(refused)) == (409, "SCREENING_NOT_IN_CONFLICT")
 
 
 async def test_an_equal_answer_without_the_id_stores_nothing(db_session: AsyncSession) -> None:
