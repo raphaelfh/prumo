@@ -1,14 +1,16 @@
 """AI-suggested search terms: start a run, read the state, record what a person did.
 
 The endpoint checks the reviewer role (and, for a start, the engine credential) before a
-start or a decision; the state read checks them itself. ``suggestion_runner`` runs what
-is started here. No text of a term, concept or question goes into a log or an error.
+start or a decision; the state read checks them itself, and ``ai_use`` checks no role.
+``suggestion_runner`` runs what is started here. No text of a term, concept or question
+goes into a log or an error.
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import UUID
@@ -22,6 +24,7 @@ from app.llm.prompts import search_terms
 from app.repositories.search_suggestion_repository import FoundRun, SearchSuggestionRepository
 from app.schemas.common import ApiErrorCode
 from app.schemas.llm_target import LlmTarget
+from app.schemas.search_report import SearchAiUse
 from app.schemas.search_suggestion import (
     SuggestedTerm,
     SuggestionDecision,
@@ -196,6 +199,31 @@ async def suggestions_state(
         sends_question=question is not None and question.text is not None,
         runs=[_run_read(found, verdicts) for found in newest],
     )
+
+
+async def ai_use(db: AsyncSession, project_id: UUID) -> list[SearchAiUse]:
+    """What each model offered in the project and what became of it, for the report.
+
+    No person, key, connection or term. No role is checked: the caller has passed the
+    project's gate.
+    """
+    totals: defaultdict[tuple[str, bool], list[int]] = defaultdict(lambda: [0, 0, 0])
+    for use in await SearchSuggestionRepository(db).use_by_model(project_id):
+        # Two models of one label are one to the reader.
+        total = totals[_label(use.provider, use.model), use.question_sent]
+        for at, count in enumerate((use.offered, use.accepted, use.dismissed)):
+            total[at] += count
+    return [
+        SearchAiUse(
+            model=model,
+            question_sent=question_sent,
+            offered=offered,
+            accepted=accepted,
+            dismissed=dismissed,
+            undecided=offered - accepted - dismissed,
+        )
+        for (model, question_sent), (offered, accepted, dismissed) in sorted(totals.items())
+    ]
 
 
 async def record_decisions(

@@ -458,3 +458,13 @@ async def searches_without_records(
         MethodsSearchWithoutRecords.model_validate(dict(row))
         for row in (await db.execute(query)).mappings()
     ]
+
+
+async def has_search_queries(db: AsyncSession, project_id: UUID) -> bool:
+    """Whether a live search of the project holds its query."""
+    held = exists().where(
+        SearchRun.project_id == project_id,
+        SearchRun.withdrawn_at.is_(None),
+        SearchRun.query_text.is_not(None),
+    )
+    return (await db.execute(select(held))).scalar_one()
