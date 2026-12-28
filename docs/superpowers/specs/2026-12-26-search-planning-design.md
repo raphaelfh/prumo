@@ -234,7 +234,7 @@ Section **Searches** keeps its fields. `search_strategy` shows its text, "Same a
 - Other databases: "Planned · needs its own query", **Log a search** with the source chosen. ClinicalTrials.gov and WHO
   ICTRP always have a row; the ClinicalTrials.gov panel offers the concepts of the protocol's document when `origin` is
   `saved`, else of the working strategy, and says which.
-- `saved` and the working strategy differs: one line, "The strategy in Search is different. Runs use the protocol's
+- `saved` and the working strategy differs: one line, "The strategy in Search is different. Sources uses the protocol's
   query.", **Open Search**.
 - A source with several runs shows the newest; the others fold under "N other runs, also counted in PRISMA"; withdrawn
   ones listed apart as not counted; an earlier run that failed or is incomplete is said on the parent row.

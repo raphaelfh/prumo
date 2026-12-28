@@ -38,7 +38,7 @@ export const search = {
     workingNotSaved: 'Not in the protocol yet. A manager saves it in Search.',
     workingUnsaved: 'The strategy in Search has changes that are not saved.',
     splitAndRun: 'Split and run in parts',
-    strategyDiffers: "The strategy in Search is different. Runs use the protocol's query.",
+    strategyDiffers: "The strategy in Search is different. Sources uses the protocol's query.",
     sourcesUnread: 'Could not read the protocol and the searches. Nothing runs until both are read.',
     ranMeanwhile: 'PubMed was searched meanwhile. Nothing was run.',
     protocolChanged: 'The query changed before this run. Nothing was run. Look at the new count.',

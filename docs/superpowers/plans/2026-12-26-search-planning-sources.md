@@ -135,7 +135,7 @@ New keys in `lib/copy/search.ts` unless another module is named; **T** = task.
 | `workingNotSaved` | Not in the protocol yet. A manager saves it in Search. | 3 |
 | `workingUnsaved` | The strategy in Search has changes that are not saved. | 3 |
 | `splitAndRun` | Split and run in parts | 3 |
-| `strategyDiffers` | The strategy in Search is different. Runs use the protocol's query. | 3 |
+| `strategyDiffers` | The strategy in Search is different. Sources uses the protocol's query. | 3 |
 | `sourcesUnread` | Could not read the protocol and the searches. Nothing runs until both are read. | 3 |
 | `ranMeanwhile` | PubMed was searched meanwhile. Nothing was run. | 3 |
 | `protocolChanged` | The query changed before this run. Nothing was run. Look at the new count. | 3 |

@@ -34,7 +34,7 @@ import {server} from '@/test/mocks/server';
 
 const WORKING = 'asthma[tiab]';
 const strategy = (text = WORKING, version = 7) => strategyRead(textStrategy(text), version);
-const DIFFERENT = "The strategy in Search is different. Runs use the protocol's query.";
+const DIFFERENT = "The strategy in Search is different. Sources uses the protocol's query.";
 const NOT_SAVED = 'Not in the protocol yet. A manager saves it in Search.';
 const box = () => screen.findByRole('textbox', {name: 'PubMed query'});
 
