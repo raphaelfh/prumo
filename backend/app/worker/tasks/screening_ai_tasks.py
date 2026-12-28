@@ -45,8 +45,10 @@ async def kick_screening_ai_run(run_id: UUID) -> None:
     cancels and restarts it."""
     try:
         await publish(advance_screening_ai_run, (str(run_id),))
-    except Exception:
-        logger.exception("screening_ai.enqueue_failed", run_id=str(run_id))
+    except Exception as exc:
+        logger.error(
+            "screening_ai.enqueue_failed", run_id=str(run_id), error_type=type(exc).__name__
+        )
 
 
 # ``rate_limit=None`` in the decorator cannot express "no rate limit" (``Task.bind()``

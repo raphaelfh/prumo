@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import asyncio
 import threading
-from collections.abc import Generator
+from collections.abc import Awaitable, Callable, Generator
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
+from types import ModuleType
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -29,7 +30,13 @@ from app.worker import queue_health
 from app.worker.celery_app import celery_app
 from app.worker.off_loop import CALL_THREADS, QueueNotAnsweringError, off_loop
 from app.worker.publish import publish, publish_now, read_job, revoke_job
-from app.worker.tasks import protocol_draft_tasks
+from app.worker.tasks import (
+    duplicate_tasks,
+    extraction_batch_tasks,
+    protocol_draft_tasks,
+    screening_ai_tasks,
+    screening_order_tasks,
+)
 from app.worker.tasks.export_tasks import export_articles_task
 from app.worker.tasks.protocol_draft_tasks import kick_protocol_draft, run_protocol_draft_task
 from tests.fakes.silent_broker import SilentBroker, silent_broker
@@ -183,6 +190,27 @@ async def test_a_kick_that_was_given_up_answers_false(monkeypatch: pytest.Monkey
         protocol_draft_tasks, "publish", AsyncMock(side_effect=QueueNotAnsweringError)
     )
     assert await kick_protocol_draft(uuid4()) is False
+
+
+@pytest.mark.parametrize(
+    ("module", "kick"),
+    [
+        (duplicate_tasks, lambda: duplicate_tasks.kick_duplicate_check(uuid4())),
+        (extraction_batch_tasks, lambda: extraction_batch_tasks.kick_batch(uuid4())),
+        (screening_ai_tasks, lambda: screening_ai_tasks.kick_screening_ai_run(uuid4())),
+        (screening_order_tasks, lambda: screening_order_tasks.kick_sorting(uuid4(), uuid4())),
+    ],
+)
+async def test_a_kick_that_fails_logs_no_traceback(
+    monkeypatch: pytest.MonkeyPatch, module: ModuleType, kick: Callable[[], Awaitable[None]]
+) -> None:
+    """The broker's is some eighty frames, drawn on the event loop, and says nothing more."""
+    log = MagicMock()
+    monkeypatch.setattr(module, "logger", log)
+    monkeypatch.setattr(module, "publish", AsyncMock(side_effect=OperationalError("away")))
+    await kick()
+    log.exception.assert_not_called()
+    assert log.error.call_args.kwargs["error_type"] == "OperationalError"
 
 
 async def test_a_hung_broker_holds_no_more_than_its_threads(

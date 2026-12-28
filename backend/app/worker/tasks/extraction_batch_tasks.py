@@ -56,8 +56,10 @@ async def kick_batch(batch_id: UUID, *, reenqueue_stale: bool = False) -> None:
     leaves the batch reading stalled, and Resume recovers it."""
     try:
         await publish(advance_extraction_batch, (str(batch_id), reenqueue_stale))
-    except Exception:
-        logger.exception("extraction_batch.kick_failed", batch_id=str(batch_id))
+    except Exception as exc:
+        logger.error(
+            "extraction_batch.kick_failed", batch_id=str(batch_id), error_type=type(exc).__name__
+        )
 
 
 # ``rate_limit=None`` in the decorator CANNOT express "no rate limit":

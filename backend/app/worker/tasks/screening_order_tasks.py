@@ -6,6 +6,7 @@ from typing import Any
 from uuid import UUID
 
 from celery import Task
+from fastapi import BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import get_logger
@@ -42,16 +43,22 @@ async def kick_sorting(project_id: UUID, person_id: UUID) -> None:
     """Enqueue a COMMITTED request. Never raises: a lost kick is asked for again later."""
     try:
         await publish(sort_records_task, (str(project_id), str(person_id)))
-    except Exception:
-        logger.exception("screening_order.enqueue_failed", project_id=str(project_id))
+    except Exception as exc:
+        logger.error(
+            "screening_order.enqueue_failed",
+            project_id=str(project_id),
+            error_type=type(exc).__name__,
+        )
 
 
-async def sort_if_due(db: AsyncSession, project_id: UUID, person_id: UUID) -> None:
-    """Ask, commit, kick, after an answer that is already committed.
+async def sort_if_due(
+    db: AsyncSession, after: BackgroundTasks, project_id: UUID, person_id: UUID
+) -> None:
+    """Ask and commit, after an answer that is already committed; kick once it is sent.
 
-    Never raises: an answer must not fail because of its sorting. ``publish`` bounds the wait
-    for a broker that is away, and only the answer that asks meets it: the next ones do not ask
-    again until the request counts as lost. A kick given up may still arrive, and does no harm.
+    Never raises, and the kick is left to ``after``, which the server runs behind the response:
+    an answer must neither fail nor wait because of its sorting. A kick given up may still
+    arrive, and does no harm.
     """
     from app.services.screening_order_service import ScreeningOrderService
 
@@ -66,4 +73,4 @@ async def sort_if_due(db: AsyncSession, project_id: UUID, person_id: UUID) -> No
             logger.exception("screening_order.rollback_failed", project_id=str(project_id))
         return
     if must_kick:
-        await kick_sorting(project_id, person_id)
+        after.add_task(kick_sorting, project_id, person_id)

@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
 
 import pytest
+from fastapi import BackgroundTasks
 from sqlalchemy import delete, insert, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
@@ -496,8 +497,13 @@ def _db(order: list[str]) -> MagicMock:
 PROJECT = SEED.primary_project
 
 
-async def test_the_kick_follows_the_commit(order: list[str]) -> None:
-    await screening_order_tasks.sort_if_due(_db(order), PROJECT, ME)
+async def test_the_kick_waits_for_the_commit_and_for_the_response(order: list[str]) -> None:
+    """The server runs ``after`` once the answer is sent: nobody waits for the queue."""
+    after = BackgroundTasks()
+    await screening_order_tasks.sort_if_due(_db(order), after, PROJECT, ME)
+    assert order == ["ask", "commit"]
+
+    await after()
 
     assert order == ["ask", "commit", "kick"]
     screening_order_tasks.publish.assert_awaited_once_with(  # type: ignore[attr-defined]
@@ -508,7 +514,9 @@ async def test_the_kick_follows_the_commit(order: list[str]) -> None:
 async def test_not_due_does_not_kick(order: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(ScreeningOrderService, "ask_if_due", AsyncMock(return_value=False))
 
-    await screening_order_tasks.sort_if_due(_db(order), PROJECT, ME)
+    after = BackgroundTasks()
+    await screening_order_tasks.sort_if_due(_db(order), after, PROJECT, ME)
+    await after()
 
     assert order == ["commit"]
 
@@ -518,7 +526,9 @@ async def test_a_check_that_raises_is_rolled_back_and_swallowed(
 ) -> None:
     monkeypatch.setattr(ScreeningOrderService, "ask_if_due", AsyncMock(side_effect=RuntimeError))
 
-    await screening_order_tasks.sort_if_due(_db(order), PROJECT, ME)
+    after = BackgroundTasks()
+    await screening_order_tasks.sort_if_due(_db(order), after, PROJECT, ME)
+    await after()
 
     assert order == ["rollback"]
 
@@ -529,7 +539,9 @@ async def test_a_dead_connection_is_swallowed_too(order: list[str]) -> None:
         rollback=AsyncMock(side_effect=RuntimeError("still away")),
     )
 
-    await screening_order_tasks.sort_if_due(db, PROJECT, ME)
+    after = BackgroundTasks()
+    await screening_order_tasks.sort_if_due(db, after, PROJECT, ME)
+    await after()
 
     assert order == ["ask"]
 
@@ -540,7 +552,9 @@ async def test_a_broker_that_is_away_raises_nothing(
 ) -> None:
     monkeypatch.setattr(screening_order_tasks, "publish", AsyncMock(side_effect=away))
 
-    await screening_order_tasks.sort_if_due(_db(order), PROJECT, ME)
+    after = BackgroundTasks()
+    await screening_order_tasks.sort_if_due(_db(order), after, PROJECT, ME)
+    await after()
 
     assert order == ["ask", "commit"]
 

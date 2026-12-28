@@ -42,8 +42,12 @@ async def kick_duplicate_check(project_id: UUID) -> None:
     """Enqueue a COMMITTED request. Never raises: a lost kick reads ``failed`` after a while."""
     try:
         await publish(check_duplicates_task, (str(project_id),))
-    except Exception:
-        logger.exception("duplicate_check.enqueue_failed", project_id=str(project_id))
+    except Exception as exc:
+        logger.error(
+            "duplicate_check.enqueue_failed",
+            project_id=str(project_id),
+            error_type=type(exc).__name__,
+        )
 
 
 async def request_check_after_import(db: AsyncSession, project_id: UUID) -> None:
