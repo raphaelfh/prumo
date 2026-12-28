@@ -11,7 +11,10 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 DuplicateVerdictValue = Literal["duplicate", "distinct", "cleared"]
 DuplicateBasis = Literal["pmid", "doi", "title", "manual"]
-MatchLabel = Literal["pmid", "doi_title", "title", "doi_only", "similar_title"]
+# ``translated_title`` (the title of one record is a translated title of the other) is known here
+# before any rule gives it: web and worker do not change over together, and a process that meets
+# a stored label it does not know may fail. So every reader learns a label one release earlier.
+MatchLabel = Literal["pmid", "doi_title", "title", "doi_only", "similar_title", "translated_title"]
 # The most advanced work on a record: that it exists, never what it says.
 Work = Literal["extraction", "full_text", "title_abstract"]
 DuplicateRule = Literal["pmid", "doi_title", "title"]
@@ -69,6 +72,10 @@ class DuplicateCopyRead(BaseModel):
     selected: bool = Field(description="Selected outside this review.")
     in_study: bool = Field(description="Linked to a study.")
     direct: bool = Field(description="It matches the kept copy itself; true of the kept one.")
+    match_label: str | None = Field(
+        description="Of a direct copy: the MatchLabel of its pair with the kept one. A page must "
+        "take one it does not know."
+    )
     joined_through: DuplicateNeighbourRead | None = Field(
         description="Of a copy that is not direct: the record it matches."
     )

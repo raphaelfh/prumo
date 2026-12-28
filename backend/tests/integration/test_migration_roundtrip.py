@@ -1389,7 +1389,7 @@ async def test_alembic_head_is_expected_revision(migration_db_url: str) -> None:
     out = _run_alembic("current", database_url=migration_db_url)
     # ``alembic current`` prints either ``<revision> (head)`` or just the id;
     # match the revision we expect to live at head.
-    expected_head = "0117_feedback_report_source"
+    expected_head = "0118_translated_title_label"
     assert expected_head in out, f"Expected head revision {expected_head!r}, got:\n{out}"
 
 
@@ -4724,4 +4724,98 @@ async def test_0117_source_column_roundtrip(
         await session.execute(
             text(f"DELETE FROM public.feedback_reports WHERE id = '{_R117_REPORT}'")
         )
+        await session.commit()
+
+
+# --- 0118: the translated_title label ----------------------------------------------
+_R118_PROFILE = "01180000-0000-4000-8000-00000000000a"
+_R118_PROJECT = "01180000-0000-4000-8000-000000000001"
+_R118_ARTICLES = tuple(f"01180000-0000-4000-8000-0000000000a{n}" for n in (1, 2, 3))
+
+
+def _r118_pair(copy: int, label: str) -> str:
+    return (
+        "INSERT INTO public.article_duplicate_pairs "
+        "(id, project_id, article_id, kept_article_id, certain, label, score) VALUES "
+        f"(gen_random_uuid(), '{_R118_PROJECT}', '{_R118_ARTICLES[copy]}', "
+        f"'{_R118_ARTICLES[0]}', false, '{label}', 0.1)"
+    )
+
+
+_R118_SEED = (
+    "INSERT INTO auth.users (id, email, instance_id, aud, role) VALUES "
+    f"('{_R118_PROFILE}', 'dedup-0118@integration-test.prumo.local', "
+    "'00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated')",
+    "INSERT INTO public.profiles (id, email, full_name) VALUES "
+    f"('{_R118_PROFILE}', 'dedup-0118@integration-test.prumo.local', 'Dedup 0118')",
+    "INSERT INTO public.projects (id, name, created_by_id, is_active) VALUES "
+    f"('{_R118_PROJECT}', 'Dedup 0118', '{_R118_PROFILE}', true)",
+    *(
+        "INSERT INTO public.articles (id, project_id, title) VALUES "
+        f"('{article}', '{_R118_PROJECT}', 'Record {article[-2:]}')"
+        for article in _R118_ARTICLES
+    ),
+    _r118_pair(1, "translated_title"),
+    _r118_pair(2, "title"),
+    # The first pair is answered: the row of a pair stays until the next check.
+    "INSERT INTO public.article_duplicate_verdicts "
+    "(project_id, article_id, kept_article_id, verdict, basis, decided_by) VALUES "
+    f"('{_R118_PROJECT}', '{_R118_ARTICLES[1]}', '{_R118_ARTICLES[0]}', 'duplicate', 'title', "
+    f"'{_R118_PROFILE}')",
+    "INSERT INTO public.article_duplicate_checks "
+    "(project_id, status, requested_at, started_at, finished_at, rule_version) VALUES "
+    f"('{_R118_PROJECT}', 'done', now(), now(), now(), 3)",
+)
+_R118_CLEANUP = (
+    f"DELETE FROM public.projects WHERE id = '{_R118_PROJECT}'",
+    f"DELETE FROM public.profiles WHERE id = '{_R118_PROFILE}'",
+    f"DELETE FROM auth.users WHERE id = '{_R118_PROFILE}'",
+)
+# (labels stored, verdicts with their author, the check's rule version)
+_R118_STATE = text(
+    "SELECT "
+    "(SELECT array_agg(label ORDER BY label) FROM public.article_duplicate_pairs "
+    " WHERE project_id = :pid), "
+    "(SELECT array_agg(verdict || ' ' || decided_by) FROM public.article_duplicate_verdicts "
+    " WHERE project_id = :pid), "
+    "(SELECT rule_version FROM public.article_duplicate_checks WHERE project_id = :pid)"
+)
+
+
+@pytest.mark.asyncio
+async def test_0118_translated_title_label_roundtrip(
+    migration_db_url: str, migration_session: AsyncSession
+) -> None:
+    """The downgrade drops the pairs the older rules do not know and keeps the person's answer;
+    the project reads as checked by the older rules, so the re-upgrade has it checked again."""
+    session = migration_session
+    answer = [f"duplicate {_R118_PROFILE}"]
+
+    async def state() -> tuple[object, ...]:
+        row = tuple((await session.execute(_R118_STATE, {"pid": _R118_PROJECT})).one())
+        await session.rollback()
+        return row
+
+    try:
+        for statement in _R118_SEED:
+            await session.execute(text(statement))
+        await session.commit()
+        assert await state() == (["title", "translated_title"], answer, 3)
+
+        _run_alembic("downgrade", "0118_translated_title_label-1", database_url=migration_db_url)
+        assert await state() == (["title"], answer, 2)
+        with pytest.raises(IntegrityError, match="ck_article_duplicate_pairs_label"):
+            await session.execute(text(_r118_pair(1, "translated_title")))
+        await session.rollback()
+
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        assert await state() == (["title"], answer, 2)
+        await session.execute(text(_r118_pair(1, "translated_title")))
+        await session.rollback()
+    finally:
+        # The scratch database is shared by the whole session.
+        await session.rollback()
+        _run_alembic("upgrade", "head", database_url=migration_db_url)
+        for statement in _R118_CLEANUP:
+            await session.execute(text(statement))
         await session.commit()

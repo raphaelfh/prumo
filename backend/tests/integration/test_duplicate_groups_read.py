@@ -214,6 +214,7 @@ async def test_a_copy_carries_what_the_card_shows(db_session: AsyncSession) -> N
                         "selected": False,
                         "in_study": False,
                         "direct": True,
+                        "match_label": None,
                         "joined_through": None,
                         "told_apart": None,
                     },
@@ -232,6 +233,7 @@ async def test_a_copy_carries_what_the_card_shows(db_session: AsyncSession) -> N
                         "selected": False,
                         "in_study": False,
                         "direct": True,
+                        "match_label": "title",
                         "joined_through": None,
                         "told_apart": None,
                     },
@@ -312,6 +314,7 @@ async def test_a_joined_through_copy_names_its_neighbour(db_session: AsyncSessio
 
     assert _ids(group) == [str(a), str(b), str(c)]
     assert [x["direct"] for x in group["copies"]] == [True, True, False]
+    assert [x["match_label"] for x in group["copies"]] == [None, "title", None]
     assert [x["joined_through"] for x in group["copies"]] == [
         None,
         None,
