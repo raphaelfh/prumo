@@ -18,6 +18,43 @@ type Known = Schemas["KnownArticlesRead"];
 type Headings = Schemas["MeshHeadingsRead"];
 type Records = Schemas["PubmedRecordsRead"];
 type RecordsBody = Schemas["PubmedRecordsQuery"];
+type Row = Schemas["SearchRow"];
+
+/** A run as the list of searches shows it once every record it found is in. */
+function runRow(id: string, { query_text }: Schemas["PubmedRunQuery"], count: number): Row {
+  const now = new Date().toISOString();
+  return {
+    id,
+    source: "pubmed",
+    source_label: null,
+    kind: "database",
+    searched_on: now.slice(0, 10),
+    platform: null,
+    query_text,
+    query_origin: "run_here",
+    limits_note: null,
+    reported_count: count,
+    not_imported_reason: null,
+    reading: null,
+    skipped: [],
+    imported: count,
+    refused: 0,
+    files: [],
+    import_run: null,
+    register_run: null,
+    not_found_count: 0,
+    not_found: [],
+    unreadable_count: 0,
+    unreadable: [],
+    created_at: now,
+    created_by_name: null,
+    corrected_at: null,
+    withdrawn_at: null,
+    withdrawn_by_name: null,
+    strategy: "current",
+    can_change: true,
+  };
+}
 
 /** What the count is when a test does not say. */
 export const TOTAL = 1234;
@@ -76,7 +113,10 @@ async function answer(route: Route, data: unknown, status = 200): Promise<void> 
   await route.fulfill({ status, headers, json: { ok: true, data, trace_id: "e2e" } });
 }
 
-/** `runs`, `checks`, `records` and `concepts` hold what the page sent, in order. A run is stored nowhere: its import has nothing to track. */
+/**
+ * `runs`, `checks`, `records` and `concepts` hold what the page sent, in order. A run is not stored: its
+ * import has nothing to track, and its row is added to the real list of searches that this page reads.
+ */
 export async function pubmedRoute(
   page: Page,
   {
@@ -110,9 +150,20 @@ export async function pubmedRoute(
     asked.records.push(body);
     await answer(route, records?.(body) ?? tenRecords(body, count));
   });
+  const ran: Row[] = [];
   await page.route("**/api/v1/projects/*/searches/pubmed", async (route) => {
-    asked.runs.push(route.request().postDataJSON());
-    await answer(route, { search_id: crypto.randomUUID(), sync_run_id: null, count, import_status: null } satisfies Started, 202);
+    const body = route.request().postDataJSON() as Schemas["PubmedRunQuery"];
+    asked.runs.push(body);
+    const id = crypto.randomUUID();
+    ran.unshift(runRow(id, body, count));
+    await answer(route, { search_id: id, sync_run_id: null, count, import_status: null } satisfies Started, 202);
+  });
+  await page.route("**/api/v1/projects/*/searches", async (route) => {
+    // A search is logged in the real API.
+    if (route.request().method() !== "GET" || ran.length === 0) return route.fallback();
+    const response = await route.fetch();
+    const body = (await response.json()) as { data: Schemas["SearchListRead"] };
+    await route.fulfill({ response, json: { ...body, data: { ...body.data, searches: [...ran, ...body.data.searches] } } });
   });
   await page.route("**/api/v1/projects/*/search-strategy/term-counts", async (route) => {
     const { terms } = route.request().postDataJSON() as Schemas["TermCountsRequest"];
