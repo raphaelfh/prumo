@@ -127,6 +127,7 @@ async def test_one_import(
 
 
 _STOPPED = {"events": {"1": "success"}, "status": "failed", "total": 3}
+_LIST = {"channel": "pubmed"}
 _FAILED = {"events": {"1": "success", "2": "failed"}, "status": "failed"}
 _ALL = {"1": "updated", "2": "success", "3": "success"}
 
@@ -137,7 +138,8 @@ _ALL = {"1": "updated", "2": "success", "3": "success"}
         (_FAILED, {"events": {"2": "success"}}, False),
         (_FAILED, {"events": {"3": "success"}}, True),
         (_STOPPED, {"events": _ALL}, False),
-        (_STOPPED, {"events": {"2": "success"}}, True),
+        (_STOPPED, {"events": {"2": "success"}}, False),
+        (_STOPPED | _LIST, {"events": {"2": "success"}} | _LIST, True),
         (_STOPPED, {"events": _ALL, "status": "failed", "total": 9}, True),
         (_STOPPED, {"events": _ALL, "collection": "OTHER"}, True),
         (_STOPPED, {"events": _ALL, "channel": "pubmed"}, True),
@@ -147,7 +149,8 @@ _ALL = {"1": "updated", "2": "success", "3": "success"}
         "the-failed-one-came",
         "another-one-came",
         "imported-again-whole",
-        "a-retry-of-less",
+        "a-collection-that-became-smaller",
+        "a-shorter-list",
         "again-stopped",
         "another-collection",
         "another-channel",

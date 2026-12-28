@@ -98,12 +98,16 @@ class _Run:
         return "retry_of" in (self.summary or {})
 
     def covers(self, stopped: _Run) -> bool:
-        """A later whole import of the same place, with no fewer records."""
+        """A later whole import of the same place.
+
+        A list of PMIDs can be another list, so it must hold no fewer records. A Zotero
+        collection is itself, also when items have left it since.
+        """
         return (
             self.whole
             and self.started_at > stopped.started_at
             and (self.channel, self.collection) == (stopped.channel, stopped.collection)
-            and self.records >= stopped.records
+            and (self.channel == "zotero" or self.records >= stopped.records)
         )
 
 

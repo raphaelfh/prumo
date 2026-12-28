@@ -63,7 +63,7 @@ A run says in `failure_summary` what its counters cannot:
 | `repeated` | how many entries of its list of ids were repeats |
 
 A Zotero run stores what it did not read before its first item, and a task that is given up keeps it. A later whole import
-of the same channel and collection, with no fewer records (repeats left out), completes one that stopped.
+of the same channel and collection completes one that stopped; a list of PMIDs only with no fewer records (repeats left out).
 
 ## Who counts
 
