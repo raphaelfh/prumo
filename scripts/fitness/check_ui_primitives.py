@@ -106,6 +106,9 @@ SETTINGS_FRAME_SCOPE = (
     "frontend/components/settings/",
     "frontend/components/protocol/",
 )
+# A reading page, not a settings form: its bordered boxes are the design
+# (frontend-ux § 7, "Reading pages").
+READING_PAGES = ("frontend/components/user/AboutSection.tsx",)
 FRAME_IMPORT = re.compile(
     r"""\bfrom\s+(["'])(?:@/components/ui/|(?:\.{1,2}/)+(?:components/)?ui/)(?:card|alert)\1"""
 )
@@ -175,7 +178,7 @@ def scan_file(rel: str, text: str) -> dict[str, int]:
         for _ in EMPTY_PLACEHOLDER.finditer(src):
             bump("field-affordance")
 
-    if rel.startswith(SETTINGS_FRAME_SCOPE):
+    if rel.startswith(SETTINGS_FRAME_SCOPE) and rel not in READING_PAGES:
         for _ in FRAME_IMPORT.finditer(src):
             bump("settings-frame")
         for line in src.splitlines():

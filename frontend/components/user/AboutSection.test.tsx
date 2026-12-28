@@ -34,8 +34,10 @@ describe('AboutSection', () => {
     const expected = citation(format, DAY);
     expect(container.textContent).toContain(expected);
 
-    await user.click(screen.getByRole('button', {name: 'Copy'}));
+    await user.click(screen.getByRole('button', {name: 'Copy citation'}));
     expect(await navigator.clipboard.readText()).toBe(expected);
+    expect(screen.getByRole('status')).toHaveTextContent('Copied');
+    expect(screen.getByRole('button', {name: 'Copy citation'})).toHaveTextContent('Copied');
   });
 
   it('keeps a format chosen when its chip is pressed again', async () => {
@@ -101,11 +103,45 @@ describe('AboutSection', () => {
     expect(links[3]).toHaveAccessibleName(/^a star on GitHub/);
   });
 
-  it('warns that GitHub is public', () => {
+  it('reads as a page: one title, two sections, two lists', () => {
+    render(<AboutSection />);
+    const headings = (level: number) =>
+      screen.getAllByRole('heading', {level}).map((heading) => heading.textContent);
+
+    expect(headings(1)).toEqual(['About prumo']);
+    expect(headings(2)).toEqual(['Cite prumo in your paper', 'Help prumo improve']);
+    expect(headings(3)).toEqual(['Here, without a GitHub account', 'On GitHub, with an account']);
+    expect(screen.getAllByRole('list')).toHaveLength(2);
+  });
+
+  it('warns that GitHub is public before any GitHub action of the list', () => {
+    render(<AboutSection />);
+    const warning = screen.getByText('GitHub is public.').parentElement!;
+    const guide = screen.getByRole('link', {name: /Read the guide/});
+
+    expect(warning).toHaveTextContent(
+      'GitHub is public. Never post patient data, article text or unpublished results there.',
+    );
+    expect(warning.compareDocumentPosition(guide)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('names each action after what it does', () => {
     render(<AboutSection />);
 
-    expect(
-      screen.getByText('GitHub is public. Never post patient data, article text or unpublished results there.'),
-    ).toBeInTheDocument();
+    for (const name of [
+      'Copy citation',
+      'Open form: Report a problem or idea',
+      'Open form: Suggest an extraction template',
+    ]) {
+      expect(screen.getByRole('button', {name})).toBeInTheDocument();
+    }
+    for (const name of [
+      'View the code, opens in a new tab',
+      'Read the guide, opens in a new tab',
+      'Discussions, opens in a new tab',
+      'a star on GitHub, opens in a new tab',
+    ]) {
+      expect(screen.getByRole('link', {name})).toBeInTheDocument();
+    }
   });
 });

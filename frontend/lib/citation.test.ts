@@ -67,7 +67,8 @@ describe('CITATION.cff', () => {
   });
 
   it('names the one author the app cites, and nobody else', () => {
-    const authors = cff.match(/^authors:\n((?:[ -].*\n)*)/m)?.[1];
+    // Everything up to the next top-level key, blank lines and comments included.
+    const authors = cff.match(/^authors:\n([\s\S]*?)(?=^[^\s#-])/m)?.[1];
 
     expect(authors).toBe(
       `  - family-names: ${SOFTWARE.familyName}\n    given-names: ${SOFTWARE.givenNames}\n`,
