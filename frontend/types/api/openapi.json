@@ -16075,7 +16075,7 @@
                 "type": "null"
               }
             ],
-            "description": "Earliest import of an article with no search recorded.",
+            "description": "Earliest import of an article of this source with no search recorded. Null when there is none, also with `unsearched_count` above 0: the record is then one more of an article that counts under another source or that a search of this one found.",
             "title": "First Unsearched Import"
           },
           "kind": {
@@ -16141,6 +16141,7 @@
                 "type": "null"
               }
             ],
+            "description": "Latest import of such an article; null as above.",
             "title": "Last Unsearched Import"
           },
           "source": {

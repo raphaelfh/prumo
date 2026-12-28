@@ -10081,7 +10081,7 @@ export interface components {
             first_searched_on?: string | null;
             /**
              * First Unsearched Import
-             * @description Earliest import of an article with no search recorded.
+             * @description Earliest import of an article of this source with no search recorded. Null when there is none, also with `unsearched_count` above 0: the record is then one more of an article that counts under another source or that a search of this one found.
              */
             first_unsearched_import?: string | null;
             /**
@@ -10101,7 +10101,10 @@ export interface components {
             last_imported?: string | null;
             /** Last Searched On */
             last_searched_on?: string | null;
-            /** Last Unsearched Import */
+            /**
+             * Last Unsearched Import
+             * @description Latest import of such an article; null as above.
+             */
             last_unsearched_import?: string | null;
             /** Source */
             source: string;

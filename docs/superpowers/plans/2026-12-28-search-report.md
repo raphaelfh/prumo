@@ -137,10 +137,17 @@ for c in copy_keys react_query_keys frontend_data_path ui_primitives button_scal
         description="Of `count`, the records that no logged search of this source found.",
     )
     first_unsearched_import: datetime | None = Field(
-        default=None, description="Earliest import of an article with no search recorded."
+        default=None,
+        description="Earliest import of an article of this source with no search recorded. Null "
+        "when there is none, also with `unsearched_count` above 0: the record is then one more "
+        "of an article that counts under another source or that a search of this one found.",
     )
-    last_unsearched_import: datetime | None = None
+    last_unsearched_import: datetime | None = Field(
+        default=None, description="Latest import of such an article; null as above."
+    )
 ```
+
+`unsearched_count` can be above 0 with both dates null: an article of a logged Embase search that a PubMed run without a search also matched gives PubMed `count` 1, `unsearched_count` 1, no dates. So does a further PMID that only a run without a search gave to an article a PubMed search found. Tasks 3 and 4 then write the count and no date.
 
 The statement stays one and joins no two sets of the project's size:
 
@@ -157,6 +164,7 @@ The statement stays one and joins no two sets of the project's size:
   - `test_a_search_of_another_source_does_not_cover_it`: the later search is Embase → PubMed 1, Embase 0.
   - `test_a_withdrawn_search_covers_nothing`: → its article is unsearched.
   - `test_a_further_id_of_a_run_without_a_search_is_unsearched`: one article, two PMIDs, no search → `count` 2, `unsearched_count` 2.
+  - After the review: `test_a_match_by_a_run_without_a_search_is_unsearched_and_has_no_dates` and `test_a_further_id_of_a_searched_article_is_unsearched_and_has_no_dates` (the null cases above), `test_a_search_that_did_not_find_the_record_does_not_cover_it` (`failed`, `not_found`) and `test_a_withdrawn_file_import_covers_nothing` (its article falls back to `ris`).
   - `unsearched_count` is never negative nor above `count`: an assertion of `_rows`, so every case of the file checks it.
 - [x] **Step 2: Run red.** `pg uv run pytest -q tests/integration/test_identified_by_source.py` in `backend`. Expected: FAIL, `PrismaSourceCount` has no `unsearched_count`.
 - [x] **Step 3: Implement. Run green.** All old cases pass unedited, but for the one that lists every field. `PRISMA_STATEMENTS` stays 14 and `BUDGET_MS` 1,500: if the large project is over it, the shape is wrong, not the budget.
@@ -294,7 +302,7 @@ Copy: `groupDatabases: 'Databases:'`, `groupRegisters: 'Registers:'`, `groupOthe
 
 - [ ] **Step 1: Failing tests.**
   - `flow`: `groups the sources by kind once a search is logged` (Embase, RIS, ClinicalTrials.gov, ICTRP, manual, an `other` register → exact lines); `a project with no search reads as today` (PubMed, RIS, Zotero, manual without `kind` → the exact lines of today); `has no heading without rows`; `the alternative text has the headings`.
-  - `methodsText`: `a source with both says how many records have no search` → `PubMed (n = 10, searched Nov 1, 2026, imported Nov 1, 2026 to Nov 3, 2026; 3 of them with no search recorded, imported Nov 3, 2026)`; `a source with no search at all reads as before`; `an older server sends no such figure`; `has one AI line with the pre-screening and the terms`; `says that no term was offered`; `says nothing of terms when there was no run`; `points to the search report only when a search holds a query`. The two old cases that pin a range of search dates (`PsycINFO`, `Embase` without import dates) take the new words; no other old case changes.
+  - `methodsText`: `a source with both says how many records have no search` → `PubMed (n = 10, searched Nov 1, 2026, imported Nov 1, 2026 to Nov 3, 2026; 3 of them with no search recorded, imported Nov 3, 2026)`; `a count without dates ends the clause after "recorded"`; `a source with no search at all reads as before`; `an older server sends no such figure`; `has one AI line with the pre-screening and the terms`; `says that no term was offered`; `says nothing of terms when there was no run`; `points to the search report only when a search holds a query`. The two old cases that pin a range of search dates (`PsycINFO`, `Embase` without import dates) take the new words; no other old case changes.
 - [ ] **Step 2: Run red.** `npm run test:run -- flow.test methodsText.test`. Expected: FAIL, no line `Databases:`; no clause; no sentence.
 - [ ] **Step 3: Implement. Run green**, plus `PrismaDiagramView MethodsView PrismaCountsPanel`: unedited, unless one pins the range.
 - [ ] **Step 4:** Frontend gates. Commit `feat(reporting): the diagram groups sources, and Methods tells what no search found`.
@@ -343,7 +351,7 @@ export function namesHeldIn(name: string): SearchSource[];
 
 **What it says.** The head: title and `Generated from prumo on {date}; figures as of that date.` (R23), the date from `dataUpdatedAt`, passed in, so the golden file does not depend on the day. Then the sections:
 
-1. **Sources.** One entry per source: the identified ones in the server's order, then those with a live search only. Rows and searches meet by `keyOf`. Its first line is the count: `812 records identified.` Its dates come from the live searches of that key (R22): `Searched Mar 1, 2026.`; `Last searched Jun 1, 2026 (2 searches, first Mar 1, 2026).`; both on one day: `Searched Mar 1, 2026 (2 searches).` `No search recorded.` stands only without a live search. With one and `unsearched_count` above 0: `3 of these records have no search recorded, imported Nov 3, 2026.` A source without identified records: `0 records identified.` The summary is count and last date.
+1. **Sources.** One entry per source: the identified ones in the server's order, then those with a live search only. Rows and searches meet by `keyOf`. Its first line is the count: `812 records identified.` Its dates come from the live searches of that key (R22): `Searched Mar 1, 2026.`; `Last searched Jun 1, 2026 (2 searches, first Mar 1, 2026).`; both on one day: `Searched Mar 1, 2026 (2 searches).` `No search recorded.` stands only without a live search. With one and `unsearched_count` above 0: `3 of these records have no search recorded, imported Nov 3, 2026.` Without dates (Task 1): `3 of these records have no search recorded.` A source without identified records: `0 records identified.` The summary is count and last date.
    Under it one entry per search, by date. Lines: Platform (R16); Found; Imported, or `Not imported: {reason}`; refused, not returned and could not be read, each only when above 0; `The import is not complete.` (`attention`); how the query was recorded (`Run in prumo`, `As copied from prumo`, `Changed from prumo's text`, `Pasted by the team`); the query, or `The query was not kept`; PubMed's reading and the skipped parts; for the register, concepts, terms left out, API version and data date; Limits (R6, R7); the protocol version when there is one.
    Last the total, `Records identified: {n}.`, and in the copy the note: `Records identified are counted per source, as in the PRISMA diagram. Found and imported are counted per search and include records the project already had, so the figures are not the same.`
 2. **Planned databases**, only when a name of the protocol is not covered (R14). A name whose key has a live search is covered. Else, when `namesHeldIn` gives a source with a live search, or the name and the label of a live `other` search hold one another (letters and digits only, 4 or more), the line to check. Else it joins `With no search recorded: ...`. One name twice is told once.
@@ -365,7 +373,7 @@ States: a skeleton with `role="status"`; `ErrorState` with *Try again*; no searc
   - `searchReport`: one case for each row of the PRISMA-S table, with and without the fact; a register run says that no limit was sent; a PubMed and a register run name their platform and never say "not recorded"; a pasted query run in prumo has its limits "part of the query"; `found` null, 0 and 1; one unreadable record has its line and no "not complete"; known articles 0, 1 and 3; peer review with `ran_in` of one, two and none; offered 0 and 5.
     Dates: 40 PubMed records without a search and one logged PubMed search with 0 results, then with a reason, then with a failed import → each time its date, never "No search recorded"; a later update with 0 results is the last date; an `other` label in another case is the same source.
     Planned: "Cochrane Library" covered by a CENTRAL search; "Embase (Ovid)" with an Embase search → to check, not missing; without one → missing; an `other` name covered in another case; every name covered → no section; withdrawn only → missing.
-    Gaps: one line per kind; none for a search run in prumo. No line holds a sum or difference of found, imported and identified; answers of an older server without optional fields.
+    Gaps: one line per kind; none for a search run in prumo. No line holds a sum or difference of found, imported and identified; answers of an older server without optional fields. `unsearched_count` above 0 with null dates: the sentence without "imported".
   - `reportText`: the golden Markdown of one full project, compared byte for byte, with a fixed date. It has a pasted PubMed query run in prumo, a register run, and a source with a zero-result update. Its data holds a query with four backticks and a line break, a reviewer named `A*B_[x](y)`, an `other` source `Base | #1`, a reason with `<b>`, and a protocol text that begins with `- `. The plain text has the same facts: every `line` and `query` of the sections stands in both, with the head, the note and the closing line; a gap stands in neither.
   - `SearchReportView`: loading, error and retry, empty, ready; a seeded cache and a delayed second answer → skeleton and no Copy until it comes, then the new text; a read on focus keeps the open row; everything starts closed; a source opens by keyboard and says `aria-expanded`; the note shows once with two sources open; *Copy as text* and *Copy as Markdown* write what the two functions return, closed rows included; a refused clipboard shows the error and no "Copied"; `<img onerror>` in a query is text; no button changes data; links go to Sources and Search.
   - `ReportingTab`: `?reportingTab=search` shows it. The registry: the order is Counts, Diagram, Methods, Search report, Audit log.
