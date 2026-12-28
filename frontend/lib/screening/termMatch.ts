@@ -185,6 +185,15 @@ export function fitsLimits(term: string): boolean {
 
 /** Every place that is marked, in the order of the text. No letter has two marks: the
  * longest match wins, then the one that starts first, then the first in `terms`. */
+/** The part of `text` from `start` to `end`, wider where it cuts a word: a part of one marks nothing. */
+export function wholeWords(text: string, start: number, end: number): string {
+  const cut = split(text).filter((word) => word.start < end && word.end > start);
+  return text.slice(Math.min(start, ...cut.map((word) => word.start)), Math.max(end, ...cut.map((word) => word.end)));
+}
+
+/** Whether two paragraphs meet in `text`: no term reaches over that. */
+export const hasNewParagraph = (text: string) => NEW_PARAGRAPH.test(text);
+
 export function findTerms(text: string, terms: readonly string[]): FoundTerm[] {
   const words = split(text);
   const known = new Map<string, Forms>();

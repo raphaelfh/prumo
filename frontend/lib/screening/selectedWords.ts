@@ -1,5 +1,5 @@
 /** The words of title or abstract that a person selected, as the server would keep them. */
-import {fitsLimits} from './termMatch';
+import {fitsLimits, hasNewParagraph, wholeWords} from './termMatch';
 
 export interface SelectedWords {
   text: string;
@@ -14,13 +14,22 @@ const TEXTS = '[data-key-term-text]';
 export const bareWords = (text: string) =>
   text.replace(/\s+/g, ' ').replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, '');
 
-/** The part of the range inside one text, as bare words. */
-function wordsIn(range: Range, element: Element): string {
-  const part = document.createRange();
-  part.selectNodeContents(element);
+/** The words of the range inside one text, whole; null when it has none there. */
+function wordsIn(range: Range, element: Element): SelectedWords | null {
+  const before = document.createRange();
+  before.selectNodeContents(element);
+  const part = before.cloneRange();
   if (range.compareBoundaryPoints(Range.START_TO_START, part) > 0) part.setStart(range.startContainer, range.startOffset);
   if (range.compareBoundaryPoints(Range.END_TO_END, part) < 0) part.setEnd(range.endContainer, range.endOffset);
-  return bareWords(part.toString());
+  const selected = part.toString();
+  const bare = bareWords(selected);
+  if (!bare) return null;
+  // One letter is a slip, not a word to say something about.
+  if ([...bare].length < 2) return {text: bare, isTooMuch: false};
+  before.setEnd(part.startContainer, part.startOffset);
+  const start = before.toString().length;
+  const text = bareWords(wholeWords(element.textContent ?? '', start, start + selected.length));
+  return {text, isTooMuch: hasNewParagraph(selected.trim()) || !fitsLimits(text)};
 }
 
 /** The text the range starts to have words in; null when it has none of the record. */
@@ -32,10 +41,7 @@ export function selectedWords(range: Range): SelectedWords | null {
   const parts = [...document.querySelectorAll(TEXTS)]
     .filter((text) => range.intersectsNode(text))
     .map((text) => wordsIn(range, text))
-    .filter(Boolean);
-  if (parts.length === 0) return null;
-  const text = parts.join(' ');
-  // One letter is a slip, not a word to say something about.
-  if ([...text].length < 2) return null;
-  return {text, isTooMuch: parts.length > 1 || !fitsLimits(text)};
+    .filter((part) => part !== null);
+  if (parts.length > 1) return {text: parts.map(({text}) => text).join(' '), isTooMuch: true};
+  return parts.length === 1 && [...parts[0].text].length > 1 ? parts[0] : null;
 }
