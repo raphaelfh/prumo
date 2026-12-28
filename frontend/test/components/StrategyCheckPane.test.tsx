@@ -104,7 +104,21 @@ describe('StrategyCheckPane', () => {
       expect(query()).toBeInTheDocument();
     });
 
-    it('while an edit is not saved, the open query says that it is the saved one', async () => {
+    it('an ordinary edit puts no line above the open query: the page does not move', async () => {
+      const {api} = start(TWO);
+      await userEvent.click(await screen.findByRole('button', {name: 'Show the query'}));
+      const above = () => query().previousElementSibling;
+      const answer = api.hold();
+      await userEvent.click(within(screen.getByRole('group', {name: 'Adults'})).getByRole('button', {name: 'Remove concept'}));
+      expect(above()).toBeNull();
+      await waitFor(() => expect(api.puts).toHaveLength(1), {timeout: 3000});
+      expect(above()).toBeNull();
+      answer();
+      await waitFor(() => expect([...query().querySelectorAll('span')].map((part) => part.dataset.n)).toEqual(['2']));
+      expect(above()).toBeNull();
+    });
+
+    it('when a save failed, the open query says that it is the saved one', async () => {
       const {api} = start(TWO);
       await userEvent.click(await screen.findByRole('button', {name: 'Show the query'}));
       const said = 'This is the saved query, without your last changes.';

@@ -289,7 +289,8 @@ Tokens `--pico-population-soft`, `-index-soft`, `-comparator-soft`, `-outcomes-s
 own hue; timing, setting and custom concepts take the free hues in document order and keep them while the page is open;
 from the fifth on, neutral. Always with the position number: concept header, words in titles and abstracts (soft fill and
 underline on every mark; the number only at the first mark of each concept in one title and in one abstract, so that the page
-stays calm), Show the query, "missed by". Sources states: icon, words, 10% tint. Text on a soft fill ≥ 4.5:1 in both themes,
+stays calm), Show the query, "missed by". Above the open query, "This is the saved query, without your last changes." stands only while a save
+failed, a conflict waits or the text is one the server refuses, never during an ordinary save: it would move the page. Sources states: icon, words, 10% tint. Text on a soft fill ≥ 4.5:1 in both themes,
 tested. `frontend-ux` rule 11 is rewritten to allow it.
 
 ### 4.6 States

@@ -73,6 +73,8 @@ async function start(
   };
 }
 
+const refused422 = () =>
+  HttpResponse.json({ok: false, error: {code: 'VALIDATION_ERROR', message: 'Too long'}}, {status: 422});
 const query = (document: StrategyDocument | null) => (document?.mode === 'text' ? document.query_text : null);
 /** The React lint rules read a call named `use...` as a hook. */
 const takeTheirs = ({useTheirs: take}: ReturnType<typeof useStrategyDraft>) => take();
@@ -149,6 +151,73 @@ describe('useStrategyDraft', () => {
     await settle();
     expect(draft().state).toBe('saved');
     expect(api.stored?.document).toMatchObject({query_text: 'mine'});
+  });
+
+  it('an ordinary edit is not held, waiting or on its way', async () => {
+    const api = serveStrategy(strategyRead());
+    const {edit, draft} = await start();
+    const answer = api.hold();
+    await edit(textStrategy('mine'));
+    expect(draft()).toMatchObject({state: 'waiting', unsaved: true, held: false});
+    await tick(800);
+    await settle();
+    expect(draft()).toMatchObject({state: 'saving', unsaved: true, held: false});
+    answer();
+    await settle();
+    expect(draft()).toMatchObject({state: 'saved', held: false});
+  });
+
+  it('after a failed save the draft is held until one succeeds, through further edits', async () => {
+    const api = serveStrategy(strategyRead());
+    const {edit, draft} = await start();
+    api.next = {response: lostAnswer};
+    await edit(textStrategy('mine'));
+    await tick(800);
+    await settle();
+    expect(draft()).toMatchObject({state: 'failed', held: true});
+    const answer = api.hold();
+    await edit(textStrategy('more'));
+    expect(draft()).toMatchObject({state: 'waiting', held: true});
+    await tick(800);
+    await settle();
+    expect(draft()).toMatchObject({state: 'saving', held: true});
+    // Written during the save that works: an ordinary edit again.
+    await edit(textStrategy('and more'));
+    answer();
+    await settle();
+    expect(draft()).toMatchObject({state: 'waiting', held: false});
+  });
+
+  it('edited back to the saved one after a failure, the next edit is not held', async () => {
+    const stored = textStrategy('stored');
+    const api = serveStrategy(strategyRead(stored));
+    const {edit, draft} = await start();
+    api.next = {response: () => refused422()};
+    await edit(textStrategy('mine'));
+    await tick(800);
+    await settle();
+    expect(draft().held).toBe(true);
+    await edit(stored);
+    expect(draft()).toMatchObject({unsaved: false, held: false});
+    await edit(textStrategy('other'));
+    expect(draft()).toMatchObject({unsaved: true, held: false});
+  });
+
+  it('a conflict and a text the server refuses hold the draft', async () => {
+    const api = serveStrategy(strategyRead());
+    const {edit, draft} = await start();
+    act(() => draft().holdText(true));
+    expect(draft().held).toBe(true);
+    act(() => draft().holdText(false));
+    expect(draft().held).toBe(false);
+    api.stored = strategyRead(textStrategy('theirs'), 2);
+    await edit(textStrategy('mine'));
+    await tick(800);
+    await settle();
+    expect(draft()).toMatchObject({state: 'conflict', held: true});
+    act(() => takeTheirs(draft()));
+    await settle();
+    expect(draft().held).toBe(false);
   });
 
   it('a refused save of a draft since edited back to the saved one leaves nothing unsaved', async () => {
