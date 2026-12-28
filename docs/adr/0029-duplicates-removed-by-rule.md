@@ -1,6 +1,6 @@
 ---
 status: accepted
-last_reviewed: 2026-12-27
+last_reviewed: 2026-12-28
 owner: '@raphaelfh'
 adr_number: '0029'
 ---
@@ -84,7 +84,7 @@ Every step appends a verdict; no row is edited or deleted.
 
 ### Rule versions
 
-Each removal stores the rule that matched, the rule version and the title similarity. Any change to what the rules answer raises `RULE_VERSION`. Version 2 changed the order that chooses the kept record, so each project is checked once more and its waiting pairs are stored with their original records. Version 3 (2026-12-27) reads translated titles, so each project is checked once more and may offer pairs that were not seen before; a pair a person settled stays settled. A check made under another version reads as outdated, and is run again when a manager opens Screening. A new version does not take back an earlier removal. Methods counts removals by rule and by a person, and names the newest rule version among the removals in force. PRISMA counts both as duplicate records removed.
+Each removal stores the rule that matched, the rule version and the title similarity. Any change to what the rules answer raises `RULE_VERSION`. Version 2 changed the order that chooses the kept record, so each project is checked once more and its waiting pairs are stored with their original records. Version 3 (2026-12-27) reads translated titles, so each project is checked once more and may offer pairs that were not seen before; a pair a person settled stays settled. A translated copy therefore appears after a manager opens Screening or an import ends, not at the deploy. A check made under another version reads as outdated, and is run again when a manager opens Screening. A new version does not take back an earlier removal. Methods counts removals by rule and by a person, and names the newest rule version among the removals in force. PRISMA counts both as duplicate records removed.
 
 ### Consequences
 
@@ -97,7 +97,10 @@ Each removal stores the rule that matched, the rule version and the title simila
 - Bad: the protection of a restored record ends when the other record of that ruling is deleted, since the ruling is deleted with it.
 - Bad: calibration withholds the AI's verdict on a record in a waiting group, because merging a copy that was answered differently reopens it. A copy imported later can still reopen a record whose verdict a manager already read.
 - Bad: a translated title is known only for a RIS import, and is compared as the file wrote it: an HTML character reference in it matches nothing, nor does an accent stored as a separate character in only one of the two files. Making the two forms equal would also change which pairs the title rule calls certain, so it is a separate decision.
-- Bad: when one translated title is shared by a crowd and is the title of another (more than 10,000 pairs), each record is paired with the first one it matches instead of all. The group is the same, but a record told apart from the one it was paired with can leave the group unasked against the rest, and a later check may ask it against another one, since work done meanwhile changes which record comes first. The limit is for one title, year and author name, not for the project.
+- Bad: when one translated title is shared by a crowd and is the title of another (more than 10,000 pairs), each record is paired with the first one it matches in the order that chooses the kept record, and with the first one in the order without answers that the hold-out uses, instead of with all. The limit is for one title, year and author name, not for the project. As the check finds them, the groups, the kept record, its direct copies and the held copies are the same as with every pair. Three things still differ above the limit:
+  - Once the first record is removed, by a person or by a rule, the others matched that one and not the record it went into. They stay in the group, but some are no longer direct copies and are no longer held, also after the next check, which still counts the removed record as the first.
+  - Between two checks the pairs stay as they were found. When a change puts another record first (extraction work, an answer, a PDF, an abstract), fewer copies are direct, or held, until the next check. A screening answer never changes which are held.
+  - A record told apart from the ones it was paired with can leave the group without being asked against the rest, and a later check may ask it against another one.
 - A check that fails, or is lost for 30 minutes, reads as failed. Nothing retries it; a manager asks again.
 
 ## More Information

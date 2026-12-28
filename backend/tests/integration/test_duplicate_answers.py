@@ -18,7 +18,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.main import app
-from app.models.article import Article
+from app.models.article import Article, ArticleFile
 from app.models.article_duplicate import (
     ArticleDuplicateCheck,
     ArticleDuplicatePair,
@@ -1009,6 +1009,47 @@ async def test_four_translations_are_one_group(db_session: AsyncSession) -> None
     await _answer(db, project_id, different=[french])
     await _check(db, project_id)
     assert await _groups(db, project_id) == []
+
+
+async def test_a_translated_title_is_the_reason_shown_when_a_removed_copy_had_the_title(
+    db_session: AsyncSession,
+) -> None:
+    """The copy has the very title of a removed record, a better match than its own. The card
+    shows the two that are left, whose titles differ, so it gives the reason of those two."""
+    db = db_session
+    project_id = await make_project(db)
+    common = {"authors": ["Silva, Ana"], "publication_year": 2020}
+    portuguese = await make_screening_article(
+        db,
+        project_id,
+        title=PORTUGUESE,
+        pmid="11",
+        source_payload={"ris_fields": {"TT": [TITLE]}},
+        **common,
+    )
+    db.add(
+        ArticleFile(
+            project_id=project_id,
+            article_id=portuguese,
+            file_type="pdf",
+            storage_key=f"{project_id}/{portuguese}.pdf",
+            file_role="MAIN",
+        )
+    )
+    english = await make_screening_article(db, project_id, title=TITLE, pmid="11", **common)
+    other = await make_screening_article(db, project_id, title=TITLE, **common)
+
+    await _check(db, project_id)
+
+    assert await _removed_ids(db, project_id) == {english}
+    labels = {frozenset(row[:2]): row[3] for row in await _waiting(db, project_id)}
+    assert labels == {
+        frozenset({portuguese, other}): "translated_title",
+        frozenset({english, other}): "title",
+    }
+    group = await _group(db, project_id)
+    assert _ids(group) == [portuguese, other]
+    assert [c["match_label"] for c in group["copies"]] == [None, "translated_title"]
 
 
 async def test_a_project_checked_by_version_2_gets_the_new_question_and_keeps_its_answers(

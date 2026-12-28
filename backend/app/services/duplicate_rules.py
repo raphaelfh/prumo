@@ -18,7 +18,7 @@ from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from itertools import combinations, product
-from typing import cast, get_args
+from typing import Any, cast, get_args
 from uuid import UUID
 
 from app.repositories.duplicate_repository import CandidateSource, LatestVerdict
@@ -46,7 +46,7 @@ _DOI_TITLE_SIMILARITY = 0.90
 _ALONE_PERCENT = 95
 _SAME_AUTHOR_PERCENT = 85
 # Of the records with one title and those with it as a translated title: past this many pairs
-# each record keeps one (``_translated_pairs``). For one title, year and author name, not for the
+# each record keeps two at most (``_translated_pairs``). For one title, year and author name, not for the
 # project: many titles just under it still add up.
 _TRANSLATED_CROWD = 10_000
 # Stands for every PMID, or every DOI, the unknown one too.
@@ -440,9 +440,12 @@ def _similar(
 
 
 def _first_matches(
-    records: Iterable[_Record], others: Iterable[_Record]
+    records: Iterable[_Record],
+    others: Iterable[_Record],
+    rank: Callable[[CandidateSource], tuple[Any, ...]],
 ) -> Iterable[tuple[_Record, _Record]]:
-    """For each of ``records`` the first of ``others`` that no known PMID or DOI tells from it.
+    """For each of ``records`` the first of ``others``, by ``rank``, that no known PMID or DOI
+    tells from it.
 
     Of its own kind, since a notice, a preprint or a conference abstract pairs with another kind
     only by an identifier. One look at each record, however many of them match nothing.
@@ -452,7 +455,7 @@ def _first_matches(
         return record.notice, record.preprint, record.conference
 
     first: dict[Hashable, tuple[int, _Record]] = {}
-    for place, other in enumerate(others):
+    for place, other in enumerate(sorted(others, key=lambda r: rank(r.source))):
         for pmid in {other.source.pmid, _ANY}:
             for doi in {other.source.doi_key, _ANY}:
                 first.setdefault((kind(other), pmid, doi), (place, other))
@@ -471,12 +474,18 @@ def _translated_pairs(records: Iterable[_Record]) -> Iterable[tuple[_Record, _Re
     it as a translated one. These never meet each other: thousands may name the same.
 
     Where both sides are a crowd, not every pair is given: each record keeps the first one it
-    matches in the keep order. The groups stay whole, with the same kept record and the same
-    direct copies: the records with that title and year are pairs of the title rule already.
+    matches in each of the two keep orders. The records with that title and year are pairs of
+    the title rule already, so what is found is the same as with every pair: the groups, the
+    kept record, its direct copies, and the copies that wait outside a queue.
+
+    That holds for the records as the check read them, before any answer about them. Once the
+    first record is removed, by a person above all, the others matched that one and not the
+    record it went into: they stay in the group, but some are no longer direct copies nor held.
+    ADR 0029 lists what else changes.
     """
     titled: defaultdict[Hashable, list[_Record]] = defaultdict(list)
     naming: defaultdict[Hashable, list[_Record]] = defaultdict(list)
-    for record in sorted(records, key=lambda r: keep_rank(r.source)):
+    for record in records:
         year = record.source.publication_year
         if year is None:
             continue
@@ -490,8 +499,9 @@ def _translated_pairs(records: Iterable[_Record]) -> Iterable[tuple[_Record, _Re
         if len(named) * len(holders) <= _TRANSLATED_CROWD:
             yield from product(named, holders)
         else:
-            yield from _first_matches(named, holders)
-            yield from _first_matches(holders, named)
+            for rank in (keep_rank, keep_rank_without_answers):
+                yield from _first_matches(named, holders, rank)
+                yield from _first_matches(holders, named, rank)
 
 
 def find_pairs(sources: Sequence[CandidateSource]) -> list[FoundPair]:

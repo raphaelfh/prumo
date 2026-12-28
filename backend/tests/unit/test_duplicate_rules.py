@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import random
-from collections.abc import Iterable
-from dataclasses import replace
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from itertools import combinations, permutations
 from typing import Any
@@ -14,7 +14,7 @@ import pytest
 
 from app.repositories.duplicate_repository import CandidateSource
 from app.services import duplicate_rules
-from app.services.duplicate_groups import groups
+from app.services.duplicate_groups import groups, held_for
 from app.services.duplicate_rules import (
     BASIS,
     Finding,
@@ -637,19 +637,44 @@ def _titled(n: int, **fields: Any) -> CandidateSource:
     return _source(n, **{**IN_ENGLISH, "translated_titles": (TITLE,) * (n % 2), **fields})
 
 
-def _asked(sources: list[CandidateSource]) -> tuple[int, list[tuple[UUID, set[UUID], set[UUID]]]]:
-    """How many pairs, and each group's (kept record, records, direct copies)."""
+@dataclass(frozen=True)
+class _Asked:
+    pairs: int
+    groups: list[tuple[UUID, set[UUID], set[UUID]]]
+    """Each group's (kept record, records, direct copies)."""
+    held: dict[UUID, UUID]
+
+
+def _asked(sources: list[CandidateSource]) -> _Asked:
+    """What a person is asked about, and what waits outside the queues meanwhile."""
     by_id = {s.article_id: s for s in sources}
     pairs = find_pairs(sources)
     waiting = waiting_pairs(by_id, pairs, removed_into={}, closed=set())
-    return len(pairs), [
-        (
-            group.copies[0].article_id,
-            {c.article_id for c in group.copies},
-            {c.article_id for c in group.copies if c.direct},
-        )
-        for group in groups(by_id, waiting, [])
-    ]
+    return _Asked(
+        len(pairs),
+        [
+            (
+                group.copies[0].article_id,
+                {c.article_id for c in group.copies},
+                {c.article_id for c in group.copies if c.direct},
+            )
+            for group in groups(by_id, waiting, [])
+        ],
+        held_for(by_id, waiting),
+    )
+
+
+def _assert_cut_changes_nothing(
+    monkeypatch: pytest.MonkeyPatch, sources: list[CandidateSource]
+) -> _Asked:
+    whole = _asked(sources)
+    monkeypatch.setattr(duplicate_rules, "_TRANSLATED_CROWD", 0)
+    cut = _asked(sources)
+
+    assert cut.groups == whole.groups
+    assert cut.held == whole.held
+    assert cut.pairs < whole.pairs
+    return cut
 
 
 @pytest.mark.parametrize(
@@ -676,42 +701,59 @@ def _asked(sources: list[CandidateSource]) -> tuple[int, list[tuple[UUID, set[UU
 def test_a_crowd_of_translated_titles_is_cut_without_changing_its_group(
     monkeypatch: pytest.MonkeyPatch, sources: list[CandidateSource]
 ) -> None:
-    """The group a person is asked about, its kept record and its direct copies stay."""
-    every, expected = _asked(sources)
-    monkeypatch.setattr(duplicate_rules, "_TRANSLATED_CROWD", 100)
-    cut, got = _asked(sources)
-
-    assert len(expected) == 1
-    assert got == expected
-    assert cut < every
+    """The group a person is asked about, its kept record, its direct copies and the held ones."""
+    assert len(_assert_cut_changes_nothing(monkeypatch, sources).groups) == 1
 
 
-@pytest.mark.parametrize("seed", range(5))
+@pytest.mark.parametrize("make", [_titled, _holder])
+def test_one_answer_in_a_cut_crowd_releases_no_held_copy(
+    monkeypatch: pytest.MonkeyPatch, make: Callable[..., CandidateSource]
+) -> None:
+    """The group keeps the answered record; the queues, which must not tell of the answer, keep
+    the one they would keep without it."""
+    sources = [
+        *(_titled(n) for n in range(2, 13)),
+        *(_holder(n) for n in range(20, 32)),
+        make(40, work="title_abstract", protected=True),
+        make(50, has_pdf=True),
+    ]
+
+    cut = _assert_cut_changes_nothing(monkeypatch, sources)
+
+    ((kept, _, direct),) = cut.groups
+    assert kept == _id(40)
+    assert len(cut.held) >= 11
+    assert set(cut.held.values()) == {_id(50)}
+    assert len(direct) > 11
+
+
+@pytest.mark.parametrize("seed", range(40))
 def test_the_cut_changes_no_group_of_a_random_crowd(
     monkeypatch: pytest.MonkeyPatch, seed: int
 ) -> None:
-    """Records of every kind, with a few identifiers that agree or differ; some have the title
-    as their own translated title too."""
+    """Records of every kind, some with work, some with an identifier that another
+    shares or that is like no other; some have the title as their own translated title too."""
     rng = random.Random(seed)
-    sources = [
-        make(
-            n,
-            authors=(rng.choice(["Silva, Ana", "Silva B", "Souza, Ana"]),),
-            pmid=rng.choice([None, "1", "2", "3"]),
-            doi_key=rng.choice([None, "10.1/a", "10.1/b", "10.1/c"]),
-            article_type=rng.choice([None, None, "Preprint", "CONF", "Erratum"]),
-            publication_year=rng.choice([2020, 2020, 2021]),
-            has_pdf=rng.random() < 0.1,
+    unknown = [None] * rng.choice([1, 4, 12])
+    sources = []
+    for n in range(1, 121):
+        make = rng.choice([_titled, _holder])
+        work = rng.choice([*[None] * 7, "title_abstract", "full_text", "extraction"])
+        sources.append(
+            make(
+                n,
+                authors=(rng.choice(["Silva, Ana", "Silva B", "Souza, Ana"]),),
+                pmid=rng.choice([*unknown, "1", "2", f"9{n}", f"9{n}"]),
+                doi_key=rng.choice([*unknown, "10.1/a", "10.1/b", f"10.1/{n}", f"10.1/{n}"]),
+                article_type=rng.choice([None, None, "Preprint", "CONF", "Erratum"]),
+                publication_year=rng.choice([2020, 2020, 2021]),
+                has_pdf=rng.random() < 0.1,
+                work=work,
+                protected=work is not None or rng.random() < 0.1,
+            )
         )
-        for n in range(1, 61)
-        for make in [rng.choice([_titled, _holder])]
-    ]
-    every, expected = _asked(sources)
-    monkeypatch.setattr(duplicate_rules, "_TRANSLATED_CROWD", 0)
-    cut, got = _asked(sources)
 
-    assert got == expected
-    assert cut < every
+    _assert_cut_changes_nothing(monkeypatch, sources)
 
 
 def test_a_crowd_whose_identifiers_all_differ_is_not_compared_pair_by_pair(
