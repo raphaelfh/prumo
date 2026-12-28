@@ -130,11 +130,11 @@ export function AllRecords({phase, projectId, config}: AllRecordsProps) {
       .map(answeredRow),
     hasMatch,
   );
-  const matchOf = (row: ScreeningRecordRow) => {
+  const matchOf = (row: ScreeningRecordRow, isNamed = false) => {
     const result = matches.get(row.assignment_id);
     if (!result) return null;
     if (result.state === 'shown' && typeof result.match === 'number') {
-      return <MatchFigure match={result.match} aboveLine={result.above_line ?? null} />;
+      return <MatchFigure match={result.match} aboveLine={result.above_line ?? null} isNamed={isNamed} />;
     }
     const state = resultState(result);
     return state && <span className="text-[13px] text-muted-foreground">{state}</span>;
@@ -174,7 +174,7 @@ export function AllRecords({phase, projectId, config}: AllRecordsProps) {
         );
       },
     },
-    ...(hasMatch ? [{header: t('screeningAi', 'title'), className: 'w-[136px] @2xl:w-[180px]', cell: matchOf}] : []),
+    ...(hasMatch ? [{header: t('screeningAi', 'title'), className: 'w-[136px] @2xl:w-[180px]', cell: (row: ScreeningRecordRow) => matchOf(row)}] : []),
   ];
 
   return (
@@ -276,7 +276,7 @@ export function AllRecords({phase, projectId, config}: AllRecordsProps) {
                         ? recordName(row.first_author, row.publication_year, row.title)
                         : row.publication_year}
                     </span>
-                    {hasMatch && matchOf(row)}
+                    {hasMatch && matchOf(row, true)}
                     {reasonOf(row, viewer) && (
                       <span className="truncate text-[13px] text-muted-foreground">{reasonOf(row, viewer)}</span>
                     )}

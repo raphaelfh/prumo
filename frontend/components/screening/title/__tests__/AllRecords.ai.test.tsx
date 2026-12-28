@@ -48,6 +48,9 @@ describe('The AI match in All records', () => {
     mount(AI_ONE, 'all_records');
     expect(await screen.findByText('71')).toBeVisible();
     expect(recordRow('Barros')).toHaveTextContent('AI match 71 Below the line');
+    // A card has no column head to name the number.
+    const name = within(recordRow('Barros')).getByText('AI match');
+    expect(name.classList.contains('sr-only')).toBe(!isNarrow);
     expect(recordRow('Dias')).toHaveTextContent('Not scored: no abstract');
     expect(recordRow('Costa')).not.toHaveTextContent(/AI|scored|line/);
     expect(ai.askedResults).toEqual(['a1', 'a3']);

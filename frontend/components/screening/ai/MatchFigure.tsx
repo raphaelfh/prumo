@@ -5,14 +5,16 @@ import {cn} from '@/lib/utils';
 interface MatchFigureProps {
   match: number;
   aboveLine: boolean | null;
-  /** On the open record, with its name in sight. */
+  /** Its name is in sight: nothing beside it says what the number is. */
+  isNamed?: boolean;
+  /** On the open record, named too. */
   isLarge?: boolean;
 }
 
-export function MatchFigure({match, aboveLine, isLarge = false}: MatchFigureProps) {
+export function MatchFigure({match, aboveLine, isNamed = false, isLarge = false}: MatchFigureProps) {
   return (
     <span className="inline-flex flex-wrap items-baseline gap-x-1.5 text-[13px]">
-      <span className={isLarge ? 'text-foreground' : 'sr-only'}>{t('screeningAi', 'title')}</span>{' '}
+      <span className={isNamed || isLarge ? 'text-foreground' : 'sr-only'}>{t('screeningAi', 'title')}</span>{' '}
       <span className={cn('tabular-nums text-foreground', isLarge ? 'text-2xl font-semibold' : 'font-medium')}>
         {match}
       </span>{' '}
