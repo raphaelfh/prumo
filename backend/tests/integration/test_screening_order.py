@@ -144,7 +144,7 @@ async def test_twenty_five_newer_answers_ask_again_at_once(records: Records) -> 
     await records.first_order()
     assert not await records.ask()
 
-    await records.answered(AGAIN_EVERY - 1, "exclude")
+    await records.answered(24, "exclude")
     assert not await records.ask()
 
     await records.answered(1, "exclude")
@@ -295,25 +295,26 @@ async def test_the_order_is_learned_from_my_answers_and_covers_every_record(
 
 
 async def test_abstract_keywords_and_mesh_terms_teach_too(records: Records) -> None:
-    told_apart: list[dict[str, Any]] = [
+    # The first in the queue says nothing: a record whose field is not read would stand after it.
+    silent, *told = queue_order(await records.add(4))
+    fields: list[dict[str, Any]] = [
         {"abstract": "sepsis"},
         {"keywords": ["sepsis"]},
         {"mesh_terms": ["Sepsis"]},
     ]
-    articles = [
-        await make_screening_article(records.db, records.project_id, title="A record", **fields)
-        for fields in told_apart
-    ]
-    waiting = await enroll_articles(records.db, records.project_id, articles, by=ME)
-    await records.answer(await records.add(5, "Sepsis"), "include")
-    await records.answered(5, "exclude")
+    for assignment_id, values in zip(told, fields, strict=True):
+        article_id = records.articles[assignment_id]
+        await records.db.execute(update(Article).where(Article.id == article_id).values(**values))
+    kept = await records.add(5, "Sepsis")
+    await records.answer(kept, "include")
+    await records.answer(await records.add(5, "Mice"), "exclude")
 
     assert await records.ask()
     await records.learn()
 
     row = await records.row()
     assert row is not None and row.assignment_ids is not None
-    assert set(row.assignment_ids[:8]) >= set(waiting)
+    assert row.assignment_ids[:9] == [*queue_order([*kept, *told]), silent]
 
 
 async def test_undo_before_the_task_saves_nothing_and_ends_the_request(records: Records) -> None:

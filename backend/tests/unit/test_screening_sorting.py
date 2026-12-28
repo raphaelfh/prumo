@@ -6,6 +6,7 @@ records come depends on how ``sorting_records`` makes them up. Everything is see
 
 from __future__ import annotations
 
+import math
 import os
 import random
 import subprocess
@@ -66,6 +67,16 @@ def test_a_word_as_common_in_both_groups_gets_no_weight() -> None:
 
     assert set(weights) == {"sepsis", "mice"}
     assert weights["sepsis"] > 0 > weights["mice"]
+
+
+def test_the_weight_is_the_log_of_the_smoothed_shares() -> None:
+    """Another formula is another ``SORTING_VERSION``."""
+    weights = learn_weights([{"sepsis"}] * 5, [{"mice"}] * 9 + [{"sepsis"}])
+
+    share = 6 / 15
+    assert weights["sepsis"] == pytest.approx(
+        math.log((5 + share) / (5 + 1)) - math.log((1 + share) / (10 + 1))
+    )
 
 
 def test_a_word_of_one_answered_record_gets_no_weight() -> None:
