@@ -182,11 +182,7 @@ async def _states(
         loaded = await load_assignments(
             db, project_id=project_id, phase=phase, assignment_ids=ids, every_phase=True
         )
-        states |= {
-            assignment_id: snapshot
-            for assignment_id, snapshot in loaded.states(phase, policy).items()
-            if assignment_id in ids
-        }
+        states |= loaded.states(phase, policy)
     return states
 
 
@@ -320,8 +316,7 @@ async def visible_terms(
 
 async def own_words(db: AsyncSession, *, project_id: UUID, person_id: UUID) -> list[Word]:
     """The person's own terms in use, whatever they were added beside."""
-    rows = await ScreeningTermRepository(db).rows(project_id)
-    own = _terms(row for row in rows if row.person_id == person_id)
+    own = _terms(await ScreeningTermRepository(db).own_rows(project_id, person_id))
     return [term.word for term in own if term.in_use]
 
 
@@ -397,8 +392,7 @@ async def put_in_use(
     """
     await take_advisory_xact_lock(db, project_id, person_id)
     repository = ScreeningTermRepository(db)
-    rows = [row for row in await repository.rows(project_id) if row.person_id == person_id]
-    own = _terms(rows)
+    own = _terms(await repository.own_rows(project_id, person_id))
     there = next((term for term in own if term.word.same == word.same), None)
     if there is None or not there.in_use:
         _room_for_one(own)
@@ -450,7 +444,7 @@ def _no_such_term() -> NotFoundError:
 async def owned_term(db: AsyncSession, *, project_id: UUID, person_id: UUID, term_id: UUID) -> Term:
     """THE term-in-its-author-and-project guard: one 404 for a missing, a foreign and a
     colleague's term."""
-    rows = await ScreeningTermRepository(db).owned(project_id, person_id, term_id)
+    rows = await ScreeningTermRepository(db).own_rows(project_id, person_id, term_id=term_id)
     if not rows:
         raise _no_such_term()
     return _terms(rows)[0]
@@ -490,8 +484,7 @@ async def _change_use(
         return
     repository = ScreeningTermRepository(db)
     if restoring:
-        rows = await repository.rows(project_id)
-        _room_for_one(_terms(row for row in rows if row.person_id == person_id))
+        _room_for_one(_terms(await repository.own_rows(project_id, person_id)))
     await repository.add(
         project_id=project_id,
         person_id=person_id,

@@ -34,26 +34,25 @@ class ScreeningTermRepository:
         self.db = db
 
     async def rows(self, project_id: UUID) -> list[ScreeningTerm]:
-        """Everything done with the key terms of the project, the oldest first."""
+        """Everything done with the key terms of the project, by anybody, the oldest first."""
+        return await self._read(project_id)
+
+    async def own_rows(
+        self, project_id: UUID, person_id: UUID, *, term_id: UUID | None = None
+    ) -> list[ScreeningTerm]:
+        """What the person did in the project, or with that one term of theirs, the oldest first."""
+        only = [ScreeningTerm.person_id == person_id]
+        if term_id is not None:
+            only.append(ScreeningTerm.term_id == term_id)
+        return await self._read(project_id, *only)
+
+    async def _read(self, project_id: UUID, *only: ColumnElement[bool]) -> list[ScreeningTerm]:
         statement = (
             select(ScreeningTerm)
-            .where(ScreeningTerm.project_id == project_id)
+            .where(ScreeningTerm.project_id == project_id, *only)
             .order_by(ScreeningTerm.created_at, ScreeningTerm.id)
             # A row's record or person can be emptied by a delete.
             .execution_options(populate_existing=True)
-        )
-        return list((await self.db.execute(statement)).scalars().all())
-
-    async def owned(self, project_id: UUID, person_id: UUID, term_id: UUID) -> list[ScreeningTerm]:
-        """Everything the person did with that term of theirs in the project, the oldest first."""
-        statement = (
-            select(ScreeningTerm)
-            .where(
-                ScreeningTerm.term_id == term_id,
-                ScreeningTerm.project_id == project_id,
-                ScreeningTerm.person_id == person_id,
-            )
-            .order_by(ScreeningTerm.created_at, ScreeningTerm.id)
         )
         return list((await self.db.execute(statement)).scalars().all())
 

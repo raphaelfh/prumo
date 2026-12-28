@@ -18,7 +18,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_handler import NotFoundError, ValidationError
 from app.llm.prompts import screening_terms as prompt
-from app.models.screening_term import ScreeningTerm
 from app.repositories.project_repository import ProjectRepository
 from app.repositories.screening_term_repository import (
     FoundTermRun,
@@ -180,9 +179,8 @@ async def _chosen(
 ) -> dict[int, str]:
     """What the person did last with each candidate of the run; one used stays used."""
     chosen: dict[int, str] = {}
-    rows: list[ScreeningTerm] = await ScreeningTermRepository(db).rows(project_id)
-    for row in rows:
-        if row.person_id != person_id or row.run_id != run_id or row.candidate is None:
+    for row in await ScreeningTermRepository(db).own_rows(project_id, person_id):
+        if row.run_id != run_id or row.candidate is None:
             continue
         if chosen.get(row.candidate) != "used":
             chosen[row.candidate] = row.kind

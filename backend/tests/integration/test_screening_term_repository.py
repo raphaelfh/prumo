@@ -81,11 +81,17 @@ async def test_rows_come_oldest_first_and_only_of_the_project(db_session: AsyncS
     await terms.add(project_id=other, person_id=PERSON, kind="added", **word)
     rows = await terms.rows(project_id)
     assert [row.kind for row in rows] == ["added", "removed", "restored"]
-    owned = await terms.owned(project_id, PERSON, term_id)
-    assert [row.id for row in owned] == [row.id for row in rows]
     colleague = await add_member(db_session, project_id, "reviewer")
-    assert await terms.owned(project_id, colleague, term_id) == []
-    assert await terms.owned(await make_project(db_session), PERSON, term_id) == []
+    theirs = word | {"term_id": uuid4()}
+    await terms.add(project_id=project_id, person_id=colleague, kind="added", **theirs)
+    of_one, others = [row.id for row in rows], {row.id for row in await terms.rows(project_id)}
+    assert len(others) == 4
+    assert [row.id for row in await terms.own_rows(project_id, PERSON)] == of_one
+    own = await terms.own_rows(project_id, PERSON, term_id=term_id)
+    assert [row.id for row in own] == of_one
+    assert await terms.own_rows(project_id, PERSON, term_id=theirs["term_id"]) == []
+    assert await terms.own_rows(project_id, colleague, term_id=term_id) == []
+    assert await terms.own_rows(await make_project(db_session), PERSON, term_id=term_id) == []
 
 
 def test_no_method_changes_or_deletes_a_row() -> None:
@@ -94,7 +100,7 @@ def test_no_method_changes_or_deletes_a_row() -> None:
         for name, _ in inspect.getmembers(ScreeningTermRepository, inspect.isfunction)
         if not name.startswith("_")
     }
-    assert public == {"rows", "owned", "add"}
+    assert public == {"rows", "own_rows", "add"}
 
 
 async def test_one_request_id_of_two_people_makes_two_runs(runs: Runs) -> None:
