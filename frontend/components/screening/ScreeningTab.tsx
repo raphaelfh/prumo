@@ -26,7 +26,7 @@ import {useKeyboardShortcuts} from '@/hooks/useKeyboardShortcuts';
 import {useSidePanel} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
 import {screeningErrorMessage} from '@/lib/screening/errors';
-import {hasFullTextStep, whoDecides} from '@/lib/screening/home';
+import {hasFullTextStep, isAiMatchOn, whoDecides} from '@/lib/screening/home';
 import {PLACE_PARAMS, screeningPlace, type ScreeningPlace} from '@/lib/screening/place';
 import {isReadOnly} from '@/lib/screening/records';
 import type {ScreeningConfigRead, ScreeningPhase} from '@/services/screeningService';
@@ -41,12 +41,12 @@ import {Announcer} from './title/Announcer';
 import {KeysView} from './title/KeysView';
 import {UnsavedLine} from './title/RecordRows';
 import {SecondLook} from './title/SecondLook';
+import {SETUP_VIEW, SetupPlaceContext, useSetupPanel} from './title/setupPlace';
 import {SetupView} from './title/SetupView';
 import {TitleHome} from './title/TitleHome';
 import {TitleRecord} from './title/TitleRecord';
 
 const TAB_PARAM = 'screeningTab';
-const SETUP_VIEW = 'setup';
 const METHODS_VIEW = 'methods';
 const TERMS_VIEW = 'terms';
 const KEYS_VIEW = 'keys';
@@ -205,6 +205,8 @@ function PanelViews({
   views,
 }: ViewProps & {place: ScreeningPlace; views: SidePanelView[]}) {
   const panel = useSidePanel('screening');
+  const setup = useSetupPanel(panel);
+  const hasLine = place.phase === 'title_abstract' && isAiMatchOn(config);
   const isOpen = (view: string) => panel.open && panel.view === view;
   const toggleView = (view: string) => (isOpen(view) ? panel.close() : panel.show(view));
 
@@ -224,6 +226,9 @@ function PanelViews({
     bindings: [
       {type: 'chord', key: '?', shift: true, ignoreRepeat: true, handler: () => toggleView(KEYS_VIEW)},
       {type: 'chord', key: 'w', ignoreRepeat: true, handler: () => toggleView(TERMS_VIEW)},
+      ...(hasLine
+        ? [{type: 'chord' as const, key: 'l', ignoreRepeat: true, handler: setup.openAtLine}]
+        : []),
     ],
   });
 
@@ -246,29 +251,32 @@ function PanelViews({
           check={check.status?.check}
           request={check}
           onSetup={() => panel.show(SETUP_VIEW)}
+          onAiMatch={setup.openAtLine}
           terms={terms.read && {count: terms.read.terms.length, onOpen: () => panel.show(TERMS_VIEW)}}
           onMethods={() => panel.show(METHODS_VIEW)}
         />
       )}
-      <SidePanel
-        panel={panel}
-        views={[
-          {
-            id: TERMS_VIEW,
-            label: t('keyTerms', 'view'),
-            icon: Underline,
-            shortcut: ['W'],
-            content: (
-              <KeyTermsView terms={terms} panelId={panel.id}>
-                {/* A closed view stays mounted: these ask the server, so they go with it. */}
-                {isOpen(TERMS_VIEW) && <SuggestKeyTerms terms={terms} />}
-              </KeyTermsView>
-            ),
-          },
-          ...views,
-          {id: KEYS_VIEW, label: t('screeningRead', 'keysView'), icon: Keyboard, shortcut: ['?'], content: <KeysView phase={place.phase} />},
-        ]}
-      />
+      <SetupPlaceContext value={setup.place}>
+        <SidePanel
+          panel={panel}
+          views={[
+            {
+              id: TERMS_VIEW,
+              label: t('keyTerms', 'view'),
+              icon: Underline,
+              shortcut: ['W'],
+              content: (
+                <KeyTermsView terms={terms} panelId={panel.id}>
+                  {/* A closed view stays mounted: these ask the server, so they go with it. */}
+                  {isOpen(TERMS_VIEW) && <SuggestKeyTerms terms={terms} />}
+                </KeyTermsView>
+              ),
+            },
+            ...views,
+            {id: KEYS_VIEW, label: t('screeningRead', 'keysView'), icon: Keyboard, shortcut: ['?'], content: <KeysView phase={place.phase} hasLine={hasLine} />},
+          ]}
+        />
+      </SetupPlaceContext>
     </>
   );
 }

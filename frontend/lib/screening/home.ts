@@ -110,6 +110,9 @@ export function whoDecides(config: ScreeningConfigRead): {title_abstract: Decide
   };
 }
 
+/** The AI also reads every title/abstract record. An older server sends no such field. */
+export const isAiMatchOn = (config: ScreeningConfigRead): boolean => config.ai?.title_abstract.match === true;
+
 export function hasFullTextStep(config: ScreeningConfigRead): boolean {
   const decides = whoDecides(config).full_text;
   return decides === 'one_person' || decides === 'two_people';

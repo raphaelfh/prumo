@@ -17,9 +17,10 @@ import {
   type ScreeningPolicyWrite,
 } from '@/services/screeningService';
 
-export function useScreeningPolicy(projectId: string) {
+export function useScreeningPolicy(projectId: string, isEnabled = true) {
   return useQuery({
     queryKey: screeningKeys.policy(projectId),
+    enabled: isEnabled,
     // Another manager's save never reaches this cache.
     refetchOnMount: 'always',
     queryFn: async (): Promise<ScreeningPolicyRead> => {

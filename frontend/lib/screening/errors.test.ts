@@ -32,6 +32,13 @@ const CODES: Record<string, AnswerFailure> = {
   SCREENING_UNDO_CLOSED: 'go_on',
   SCREENING_DECISION_NOT_IN_PHASE: 'stay',
   SCREENING_REASON_REQUIRED: 'stay',
+  SCREENING_AI_NO_PROTOCOL: 'stay',
+  SCREENING_AI_NOT_IN_PHASE: 'stay',
+  SCREENING_AI_OFFER_CHANGED: 'stay',
+  SCREENING_AI_NOTHING_TO_RUN: 'stay',
+  MISSING_API_KEY: 'stay',
+  LLM_ENGINE_RETIRED: 'stay',
+  LLM_ENDPOINT_UNAVAILABLE: 'stay',
 };
 const MAPPED_CODES = Object.keys(CODES);
 

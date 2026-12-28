@@ -202,6 +202,7 @@ function Screens() {
           check={undefined}
           request={{requesting: false, requestFailed: false, request: vi.fn(), stopped: false, retry: vi.fn()}}
           onSetup={vi.fn()}
+          onAiMatch={vi.fn()}
           onMethods={vi.fn()}
         />
       ) : (

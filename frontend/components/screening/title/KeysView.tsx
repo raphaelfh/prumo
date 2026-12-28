@@ -18,6 +18,7 @@ const TITLE_KEYS = [
   [['1', '9'], 'keyCriterion'],
   [['H'], 'keyMarks'],
   [['W'], 'keyTerms'],
+  [['L'], 'keyLine'],
   [['Space'], 'keyCheck'],
   [['Enter'], 'keyEnter'],
   [['Esc'], 'keyEsc'],
@@ -44,7 +45,8 @@ const FULL_TEXT_KEYS = [
   [['?'], 'keyShowKeys'],
 ] as const;
 
-export function KeysView({phase}: {phase: ScreeningPhase}) {
+/** `hasLine`: `L` opens the line of the AI match here. */
+export function KeysView({phase, hasLine = false}: {phase: ScreeningPhase; hasLine?: boolean}) {
   const singleKeys = useSingleKeys();
   const rows = phase === 'full_text' ? FULL_TEXT_KEYS : TITLE_KEYS;
   return (
@@ -52,6 +54,7 @@ export function KeysView({phase}: {phase: ScreeningPhase}) {
       <dl className="flex flex-col gap-2">
         {rows.map(([bound, label]) => {
           if (!singleKeys && bound[0].length === 1) return null;
+          if (label === 'keyLine' && !hasLine) return null;
           const isDigits = label === 'keyReason' || label === 'keyCriterion';
           const keys = bound.map((key) => key.replace('mod', modifierLabel()));
           return (

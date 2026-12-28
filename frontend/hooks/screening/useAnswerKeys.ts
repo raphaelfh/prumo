@@ -6,7 +6,7 @@
  * button, answers it. While it is asked, every other key but Esc and `?` does nothing. A new
  * record, a refusal, another panel view or an Exclude that is offered no more closes the question.
  *
- * All keys but `?` and `W` wait while a panel view other than Criteria, a menu or a dialog is open. The
+ * All keys but `?`, `W` and `L` wait while a panel view other than Criteria, a menu or a dialog is open. The
  * buttons still work then, and `waits` is the sentence that says why the keys do not.
  */
 import {useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject} from 'react';
@@ -54,6 +54,8 @@ export interface AnswerKeysOptions {
   onKeys: () => void;
   /** Key terms, also from beside another view. */
   onTerms?: () => void;
+  /** The line of the AI match, also from beside another view. */
+  onLine?: () => void;
   /**
    * The box that Space, the arrows, Page Up and Down, Home and End scroll now; null leaves each key to
    * what has the focus. They answer nothing, so they work with single keys off and beside any view.
@@ -195,6 +197,7 @@ export function useAnswerKeys(options: AnswerKeysOptions): AnswerKeys {
     bindings: [
       {type: 'chord', key: '?', shift: true, ignoreRepeat: true, handler: options.onKeys},
       ...bare('w', asked ? undefined : options.onTerms),
+      ...bare('l', asked ? undefined : options.onLine),
       ...scrolling,
     ],
   });

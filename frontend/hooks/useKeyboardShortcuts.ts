@@ -73,7 +73,7 @@ export function prefixBefore(event: {key: string}): string | null {
 /** A closed Select/listbox trigger types too: a bare letter is its typeahead. */
 export function isTypingTarget(e: KeyboardEvent): boolean {
   return e.composedPath().some(target => target instanceof HTMLElement && (
-    target.matches('input, textarea, select, [role="combobox"], [aria-haspopup="listbox"]') || target.isContentEditable ||
+    target.matches('input:not([type="range"]), textarea, select, [role="combobox"], [aria-haspopup="listbox"]') || target.isContentEditable ||
     !!target.closest('[contenteditable]:not([contenteditable="false"])')
   ));
 }

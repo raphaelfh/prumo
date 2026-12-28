@@ -28,7 +28,7 @@ import {useSidePanel} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
 import type {AnswerQueueState} from '@/lib/screening/answerQueue';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
-import {lastRecord} from '@/lib/screening/home';
+import {isAiMatchOn, lastRecord} from '@/lib/screening/home';
 import {PLACE_PARAMS} from '@/lib/screening/place';
 import type {GivenReason} from '@/lib/screening/reasons';
 import {recordName} from '@/lib/screening/recordMeta';
@@ -59,9 +59,9 @@ import {CriteriaView} from './CriteriaView';
 import {KeysView} from './KeysView';
 import {AbstractAndDetails, RecordAbstract, RecordDetails} from './RecordDetails';
 import {UnsavedLine} from './RecordRows';
+import {SETUP_VIEW, SetupPlaceContext, useSetupPanel} from './setupPlace';
 
 const CRITERIA_VIEW = 'criteria';
-const SETUP_VIEW = 'setup';
 const TERMS_VIEW = 'terms';
 const KEYS_VIEW = 'keys';
 
@@ -102,6 +102,8 @@ export function useRecordScreen({phase = 'title_abstract', projectId, config, vi
   const records = useScreeningRecords(projectId, phase, true);
   const cover = useIsPanelCover();
   const panel = useSidePanel('screening-record', {start: CRITERIA_VIEW, openFirst: true});
+  const setup = useSetupPanel(panel);
+  const hasLine = phase === 'title_abstract' && isAiMatchOn(config);
 
   const criteria = records.data?.inclusion_criteria && {
     inclusion: records.data.inclusion_criteria,
@@ -120,7 +122,7 @@ export function useRecordScreen({phase = 'title_abstract', projectId, config, vi
       label: t('screeningRead', 'keysView'),
       icon: Keyboard,
       shortcut: ['?'],
-      content: <KeysView phase={phase} />,
+      content: <KeysView phase={phase} hasLine={hasLine} />,
     },
   ];
   const openView = panel.open ? otherViews.find(({id}) => id === panel.view) : undefined;
@@ -163,6 +165,9 @@ export function useRecordScreen({phase = 'title_abstract', projectId, config, vi
     openView: openView?.label ?? null,
     isOpen,
     toggleView,
+    setupPlace: setup.place,
+    /** Left out where the AI reads nothing. */
+    openAtLine: hasLine ? setup.openAtLine : undefined,
     toggleKeys: () => toggleView(KEYS_VIEW),
     /** Words that are selected are what is meant: then their menu opens instead. */
     toggleTerms: () => {
@@ -241,7 +246,7 @@ function Frame({
   decidesOn,
   line,
 }: RecordFrameProps) {
-  const {phase, projectId, config, queue, state, records, criteria, cover, panel, otherViews, isOpen, toggleView, headingRef, bodyRef, openMenuRef} =
+  const {phase, projectId, config, queue, state, records, criteria, cover, panel, setupPlace, otherViews, isOpen, toggleView, headingRef, bodyRef, openMenuRef} =
     screen;
   const retryRef = useRef<HTMLButtonElement>(null);
   const reloadRef = useRef<HTMLButtonElement>(null);
@@ -465,10 +470,12 @@ function Frame({
       >
         {line}
       </AnswerBar>
-      <SidePanel
-        panel={panel}
-        views={[criteriaView, ...otherViews.map((view) => (view.id === TERMS_VIEW ? {...view, content: termsView} : view))]}
-      />
+      <SetupPlaceContext value={setupPlace}>
+        <SidePanel
+          panel={panel}
+          views={[criteriaView, ...otherViews.map((view) => (view.id === TERMS_VIEW ? {...view, content: termsView} : view))]}
+        />
+      </SetupPlaceContext>
     </div>
   );
 }

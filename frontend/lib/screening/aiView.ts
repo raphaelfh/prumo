@@ -62,9 +62,28 @@ export function offerLines(offer: ScreeningAiOffer): string[] {
   const reads = n === 0 ? say('offerLater', {model, key}) : say('offer', {records: records(n), model, key});
   return [
     level === null ? reads : `${reads} ${say('priceLevel', {level})}`,
-    ...(without === 0 ? [] : [without === 1 ? say('noAbstractOne') : say('noAbstract', {n: count(without)})]),
+    ...[countLine(without, 'noAbstract')].filter((line) => line !== null),
     say('offerLimit', {n: count(offer.record_limit)}),
   ];
+}
+
+/** "AI has read 312 of 1,664." */
+export const readLine = ({read, total}: ScreeningAiProgressRead): string =>
+  say('readOf', {n: count(read), total: count(total)});
+
+/** How many records are not read; null for none. */
+export function countLine(n: number, key: 'noAbstract' | 'notRead'): string | null {
+  if (n === 0) return null;
+  return n === 1 ? say(`${key}One`) : say(key, {n: count(n)});
+}
+
+/** What the home's row says. `isShared`: two people decide, so there is no line. */
+export function homeLine(progress: ScreeningAiProgressRead, isShared: boolean): string {
+  const {state, read, total, line} = progress;
+  if (state === 'reading') return readLine(progress);
+  if (state === 'stopped') return say('homeStopped', {n: count(read), total: count(total)});
+  if (isShared || line === null) return say('homeBoth');
+  return line.value === null ? say('lineNone') : say('homeLine', {n: line.value});
 }
 
 export type AiStep =

@@ -260,6 +260,7 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
     onMarks: terms.toggleMarks,
     onKeys: screen.toggleKeys,
     onTerms: screen.toggleTerms,
+    onLine: screen.openAtLine,
     scrollBox: isFullText ? screen.scrollBox : undefined,
   });
 
