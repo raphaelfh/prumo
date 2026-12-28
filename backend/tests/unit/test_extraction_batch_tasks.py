@@ -60,4 +60,6 @@ async def test_kick_batch_swallows_enqueue_failure() -> None:
         patch.object(tasks, "logger") as logger,
     ):
         await tasks.kick_batch(batch_id)
-    logger.exception.assert_called_once_with("extraction_batch.kick_failed", batch_id=str(batch_id))
+    logger.error.assert_called_once_with(
+        "extraction_batch.kick_failed", batch_id=str(batch_id), error_type="OSError"
+    )
