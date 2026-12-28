@@ -26,7 +26,6 @@ const SIZES = [
 const SECTIONS = [
   ["Overview", "overview"],
   ["Configuration", "settings"],
-  ["Sources", "search"],
   ["Articles", "articles"],
   ["Screening", "screening"],
   ["Data extraction", "extraction"],
@@ -247,13 +246,13 @@ test("nothing lies under a toggle, sidebar open and closed, mouse and touch", as
   }
 });
 
-test("the bar holds its controls at each width, with the views of Screening and Quality assessment", async ({ page, browser }) => {
+test("the bar holds its controls at each width, with the views of Articles, Screening and Quality assessment", async ({ page, browser }) => {
   test.setTimeout(240_000);
   await loginViaUi(page);
   const screeningProject = await projectWithScreening(page);
   const finger = await touchPage(browser, SIZES[0]);
   for (const [pointer, window] of [["mouse", page], ["touch", finger]] as const) {
-    for (const [tab, query] of [["screening", "&screeningTab=title_abstract"], ["quality", ""]] as const) {
+    for (const [tab, query] of [["articles", ""], ["screening", "&screeningTab=title_abstract"], ["quality", ""]] as const) {
       await window.setViewportSize({ width: 390, height: 800 });
       await open(window, tab === "screening" ? screeningProject : project(), tab, query);
       // Up from a phone the window is the bar, with the hamburger; down from 1600 the sidebar takes its part.
@@ -358,6 +357,14 @@ test("the views start at one place, whatever the view, and come back to it when 
       await chooseView(window, view);
       await expect(window).toHaveURL(new RegExp(`extractionTab=${view.toLowerCase()}`));
       expect(await viewsStart(window), `Data extraction at ${size}, ${view}`).toBe(start);
+    }
+
+    await open(window, project(), "articles");
+    const articles = await viewsStart(window);
+    for (const view of ["Sources", "Articles"]) {
+      await chooseView(window, view);
+      await expect(window).toHaveURL(new RegExp(`articlesTab=${view.toLowerCase()}`));
+      expect(await viewsStart(window), `Articles at ${size}, ${view}`).toBe(articles);
     }
 
     await open(window, screeningProject, "screening", "&screeningTab=title_abstract");
@@ -573,8 +580,8 @@ test("every sidebar entry opens", async ({ page }) => {
     buttons.map((button) => (button.querySelector("span")?.textContent ?? button.textContent ?? "").trim()),
   );
   const known = new Map<string, string>(SECTIONS);
-  // Eight sections and the five parts of the protocol.
-  expect(labels).toHaveLength(13);
+  // Seven sections and the five parts of the protocol.
+  expect(labels).toHaveLength(12);
   for (const [index, label] of labels.entries()) {
     await nav.locator("button:not([aria-expanded])").nth(index).click();
     const tab = known.get(label) ?? "protocol";

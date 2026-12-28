@@ -22,6 +22,7 @@ import {clearAllStrategyDrafts, patchStrategyDraft} from '@/stores/strategyDraft
 import type {BlocksStrategy, StrategyDocument} from '@/lib/search/strategyDocument';
 
 const MESH_SEARCH = '*/api/v1/projects/:projectId/search-strategy/mesh/search';
+const LOOK_UP_SENDS = 'Looking up a heading sends the word to MeSH, at the U.S. National Library of Medicine.';
 const MESH_HEADING = '*/api/v1/projects/:projectId/search-strategy/mesh/heading';
 
 type Term = BlocksStrategy['concepts'][number]['terms'][number];
@@ -120,8 +121,10 @@ describe('AddTermBox', () => {
     await userEvent.type(box(people), 'heart failure');
     await afterDelay();
     expect(asked).toEqual([]);
+    expect(people.queryByText(LOOK_UP_SENDS)).toBeNull();
     await press(people, 'Look up in MeSH');
     expect(await people.findByRole('button', {name: 'Heart Failure'})).toBeInTheDocument();
+    expect(people.getByText(LOOK_UP_SENDS)).toBeVisible();
     expect(asked).toEqual([{text: 'heart failure'}]);
     expect(box(people)).toHaveFocus();
   });
@@ -135,6 +138,7 @@ describe('AddTermBox', () => {
     await userEvent.keyboard('{Enter}');
     await saved(api, [word('heart failure')]);
     expect(offered(people, 'Heart Failure')).toBeNull();
+    expect(people.queryByText(LOOK_UP_SENDS)).toBeNull();
   });
 
   it('a keyword goes in only when it is pressed, from an empty box too', async () => {

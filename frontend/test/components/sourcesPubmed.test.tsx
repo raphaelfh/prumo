@@ -16,6 +16,7 @@ import {patchStrategyDraft, strategySessionOf} from '@/stores/strategyDrafts';
 import {protocolHolding, inPubmed, pubmedRow, QUERY, runReady, serveRuns, settle} from '@/test/helpers/pubmedRow';
 import {
   addSearch,
+  blocksStrategy,
   checkRead,
   LIST_PATH,
   lostAnswer,
@@ -26,10 +27,12 @@ import {
   searchRow,
   searchStarted,
   servePubmed,
+  serveRegister,
   serveSearches,
   serveStrategy,
   strategyRead,
   textStrategy,
+  word,
 } from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 
@@ -179,6 +182,33 @@ describe('what is run', () => {
     const {pubmed} = start({working: null});
     pubmed.answer = () => checkRead({count});
     expect(await runReady(words)).toBeInTheDocument();
+  });
+});
+
+describe('the one filled button', () => {
+  const filled = () =>
+    screen.getAllByRole('button').filter((one) => one.classList.contains('bg-primary')).map((one) => one.textContent);
+
+  it.each([
+    ['Paste a PubMed query', 'Check on PubMed'],
+    ['Search ClinicalTrials.gov', 'Run'],
+    ['Log a search I already ran', 'Log the search'],
+  ])('is Run of the row, and with %s open that of the panel', async (entry, primary) => {
+    serveRegister();
+    start({protocol: protocolHolding({document: blocksStrategy(word('asthma'))})});
+    const run = await runReady();
+    expect(filled()).toEqual([run.textContent]);
+    await addSearch(entry);
+    await waitFor(() => expect(filled()).toEqual([primary]));
+    expect(run).toBeVisible();
+    await userEvent.click(screen.getByRole('button', {name: 'Close'}));
+    await waitFor(() => expect(filled()).toEqual([run.textContent]));
+  });
+
+  it('an address that names no panel changes nothing', async () => {
+    start({path: `${LIST_PATH}&searchPanel=other`});
+    const run = await runReady();
+    expect(filled()).toEqual([run.textContent]);
   });
 });
 

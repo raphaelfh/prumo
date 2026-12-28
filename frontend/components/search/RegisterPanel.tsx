@@ -1,7 +1,8 @@
 /**
  * Pick concepts of the strategy in the protocol, else of the one in Search, see
- * what ClinicalTrials.gov finds, then run them as a search of the project. Opening it reads the strategy and sends
- * nothing to the register; the picks are not kept, so closing asks nothing.
+ * what ClinicalTrials.gov finds, then run them as a search of the project.
+ * Opening it reads the strategy and sends nothing to the register; the picks
+ * are not kept, so closing asks nothing.
  */
 import {ChevronRight} from 'lucide-react';
 import {useEffect, useEffectEvent, useId, useRef, useState, type RefObject} from 'react';
@@ -43,7 +44,9 @@ interface RegisterPanelProps {
   from: RegisterReading['from'];
   /** Check and Run are off, and the ticks stay. */
   held: boolean;
-  /** Reads the protocol and the searches again; only while the last read of one of them has failed. */
+  /** The last read of the protocol or of the searches failed: the panel says so. */
+  unread: boolean;
+  /** Reads the two again; `null`: the section offers that already. */
   onAskAgain: (() => void) | null;
   /** Opens the Search view of the protocol. */
   onBuild: () => void;
@@ -56,7 +59,7 @@ interface RegisterPanelProps {
 }
 
 export function RegisterPanel(props: RegisterPanelProps) {
-  const {reading, from, run, onAskAgain, onBuild, onLogIctrp, onClose} = props;
+  const {reading, from, run, unread, onAskAgain, onBuild, onLogIctrp, onClose} = props;
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
@@ -95,7 +98,7 @@ export function RegisterPanel(props: RegisterPanelProps) {
           <StrategySkeleton />
         )
       ) : strategy?.mode === 'blocks' ? (
-        <ConceptSearch {...props} strategy={strategy} unreadId={onAskAgain ? `${id}-unread` : undefined} />
+        <ConceptSearch {...props} strategy={strategy} unreadId={unread ? `${id}-unread` : undefined} />
       ) : strategy ? (
         <p className="max-w-[36em]">{t('register', 'needsConcepts')}</p>
       ) : (
@@ -106,20 +109,22 @@ export function RegisterPanel(props: RegisterPanelProps) {
           </Button>
         </div>
       )}
-      {onAskAgain && (
+      {unread && (
         <div role="alert" className="flex max-w-[36em] flex-wrap items-center gap-x-2 text-destructive">
           <p id={`${id}-unread`}>{t('search', 'sourcesUnread')}</p>
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => {
-              // The button goes: the title takes the focus it held.
-              heading.current?.focus();
-              onAskAgain();
-            }}
-          >
-            {t('search', 'retry')}
-          </Button>
+          {onAskAgain && (
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => {
+                // The button goes: the title takes the focus it held.
+                heading.current?.focus();
+                onAskAgain();
+              }}
+            >
+              {t('search', 'retry')}
+            </Button>
+          )}
         </div>
       )}
 

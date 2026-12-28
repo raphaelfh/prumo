@@ -9,15 +9,20 @@ import type {SearchRow} from '@/services/searchService';
 
 const FULL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** `document` is the strategy the offer was written from; `today` is `YYYY-MM-DD`. */
+/**
+ * `document` is the strategy the offer was written from; `today` is `YYYY-MM-DD`; `unsaved`: the strategy
+ * in Search has edits the server does not hold, so they are not in an offer of it.
+ */
 export function updateNotes(
   offer: QueryOnOffer,
   document: StrategyDocument | null,
   last: SearchRow,
   today: string,
+  unsaved: boolean,
 ): string[] {
   const notes: string[] = [];
   if (offer.from === 'working') notes.push(t('search', 'workingNotSaved'));
+  if (offer.from === 'working' && unsaved) notes.push(t('search', 'workingUnsaved'));
   // A query that was not kept cannot be compared.
   if (last.query_text && !sameQuery(offer.query, last.query_text)) notes.push(t('search', 'updateDiffers'));
   // The limits of a text strategy are inside its query.

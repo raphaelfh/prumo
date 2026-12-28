@@ -47,8 +47,9 @@ export function PastePubmedPanel(props: PastePubmedPanelProps) {
   const canRun = result !== undefined && !outdated && !tooLong && result.count <= result.limit;
   const hold = (!run.isBusy && update?.hold) || null;
   const holdId = `${id}-hold`;
-  // The line on what holds the run back says that the two could not be read.
-  const runError = hold === 'unread' && run.error instanceof RunNotSent ? null : run.error;
+  // That the two could not be read is said by the line on what holds the run back, for as long as it is true.
+  const heldSays = run.error instanceof RunNotSent && (hold === 'unread' || run.error.reason === 'unread');
+  const runError = heldSays ? null : run.error;
   // A check saves nothing, so a lost answer to it has nothing to look for in the list.
   const error = runError
     ? searchErrorMessage(runError)
