@@ -444,6 +444,7 @@ One style per tier (`ui/typography.ts`; `Label`, `SettingsRow`, `SettingsGroup` 
 | Tier | Style | Use |
 |---|---|---|
 | Page heading | `text-lg font-semibold` | One per page |
+| Overview heading and lead figure | `text-2xl font-semibold`, `text-xl font-semibold` | The project Overview only: the project name, and the one large figure of each card (a state sentence stays 13px) |
 | Section heading | `SECTION_HEADING` = `text-sm font-semibold text-foreground` | Settings groups, report and panel headings |
 | Field label | `FIELD_LABEL` = `text-[13px] font-medium text-foreground` | Every top-level field: Population, Timing, Project name, Send to the AI. The `Label` primitive default. |
 | Child label | `text-[13px] font-normal text-muted-foreground` | A labelled part inside a field: Inclusion / Exclusion criteria under Population |
