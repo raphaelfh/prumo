@@ -6,16 +6,21 @@ import type {SuggestionRun} from '@/services/suggestionService';
 
 type Code = NonNullable<SuggestionRun['error_code']>;
 
-const FAILED: Record<Code, () => string> = {
+/** Those of every run that suggests terms. */
+export const RUN_FAILED = {
   MISSING_API_KEY: () => t('suggest', 'noKey'),
   ENGINE_RETIRED: () => t('protocolStart', 'draftEngineRetired'),
   LLM_ENDPOINT_UNAVAILABLE: () => t('protocolStart', 'draftConnectionUnavailable'),
   INVALID_OUTPUT: () => t('suggest', 'unreadable'),
   TIMEOUT: () => t('protocolStart', 'draftTimeout'),
   STOPPED: () => t('suggest', 'stopped'),
+  SUGGEST_FAILED: () => t('suggest', 'failed'),
+};
+
+const FAILED: Record<Code, () => string> = {
+  ...RUN_FAILED,
   ACCESS_LOST: () => t('suggest', 'accessLost'),
   CONCEPT_GONE: () => t('suggest', 'conceptGone'),
-  SUGGEST_FAILED: () => t('suggest', 'failed'),
 };
 
 /** What came of a run that has no term to show for it, or `null`. */

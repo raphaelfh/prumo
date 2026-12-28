@@ -43,7 +43,7 @@ export function useRecordTerms({projectId, criteria, read, ahead}: RecordTermsOp
   const rows = criteria ? criterionRows(criteria) : [];
   const panel = useTermPanel({
     projectId,
-    place: read && {assignmentId: read.id, key: `${read.id}:${answerOf(read)}`},
+    place: read && {assignmentId: read.id, key: `${read.id}:${answerOf(read)}`, isAnswered: read.my_decision !== null},
     query,
     rows,
   });

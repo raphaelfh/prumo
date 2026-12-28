@@ -37,6 +37,7 @@ import {DuplicatesView} from './duplicates/DuplicatesView';
 import {LoadingState} from './ScreeningParts';
 import {SetupButton} from './SetupButton';
 import {KeyTermsView} from './terms/KeyTermsView';
+import {SuggestKeyTerms} from './terms/SuggestKeyTerms';
 import {AllRecords} from './title/AllRecords';
 import {Announcer} from './title/Announcer';
 import {KeysView} from './title/KeysView';
@@ -263,7 +264,12 @@ function PanelViews({
             label: t('keyTerms', 'view'),
             icon: Underline,
             shortcut: ['W'],
-            content: <KeyTermsView terms={terms} panelId={panel.id} />,
+            content: (
+              <KeyTermsView terms={terms} panelId={panel.id}>
+                {/* A closed view stays mounted: these ask the server, so they go with it. */}
+                {isOpen(TERMS_VIEW) && <SuggestKeyTerms terms={terms} />}
+              </KeyTermsView>
+            ),
           },
           ...views,
           {id: KEYS_VIEW, label: t('screeningRead', 'keysView'), icon: Keyboard, shortcut: ['?'], content: <KeysView phase={place.phase} />},

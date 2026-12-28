@@ -296,6 +296,41 @@ describe('ScreeningTab: Key terms', () => {
     await waitFor(() => expect(terms.added).toEqual([{assignmentId: HOME, body: {text: 'ward', criterion_id: 'c1'}}]));
   });
 
+  it('the AI suggests there too, at the address of the project, and the row does not say so', async () => {
+    keepTerms();
+    const asked: unknown[] = [];
+    server.use(
+      http.get('*/api/v1/projects/:projectId/screening/term-suggestions', ({params}) => {
+        asked.push(params.projectId);
+        return ok({
+          answer_first: false,
+          model: 'Model X',
+          engine_token: 'tok',
+          engine_problem: null,
+          missing: null,
+          run: {
+            id: 'r1',
+            request_id: 'q1',
+            status: 'done',
+            error_code: null,
+            model: 'Model X',
+            candidates: [
+              {index: 0, text: 'ward', criterion_id: 'c1', criterion_text: 'Adults', side: 'include', reason: '', count: 2},
+            ],
+          },
+        });
+      }),
+    );
+    backend();
+    open();
+    const row = await screen.findByRole('button', {name: /^Key terms 5 in use\.$/});
+    expect(asked).toEqual([]);
+    await userEvent.click(row);
+    expect(await screen.findByRole('button', {name: 'Use, “ward”'})).toBeInTheDocument();
+    expect(asked).toHaveLength(1);
+    expect(row).toHaveTextContent(/5 in use\.$/);
+  });
+
   it('an API without them has no row', async () => {
     backend();
     open();

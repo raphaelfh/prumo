@@ -38,6 +38,8 @@ export interface TermsPlace {
   assignmentId: string | null;
   /** Another one for another record, and for another answer on this one. */
   key: string;
+  /** The person has answered the record, or there is none: only then may a suggestion show. */
+  isAnswered: boolean;
 }
 
 type Patch = (read: KeyTermsRead) => KeyTermsRead;
@@ -112,6 +114,10 @@ interface Change {
   /** Nothing says yet whose word it is. */
   isUnknown?: boolean;
 }
+
+/** The criterion of a suggestion; no `number` where the page has it no more. */
+type UsedWord = Pick<TermTarget, 'number' | 'label'> & {criterionId: string};
+type SendUse = () => Promise<ErrorResult<unknown>>;
 
 export function useTermWrites(projectId: string, place: TermsPlace | null) {
   const queryClient = useQueryClient();
@@ -215,6 +221,23 @@ export function useTermWrites(projectId: string, place: TermsPlace | null) {
     });
   };
 
+  const putInUse = async (text: string, {criterionId, label, number}: UsedWord, send: SendUse, retry: () => void) => {
+    const shown: KeyTermRead = {
+      id: null,
+      text,
+      origin: 'ai',
+      criterion_id: criterionId,
+      criterion_text: label,
+      element: null,
+      mine: true,
+      added_by: null,
+    };
+    const result = await write({patch: withTerm(shown)}, send);
+    if (!result.ok) refuse(result.error, 'notAdded', text, retry);
+    else if (isMounted.current && openRef.current === assignmentId) say({text: addedText({number, element: null, label})});
+    return result.ok;
+  };
+
   const address = assignmentId === undefined ? null : {projectId, assignmentId};
   return {
     /** The terms as the person left them, whether or not the server has answered. */
@@ -227,6 +250,8 @@ export function useTermWrites(projectId: string, place: TermsPlace | null) {
     add: (text: string, target: TermTarget) => {
       if (address) void add(address, text, target);
     },
+    /** A suggestion the person takes, sent by who holds it. Whether it was stored. */
+    putInUse,
     /** Their own is removed, for colleagues too in time; another's is hidden for them alone. */
     takeAway: (term: KeyTermRead) => {
       if (!address || (term.mine && !term.id)) return;

@@ -5,12 +5,13 @@
  *
  * It never says that a colleague did something: a word of theirs that comes or goes does so in silence.
  */
-import {useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
+import {useId, useRef, useState, type ReactNode} from 'react';
 
 import {Button} from '@/components/ui/button';
 import {Label} from '@/components/ui/label';
 import {Switch} from '@/components/ui/switch';
 import {useAuth} from '@/contexts/AuthContext';
+import {useFocusFollows} from '@/hooks/screening/useFocusFollows';
 import type {TermPanel} from '@/hooks/screening/useTermPanel';
 import {t} from '@/lib/copy';
 import {sameTerm, termGroups} from '@/lib/screening/termGroups';
@@ -66,24 +67,7 @@ export function KeyTermsView({terms, panelId, onFind, children}: KeyTermsViewPro
   }
 
   const toHeading = () => document.getElementById(panelId)?.querySelector('h2')?.focus();
-  /** The button that was pressed goes with what it did: the focus follows its word. */
-  const pressed = useRef<{button: Element; word?: string} | null>(null);
-  const press = (act: () => void, word?: string) => () => {
-    pressed.current = document.activeElement && {button: document.activeElement, word};
-    act();
-  };
-  useLayoutEffect(() => {
-    const was = pressed.current;
-    if (!was || was.button.isConnected) return;
-    pressed.current = null;
-    if (document.activeElement !== document.body) return;
-    const row = [...(boxRef.current?.querySelectorAll('[data-word]') ?? [])].find(
-      (one) => one.getAttribute('data-word') === was.word,
-    );
-    const next = row?.querySelector('button');
-    if (next) next.focus();
-    else toHeading();
-  });
+  const press = useFocusFollows(boxRef, toHeading);
 
   let list: ReactNode = <LoadingState />;
   if (isUnread) {

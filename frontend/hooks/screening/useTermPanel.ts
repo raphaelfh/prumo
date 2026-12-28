@@ -9,7 +9,7 @@ import {rememberTarget, useLastTarget} from '@/lib/screening/termSettings';
 import {targetValue, termTargets, type TermTarget} from '@/lib/screening/termTargets';
 import type {KeyTermsRead} from '@/services/keyTermsService';
 
-const HOME: TermsPlace = {assignmentId: null, key: 'home'};
+const HOME: TermsPlace = {assignmentId: null, key: 'home', isAnswered: true};
 
 interface TermPanelOptions {
   projectId: string;
@@ -27,6 +27,8 @@ export function useTermPanel({projectId, place, query: {data, isError, refetch},
   const numbered = rows ?? (read ? rowsOf(read) : []);
   return {
     ...writes,
+    /** The address of what shows here. */
+    place: place && {...place, projectId},
     /** Changes with the record and with its answer. */
     placeKey: place?.key ?? null,
     /** Undefined until it is read. */

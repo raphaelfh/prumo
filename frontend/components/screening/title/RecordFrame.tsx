@@ -51,6 +51,7 @@ import {SetupButton} from '../SetupButton';
 import {KeyTermsView} from '../terms/KeyTermsView';
 import {MarkedText} from '../terms/MarkedText';
 import {SelectionMenu} from '../terms/SelectionMenu';
+import {SuggestKeyTerms} from '../terms/SuggestKeyTerms';
 import {TermLine} from '../terms/TermLine';
 import {MarksContext} from '../terms/termLines';
 import {AnswerBar, type AnswerBarProps} from './AnswerBar';
@@ -344,7 +345,10 @@ function Frame({
     panel.close();
   };
   const termsView = (
-    <KeyTermsView terms={terms.panel} panelId={panel.id} onFind={read && fullText?.hasPdf ? findInPdf : undefined} />
+    <KeyTermsView terms={terms.panel} panelId={panel.id} onFind={read && fullText?.hasPdf ? findInPdf : undefined}>
+      {/* A closed view stays mounted: these ask the server, so they go with it. */}
+      {isOpen(TERMS_VIEW) && <SuggestKeyTerms terms={terms.panel} />}
+    </KeyTermsView>
   );
 
   let body: ReactNode = <LoadingState />;

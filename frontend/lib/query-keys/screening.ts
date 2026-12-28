@@ -75,6 +75,9 @@ export const screeningKeys = {
     [...screeningKeys.terms(projectId), assignmentId, answer] as const,
   /** On the home and the lists, where no record is open. */
   homeTerms: (projectId: string) => [...screeningKeys.terms(projectId), 'home'] as const,
+  /** AI-suggested key terms, by the place they show at. Not under `terms`, whose reads are patched as one. */
+  termSuggestions: (projectId: string, place: string) =>
+    [...screeningKeys.project(projectId), 'term-suggestions', place] as const,
   duplicates: (projectId: string) => [...screeningKeys.project(projectId), 'duplicates'] as const,
   duplicateStatus: (projectId: string) => [...screeningKeys.duplicates(projectId), 'status'] as const,
   duplicateGroups: (projectId: string, request: DuplicateGroupsRequest) =>

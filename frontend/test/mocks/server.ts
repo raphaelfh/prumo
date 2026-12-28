@@ -37,6 +37,12 @@ const handlers = [
       HttpResponse.json({ok: false, error: {code: 'NOT_FOUND', message: 'Not Found'}}, {status: 404}),
     ),
   ),
+  // Nor their suggestions.
+  ...['screening/assignments/:assignmentId', 'projects/:projectId/screening'].map((address) =>
+    http.get(`*/api/v1/${address}/term-suggestions`, () =>
+      HttpResponse.json({ok: false, error: {code: 'NOT_FOUND', message: 'Not Found'}}, {status: 404}),
+    ),
+  ),
 
   // Mock database queries
   http.get('*/rest/v1/*', () => {

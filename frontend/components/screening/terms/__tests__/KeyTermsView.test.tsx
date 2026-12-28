@@ -77,7 +77,14 @@ describe('the Key terms view', () => {
         mine('quiet', {origin: 'ai', criterion_id: 'c1', criterion_text: 'Adults'}),
       ],
     });
-    expect(groups()).toEqual(['1 Adults', '2 Home care', '3 Animal study', 'Also underlined', 'No longer in the protocol']);
+    expect(groups()).toEqual([
+      'Suggested by the AI, not in use',
+      '1 Adults',
+      '2 Home care',
+      '3 Animal study',
+      'Also underlined',
+      'No longer in the protocol',
+    ]);
     expect(row('Adults')).toHaveTextContent('from the protocol');
     expect(row('elderly')).toHaveTextContent("Ana's");
     expect(row('quiet')).toHaveTextContent('from the AI');

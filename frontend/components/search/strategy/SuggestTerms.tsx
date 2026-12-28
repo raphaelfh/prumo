@@ -4,13 +4,11 @@
  */
 import {ChevronRight} from 'lucide-react';
 import {useId, useRef, useState} from 'react';
-import {Link} from 'react-router';
 
+import {EngineProblem} from '@/components/ai/EngineProblem';
 import {SuggestedTermRow} from '@/components/search/strategy/SuggestedTermRow';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
-import {useClearMyEngine} from '@/hooks/extraction/useLlmEngine';
-import {useProjectMemberRole} from '@/hooks/useProjectMemberRole';
 import type {Suggestions} from '@/hooks/search/useSuggestions';
 import {t} from '@/lib/copy';
 import {fill} from '@/lib/reporting/fill';
@@ -18,19 +16,10 @@ import {MAX_TERMS, type BlocksStrategy, type Term} from '@/lib/search/strategyDo
 import {runMessage} from '@/lib/search/suggestionMessages';
 import {waitingCandidates} from '@/lib/search/suggestionState';
 import {cn} from '@/lib/utils';
-import type {SuggestionRun, SuggestionsRead, Verdict} from '@/services/suggestionService';
+import type {SuggestionRun, Verdict} from '@/services/suggestionService';
 
 /** The strategy on screen is not the saved one: its save is on its way, failed, or met another version. */
 export type Closed = 'saving' | 'failed' | 'conflict' | null;
-
-type Problem = NonNullable<SuggestionsRead['engine_problem']>;
-
-const PROBLEM: Record<Problem, () => string> = {
-  MISSING_API_KEY: () => t('suggest', 'noKey'),
-  ENGINE_RETIRED: () => t('protocolStart', 'draftEngineRetired'),
-  OWN_ENGINE_RETIRED: () => t('protocolStart', 'draftOwnEngineRetired'),
-  LLM_ENDPOINT_UNAVAILABLE: () => t('protocolStart', 'draftConnectionUnavailable'),
-};
 
 /** What MeSH did not have, and what it did not answer for: never one number. */
 function headingLines({unknown_headings: unknown, unchecked_headings: unchecked}: SuggestionRun): string[] {
@@ -38,28 +27,6 @@ function headingLines({unknown_headings: unknown, unchecked_headings: unchecked}
     unknown > 0 && fill(t('suggest', unknown === 1 ? 'unknownOne' : 'unknownMany'), {n: unknown}),
     unchecked > 0 && fill(t('suggest', unchecked === 1 ? 'uncheckedOne' : 'uncheckedMany'), {n: unchecked}),
   ].filter((line) => line !== false);
-}
-
-/** The way on when the project's engine is gone. The role is read only once somebody asks why. */
-function ChooseEngine({projectId, again}: {projectId: string; again: (act: () => void) => void}) {
-  const {role, isManager, loading, reload} = useProjectMemberRole(projectId);
-  if (loading) return null;
-  if (role === null) {
-    return (
-      <div role="alert" className="flex flex-wrap items-center gap-x-2">
-        <p className="text-destructive">{t('suggest', 'roleUnread')}</p>
-        <Button variant="ghost" size="xs" onClick={() => again(() => void reload())}>
-          {t('strategy', 'retry')}
-        </Button>
-      </div>
-    );
-  }
-  if (!isManager) return <p>{t('suggest', 'managerChooses')}</p>;
-  return (
-    <Button asChild variant="outline" size="sm">
-      <Link to={`/projects/${projectId}?tab=settings&section=ai-engine`}>{t('protocolStart', 'draftChooseEngine')}</Link>
-    </Button>
-  );
 }
 
 interface SuggestTermsProps {
@@ -84,7 +51,6 @@ export function SuggestTerms(props: SuggestTermsProps) {
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const [explained, setExplained] = useState(false);
-  const clearMine = useClearMyEngine(projectId);
   const {state} = suggestions;
   if (!state || !suggestions.available) return null;
 
@@ -166,29 +132,8 @@ export function SuggestTerms(props: SuggestTermsProps) {
         </p>
       )}
       {problem && explained && (
-        <div className="mt-1 grid justify-items-start gap-1">
-          <p>{PROBLEM[problem]()}</p>
-          {problem === 'MISSING_API_KEY' ? (
-            <Button asChild variant="outline" size="sm">
-              <Link to="/settings?tab=integrations">{t('protocolStart', 'draftAddKey')}</Link>
-            </Button>
-          ) : problem === 'ENGINE_RETIRED' ? (
-            <ChooseEngine projectId={projectId} again={again} />
-          ) : (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={clearMine.isPending}
-              onClick={() => again(() => clearMine.mutate(undefined, {onSuccess: suggestions.reload}))}
-            >
-              {t('protocolStart', 'draftUseProjectEngine')}
-            </Button>
-          )}
-          {clearMine.isError && (
-            <p role="alert" className="text-destructive">
-              {t('protocolStart', 'draftUseProjectEngineFailed')}
-            </p>
-          )}
+        <div className="mt-1">
+          <EngineProblem problem={problem} projectId={projectId} again={again} onChanged={suggestions.reload} />
         </div>
       )}
       {unread && (
