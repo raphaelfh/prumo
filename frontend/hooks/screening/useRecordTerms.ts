@@ -10,15 +10,15 @@ import {useEffect, useRef, useState} from 'react';
 
 import type {ScreeningCriteria} from '@/components/screening/title/CriteriaView';
 import {useAuth} from '@/contexts/AuthContext';
-import {useAddedTerms} from '@/hooks/screening/useAddedTerms';
-import {useKeyTerms} from '@/hooks/screening/useKeyTerms';
+import {answerOf, useKeyTerms} from '@/hooks/screening/useKeyTerms';
+import {useTermPanel} from '@/hooks/screening/useTermPanel';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {scrollIntoPane} from '@/lib/runs/paneScroll';
 import {abstractTexts} from '@/lib/screening/abstract';
 import {announce} from '@/lib/screening/announce';
 import {criterionRows, protocolsDiffer, termsInRecord, type CriterionRow} from '@/lib/screening/termMarks';
 import {endSelectHint, toggleMarks, useMarksShown, useSelectHint} from '@/lib/screening/termSettings';
-import {termTargets, type TermTarget} from '@/lib/screening/termTargets';
+import type {TermTarget} from '@/lib/screening/termTargets';
 import {criterionText} from '@/lib/screening/termTexts';
 import type {ScreeningAssignmentRead} from '@/services/screeningService';
 
@@ -37,15 +37,21 @@ export function useRecordTerms({projectId, criteria, read, ahead}: RecordTermsOp
   const {user} = useAuth();
   const userId = user?.id ?? '';
   const shown = useMarksShown(userId);
-  const {data, isError} = useKeyTerms(projectId, read, ahead);
+  const query = useKeyTerms(projectId, read, ahead);
+  const {data} = query;
   const recordId = read?.id;
-  const {withMine, note, dropNote, add} = useAddedTerms(projectId, recordId);
-  const terms = data && {...data, terms: withMine(data.terms)};
+  const rows = criteria ? criterionRows(criteria) : [];
+  const panel = useTermPanel({
+    projectId,
+    place: read && {assignmentId: read.id, key: `${read.id}:${answerOf(read)}`},
+    query,
+    rows,
+  });
+  const {read: terms, note, dropNote, isUnread, targets} = panel;
   const found =
     read && terms ? termsInRecord([read.article.title, ...abstractTexts(read.article.abstract)], terms) : null;
   const canAdd = terms?.can_add === true;
   const hint = useSelectHint(userId, (canAdd && recordId) || null);
-  const rows = criteria ? criterionRows(criteria) : [];
 
   const [lit, setLit] = useState<CriterionRow | null>(null);
   /** The line about it: it goes before the light does. */
@@ -58,7 +64,6 @@ export function useRecordTerms({projectId, criteria, read, ahead}: RecordTermsOp
     dropNote();
   }
 
-  const isUnread = isError && !data;
   const ofLit = lit && found && found.of(lit.side, lit.text);
   const litText = lit && criterionText(lit.number, ofLit, isUnread);
   useEffect(() => {
@@ -88,6 +93,11 @@ export function useRecordTerms({projectId, criteria, read, ahead}: RecordTermsOp
     reads.forEach((queryKey) => void queryClient.invalidateQueries({queryKey}));
   }, [differs, projectId, queryClient]);
 
+  const onAdd = (text: string, target: TermTarget) => {
+    setSaid(false);
+    endSelectHint(userId);
+    panel.add(text, target);
+  };
   return {
     found,
     isUnread,
@@ -111,13 +121,10 @@ export function useRecordTerms({projectId, criteria, read, ahead}: RecordTermsOp
       setSaid(false);
       dropNote();
     },
-    /** Empty where the person adds nothing. */
-    targets: canAdd && found && terms ? termTargets(rows, found, terms) : [],
-    onAdd: (text: string, target: TermTarget) => {
-      setSaid(false);
-      endSelectHint(userId);
-      add(text, target);
-    },
+    targets,
+    onAdd,
+    /** For the Key terms view. */
+    panel: {...panel, add: onAdd},
     isOwnScroll,
   };
 }

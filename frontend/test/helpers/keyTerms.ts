@@ -3,10 +3,14 @@ import {act, fireEvent} from '@testing-library/react';
 import {http} from 'msw';
 
 import {fail, ok} from '@/components/screening/__tests__/screening.fixtures';
-import type {KeyTermAdd, KeyTermRead, KeyTermsRead} from '@/services/keyTermsService';
+import {sameTerm} from '@/lib/screening/termGroups';
+import type {KeyTermAdd, KeyTermChange, KeyTermRead, KeyTermsRead} from '@/services/keyTermsService';
 import {server} from '@/test/mocks/server';
 
-export const TERMS_URL = '*/api/v1/screening/assignments/:assignmentId/terms';
+const TERMS_URL = '*/api/v1/screening/assignments/:assignmentId/terms';
+const HOME_TERMS_URL = '*/api/v1/projects/:projectId/screening/terms';
+/** How the helpers name the project's address, among the ids of records. */
+export const HOME = 'home';
 
 export const term = (text: string, overrides: Partial<KeyTermRead> = {}): KeyTermRead => ({
   id: null,
@@ -44,12 +48,14 @@ export const PROTOCOL: KeyTermsRead = {
 export function serveTerms(of: KeyTermsRead | ((assignmentId: string) => KeyTermsRead | null) = PROTOCOL) {
   const asked: string[] = [];
   server.use(
-    http.get(TERMS_URL, ({params}) => {
-      const id = params.assignmentId as string;
-      asked.push(id);
-      const read = typeof of === 'function' ? of(id) : of;
-      return read ? ok(read) : fail(500, 'NO');
-    }),
+    ...[TERMS_URL, HOME_TERMS_URL].map((url) =>
+      http.get(url, ({params}) => {
+        const id = (params.assignmentId as string | undefined) ?? HOME;
+        asked.push(id);
+        const read = typeof of === 'function' ? of(id) : of;
+        return read ? ok(read) : fail(500, 'NO');
+      }),
+    ),
   );
   return {asked};
 }
@@ -71,9 +77,12 @@ export const lit = () => [...document.querySelectorAll('[data-key-term="lit"]')]
 /** A server that keeps the person's own terms. A refusal answers the next write; `hold` keeps a write waiting. */
 export function keepTerms(start: KeyTermsRead = PROTOCOL) {
   let read = start;
-  const {asked} = serveTerms(() => read);
+  const removed = new Map<string, KeyTermRead>();
+  const hidden: KeyTermRead[] = [];
+  const asked = serveTerms((): KeyTermsRead | null => (state.isDown ? null : read)).asked;
   const state = {
     asked,
+    isDown: false,
     words: () => read.terms.map(({text}) => text),
     /** Every write that arrived, also one that was refused. */
     added: [] as {assignmentId: string; body: unknown}[],
@@ -81,34 +90,65 @@ export function keepTerms(start: KeyTermsRead = PROTOCOL) {
     refusals: [] as (() => ReturnType<typeof fail>)[],
     hold: null as Promise<void> | null,
   };
+  const change = (body: KeyTermChange) => {
+    if ('text' in body) {
+      const same = sameTerm({text: body.text, criterion_id: body.criterion_id ?? null, element: body.element ?? null});
+      if (body.kind === 'hidden') {
+        const gone = read.terms.find((one) => !one.mine && sameTerm(one) === same)!;
+        hidden.push(gone);
+        const {text, criterion_id, criterion_text, element} = gone;
+        read = {
+          ...read,
+          terms: read.terms.filter((one) => one !== gone),
+          hidden: [...read.hidden, {text, criterion_id, criterion_text, element}],
+        };
+      } else {
+        const back = hidden.find((one) => sameTerm(one) === same)!;
+        read = {
+          ...read,
+          terms: [...read.terms, back],
+          hidden: read.hidden.filter((one) => sameTerm(one) !== same),
+        };
+      }
+    } else if (body.kind === 'removed') {
+      const gone = read.terms.find(({id}) => id === body.term_id)!;
+      removed.set(body.term_id, gone);
+      read = {...read, terms: read.terms.filter((one) => one !== gone)};
+    } else {
+      read = {...read, terms: [...read.terms, removed.get(body.term_id)!]};
+    }
+  };
   server.use(
-    http.post(TERMS_URL, async ({params, request}) => {
-      const body = (await request.json()) as KeyTermAdd;
-      state.added.push({assignmentId: params.assignmentId as string, body});
-      if (state.hold) await state.hold;
-      const refused = state.refusals.shift()?.();
-      if (refused) return refused;
-      const criterion = read.criteria.find(({id}) => id === body.criterion_id);
-      const element = read.elements.find(({key}) => key === body.element);
-      const stored = term(body.text, {
-        id: `t${state.added.length}`,
-        origin: 'person',
-        criterion_id: criterion?.id ?? null,
-        criterion_text: criterion?.text ?? element?.label ?? null,
-        element: element?.key ?? null,
-        mine: true,
-      });
-      read = {...read, terms: [...read.terms, stored]};
-      return ok(stored);
-    }),
-    http.post(`${TERMS_URL}/changes`, async ({params, request}) => {
-      const body = (await request.json()) as {term_id: string};
-      state.changes.push({assignmentId: params.assignmentId as string, body});
-      const refused = state.refusals.shift()?.();
-      if (refused) return refused;
-      read = {...read, terms: read.terms.filter(({id}) => id !== body.term_id)};
-      return ok(read);
-    }),
+    ...[TERMS_URL, HOME_TERMS_URL].flatMap((url) => [
+      http.post(url, async ({params, request}) => {
+        const body = (await request.json()) as KeyTermAdd;
+        state.added.push({assignmentId: (params.assignmentId as string | undefined) ?? HOME, body});
+        if (state.hold) await state.hold;
+        const refused = state.refusals.shift()?.();
+        if (refused) return refused;
+        const criterion = read.criteria.find(({id}) => id === body.criterion_id);
+        const element = read.elements.find(({key}) => key === body.element);
+        const stored = term(body.text, {
+          id: `t${state.added.length}`,
+          origin: 'person',
+          criterion_id: criterion?.id ?? null,
+          criterion_text: criterion?.text ?? element?.label ?? null,
+          element: element?.key ?? null,
+          mine: true,
+        });
+        read = {...read, terms: [...read.terms, stored]};
+        return ok(stored);
+      }),
+      http.post(`${url}/changes`, async ({params, request}) => {
+        const body = (await request.json()) as KeyTermChange;
+        state.changes.push({assignmentId: (params.assignmentId as string | undefined) ?? HOME, body});
+        if (state.hold) await state.hold;
+        const refused = state.refusals.shift()?.();
+        if (refused) return refused;
+        change(body);
+        return ok(read);
+      }),
+    ]),
   );
   return state;
 }

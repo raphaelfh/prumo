@@ -10,7 +10,7 @@
  * unless the person is in the panel, Criteria or the note. It goes there too when a question closes
  * by anything but Cancel. The live region is `Announcer`.
  */
-import {Keyboard, ListChecks} from 'lucide-react';
+import {Keyboard, ListChecks, Underline} from 'lucide-react';
 import {useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref} from 'react';
 import {useSearchParams} from 'react-router';
 
@@ -45,6 +45,7 @@ import type {AddPdf} from '../fulltext/NoPdf';
 import {QuestionHeading, ReasonQuestion} from '../fulltext/ReasonQuestion';
 import {decisionLabel, LoadingState, RecordHeading} from '../ScreeningParts';
 import {SetupButton} from '../SetupButton';
+import {KeyTermsView} from '../terms/KeyTermsView';
 import {MarkedText} from '../terms/MarkedText';
 import {SelectionMenu} from '../terms/SelectionMenu';
 import {TermLine} from '../terms/TermLine';
@@ -58,6 +59,7 @@ import {UnsavedLine} from './RecordRows';
 
 const CRITERIA_VIEW = 'criteria';
 const SETUP_VIEW = 'setup';
+const TERMS_VIEW = 'terms';
 const KEYS_VIEW = 'keys';
 
 export interface RecordScreenProps {
@@ -65,7 +67,7 @@ export interface RecordScreenProps {
   phase?: ScreeningPhase;
   projectId: string;
   config: ScreeningConfigRead;
-  /** The panel views of the tab, Setup (`setup`) among them; Criteria and Keys are this screen's own. */
+  /** The panel views of the tab, Setup (`setup`) among them; Criteria, Key terms and Keys are this screen's own. */
   views: SidePanelView[];
 }
 
@@ -106,8 +108,9 @@ export function useRecordScreen({phase = 'title_abstract', projectId, config, vi
   const isOpen = (view: string) => panel.open && panel.view === view;
   const toggleView = (view: string) => (isOpen(view) ? panel.close() : panel.show(view));
 
-  // Criteria, the first view, is drawn by `RecordFrame`: at full text it holds the question of the open record.
+  // What Criteria, the first view, and Key terms hold is of the open record: `RecordFrame` fills them in.
   const otherViews: SidePanelView[] = [
+    {id: TERMS_VIEW, label: t('keyTerms', 'view'), icon: Underline, content: null},
     ...views,
     {
       id: KEYS_VIEW,
@@ -309,6 +312,8 @@ function Frame({
     content: <div className="p-3">{criteriaIn(asked && isInPanel)}</div>,
   };
 
+  const termsView = <KeyTermsView terms={terms.panel} panelId={panel.id} />;
+
   let body: ReactNode = <LoadingState />;
   if (read && fullText) {
     body = (
@@ -361,7 +366,7 @@ function Frame({
         <div key={read?.id} className={cn('min-h-0 flex-1', !(read && fullText?.hasPdf) && 'overflow-y-auto')}>
           {body}
         </div>
-        {terms.line && !asked && !(terms.isInCriteria && isOpen(CRITERIA_VIEW)) && (
+        {terms.line && !asked && !isOpen(terms.isInCriteria ? CRITERIA_VIEW : TERMS_VIEW) && (
           <TermLine
             note={terms.line}
             onGone={terms.dismiss}
@@ -420,7 +425,10 @@ function Frame({
       >
         {line}
       </AnswerBar>
-      <SidePanel panel={panel} views={[criteriaView, ...otherViews]} />
+      <SidePanel
+        panel={panel}
+        views={[criteriaView, ...otherViews.map((view) => (view.id === TERMS_VIEW ? {...view, content: termsView} : view))]}
+      />
     </div>
   );
 }

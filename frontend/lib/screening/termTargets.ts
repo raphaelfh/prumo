@@ -2,7 +2,7 @@
 import {t} from '@/lib/copy';
 import type {KeyTermRead, KeyTermsRead} from '@/services/keyTermsService';
 
-import type {CriterionRow, TermsInRecord} from './termMarks';
+import type {CriterionRow} from './termMarks';
 import {termKey} from './termMatch';
 
 export interface TermTarget {
@@ -15,8 +15,14 @@ export interface TermTarget {
   has: (text: string) => boolean;
 }
 
+/** Names a target in a list of them. */
+export const targetValue = ({criterionId, element}: Pick<TermTarget, 'criterionId' | 'element'>): string => {
+  if (criterionId !== null) return `criterion:${criterionId}`;
+  return element === null ? 'none' : `element:${element}`;
+};
+
 /** A criterion of the page that the terms do not know is of another protocol, and is left out. */
-export function termTargets(rows: readonly CriterionRow[], found: TermsInRecord, read: KeyTermsRead): TermTarget[] {
+export function termTargets(rows: readonly CriterionRow[], read: KeyTermsRead): TermTarget[] {
   const mine = read.terms.filter((term) => term.mine);
   const target = (part: Partial<TermTarget> & {label: string}): TermTarget => {
     const {number = null, criterionId = null, element = null, label} = part;
@@ -25,7 +31,7 @@ export function termTargets(rows: readonly CriterionRow[], found: TermsInRecord,
   };
   return [
     ...rows.flatMap(({number, side, text}) => {
-      const criterion = found.of(side, text);
+      const criterion = read.criteria.find((known) => known.side === side && known.text === text);
       return criterion ? [target({number, label: text, criterionId: criterion.id})] : [];
     }),
     ...read.elements.map(({key, label}) => target({label, element: key})),

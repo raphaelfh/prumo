@@ -73,6 +73,8 @@ export const screeningKeys = {
   /** Beside one record, by where its answer stands: that decides whose terms the person may see. */
   recordTerms: (projectId: string, assignmentId: string, answer: string) =>
     [...screeningKeys.terms(projectId), assignmentId, answer] as const,
+  /** On the home and the lists, where no record is open. */
+  homeTerms: (projectId: string) => [...screeningKeys.terms(projectId), 'home'] as const,
   duplicates: (projectId: string) => [...screeningKeys.project(projectId), 'duplicates'] as const,
   duplicateStatus: (projectId: string) => [...screeningKeys.duplicates(projectId), 'status'] as const,
   duplicateGroups: (projectId: string, request: DuplicateGroupsRequest) =>

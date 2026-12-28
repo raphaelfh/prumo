@@ -6,7 +6,7 @@
 import {useEffect, useRef} from 'react';
 
 import {Button} from '@/components/ui/button';
-import type {TermNote} from '@/hooks/screening/useAddedTerms';
+import type {TermNote} from '@/hooks/screening/useTermWrites';
 import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
 import {t} from '@/lib/copy';
 

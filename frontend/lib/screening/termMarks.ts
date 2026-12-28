@@ -68,6 +68,12 @@ export function criterionRows({inclusion, exclusion}: ScreeningCriteria): Criter
   return sides.map((row, at) => ({number: at + 1, ...row}));
 }
 
+/** The criteria as the terms know them, numbered as a page numbers its own. */
+export function rowsOf(read: KeyTermsRead): CriterionRow[] {
+  const of = (wanted: CriterionSide) => read.criteria.filter(({side}) => side === wanted).map(({text}) => text);
+  return criterionRows({inclusion: of('include'), exclusion: of('exclude')});
+}
+
 const nameOf = (side: CriterionSide, text: string) => `${side}\n${text}`;
 
 /** Null when the rows and the terms are of one protocol, else what names this difference. */
@@ -78,17 +84,25 @@ export function protocolsDiffer(rows: readonly CriterionRow[], read: KeyTermsRea
   return missing.length > 0 ? missing.join('\n\n') : null;
 }
 
-export function termsInRecord(texts: readonly string[], read: KeyTermsRead): TermsInRecord {
+/** The place of each criterion's id, the first where two share one. */
+function criterionOrder(read: KeyTermsRead): ReadonlyMap<string, number> {
   const order = new Map<string, number>();
   read.criteria.forEach(({id}, at) => order.has(id) || order.set(id, at));
+  return order;
+}
 
-  const rank = ({criterion_id: id}: KeyTermRead) => (id === null ? Infinity : (order.get(id) ?? Infinity));
-  const lookOf = (term: KeyTermRead): TermLook => {
-    const criterion = read.criteria[rank(term)];
-    return criterion
-      ? {element: criterion.element, dashed: criterion.side === 'exclude'}
-      : {element: term.element, dashed: false};
-  };
+type Grouped = Pick<KeyTermRead, 'criterion_id' | 'element'>;
+
+export function termLook(read: KeyTermsRead, term: Grouped): TermLook {
+  const criterion = read.criteria.find(({id}) => id === term.criterion_id);
+  return criterion
+    ? {element: criterion.element, dashed: criterion.side === 'exclude'}
+    : {element: term.element, dashed: false};
+}
+
+export function termsInRecord(texts: readonly string[], read: KeyTermsRead): TermsInRecord {
+  const order = criterionOrder(read);
+  const rank = ({criterion_id: id}: Grouped) => (id === null ? Infinity : (order.get(id) ?? Infinity));
 
   const byText = new Map<string, KeyTermRead[]>();
   read.terms.slice(0, MAX_TERMS).forEach((term) => {
@@ -109,7 +123,7 @@ export function termsInRecord(texts: readonly string[], read: KeyTermsRead): Ter
       const criteria = [...new Set(terms.flatMap(({criterion_id: id}) => (id !== null && order.has(id) ? [id] : [])))];
       terms.forEach((term) => found.add(term));
       criteria.forEach((id) => places.set(id, (places.get(id) ?? 0) + 1));
-      return {start, end, look: lookOf(first), criteria};
+      return {start, end, look: termLook(read, first), criteria};
     });
     marks.set(text, inText);
   });
@@ -120,7 +134,7 @@ export function termsInRecord(texts: readonly string[], read: KeyTermsRead): Ter
   byText.forEach((terms, text) =>
     terms.filter((term) => found.has(term)).forEach((term) => {
       const id = term.criterion_id;
-      const line = {text, look: lookOf(term)};
+      const line = {text, look: termLook(read, term)};
       if (id !== null && order.has(id)) listed.set(id, [...(listed.get(id) ?? []), line]);
       else others.push({...line, element: term.element && term.criterion_text, isGone: id !== null});
     }),

@@ -10,14 +10,17 @@ export interface SelectedWords {
 /** Where `MarkedText` draws a text of the record. */
 const TEXTS = '[data-key-term-text]';
 
-/** The part of the range inside one text, without the spaces and punctuation at its ends. */
+/** Single spaces, without the spaces and punctuation at the ends. */
+export const bareWords = (text: string) =>
+  text.replace(/\s+/g, ' ').replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, '');
+
+/** The part of the range inside one text, as bare words. */
 function wordsIn(range: Range, element: Element): string {
   const part = document.createRange();
   part.selectNodeContents(element);
   if (range.compareBoundaryPoints(Range.START_TO_START, part) > 0) part.setStart(range.startContainer, range.startOffset);
   if (range.compareBoundaryPoints(Range.END_TO_END, part) < 0) part.setEnd(range.endContainer, range.endOffset);
-  const words = part.toString().replace(/\s+/g, ' ');
-  return words.replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, '');
+  return bareWords(part.toString());
 }
 
 /** The text the range starts to have words in; null when it has none of the record. */

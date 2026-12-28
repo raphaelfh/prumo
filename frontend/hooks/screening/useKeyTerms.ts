@@ -15,18 +15,23 @@ import type {ScreeningAssignmentRead} from '@/services/screeningService';
 const FRESH_MS = 30_000;
 
 type Answered = Pick<ScreeningAssignmentRead, 'status' | 'my_decision'>;
-const answerOf = ({status, my_decision}: Answered) => `${status}:${my_decision?.id ?? ''}`;
+/** Where its answer stands: that decides whose terms the person may see. */
+export const answerOf = ({status, my_decision}: Answered) => `${status}:${my_decision?.id ?? ''}`;
 /** Every record of the queue still waits for the person. */
 const UNANSWERED = answerOf({status: 'awaiting_me', my_decision: null});
 
-function keyTermsQueryOptions(projectId: string, assignmentId: string, answer: string) {
+/** `answer` is left out where no record is open. */
+function keyTermsQueryOptions(projectId: string, assignmentId: string | null, answer = '') {
   return queryOptions({
-    queryKey: screeningKeys.recordTerms(projectId, assignmentId, answer),
+    queryKey:
+      assignmentId === null
+        ? screeningKeys.homeTerms(projectId)
+        : screeningKeys.recordTerms(projectId, assignmentId, answer),
     staleTime: FRESH_MS,
     retry: (failures, error) =>
       !(error instanceof ApiError && error.status >= 400 && error.status < 500) && failures < 1,
     queryFn: async (): Promise<KeyTermsRead> => {
-      const result = await fetchKeyTerms(assignmentId);
+      const result = await fetchKeyTerms({projectId, assignmentId});
       if (!result.ok) throw result.error;
       return result.data;
     },
@@ -46,4 +51,9 @@ export function useKeyTerms(
     ...keyTermsQueryOptions(projectId, read?.id ?? '', read ? answerOf(read) : UNANSWERED),
     enabled: read !== null,
   });
+}
+
+/** What the person may see where no record is open. */
+export function useHomeTerms(projectId: string, enabled: boolean) {
+  return useQuery({...keyTermsQueryOptions(projectId, null), enabled});
 }

@@ -1,9 +1,13 @@
-/** What the page remembers of a person and key terms, in this browser for each account: the lines off, the hint done. */
+/**
+ * What the page remembers of a person and key terms, in this browser for each account: the lines off,
+ * the hint done, and what the last term was added to.
+ */
 import {useEffect, useSyncExternalStore} from 'react';
 
 const marksKey = (userId: string) => `prumo:key-term-marks:${userId}`;
 /** The first records that showed the hint, or `USED`. */
 const hintKey = (userId: string) => `prumo:key-term-hint:${userId}`;
+const lastTargetKey = (userId: string, projectId: string) => `prumo:key-term-target:${userId}:${projectId}`;
 const USED = 'used';
 const HINTED_RECORDS = 2;
 const listeners = new Set<() => void>();
@@ -63,4 +67,13 @@ export function useSelectHint(userId: string, recordId: string | null): boolean 
 
 export function endSelectHint(userId: string): void {
   write(hintKey(userId), USED);
+}
+
+/** `targetValue` of what the last term was added to, if this browser has one. */
+export function useLastTarget(userId: string, projectId: string): string | null {
+  return useSyncExternalStore(subscribe, () => read(lastTargetKey(userId, projectId)));
+}
+
+export function rememberTarget(userId: string, projectId: string, target: string): void {
+  write(lastTargetKey(userId, projectId), target);
 }
