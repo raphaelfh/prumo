@@ -299,6 +299,35 @@ suggesting variant spellings.
 (`pdf.url`) and in a resource link; the text copy points to them rather
 than repeating the URL.
 
+## The guide
+
+prumo's server sends a guide on how to work in prumo, as a skill. It covers
+finding and reading articles, citing, blind review, project setup, AI
+extraction runs, what only a person does, and problem reports. It comes with
+the connection: you install nothing.
+
+Claude's documentation says this about skills from a connector:
+
+- **Who loads them.** Claude Code 2.1.331 or later (2.1.347 or later for a
+  connector added on claude.ai), and chats in Claude on paid plans.
+- **Who does not.** Free plans, chats with an unsupported model, most chats
+  with **Auto** selected, chats outside the unified Claude experience, and
+  organizations with a compliance setting such as HIPAA. Anthropic also keeps
+  skills off for some connectors.
+- **Team and Enterprise.** The organization must turn skills on, so an owner
+  may have to do it first.
+- **Asking.** Claude can ask you before it loads a skill.
+- **Delay.** A new skill can take a day to show. A changed one can take hours
+  to show in chats.
+- **Check in Claude Code.** Type `/mcp`, select prumo and look for **View
+  skills**.
+
+Without the guide, including in other AI tools that do not load these skills,
+the agent still gets the tools and the server's short instructions.
+
+Claude's own documentation:
+[skills from an MCP server](https://claude.com/docs/connectors/building/skills).
+
 ## Problem reports
 
 Your AI agent can tell prumo's developers that something is broken or
