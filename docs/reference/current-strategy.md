@@ -47,8 +47,9 @@ and **Save to protocol**, there under the PubMed total, writes its query and lim
 Five places read it: the Search view, which compares it with the working strategy; the Searches section
 of the protocol; **Sources**, the second view of Articles (`?tab=articles&articlesTab=sources`); the
 searches list, which says of each run whether its query is still the protocol's; and the Word export of the
-protocol (`backend/app/services/protocol_word_service.py`, with `find_query`). No other code matches the
-protocol's text by itself.
+protocol (`backend/app/services/protocol_word_service.py`, with `find_query`). **Save to protocol** reads it too, to
+know what it replaces (`backend/app/services/search/protocol_save.py`). No other code matches the protocol's
+text by itself.
 
 The strategy's PubMed run is started only from Sources. `frontend/lib/search/queryOnOffer.ts` says what it sends:
 
