@@ -85,6 +85,13 @@ describe('useScreeningCounts', () => {
     expect(served.asked).toEqual(['config', 'title_abstract']);
   });
 
+  it('who decides says whether there is a full-text step, not the older counts', async () => {
+    served.config = {...REVIEWER, reviewer_count: 1, full_text_reviewer_count: null, full_text_decides: 'one_person'};
+    served.rows.full_text = [row('to_screen')];
+    const {result} = render();
+    await waitFor(() => expect(result.current).toEqual({...NONE, full_text: 1}));
+  });
+
   it('a viewer has no counts, and nothing is read for them', async () => {
     served.config = {...VIEWER, reviewer_count: 2, full_text_reviewer_count: 1};
     const {result, queryClient} = render();

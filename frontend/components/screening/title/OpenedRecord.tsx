@@ -1,14 +1,16 @@
 /**
  * One record opened by its address: Look again, a record of All records, or settling one of Second
- * look. `recordMode` says what it offers. "Keep Exclude" writes nothing and goes back, unless the note
- * was changed. Another answer, or that note, waits for its save, then goes back too, or in Second look
- * on to the next record.
+ * look, in either phase. `recordMode` says what it offers. "Keep Exclude" writes nothing and goes back,
+ * unless the note was changed; at full text the same reason picked again does the same. Another answer,
+ * or that note, waits for its save, then goes back too, or in Second look on to the next record. Only the phase of the address is read, and it never changes while the record
+ * is open: the same article may get a record in the other one.
  *
  * What was not stored stays on screen, with its note, why, and Retry, whether the queue still holds
  * it (`failed`) or gave it up (`tried`): only the person drops an answer. A record that is not in the
  * list, or may not be opened, goes back with one sentence.
  */
 import {useEffect, useRef, useState, type ReactNode} from 'react';
+import {useSearchParams} from 'react-router';
 
 import {Button} from '@/components/ui/button';
 import {useSetHeaderBack} from '@/contexts/HeaderActionsContext';
@@ -21,29 +23,38 @@ import {ApiError} from '@/integrations/api/client';
 import {t} from '@/lib/copy';
 import type {RuledOn} from '@/lib/screening/answerQueue';
 import {holdUnsavedAnswer} from '@/lib/screening/answerQueues';
+import {LEFT_FULL_TEXT} from '@/lib/screening/errors';
+import {hasFullTextStep} from '@/lib/screening/home';
+import {readPdfFilter} from '@/lib/screening/pdfFilter';
 import type {ScreeningView} from '@/lib/screening/place';
+import {listedReasons} from '@/lib/screening/reasons';
 import {recordMode, recordStatus} from '@/lib/screening/recordMode';
 import {secondLookRows} from '@/lib/screening/records';
 import {recordName} from '@/lib/screening/recordMeta';
 import {cn} from '@/lib/utils';
+import type {ScreeningPhase} from '@/services/screeningService';
 
+import {useFullText} from '../fulltext/useFullText';
 import {RecordStatusChip} from '../RecordStatusChip';
 import type {Answer} from './AnswerMark';
-import {LastRecord} from './LastRecord';
+import {LastRecord, YourAnswer} from './LastRecord';
 import {RecordFrame, useRecordScreen, type RecordScreenProps} from './RecordFrame';
 import {RECORD_GONE} from './RecordGone';
 import {useOpenRecord} from './RecordRows';
-import {SettleAnswers, SettleNotes} from './SettleAnswers';
+import {NotesGiven, ReasonsGiven, reasonsInUse, SettleAnswers, SettleNotes, whyReasonsDiffer} from './SettleAnswers';
 
-function backLabel(view: ScreeningView): string {
+function backLabel(view: ScreeningView, phase: ScreeningPhase): string {
   if (view === 'queue') return t('screeningRead', 'backToReading');
   if (view === 'second_look') return t('navigation', 'tabSecondLook');
-  return view === 'all_records' ? t('screeningLists', 'allRecordsTitle') : t('navigation', 'tabTitleAbstract');
+  if (view === 'all_records') return t('screeningLists', 'allRecordsTitle');
+  return phase === 'full_text' ? t('screeningLists', 'fullText') : t('navigation', 'tabTitleAbstract');
 }
 
 /** An answer the queue did not keep. */
 interface Tried {
   decision: Answer;
+  /** Of an Exclude at full text. */
+  exclusionReason: string | null;
   /** What it was a ruling on; null for an answer of mine. */
   on: RuledOn | null;
   /** Null when it was not sent, because another one had to be saved first. */
@@ -59,7 +70,9 @@ interface OpenedRecordProps extends RecordScreenProps {
 export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
   const {projectId, config} = props;
   const screen = useRecordScreen(props);
-  const {queue, state, records, go, lastShown} = screen;
+  const {phase, queue, state, records, go, lastShown} = screen;
+  const isFullText = phase === 'full_text';
+  const [searchParams] = useSearchParams();
   const {failed} = state;
   const refusal = useNewRefusal(state);
   const row = records.data?.rows.find((candidate) => candidate.article_id === articleId);
@@ -67,11 +80,8 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
   const record = useScreeningAssignment(id);
   const read = id !== null && record.data?.id === id ? record.data : null;
   const inSecondLook = view === 'second_look';
-  const fullText = useScreeningRecords(
-    projectId,
-    'full_text',
-    inSecondLook && config.full_text_reviewer_count !== null,
-  );
+  const titleList = useScreeningRecords(projectId, 'title_abstract', true);
+  const textList = useScreeningRecords(projectId, 'full_text', isFullText || (inSecondLook && hasFullTextStep(config)));
   const openRow = useOpenRecord(projectId, 'second_look');
 
   /** Grows when an answer was not saved: Retry takes the focus, and the quiet starts again. */
@@ -87,42 +97,63 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
   }, []);
 
   const back = (options?: {replace: boolean; state?: unknown}) => {
-    if (view === 'queue') go('title_abstract', {read: '1'}, options);
-    else go(view === 'home' ? 'title_abstract' : view, {}, options);
+    if (view === 'queue') go(phase, {read: '1'}, options);
+    else if (view === 'home') go(phase, {}, options);
+    else if (view === 'all_records' && isFullText) {
+      const pdf = readPdfFilter(searchParams);
+      go(phase, {list: '1', ...(pdf && {pdf})}, options);
+    } else go(view, {}, options);
   };
-  useSetHeaderBack({label: backLabel(view), onBack: () => back()});
+  useSetHeaderBack({label: backLabel(view, phase), onBack: () => back()});
 
   const refused = record.error instanceof ApiError && (record.error.status === 403 || record.error.status === 404);
   const gone = refused || (records.data !== undefined && !row && !records.isFetching);
   const leaveGone = useRef(() => {});
   useEffect(() => {
-    leaveGone.current = () => back({replace: true, state: RECORD_GONE});
+    // Refused because it left: that says why it is not there.
+    const isLeft = tried?.error instanceof ApiError && tried.error.code === LEFT_FULL_TEXT;
+    leaveGone.current = () =>
+      back({replace: true, state: {...RECORD_GONE, why: isLeft && refusal ? refusal : undefined}});
   });
   useEffect(() => {
     if (gone) leaveGone.current();
   }, [gone]);
 
-  const mode = read && recordMode(read, config);
-  const keep = mode?.is === 'change' || mode?.is === 'settle' ? mode.keep : undefined;
+  const {hasPdf, titleAnswer, onAddPdf, addPdfRef, dialog} = useFullText({
+    projectId,
+    isFullText,
+    articleId,
+    rows: records.data?.rows,
+    canAdd: config.can_review,
+    headingRef: screen.headingRef,
+  });
+  const mode = read && recordMode(read, config, isFullText ? {hasPdf} : undefined);
+  const stands = mode?.is === 'change' || mode?.is === 'settle' ? mode : null;
+  const keep = stands?.keep;
+  const keepReason = stands?.reason ?? undefined;
   // What is on its way may be about this very record, so nothing is offered on it meanwhile.
   const saving = state.unsaved && !failed;
   const here = failed !== null && failed.record.id === id;
   const unsaved = here ? (failed.decision as Answer) : tried?.decision;
+  const unsavedReason = (here ? failed.exclusionReason : tried?.exclusionReason) ?? undefined;
+  const isUnsavedKept = unsaved === keep && unsavedReason === keepReason;
   /** Said and offered again only once the other answer, on its way now, is saved. */
   const waited = saving ? null : tried;
   /** The note of the answer that stands. Of a ruling, the server shows none. */
   const kept = (mode?.is === 'change' && read?.my_decision?.rationale) || '';
   const note = (id && state.notes[id]) ?? kept;
   /** Keep changes nothing: the note is as it was, or was typed for another answer, which is dropped. */
-  const onlyKeeps = note.trim() === kept.trim() || (unsaved !== undefined && unsaved !== keep);
+  const onlyKeeps = note.trim() === kept.trim() || (unsaved !== undefined && !isUnsavedKept);
 
   /** In Second look the record after this one, as listed now. */
-  const looks = secondLookRows(records.data?.rows, fullText.data?.rows);
+  const looks = secondLookRows(titleList.data?.rows, textList.data?.rows);
   const at = looks.findIndex((look) => look.assignment_id === id);
   const next = inSecondLook && at >= 0 ? looks[at + 1] : undefined;
 
+  const isKept = (decision: Answer, reason: string | null) => decision === keep && (reason ?? undefined) === keepReason;
+
   /** Retry sends what was given, on what was seen `then`; an answer pressed now is given on what shows now. */
-  const send = (decision: Answer, then?: Tried) => {
+  const send = (decision: Answer, exclusionReason: string | null, then?: Tried) => {
     if (!row || !read || !mode) return;
     const {assignment_id, first_author, publication_year, title, queue_rank} = row;
     const ref = {
@@ -131,9 +162,10 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
       name: recordName(first_author, publication_year, title),
       rank: queue_rank,
     };
-    const keeps = decision === keep && onlyKeeps && here;
+    const keeps = isKept(decision, exclusionReason) && onlyKeeps && here;
     const given = {
       decision,
+      exclusionReason,
       note: keeps ? kept : note,
       aiSuggestionId: read.ai_suggestion?.id,
     };
@@ -144,13 +176,13 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
     else if (mode.is === 'read_only') on = (here ? failed.on : tried?.on) ?? null;
     setTried(null);
     const stored = on ? queue.rule(ref, {...given, ...on, keeps}) : queue.change(ref, {...given, keeps});
-    void stored.then((isStored) => ended(isStored, {decision, on}));
+    void stored.then((isStored) => ended(isStored, {decision, exclusionReason, on}));
   };
 
   const ended = (isStored: boolean, sent: Omit<Tried, 'error'>) => {
     if (!mounted.current) return;
     if (isStored) {
-      if (next) openRow(next, next.phase === 'full_text' ? 'full_text' : 'second_look', {replace: true});
+      if (next) openRow(next, {replace: true});
       else back({replace: true});
       return;
     }
@@ -167,9 +199,9 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
 
   const retryFailed = () => {
     if (!failed) return;
-    const {decision, on} = failed;
+    const {decision, exclusionReason, on} = failed;
     void queue.retry().then((isStored) => {
-      if (here) ended(isStored, {decision: decision as Answer, on});
+      if (here) ended(isStored, {decision: decision as Answer, exclusionReason, on});
       else if (mounted.current) setTurn((previous) => previous + 1);
     });
   };
@@ -179,44 +211,54 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
   else if (failed && !here) {
     // It is given again on its own page.
     const place: Record<string, string> = failed.kind === 'answer' ? {read: '1'} : {article: failed.record.articleId};
-    retry = () => go('title_abstract', place);
-  } else if (!failed && waited) retry = () => send(waited.decision, waited);
+    retry = () => go(phase, place);
+  } else if (!failed && waited) retry = () => send(waited.decision, waited.exclusionReason, waited);
 
   const undo = () =>
     void queue.undo().then((undone) => {
-      if (undone && mounted.current) go('title_abstract', {read: '1'});
+      if (undone && mounted.current) go(phase, {read: '1'});
     });
   // The bar has no Look again at the record it closes.
   const lookAgain =
     lastShown && lastShown.articleId !== articleId
-      ? () => go('title_abstract', {...(view === 'queue' ? {read: '1'} : {}), article: lastShown.articleId})
+      ? () => go(phase, {...(view === 'queue' ? {read: '1'} : {}), article: lastShown.articleId})
       : undefined;
 
   let offered: readonly Answer[] | undefined;
-  if (mode?.is === 'settle') offered = mode.offered;
-  else if (mode?.is === 'read_only') offered = unsaved ? [unsaved] : [];
+  if (mode?.is === 'read_only') offered = unsaved ? [unsaved] : [];
+  else offered = mode?.offered;
 
   const canUndoThis = lastShown?.undo === true && lastShown.articleId === articleId;
   // `U` only where the line names the answer it takes back: here that may be one on another record.
   let undoes = lastShown?.undo === true && !tried;
   if (mode?.is === 'settle') undoes = false;
-  else if (mode?.is === 'read_only') undoes = undoes && canUndoThis;
+  else if (mode?.is === 'read_only' || (isFullText && mode?.is === 'change')) undoes = undoes && canUndoThis;
 
-  const {give, waits} = useAnswerKeys({
+  const given = isFullText && read ? reasonsInUse(read, keepReason, mode?.is === 'settle') : [];
+  const {give, waits, asked, ask, pick, cancel, askRef} = useAnswerKeys({
     subject: read !== null && !saving ? turn : null,
     openView: screen.openView,
     offered,
     keep,
-    onAnswer: (decision) => {
+    keepReason,
+    reasons: isFullText ? listedReasons(read?.exclusion_reasons ?? [], given) : undefined,
+    refusal,
+    onAnswer: (decision, picked) => {
+      const reason = picked ?? null;
       // With a change that failed, Keep takes it back: it may have arrived.
-      if (decision === keep && onlyKeeps && !here) back();
-      else send(decision);
+      if (isKept(decision, reason) && onlyKeeps && !here) back();
+      else send(decision, reason);
+    },
+    // Another view that is open makes room for the question, as Esc does.
+    onAsk: () => {
+      if (screen.openView !== null) screen.panel.close();
     },
     onRetry: retry,
     onUndo: undoes ? undo : undefined,
     onLookAgain: lookAgain,
     onBack: back,
     onKeys: screen.toggleKeys,
+    scrollBox: isFullText ? screen.scrollBox : undefined,
   });
 
   let unread;
@@ -226,17 +268,37 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
     unread = {text: t('screeningHome', 'loadError'), focus: true, onRetry: () => void records.refetch()};
   }
 
-  const settles = read && mode?.is === 'settle' ? <SettleAnswers read={read} /> : null;
+  let settles: ReactNode = null;
+  if (read && mode?.is === 'settle') {
+    // Settled before, at full text the reason that stands is what may change.
+    settles =
+      isFullText && keep ? <YourAnswer agreed answer={keep} reason={keepReason} /> : <SettleAnswers read={read} />;
+  }
+  const undoThis = canUndoThis && (
+    <Button type="button" variant="ghost" size="xs" className="shrink-0" onKeyDown={refuseHeldEnter} onClick={undo}>
+      {t('screeningRead', 'undo')}
+    </Button>
+  );
   let line: ReactNode = lastShown && (
     <LastRecord
       record={lastShown.name}
       answer={lastShown.answer}
+      reason={isFullText ? lastShown.reason : undefined}
       onLookAgain={lookAgain}
       onUndo={lastShown.undo ? undo : undefined}
     />
   );
   if (settles) line = settles;
-  else if (read && row && mode?.is === 'read_only') {
+  // The next one loads: the list does not name the ruling just given, and an older answer would mislead.
+  else if (inSecondLook && !read) line = null;
+  else if (isFullText && mode?.is === 'change') {
+    line = (
+      <div className="flex min-w-0 items-center gap-2">
+        <YourAnswer answer={mode.keep} reason={keepReason} />
+        {undoThis}
+      </div>
+    );
+  } else if (read && row && mode?.is === 'read_only') {
     line = (
       <div className="flex min-w-0 items-center gap-2">
         {/* Beside Undo a narrow bar has no room for it: the sentence is what must be read whole. */}
@@ -248,44 +310,94 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
             selectedElsewhere={row.selected_elsewhere}
           />
         </span>
-        {mode.sentence && <p className="line-clamp-2 leading-5">{mode.sentence}</p>}
-        {canUndoThis && (
-          <Button type="button" variant="ghost" size="xs" className="shrink-0" onKeyDown={refuseHeldEnter} onClick={undo}>
-            {t('screeningRead', 'undo')}
-          </Button>
+        {mode.sentence && (
+          // The reason comes last: a long one is cut, never the sentence.
+          <p className="line-clamp-2 leading-5 wrap-anywhere">
+            {isFullText && read.outcome?.exclusion_reason
+              ? t('screeningRead', 'closedReason')
+                  .replace('{{sentence}}', mode.sentence)
+                  .replace('{{reason}}', () => read.outcome!.exclusion_reason!)
+              : mode.sentence}
+          </p>
         )}
+        {undoThis}
       </div>
     );
   }
 
   const takesAnswer = mode !== null && offered?.length !== 0;
+  // A first answer has Add PDF in the bar, as in the queue.
+  const isAddInBar = mode?.is === 'answer';
+  // The button keeps the reason that stands: another one that was not saved is not its own.
+  const isOtherReason = unsaved === keep && !isUnsavedKept;
+  let fullText;
+  if (isFullText) {
+    let said: string | null = null;
+    if (read?.copies_differ) said = t('screening', 'copiesDiffer');
+    // The other differences are there to see in the line.
+    else if (read && mode?.is === 'settle' && !keep) said = whyReasonsDiffer(read);
+    fullText = {
+      hasPdf,
+      titleAnswer,
+      given,
+      said,
+      addPdf: onAddPdf && !isAddInBar ? {onAddPdf, addPdfRef} : undefined,
+    };
+  }
   return (
-    <RecordFrame
-      screen={screen}
-      read={read}
-      unread={unread}
-      turn={turn}
-      note={takesAnswer && id ? {id, text: note, closed: saving} : undefined}
-      bar={{
-        answers: takesAnswer ? {onAnswer: give, offered, keep, unsaved: saving ? undefined : unsaved} : undefined,
-        refusal,
-        waits: takesAnswer ? waits : null,
-        saving,
-      }}
-      notSaved={
-        failed || waited
-          ? {
-              record: failed && !here ? failed.record.name : undefined,
-              error: failed ? failed.error : waited?.error,
-              reason: !failed && waited?.error === null ? t('screeningRead', 'otherNotSaved') : undefined,
-              onRetry: retry,
-            }
-          : undefined
-      }
-      decidesOn={settles}
-      line={line}
-    >
-      {read && mode?.is === 'settle' && <SettleNotes read={read} />}
-    </RecordFrame>
+    <>
+      <RecordFrame
+        screen={screen}
+        read={read}
+        unread={unread}
+        turn={turn}
+        fullText={fullText}
+        question={isFullText ? {asked, isRefused: false, onPick: pick, onCancel: cancel} : undefined}
+        note={takesAnswer && id ? {id, text: note, closed: saving} : undefined}
+        bar={{
+          answers: takesAnswer
+            ? {
+                onAnswer: give,
+                offered,
+                keep,
+                unsaved: saving || isOtherReason ? undefined : unsaved,
+                onAddPdf: isAddInBar ? onAddPdf : undefined,
+                addPdfRef: isAddInBar ? addPdfRef : undefined,
+              }
+            : undefined,
+          onChangeReason: keepReason ? ask : undefined,
+          askRef,
+          refusal,
+          waits: takesAnswer ? waits : null,
+          saving,
+        }}
+        notSaved={
+          failed || waited
+            ? {
+                record: failed && !here ? failed.record.name : undefined,
+                error: failed ? failed.error : waited?.error,
+                reason: !failed && waited?.error === null ? t('screeningRead', 'otherNotSaved') : undefined,
+                onRetry: retry,
+              }
+            : undefined
+        }
+        decidesOn={
+          <>
+            {settles}
+            {unsaved && unsavedReason && <YourAnswer answer={unsaved} reason={unsavedReason} />}
+          </>
+        }
+        line={line}
+      >
+        {read && !isFullText && mode?.is === 'settle' && <SettleNotes read={read} />}
+        {read && isFullText && (
+          <>
+            <ReasonsGiven read={read} />
+            {mode?.is === 'settle' && <NotesGiven read={read} />}
+          </>
+        )}
+      </RecordFrame>
+      {dialog}
+    </>
   );
 }

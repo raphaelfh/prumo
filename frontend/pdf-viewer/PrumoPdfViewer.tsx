@@ -1,6 +1,8 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 import type {StoreApi} from 'zustand';
-import {Viewer} from './primitives/Viewer';
+import {t} from '@/lib/copy';
+import {cn} from '@/lib/utils';
+import {SCROLL_BOX_FOCUS, Viewer} from './primitives/Viewer';
 import {CanvasLayer} from './primitives/CanvasLayer';
 import {TextLayer} from './primitives/TextLayer';
 import {Reader, type ReaderTextBlock} from './primitives/Reader';
@@ -45,6 +47,10 @@ export interface PrumoPdfViewerProps {
   expanded?: boolean;
   /** Maximize / restore. The surrounding layout is the caller's to change. */
   onToggleExpand?: () => void;
+  /** Retry was pressed, and its button is gone: the caller takes the focus. */
+  onRetried?: () => void;
+  /** Loading is seen, not announced. */
+  quiet?: boolean;
 }
 
 /**
@@ -68,6 +74,8 @@ export function PrumoPdfViewer({
   toolbarMenuItems,
   expanded,
   onToggleExpand,
+  onRetried,
+  quiet,
 }: PrumoPdfViewerProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchFocusRequest, setSearchFocusRequest] = useState(0);
@@ -112,6 +120,8 @@ export function PrumoPdfViewer({
         <ViewerContent
           readerBlocks={readerBlocks}
           readerLoading={readerLoading}
+          onRetried={onRetried}
+          quiet={quiet}
         />
       </Viewer.Root>
     </div>
@@ -121,12 +131,11 @@ export function PrumoPdfViewer({
 function ViewerContent({
   readerBlocks,
   readerLoading,
-}: {
-  readerBlocks?: readonly ReaderTextBlock[];
-  readerLoading?: boolean;
-}) {
+  onRetried,
+  quiet,
+}: Pick<PrumoPdfViewerProps, 'readerBlocks' | 'readerLoading' | 'onRetried' | 'quiet'>) {
   const status = useViewerStore((s) => s.loadStatus);
-  const error = useViewerStore((s) => s.error);
+  const retryLoad = useViewerStore((s) => s.actions.retryLoad);
   const mode = useViewerStore((s) => s.mode);
 
   // Reader view is decoupled from the engine load lifecycle — it renders
@@ -134,7 +143,13 @@ function ViewerContent({
   // loading yet (or fails).
   if (mode === 'reader') {
     return (
-      <div className="flex-1 overflow-auto bg-muted/30" data-reader-scroll="">
+      <div
+        role="region"
+        aria-label={t('pdf', 'viewerTextRegion')}
+        tabIndex={0}
+        className={cn('flex-1 overflow-auto bg-muted/30', SCROLL_BOX_FOCUS)}
+        data-reader-scroll=""
+      >
         <Reader blocks={readerBlocks ?? []} loading={readerLoading} />
       </div>
     );
@@ -146,14 +161,19 @@ function ViewerContent({
   if (status === 'loading') {
     return (
       <div className="flex-1">
-        <LoadingState />
+        <LoadingState quiet={quiet} />
       </div>
     );
   }
   if (status === 'error') {
     return (
       <div className="flex-1">
-        <ErrorState error={error ?? new Error('Unknown error')} />
+        <ErrorState
+          onRetry={() => {
+            retryLoad();
+            onRetried?.();
+          }}
+        />
       </div>
     );
   }

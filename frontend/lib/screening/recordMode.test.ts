@@ -1,8 +1,8 @@
 /** What Look again offers on a record, and why it offers nothing: only from what the caller already sees. */
 import {describe, expect, it} from 'vitest';
 
-import {assignmentFor, config, MANAGER, row, VIEWER} from '@/components/screening/__tests__/screeningWorkspace.fixtures';
-import {recordMode, recordStatus} from '@/lib/screening/recordMode';
+import {assignmentFor, config, MANAGER, row, VIEWER} from '@/components/screening/__tests__/screening.fixtures';
+import {hasMainPdf, recordMode, recordStatus} from '@/lib/screening/recordMode';
 import type {ScreeningAssignmentRead, ScreeningConfigRead} from '@/services/screeningService';
 
 type Outcome = NonNullable<ScreeningAssignmentRead['outcome']>;
@@ -101,6 +101,122 @@ describe('recordMode', () => {
   it('reads the old counts where the API does not say who decides', () => {
     const old = config({reviewer_count: 2});
     expect(recordMode(read({status: 'awaiting_others', my_decision: mine}), old)).toMatchObject({sentence: TWO_PEOPLE});
+  });
+});
+
+const PDF = {hasPdf: true};
+const NO_PDF = {hasPdf: false};
+
+describe('hasMainPdf', () => {
+  const main = [{fileRole: 'MAIN'}];
+  const supplement = [{fileRole: 'SUPPLEMENT'}];
+  it.each<[string, {fileRole: string}[] | undefined, boolean, boolean]>([
+    ['a PDF, whatever the row says', main, false, true],
+    ['no file, though the row still says yes', [], true, false],
+    ['no main file, though the row says yes', supplement, true, false],
+    ['the files still being read, or failed: the row says yes', undefined, true, true],
+    ['the files still being read, or failed: the row says no', undefined, false, false],
+  ])('%s', (_case, files, inRow, has) => {
+    expect(hasMainPdf(files, {has_pdf: inRow})).toBe(has);
+  });
+});
+
+describe('recordMode at full text', () => {
+  const answered = (decision: Outcome['decision'], reason: string | null = null) =>
+    read({
+      status: 'decided',
+      my_decision: {...answer('d1', decision), exclusion_reason: reason},
+      can_change: true,
+      outcome: outcome('solo', decision),
+    });
+
+  it('offers Exclude and Include with a PDF, and only Not retrieved without', () => {
+    const awaiting = read({status: 'awaiting_me'});
+    expect(recordMode(awaiting, ONE, PDF)).toEqual({is: 'answer', offered: ['exclude', 'include']});
+    expect(recordMode(awaiting, ONE, NO_PDF)).toEqual({is: 'answer', offered: ['not_retrieved']});
+  });
+
+  it.each<[Outcome['decision'], {hasPdf: boolean}, string[]]>([
+    ['exclude', PDF, ['exclude', 'include']],
+    // The other answer waits for a PDF.
+    ['exclude', NO_PDF, ['exclude', 'not_retrieved']],
+    ['include', NO_PDF, ['not_retrieved', 'include']],
+    ['not_retrieved', NO_PDF, ['not_retrieved']],
+    // A PDF has arrived: Exclude and Include, and Not retrieved only as what stands.
+    ['not_retrieved', PDF, ['exclude', 'not_retrieved', 'include']],
+  ])('my %s, %o, offers %o and keeps what stands', (decision, pdf, offered) => {
+    expect(recordMode(answered(decision), ONE, pdf)).toMatchObject({is: 'change', keep: decision, offered});
+  });
+
+  it('keeps an Exclude with its reason, also without a PDF', () => {
+    expect(recordMode(answered('exclude', 'Wrong outcome'), ONE, NO_PDF)).toMatchObject({
+      keep: 'exclude',
+      reason: 'Wrong outcome',
+    });
+  });
+
+  it.each([PDF, NO_PDF])('settling offers Exclude, Not retrieved and Include, %o', (pdf) => {
+    const differ = read({status: 'conflict', my_decision: mine, peer_decisions: [peer('d2', 'include')], can_resolve: true, ruling_id: null});
+    expect(recordMode(differ, TWO, pdf)).toEqual({
+      is: 'settle',
+      keep: undefined,
+      offered: ['exclude', 'not_retrieved', 'include'],
+      on: {ruledOn: ['d1', 'd2'], seen: null},
+    });
+  });
+
+  it.each<[Outcome['decision'], string | null]>([
+    ['exclude', 'Wrong outcome'],
+    ['not_retrieved', null],
+  ])('a new settling keeps what was agreed: %s', (decision, reason) => {
+    const settled = read({
+      status: 'decided',
+      can_resolve: true,
+      ruling_id: 'r1',
+      outcome: {...outcome('arbitrated', decision), exclusion_reason: reason},
+    });
+    expect(recordMode(settled, config(MANAGER), PDF)).toMatchObject({
+      is: 'settle',
+      keep: decision,
+      ...(reason === null ? {} : {reason}),
+    });
+  });
+
+  it('offers no Maybe anywhere', () => {
+    const reads = [
+      read({status: 'awaiting_me'}),
+      answered('exclude'),
+      answered('include'),
+      answered('not_retrieved'),
+      read({status: 'conflict', my_decision: mine, can_resolve: true}),
+    ];
+    for (const each of reads) {
+      for (const pdf of [PDF, NO_PDF]) {
+        const mode = recordMode(each, ONE, pdf);
+        expect(mode).toHaveProperty('offered');
+        expect('offered' in mode && mode.offered).not.toContain('maybe');
+      }
+    }
+  });
+
+  const AGREED = 'Two people agreed, so this record is closed.';
+  const OTHERS = 'Other reviewers screen this record.';
+
+  it.each<[string, Partial<ScreeningAssignmentRead>, ScreeningConfigRead, string]>([
+    ['two people agreed', {status: 'decided', my_decision: mine, outcome: outcome('consensus')}, TWO, AGREED],
+    ['two other people agreed', {status: 'decided', outcome: outcome('consensus')}, TWO, AGREED],
+    ["a colleague's turn", {status: 'awaiting_others'}, TWO, OTHERS],
+    ['decided by a colleague', {status: 'decided', outcome: outcome('solo')}, ONE, OTHERS],
+    [
+      'two people at full text, my answer waits',
+      {status: 'awaiting_others', my_decision: mine},
+      {...TWO, full_text_decides: 'two_people'},
+      'Two people decide, so only your last answer can be taken back.',
+    ],
+    ['one person, still held', {status: 'awaiting_others', my_decision: mine}, ONE, 'This answer can no longer be changed.'],
+    ['a viewer', {status: 'awaiting_me'}, {...ONE, ...VIEWER}, 'Only reviewers can answer.'],
+  ])('closed, and says why: %s', (_case, overrides, cfg, sentence) => {
+    expect(recordMode(read(overrides), cfg, PDF)).toEqual({is: 'read_only', sentence});
   });
 });
 

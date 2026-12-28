@@ -23,7 +23,7 @@ describe('IconButton', () => {
   it('shows the label on hover', async () => {
     renderNow(<IconButton label="Add author" icon={<Glyph />} />);
     await userEvent.hover(screen.getByRole('button'));
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Add author');
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Add author');
   });
 
   it('renders the shortcut as a chip and announces it', async () => {
@@ -32,7 +32,7 @@ describe('IconButton', () => {
     // jsdom is not a Mac: `mod` is Control.
     expect(button).toHaveAttribute('aria-keyshortcuts', 'Control+B');
     await userEvent.hover(button);
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Toggle sidebar');
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Toggle sidebar');
     expect(document.querySelector('kbd')).toHaveTextContent('CtrlB');
   });
 
@@ -47,8 +47,8 @@ describe('IconButton', () => {
   it('lets the tooltip differ from the accessible name and adds a hint line', async () => {
     renderNow(<IconButton label="Reader mode" tooltip="Show reader" hint="Typography view" icon={<Glyph />} />);
     await userEvent.hover(screen.getByRole('button', {name: 'Reader mode'}));
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Show reader');
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Typography view');
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Show reader');
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Typography view');
   });
 
   it('suppresses the tooltip with tooltip={false} but keeps the name', async () => {
@@ -62,7 +62,7 @@ describe('IconButton', () => {
     const button = screen.getByRole('button', {name: 'Remove member'});
     expect(button).toBeDisabled();
     await userEvent.hover(button.parentElement!);
-    expect(screen.getByRole('tooltip')).toHaveTextContent('The last manager cannot be removed');
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('The last manager cannot be removed');
   });
 
   it('keeps the disabled wrapper reachable by keyboard so the tooltip still triggers on focus', async () => {

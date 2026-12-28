@@ -1,10 +1,14 @@
 /**
- * The home of Title & abstract: how many are left, one button, the last record and the quiet
- * rows; under them my last answers, or the criteria on a first visit. No set-up step stands
- * before the button, whatever is chosen. The tab holds the panel and the duplicate check.
+ * The home of a phase, Title & abstract or Full text: how many are left, one button, the last
+ * record and the quiet rows; under them my last answers, or the criteria on a first visit. No
+ * set-up step stands before the button, whatever is chosen. The tab holds the panel and the
+ * duplicate check.
+ *
+ * Full text also says how many of what is left have no PDF, with the way to add them, and why
+ * there is nothing to read: nobody has chosen, no full-text step, or nothing kept yet.
  */
 import {useQuery} from '@tanstack/react-query';
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, type ReactNode} from 'react';
 import {Link, useSearchParams} from 'react-router';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
@@ -22,6 +26,7 @@ import {t} from '@/lib/copy';
 import type {AnswerQueueState, FailedAnswer} from '@/lib/screening/answerQueue';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
 import {
+  hasFullTextStep,
   homeCounts,
   isNewRecords,
   lastAnswers,
@@ -29,19 +34,29 @@ import {
   whoDecides,
   type HomeCounts,
 } from '@/lib/screening/home';
+import {PLACE_PARAMS} from '@/lib/screening/place';
+import {missingPdfCount} from '@/lib/screening/pdfFilter';
 import {inMyQueue, isReadOnly} from '@/lib/screening/records';
 import type {DuplicateCheckRead} from '@/services/duplicateGroupsService';
-import type {ScreeningConfigRead, ScreeningRecordRow, ScreeningRecordsRead} from '@/services/screeningService';
+import type {
+  ScreeningConfigRead,
+  ScreeningPhase,
+  ScreeningRecordRow,
+  ScreeningRecordsRead,
+} from '@/services/screeningService';
 
+import {BatchPdfAttachButton} from '../BatchPdfAttachDialog';
 import {DuplicateCheckLine} from '../duplicates/DuplicateCheckLine';
-import {LoadingState, NoRecords} from '../ScreeningParts';
+import {LoadingState, NoFullTexts, NoRecords, Notice} from '../ScreeningParts';
+import {MissingPdfsShortcut} from '../ScreeningToolbarActions';
 import {CriteriaView} from './CriteriaView';
 import {HomeRows} from './HomeRows';
 import {LastAnswers} from './LastAnswers';
 import {LastRecord} from './LastRecord';
-import {NothingLeft} from './NothingLeft';
+import {HeldCopies, NothingLeft} from './NothingLeft';
 import {lastAnswered} from './RecordFrame';
 import {RecordGoneLine} from './RecordGone';
+import {UnsavedLine} from './RecordRows';
 
 const COUNT = new Intl.NumberFormat('en-US');
 /** While a colleague's answer is awaited. */
@@ -53,6 +68,7 @@ const needsMe = (row: ScreeningRecordRow) => inMyQueue(row) || row.status === 'c
 const isWaiting = ({left, waiting}: HomeCounts) => left === 0 && waiting > 0;
 
 interface TitleHomeProps {
+  phase: ScreeningPhase;
   projectId: string;
   config: ScreeningConfigRead;
   check: DuplicateCheckRead | undefined;
@@ -61,72 +77,148 @@ interface TitleHomeProps {
   onMethods: () => void;
 }
 
-export function TitleHome({projectId, config, check, request, onSetup, onMethods}: TitleHomeProps) {
+const otherPhase = (phase: ScreeningPhase) => (phase === 'full_text' ? 'title_abstract' : 'full_text');
+
+/** Another address of Screening: the record, queue and filter of this one are dropped. */
+function useGo() {
+  const [, setSearchParams] = useSearchParams();
+  return (view: string, extra: Record<string, string> = {}, options?: {replace: boolean}) =>
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      PLACE_PARAMS.forEach((name) => next.delete(name));
+      next.set('screeningTab', view);
+      Object.entries(extra).forEach(([name, value]) => next.set(name, value));
+      return next;
+    }, options);
+}
+
+export function TitleHome(props: TitleHomeProps) {
+  const {phase, projectId, config, onSetup} = props;
+  const go = useGo();
+  const isUnchosen = whoDecides(config).title_abstract === null;
+  let body;
+  if (phase === 'title_abstract' || (!isUnchosen && hasFullTextStep(config))) body = <ReadHome {...props} />;
+  else {
+    body = (
+      <WithoutRows {...props}>
+        {isUnchosen ? (
+          <NoFullTexts onOpenTitle={() => go('title_abstract')} />
+        ) : (
+          <Notice
+            title={t('screening', 'ftNoStepTitle')}
+            body={config.can_manage ? undefined : t('screening', 'ftNoStepMember')}
+          >
+            {config.can_manage && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  // The address may name a record of the step that is not there.
+                  go('full_text', {}, {replace: true});
+                  onSetup();
+                }}
+              >
+                {t('screeningHome', 'openSetup')}
+              </Button>
+            )}
+          </Notice>
+        )}
+      </WithoutRows>
+    );
+  }
+  return (
+    <>
+      {/* The home itself says what became of the answers of its own phase. */}
+      <UnsavedLine projectId={projectId} only={otherPhase(phase)} className="px-4 pt-4 sm:px-6" />
+      {body}
+    </>
+  );
+}
+
+/** What the home says where it has no rows, under what else is worth saying. */
+function WithoutRows({phase, projectId, children}: Pick<TitleHomeProps, 'phase' | 'projectId'> & {children: ReactNode}) {
+  return (
+    <>
+      <UnsavedLine projectId={projectId} only={phase} className="px-4 pt-4 sm:px-6" />
+      <RecordGoneLine className="px-4 pt-4 text-[13px] sm:px-6" />
+      {children}
+    </>
+  );
+}
+
+function ReadHome(props: TitleHomeProps) {
+  const {phase, projectId, config} = props;
+  const go = useGo();
   const viewer = isReadOnly(config);
   const records = useQuery({
-    ...screeningRecordsQueryOptions(projectId, 'title_abstract'),
+    ...screeningRecordsQueryOptions(projectId, phase),
     refetchOnMount: 'always',
     refetchInterval: ({state}) =>
       !viewer && state.data && isWaiting(homeCounts(state.data.rows)) ? WAITING_READ_MS : false,
   });
 
   if (records.data === undefined) {
-    if (!records.isError) return <LoadingState />;
-    return <ErrorState message={t('screeningHome', 'loadError')} onRetry={() => void records.refetch()} />;
+    return (
+      <WithoutRows {...props}>
+        {records.isError ? (
+          <ErrorState message={t('screeningHome', 'loadError')} onRetry={() => void records.refetch()} />
+        ) : (
+          <LoadingState />
+        )}
+      </WithoutRows>
+    );
   }
   if (records.data.rows.length === 0) {
     return (
-      <>
-        <RecordGoneLine className="px-4 pt-4 text-[13px]" />
-        <NoRecords canImport={!viewer} />
-      </>
+      <WithoutRows {...props}>
+        {phase === 'full_text' ? (
+          <NoFullTexts onOpenTitle={() => go('title_abstract')} />
+        ) : (
+          <NoRecords canImport={!viewer} />
+        )}
+      </WithoutRows>
     );
   }
-  return (
-    <Home
-      projectId={projectId}
-      config={config}
-      list={records.data}
-      check={check}
-      request={request}
-      onSetup={onSetup}
-      onMethods={onMethods}
-    />
-  );
+  return <Home {...props} list={records.data} />;
 }
 
 interface HomeProps extends TitleHomeProps {
   list: ScreeningRecordsRead;
 }
 
-function Home({projectId, config, list, check, request, onSetup, onMethods}: HomeProps) {
+function Home({phase, projectId, config, list, check, request, onSetup, onMethods}: HomeProps) {
   const viewer = isReadOnly(config);
   const userId = useAuth().user?.id ?? '';
   const phone = useIsPhone();
-  const [, setSearchParams] = useSearchParams();
-  const {queue, state} = useAnswerQueue(projectId);
+  const go = useGo();
+  const isFullText = phase === 'full_text';
+  const other = otherPhase(phase);
+  const {queue, state} = useAnswerQueue(projectId, phase);
   // Read beside the queue, not as the parent had it: when a save ends both change in one render, and
   // Undo stays under the finger.
   const {rows, inclusion_criteria: inclusion, undoable} =
-    useScreeningRecords(projectId, 'title_abstract', true).data ?? list;
+    useScreeningRecords(projectId, phase, true).data ?? list;
   // The protocol's own exclusion reasons: the read's may be the usual ones, which are no criteria.
   const criteria = {inclusion, exclusion: config.exclusion_reasons};
   const counts = useScreeningCounts(projectId, !viewer);
-  const hasFullText = config.full_text_reviewer_count !== null;
+  const hasOther = isFullText || hasFullTextStep(config);
   // Read here too: a count of 0 may also mean not read yet, or not readable.
-  const fullText = useScreeningRecords(projectId, 'full_text', !viewer && hasFullText);
+  const otherList = useScreeningRecords(projectId, other, !viewer && hasOther);
   const refusal = useNewRefusal(state);
 
   const numbers = homeCounts(rows);
   const {total, answered, decided, left, held} = numbers;
   const nothingLeft = !viewer && left === 0;
+  const queued = rows.filter(inMyQueue);
   const newRecords =
-    !viewer && left > 0 && isNewRecords(userId, projectId, rows.filter(inMyQueue).map((r) => r.article_id), total);
+    !viewer && left > 0 && isNewRecords(userId, projectId, phase, queued.map((r) => r.article_id), total);
+  const withoutPdf = isFullText ? missingPdfCount(queued) : 0;
+  const missing = isFullText ? missingPdfCount(rows) : 0;
 
   const heldKey = held.join(',');
   useEffect(() => {
-    if (nothingLeft) rememberDone(userId, projectId, {held: heldKey ? heldKey.split(',') : [], total});
-  }, [nothingLeft, userId, projectId, heldKey, total]);
+    if (!nothingLeft) return;
+    rememberDone(userId, projectId, phase, {held: heldKey ? heldKey.split(',') : [], total});
+  }, [nothingLeft, userId, projectId, phase, heldKey, total]);
 
   const mounted = useRef(true);
   useEffect(() => {
@@ -136,17 +228,8 @@ function Home({projectId, config, list, check, request, onSetup, onMethods}: Hom
     };
   }, []);
 
-  /** Another address of Screening: the record, queue and filter of this one are dropped. */
-  const go = (view: string, extra: Record<string, string> = {}) =>
-    setSearchParams((previous) => {
-      const next = new URLSearchParams(previous);
-      ['article', 'status', 'read'].forEach((name) => next.delete(name));
-      next.set('screeningTab', view);
-      Object.entries(extra).forEach(([name, value]) => next.set(name, value));
-      return next;
-    });
-  const openQueue = () => go('title_abstract', {read: '1'});
-  const lookAgain = (article: string) => go('title_abstract', {article});
+  const openQueue = () => go(phase, {read: '1'});
+  const lookAgain = (article: string) => go(phase, {article});
 
   const undo = () =>
     void queue.undo().then((undone) => {
@@ -159,7 +242,9 @@ function Home({projectId, config, list, check, request, onSetup, onMethods}: Hom
     main = {label: t('screeningHome', answeredBefore ? 'continue' : 'start'), run: openQueue};
   } else if (nothingLeft) {
     if (counts.second_look > 0) main = {label: t('screeningHome', 'openSecondLook'), run: () => go('second_look')};
-    else if (counts.full_text > 0) main = {label: t('screeningHome', 'openFullText'), run: () => go('full_text')};
+    else if (counts[other] > 0) {
+      main = {label: t('screeningHome', isFullText ? 'openTitle' : 'openFullText'), run: () => go(other)};
+    }
     else if (held.length > 0 && config.can_manage) {
       main = {label: t('screeningHome', 'openDuplicates'), run: () => go('duplicates')};
     }
@@ -182,14 +267,17 @@ function Home({projectId, config, list, check, request, onSetup, onMethods}: Hom
   const answers = viewer ? [] : lastAnswers(rows);
   const hasCriteria = criteria.inclusion.length + criteria.exclusion.length > 0;
 
-  let headline = t('screeningHome', 'left').replace('{{n}}', COUNT.format(left));
+  const words = (one: 'ftLeftOne' | 'newOne' | 'ftNewOne', many: 'ftLeftMany' | 'newMany' | 'ftNewMany') =>
+    left === 1 ? t('screeningHome', one) : t('screeningHome', many).replace('{{n}}', COUNT.format(left));
+  let headline = isFullText
+    ? words('ftLeftOne', 'ftLeftMany')
+    : t('screeningHome', 'left').replace('{{n}}', COUNT.format(left));
   if (viewer) {
     headline = t('screeningHome', 'viewerCounts')
       .replace('{{total}}', COUNT.format(total))
       .replace('{{decided}}', COUNT.format(decided));
   } else if (newRecords) {
-    headline =
-      left === 1 ? t('screeningHome', 'newOne') : t('screeningHome', 'newMany').replace('{{n}}', COUNT.format(left));
+    headline = isFullText ? words('ftNewOne', 'ftNewMany') : words('newOne', 'newMany');
   }
 
   return (
@@ -205,12 +293,13 @@ function Home({projectId, config, list, check, request, onSetup, onMethods}: Hom
               projectId={projectId}
               userId={userId}
               numbers={numbers}
+              phase={phase}
               toResolve={counts.second_look}
-              forFullText={counts.full_text}
+              otherLeft={counts[other]}
               done={
                 held.length === 0 &&
                 !rows.some(needsMe) &&
-                (!hasFullText || fullText.data?.rows.some(needsMe) === false) &&
+                (!hasOther || otherList.data?.rows.some(needsMe) === false) &&
                 !state.unsaved
               }
               canManage={config.can_manage}
@@ -218,7 +307,19 @@ function Home({projectId, config, list, check, request, onSetup, onMethods}: Hom
           ) : (
             <h1 className="text-2xl font-semibold text-foreground">{headline}</h1>
           )}
-          {!viewer && left > 0 && <p className="text-sm text-muted-foreground">{t('screeningHome', 'intro')}</p>}
+          {!viewer && left > 0 && (
+            <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+              {withoutPdf > 0 && (
+                <p className="text-foreground">
+                  {t('screeningHome', 'ftSplit')
+                    .replace('{{n}}', COUNT.format(left - withoutPdf))
+                    .replace('{{m}}', COUNT.format(withoutPdf))}
+                </p>
+              )}
+              <p>{t('screeningHome', isFullText ? 'ftIntro' : 'intro')}</p>
+              {isFullText && <HeldCopies count={held.length} canManage={config.can_manage} />}
+            </div>
+          )}
           {!hasCriteria && config.can_manage && (
             <p className="text-[13px] text-muted-foreground">
               {t('screeningHome', 'noCriteria')}{' '}
@@ -252,6 +353,7 @@ function Home({projectId, config, list, check, request, onSetup, onMethods}: Hom
                     wrap
                     record={last.name}
                     answer={last.answer}
+                    reason={isFullText ? last.reason : undefined}
                     onLookAgain={() => lookAgain(last.articleId)}
                     onUndo={last.undo ? undo : undefined}
                   />
@@ -267,13 +369,21 @@ function Home({projectId, config, list, check, request, onSetup, onMethods}: Hom
         <div className="flex min-w-0 flex-col gap-3">
           {config.can_manage && <DuplicateCheckLine check={check} request={request} />}
           <HomeRows
-            decides={whoDecides(config).title_abstract}
+            decides={whoDecides(config)[phase]}
             answered={viewer ? decided : answered}
             total={total}
             onSetup={onSetup}
-            onAllRecords={() => go('all_records')}
+            onAllRecords={() => (isFullText ? go('full_text', {list: '1'}) : go('all_records'))}
             onMethods={onMethods}
           />
+          {isFullText && (
+            <div className="flex flex-wrap gap-2 empty:hidden">
+              {!viewer && <BatchPdfAttachButton projectId={projectId} rows={rows} />}
+              {missing > 0 && (
+                <MissingPdfsShortcut count={missing} onToggle={() => go('full_text', {list: '1', pdf: 'missing'})} />
+              )}
+            </div>
+          )}
         </div>
 
         {!viewer && (

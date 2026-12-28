@@ -1,6 +1,6 @@
 /** Setup in the panel: who decides with or without controls, and the two links a manager has. */
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen} from '@testing-library/react';
+import {cleanup, render, screen} from '@testing-library/react';
 import {http, HttpResponse} from 'msw';
 import {MemoryRouter} from 'react-router';
 import {describe, expect, it, vi} from 'vitest';
@@ -82,5 +82,34 @@ describe('SetupView', () => {
     renderSetup(config({...MANAGER, reviewer_count: null, full_text_reviewer_count: null}));
     expect(await screen.findByRole('link', {name: 'Include and exclude criteria'})).toBeInTheDocument();
     expect(screen.queryByRole('link', {name: 'AI calibration'})).toBeNull();
+  });
+
+  describe('the seven usual reasons', () => {
+    const USUAL = 'The protocol has no exclusion criteria, so seven usual reasons are offered at full text.';
+
+    it('are said while there are no exclusion criteria, with the link only for who can edit them', async () => {
+      renderSetup(config(MANAGER));
+      expect(screen.getByText(USUAL)).toBeInTheDocument();
+      // Together, and before the calibration, which they do not belong to.
+      const link = screen.getByRole('link', {name: 'Include and exclude criteria'});
+      expect(link).toHaveClass('underline');
+      expect(link.parentElement).toContainElement(screen.getByText(USUAL));
+      const calibration = screen.getByRole('link', {name: 'AI calibration'});
+      expect(link.compareDocumentPosition(calibration)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(link.parentElement).not.toContainElement(calibration);
+      cleanup();
+      renderSetup(config());
+      expect(screen.getByText(USUAL)).toBeInTheDocument();
+      expect(screen.queryByRole('link')).toBeNull();
+    });
+
+    it.each([
+      ['with a criterion', {exclusion_reasons: ['Animal study']}],
+      ['without the full-text step', {full_text_reviewer_count: null}],
+    ])('are not said %s', (_, overrides) => {
+      renderSetup(config(overrides));
+      expect(screen.getByText('One person decides', {selector: 'section:first-of-type p'})).toBeInTheDocument();
+      expect(screen.queryByText(USUAL)).toBeNull();
+    });
   });
 });

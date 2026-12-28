@@ -7,6 +7,7 @@ describe('AnswerMark', () => {
     ['exclude', 'lucide-x', 'text-answer-exclude'],
     ['maybe', 'lucide-question-mark', 'text-answer-maybe'],
     ['include', 'lucide-check', 'text-answer-include'],
+    ['not_retrieved', 'lucide-file-x', 'text-muted-foreground'],
   ] as const)('draws %s as its own icon in its own hue, silent beside the word', (answer, icon, hue) => {
     const {container} = render(<AnswerMark answer={answer} />);
 

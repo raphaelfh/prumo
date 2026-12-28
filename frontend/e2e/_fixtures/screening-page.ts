@@ -22,11 +22,12 @@ export async function apiGet<T>(path: string, token: string): Promise<T> {
   return body.data;
 }
 
-export async function decideByApi(token: string, assignmentId: string, decision: "include" | "exclude") {
+/** At full text an exclusion needs its main reason. */
+export async function decideByApi(token: string, assignmentId: string, decision: "include" | "exclude", reason?: string) {
   const res = await fetch(`${loadE2EEnv().apiUrl}/api/v1/screening/assignments/${assignmentId}/decisions`, {
     method: "POST",
     headers: authHeaders(token, createTraceId("e2e-screening-decide")),
-    body: JSON.stringify({ decision }),
+    body: JSON.stringify({ decision, exclusion_reason: reason }),
   });
   expect(res.status, await res.clone().text()).toBe(200);
 }

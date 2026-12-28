@@ -1,9 +1,13 @@
 /**
  * The protocol's screening criteria as plain lists: what the home shows on a first visit, and the
- * reading screen's panel view. Unlike `CriteriaPanel`, it has no frame of its own.
+ * reading screen's panel view. At full text the panel has `ReasonQuestion` in its place.
  */
 import {t} from '@/lib/copy';
-import type {ScreeningCriteria} from '../CriteriaPanel';
+
+export interface ScreeningCriteria {
+  inclusion: string[];
+  exclusion: string[];
+}
 
 const GROUPS = [
   ['inclusion', 'criteriaInclusion'],

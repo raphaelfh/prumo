@@ -53,6 +53,8 @@ async function open(page: Page, projectId: string, tab: string, query = ""): Pro
   await page.goto(`/projects/${projectId}?tab=${tab}${query}`);
   await expect(header(page)).toBeVisible({ timeout: 30_000 });
   await expect(trail(page)).toContainText(tab === "protocol" ? "Protocol" : SECTIONS.find(([, id]) => id === tab)![0]);
+  // While the list of projects is read, a shimmer of a name's width stands where the name will be.
+  await expect(trail(page)).not.toContainText("Loading projects");
   await settled(page);
 }
 
@@ -276,10 +278,8 @@ test("the bar holds its controls at each width, with the views of Screening and 
       for (const width of [1024, 1440]) {
         await window.setViewportSize({ width, height: 800 });
         await open(window, tab === "screening" ? screeningProject : project(), tab, query);
-        // Asked until it is there: the name is drawn again when the project's own read ends.
-        await expect
-          .poll(async () => (await trail(window).locator("> span").first().boundingBox())?.width ?? 0, `${tab}, ${pointer}, window of ${width}: the project's name`)
-          .toBeGreaterThan(40);
+        const name = (await trail(window).locator("> span").first().boundingBox())!;
+        expect(name.width, `${tab}, ${pointer}, window of ${width}: the project's name`).toBeGreaterThan(40);
       }
       for (const sidebar of [280, 400]) {
         await window.setViewportSize({ width: 1024, height: 800 });

@@ -13636,6 +13636,8 @@ export interface components {
              * @enum {string}
              */
             decision: "include" | "exclude" | "maybe" | "not_retrieved";
+            /** Exclusion Reason */
+            exclusion_reason?: string | null;
             /** Mine */
             mine: boolean;
             /** Reviewer Name */
