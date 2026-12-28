@@ -45,7 +45,10 @@ class _Kept:
 
 
 async def _kept(db: AsyncSession, project_id: UUID) -> dict[UUID, _Kept]:
-    """What each live search that ran a strategy kept, by path: a document can be 1.1 MB."""
+    """What each search that ran a strategy kept, by path: a document can be 1.1 MB.
+
+    The withdrawn too: one withdrawn after the searches were listed still stands in this report.
+    """
     snapshot = SearchRun.strategy_snapshot
     kept = snapshot["document"]
     query = select(
@@ -57,7 +60,6 @@ async def _kept(db: AsyncSession, project_id: UUID) -> dict[UUID, _Kept]:
         snapshot["protocol_version"],
     ).where(
         SearchRun.project_id == project_id,
-        SearchRun.withdrawn_at.is_(None),
         snapshot.is_not(None),
     )
     return {search_id: _Kept(*parts) for search_id, *parts in await db.execute(query)}

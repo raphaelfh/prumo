@@ -22,6 +22,7 @@ from app.models.search_strategy import SearchStrategy
 from app.models.search_suggestion import SearchSuggestionRun
 from app.repositories.search_suggestion_repository import SearchSuggestionRepository
 from app.schemas.search_suggestion import SuggestionDecision
+from app.services.search.listing import list_searches
 from app.services.search.report import search_report
 from app.services.search.strategy import save_strategy
 from tests.integration.conftest import SEED
@@ -382,6 +383,25 @@ async def test_changing_the_strategy_does_not_change_a_past_search(
 
     assert before[0]["limits_state"] == "listed"
     assert (await _report(db_session, pid))["searches"] == before
+
+
+async def test_a_search_withdrawn_during_the_read_keeps_its_limits(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The searches and their limits are two statements: one report never mixes two moments."""
+    pid = await make_project(db_session)
+    kept = _snapshot(blocks("a", limits=_DATES))
+    search = await _pubmed(db_session, pid, "asthma", strategy_snapshot=kept)
+
+    async def then_withdrawn(*args: Any, **kwargs: Any) -> Any:
+        listed = await list_searches(*args, **kwargs)
+        await withdraw_search(db_session, search)
+        return listed
+
+    monkeypatch.setattr("app.services.search.report.list_searches", then_withdrawn)
+    [row] = (await _report(db_session, pid))["searches"]
+
+    assert (row["id"], row["limits_state"]) == (str(search), "listed")
 
 
 # ---- the strategy
@@ -782,14 +802,14 @@ async def test_an_empty_project(db_session: AsyncSession) -> None:
 
 
 async def test_the_number_of_statements_is_fixed(db_session: AsyncSession) -> None:
-    async def of(count: int) -> list[str]:
+    async def of(count: int) -> list[tuple[str, Any]]:
         pid = await make_project(db_session)
         await _filled(db_session, pid, searches=count)
         db_session.expire_all()
-        ran: list[str] = []
+        ran: list[tuple[str, Any]] = []
 
-        def keep(_conn: Any, _cursor: Any, statement: str, *_: Any) -> None:
-            ran.append(statement)
+        def keep(_conn: Any, _cursor: Any, statement: str, values: Any, *_: Any) -> None:
+            ran.append((statement, values))
 
         bound = db_session.get_bind()
         event.listen(bound, "before_cursor_execute", keep)
@@ -803,10 +823,19 @@ async def test_the_number_of_statements_is_fixed(db_session: AsyncSession) -> No
     one, many = await of(1), await of(12)
 
     assert one and len(one) == len(many)
-    # The snapshot can be 1.1 MB: only parts of it leave the database.
-    whole = re.compile(r"search_runs\.strategy_snapshot(?! IS NOT NULL|\[| ->)")
-    assert not [statement for statement in many if whole.search(statement)]
-    assert [statement for statement in many if "strategy_snapshot" in statement]
+    # The document can be 1.1 MB: only these parts of the snapshot leave the database.
+    read = re.compile(r"\bstrategy_snapshot\b(?! IS NOT NULL)((?:\[\$\d+::TEXT\])*)")
+    assert {
+        tuple(values[int(key) - 1] for key in re.findall(r"\$(\d+)", path))
+        for statement, values in many
+        for path in read.findall(statement)
+    } == {
+        ("document", "version"),
+        ("document", "mode"),
+        ("document", "limits"),
+        ("document", "limits_note"),
+        ("protocol_version",),
+    }
 
 
 async def test_no_text_is_logged(
