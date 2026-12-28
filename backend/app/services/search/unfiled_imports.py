@@ -2,8 +2,14 @@
 
 From Zotero or a pasted list of PMIDs, nothing keeps which records the search found, as a
 search run in prumo does, nor a hash that says two imports are of one file. So it is read
-from what each run received and what its events answered. Reads only, in two statements
-whatever the number of searches. The caller has checked that the person is a member.
+from what each run received and what it answered. Reads only, in two statements whatever the
+number of searches.
+
+A run can be delivered to a worker more than once. A list of PMIDs then goes on: each id has
+its events once, so the events are what the run answered. A Zotero run begins again and writes
+its events again, so they say nothing of how far it came; its counters do, being those of the
+last delivery. For one record the best answer of any delivery stands: failed first and imported
+later, or the reverse, it came in. The caller has checked that the person is a member.
 """
 
 from __future__ import annotations
@@ -15,13 +21,30 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import Text, case, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
 from app.models.search_run import SearchRun
-from app.repositories.article_repository import asked_id
+from app.repositories.article_repository import found_id
 from app.services.search.identified import PROOF_STATUSES
+
+#: What a run says of itself when it stopped before the end of what there was to read.
+_CUT_SHORT = ("ZOTERO_PAGE_FAILED", "IMPORT_TIME_LIMIT")
+
+#: How many of the records it received a run answered. An item that is gone from the Zotero
+#: collection was not received: ``removed_at_source`` stays out.
+_ANSWERED = case(
+    (
+        ArticleSyncRun.source == "zotero",
+        ArticleSyncRun.persisted
+        + ArticleSyncRun.updated
+        + ArticleSyncRun.reactivated
+        + ArticleSyncRun.skipped
+        + ArticleSyncRun.failed,
+    ),
+    else_=func.count(ArticleSyncEvent.id),
+)
 
 
 @dataclass(frozen=True)
@@ -45,12 +68,13 @@ class _Run:
 
     @property
     def whole(self) -> bool:
-        """It read all there was, and every record has an event, a failed one included.
+        """It read all there was and answered every record, a failed one included.
 
-        A run that died after its last record is whole, whatever its status says.
+        A run that died after its last record is whole, whatever its status says, unless it
+        says itself that it was cut short.
         """
         summary = self.summary or {}
-        if summary.get("error_code") == "ZOTERO_PAGE_FAILED" or "truncated_at" in summary:
+        if summary.get("error_code") in _CUT_SHORT or "truncated_at" in summary:
             return False
         began = self.status == "completed" or self.received > 0
         return began and self.answered >= self.received
@@ -87,7 +111,7 @@ async def unfiled_imports(db: AsyncSession, project_id: UUID) -> dict[UUID, Unfi
             ArticleSyncRun.total_received,
             ArticleSyncRun.started_at,
             ArticleSyncRun.failure_summary,
-            func.count(ArticleSyncEvent.id),
+            _ANSWERED,
         )
         .join(SearchRun, SearchRun.id == ArticleSyncRun.search_run_id)
         .outerjoin(ArticleSyncEvent, ArticleSyncEvent.sync_run_id == ArticleSyncRun.id)
@@ -110,9 +134,8 @@ async def unfiled_imports(db: AsyncSession, project_id: UUID) -> dict[UUID, Unfi
         .where(*unfiled, or_(failed, ArticleSyncEvent.status.in_((*PROOF_STATUSES, "not_found"))))
         .group_by(
             SearchRun.id,
-            func.coalesce(
-                asked_id(), ArticleSyncEvent.source_record_id, ArticleSyncEvent.zotero_item_key
-            ),
+            # An event that names no record answers for no other.
+            func.coalesce(found_id(), cast(ArticleSyncEvent.id, Text)),
         )
         .having(func.bool_and(failed))
         .subquery()

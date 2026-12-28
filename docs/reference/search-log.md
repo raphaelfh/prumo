@@ -49,6 +49,11 @@ The report also says whether an import is complete. For a search run in prumo th
 file from its last import, and for records from Zotero or a list of PMIDs from what each run received and answered
 (`backend/app/services/search/unfiled_imports.py`).
 
+A worker can be given the same import twice. A list of PMIDs goes on where it was, so its events are what it answered. A
+Zotero import begins again and writes its events again: how far it came is read from the run's counters, which are those
+of the last delivery, and never from the number of events. An import that says it was cut short (`ZOTERO_PAGE_FAILED`,
+`IMPORT_TIME_LIMIT`, `truncated_at`) is not complete. One record with several events came in if any of them found it.
+
 ## Who counts
 
 ```python

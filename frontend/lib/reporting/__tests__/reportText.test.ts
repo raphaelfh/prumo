@@ -54,6 +54,13 @@ describe('a web address in Markdown', () => {
     ['a_b HTTP://x.org/10.1?a=1&b=2#c_d e_f', '- a\\_b <HTTP://x.org/10.1?a=1&b=2#c_d> e\\_f'],
     ['(https://x.org/10.1016/S0140(05)67_8), and', '- (<https://x.org/10.1016/S0140(05)67_8>), and'],
     ['https://x.org/10.1/a<b>_', '- <https://x.org/10.1/a>\\<b\\>\\_'],
+    // A closing bracket or quote that the address did not open is the sentence's.
+    ['[https://x.org/10.1_1]', '- \\[<https://x.org/10.1_1>\\]'],
+    ['{https://x.org/10.1_1}.', '- \\{<https://x.org/10.1_1>\\}.'],
+    ['[(https://x.org/10.1_1)].', '- \\[(<https://x.org/10.1_1>)\\].'],
+    ['[https://x.org/10.1](https://b.org/c_d)', '- \\[<https://x.org/10.1>\\](<https://b.org/c_d>)'],
+    ['\u201chttps://x.org/10.1_1\u201d, \u00abhttps://x.org/10.1\u00bb', '- \u201c<https://x.org/10.1_1>\u201d, \u00ab<https://x.org/10.1>\u00bb'],
+    ['https://x.org/10.1?a[0]=1&b={c}', '- <https://x.org/10.1?a[0]=1&b={c}>'],
     // Without a scheme it stays text: a link made of it would hold the escapes.
     ['www.who.int/a_b', '- www\\.who.int/a\\_b'],
   ])('%s', (text, line) => {

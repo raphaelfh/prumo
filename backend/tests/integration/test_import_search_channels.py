@@ -28,6 +28,7 @@ from app.models.search_run import SearchRun
 from app.schemas.prisma import PrismaSourceCount
 from app.services.pubmed_import_service import PubmedImportService
 from app.services.search.identified import identified_by_source
+from app.services.search.report import search_report
 from app.services.zotero_import_service import ZoteroImportService
 from app.worker import queue_health
 from tests.fakes.queue import published
@@ -92,8 +93,13 @@ async def _post(db: AsyncSession, project_id: UUID, channel: str, **extra: Any) 
         return await ac.post(url, json=body | extra)
 
 
-def _zotero(db: AsyncSession, items: list[dict[str, Any]], fails: str = "") -> ZoteroImportService:
-    """The service over a collection of ``items``; the item keyed ``fails`` raises."""
+def _zotero(
+    db: AsyncSession,
+    items: list[dict[str, Any]],
+    fails: str = "",
+    error: BaseException | None = None,
+) -> ZoteroImportService:
+    """The service over a collection of ``items``; the item keyed ``fails`` raises ``error``."""
     service = ZoteroImportService(db=db, user_id=str(USER), storage=MagicMock(), trace_id="t")
     page = {"items": items, "total_results": len(items), "has_more": False}
     service._zotero = SimpleNamespace(  # type: ignore[assignment]
@@ -104,7 +110,7 @@ def _zotero(db: AsyncSession, items: list[dict[str, Any]], fails: str = "") -> Z
 
     async def upsert_or_fail(**kwargs: Any) -> Any:
         if kwargs["canonical_identity"].get("zotero_item_key") == fails:
-            raise RuntimeError("boom")
+            raise error or RuntimeError("boom")
         return await upsert(**kwargs)
 
     service._articles.upsert_by_canonical_identity = upsert_or_fail  # type: ignore[method-assign]
@@ -119,6 +125,7 @@ async def _work(
     *,
     items: list[dict[str, Any]] | None = None,
     fails: str = "",
+    error: BaseException | None = None,
 ) -> UUID:
     """What the queued task does with the run of the last request; returns the run's id."""
     queued = tasks[channel].call_args.kwargs
@@ -131,7 +138,7 @@ async def _work(
             client=fixture_client(),
         )
     else:
-        await _zotero(db, items or [_item(key) for key in KEYS], fails).import_collection(
+        await _zotero(db, items or [_item(key) for key in KEYS], fails, error).import_collection(
             project_id=project_id,
             collection_key="ABC",
             import_pdfs=False,
@@ -301,6 +308,33 @@ async def test_a_retry_keeps_the_search(
     assert [run.search_run_id for run in runs] == [search.id, search.id]
     assert len(await _all(db_session, SearchRun, pid)) == 1
     assert await _counts(db_session, pid) == {"zotero" if withdrawn else "embase": 2}
+
+
+class _WorkerLost(BaseException):
+    """The worker dies: nothing in the service catches it."""
+
+
+async def test_two_deliveries_cut_at_the_same_item_are_not_a_whole_import(
+    db_session: AsyncSession, pid: UUID, tasks: dict[str, MagicMock]
+) -> None:
+    items = [_item(f"KEY{n}") for n in range(5)]
+    assert (await _post(db_session, pid, "zotero", search=_search("embase"))).status_code == 202
+    for _delivery in range(2):
+        with pytest.raises(_WorkerLost):
+            await _work(
+                db_session, pid, "zotero", tasks, items=items, fails="KEY3", error=_WorkerLost()
+            )
+
+    [run] = await _all(db_session, ArticleSyncRun, pid)
+    assert (run.status, run.total_received) == ("running", 5)
+    assert len(await _events(db_session, run.id)) == 6
+    [search] = (await search_report(db_session, project_id=pid, user_id=USER)).searches
+    assert (search.unfinished, search.imported) == (True, 3)
+
+    await _work(db_session, pid, "zotero", tasks, items=items)
+
+    [search] = (await search_report(db_session, project_id=pid, user_id=USER)).searches
+    assert (search.unfinished, search.imported) == (False, 5)
 
 
 async def test_zotero_does_not_match_by_doi(

@@ -20,6 +20,7 @@ from tests.integration.helpers.shared_fixtures import make_project
 
 _NOW = datetime.now(UTC)
 _PAGE_FAILED = {"error_code": "ZOTERO_PAGE_FAILED"}
+_OUT_OF_TIME = {"error_code": "IMPORT_TIME_LIMIT"}
 
 
 async def _run(
@@ -35,8 +36,16 @@ async def _run(
     error: str | None = None,
     order: int = 0,
     collection: str | None = None,
+    earlier: dict[str, str] | None = None,
 ) -> None:
-    """One import of ``search`` with an event per id; ``error`` is that of the failed ones."""
+    """One import of ``search`` with an event per id; ``error`` is that of the failed ones.
+
+    ``earlier`` are the events of a first delivery of the same run, which its worker did not
+    end: the second one began again, and the run's counters are its own.
+    """
+    answered = len(events) - list(events.values()).count("removed_at_source")
+    refused = list(events.values()).count("failed")
+    counters = {"persisted": answered - refused, "failed": refused} if channel == "zotero" else {}
     run = await add_run(db, pid, channel, search=search)
     await db.execute(
         update(ArticleSyncRun)
@@ -47,9 +56,10 @@ async def _run(
             failure_summary=summary,
             started_at=_NOW + timedelta(minutes=order),
             source_collection_key=collection,
+            **counters,
         )
     )
-    for one, outcome in events.items():
+    for one, outcome in [*(earlier or {}).items(), *events.items()]:
         await add_event(
             db,
             run,
@@ -81,6 +91,7 @@ async def _only(db: AsyncSession, pid: UUID) -> SearchReportRun:
         ({"1": "success"}, {"summary": {"truncated_at": 1}}, (True, 0)),
         ({"1": "success"}, {"status": "failed"}, (False, 0)),
         ({"1": "success", "2": "not_found"}, {}, (False, 0)),
+        ({"1": "unchanged"}, {}, (False, 0)),
         ({"1": "success", "2": "failed"}, {"error": "PARSE_ERROR"}, (False, 1)),
     ],
     ids=[
@@ -95,6 +106,7 @@ async def _only(db: AsyncSession, pid: UUID) -> SearchReportRun:
         "cut",
         "stopped-after-the-last-answer",
         "not-found",
+        "unchanged",
         "unreadable",
     ],
 )
@@ -151,6 +163,77 @@ async def test_a_later_import_completes_an_earlier_one(
     await _run(db_session, pid, embase, **{"order": 1, **second})
 
     assert (await _only(db_session, pid)).unfinished is unfinished
+
+
+_THREE = {"1": "success", "2": "success", "3": "success"}
+_AGAIN = {"1": "updated", "2": "updated", "3": "updated"}
+
+
+@pytest.mark.parametrize(
+    ("earlier", "events", "run", "unfinished"),
+    [
+        (_THREE, _AGAIN, {"status": "running", "total": 5}, True),
+        (_THREE, _AGAIN, {"status": "failed", "total": 5, "summary": _OUT_OF_TIME}, True),
+        (_THREE, _AGAIN, {"status": "failed", "summary": _OUT_OF_TIME}, True),
+        (_THREE, {"1": "updated"}, {"status": "running", "total": 2}, True),
+        (_THREE, {**_AGAIN, "4": "success"}, {}, False),
+        ({"1": "failed"}, {"1": "success"}, {}, False),
+        ({"1": "success"}, {"1": "failed"}, {"status": "failed"}, False),
+        ({"1": "failed"}, {"1": "failed"}, {"status": "failed"}, True),
+        ({"1": "success", "9": "removed_at_source"}, {}, {"status": "running", "total": 2}, True),
+    ],
+    ids=[
+        "stopped-twice",
+        "out-of-time",
+        "its-own-word-that-it-was-cut",
+        "the-collection-changed-between",
+        "the-second-was-whole",
+        "failed-then-came",
+        "came-then-failed",
+        "failed-twice",
+        "a-removed-item-is-not-received",
+    ],
+)
+async def test_a_zotero_run_delivered_twice(
+    db_session: AsyncSession,
+    earlier: dict[str, str],
+    events: dict[str, str],
+    run: dict[str, Any],
+    unfinished: bool,
+) -> None:
+    pid = await make_project(db_session)
+    embase = await add_search(db_session, pid, "embase")
+    await _run(db_session, pid, embase, events, earlier=earlier, **run)
+
+    assert (await _only(db_session, pid)).unfinished is unfinished
+
+
+async def test_an_event_of_an_older_worker_names_the_same_record(
+    db_session: AsyncSession,
+) -> None:
+    """It kept the item's key alone; a later import of the item answers it, and adds none."""
+    pid = await make_project(db_session)
+    embase = await add_search(db_session, pid, "embase")
+    old = await add_run(db_session, pid, "zotero", search=embase)
+    await add_event(db_session, old, None, "failed", zotero_key="A")
+    await add_event(db_session, old, None, "success", zotero_key="B")
+    new = await add_run(db_session, pid, "zotero", search=embase)
+    for key in "AB":
+        await add_event(db_session, new, None, "updated", f"zotero:{key}", zotero_key=key)
+
+    search = await _only(db_session, pid)
+
+    assert (search.unfinished, search.imported) == (False, 2)
+
+
+async def test_an_event_without_an_id_answers_for_no_other(db_session: AsyncSession) -> None:
+    pid = await make_project(db_session)
+    embase = await add_search(db_session, pid, "embase")
+    run = await add_run(db_session, pid, "zotero", search=embase)
+    await add_event(db_session, run, None, "failed")
+    await add_event(db_session, run, None, "success")
+
+    assert (await _only(db_session, pid)).unfinished is True
 
 
 async def test_an_import_of_another_search_or_of_none_says_nothing(

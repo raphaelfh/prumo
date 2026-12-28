@@ -36,7 +36,7 @@ from sqlalchemy.orm import aliased, defer
 
 from app.models.article_author import ArticleSyncEvent, ArticleSyncRun
 from app.models.search_run import SearchRun
-from app.repositories.article_repository import asked_id
+from app.repositories.article_repository import asked_id, found_id
 from app.schemas.reporting_methods import MethodsSearchWithoutRecords
 from app.schemas.search_run import (
     RegisterRunRead,
@@ -179,13 +179,8 @@ async def _files(db: AsyncSession, project_id: UUID) -> dict[UUID, list[SearchFi
 
 async def _records_without_a_file(db: AsyncSession, project_id: UUID) -> dict[UUID | None, int]:
     """The distinct records each search's runs without a file found."""
-    record = func.coalesce(
-        asked_id(),
-        ArticleSyncEvent.source_record_id,
-        ArticleSyncEvent.zotero_item_key,
-    )
     query = (
-        select(ArticleSyncRun.search_run_id, func.count(record.distinct()))
+        select(ArticleSyncRun.search_run_id, func.count(found_id().distinct()))
         .join(ArticleSyncEvent, ArticleSyncEvent.sync_run_id == ArticleSyncRun.id)
         .where(
             ArticleSyncRun.project_id == project_id,

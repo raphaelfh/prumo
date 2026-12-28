@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, case, func, or_, select
+from sqlalchemy import ColumnElement, and_, case, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute, selectinload
 
@@ -47,6 +47,19 @@ def asked_id() -> ColumnElement[str | None]:
             (ArticleSyncRun.source == channel, ArticleSyncEvent.event_payload[key].astext)
             for channel, key in QUEUED_CHANNELS.items()
         )
+    )
+
+
+def found_id() -> ColumnElement[str | None]:
+    """The id of an event's record, one per record whichever worker wrote it; joins the run too.
+
+    A worker older than ``source_record_id`` left a Zotero item's key alone: the id is then the
+    one ``zotero_import_service._record_id`` writes. Null for an event that names no record.
+    """
+    return func.coalesce(
+        asked_id(),
+        ArticleSyncEvent.source_record_id,
+        literal("zotero:").concat(func.nullif(ArticleSyncEvent.zotero_item_key, "")),
     )
 
 

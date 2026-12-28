@@ -56,12 +56,21 @@ export function reportAsText(head: ReportHead, report: SearchReport): string {
   });
 }
 
-/** What ends the sentence and not the address: also a bracket that the address did not open. */
-function addressIn(found: string): string {
-  const address = found.replace(/[.,;:!?'"*_~]+$/, '');
-  const unopened = address.endsWith(')') && address.split(')').length > address.split('(').length;
-  return unopened ? addressIn(address.slice(0, -1)) : address;
+/** Where a bracket closes that the text did not open, else its end. */
+function endOfOpened(text: string): number {
+  const open: Record<string, number> = {')': 0, ']': 0, '}': 0};
+  const closing: Record<string, string> = {'(': ')', '[': ']', '{': '}'};
+  for (let at = 0; at < text.length; at += 1) {
+    const char = text[at];
+    if (char in closing) open[closing[char]] += 1;
+    else if (char in open && --open[char] < 0) return at;
+  }
+  return text.length;
 }
+
+/** The address without what is the sentence's: a bracket it did not open and all after it, and the marks at its end. */
+const addressIn = (found: string): string =>
+  found.slice(0, endOfOpened(found)).replace(/[.,;:!?'"*_~\u2018\u2019\u201c\u201d\u00ab\u00bb\u2026]+$/, '');
 
 const escapedWords = (text: string): string =>
   text
