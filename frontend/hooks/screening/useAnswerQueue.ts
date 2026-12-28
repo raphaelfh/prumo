@@ -25,9 +25,10 @@ import {answerQueueOf} from '@/lib/screening/answerQueues';
 import {answerErrorMessage, LEFT_FULL_TEXT} from '@/lib/screening/errors';
 import {hasFullTextStep} from '@/lib/screening/home';
 import {noticeText} from '@/lib/screening/notices';
-import {recordStatus} from '@/lib/screening/recordMode';
+import {isDoorOf, recordStatus} from '@/lib/screening/recordMode';
 import {inMyQueue} from '@/lib/screening/records';
 import {recordName} from '@/lib/screening/recordMeta';
+import type {ScreeningAiDifferenceRead} from '@/services/screeningAiService';
 import {
   fetchAssignment,
   submitArbitration,
@@ -110,6 +111,7 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
   const listKey = screeningKeys.records(projectId, phase);
   /** Of every record read, in any project. */
   const assignmentsKey = screeningKeys.assignment('').slice(0, -1);
+  const differencesKey = screeningKeys.aiDifferences(projectId);
   const written: Written = {phase, reads: new Map(), undoable: null};
   /** When the read of a query began, by its hash. */
   const begun = new Map<string, number>();
@@ -147,6 +149,12 @@ function connect(queryClient: QueryClient, projectId: string, phase: ScreeningPh
       queryClient.setQueriesData<ScreeningRecordsRead>(
         {queryKey: recordsKey},
         (data) => data && withWrites(data, written, before),
+      );
+      // Settled again, the record leaves what the AI put in Second look. A read on its way does not know it yet.
+      if (queryClient.getQueryData(differencesKey) === undefined) return;
+      void queryClient.cancelQueries({queryKey: differencesKey});
+      queryClient.setQueryData<ScreeningAiDifferenceRead[]>(differencesKey, (list) =>
+        list?.filter((one) => one.assignment_id !== read.id || isDoorOf(one.settle, read)),
       );
     },
     readList(anew) {

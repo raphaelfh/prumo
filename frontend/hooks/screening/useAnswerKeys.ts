@@ -49,6 +49,8 @@ export interface AnswerKeysOptions {
   onBack: () => void;
   /** Title/abstract, `1` to `9`: finds the words of the criterion with that number. At full text a digit only picks a reason. */
   onCriterion?: (number: number) => void;
+  /** Title/abstract: the AI match before the answer. At full text the viewer has `R`. */
+  onShowNow?: () => void;
   /** Hides the lines under the key terms, or shows them. It answers nothing. */
   onMarks?: () => void;
   onKeys: () => void;
@@ -169,6 +171,7 @@ export function useAnswerKeys(options: AnswerKeysOptions): AnswerKeys {
     ...bare('k', options.onPrevious),
     ...bare('b', options.onLookAgain),
     ...bare('h', options.onMarks),
+    ...bare('r', options.onShowNow),
     // Not through the guard: it answers nothing, and the next answer does not wait for it.
     ...DIGITS.flatMap((digit) => bare(digit, onCriterion && (() => onCriterion(Number(digit))))),
     ...bare('Escape', options.onBack),

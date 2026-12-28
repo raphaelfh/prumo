@@ -52,7 +52,7 @@ describe('L', () => {
     await setupPanel();
     await waitFor(() => expect(screen.getByRole('slider', {name: 'Line'})).toHaveFocus());
     // Nothing the AI found was asked for.
-    expect(new Set(ai.asked)).toEqual(new Set(['progress', 'offer']));
+    expect(new Set(ai.asked)).toEqual(new Set(['progress', 'offer', 'differences']));
     // A slider takes no text: Esc leaves Setup from it.
     fireEvent.keyDown(screen.getByRole('slider', {name: 'Line'}), {key: 'Escape'});
     await waitFor(() => expect(screen.queryByRole('complementary', {name: 'Setup'})).toBeNull());

@@ -48,8 +48,15 @@ export function inQueueOrder(rows: Row[]): Row[] {
 }
 
 /** What needs a second look, in both phases, title/abstract first and each in the queue's order. */
-export function secondLookRows(titleAbstract: Row[] = [], fullText: Row[] = []): Row[] {
-  return [titleAbstract, fullText].flatMap((rows) => inQueueOrder(rows.filter((row) => row.status === 'conflict')));
+export function secondLookRows(
+  titleAbstract: Row[] = [],
+  fullText: Row[] = [],
+  differences: readonly {assignment_id: string}[] = [],
+): Row[] {
+  const byAi = new Set(differences.map((one) => one.assignment_id));
+  return [titleAbstract, fullText].flatMap((rows) =>
+    inQueueOrder(rows.filter((row) => row.status === 'conflict' || byAi.has(row.assignment_id))),
+  );
 }
 
 /** The §5 row fields in wire order, except `phase` (a phase export needs no phase column) and `held_as_duplicate` and `selected_elsewhere` (passing states of the queue); the records payload carries no abstract. */

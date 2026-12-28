@@ -70,6 +70,7 @@ export const screeningRead = {
   keyMarks: 'Show or hide the lines under key terms',
   keyTerms: 'Key terms',
   keyLine: 'The line of the AI match',
+  keyShowNow: 'Show the AI match before you answer',
   keyCheck: 'Check or uncheck a row of All records',
   keyEnter: 'The main button',
   keyEsc: 'Leave this view, then go back',

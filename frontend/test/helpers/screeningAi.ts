@@ -81,7 +81,7 @@ export function serveAi(
     /** What the AI found waits for it. */
     hold: null as Promise<void> | null,
     /** The next request for what the AI found fails. */
-    fails: false,
+    fails: false as boolean | 'findings',
     /** The records whose result, or findings, were asked for, in order; with `!` by Show now. */
     askedResults: [] as string[],
     askedFindings: [] as string[],
@@ -94,9 +94,9 @@ export function serveAi(
     held.writes.push(await request.json());
     return held.refuseWrite?.() ?? ok(held.progress);
   };
-  const found = async (answer: () => unknown) => {
+  const found = async (what: 'results' | 'differences' | 'findings', answer: () => unknown) => {
     if (held.hold) await held.hold;
-    if (!held.fails) return ok(answer());
+    if (held.fails !== true && held.fails !== what) return ok(answer());
     held.fails = false;
     return HttpResponse.json({ok: false, error: {code: 'INTERNAL_ERROR', message: 'x'}}, {status: 500});
   };
@@ -104,17 +104,17 @@ export function serveAi(
     http.post(`${AI}/results`, async ({request}) => {
       const {assignment_ids: ids} = (await request.json()) as {assignment_ids: string[]};
       held.askedResults.push(...ids);
-      return found(() => ids.map((id) => ({assignment_id: id, state: 'hidden', ...held.results[id]})));
+      return found('results', () => ids.map((id) => ({assignment_id: id, state: 'hidden', ...held.results[id]})));
     }),
     http.post(`${AI}/differences`, () => {
       held.asked.push('differences');
-      return found(() => held.differences);
+      return found('differences', () => held.differences);
     }),
     http.post('*/api/v1/screening/assignments/:assignmentId/ai-findings', async ({params, request}) => {
       const {show_now: showNow} = (await request.json()) as {show_now: boolean};
       const id = params.assignmentId as string;
       held.askedFindings.push(showNow ? `${id}!` : id);
-      return found(() => held.findings[id] ?? {state: 'hidden', findings: []});
+      return found('findings', () => held.findings[id] ?? {state: 'hidden', findings: []});
     }),
     http.get(AI, () => {
       held.asked.push('progress');

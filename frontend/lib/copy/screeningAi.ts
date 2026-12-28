@@ -66,6 +66,14 @@ export const screeningAi = {
 
   // A record
   said: '{{record}}. AI match {{match}}.',
+  saidNow: 'AI match {{match}}.',
+  afterAnswer: 'AI match after you answer',
+  showNow: 'Show now',
+  showNowMarks: 'Show now marks your answer: AI seen before answering.',
+  willBeMarked: 'Your answer will be marked: AI seen before answering.',
+  seenBefore: 'AI seen before answering.',
+  inTitle: 'In the title.',
+  inAbstract: 'In the abstract.',
   aboveLine: 'Above the line',
   belowLine: 'Below the line',
   stateNotRead: 'The AI has not read this record.',

@@ -19,6 +19,7 @@ import {SidePanel, type SidePanelView} from '@/components/layout/SidePanel';
 import {Button} from '@/components/ui/button';
 import {KbdBadge} from '@/components/ui/kbd-badge';
 import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
+import type {RecordAi} from '@/hooks/screening/useRecordAi';
 import type {AiResultRecord} from '@/hooks/screening/useScreeningAi';
 import type {RecordTerms} from '@/hooks/screening/useRecordTerms';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
@@ -29,7 +30,7 @@ import {useSidePanel} from '@/hooks/useSidePanel';
 import {t} from '@/lib/copy';
 import type {AnswerQueueState} from '@/lib/screening/answerQueue';
 import {answerErrorMessage, answerFailure} from '@/lib/screening/errors';
-import {isAiMatchOn, lastRecord} from '@/lib/screening/home';
+import {isAiMatchOn, lastRecord, whoDecides} from '@/lib/screening/home';
 import {PLACE_PARAMS} from '@/lib/screening/place';
 import type {GivenReason} from '@/lib/screening/reasons';
 import {recordName} from '@/lib/screening/recordMeta';
@@ -43,6 +44,8 @@ import type {
   ScreeningRecordsRead,
 } from '@/services/screeningService';
 
+import {AboutMatch} from '../ai/Findings';
+import {MatchTop} from '../ai/MatchTop';
 import {NoteField, useDecisionNoteForm} from '../NoteField';
 import {FullTextBody} from '../fulltext/FullTextBody';
 import type {AddPdf} from '../fulltext/NoPdf';
@@ -54,7 +57,7 @@ import {MarkedText} from '../terms/MarkedText';
 import {SelectionMenu} from '../terms/SelectionMenu';
 import {SuggestKeyTerms} from '../terms/SuggestKeyTerms';
 import {TermLine} from '../terms/TermLine';
-import {MarksContext} from '../terms/termLines';
+import {AiLightContext, MarksContext} from '../terms/termLines';
 import {AnswerBar, type AnswerBarProps} from './AnswerBar';
 import type {Answer} from './AnswerMark';
 import {CriteriaView} from './CriteriaView';
@@ -107,17 +110,34 @@ export const answeredRow = (row: ScreeningRecordRow): AiResultRecord => ({
   answer: `${row.status}:${row.my_answered_at ?? ''}`,
 });
 
-/** What both record screens stand on: the queue, the list, the panel, the last record and the way to another address. */
-export function useRecordScreen({phase = 'title_abstract', projectId, config, views}: RecordScreenProps) {
+/**
+ * What both record screens stand on: the queue, the list, the panel, the last record and the way to another
+ * address. `opened`: the article of a record opened by its address. Where the person had answered it, Criteria
+ * is open, as what the AI found stands there.
+ */
+export function useRecordScreen(
+  {phase = 'title_abstract', projectId, config, views}: RecordScreenProps,
+  opened: string | null = null,
+) {
   const [, setSearchParams] = useSearchParams();
   const {queue, state} = useAnswerQueue(projectId, phase);
   const records = useScreeningRecords(projectId, phase, true);
   const cover = useIsPanelCover();
-  const panel = useSidePanel('screening-record', {start: CRITERIA_VIEW, openFirst: true});
-  const setup = useSetupPanel(panel);
   const hasLine = phase === 'title_abstract' && isAiMatchOn(config);
   /** What the AI found may be for this person. */
   const hasMatch = hasLine && config.can_review;
+  /** As the list first had it: an answer given here leaves the record. */
+  const [wasAnswered, setWasAnswered] = useState<boolean | null>(null);
+  const openedRow = opened === null ? undefined : records.data?.rows.find((row) => row.article_id === opened);
+  if (wasAnswered === null && openedRow) {
+    setWasAnswered(openedRow.my_decision !== null && openedRow.status !== 'waiting');
+  }
+  const panel = useSidePanel('screening-record', {
+    start: CRITERIA_VIEW,
+    openFirst: true,
+    needsStart: hasMatch && wasAnswered === true,
+  });
+  const setup = useSetupPanel(panel);
 
   const criteria = records.data?.inclusion_criteria && {
     inclusion: records.data.inclusion_criteria,
@@ -136,7 +156,7 @@ export function useRecordScreen({phase = 'title_abstract', projectId, config, vi
       label: t('screeningRead', 'keysView'),
       icon: Keyboard,
       shortcut: ['?'],
-      content: <KeysView phase={phase} hasLine={hasLine} />,
+      content: <KeysView phase={phase} hasLine={hasLine} hasShowNow={hasMatch && whoDecides(config).title_abstract !== 'two_people'} />,
     },
   ];
   const openView = panel.open ? otherViews.find(({id}) => id === panel.view) : undefined;
@@ -191,6 +211,8 @@ export function useRecordScreen({phase = 'title_abstract', projectId, config, vi
     go,
     lastShown,
     hasMatch,
+    /** Criteria, for what the AI found there. */
+    criteriaPlace: {lists: criteria, isOpen: isOpen(CRITERIA_VIEW), open: panel.toggle},
     headingRef,
     bodyRef,
     scrollBox,
@@ -209,6 +231,7 @@ interface RecordFrameProps {
   /** Changes each time a record opens or comes back: then the focus moves, and an opened empty note closes. */
   turn: number;
   terms: RecordTerms;
+  ai: RecordAi;
   /** Under the text; with a PDF, in Abstract and details. */
   children?: ReactNode;
   /**
@@ -241,7 +264,9 @@ interface RecordFrameProps {
 export function RecordFrame(props: RecordFrameProps) {
   return (
     <MarksContext value={props.terms.drawn}>
-      <Frame {...props} />
+      <AiLightContext value={props.ai.light}>
+        <Frame {...props} />
+      </AiLightContext>
     </MarksContext>
   );
 }
@@ -252,6 +277,7 @@ function Frame({
   unread,
   turn,
   terms,
+  ai,
   children,
   fullText,
   question,
@@ -324,7 +350,9 @@ function Frame({
     if (phase === 'title_abstract') {
       return (
         <div className="flex flex-col gap-3">
-          <CriteriaView criteria={criteria} terms={terms} />
+          <MatchTop key={read?.id} top={ai.top} showNow={ai.showNow} retry={ai.retry} buttonRef={ai.buttonRef} />
+          <CriteriaView criteria={criteria} terms={{...terms, onCriterion: ai.onCriterion}} findings={ai.findings} />
+          {ai.found && <AboutMatch found={ai.found} result={ai.result} />}
           {openTerms}
         </div>
       );

@@ -67,30 +67,36 @@ function whyClosed(read: ScreeningAssignmentRead, config: ScreeningConfigRead): 
   return t('screeningRead', 'closedAnswer');
 }
 
+/** Whether `settle` was served for the record as `read` has it. */
+export const isDoorOf = (settle: ScreeningAiSettle, read: ScreeningAssignmentRead): boolean =>
+  settle.by === 'answer'
+    ? settle.confirms_decision_id === read.my_decision?.id
+    : settle.seen_ruling_id === (read.ruling_id ?? null);
+
 export function recordMode(
   read: ScreeningAssignmentRead,
   config: ScreeningConfigRead,
   fullText?: {hasPdf: boolean},
   settle?: ScreeningAiSettle | null,
 ): RecordMode {
+  const door = settle && isDoorOf(settle, read) ? settle : null;
   const answerOf = (decision: ScreeningRecordRow['outcome'] | undefined) =>
     fullText ? (decision ?? undefined) : asAnswer(decision);
   const mine = answerOf(read.my_decision?.decision);
   if (read.can_change && mine) {
     if (!fullText) {
-      const confirms = settle?.by === 'answer' && settle.confirms_decision_id === read.my_decision?.id;
-      return {is: 'change', keep: mine, ...(confirms && {confirms: settle.confirms_decision_id})};
+      return {is: 'change', keep: mine, ...(door?.by === 'answer' && {confirms: door.confirms_decision_id})};
     }
     const offered = atFullText(fullText.hasPdf, mine);
     return {is: 'change', keep: mine, offered, ...withReason(mine, read.my_decision?.exclusion_reason)};
   }
-  const door = settle?.by === 'ruling' && settle.seen_ruling_id === (read.ruling_id ?? null);
-  if (read.can_resolve || door) {
+  const rules = door?.by === 'ruling';
+  if (read.can_resolve || rules) {
     const keep = answerOf(read.outcome?.decision);
     const on = {
       ruledOn: [read.my_decision, ...read.peer_decisions].flatMap((decision) => (decision ? [decision.id] : [])),
       seen: read.ruling_id,
-      ...(door && {door}),
+      ...(rules && {door: true}),
     };
     let offered: readonly Answer[] = ['exclude', 'include'];
     // A colleague may have had the file, or not: all three, with a PDF or without.

@@ -11,6 +11,7 @@ import {useEffect, useRef, useState} from 'react';
 import {useSetHeaderBack} from '@/contexts/HeaderActionsContext';
 import {useAnswerKeys} from '@/hooks/screening/useAnswerKeys';
 import {useQueueRecord} from '@/hooks/screening/useAnswerQueue';
+import {useRecordAi} from '@/hooks/screening/useRecordAi';
 import {useRecordTerms} from '@/hooks/screening/useRecordTerms';
 import {t} from '@/lib/copy';
 import {noticeText} from '@/lib/screening/notices';
@@ -44,6 +45,7 @@ function QueueRecord(props: RecordScreenProps) {
   const record = useQueueRecord(state);
   const read = open && record.data?.id === open.id ? record.data : null;
   const terms = useRecordTerms({projectId, criteria: screen.criteria, read, ahead: state.ahead});
+  const ai = useRecordAi({projectId, config, hasMatch: screen.hasMatch, read, terms, criteria: screen.criteriaPlace, headingRef});
 
   // `read` stays, so that its Back returns to the queue.
   const lookAgain = (articleId: string) => go(phase, {read: '1', article: articleId});
@@ -118,7 +120,8 @@ function QueueRecord(props: RecordScreenProps) {
     onPrevious: () => queue.step(-1),
     onLookAgain: lastShown ? () => lookAgain(lastShown.articleId) : undefined,
     onBack: goHome,
-    onCriterion: terms.onCriterion,
+    onCriterion: ai.onCriterion,
+    onShowNow: ai.onShowNow,
     onMarks: terms.toggleMarks,
     onKeys: screen.toggleKeys,
     onTerms: screen.toggleTerms,
@@ -142,6 +145,7 @@ function QueueRecord(props: RecordScreenProps) {
         unread={unread}
         turn={turn}
         terms={terms}
+        ai={ai}
         fullText={isFullText ? {hasPdf, titleAnswer} : undefined}
         question={
           isFullText
