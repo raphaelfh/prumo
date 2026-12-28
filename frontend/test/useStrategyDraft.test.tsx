@@ -85,7 +85,7 @@ describe('useStrategyDraft', () => {
     const api = serveStrategy(strategyRead());
     const {edit, draft} = await start();
     for (let i = 0; i < 10; i += 1) await edit(textStrategy(`q${i}`));
-    expect(draft().state).toBe('waiting');
+    expect(draft()).toMatchObject({state: 'waiting', unsaved: true, held: false});
     await tick(700);
     expect(api.puts).toHaveLength(0);
     await tick(100);
@@ -103,7 +103,7 @@ describe('useStrategyDraft', () => {
     await edit(textStrategy('first'));
     await tick(800);
     await settle();
-    expect(draft().state).toBe('saving');
+    expect(draft()).toMatchObject({state: 'saving', unsaved: true, held: false});
     await edit(textStrategy('second'));
     await tick(2000);
     await settle();
@@ -153,20 +153,6 @@ describe('useStrategyDraft', () => {
     expect(api.stored?.document).toMatchObject({query_text: 'mine'});
   });
 
-  it('an ordinary edit is not held, waiting or on its way', async () => {
-    const api = serveStrategy(strategyRead());
-    const {edit, draft} = await start();
-    const answer = api.hold();
-    await edit(textStrategy('mine'));
-    expect(draft()).toMatchObject({state: 'waiting', unsaved: true, held: false});
-    await tick(800);
-    await settle();
-    expect(draft()).toMatchObject({state: 'saving', unsaved: true, held: false});
-    answer();
-    await settle();
-    expect(draft()).toMatchObject({state: 'saved', held: false});
-  });
-
   it('after a failed save the draft is held until one succeeds, through further edits', async () => {
     const api = serveStrategy(strategyRead());
     const {edit, draft} = await start();
@@ -203,23 +189,6 @@ describe('useStrategyDraft', () => {
     expect(draft()).toMatchObject({unsaved: true, held: false});
   });
 
-  it('a conflict and a text the server refuses hold the draft', async () => {
-    const api = serveStrategy(strategyRead());
-    const {edit, draft} = await start();
-    act(() => draft().holdText(true));
-    expect(draft().held).toBe(true);
-    act(() => draft().holdText(false));
-    expect(draft().held).toBe(false);
-    api.stored = strategyRead(textStrategy('theirs'), 2);
-    await edit(textStrategy('mine'));
-    await tick(800);
-    await settle();
-    expect(draft()).toMatchObject({state: 'conflict', held: true});
-    act(() => takeTheirs(draft()));
-    await settle();
-    expect(draft().held).toBe(false);
-  });
-
   it('a refused save of a draft since edited back to the saved one leaves nothing unsaved', async () => {
     const api = serveStrategy(strategyRead());
     const {edit, draft} = await start();
@@ -247,8 +216,7 @@ describe('useStrategyDraft', () => {
     await edit(textStrategy('mine'));
     await tick(800);
     await settle();
-    expect(draft().state).toBe('conflict');
-    expect(draft().unsaved).toBe(true);
+    expect(draft()).toMatchObject({state: 'conflict', unsaved: true, held: true});
     expect(draft().conflict).toMatchObject({current: {row_version: 2}, yourQueryText: 'mine'});
     await edit(textStrategy('typed over'));
     await tick(5000);
@@ -435,14 +403,14 @@ describe('useStrategyDraft', () => {
     const api = serveStrategy(strategyRead());
     const {edit, draft} = await start();
     act(() => draft().holdText(true));
-    expect(draft().unsaved).toBe(true);
+    expect(draft()).toMatchObject({unsaved: true, held: true});
     await edit(textStrategy('asthma', {known_articles: known}));
     await tick(800);
     await settle();
     expect(api.puts[0].document).toMatchObject({query_text: 'asthma', known_articles: known});
     expect(draft().unsaved).toBe(true);
     act(() => draft().holdText(false));
-    expect(draft().unsaved).toBe(false);
+    expect(draft()).toMatchObject({unsaved: false, held: false});
   });
 
   it('an answer does not take the space just typed', async () => {
