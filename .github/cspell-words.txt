@@ -70,6 +70,7 @@ efetch
 eqdc
 extractor
 fastapi
+Federicci
 Fernet
 FHIR
 finalised
@@ -90,6 +91,7 @@ graphify
 graphifyy
 GROBID
 gunicorn
+Haddad
 healthcheck
 healthnumbers
 HIPAA
