@@ -53,9 +53,16 @@ export function serveTerms(of: KeyTermsRead | ((assignmentId: string) => KeyTerm
   return {asked};
 }
 
-/** The marked words on the page, in order, with the colour and style of their line. */
-export const marked = (within: ParentNode = document) =>
-  [...within.querySelectorAll<HTMLElement>('[data-key-term]')].map((mark) => {
+/** The marked words in the text, in order, with the colour and style of their line. */
+export const marked = (within: ParentNode = document) => lines(within, '[data-key-term-text] [data-key-term]');
+/** The same of the words listed beside the text. */
+export const listed = () => lines(document, 'p > [data-key-term]:not([data-key-term-text] *)');
+
+const lines = (within: ParentNode, words: string) =>
+  [...within.querySelectorAll<HTMLElement>(words)].map((mark) => {
     const colour = /(?:^|\s)decoration-(?!2|dashed)([a-z-]+)/.exec(mark.className)?.[1];
     return `${mark.textContent}: ${colour}${mark.className.includes('decoration-dashed') ? ' dashed' : ''}`;
   });
+
+/** The words of the lit criterion, in order. */
+export const lit = () => [...document.querySelectorAll('[data-key-term="lit"]')].map((mark) => mark.textContent);

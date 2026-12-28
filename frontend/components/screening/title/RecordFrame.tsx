@@ -46,6 +46,7 @@ import {QuestionHeading, ReasonQuestion} from '../fulltext/ReasonQuestion';
 import {decisionLabel, LoadingState, RecordHeading} from '../ScreeningParts';
 import {SetupButton} from '../SetupButton';
 import {MarkedText} from '../terms/MarkedText';
+import {TermLine} from '../terms/TermLine';
 import {MarksContext} from '../terms/termLines';
 import {AnswerBar, type AnswerBarProps} from './AnswerBar';
 import type {Answer} from './AnswerMark';
@@ -96,6 +97,11 @@ export function useRecordScreen({phase = 'title_abstract', projectId, config, vi
   const cover = useIsPanelCover();
   const panel = useSidePanel('screening-record', {start: CRITERIA_VIEW, openFirst: true});
 
+  const criteria = records.data?.inclusion_criteria && {
+    inclusion: records.data.inclusion_criteria,
+    exclusion: config.exclusion_reasons,
+  };
+
   const isOpen = (view: string) => panel.open && panel.view === view;
   const toggleView = (view: string) => (isOpen(view) ? panel.close() : panel.show(view));
 
@@ -140,6 +146,7 @@ export function useRecordScreen({phase = 'title_abstract', projectId, config, vi
     queue,
     state,
     records,
+    criteria,
     cover,
     panel,
     otherViews,
@@ -207,6 +214,7 @@ function Frame({
   read,
   unread,
   turn,
+  terms,
   children,
   fullText,
   question,
@@ -216,7 +224,7 @@ function Frame({
   decidesOn,
   line,
 }: RecordFrameProps) {
-  const {phase, projectId, config, queue, state, records, cover, panel, otherViews, isOpen, toggleView, headingRef, bodyRef} =
+  const {phase, projectId, config, queue, state, records, criteria, cover, panel, otherViews, isOpen, toggleView, headingRef, bodyRef} =
     screen;
   const retryRef = useRef<HTMLButtonElement>(null);
   const reloadRef = useRef<HTMLButtonElement>(null);
@@ -258,10 +266,6 @@ function Frame({
     queue.keepNote(note.id, text);
   };
 
-  const criteria = records.data?.inclusion_criteria && {
-    inclusion: records.data.inclusion_criteria,
-    exclusion: config.exclusion_reasons,
-  };
   // As `useAnswerKeys` holds its digits: no number changes under the person.
   const listed = useHeldWhile(asked, {criteria, reasons: read?.exclusion_reasons ?? [], given: fullText?.given});
   const questionId = useId();
@@ -272,7 +276,7 @@ function Frame({
   const criteriaIn = (asks: boolean) => {
     // Nothing while the read is on its way: an empty list would say that the protocol has no criteria.
     if (!criteria) return null;
-    if (phase === 'title_abstract') return <CriteriaView criteria={criteria} />;
+    if (phase === 'title_abstract') return <CriteriaView criteria={criteria} terms={terms} />;
     return (
       read &&
       listed.criteria && (
@@ -284,6 +288,7 @@ function Frame({
             asked={asks}
             headingId={questionId}
             onPick={(reason) => question?.onPick(reason)}
+            found={terms.found}
           />
           {fullText?.hasPdf && !asked && (
             <AbstractAndDetails article={read.article} given={children}>
@@ -350,11 +355,16 @@ function Frame({
         only={phase === 'full_text' ? 'title_abstract' : 'full_text'}
         className="border-b border-border/40 px-4 py-2"
       />
-      <div ref={bodyRef} className="@container/record flex min-h-0 flex-1 flex-col">
+      <div ref={bodyRef} className="@container/record relative flex min-h-0 flex-1 flex-col">
         {/* Another record is read from its top. With a PDF its viewer scrolls, not the page. */}
         <div key={read?.id} className={cn('min-h-0 flex-1', !(read && fullText?.hasPdf) && 'overflow-y-auto')}>
           {body}
         </div>
+        {terms.line && !isOpen(CRITERIA_VIEW) && (
+          <TermLine onGone={terms.dismiss} isOwnScroll={terms.isOwnScroll}>
+            {terms.line}
+          </TermLine>
+        )}
       </div>
       {((cover && isOpen(CRITERIA_VIEW)) || (asked && !isInPanel)) && (
         <CriteriaSheet

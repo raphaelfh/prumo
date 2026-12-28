@@ -33,6 +33,7 @@ beforeEach(() => {
 });
 
 const CFG = {...ONE, exclusion_reasons: ['Animal study']};
+const PROTOCOL_LISTS = {inclusion: ['Adults', 'Home care']};
 const recordOf = (n: number, article: Partial<ScreeningAssignmentRead['article']> = {}) => {
   const read = assignmentFor(listRow(n));
   return {...read, article: {...read.article, ...article}};
@@ -50,7 +51,7 @@ const MARKS = [
 describe('key terms in the text of a record', () => {
   it('underlines them in title and abstract by their element, and nowhere else', async () => {
     serveTerms();
-    backend({1: {article: recordOf(1, {...text, title: 'Barros title'}).article}});
+    backend({1: {article: recordOf(1, {...text, title: 'Barros title'}).article}}, PROTOCOL_LISTS);
     mount(CFG, 'title_abstract&read=1');
     await reading('Barros');
     await waitFor(() => expect(marked()).toEqual(MARKS));
@@ -59,7 +60,7 @@ describe('key terms in the text of a record', () => {
 
   it('leaves the text as it is: the same letters, no markup from it, nothing for a screen reader', async () => {
     serveTerms();
-    backend({1: {article: recordOf(1, text).article}});
+    backend({1: {article: recordOf(1, text).article}}, PROTOCOL_LISTS);
     mount(CFG, 'title_abstract&read=1');
     await reading('Barros');
     await waitFor(() => expect(marked()).toEqual(MARKS));
@@ -86,7 +87,7 @@ describe('key terms in the text of a record', () => {
 
   it('hides and shows the lines with H, once for a held key, and remembers it for the person', async () => {
     serveTerms();
-    backend({1: {article: recordOf(1, text).article}});
+    backend({1: {article: recordOf(1, text).article}}, PROTOCOL_LISTS);
     const {unmount} = mount(CFG, 'title_abstract&read=1');
     const heading = await reading('Barros');
     await waitFor(() => expect(marked()).toHaveLength(5));
@@ -114,7 +115,7 @@ describe('key terms in the text of a record', () => {
 
   it('says nothing when the terms do not load, and I still answers', async () => {
     const {asked} = serveTerms(() => null);
-    const {state} = backend({1: {article: recordOf(1, text).article}, 2: {}});
+    const {state} = backend({1: {article: recordOf(1, text).article}, 2: {}}, PROTOCOL_LISTS);
     mount(CFG, 'title_abstract&read=1');
     const heading = await reading('Barros');
     await waitFor(() => expect(asked).toContain('a1'));
@@ -131,7 +132,7 @@ describe('key terms in the text of a record', () => {
       a2: {...PROTOCOL, terms: [term('title')]},
     };
     const {asked} = serveTerms((id) => of[id]);
-    backend({1: {}, 2: {}});
+    backend({1: {}, 2: {}}, PROTOCOL_LISTS);
     mount(CFG, 'title_abstract&read=1');
     await reading('Barros');
     await waitFor(() => expect(marked()).toEqual(['Barros: muted-foreground']));
@@ -151,7 +152,7 @@ describe('key terms in the text of a record', () => {
 
   it('reads the terms again after an answer and after a change of who decides', async () => {
     const {asked} = serveTerms();
-    backend({1: {...CHANGEABLE}, 2: {}});
+    backend({1: {...CHANGEABLE}, 2: {}}, PROTOCOL_LISTS);
     mount(CFG, 'title_abstract&article=art1');
     await reading('Barros');
     await waitFor(() => expect(asked).toEqual(['a1']));

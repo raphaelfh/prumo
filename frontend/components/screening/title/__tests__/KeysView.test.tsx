@@ -22,6 +22,7 @@ describe('KeysView', () => {
       'Look again at the last record: B',
       'Next record, no answer: J',
       'Previous record, no answer: K',
+      'Find the words of a criterion: 1 to 9',
       'Show or hide the lines under key terms: H',
       'Check or uncheck a row of All records: Space',
       'The main button: Enter',
@@ -70,6 +71,6 @@ describe('KeysView', () => {
 
     await userEvent.click(single);
     expect(singleKeysOn()).toBe(true);
-    expect(rows()).toHaveLength(12);
+    expect(rows()).toHaveLength(13);
   });
 });

@@ -42,7 +42,7 @@ function QueueRecord(props: RecordScreenProps) {
   const note = (open && notes[open.id]) ?? '';
   const record = useQueueRecord(state);
   const read = open && record.data?.id === open.id ? record.data : null;
-  const terms = useRecordTerms({projectId, read, ahead: state.ahead});
+  const terms = useRecordTerms({projectId, criteria: screen.criteria, read, ahead: state.ahead});
 
   // `read` stays, so that its Back returns to the queue.
   const lookAgain = (articleId: string) => go(phase, {read: '1', article: articleId});
@@ -112,6 +112,7 @@ function QueueRecord(props: RecordScreenProps) {
     onPrevious: () => queue.step(-1),
     onLookAgain: lastShown ? () => lookAgain(lastShown.articleId) : undefined,
     onBack: goHome,
+    onCriterion: terms.onCriterion,
     onMarks: terms.toggleMarks,
     onKeys: screen.toggleKeys,
     scrollBox: isFullText ? screen.scrollBox : undefined,

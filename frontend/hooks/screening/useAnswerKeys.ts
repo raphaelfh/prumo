@@ -47,6 +47,8 @@ export interface AnswerKeysOptions {
   onPrevious?: () => void;
   onLookAgain?: () => void;
   onBack: () => void;
+  /** Title/abstract, `1` to `9`: finds the words of the criterion with that number. At full text a digit only picks a reason. */
+  onCriterion?: (number: number) => void;
   /** Hides the lines under the key terms, or shows them. It answers nothing. */
   onMarks?: () => void;
   onKeys: () => void;
@@ -154,6 +156,7 @@ export function useAnswerKeys(options: AnswerKeysOptions): AnswerKeys {
 
   const bare = (key: string, handler: (() => void) | undefined): Binding[] =>
     handler ? [{type: 'chord', key, ignoreRepeat: true, handler}] : [];
+  const onCriterion = options.reasons ? undefined : options.onCriterion;
   const enter = onRetry ?? (keep && (() => give(keep)));
   const answering = [
     ...ANSWER_KEYS.flatMap(([key, answer]) => bare(key, () => (reasons && answer === 'exclude' ? ask() : give(answer)))),
@@ -162,6 +165,8 @@ export function useAnswerKeys(options: AnswerKeysOptions): AnswerKeys {
     ...bare('k', options.onPrevious),
     ...bare('b', options.onLookAgain),
     ...bare('h', options.onMarks),
+    // Not through the guard: it answers nothing, and the next answer does not wait for it.
+    ...DIGITS.flatMap((digit) => bare(digit, onCriterion && (() => onCriterion(Number(digit))))),
     ...bare('Escape', options.onBack),
     ...bare('Enter', enter).map((binding) => ({...binding, yieldToControls: true})),
   ];
