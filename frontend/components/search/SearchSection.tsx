@@ -211,7 +211,8 @@ export function SearchSection({projectId}: {projectId: string}) {
     // No panel: PubMed's row says it, for as long as there is one.
     {panel: 'plan', run: planRun, source: 'pubmed', why: plannedRunMessage},
   ] as const;
-  // Another search is started or saved: what was told of an earlier run is over.
+  // Another search is started or saved: what was told of an earlier run is over. Opening a panel is
+  // neither for PubMed's row: what its press said stands until the next press or the next saved search.
   const forgetEndedRuns = (but?: RunFrom) => {
     for (const held of heldRuns) {
       if (held.panel !== shown && held.panel !== but) forgetRun(held.run);
@@ -248,12 +249,12 @@ export function SearchSection({projectId}: {projectId: string}) {
   const canReview = data?.can_review ?? false;
   const openPaste = () => {
     setSaved(null);
-    forgetEndedRuns();
+    forgetEndedRuns('plan');
     guard.open('paste');
   };
   const openBox = (text: string, note: string | null) => {
     setSaved(null);
-    forgetEndedRuns();
+    forgetEndedRuns('plan');
     guard.open('paste', () => setBox(({load}) => ({text, seed: text, load: load + 1, note})));
   };
 
@@ -278,12 +279,12 @@ export function SearchSection({projectId}: {projectId: string}) {
 
   const openRegister = () => {
     setSaved(null);
-    forgetEndedRuns();
+    forgetEndedRuns('plan');
     guard.open('register');
   };
 
   const openLogPanel = (prepare?: () => void) => {
-    forgetEndedRuns();
+    forgetEndedRuns('plan');
     guard.open('log', prepare);
   };
   // A saved panel has nothing to keep: opening again starts a new one.

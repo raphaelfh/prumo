@@ -219,7 +219,7 @@ describe('when it is not run', () => {
     expect(runs.bodies).toHaveLength(1);
   });
 
-  it('a run found too large at the press says its count and offers to split', async () => {
+  it('a run found too large at the press says its count, also once Split opened the box', async () => {
     const {runs} = start();
     const run = await runReady();
     runs.answer = () =>
@@ -233,6 +233,15 @@ describe('when it is not run', () => {
     expect(await row.findByRole('button', {name: 'Split and run in parts'})).toBeInTheDocument();
     await settle();
     expect(row.getByRole('button', {name: /^Run and import/})).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(row.getByRole('button', {name: 'Split and run in parts'}));
+    expect(await box()).toHaveValue(QUERY);
+    await settle();
+    expect(row.getByRole('alert')).toHaveTextContent('PubMed found 10,500 records. One search can bring in 9,999.');
+    const off = row.getByRole('button', {name: /^Run and import/});
+    expect(off).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(off);
+    await settle();
+    expect(runs.bodies).toHaveLength(1);
   });
 
   it("while a pasted run is busy the row's is off", async () => {
@@ -387,6 +396,38 @@ describe('what is said', () => {
     // No text for the box: the protocol keeps its own.
     await userEvent.click(within(screen.getByRole('banner')).getByRole('button', {name: 'Paste a PubMed query'}));
     expect(await box()).toHaveValue('');
+  });
+
+  it.each([
+    ['Paste a PubMed query', 'Paste a PubMed query'],
+    ['Log a search I already ran', 'Log a search I already ran'],
+    ['Search ClinicalTrials.gov', /ClinicalTrials\.gov/],
+  ])('a lost run stays said when "%s" opens its panel', async (opener, panel) => {
+    const {runs} = start();
+    const run = await runReady();
+    runs.answer = lostAnswer;
+    await userEvent.click(run);
+    await screen.findByRole('alert');
+    await userEvent.click(screen.getByRole('button', {name: opener}));
+    expect(await screen.findByRole('region', {name: panel})).toBeInTheDocument();
+    await settle();
+    expect((await inPubmed()).getByRole('alert')).toHaveTextContent('The search may have been saved');
+  });
+
+  it('a lost run is over once a pasted query was saved', async () => {
+    const {runs, storeRun} = start();
+    const run = await runReady();
+    runs.answer = lostAnswer;
+    await userEvent.click(run);
+    await screen.findByRole('alert');
+    await userEvent.click(screen.getByRole('button', {name: 'Paste a PubMed query'}));
+    await userEvent.type(await box(), 'wheeze');
+    await userEvent.click(screen.getByRole('button', {name: 'Check on PubMed'}));
+    const panel = within(await screen.findByRole('region', {name: 'Paste a PubMed query'}));
+    storeRun(newRow);
+    await userEvent.click(await panel.findByRole('button', {name: /Run and import/}));
+    await waitFor(() => expect(document.querySelector('[data-search-id="new"]')).toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
   it('nothing of the query is in a query key, the URL or storage', async () => {
