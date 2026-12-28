@@ -217,7 +217,9 @@ async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
         term_suggestions=await _term_suggestions(
             db, project_id, policy, waiting=title_abstract.waiting + full_text.waiting
         ),
-        screening_ai=await methods_counts(db, project_id, loaded, policy),
+        screening_ai=await methods_counts(
+            db, project_id, loaded, policy, waiting=title_abstract.waiting
+        ),
         search_term_suggestions=await ai_use(db, project_id),
         every_search_has_query=await every_search_has_query(db, project_id),
     )

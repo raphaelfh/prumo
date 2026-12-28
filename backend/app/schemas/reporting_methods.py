@@ -148,13 +148,17 @@ class MethodsAiPhase(BaseModel):
         description="Rulings that stand on records with an outcome, made by somebody who had "
         "seen a result of the record."
     )
-    second_look: MethodsAiSecondLook
+    second_look: MethodsAiSecondLook | None = Field(
+        description="Null while a title and abstract record waits for an answer, and while one "
+        "selected elsewhere was read and has no outcome: the figures before and after an answer "
+        "would tell what the AI found."
+    )
     full_text_answers_after: int = Field(
         description="Answers on reports with an outcome, by a person who had seen the title and "
         "abstract result of the record."
     )
     line: MethodsAiLine
-    agreement: MethodsAiAgreement
+    agreement: MethodsAiAgreement | None = Field(description="Null while `second_look` is.")
 
 
 class MethodsAiEarlierRun(BaseModel):

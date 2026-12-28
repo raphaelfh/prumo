@@ -1,7 +1,9 @@
 """What Methods says of the AI in title and abstract screening: a recount of rows at each read.
 
 The same for every member. An answer, a second look or an agreement counts only on a record that
-has an outcome, so no figure tells that a colleague answered one that still waits.
+has an outcome, so no figure tells that a colleague answered one that still waits. Agreement and
+the second look are held back from everybody while a record waits: read before and after one
+answer, they would tell what the AI found there.
 """
 
 from __future__ import annotations
@@ -45,9 +47,15 @@ _Views = dict[UUID, list[ViewRow]]
 
 
 async def methods_counts(
-    db: AsyncSession, project_id: UUID, loaded: LoadedAssignments, policy: ProjectPolicy
+    db: AsyncSession,
+    project_id: UUID,
+    loaded: LoadedAssignments,
+    policy: ProjectPolicy,
+    *,
+    waiting: int,
 ) -> MethodsScreeningAi | None:
-    """The AI facts of the project; ``None`` while no AI was ever let read here."""
+    """The AI facts of the project; ``None`` while no AI was ever let read here. ``waiting`` is
+    how many title and abstract records still wait for an answer."""
     earlier = [
         MethodsAiEarlierRun(
             ran_at=run.created_at, model=model_label(run.provider, run.model), records=run.records
@@ -58,13 +66,20 @@ async def methods_counts(
     if not used and not earlier:
         return None
     return MethodsScreeningAi(
-        title_abstract=await _title_abstract(db, project_id, loaded, policy) if used else None,
+        title_abstract=await _title_abstract(db, project_id, loaded, policy, waiting=waiting)
+        if used
+        else None,
         earlier_runs=earlier,
     )
 
 
 async def _title_abstract(
-    db: AsyncSession, project_id: UUID, loaded: LoadedAssignments, policy: ProjectPolicy
+    db: AsyncSession,
+    project_id: UUID,
+    loaded: LoadedAssignments,
+    policy: ProjectPolicy,
+    *,
+    waiting: int,
 ) -> MethodsAiPhase:
     repo = ScreeningAiRepository(db)
     records = loaded.states(TITLE_ABSTRACT, policy)
@@ -85,12 +100,18 @@ async def _title_abstract(
     further = await ScreeningRepository(db).answered_at_full_text(
         project_id=project_id, article_ids=[s.article_id for s in decided.values()]
     )
-    waiting = {
+    unsettled = {
         i
         for i, snapshot in decided.items()
         if snapshot.article_id not in further
         and speaking_against_the_exclusion(snapshot, readings.get(i, []), views[i]) is not None
     }
+    # One selected elsewhere waits for nobody, but whoever answers it would move the figures too.
+    held_back = waiting > 0 or any(
+        reading.outcome == "read"
+        for i in records.keys() - decided.keys()
+        for reading in readings.get(i, ())
+    )
     states = Counter(now.state for now in today.values())
     why = Counter(now.why_not_scored for now in today.values())
     read = sorted(
@@ -110,10 +131,10 @@ async def _title_abstract(
             s.ruling is not None and had_seen(views[i], s.ruling.decided_by, s.ruling.created_at)
             for i, s in decided.items()
         ),
-        second_look=_second_look(decided, given, views, waiting),
+        second_look=None if held_back else _second_look(decided, given, views, unsettled),
         full_text_answers_after=_full_text_after(loaded, policy, records, views),
         line=await _line(db, project_id, policy, identity),
-        agreement=_agreement(decided, today, views),
+        agreement=None if held_back else _agreement(decided, today, views),
     )
 
 
@@ -150,10 +171,10 @@ def _second_look(
     decided: dict[UUID, AssignmentSnapshot],
     given: dict[UUID, list[GivenAnswer]],
     views: _Views,
-    waiting: set[UUID],
+    unsettled: set[UUID],
 ) -> MethodsAiSecondLook:
-    counted: Counter[str] = Counter(waiting=len(waiting))
-    for i in decided.keys() - waiting:
+    counted: Counter[str] = Counter(waiting=len(unsettled))
+    for i in decided.keys() - unsettled:
         settled = [
             g
             for g in given[i]

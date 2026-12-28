@@ -14738,7 +14738,15 @@
       "MethodsAiPhase": {
         "properties": {
           "agreement": {
-            "$ref": "#/components/schemas/MethodsAiAgreement"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MethodsAiAgreement"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while `second_look` is."
           },
           "answers": {
             "$ref": "#/components/schemas/MethodsAiAnswers"
@@ -14809,7 +14817,15 @@
             "type": "integer"
           },
           "second_look": {
-            "$ref": "#/components/schemas/MethodsAiSecondLook"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MethodsAiSecondLook"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while a title and abstract record waits for an answer, and while one selected elsewhere was read and has no outcome: the figures before and after an answer would tell what the AI found."
           }
         },
         "required": [

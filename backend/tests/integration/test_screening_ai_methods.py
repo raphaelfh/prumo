@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.external_selection import ExternalSelection
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.screening_ai_repository import ScreeningAiRepository
 from app.services.screening_ai_reading import identity_now
@@ -203,6 +204,7 @@ async def _recount(db: AsyncSession, project: UUID) -> dict[str, Any]:
                 excluded = s.state.outcome.decision == "exclude"
                 n["fitted" if excluded == _against(last) else "not_fitted"] += 1
 
+    open_ = len(records) > len(decided)
     of_article = {s.article_id: i for i, s in records.items()}
     return {
         "read": n["read"],
@@ -210,14 +212,16 @@ async def _recount(db: AsyncSession, project: UUID) -> dict[str, Any]:
         "outdated": n["outdated"],
         "answers": {k: n[k] for k in ("before", "after", "changed_after")},
         "rulings_after": n["rulings_after"],
-        "second_look": {k: n[k] for k in ("kept", "changed", "waiting")},
+        "second_look": None if open_ else {k: n[k] for k in ("kept", "changed", "waiting")},
         "full_text_answers_after": sum(
             saw(of_article[r.article_id], d.reviewer_id, d.created_at)
             for r in reports.values()
             if r.state.outcome is not None
             for d in r.decisions
         ),
-        "agreement": {
+        "agreement": None
+        if open_
+        else {
             "fitted": n["fitted"],
             "not_fitted": n["not_fitted"],
             "lost_finding": n["lost"],
@@ -390,6 +394,20 @@ class _Story:
         if latest is not None and str(latest.id) != before:
             self.hand.append(value)
 
+    async def settle(self) -> None:
+        """Every record gets an outcome: two agree on the ones without an answer, and one of
+        the team rules on the others."""
+        policy = await load_policy(self.db, self.project)
+        loaded = await load_assignments(self.db, project_id=self.project, phase=TITLE_ABSTRACT)
+        for record, snapshot in loaded.states(TITLE_ABSTRACT, policy).items():
+            if snapshot.state.outcome is not None:
+                continue
+            if snapshot.decisions:
+                await add_ruling(self.db, record, MANAGER, "exclude")
+                continue
+            for person in self.people[: 1 if policy.title_abstract.current == "one_person" else 2]:
+                await add_decision(self.db, record, person, "exclude")
+
     async def leave(self) -> None:
         if len(self.people) > 2:
             gone = self.people.pop()
@@ -405,12 +423,22 @@ async def test_methods_equal_a_recount_of_the_rows(db_session: AsyncSession, see
     story = _Story(db_session, seed)
     await story.begin()
     told: list[str] = []
-    for _ in range(45):
+    for n in range(45):
         told.append(await story.step())
         facts = await _match(db_session, story.project)
         counted = await _recount(db_session, story.project)
         assert {k: facts[k] for k in counted} == counted, (seed, told)
         assert [m["value"] for m in facts["line"]["moves"]] == story.hand, (seed, told)
+        if n % 3:
+            continue
+        # What is held back while a record waits, had the last of them been answered now.
+        then = await db_session.begin_nested()
+        await story.settle()
+        facts = await _match(db_session, story.project)
+        counted = await _recount(db_session, story.project)
+        assert counted["second_look"] is not None and counted["agreement"] is not None
+        assert {k: facts[k] for k in counted} == counted, (seed, told, "settled")
+        await then.rollback()
 
 
 async def test_the_answers_after_the_match_are_told_from_those_before(
@@ -591,6 +619,66 @@ async def test_nothing_tells_that_a_colleague_answered(db_session: AsyncSession)
     assert await _match(db, project, MANAGER) == before
 
 
+@pytest.mark.parametrize("decides", ["one_person", "two_people"])
+async def test_what_the_ai_found_is_not_counted_while_a_record_waits(
+    db_session: AsyncSession, decides: str
+) -> None:
+    """Read before and after one answer, the figures would tell what the AI found there."""
+    db = db_session
+    project, records, run = await reading_project(db, [ABSTRACT] * 2, decides=decides)
+    people = [await add_member(db, project, "reviewer") for _ in range(2)]
+    viewer = await add_member(db, project, "viewer")
+    for record in records:
+        await store_reading(db, run, record)
+    await db.commit()
+
+    async def told() -> list[tuple[Any, Any]]:
+        read = [await _match(db, project, who) for who in (MANAGER, *people, viewer)]
+        return [(facts["second_look"], facts["agreement"]) for facts in read]
+
+    held_back = [(None, None)] * 4
+    assert await told() == held_back
+    for person in people if decides == "two_people" else people[:1]:
+        await add_decision(db, records[0], person, "exclude")
+    await db.commit()
+    assert await told() == held_back
+    if decides == "two_people":
+        for person, said in zip(people, ("exclude", "include"), strict=True):
+            await add_decision(db, records[1], person, said)
+            await db.commit()
+            assert await told() == held_back
+        await add_ruling(db, records[1], people[0], "exclude")
+    else:
+        await add_decision(db, records[1], people[1], "exclude")
+    await db.commit()
+    found = {"kept": 0, "changed": 0, "waiting": 2}
+    assert await told() == [(found, {"fitted": 0, "not_fitted": 2, "lost_finding": 0})] * 4
+
+
+@pytest.mark.parametrize("was_read", [False, True])
+async def test_a_record_selected_elsewhere_holds_the_figures_back_only_when_it_was_read(
+    db_session: AsyncSession, was_read: bool
+) -> None:
+    """Nobody is asked about it, but somebody may answer it."""
+    db = db_session
+    project, (record, chosen), run = await reading_project(db, [ABSTRACT] * 2)
+    await store_reading(db, run, record)
+    if was_read:
+        await store_reading(db, run, chosen)
+    article = await db.scalar(
+        text("SELECT article_id FROM screening_assignments WHERE id = :i"), {"i": str(chosen)}
+    )
+    db.add(
+        ExternalSelection(
+            project_id=project, article_id=article, source="Registry", created_by=MANAGER
+        )
+    )
+    await add_decision(db, record, MANAGER, "exclude")
+    await db.commit()
+    facts = await _match(db, project)
+    assert (facts["second_look"] is None, facts["agreement"] is None) == (was_read, was_read)
+
+
 async def test_not_scored_records_are_named_by_reason(db_session: AsyncSession) -> None:
     db = db_session
     project, records, run = await reading_project(db, [ABSTRACT, ABSTRACT, None, ABSTRACT])
@@ -616,7 +704,8 @@ async def test_old_pre_screens_are_named_once(db_session: AsyncSession) -> None:
     for record in records[:2]:
         await add_suggestion(db, old, record)
     await add_suggestion(db, old, records[2], outcome="failed")
-    await add_decision(db, records[0], MANAGER, "exclude")
+    for record in records:
+        await add_decision(db, record, MANAGER, "exclude")
     await db.commit()
     facts = await _facts(db, project)
     assert facts is not None and facts["title_abstract"] is None

@@ -9618,7 +9618,8 @@ export interface components {
         };
         /** MethodsAiPhase */
         MethodsAiPhase: {
-            agreement: components["schemas"]["MethodsAiAgreement"];
+            /** @description Null while `second_look` is. */
+            agreement: components["schemas"]["MethodsAiAgreement"] | null;
             answers: components["schemas"]["MethodsAiAnswers"];
             /** First Read At */
             first_read_at: string | null;
@@ -9653,7 +9654,8 @@ export interface components {
              * @description Rulings that stand on records with an outcome, made by somebody who had seen a result of the record.
              */
             rulings_after: number;
-            second_look: components["schemas"]["MethodsAiSecondLook"];
+            /** @description Null while a title and abstract record waits for an answer, and while one selected elsewhere was read and has no outcome: the figures before and after an answer would tell what the AI found. */
+            second_look: components["schemas"]["MethodsAiSecondLook"] | null;
         };
         /**
          * MethodsAiSecondLook
