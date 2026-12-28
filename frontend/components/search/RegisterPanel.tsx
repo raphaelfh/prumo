@@ -1,6 +1,6 @@
 /**
- * Pick concepts of the saved strategy, see what ClinicalTrials.gov finds, then
- * run them as a search of the project. Opening it reads the strategy and sends
+ * Pick concepts of the strategy in the protocol, else of the one in Search, see
+ * what ClinicalTrials.gov finds, then run them as a search of the project. Opening it reads the strategy and sends
  * nothing to the register; the picks are not kept, so closing asks nothing.
  */
 import {ChevronRight} from 'lucide-react';
@@ -19,6 +19,7 @@ import type {StrategyReading} from '@/hooks/search/useStrategyRead';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur} from '@/lib/dialogOpener';
 import {fill} from '@/lib/reporting/fill';
+import type {RegisterReading} from '@/lib/search/registerReading';
 import {
   isExpressionRefused,
   isStrategyChanged,
@@ -37,7 +38,13 @@ const MAX_STUDIES = 9_999;
 
 interface RegisterPanelProps {
   projectId: string;
+  /** The strategy whose concepts are offered, by `registerReading`. */
   reading: StrategyReading;
+  from: RegisterReading['from'];
+  /** Check and Run are off, and the ticks stay. */
+  held: boolean;
+  /** Reads the protocol and the searches again; only while the last read of one of them has failed. */
+  onAskAgain: (() => void) | null;
   /** Opens the Search view of the protocol. */
   onBuild: () => void;
   onLogIctrp: () => void;
@@ -49,7 +56,7 @@ interface RegisterPanelProps {
 }
 
 export function RegisterPanel(props: RegisterPanelProps) {
-  const {reading, run, onBuild, onLogIctrp, onClose} = props;
+  const {reading, from, run, onAskAgain, onBuild, onLogIctrp, onClose} = props;
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
@@ -71,6 +78,11 @@ export function RegisterPanel(props: RegisterPanelProps) {
           {t('common', 'close')}
         </Button>
       </div>
+      {page && strategy && (
+        <p className="max-w-[36em] text-muted-foreground">
+          {t('register', from === 'protocol' ? 'fromProtocol' : 'fromWorking')}
+        </p>
+      )}
 
       {!page ? (
         loadError ? (
@@ -83,7 +95,7 @@ export function RegisterPanel(props: RegisterPanelProps) {
           <StrategySkeleton />
         )
       ) : strategy?.mode === 'blocks' ? (
-        <ConceptSearch {...props} strategy={strategy} />
+        <ConceptSearch {...props} strategy={strategy} unreadId={onAskAgain ? `${id}-unread` : undefined} />
       ) : strategy ? (
         <p className="max-w-[36em]">{t('register', 'needsConcepts')}</p>
       ) : (
@@ -91,6 +103,22 @@ export function RegisterPanel(props: RegisterPanelProps) {
           <p>{t('register', 'noStrategy')}</p>
           <Button variant="link" size="xs" className="-ml-2" onClick={onBuild}>
             {t('strategy', 'build')}
+          </Button>
+        </div>
+      )}
+      {onAskAgain && (
+        <div role="alert" className="flex max-w-[36em] flex-wrap items-center gap-x-2 text-destructive">
+          <p id={`${id}-unread`}>{t('search', 'sourcesUnread')}</p>
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => {
+              // The button goes: the title takes the focus it held.
+              heading.current?.focus();
+              onAskAgain();
+            }}
+          >
+            {t('search', 'retry')}
           </Button>
         </div>
       )}
@@ -110,8 +138,14 @@ export function RegisterPanel(props: RegisterPanelProps) {
 const keyOf = ({strategy_version, concept_ids}: RegisterPick) =>
   JSON.stringify([strategy_version, [...concept_ids].sort()]);
 
-function ConceptSearch(props: RegisterPanelProps & {strategy: BlocksStrategy}) {
-  const {projectId, reading, strategy, run, onBuild, onStarted} = props;
+interface ConceptSearchProps extends RegisterPanelProps {
+  strategy: BlocksStrategy;
+  /** The id of the words that say why both buttons are off. */
+  unreadId: string | undefined;
+}
+
+function ConceptSearch(props: ConceptSearchProps) {
+  const {projectId, reading, held, strategy, unreadId, run, onBuild, onStarted} = props;
   const id = useId();
   const [picked, setPicked] = useState<string[]>([]);
   const check = useRegisterCheck(projectId);
@@ -171,7 +205,7 @@ function ConceptSearch(props: RegisterPanelProps & {strategy: BlocksStrategy}) {
     setPicked((current) => (on ? [...current, conceptId] : current.filter((one) => one !== conceptId)));
   };
   const sendCheck = () => {
-    if (!pick || check.isPending || run.isBusy) return;
+    if (!pick || held || check.isPending || run.isBusy) return;
     run.reset();
     setAskedRest(false);
     const turn = words.stop();
@@ -185,7 +219,7 @@ function ConceptSearch(props: RegisterPanelProps & {strategy: BlocksStrategy}) {
     });
   };
   const sendRun = () => {
-    if (!pick || run.isBusy) return;
+    if (!pick || held || run.isBusy) return;
     run.mutate(pick, {onSuccess: onStarted, onError: readAgainIfChanged});
   };
 
@@ -282,8 +316,9 @@ function ConceptSearch(props: RegisterPanelProps & {strategy: BlocksStrategy}) {
             size="sm"
             variant="outline"
             disabled={!canCheck}
-            // aria-disabled while busy: a disabled button would drop the focus it holds.
-            aria-disabled={check.isPending || run.isBusy}
+            // aria-disabled while busy or held: a disabled button would drop the focus it holds.
+            aria-disabled={held || check.isPending || run.isBusy}
+            aria-describedby={unreadId}
             onClick={sendCheck}
           >
             {t('register', check.isPending ? 'checking' : 'check')}
@@ -291,8 +326,8 @@ function ConceptSearch(props: RegisterPanelProps & {strategy: BlocksStrategy}) {
           <Button
             size="sm"
             disabled={!canRun}
-            aria-disabled={run.isBusy}
-            aria-describedby={reading.unsaved ? `${id}-unsaved` : tooMany ? `${id}-limit` : undefined}
+            aria-disabled={held || run.isBusy}
+            aria-describedby={unreadId ?? (reading.unsaved ? `${id}-unsaved` : tooMany ? `${id}-limit` : undefined)}
             onClick={sendRun}
           >
             {t('register', run.isBusy ? 'running' : 'run')}
@@ -337,7 +372,8 @@ function CheckResult({result, outdated, tooMany, limitId, regionRef, words, onBu
     <div className="space-y-2">
       <div ref={regionRef} role="status" className="space-y-1">
         {outdated && <p className="font-medium text-foreground">{t('register', 'outdated')}</p>}
-        <div className={cn('space-y-2', outdated && 'opacity-60')}>
+        {/* Ink, not opacity: what is about an earlier check still reads. */}
+        <div className={cn('space-y-2', outdated && '**:text-muted-foreground')}>
           <p className="font-medium tabular-nums text-foreground">{studies(result.count)}</p>
           {tooMany && (
             <div id={limitId} className="text-foreground">

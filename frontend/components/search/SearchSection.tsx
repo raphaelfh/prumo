@@ -32,6 +32,7 @@ import {focusableUntilBlur, returnFocus} from '@/lib/dialogOpener';
 import {searchState} from '@/lib/protocol/searchState';
 import {searchViewLink} from '@/lib/protocol/view';
 import {isLivePubmed, queryOnOffer, type QueryOnOffer} from '@/lib/search/queryOnOffer';
+import {registerReading} from '@/lib/search/registerReading';
 import {importUnderWay} from '@/lib/search/rowStatus';
 import {
   plannedRunMessage,
@@ -98,8 +99,9 @@ export function SearchSection({projectId}: {projectId: string}) {
   // False while Articles is shown: this view is kept under it.
   const active = useViewActive();
   const panel = searchParams.get('searchPanel');
-  // The strategy: the register panel searches its concepts, and one gives PubMed a row.
+  // The strategy in Search: one gives PubMed a row, and the register panel its concepts when the protocol holds none.
   const reading = useStrategyRead(projectId, true);
+  const register = registerReading(sources, state, reading, ask);
   // After *Start over* there is none, though the server still holds one.
   const working = reading.document ? reading.saved : null;
   // Until the protocol was read nobody knows whether it holds a query of its own.
@@ -193,7 +195,9 @@ export function SearchSection({projectId}: {projectId: string}) {
     latestRunSaved.current = runSaved;
   });
   // The words of a refused strategy are named by place: of another version there is nothing to name.
-  const sameStrategy = !reading.unsaved && registerRun.variables?.strategy_version === reading.saved?.row_version;
+  const sameStrategy =
+    !register.reading.unsaved &&
+    registerRun.variables?.strategy_version === register.reading.saved?.row_version;
   // Each run with the panel that says how it ended while open.
   const heldRuns = [
     {
@@ -206,7 +210,7 @@ export function SearchSection({projectId}: {projectId: string}) {
       panel: 'register',
       run: registerRun,
       source: 'clinicaltrials',
-      why: (error: Error) => registerErrorMessage(error, sameStrategy ? reading : {document: null}, 'run'),
+      why: (error: Error) => registerErrorMessage(error, sameStrategy ? register.reading : {document: null}, 'run'),
     },
     // No panel: PubMed's row says it, for as long as there is one.
     {panel: 'plan', run: planRun, source: 'pubmed', why: plannedRunMessage},
@@ -389,7 +393,9 @@ export function SearchSection({projectId}: {projectId: string}) {
       {canReview && shown === 'register' && (
         <RegisterPanel
           projectId={projectId}
-          reading={reading}
+          {...register}
+          // With no earlier answer the panel shows the read error, with a Try again of its own.
+          onAskAgain={state === 'failed' && sources.answered ? ask : null}
           onBuild={onSearch}
           onLogIctrp={() => logSource('ictrp', null)}
           run={registerRun}
@@ -527,8 +533,11 @@ export function SearchSection({projectId}: {projectId: string}) {
               )}
             </div>
           )}
-          {/* The searches have an alert of their own. PubMed's row says it while it offers a run. */}
-          {state === 'failed' && !isError && !(data.can_review && pubmedRow?.state === 'planned') && (
+          {/* The searches have an alert of their own. PubMed's row says it while it offers a run, the
+              register panel while it is open. */}
+          {state === 'failed' &&
+            !isError &&
+            !(data.can_review && (shown === 'register' || pubmedRow?.state === 'planned')) && (
             <div role="alert" className="flex flex-wrap items-center gap-x-2 text-destructive">
               <p>{t('search', 'sourcesUnread')}</p>
               <Button variant="ghost" size="xs" onClick={ask}>
