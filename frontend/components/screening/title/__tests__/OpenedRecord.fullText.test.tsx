@@ -47,6 +47,7 @@ import {
   live,
   mine,
   mount,
+  navigate,
   noAnswers,
   notSaved,
   noteField,
@@ -311,6 +312,30 @@ describe('Full text: the change of another record that was not saved', () => {
     expect(button('Retry')).toBeInTheDocument();
   });
 
+  it('an Exclude that had to wait for it is sent with its reason', async () => {
+    const {state} = backend({}, {texts: {1: {}, 2: changeable('exclude', 'Wrong dose'), 3: {}}});
+    state.refusals = [offline];
+    mount(ONE, 'full_text&read=1');
+    await reading('Barros');
+    key('e');
+    await asked();
+    key('4');
+    await screen.findByRole('button', {name: 'Retry'});
+    cleanup();
+    mount(ONE, 'full_text&list=1&article=art2');
+    await reading('Costa');
+    key('e');
+    await asked();
+    key('2');
+    await waitFor(() => expect(button('Retry')).toHaveFocus());
+    await userEvent.click(button('Retry'));
+    expect(await screen.findByText('Another answer had to be saved first. Send this one again.')).toBeInTheDocument();
+    expect(state.decisions).toMatchObject([{id: 'f1', exclusion_reason: 'Other'}]);
+    await userEvent.click(button('Retry'));
+    await waitFor(() => expect(state.decisions).toHaveLength(2));
+    expect(state.decisions[1]).toMatchObject({id: 'f2', decision: 'exclude', exclusion_reason: 'Animal study'});
+  });
+
   it('a question that is open when it fails closes, and Retry has the focus', async () => {
     let release = () => {};
     const {state} = backend({}, {texts: {1: changeable('include'), 2: {}}});
@@ -467,7 +492,7 @@ describe('Full text: a record that takes no answer', () => {
     mount(TWO, 'full_text&article=art1');
     await reading('Barros');
     expect(screen.getByText('Excluded')).toBeInTheDocument();
-    expect(screen.getByText('Two people agreed, so this record is closed.')).toBeInTheDocument();
+    expect(screen.getByText('Two people agreed, so this record is closed. Reason: Wrong dose')).toBeInTheDocument();
     await nothingIsSent(state);
     await openDetails();
     expect(screen.getByRole('region', {name: 'Reasons'})).toHaveTextContent('YouWrong doseAnaWrong dose');
@@ -490,7 +515,7 @@ describe('Full text: a record that takes no answer', () => {
     await reading('Barros');
     await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(screen.getByText('Excluded')).toBeInTheDocument();
-    expect(screen.getByText('Only reviewers can answer.')).toBeInTheDocument();
+    expect(screen.getByText('Only reviewers can answer. Reason: Wrong dose')).toBeInTheDocument();
     if (hasPdf) await openDetails();
     expect(screen.getByRole('region', {name: 'Reasons'})).toHaveTextContent('OutcomeWrong dose');
     for (const name of ['Add PDF', 'Note', 'Undo']) expect(screen.queryByRole('button', {name})).toBeNull();
@@ -667,6 +692,24 @@ describe('Full text: settling', () => {
     expect(screen.getByText('Bo and Ana chose different reasons')).toBeInTheDocument();
     key('i');
     await waitFor(() => expect(state.rulings).toMatchObject([{decision: 'include', ruled_on_decision_ids: ['d1', 'd2']}]));
+  });
+});
+
+describe('One article opened in one phase, then in the other', () => {
+  it('starts with a closed note, and takes an answer', async () => {
+    const {state} = backend({1: {}}, {texts: {1: {}}});
+    mount(ONE, 'title_abstract&article=art1');
+    await reading('Barros');
+    await userEvent.click(button('Note'));
+    await userEvent.type(noteField(), 'dose unclear');
+    act(() => void navigate('?tab=screening&screeningTab=full_text&article=art1'));
+    expect(await screen.findByText('The PDF')).toBeInTheDocument();
+    await reading('Barros');
+    expect(screen.queryByLabelText('Note (optional)')).toBeNull();
+    key('e');
+    await asked();
+    key('2');
+    await waitFor(() => expect(state.decisions).toMatchObject([{id: 'f1', decision: 'exclude', exclusion_reason: 'Animal study'}]));
   });
 });
 

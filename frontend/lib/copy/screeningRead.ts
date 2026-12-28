@@ -53,6 +53,7 @@ export const screeningRead = {
   closedAgreed: 'Two people agreed, so this record is closed.',
   closedOthers: 'Other reviewers screen this record.',
   closedViewer: 'Only reviewers can answer.',
+  closedReason: '{{sentence}} Reason: {{reason}}',
   otherNotSaved: 'Another answer had to be saved first. Send this one again.',
   recordGone: 'That record is no longer here, or you may not open it.',
   notes: 'Notes',

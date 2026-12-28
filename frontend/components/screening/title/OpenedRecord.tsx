@@ -310,7 +310,16 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
             selectedElsewhere={row.selected_elsewhere}
           />
         </span>
-        {mode.sentence && <p className="line-clamp-2 leading-5">{mode.sentence}</p>}
+        {mode.sentence && (
+          // The reason comes last: a long one is cut, never the sentence.
+          <p className="line-clamp-2 leading-5 wrap-anywhere">
+            {isFullText && read.outcome?.exclusion_reason
+              ? t('screeningRead', 'closedReason')
+                  .replace('{{sentence}}', mode.sentence)
+                  .replace('{{reason}}', () => read.outcome!.exclusion_reason!)
+              : mode.sentence}
+          </p>
+        )}
         {undoThis}
       </div>
     );
