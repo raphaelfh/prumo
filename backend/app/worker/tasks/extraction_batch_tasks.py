@@ -11,19 +11,21 @@ from app.core.logging import get_logger
 from app.models.extraction_attempt import ExtractionAttempt
 from app.worker._runner import run_task
 from app.worker.celery_app import celery_app
+from app.worker.publish import publish
 from app.worker.tasks.extraction_tasks import run_section_extraction_task
 
 logger = get_logger(__name__)
 
 
-def enqueue_attempt(attempt: ExtractionAttempt, batch_id: UUID) -> None:
+async def enqueue_attempt(attempt: ExtractionAttempt, batch_id: UUID) -> None:
     """Queue one article's attempt; its success or FINAL failure re-advances the batch.
 
     ``link_error`` fires once, after retries are exhausted (Celery skips
     errbacks on RETRY), and a retry re-sends both callbacks.
     """
     advance = advance_extraction_batch.si(str(batch_id))
-    run_section_extraction_task.apply_async(
+    await publish(
+        run_section_extraction_task,
         args=(attempt.request_payload, str(attempt.owner_id), None),
         kwargs={"attempt_id": str(attempt.id)},
         task_id=attempt.job_id,
@@ -49,13 +51,15 @@ def advance_extraction_batch(
     run_task(run)
 
 
-def kick_batch(batch_id: UUID, *, reenqueue_stale: bool = False) -> None:
+async def kick_batch(batch_id: UUID, *, reenqueue_stale: bool = False) -> None:
     """Enqueue one advance of a COMMITTED batch. Never raises: a failed kick
     leaves the batch reading stalled, and Resume recovers it."""
     try:
-        advance_extraction_batch.delay(str(batch_id), reenqueue_stale)
-    except Exception:
-        logger.exception("extraction_batch.kick_failed", batch_id=str(batch_id))
+        await publish(advance_extraction_batch, (str(batch_id), reenqueue_stale))
+    except Exception as exc:
+        logger.error(
+            "extraction_batch.kick_failed", batch_id=str(batch_id), error_type=type(exc).__name__
+        )
 
 
 # ``rate_limit=None`` in the decorator CANNOT express "no rate limit":

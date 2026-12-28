@@ -80,7 +80,7 @@ async def start_suggestion(
     if document.mode == "text" or all(c.id != body.concept_id for c in document.concepts):
         raise StrategyChangedError()
     await db.commit()  # ends the read: the probe and the quota are calls to Redis
-    if not queue_health.is_worker_alive():
+    if not await queue_health.worker_alive():
         raise QueueUnavailableError
     spend(SUGGESTIONS, "suggest", user_id)
     spend(SUGGESTIONS_HOURLY, "suggest", user_id)

@@ -72,9 +72,9 @@ async def spend_a_run(db: AsyncSession, user_id: UUID, source: str) -> None:
     # Ends the transaction the role was read in: what follows waits on the network.
     await db.commit()
     if source == "pubmed":
-        ensure_import_can_start()
+        await ensure_import_can_start()
     else:
-        ensure_queue_ready()
+        await ensure_queue_ready()
     spend(RUNS, "run", user_id)
 
 

@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
@@ -25,6 +26,7 @@ from app.services.screening_ai_run_service import ScreeningAiRunService
 from app.services.screening_errors import ScreeningStateError
 from app.worker import queue_health
 from app.worker.tasks import screening_ai_tasks
+from tests.fakes.queue import published
 from tests.integration.conftest import SEED
 from tests.integration.helpers.screening_ai_fixtures import add_suggestion, make_run, request
 from tests.integration.helpers.screening_fixtures import (
@@ -56,7 +58,9 @@ def kicks(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[UUID]]:
     so this patch is the one it sees.
     """
     sent: list[UUID] = []
-    monkeypatch.setattr(screening_ai_tasks, "kick_screening_ai_run", sent.append)
+    monkeypatch.setattr(
+        screening_ai_tasks, "kick_screening_ai_run", AsyncMock(side_effect=sent.append)
+    )
     monkeypatch.setattr(queue_health, "is_queue_available", lambda: True)
     monkeypatch.setattr(engine_credentials, "availability_map", _available)
     yield sent
@@ -505,7 +509,7 @@ async def test_a_broker_error_on_the_kick_leaves_the_run_readable(
     def boom(*_a: Any, **_k: Any) -> None:
         raise ConnectionError("broker down")
 
-    monkeypatch.setattr(screening_ai_tasks.advance_screening_ai_run, "delay", boom)
+    monkeypatch.setattr(screening_ai_tasks.advance_screening_ai_run, "apply_async", published(boom))
 
     response = await request(db_session, MANAGER, "POST", _prescreen(project_id))
 
@@ -535,7 +539,7 @@ async def test_the_kick_runs_after_the_commit_and_sees_the_run_on_another_connec
         finally:
             await engine.dispose()
 
-    def kick(_run_id: UUID) -> None:
+    async def kick(_run_id: UUID) -> None:
         with ThreadPoolExecutor(max_workers=1) as pool:
             seen.append(pool.submit(asyncio.run, count_runs()).result())
 

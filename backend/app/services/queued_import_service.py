@@ -79,9 +79,9 @@ class ImportRunNotFoundError(Exception):
     """No run with that id was requested by the caller in that project."""
 
 
-def ensure_queue_ready() -> None:
+async def ensure_queue_ready() -> None:
     """503 when the queue does not answer."""
-    if not queue_health.is_queue_available():
+    if not await queue_health.queue_available():
         raise ImportQueueUnavailableError()
 
 
@@ -163,8 +163,8 @@ class QueuedImportService(ABC, Generic[ClientT, RecordT, MatchT]):
     @abstractmethod
     def _log_unavailable(self, sync_run_id: UUID, failed_batches: int, exc: Exception) -> None: ...
 
-    def _ensure_can_start(self) -> None:
-        ensure_queue_ready()
+    async def _ensure_can_start(self) -> None:
+        await ensure_queue_ready()
 
     # -- the run -----------------------------------------------------------
 
@@ -172,7 +172,7 @@ class QueuedImportService(ABC, Generic[ClientT, RecordT, MatchT]):
         self, project_id: UUID, requester_id: UUID, search: ImportSearch | None = None
     ) -> UUID:
         """Write the ``pending`` run the worker will fill, and its search; flush only."""
-        self._ensure_can_start()
+        await self._ensure_can_start()
         run = await self._runs.create_run(
             project_id=project_id,
             requested_by_user_id=requester_id,
@@ -190,15 +190,17 @@ class QueuedImportService(ABC, Generic[ClientT, RecordT, MatchT]):
         project_id: UUID,
         sync_run_id: UUID,
         error_code: ImportRunErrorCode | None = None,
+        unstarted: bool = False,
     ) -> str | None:
-        """Fail a live run; a missing, foreign or terminal run is left untouched.
+        """Fail a live run; a missing, foreign or terminal run is left untouched, and with
+        ``unstarted`` one that a task already took.
 
         Returns the run's status afterwards (``None`` when there is no run).
         """
         run = await self._runs.run_in_project(sync_run_id, project_id=project_id, for_update=True)
         if run is None:
             return None
-        if run.status in LIVE_RUN_STATUSES:
+        if run.status == "pending" or (run.status in LIVE_RUN_STATUSES and not unstarted):
             summary = {"error_code": error_code} if error_code else None
             await self._runs.update_counts(run, {}, "failed", failure_summary=summary)
         return run.status

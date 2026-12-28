@@ -47,7 +47,7 @@ class _RecordingQueue:
     def __init__(self) -> None:
         self.calls: list[UUID] = []
 
-    def __call__(self, attempt: ExtractionAttempt, _batch_id: UUID) -> None:
+    async def __call__(self, attempt: ExtractionAttempt, _batch_id: UUID) -> None:
         self.calls.append(attempt.id)
 
 

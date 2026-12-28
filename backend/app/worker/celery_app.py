@@ -43,6 +43,9 @@ celery_app.conf.update(
     enable_utc=True,
     # Result settings
     result_expires=3600,  # 1 hour
+    # Celery waits 120 s for a result store that says nothing.
+    redis_socket_connect_timeout=1.0,
+    redis_socket_timeout=5.0,
     # Task execution
     task_acks_late=True,
     task_reject_on_worker_lost=True,

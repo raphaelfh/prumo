@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -38,7 +38,7 @@ _URL = "/api/v1/projects/{pid}/articles/import/ris"
 @pytest.fixture(autouse=True)
 def _no_broker(monkeypatch: pytest.MonkeyPatch) -> None:
     """An import asks for a duplicate check; these tests queue nothing."""
-    monkeypatch.setattr(duplicate_tasks, "kick_duplicate_check", MagicMock())
+    monkeypatch.setattr(duplicate_tasks, "kick_duplicate_check", AsyncMock())
 
 
 @pytest_asyncio.fixture

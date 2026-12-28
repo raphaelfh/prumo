@@ -109,7 +109,7 @@ class _World:
         async def reviewer(db: object, project_id: UUID, user_sub: UUID) -> None:  # noqa: ARG001
             world.calls.append("guard")
 
-        def kick(batch_id: UUID, *, reenqueue_stale: bool = False) -> None:
+        async def kick(batch_id: UUID, *, reenqueue_stale: bool = False) -> None:
             world.calls.append("kick")
             world.kicks.append((batch_id, reenqueue_stale))
 

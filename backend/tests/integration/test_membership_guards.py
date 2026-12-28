@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncGenerator
+from unittest.mock import AsyncMock
 from uuid import UUID
 
 import pytest
@@ -533,43 +534,27 @@ async def test_cancel_export_rejects_non_owner(
     """Cancel must refuse to revoke a job the caller did not start.
 
     We simulate the start path having recorded a different owner in Redis
-    by monkeypatching the lookup helper; the underlying ``Redis`` and
-    ``celery_app`` calls would otherwise need a real broker.
+    by monkeypatching the lookup helper; Redis and the queue would otherwise
+    need a real broker.
     """
     from app.api.v1.endpoints import articles_export as ae
-    from app.worker.celery_app import celery_app
+    from app.worker.publish import Job
 
     job_id = str(uuid.uuid4())
     owner_user_id = str(uuid.uuid4())  # not the outsider
 
     monkeypatch.setattr(ae, "_lookup_export_owner", lambda _jid: owner_user_id)
 
-    revoked: list[str] = []
-
-    class _FakeResult:
-        state = "PENDING"
-        result = None
-
-        def __init__(self, *args, **kwargs):
-            pass
-
-    # AsyncResult is imported at call time inside cancel_export; patch the
-    # canonical class object so the local rebinding inherits the fake.
-    import celery.result as celery_result_mod
-
-    monkeypatch.setattr(celery_result_mod, "AsyncResult", _FakeResult)
-
-    def _fake_revoke(jid, terminate=False):  # noqa: ARG001
-        revoked.append(jid)
-
-    monkeypatch.setattr(celery_app.control, "revoke", _fake_revoke)
+    revoke = AsyncMock()
+    monkeypatch.setattr(ae, "read_job", AsyncMock(return_value=Job("PENDING", None)))
+    monkeypatch.setattr(ae, "revoke_job", revoke)
 
     res = await db_client.delete(f"/api/v1/articles-export/status/{job_id}")
     assert res.status_code == 200, res.text  # envelope-style failure
     body = res.json()
     assert body["ok"] is False
     assert body["error"]["code"] == "FORBIDDEN"
-    assert revoked == []
+    revoke.assert_not_awaited()
 
 
 # =================== #86: Zotero sync membership-revocation gap ===================

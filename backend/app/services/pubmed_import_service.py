@@ -35,11 +35,11 @@ class NcbiEmailMissingError(AppError):
         )
 
 
-def ensure_import_can_start() -> None:
+async def ensure_import_can_start() -> None:
     """503 when PubMed is not configured, then when the queue does not answer."""
     if not (settings.NCBI_EMAIL or "").strip():
         raise NcbiEmailMissingError()
-    ensure_queue_ready()
+    await ensure_queue_ready()
 
 
 class PubmedImportService(QueuedImportService[PubMedClient, ET.Element, UUID]):
@@ -49,8 +49,8 @@ class PubmedImportService(QueuedImportService[PubMedClient, ET.Element, UUID]):
     unavailable_code = "NCBI_UNAVAILABLE"
     fetch_error = PubMedFetchError
 
-    def _ensure_can_start(self) -> None:
-        ensure_import_can_start()
+    async def _ensure_can_start(self) -> None:
+        await ensure_import_can_start()
 
     async def dry_run(self, project_id: UUID, pmids: Sequence[str]) -> PubmedDryRunRead:
         """Count what an import would do; reads the project's articles, writes nothing."""

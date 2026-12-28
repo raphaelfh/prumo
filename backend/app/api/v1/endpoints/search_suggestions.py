@@ -115,7 +115,7 @@ async def start_search_suggestion(
         )
     except QueueUnavailableError:
         return queue_unavailable_response(str(trace_id))
-    queued = not started.waiting or kick_search_suggestion(started.run_id)
+    queued = not started.waiting or await kick_search_suggestion(started.run_id)
     # A run that was already there may have its first message in the queue: it stays open,
     # and its deadline ends it should that message be lost.
     if started.new and not queued:
