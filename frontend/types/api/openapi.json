@@ -23317,6 +23317,12 @@
             ],
             "title": "Exclusion Reason"
           },
+          "from_sorted_list": {
+            "default": false,
+            "description": "The caller's own sorted list brought this record. Only the caller's first answer on a record counts for it; without effect at full text.",
+            "title": "From Sorted List",
+            "type": "boolean"
+          },
           "rationale": {
             "anyOf": [
               {

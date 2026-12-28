@@ -13362,6 +13362,12 @@ export interface components {
             decision: "include" | "exclude" | "maybe" | "not_retrieved";
             /** Exclusion Reason */
             exclusion_reason?: string | null;
+            /**
+             * From Sorted List
+             * @description The caller's own sorted list brought this record. Only the caller's first answer on a record counts for it; without effect at full text.
+             * @default false
+             */
+            from_sorted_list: boolean;
             /** Rationale */
             rationale?: string | null;
         };

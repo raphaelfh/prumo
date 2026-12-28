@@ -74,6 +74,7 @@ from app.services.screening_assignment_states import (
     selected_without_outcome,
 )
 from app.services.screening_errors import ScreeningStateError, not_configured
+from app.services.screening_order_service import ScreeningOrderService
 from app.services.screening_outcome import (
     CurrentDecision,
     CurrentRuling,
@@ -379,15 +380,16 @@ class ScreeningReviewService:
             raise ScreeningStateError(
                 ApiErrorCode.SCREENING_REVIEWER_CAP, "This record already has all its reviewers."
             )
+        first = await self.screening.first_answer(
+            assignment_id=assignment_id, reviewer_id=reviewer_id
+        )
         ai_id = await suggestion_to_record(
             self.db,
             assignment=ref,
             caller=Caller.of(
                 reviewer_id,
                 await screening_roles(self.db, ref.project_id, reviewer_id),
-                seated=await self.screening.has_answered(
-                    assignment_id=assignment_id, reviewer_id=reviewer_id
-                ),
+                seated=first is not None,
             ),
             claimed_id=body.ai_suggestion_id,
         )
@@ -399,8 +401,27 @@ class ScreeningReviewService:
             body.rationale,
             ai_suggestion_id=ai_id,
             ai_visible_at_decision=ai_id is not None,
+            sorting_version=(
+                await self._sorting_version(ref, reviewer_id, body)
+                if first is None
+                else first.sorting_version
+            ),
         )
         return await self._read(ref, reviewer_id, policy)
+
+    async def _sorting_version(
+        self, ref: ScreeningAssignmentRef, reviewer_id: UUID, body: ScreeningDecisionCreate
+    ) -> int | None:
+        """What sorted the list that brought the record to the caller's first answer on it.
+
+        The client says only that a sorted list did; the version is the server's own. A later
+        answer repeats the first one's, which alone tells how the record came.
+        """
+        if ref.phase != TITLE_ABSTRACT:
+            return None
+        if not body.from_sorted_list:
+            return 0
+        return await ScreeningOrderService(self.db).stored_version(ref.project_id, reviewer_id)
 
     async def _check_reason(
         self,

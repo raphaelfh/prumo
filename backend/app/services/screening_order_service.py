@@ -43,6 +43,11 @@ class ScreeningOrderService:
     def __init__(self, db: AsyncSession) -> None:
         self.repo = ScreeningOrderRepository(db)
 
+    async def stored_version(self, project_id: UUID, person_id: UUID) -> int:
+        """The version that sorted the person's stored order, on or off now; 0 without one."""
+        state = await self.repo.state(project_id=project_id, person_id=person_id)
+        return 0 if state is None or state.version is None else state.version
+
     async def ask_if_due(self, project_id: UUID, person_id: UUID) -> bool:
         """Ask for a learning when one is due; flush only. True: the caller must kick after
         its commit."""

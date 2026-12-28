@@ -39,6 +39,7 @@ from app.services.screening_review_service import (
     ScreeningReviewService,
 )
 from app.utils.rate_limiter import limiter
+from app.worker.tasks.screening_order_tasks import sort_if_due
 
 router = APIRouter()
 
@@ -239,7 +240,10 @@ async def post_screening_decision(
             status_code=status.HTTP_404_NOT_FOUND, detail=_ASSIGNMENT_NOT_FOUND
         ) from exc
     await db.commit()
-    return ApiResponse.success(assignment, trace_id=getattr(request.state, "trace_id", None))
+    response = ApiResponse.success(assignment, trace_id=getattr(request.state, "trace_id", None))
+    if ref.phase == "title_abstract":
+        await sort_if_due(db, ref.project_id, user_sub)
+    return response
 
 
 @router.post(

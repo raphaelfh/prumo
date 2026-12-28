@@ -1,8 +1,9 @@
 """One person's own order of the title/abstract records: when it is asked for, what it learns
-from, and that nothing of a colleague enters it. On real Postgres.
+from, the mark it leaves on an answer, and that nothing of a colleague enters it. On real
+Postgres.
 
-``ScreeningOrderService`` is called directly; the last tests run the Celery task itself, on a
-committed project.
+``ScreeningOrderService`` is called directly, the routes over HTTP; the last tests run the
+Celery task itself, on a committed project.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ import pytest
 from sqlalchemy import delete, insert, select, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from app.main import app
 from app.models.article import Article
 from app.models.screening import FULL_TEXT, ScreeningDecision, ScreeningOrder
 from app.repositories import screening_order_repository
@@ -32,6 +34,7 @@ from app.worker.celery_app import celery_app
 from app.worker.tasks import screening_order_tasks
 from tests.integration.conftest import SEED
 from tests.integration.helpers.outdated_statistics import outdated_statistics, rereads
+from tests.integration.helpers.screening_ai_fixtures import request
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
@@ -40,6 +43,7 @@ from tests.integration.helpers.screening_fixtures import (
     make_screening_article,
     queue_order,
     remove_duplicate,
+    set_policy,
     withdraw_decision,
 )
 from tests.integration.helpers.shared_fixtures import make_project, throwaway_project
@@ -580,6 +584,149 @@ def test_the_task_has_its_own_rate_and_is_never_retried() -> None:
     assert celery_app.amqp.router.route({}, task.name)["queue"].name == "imports"
 
 
+# --- The mark on the answer ------------------------------------------------------
+
+
+@pytest.fixture
+def kicks(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """What the routes would have sent to the queue."""
+    kick = MagicMock()
+    monkeypatch.setattr(screening_order_tasks, "kick_sorting", kick)
+    return kick
+
+
+async def _post(
+    db: AsyncSession, assignment_id: UUID, decision: str = "include", *, by: UUID = ME, **body: Any
+) -> dict[str, Any]:
+    path = f"/api/v1/screening/assignments/{assignment_id}/decisions"
+    response = await request(db, by, "POST", path, {"decision": decision, **body})
+    assert response.status_code == 200, response.text
+    data: dict[str, Any] = response.json()["data"]
+    return data
+
+
+async def _marks(db: AsyncSession, assignment_id: UUID, *, by: UUID = ME) -> list[int | None]:
+    """``sorting_version`` of the person's answers on the record, oldest first."""
+    stmt = (
+        select(ScreeningDecision.sorting_version)
+        .where(
+            ScreeningDecision.assignment_id == assignment_id,
+            ScreeningDecision.reviewer_id == by,
+            ScreeningDecision.decision != "withdrawn",
+        )
+        .order_by(ScreeningDecision.created_at, ScreeningDecision.id)
+    )
+    return list((await db.execute(stmt)).scalars())
+
+
+@pytest.mark.usefixtures("kicks")
+async def test_without_a_stored_order_no_answer_came_from_one(records: Records) -> None:
+    said, silent = await records.add(2)
+    await _post(records.db, said, from_sorted_list=True)
+    await _post(records.db, silent)
+
+    assert await _marks(records.db, said) == [0]
+    assert await _marks(records.db, silent) == [0]
+
+
+@pytest.mark.usefixtures("kicks")
+async def test_the_mark_is_the_version_of_my_own_order_on_or_off(records: Records) -> None:
+    await records.first_order()
+    await _set(records.db, records.project_id, version=7)
+    colleague = await add_member(records.db, records.project_id, "reviewer")
+    marked, silent, off, theirs = await records.add(4)
+
+    await _post(records.db, marked, from_sorted_list=True)
+    await _post(records.db, silent)
+    await _post(records.db, theirs, by=colleague, from_sorted_list=True)
+    await _set(records.db, records.project_id, is_on=False)
+    await _post(records.db, off, from_sorted_list=True)
+
+    assert await _marks(records.db, marked) == [7]
+    assert await _marks(records.db, silent) == [0]
+    assert await _marks(records.db, off) == [7], "it was on screen when sorting was turned off"
+    assert await _marks(records.db, theirs, by=colleague) == [0], "they have no order"
+
+
+async def test_full_text_has_no_mark_and_asks_for_nothing(
+    records: Records, kicks: MagicMock
+) -> None:
+    await set_policy(
+        records.db, records.project_id, title_abstract="one_person", full_text="one_person"
+    )
+    await records.first_order()
+    [record] = await records.answered(1, "include")
+    [report] = await enroll_articles(
+        records.db, records.project_id, [records.articles[record]], by=ME, phase=FULL_TEXT
+    )
+    await records.answered(AGAIN_EVERY, "exclude")
+
+    await _post(records.db, report, from_sorted_list=True)
+
+    assert await _marks(records.db, report) == [None]
+    kicks.assert_not_called()
+
+
+@pytest.mark.usefixtures("kicks")
+async def test_only_the_first_answer_says_how_the_record_came(records: Records) -> None:
+    await records.first_order()
+    from_sorted, from_random, before = await records.add(3)
+
+    given = await _post(records.db, from_sorted, from_sorted_list=True)
+    undo = {"phase": "title_abstract", "decision_id": given["my_decision"]["id"]}
+    path = f"/api/v1/projects/{records.project_id}/screening/undo"
+    undone = await request(records.db, ME, "POST", path, undo)
+    assert undone.status_code == 200, undone.text
+    await _post(records.db, from_sorted, "exclude")
+    await _post(records.db, from_random)
+    await _post(records.db, from_random, "exclude", from_sorted_list=True)
+    await records.answer([before], "include")
+    await _post(records.db, before, "exclude", from_sorted_list=True)
+
+    assert await _marks(records.db, from_sorted) == [SORTING_VERSION] * 2
+    assert await _marks(records.db, from_random) == [0, 0]
+    assert await _marks(records.db, before) == [None, None], "given before orders were recorded"
+
+
+@pytest.mark.usefixtures("kicks")
+async def test_the_first_answer_is_my_own_and_not_a_colleagues(records: Records) -> None:
+    await set_policy(records.db, records.project_id, title_abstract="two_people")
+    colleague = await add_member(records.db, records.project_id, "reviewer")
+    await records.first_order()
+    [record] = await records.add(1)
+
+    await _post(records.db, record, by=colleague)
+    await _post(records.db, record, from_sorted_list=True)
+
+    assert await _marks(records.db, record) == [SORTING_VERSION]
+
+
+@pytest.mark.usefixtures("kicks")
+async def test_the_same_answer_twice_stores_one_row_whatever_the_mark(records: Records) -> None:
+    await records.first_order()
+    [record] = await records.add(1)
+
+    await _post(records.db, record)
+    await _post(records.db, record, from_sorted_list=True)
+
+    assert await _marks(records.db, record) == [0]
+
+
+def test_no_response_has_the_mark() -> None:
+    assert "sorting_version" not in str(app.openapi())
+
+
+async def test_the_answer_that_makes_it_due_kicks_once(records: Records, kicks: MagicMock) -> None:
+    await records.answered(5, "exclude")
+    await records.answered(4, "include")
+    last, after = await records.add(2)
+
+    await _post(records.db, last)
+    await _post(records.db, after)
+
+    kicks.assert_called_once_with(records.project_id, ME)
+
+
 # --- The task, on a committed project ------------------------------------------
 
 
@@ -673,6 +820,27 @@ async def test_a_task_that_breaks_leaves_the_old_order_and_is_asked_for_again(
             await _set(s, project_id, requested_at=row.requested_at - timedelta(minutes=5))
             await s.commit()
         assert await _ask(session_factory, project_id)
+
+
+@pytest.mark.parametrize("fails", ["the check", "the broker"])
+async def test_an_answer_is_stored_and_returned_when_its_sorting_fails(
+    session_factory: Factory, monkeypatch: pytest.MonkeyPatch, fails: str
+) -> None:
+    ask = AsyncMock(return_value=True)
+    if fails == "the check":
+        ask = AsyncMock(side_effect=RuntimeError("while asking"))
+    monkeypatch.setattr(ScreeningOrderService, "ask_if_due", ask)
+    monkeypatch.setattr(queue_health, "is_queue_available", lambda: False)
+    async with _committed(session_factory) as project_id:
+        async with session_factory() as s:
+            [record] = await Records(s, project_id).add(1)
+            await s.commit()
+            data = await _post(s, record)
+
+        ask.assert_awaited_once()
+        assert data["my_decision"]["decision"] == "include"
+        async with session_factory() as s:
+            assert await _marks(s, record) == [0]
 
 
 # --- Size -----------------------------------------------------------------------

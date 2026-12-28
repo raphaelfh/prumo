@@ -43,6 +43,7 @@ class OrderState:
 
     is_on: bool
     learned_through: datetime | None
+    version: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,9 +89,9 @@ class ScreeningOrderRepository:
         self.db = db
 
     async def state(self, *, project_id: UUID, person_id: UUID) -> OrderState | None:
-        stmt = select(ScreeningOrder.is_on, ScreeningOrder.learned_through).where(
-            _own(project_id, person_id)
-        )
+        stmt = select(
+            ScreeningOrder.is_on, ScreeningOrder.learned_through, ScreeningOrder.version
+        ).where(_own(project_id, person_id))
         row = (await self.db.execute(stmt)).one_or_none()
         return None if row is None else OrderState(*row)
 

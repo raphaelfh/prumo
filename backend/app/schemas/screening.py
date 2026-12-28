@@ -222,6 +222,13 @@ class ScreeningDecisionCreate(BaseModel):
             "the suggestion the caller may see, and refuses (409) an id that is not that one."
         ),
     )
+    from_sorted_list: bool = Field(
+        default=False,
+        description=(
+            "The caller's own sorted list brought this record. Only the caller's first answer on "
+            "a record counts for it; without effect at full text."
+        ),
+    )
 
     @model_validator(mode="after")
     def _reason_only_on_exclude(self) -> Self:
