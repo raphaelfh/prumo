@@ -26,6 +26,7 @@ import {
   word,
   STRATEGY_URL,
 } from '@/test/helpers/searchHarness';
+import {DISCLOSURE_TRIGGER} from '@/components/search/disclosure';
 import {server} from '@/test/mocks/server';
 import {patchStrategyDraft, type StrategySession} from '@/stores/strategyDrafts';
 
@@ -139,6 +140,8 @@ describe('RegisterPanel', () => {
     await waitFor(() => expect(screen.getAllByText('40 studies')).toHaveLength(7));
     expect(button('Show the expression')).toBeInTheDocument();
     await press('Show the expression');
+    // Muted grey is too weak on the fill of an open button.
+    expect(button('Show the expression')).toHaveClass(...DISCLOSURE_TRIGGER.split(' '));
     expect(screen.getByText('("heart failure") AND ("readmission")')).toBeInTheDocument();
   });
 
