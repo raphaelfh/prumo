@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {answerFor, answerNews, differingRows, isTicked, sameLabel, sourceLabel, whyUnticked} from '@/lib/duplicates/groups';
+import {answerFor, answerNews, differingRows, isTicked, sameLabel, sourceLabel, whyAlike, whyUnticked} from '@/lib/duplicates/groups';
 import {groupCopy, group} from '@/test/helpers/duplicateGroups';
 
 const NONE = new Map<string, boolean>();
@@ -117,6 +117,27 @@ describe('whyUnticked', () => {
     expect(whyUnticked(FOUR, moved)).toBe("Looks like 'Old copy', already removed, not like the kept one");
     const unsent = groupCopy('d', {direct: false, joined_through: {article_id: 'z', title: 'Far copy', removed: false}});
     expect(whyUnticked(FOUR, unsent)).toBe("Looks like 'Far copy', not like the kept one");
+  });
+});
+
+describe('whyAlike', () => {
+  const why = (match_label: string | null | undefined) => whyAlike(groupCopy('a', {match_label}));
+
+  it('says that a translated title matched, since the titles shown differ', () => {
+    expect(why('translated_title')).toBe('The translated title is the same');
+  });
+
+  it.each(['pmid', 'doi_title', 'title', 'doi_only', 'similar_title'])('says nothing of %s, which the fields show', (label) => {
+    expect(why(label)).toBeNull();
+  });
+
+  it('says nothing of the kept one, nor when an older server sends no label', () => {
+    expect(why(null)).toBeNull();
+    expect(why(undefined)).toBeNull();
+  });
+
+  it.each(['isbn', 'constructor'])('says a whole sentence of %s, a label it does not know', (label) => {
+    expect(why(label)).toBe('This may be a copy of the kept one');
   });
 });
 

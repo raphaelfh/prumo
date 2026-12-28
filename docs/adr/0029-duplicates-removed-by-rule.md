@@ -1,6 +1,6 @@
 ---
 status: accepted
-last_reviewed: 2026-12-26
+last_reviewed: 2026-12-27
 owner: '@raphaelfh'
 adr_number: '0029'
 ---
@@ -76,7 +76,7 @@ Every step appends a verdict; no row is edited or deleted.
 ### After a merge
 
 - **Second look.** A decided record whose removed copy holds an answer on the other side reads as a conflict until somebody rules on it with the copy merged in. When that record is itself removed later, its ruling speaks for the copies it settled. Differences at title and abstract stop counting once the kept record has a full-text answer.
-- **Hold-out.** While a group waits, a copy that matches the kept record directly waits outside the queue of a phase, as long as the kept one is in that phase. For this the kept one is chosen without looking at answers (extraction data, PDF, abstract, identifier, oldest); otherwise a colleague's answer would move records in somebody's queue and tell them of it. Nothing is held on pairs stored by a check on other rules. It blocks nothing: a held copy can be opened and answered, and PRISMA counts it as not yet screened.
+- **Hold-out.** While a group waits, a copy that matches the kept record directly waits outside the queue of a phase, as long as the kept one is in that phase. For this the kept one is chosen without looking at answers (extraction data, PDF, abstract, identifier, oldest); otherwise a colleague's answer would move records in somebody's queue and tell them of it. Nothing is held on pairs stored by a check of version 1, which stored them already moved, so the copy may share nothing with the kept record. The pairs of a later version hold until the next check replaces them, so a new rule version puts no copy back in a queue. It blocks nothing: a held copy can be opened and answered, and PRISMA counts it as not yet screened.
 
 ### Rule versions
 
