@@ -1,6 +1,6 @@
 /** What PubMed says of the saved query, all concepts together, and the run of it as a search of the project. */
 import {ChevronRight} from 'lucide-react';
-import {useEffect, useEffectEvent, useId, useRef, type ReactNode} from 'react';
+import {useEffect, useEffectEvent, useId, useLayoutEffect, useRef, type ReactNode, type RefObject} from 'react';
 
 import {PubmedCheckResult} from '@/components/search/PubmedCheckResult';
 import {PubmedCredit} from '@/components/search/PubmedCredit';
@@ -11,7 +11,7 @@ import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {SECTION_HEADING} from '@/components/ui/typography';
 import type {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
-import type {StrategyCheck} from '@/hooks/search/useStrategyCheck';
+import {isOutdated, type StrategyCheck} from '@/hooks/search/useStrategyCheck';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import type {TermCounts} from '@/hooks/search/useTermCounts';
 import type {OnUnfinished} from '@/hooks/search/useUnfinished';
@@ -21,6 +21,7 @@ import {focusableUntilBlur} from '@/lib/dialogOpener';
 import {checkFailureMessage, isStrategyChanged, runErrorMessage, splitAdvice} from '@/lib/search/searchErrors';
 import {runLabel} from '@/lib/search/sources';
 import {hasQuery} from '@/lib/search/strategyDocument';
+import {cn} from '@/lib/utils';
 
 interface StrategyCheckPaneProps {
   projectId: string;
@@ -28,7 +29,8 @@ interface StrategyCheckPaneProps {
   check: StrategyCheck;
   /** The saved query being asked about; `null`: nothing to ask. */
   queryText: string | null;
-  counts: TermCounts;
+  /** `closed`: why *Count again* cannot be pressed now, or `null`. */
+  counts: TermCounts & {closed: string | null};
   canReview: boolean;
   /** The Search view is on screen: hidden, no records are asked for. */
   visible: boolean;
@@ -39,16 +41,34 @@ interface StrategyCheckPaneProps {
   protocolSlot?: ReactNode;
   /** The slot holds the filled button: the run is the second one. */
   primaryInSlot?: boolean;
+  paneRef: RefObject<HTMLElement | null>;
+}
+
+/** A row that may go with the focus in it: the pane takes it first. */
+function FocusHandedOn({paneRef, children}: {paneRef: RefObject<HTMLElement | null>; children: ReactNode}) {
+  const row = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = row.current;
+    // Runs while the row is still in the page.
+    return () => {
+      if (node?.contains(document.activeElement)) focusableUntilBlur(paneRef.current)?.focus();
+    };
+  }, [paneRef]);
+  return (
+    <div ref={row} className="flex flex-wrap items-center gap-x-2">
+      {children}
+    </div>
+  );
 }
 
 export function StrategyCheckPane(props: StrategyCheckPaneProps) {
-  const {projectId, draft, check, queryText, counts, canReview, visible, run, onUnfinished, protocolSlot, primaryInSlot} =
+  const {projectId, draft, check, queryText, counts, canReview, visible, run, onUnfinished, protocolSlot, primaryInSlot, paneRef} =
     props;
   const titleId = useId();
   const reasonId = useId();
   const limitId = useId();
+  const countsId = useId();
   const outdatedId = useId();
-  const pane = useRef<HTMLElement>(null);
   const {document, saved} = draft;
   const {result, failed, checking} = check;
   const blocks = document?.mode === 'blocks';
@@ -65,7 +85,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
     if (editing) dropAnswer();
   }, [editing]);
 
-  const outdated = result !== undefined && (draft.unsaved || check.askedText !== queryText);
+  const outdated = isOutdated(check, queryText, draft.unsaved);
   const reason = draft.unsaved
     ? 'runClosedUnsaved'
     : outdated || checking
@@ -75,7 +95,7 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
   const tooMany = reason === null && result !== undefined && result.count > result.limit;
   /** These buttons go as they are pressed: the pane takes the focus first. */
   const askAgain = (ask: () => void) => {
-    focusableUntilBlur(pane.current)?.focus();
+    focusableUntilBlur(paneRef.current)?.focus();
     ask();
   };
 
@@ -93,102 +113,124 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
 
   return (
     <aside
-      ref={pane}
+      ref={paneRef}
       aria-labelledby={titleId}
-      // First in one column; second and in sight beside the concepts, never taller than the
-      // view it scrolls in. The padding keeps focus rings inside what scrolls.
-      className="order-first min-w-0 max-w-[36em] space-y-2 @[56.25rem]/strategy:sticky @[56.25rem]/strategy:top-2 @[56.25rem]/strategy:order-none @[56.25rem]/strategy:-ml-2 @[56.25rem]/strategy:max-h-[calc(100cqh-1rem)] @[56.25rem]/strategy:overflow-y-auto @[56.25rem]/strategy:py-1 @[56.25rem]/strategy:pl-2 @[56.25rem]/strategy:pr-1"
+      // Under the concepts in one column; beside them it stays in sight, never taller than the
+      // view it scrolls in. The padding keeps focus rings inside what scrolls. In one column, with the bar
+      // (`TotalBar`), it fills the pane, so that *See them* always brings its title to the top.
+      className={cn(
+        canReview && 'min-h-[100cqh]',
+        'min-w-0 max-w-[36em] space-y-6 @[56rem]/strategy:sticky @[56rem]/strategy:min-h-0 @[56rem]/strategy:top-2 @[56rem]/strategy:-ml-2 @[56rem]/strategy:max-h-[calc(100cqh-1rem)] @[56rem]/strategy:overflow-y-auto @[56rem]/strategy:py-1 @[56rem]/strategy:pl-2 @[56rem]/strategy:pr-1',
+      )}
     >
-      <h2 id={titleId} className={SECTION_HEADING}>
-        {t('strategy', blocks ? 'paneTitle' : 'paneTitleText')}
-      </h2>
-      {!canReview && <p className="text-muted-foreground">{t('protocolSearch', 'onlyReviewers')}</p>}
-      {canReview && queryText === null && !hasQuery(document) && (
-        <p className="text-muted-foreground">{t('strategy', 'nothingToCheck')}</p>
-      )}
-      {checking && (
-        <p role="status" className="text-muted-foreground">
-          {t('strategy', 'checkingPubmed')}
-        </p>
-      )}
-      {result && (
-        <PubmedCheckResult
-          result={result}
-          askedAt={check.askedAt}
-          outdated={outdated ? t('strategy', 'resultOutdated') : null}
-          outdatedId={outdatedId}
-          limitId={limitId}
-          split={split}
-        />
-      )}
-      {failed && (
-        <div className="flex flex-wrap items-center gap-x-2">
-          <p role="status" className="text-foreground">
-            {checkFailureMessage(failed)}
+      <div className="space-y-2 [@media(pointer:coarse)]:space-y-3">
+        <h2 id={titleId} className={SECTION_HEADING}>
+          {t('strategy', blocks ? 'paneTitle' : 'paneTitleText')}
+        </h2>
+        {!canReview && <p className="text-muted-foreground">{t('protocolSearch', 'onlyReviewers')}</p>}
+        {canReview && queryText === null && !hasQuery(document) && (
+          <p className="text-muted-foreground">{t('strategy', 'nothingToCheck')}</p>
+        )}
+        {checking && (
+          <p role="status" className="text-muted-foreground">
+            {t('strategy', 'checkingPubmed')}
           </p>
-          <Button variant="ghost" size="xs" onClick={() => askAgain(check.checkAgain)}>
-            {t('strategy', 'checkAgain')}
-          </Button>
-        </div>
-      )}
-      {protocolSlot}
-      {canReview && counts.canCountAgain && (
-        <Button variant="ghost" size="xs" onClick={() => askAgain(counts.countAgain)}>
-          {t('strategy', 'countAgain')}
-        </Button>
-      )}
-      {saved?.query_text && (
-        <Collapsible>
-          <CollapsibleTrigger asChild>
-            <Button variant="ghost" size="xs" className="group -ml-2 text-muted-foreground">
-              <ChevronRight
-                className="transition-transform group-data-[state=open]:rotate-90"
-                strokeWidth={1.5}
-                aria-hidden="true"
-              />
-              {t('search', 'showQuery')}
-            </Button>
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <p className="max-h-64 overflow-y-auto whitespace-pre-wrap">{saved.query_text}</p>
-          </CollapsibleContent>
-        </Collapsible>
-      )}
-      {canReview && run.error && (
-        <p role="alert" className="text-destructive">
-          {runErrorMessage(run.error, split)}
-        </p>
-      )}
-      {canReview && queryText !== null && result && !failed && (
-        <div className="space-y-1">
-          <Button
-            size="sm"
-            variant={primaryInSlot ? 'outline' : 'default'}
-            disabled={reason !== null || tooMany}
-            // aria-disabled while busy: a disabled button would drop the focus it holds.
-            aria-disabled={run.isBusy}
-            aria-describedby={reason ? reasonId : tooMany ? limitId : undefined}
-            onClick={send}
-          >
-            {runLabel(result.count, run.isBusy)}
-          </Button>
-          {reason && (
-            <p id={reasonId} className="text-muted-foreground">
-              {t('strategy', reason)}
+        )}
+        {result && (
+          <PubmedCheckResult
+            result={result}
+            askedAt={check.askedAt}
+            outdated={outdated ? t('strategy', 'resultOutdated') : null}
+            outdatedId={outdatedId}
+            limitId={limitId}
+            split={split}
+          />
+        )}
+        {failed && (
+          <div className="flex flex-wrap items-center gap-x-2">
+            <p role="status" className="text-foreground">
+              {checkFailureMessage(failed)}
             </p>
-          )}
-        </div>
-      )}
-      {canReview && run.data && (
-        <div className="flex flex-wrap items-center gap-x-2">
-          <p role="status" className="text-foreground">
-            {run.data.import_status === 'failed' ? t('search', 'savedNotStarted') : t('protocolSearch', 'searchSaved')}
+            <Button variant="ghost" size="xs" onClick={() => askAgain(check.checkAgain)}>
+              {t('strategy', 'checkAgain')}
+            </Button>
+          </div>
+        )}
+        {protocolSlot}
+        {canReview && counts.canCountAgain && (
+          <FocusHandedOn paneRef={paneRef}>
+            <Button
+              variant="ghost"
+              size="xs"
+              // Not disabled: it can hold the focus.
+              aria-disabled={counts.closed !== null}
+              aria-describedby={counts.closed !== null ? countsId : undefined}
+              onClick={() => {
+                if (counts.closed === null) askAgain(counts.countAgain);
+              }}
+            >
+              {t('strategy', 'countAgain')}
+            </Button>
+            {counts.closed !== null && (
+              <p id={countsId} className="text-muted-foreground">
+                {counts.closed}
+              </p>
+            )}
+          </FocusHandedOn>
+        )}
+        {saved?.query_text && (
+          <Collapsible>
+            <CollapsibleTrigger asChild>
+              <Button variant="ghost" size="xs" className="group -ml-2 text-muted-foreground">
+                <ChevronRight
+                  className="transition-transform group-data-[state=open]:rotate-90"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                />
+                {t('search', 'showQuery')}
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <p className="max-h-64 overflow-y-auto whitespace-pre-wrap">{saved.query_text}</p>
+            </CollapsibleContent>
+          </Collapsible>
+        )}
+        {canReview && run.error && (
+          <p role="alert" className="text-destructive">
+            {runErrorMessage(run.error, split)}
           </p>
-          <Button variant="link" size="xs" className={LINE_LINK} onClick={() => guardedNavigate(`/projects/${projectId}?tab=search`)}>
-            {t('protocolSearch', 'goToSources')}
-          </Button>
-        </div>
-      )}
+        )}
+        {canReview && queryText !== null && result && !failed && (
+          <div className="space-y-1">
+            <Button
+              size="sm"
+              variant={primaryInSlot ? 'outline' : 'default'}
+              disabled={reason !== null || tooMany}
+              // aria-disabled while busy: a disabled button would drop the focus it holds.
+              aria-disabled={run.isBusy}
+              aria-describedby={reason ? reasonId : tooMany ? limitId : undefined}
+              onClick={send}
+            >
+              {runLabel(result.count, run.isBusy)}
+            </Button>
+            {reason && (
+              <p id={reasonId} className="text-muted-foreground">
+                {t('strategy', reason)}
+              </p>
+            )}
+          </div>
+        )}
+        {canReview && run.data && (
+          <div className="flex flex-wrap items-center gap-x-2">
+            <p role="status" className="text-foreground">
+              {run.data.import_status === 'failed' ? t('search', 'savedNotStarted') : t('protocolSearch', 'searchSaved')}
+            </p>
+            <Button variant="link" size="xs" className={LINE_LINK} onClick={() => guardedNavigate(`/projects/${projectId}?tab=search`)}>
+              {t('protocolSearch', 'goToSources')}
+            </Button>
+          </div>
+        )}
+      </div>
       <KnownArticles projectId={projectId} draft={draft} canReview={canReview} onUnfinished={onUnfinished} />
       {canReview && (
         <>
@@ -200,8 +242,10 @@ export function StrategyCheckPane(props: StrategyCheckPaneProps) {
             outdatedId={outdatedId}
             visible={visible}
           />
-          <p className="text-muted-foreground">{t('strategy', 'sentToPubmed')}</p>
-          <PubmedCredit />
+          <div className="space-y-1">
+            <p className="text-muted-foreground">{t('strategy', blocks ? 'sentToBoth' : 'sentToPubmed')}</p>
+            <PubmedCredit mesh={blocks} />
+          </div>
         </>
       )}
     </aside>

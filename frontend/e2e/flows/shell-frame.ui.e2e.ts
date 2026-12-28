@@ -276,8 +276,10 @@ test("the bar holds its controls at each width, with the views of Screening and 
       for (const width of [1024, 1440]) {
         await window.setViewportSize({ width, height: 800 });
         await open(window, tab === "screening" ? screeningProject : project(), tab, query);
-        const name = (await trail(window).locator("> span").first().boundingBox())!;
-        expect(name.width, `${tab}, ${pointer}, window of ${width}: the project's name`).toBeGreaterThan(40);
+        // Asked until it is there: the name is drawn again when the project's own read ends.
+        await expect
+          .poll(async () => (await trail(window).locator("> span").first().boundingBox())?.width ?? 0, `${tab}, ${pointer}, window of ${width}: the project's name`)
+          .toBeGreaterThan(40);
       }
       for (const sidebar of [280, 400]) {
         await window.setViewportSize({ width: 1024, height: 800 });

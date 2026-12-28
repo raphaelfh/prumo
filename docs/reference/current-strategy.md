@@ -80,3 +80,10 @@ other version is `StrategyChangedError` (409).
 **Document versions 1 and 2.** A document with a `peer_review` is version 2; one without
 is version 1 and is dumped as an older prumo reads it. A newer document still matches by
 its query text, but reading it is a 503.
+
+The review is recorded in the Search view, under **Peer review**. It keeps the query it was
+about (`query_text`): after the strategy changes, the view says that the review was on an
+earlier query. With no review the section is one line: its name, *None* and **Record a review**.
+**Copy for review** is in the section once it is open or has a review; for who cannot record one,
+it is on that line. A client that finds no `protocol_fields` key in a read of the strategy is
+talking to a server that refuses version 2, and must not send it.

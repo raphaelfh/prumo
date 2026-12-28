@@ -14,9 +14,11 @@ vi.mock('@/contexts/AuthContext', () => ({useAuth: () => ({user: {id: 'u1'}})}))
 import {usePubmedRecords} from '@/hooks/search/usePubmedRecords';
 import {
   checkRead,
+  EARLIER_LOOK,
   recordsRead,
   refusal,
   renderSearch,
+  sentence,
   servePubmed,
   serveSearches,
   serveStrategy,
@@ -31,8 +33,6 @@ afterEach(() => onlineManager.setOnline(true));
 const EARLIER = 'This result is about an earlier query.';
 const NO_ANSWER = 'PubMed did not answer.';
 const SLOW = {timeout: 3000};
-/** A dimmed list is written in the muted ink. */
-const DIMMED = '[class~="[--foreground:var(--muted-foreground)]"]';
 
 const box = () => screen.getByRole('textbox', {name: 'PubMed query'});
 const best = () => screen.getByRole('button', {name: 'Best match'});
@@ -70,7 +70,7 @@ async function shown(setUp?: (pubmed: Pubmed) => void, options?: Parameters<type
 describe('the records of a strategy', () => {
   it('nothing is asked for before Best match is pressed', async () => {
     const pubmed = start();
-    await screen.findByText(/^1,234 records on/);
+    await screen.findByText(sentence(/^1,234 records on/));
     await wait();
     expect(pubmed.records).toEqual([]);
     expect(best()).toHaveAttribute('aria-pressed', 'false');
@@ -214,7 +214,7 @@ describe('of which query', () => {
       return {...read, records: read.records.map((one, n) => ({...one, title: `${query_text} ${n + 1}`}))};
     });
   const edit = () => userEvent.type(box(), ' more');
-  const isDimmed = (title: string) => expect(list().getByText(title).closest(DIMMED)).not.toBeNull();
+  const isDimmed = (title: string) => expect(list().getByText(title).closest(EARLIER_LOOK)).not.toBeNull();
 
   /** The old ten, dimmed under the sentence, and Best match off with it as the reason. */
   async function isEarlier(pubmed: Pubmed) {
@@ -229,7 +229,7 @@ describe('of which query', () => {
   }
 
   async function isPresent(title: string) {
-    expect((await list().findByText(title, {}, SLOW)).closest(DIMMED)).toBeNull();
+    expect((await list().findByText(title, {}, SLOW)).closest(EARLIER_LOOK)).toBeNull();
     expect(list().queryByText('Record 1')).toBeNull();
     expect(screen.queryByText(EARLIER)).toBeNull();
     expect(best()).not.toHaveAttribute('aria-disabled', 'true');
@@ -369,7 +369,7 @@ describe('records that do not come', () => {
     pubmed.recordsAnswer = () => HttpResponse.error();
     await press(name);
     expect(await within(said()).findByText(NO_ANSWER)).toBeInTheDocument();
-    expect(list().getByText('Record 1').closest(DIMMED)).not.toBeNull();
+    expect(list().getByText('Record 1').closest(EARLIER_LOOK)).not.toBeNull();
     // Off, so no page is passed over.
     await press('Another 10');
     await press('Check again');
@@ -402,7 +402,7 @@ describe('records that do not come', () => {
     start((p) => (p.recordsAnswer = answer));
     await pressBest();
     expect(await list().findByText('Searching is not available now. Nothing was saved.')).toBeInTheDocument();
-    expect(screen.getByText(/^1,234 records on/)).toBeInTheDocument();
+    expect(screen.getByText(sentence(/^1,234 records on/))).toBeInTheDocument();
   });
 
   it('too many lists in a minute', async () => {
@@ -433,7 +433,7 @@ describe('random, and the next ten', () => {
   const END = 'Those are all the records.';
   const TOO_LARGE =
     'PubMed lists only the first 9,999 records of a search, so ten cannot be drawn at random from 10,400. Use Best match, or narrow the search.';
-  const dimmed = (title: string) => list().getByText(title).closest(DIMMED) !== null;
+  const dimmed = (title: string) => list().getByText(title).closest(EARLIER_LOOK) !== null;
   /** A list titled by its order: "best 1", "random 11" and so on. */
   const byOrder = (p: Pubmed) =>
     (p.recordsAnswer = ({order, page}) => {

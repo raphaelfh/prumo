@@ -13,7 +13,7 @@ import pytest
 
 from app.models.article_duplicate import ArticleDuplicatePair
 from app.repositories.duplicate_repository import CandidateSource, LatestVerdict
-from app.schemas.duplicates import Work
+from app.schemas.duplicates import MatchLabel, Work
 from app.services.duplicate_groups import (
     Group,
     groups,
@@ -128,6 +128,40 @@ def test_only_a_copy_that_matches_the_kept_one_itself_says_how() -> None:
         3: None,
         4: "similar_title",
     }
+
+
+@pytest.mark.parametrize(
+    ("own", "moved"),
+    [
+        ("translated_title", "title"),
+        ("title", "translated_title"),
+        ("doi_only", "pmid"),
+    ],
+)
+@pytest.mark.parametrize("better", ["own", "moved"])
+def test_a_copy_says_how_it_matches_itself_not_how_a_removed_record_did(
+    own: MatchLabel, moved: MatchLabel, better: str
+) -> None:
+    """Else the card gives a reason that the two records shown do not bear out."""
+    best = {"certain": True, "score": 1.0}
+    own_pair = replace(POSSIBLE, label=own, **(best if better == "own" else {}))
+    moved_pair = replace(POSSIBLE, label=moved, **(best if better == "moved" else {}))
+    edges: list[Edge] = [(1, 4, own_pair), (2, 4, moved_pair), (3, 4, moved_pair)]
+
+    for order in permutations(edges):
+        (group,) = _groups(4, order, removed_into={2: 1, 3: 1})
+        assert _shape(group) == [(1, True, None), (4, True, None)]
+        assert group.copies[1].label == own
+
+
+def test_the_better_match_of_a_removed_copy_still_puts_the_group_first() -> None:
+    moved = replace(CERTAIN, score=1.0)
+
+    got = _groups(5, [(4, 5), (1, 3), (2, 3, moved)], removed_into={2: 1})
+    assert _members(got) == [[1, 3], [4, 5]]
+
+    got = _groups(5, [(1, 2), (3, 5), (4, 5, moved)], removed_into={4: 3})
+    assert _members(got) == [[3, 5], [1, 2]]
 
 
 def test_a_label_of_later_rules_is_grouped_and_ordered_like_any_other() -> None:
@@ -314,6 +348,15 @@ def test_the_version_does_not_change_with_order_a_cleared_or_the_row_of_a_verdic
     ruled = _version(3, _CHAIN, [_verdict(3, 1)])
     again = _verdict(1, 3, id=uuid4(), created_at=JAN_2, decided_by=_id(98))
     assert _version(3, _CHAIN, [again]) == ruled
+
+
+def test_the_version_does_not_change_with_the_label_of_a_direct_pair() -> None:
+    """Else a check that names a match differently refuses the answer of every open page."""
+    translated = replace(POSSIBLE, label="translated_title")
+    (before,), (after,) = _groups(2, [(1, 2)]), _groups(2, [(1, 2, translated)])
+
+    assert before.copies[1].label != after.copies[1].label
+    assert before.version == after.version
 
 
 def test_a_chain_of_5000_pairs_is_one_group() -> None:

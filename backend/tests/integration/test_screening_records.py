@@ -832,11 +832,13 @@ async def test_nothing_is_held_on_pairs_stored_moved(db_session: AsyncSession, s
     assert await _held(db, MANAGER, project_id) == {copy}
 
 
+@pytest.mark.parametrize("version", [2, RULE_VERSION + 1], ids=["older", "newer"])
 @pytest.mark.parametrize("status", ["done", "pending", "running", "failed"])
-async def test_a_check_that_stored_original_records_still_holds_under_newer_rules(
-    db_session: AsyncSession, status: str
+async def test_a_check_of_other_rules_that_stored_original_records_still_holds(
+    db_session: AsyncSession, status: str, version: int
 ) -> None:
-    """Else a deploy that raises the version puts every waiting copy back in the queues."""
+    """Else a deploy that raises the version, or a worker on newer rules than this process, puts
+    every waiting copy back in the queues."""
     db = db_session
     assert RULE_VERSION > 2
     project_id, kept, copy = await _copies(db, 2)
@@ -844,13 +846,17 @@ async def test_a_check_that_stored_original_records_still_holds_under_newer_rule
     now = datetime.now(UTC)
     db.add(
         ArticleDuplicateCheck(
-            project_id=project_id, status=status, requested_at=now, started_at=now, rule_version=2
+            project_id=project_id,
+            status=status,
+            requested_at=now,
+            started_at=now,
+            rule_version=version,
         )
     )
     await db.flush()
 
     assert await _held(db, MANAGER, project_id) == {copy}
-    # The new rules are still asked for.
+    # It still reads as made by other rules.
     assert (await DuplicateCheckService(db).read(project_id)).outdated is True
 
 

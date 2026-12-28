@@ -95,7 +95,8 @@ const offFor = async (reason: string) => {
   await waitFor(() => expect(button).toHaveAccessibleDescription(reason), LATER);
   expect(button).toHaveAttribute('aria-disabled', 'true');
   expect(button).toBeEnabled();
-  expect(screen.getByText(reason)).toBeVisible();
+  // Peer review says some of the same reasons beside its own buttons.
+  expect(within(screen.getByRole('complementary')).getByText(reason)).toBeVisible();
 };
 const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
 const headerSave = () => within(screen.getByRole('banner')).findByRole('button', {name: 'Save'});

@@ -12,7 +12,7 @@ adr_number: '0030'
 
 ## Context and Problem Statement
 
-People use prumo from AI tools. The AI is the first to see that a tool failed, that prumo cannot do what was asked or that a result is wrong. It had no way to tell the developers. The person had to leave the conversation and fill in the form in the app. There is also no guide on how to work in prumo that arrives with the connection. The [design](../superpowers/specs/2026-12-27-mcp-skill-feedback-design.md) covers both.
+People use prumo from AI tools. The AI is the first to see that a tool failed, that prumo cannot do what was asked or that a result is wrong. It had no way to tell the developers. The person had to leave the conversation and fill in the form in the app. There was also no guide on how to work in prumo that arrived with the connection. The [design](../superpowers/specs/2026-12-27-mcp-skill-feedback-design.md) covers both.
 
 ## Decision Drivers
 
@@ -59,7 +59,9 @@ Two tools are now open-world and ask for approval: `start_ai_run` and `send_feed
 
 ### The guide
 
-The guide is **planned for the next slice; it is not built**. The MCP server will serve one skill file to the clients that load connector skills. A plugin (E) is a second install and a copy that goes stale; it stays a later option, generated from the same file. Instructions alone (F) have no room for the flows. Until the guide ships, the report rule is in the server instructions and the tool description.
+The MCP server serves one skill file, `backend/app/api/mcp/skill/SKILL.md`, the same for every credential, to the clients that load connector skills. A plugin (E) is a second install and a copy that goes stale; it stays a later option, generated from the same file. Instructions alone (F) have no room for the flows, so the report rule also stays in the server instructions and the tool description for the clients that get no skill.
+
+A test fails when the name, title, description or input schema of a tool (for a prompt, its arguments) changes, until `backend/scripts/mcp_guide_surface.json` is rewritten. A change in behaviour, results or prompt text does not fail it. Another test fails when the guide names a tool or prompt that is not registered. The first proves that somebody was told to read the guide, not that they read it.
 
 ## Consequences
 
@@ -68,7 +70,7 @@ The guide is **planned for the next slice; it is not built**. The MCP server wil
 - Bad: a read-only credential can now write one thing, a report.
 - Bad: a client with no approval prompt can send a report that nobody read; the limits bound it.
 - Bad: the developers cannot reply.
-- Bad: when served, the full guide will reach only clients that load connector skills.
+- Bad: the full guide reaches only clients that load connector skills.
 
 ## More Information
 

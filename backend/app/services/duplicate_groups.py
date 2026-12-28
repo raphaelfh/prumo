@@ -36,8 +36,9 @@ class GroupCopy:
     """Of a copy that is not direct: the lowest-numbered copy it matches, or the removed record
     it looked like when it matches that one only through it."""
     label: str | None
-    """How its own record matches the kept one; none of the kept one and of one not direct. As
-    stored: a worker on newer rules may have written one this process does not know."""
+    """How its own record matches the kept one, never how a record removed into either did; none
+    of the kept one and of one not direct. As stored: a worker on newer rules may have written
+    one this process does not know."""
     told_apart: LatestVerdict | None
     """The ruling that this copy and the kept one are different records, while it stands."""
 
@@ -164,9 +165,7 @@ def _group(
             article_id=member,
             direct=is_direct(member),
             joined_through=None if is_direct(member) else joined_through(member),
-            label=edges[kept][member].pair.finding.label
-            if member != kept and is_direct(member)
-            else None,
+            label=edges[kept][member].own_label if member in edges[kept] else None,
             told_apart=told_apart[member],
         )
         for member in ordered

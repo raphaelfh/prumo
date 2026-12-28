@@ -107,10 +107,13 @@ class FoundPair:
 @dataclass(frozen=True)
 class WaitingPair:
     pair: FoundPair
-    """Between two live records."""
+    """Between two live records, with the best of the findings that came to them."""
     through: UUID | None
     """The removed record of a pair that moved: the two may share nothing themselves. Of two,
     the one the kept record stands for. ``None``: the pair is of its own two records."""
+    own_label: MatchLabel | None = None
+    """How its own two records match; ``None`` of a pair that moved. The best finding may say
+    what a removed record had in common with one of them, which the two do not."""
 
 
 @dataclass(frozen=True)
@@ -606,12 +609,14 @@ def waiting_pairs(
             continue
         # The kept side first: what moved there is the record the copy looked like.
         moved = [origin[e] for e in (found.kept_article_id, found.article_id) if origin[e] != e]
-        new = WaitingPair(found, moved[0] if moved else None)
+        new = WaitingPair(found, moved[0] if moved else None, None if moved else pair.finding.label)
         old = waiting.get(ends)
         if old is not None:
             best = min(old, new, key=lambda w: (_order(w.pair), str(w.through)))
-            own = old.through is None or new.through is None
-            new = replace(best, through=None) if own else best
+            if old.through is None or new.through is None:
+                label = best.own_label or old.own_label or new.own_label
+                best = replace(best, through=None, own_label=label)
+            new = best
         waiting[ends] = new
     return sorted(waiting.values(), key=lambda w: _order(w.pair))
 
