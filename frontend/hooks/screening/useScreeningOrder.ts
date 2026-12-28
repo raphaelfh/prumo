@@ -31,9 +31,12 @@ export function useSetScreeningOrder(projectId: string) {
       if (!result.ok) throw result.error;
       return result.data;
     },
-    // A read that began before the save would put the old switch back.
+    // A read that began before the save was stored, or while it was, would put the old switch back.
     onMutate: () => queryClient.cancelQueries({queryKey: orderKey}),
-    onSuccess: (read) => queryClient.setQueryData(orderKey, read),
+    onSuccess: async (read) => {
+      await queryClient.cancelQueries({queryKey: orderKey});
+      queryClient.setQueryData(orderKey, read);
+    },
     // The save may have arrived though its response did not.
     onError: () => void queryClient.invalidateQueries({queryKey: orderKey}),
     onSettled: () => void queryClient.invalidateQueries({queryKey: screeningKeys.records(projectId, 'title_abstract')}),

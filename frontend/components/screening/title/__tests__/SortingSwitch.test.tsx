@@ -28,9 +28,10 @@ import {config, fail, MANAGER, ok, row, VIEWER} from '@/components/screening/__t
 import {reporting} from '@/lib/copy/reporting';
 import {screeningAi} from '@/lib/copy/screeningAi';
 import {screeningHome} from '@/lib/copy/screeningHome';
+import {screeningKeys} from '@/lib/query-keys/screening';
 import {clearAnswerQueues} from '@/lib/screening/answerQueues';
 import type {ScreeningOrderRead} from '@/services/screeningService';
-import {backend, FULL_TEXT, open, ORDER_URL, press, SCREENS, setupButton, setupPanel} from '@/test/helpers/screeningTab';
+import {backend, client, FULL_TEXT, open, ORDER_URL, press, SCREENS, setupButton, setupPanel} from '@/test/helpers/screeningTab';
 import {settleRequestsBetweenTests} from '@/test/helpers/settleRequests';
 import {server} from '@/test/mocks/server';
 
@@ -202,6 +203,34 @@ describe('the switch', () => {
     await waitFor(() => expect(found).toHaveAttribute('aria-disabled', 'false'));
     expect(found).not.toBeChecked();
     expect(saves).toBe(1);
+  });
+
+  it('a read that began while it was saving does not put the old switch back', async () => {
+    const state = await reading();
+    const found = await theSwitch();
+    let endRead = () => {};
+    const readEnds = new Promise<void>((resolve) => (endRead = resolve));
+    let late = 0;
+    // As the read that follows an answer: it begins before the save is stored, and ends after it.
+    state.refuseOrder = async () => {
+      const before = state.order!;
+      server.use(
+        http.get(ORDER_URL, async () => {
+          late += 1;
+          await readEnds;
+          return ok(before);
+        }),
+      );
+      void client.invalidateQueries({queryKey: screeningKeys.order('p1')});
+      await waitFor(() => expect(late).toBe(1));
+      return null as never;
+    };
+    await userEvent.click(found);
+    await waitFor(() => expect(found).toHaveAttribute('aria-disabled', 'false'));
+    expect(found).not.toBeChecked();
+    endRead();
+    await waitFor(() => expect(client.isFetching({queryKey: screeningKeys.order('p1')})).toBe(0));
+    expect(found).not.toBeChecked();
   });
 
   it('that is not saved goes back and says so, until it is', async () => {
