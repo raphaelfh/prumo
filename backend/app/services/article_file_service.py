@@ -163,7 +163,7 @@ class ArticleFileService:
         # Commit BEFORE enqueue: the Celery task loads the row in its own session.
         await self._db.commit()
         await self._db.refresh(article_file)
-        if not await self._enqueue_or_mark_failed(
+        if not await self.queue_parse(
             article_file, project_id=project_id, user_id=user_id, trace_id=trace_id
         ):
             return article_file  # the queue is away: the next upload sweeps
@@ -201,13 +201,13 @@ class ArticleFileService:
         article_file.extraction_error = None
         await self._db.commit()
         await self._db.refresh(article_file)
-        if not await self._enqueue_or_mark_failed(
+        if not await self.queue_parse(
             article_file, project_id=project_id, user_id=user_id, trace_id=trace_id
         ):
             raise ParseEnqueueError
         return article_file
 
-    async def _enqueue_or_mark_failed(
+    async def queue_parse(
         self,
         article_file: ArticleFile,
         *,
@@ -215,7 +215,8 @@ class ArticleFileService:
         user_id: str,
         trace_id: str | None,
     ) -> bool:
-        """Enqueue the parse; True when queued, else the row is committed ``parse_failed``.
+        """Enqueue the parse of a COMMITTED file; True when queued, else the row is committed
+        ``parse_failed``.
 
         A parse that was given up may arrive after all. One that is already over keeps its
         result and counts as queued; a later one overwrites the failure.

@@ -1,8 +1,8 @@
 """Single parse-at-ingest hook for ALL ingest routes.
 
 Every code path that creates an ArticleFile (Zotero today, direct-upload and
-future routes) MUST call enqueue_parse_at_ingest immediately after the row is
-created, and ``article_file_service.mark_parse_not_queued`` when it fails.
+future routes) MUST commit the row, then call ``ArticleFileService.queue_parse``,
+which comes here and says on the row when the parse could not be queued.
 This is the only sanctioned way to trigger parsing at ingest; the
 per-project parser preference is resolved inside the Celery task
 (single source of truth), so this hook stays route-agnostic.
