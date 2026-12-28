@@ -99,7 +99,7 @@ const UNLOGGED_GROUP = new Map<string, (typeof GROUPS)[number][0]>([
 /** One line per source, under a heading per kind once a logged search names a source of the project. */
 function identifiedLines(identified: Identified): Line[] {
   const lines = (rows: Identified) => rows.map((s) => sourceLine(prismaSourceLabel(s.source, s.label), s.count));
-  // An older server sends no kind.
+  // No logged search names a source of the project, or an older server sends no kind.
   if (!identified.some((s) => s.kind)) return lines(identified);
   return GROUPS.flatMap(([group, key]) => {
     const rows = identified.filter((s) => (s.kind ?? UNLOGGED_GROUP.get(s.source) ?? 'other') === group);
