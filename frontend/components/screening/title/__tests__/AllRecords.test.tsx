@@ -528,6 +528,17 @@ describe('AllRecords at full text', () => {
     expect(left).toHaveTextContent(/Gamma review.*Missing$/);
   });
 
+  it('in a narrow list the PDF state goes under the title, so that the title keeps its room', async () => {
+    serveLists([], FULL_ROWS);
+    showFull();
+    const table = await screen.findByRole('table');
+    // jsdom has no layout: each state is there twice, and the width of the list shows one of them.
+    expect(within(table).getByRole('columnheader', {name: 'PDF'})).toHaveClass('hidden', '@2xl:table-cell');
+    const [, read, lost] = within(table).getAllByRole('row');
+    expect(within(read).getByText('PDF added')).toHaveClass('@2xl:hidden');
+    expect(within(lost).getByText('PDF missing')).toHaveClass('@2xl:hidden');
+  });
+
   it('Add PDFs has the focus again when its dialog closes', async () => {
     serveLists([], FULL_ROWS);
     showFull();
