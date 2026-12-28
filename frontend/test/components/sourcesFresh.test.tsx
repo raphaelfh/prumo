@@ -25,6 +25,8 @@ import {
   servePubmed,
   serveSearches,
   serveStrategy,
+  strategyRead,
+  textStrategy,
 } from '@/test/helpers/searchHarness';
 import {server} from '@/test/mocks/server';
 
@@ -311,10 +313,13 @@ it('the protocol cannot be read at all: the rows stay, nothing runs, no line on 
   servePubmed();
   const runs = serveRuns();
   serveSearches(() => [searchRow()]);
-  serveStrategy(null);
+  const stored = serveStrategy(strategyRead(textStrategy('asthma[tiab]')));
   renderSearch(undefined, {protocol});
   const alert = await screen.findByText(UNREAD, {}, {timeout: 4000});
   expect(within(await screen.findByRole('region', {name: 'Databases'})).getByText('Embase')).toBeInTheDocument();
+  expect(stored.gets).toBeGreaterThan(0);
+  // The strategy was read: it gives PubMed its row.
+  expect(await pubmedRow()).toBeInTheDocument();
   expect(screen.queryByText(/^The strategy in Search is different/)).toBeNull();
   expect(alert).toBeInTheDocument();
   expect(runs.bodies).toHaveLength(0);

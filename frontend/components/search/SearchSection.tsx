@@ -1,6 +1,6 @@
 /** The Sources view: every search of the project, with what it brought in, and the panels that add one. */
 import {zodResolver} from '@hookform/resolvers/zod';
-import {useEffect, useEffectEvent, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useId, useRef, useState} from 'react';
 import {useForm, useFormState} from 'react-hook-form';
 import {useSearchParams} from 'react-router';
 
@@ -10,6 +10,7 @@ import {ErrorState} from '@/components/patterns/ErrorState';
 import {AddSearchMenu} from '@/components/search/AddSearchMenu';
 import {CorrectSearchDialog} from '@/components/search/CorrectSearchDialog';
 import {LogSearchPanel} from '@/components/search/LogSearchPanel';
+import {MayGo} from '@/components/search/MayGo';
 import {PastePubmedPanel, type UpdateHold} from '@/components/search/PastePubmedPanel';
 import {RegisterPanel} from '@/components/search/RegisterPanel';
 import {RunEndedAlert} from '@/components/search/RunEndedAlert';
@@ -40,6 +41,7 @@ import {
   runEndedMessage,
   runErrorMessage,
   RunNotSent,
+  strategyReadMessage,
 } from '@/lib/search/searchErrors';
 import {emptyLogValues, logSearchSchema, logValuesOf, type LogSearchForm} from '@/lib/search/searchForm';
 import {sourceGroups} from '@/lib/search/sourceGroups';
@@ -112,12 +114,13 @@ export function SearchSection({projectId}: {projectId: string}) {
   const pubmedReady = reading.document !== null || (sources.read !== null && sources.read.origin !== 'none');
   const groups = sourceGroups(data?.searches ?? [], sources.read?.databases ?? [], pubmedReady);
   const pubmedRow = groups.databases.find(({source}) => source === 'pubmed');
-  // The two registers always have a row, so they alone are nothing.
+  const strategyFailed = reading.page === undefined && reading.loadError !== null;
+  // The two registers always have a row, so they alone are nothing. A strategy not read may be one.
   const nothingYet =
+    !strategyFailed &&
     data?.searches.length === 0 && groups.databases.length === 0 && !groups.registers.some((group) => group.planned);
   // Until both reads answer, the empty state keeps its place unseen: rows can still take it.
-  const settled =
-    (reading.page !== undefined || reading.loadError !== null) && (sources.answered || sources.error !== null);
+  const settled = reading.page !== undefined && (sources.answered || sources.error !== null);
   // The last search run here: said when its import did not start.
   const [saved, setSaved] = useState<(SearchStarted & {from: RunFrom}) | null>(null);
   // The search whose row takes the focus, once it is in the list. `away`: it was saved while Articles was shown.
@@ -292,6 +295,31 @@ export function SearchSection({projectId}: {projectId: string}) {
     if (sources.answered && !(offer && sameQuery(offer.query, box.seed))) return 'stale';
     return state === 'fresh' ? null : state === 'failed' ? 'unread' : 'asking';
   })();
+
+  // One failure is said in one place, with one Try again: what is open and needs it, else PubMed's row, else here.
+  const unreadId = useId();
+  const needsStrategy = sources.answered && sources.read?.origin !== 'saved';
+  const failure = state === 'failed' ? 'sources' : strategyFailed && needsStrategy ? 'strategy' : null;
+  const unread = failure && {
+    id: unreadId,
+    text:
+      failure === 'sources'
+        ? t('search', 'sourcesUnread')
+        : `${t('strategy', 'loadErrorTitle')}. ${strategyReadMessage(reading.loadError)}`,
+    onRetry: () => {
+      // First: it asks for the list too, and the last to ask is the one waited for.
+      if (reading.loadError) void reading.reload();
+      ask();
+    },
+  };
+  const saysUnread = ((): 'panel' | 'row' | 'section' => {
+    if (!canReview) return 'section';
+    if (shown === 'register' || (shown === 'paste' && updateHold === 'unread' && !pasteRun.isBusy)) return 'panel';
+    return pubmedRow?.state === 'planned' ? 'row' : 'section';
+  })();
+  /** For a button here that goes: the section takes the focus it held. */
+  const focusSection = () => focusableUntilBlur(root.current)?.focus();
+
   const runBox = (query: string) => {
     const checked = {seen: box.seen ?? shownRuns(), working};
     pasteRun.mutate(updateVersion === null ? {query} : {query, strategyVersion: updateVersion, checked}, {
@@ -428,7 +456,8 @@ export function SearchSection({projectId}: {projectId: string}) {
           projectId={projectId}
           text={box.text}
           notes={box.notes}
-          update={box.version === null ? null : {hold: updateHold, onAskAgain: ask}}
+          update={box.version === null ? null : {hold: updateHold}}
+          unread={unread}
           rowBusy={planRun.isBusy}
           onTextChange={(text) => setBox((current) => ({...current, text}))}
           run={pasteRun}
@@ -440,10 +469,7 @@ export function SearchSection({projectId}: {projectId: string}) {
         <RegisterPanel
           projectId={projectId}
           {...register}
-          // With no earlier answer the panel shows the read error, with a Try again of its own.
-          unread={state === 'failed' && sources.answered}
-          // The alert on the searches has the same Try again.
-          onAskAgain={isError ? null : ask}
+          unread={unread}
           onBuild={onSearch}
           onLogIctrp={() => logSource('ictrp', null)}
           run={registerRun}
@@ -534,14 +560,15 @@ export function SearchSection({projectId}: {projectId: string}) {
       {heldRuns.map(
         ({panel: from, run, source, why}) =>
           run.error &&
+          // That the two could not be read is said for as long as it is true, and only there.
+          !(run.error instanceof RunNotSent && run.error.reason === 'unread') &&
           shown !== from &&
           !(from === 'plan' && pubmedRow) && (
             <RunEndedAlert
               key={from}
               message={runEndedMessage(source, why(run.error))}
               onClose={() => {
-                // The button goes: the section takes the focus it held.
-                focusableUntilBlur(root.current)?.focus();
+                focusSection();
                 forgetRun(run);
               }}
             />
@@ -554,15 +581,6 @@ export function SearchSection({projectId}: {projectId: string}) {
       )}
       {data ? (
         <>
-          {/* The rows on screen are the last good read: say that the latest one failed. */}
-          {isError && (
-            <div role="alert" className="flex flex-wrap items-center gap-x-2 text-destructive">
-              <p>{t('search', 'loadErrorTitle')}</p>
-              <Button variant="ghost" size="xs" onClick={ask}>
-                {t('search', 'retry')}
-              </Button>
-            </div>
-          )}
           {!data.can_review && <p className="max-w-[36em] text-muted-foreground">{t('search', 'readOnly')}</p>}
           {nothingYet && (
             <div className={cn('max-w-[36em] py-6', !settled && 'invisible')}>
@@ -577,19 +595,15 @@ export function SearchSection({projectId}: {projectId: string}) {
               )}
             </div>
           )}
-          {/* The searches have an alert of their own. PubMed's row says it while it offers a run, the
-              register panel and the box of an update while they are open. */}
-          {state === 'failed' &&
-            !isError &&
-            !(
-              data.can_review &&
-              (shown === 'register' || (shown === 'paste' && updateHold === 'unread') || pubmedRow?.state === 'planned')
-            ) && (
+          {/* The rows on screen are the last good read: say that the latest one failed. */}
+          {unread && saysUnread === 'section' && (
             <div role="alert" className="flex flex-wrap items-center gap-x-2 text-destructive">
-              <p>{t('search', 'sourcesUnread')}</p>
-              <Button variant="ghost" size="xs" onClick={ask}>
-                {t('search', 'retry')}
-              </Button>
+              <p id={unread.id}>{isError ? t('search', 'loadErrorTitle') : unread.text}</p>
+              <MayGo onGone={focusSection}>
+                <Button variant="ghost" size="xs" onClick={unread.onRetry}>
+                  {t('search', 'retry')}
+                </Button>
+              </MayGo>
             </div>
           )}
           {differs && (
@@ -611,7 +625,8 @@ export function SearchSection({projectId}: {projectId: string}) {
               projectId,
               sources,
               state,
-              ask,
+              unread,
+              saysUnread: saysUnread === 'row',
               reading,
               offer,
               run: planRun,
@@ -636,11 +651,15 @@ export function SearchSection({projectId}: {projectId: string}) {
           />
         </>
       ) : isError ? (
-        <ErrorState
-          title={t('search', 'loadErrorTitle')}
-          message={t('search', 'loadErrorMessage')}
-          onRetry={ask}
-        />
+        <div role="alert">
+          <MayGo onGone={focusSection} className="block">
+            <ErrorState
+              title={t('search', 'loadErrorTitle')}
+              message={t('search', 'loadErrorMessage')}
+              onRetry={ask}
+            />
+          </MayGo>
+        </div>
       ) : (
         <SearchListSkeleton />
       )}

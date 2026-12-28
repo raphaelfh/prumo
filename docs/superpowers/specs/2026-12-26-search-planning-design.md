@@ -233,6 +233,8 @@ Section **Searches** keeps its fields. `search_strategy` shows its text, "Same a
   changed, PubMed was searched meanwhile, or the two could not be read, with **Try again**, which reads and never runs.
 - One run of a source at a time in a project: a person who leaves Articles during a run and comes back finds it under way, in the row, the
   paste box and the ClinicalTrials.gov panel, and nothing sends a second one.
+- What could not be read is said once on the page, with one **Try again**: by the open panel that needs it, else by PubMed's row while it
+  waits, else above the rows. A strategy that could not be read is not "no strategy": neither **Build a search** nor "No search yet".
 - Other databases: "Planned · needs its own query", **Log a search** with the source chosen. ClinicalTrials.gov and WHO
   ICTRP always have a row; the ClinicalTrials.gov panel offers the concepts of the protocol's document when `origin` is
   `saved`, else of the working strategy, and says which.

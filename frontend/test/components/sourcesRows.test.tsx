@@ -148,7 +148,6 @@ describe('one row per source', () => {
 
   it.each([
     ['the strategy', 'answers'],
-    ['the strategy', 'fails'],
     ['the resolver', 'answers'],
     ['the resolver', 'fails'],
   ])('the empty state is unseen until both are read; last, %s %s', async (last, how) => {
@@ -165,7 +164,7 @@ describe('one row per source', () => {
       server.use(
         http.get(STRATEGY_URL, async () => {
           await gate;
-          return how === 'fails' ? lostAnswer() : HttpResponse.json({ok: true, data: page});
+          return HttpResponse.json({ok: true, data: page});
         }),
       );
     }

@@ -8,6 +8,8 @@ import {ChevronRight} from 'lucide-react';
 import {useEffect, useEffectEvent, useId, useRef, useState, type RefObject} from 'react';
 
 import {ErrorState} from '@/components/patterns/ErrorState';
+import {MayGo} from '@/components/search/MayGo';
+import type {Unread} from '@/components/search/PubmedPlan';
 import {StrategySkeleton} from '@/components/search/strategy/StrategySkeleton';
 import {Button} from '@/components/ui/button';
 import {Checkbox} from '@/components/ui/checkbox';
@@ -44,10 +46,8 @@ interface RegisterPanelProps {
   from: RegisterReading['from'];
   /** Check and Run are off, and the ticks stay. */
   held: boolean;
-  /** The last read of the protocol or of the searches failed: the panel says so. */
-  unread: boolean;
-  /** Reads the two again; `null`: the section offers that already. */
-  onAskAgain: (() => void) | null;
+  /** While it is open the panel is the place that says it. */
+  unread: Unread | null;
   /** Opens the Search view of the protocol. */
   onBuild: () => void;
   onLogIctrp: () => void;
@@ -59,12 +59,14 @@ interface RegisterPanelProps {
 }
 
 export function RegisterPanel(props: RegisterPanelProps) {
-  const {reading, from, run, unread, onAskAgain, onBuild, onLogIctrp, onClose} = props;
+  const {reading, from, run, unread, onBuild, onLogIctrp, onClose} = props;
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
   useForgetRunOnClose(run);
   const {page, document: strategy, loadError} = reading;
+  // A button that goes gives the title the focus it held.
+  const focusTitle = () => heading.current?.focus();
 
   return (
     <section aria-labelledby={`${id}-title`} className="space-y-3 border-b border-border/40 pb-3 wrap-anywhere">
@@ -89,16 +91,20 @@ export function RegisterPanel(props: RegisterPanelProps) {
 
       {!page ? (
         loadError ? (
-          <ErrorState
-            title={t('strategy', 'loadErrorTitle')}
-            message={strategyReadMessage(loadError)}
-            onRetry={reading.reload}
-          />
+          <div role="alert" id={unread?.id}>
+            <MayGo onGone={focusTitle} className="block">
+              <ErrorState
+                title={t('strategy', 'loadErrorTitle')}
+                message={strategyReadMessage(loadError)}
+                onRetry={reading.reload}
+              />
+            </MayGo>
+          </div>
         ) : (
           <StrategySkeleton />
         )
       ) : strategy?.mode === 'blocks' ? (
-        <ConceptSearch {...props} strategy={strategy} unreadId={unread ? `${id}-unread` : undefined} />
+        <ConceptSearch {...props} strategy={strategy} unreadId={unread?.id} />
       ) : strategy ? (
         <p className="max-w-[36em]">{t('register', 'needsConcepts')}</p>
       ) : (
@@ -109,22 +115,14 @@ export function RegisterPanel(props: RegisterPanelProps) {
           </Button>
         </div>
       )}
-      {unread && (
+      {unread && (page || !loadError) && (
         <div role="alert" className="flex max-w-[36em] flex-wrap items-center gap-x-2 text-destructive">
-          <p id={`${id}-unread`}>{t('search', 'sourcesUnread')}</p>
-          {onAskAgain && (
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => {
-                // The button goes: the title takes the focus it held.
-                heading.current?.focus();
-                onAskAgain();
-              }}
-            >
+          <p id={unread.id}>{unread.text}</p>
+          <MayGo onGone={focusTitle}>
+            <Button variant="ghost" size="xs" onClick={unread.onRetry}>
               {t('search', 'retry')}
             </Button>
-          )}
+          </MayGo>
         </div>
       )}
 

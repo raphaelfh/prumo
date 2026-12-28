@@ -1,6 +1,8 @@
 /** Paste a PubMed query, see what PubMed makes of it, then run it as a search of the project. */
 import {useEffect, useId, useRef} from 'react';
 
+import {MayGo} from '@/components/search/MayGo';
+import type {Unread} from '@/components/search/PubmedPlan';
 import {PubmedCheckResult} from '@/components/search/PubmedCheckResult';
 import {PubmedCredit} from '@/components/search/PubmedCredit';
 import {Button} from '@/components/ui/button';
@@ -22,8 +24,10 @@ interface PastePubmedPanelProps {
   text: string;
   /** Said above the box: why this text is in it. */
   notes: string[];
-  /** The box was opened by *Update search*: what holds its run back, and what reads the two again. */
-  update: {hold: UpdateHold | null; onAskAgain: () => void} | null;
+  /** The box was opened by *Update search*: what holds its run back. */
+  update: {hold: UpdateHold | null} | null;
+  /** While it holds an update back, the panel is the place that says it. */
+  unread: Unread | null;
   /** PubMed's row is running: one run of PubMed at a time. */
   rowBusy: boolean;
   onTextChange: (text: string) => void;
@@ -34,7 +38,7 @@ interface PastePubmedPanelProps {
 }
 
 export function PastePubmedPanel(props: PastePubmedPanelProps) {
-  const {projectId, text, notes, update, rowBusy, onTextChange, run, onRun, onClose} = props;
+  const {projectId, text, notes, update, unread, rowBusy, onTextChange, run, onRun, onClose} = props;
   const id = useId();
   const box = useRef<HTMLTextAreaElement>(null);
   const check = useCheckPubmedQuery(projectId);
@@ -48,7 +52,7 @@ export function PastePubmedPanel(props: PastePubmedPanelProps) {
   const tooLong = [...text].length > MAX_QUERY_LENGTH;
   const canRun = result !== undefined && !outdated && !tooLong && result.count <= result.limit;
   const hold = run.isBusy ? null : (update?.hold ?? (rowBusy ? 'running' : null));
-  const holdId = `${id}-hold`;
+  const holdId = hold === 'unread' ? unread?.id : `${id}-hold`;
   // That the two could not be read is said by the line on what holds the run back, for as long as it is true.
   const heldSays = run.error instanceof RunNotSent && (hold === 'unread' || run.error.reason === 'unread');
   const runError = heldSays ? null : run.error;
@@ -119,21 +123,21 @@ export function PastePubmedPanel(props: PastePubmedPanelProps) {
           {hold === 'stale' && <p id={holdId}>{t('search', 'updateStale')}</p>}
         </div>
       )}
-      {update && hold === 'unread' && (
+      {unread && hold === 'unread' && (
         <div role="alert" className="flex max-w-[36em] flex-wrap items-center gap-x-2 text-destructive">
-          <p id={holdId}>{t('search', 'sourcesUnread')}</p>
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => {
-              // The button goes: the box takes the focus it held.
-              box.current?.focus();
-              run.reset();
-              update.onAskAgain();
-            }}
-          >
-            {t('search', 'retry')}
-          </Button>
+          <p id={holdId}>{unread.text}</p>
+          <MayGo onGone={() => box.current?.focus()}>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => {
+                run.reset();
+                unread.onRetry();
+              }}
+            >
+              {t('search', 'retry')}
+            </Button>
+          </MayGo>
         </div>
       )}
 
