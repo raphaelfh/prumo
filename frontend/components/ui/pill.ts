@@ -23,8 +23,9 @@ export const PILL = [
   "[&:is([data-state=active],[data-state=on],[aria-selected=true],[aria-pressed=true],[aria-current=page],[data-active=true])]:bg-foreground/10 [&:is([data-state=active],[data-state=on],[aria-selected=true],[aria-pressed=true],[aria-current=page],[data-active=true])]:text-foreground",
   // Forced colours drop every fill but a system one.
   "forced-colors:[&:is([data-state=active],[data-state=on],[aria-selected=true],[aria-pressed=true],[aria-current=page],[data-active=true])]:bg-[Highlight] forced-colors:[&:is([data-state=active],[data-state=on],[aria-selected=true],[aria-pressed=true],[aria-current=page],[data-active=true])]:text-[HighlightText] forced-colors:[&:is([data-state=active],[data-state=on],[aria-selected=true],[aria-pressed=true],[aria-current=page],[data-active=true])]:forced-color-adjust-none",
-  // What is inside inherits that it is not adjusted: its own colour, as of an icon, must give way too.
-  "forced-colors:[&:is([data-state=active],[data-state=on],[aria-selected=true],[aria-pressed=true],[aria-current=page],[data-active=true])_*]:text-[HighlightText]!",
+  // What is inside inherits that it is not adjusted: its own colour, as of an icon, and its own fill, as of a
+  // badge, must give way too.
+  "forced-colors:[&:is([data-state=active],[data-state=on],[aria-selected=true],[aria-pressed=true],[aria-current=page],[data-active=true])_*]:text-[HighlightText]! forced-colors:[&:is([data-state=active],[data-state=on],[aria-selected=true],[aria-pressed=true],[aria-current=page],[data-active=true])_*]:bg-transparent!",
   "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50",
   "[@media(pointer:coarse)]:h-9 [@media(pointer:coarse)]:px-3.5 [@media(pointer:coarse)]:text-sm",
   COARSE_HIT,

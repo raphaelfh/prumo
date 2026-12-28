@@ -28,6 +28,11 @@ describe('pill', () => {
     expect(cls).toContain('focus-visible:ring-2');
   });
 
+  it('in forced colours what is inside the chosen one gives up its own ink and its own fill', () => {
+    const inside = PILL.split(/\s+/).filter((c) => c.startsWith('forced-colors:') && c.includes('_*]'));
+    expect(inside.map((c) => c.split(']:').at(-1))).toEqual(['text-[HighlightText]!', 'bg-transparent!']);
+  });
+
   it('Tabs: pills in a plain list, roles and arrow keys intact', async () => {
     render(
       <Tabs defaultValue="a">
