@@ -31,7 +31,7 @@ describe('StructuredAbstract', () => {
       '1 How.',
       '2 What.',
     ]);
-    expect(renderText).toHaveBeenCalledWith('What.', ['Context first.', 'How.']);
+    expect(renderText).toHaveBeenCalledWith('What.', ['Context first.', 'How.'], STRUCTURED.indexOf('What.'));
     expect(container.querySelector('h3 b')).toBeNull();
     const plain = render(<StructuredAbstract abstract="One." renderText={renderText} />);
     expect(plain.container.querySelector('p > b')).toHaveTextContent('0 One.');

@@ -22,6 +22,8 @@ export interface SidePanelOptions {
   start?: string;
   /** On a first visit it is open, unless the panel would cover the page. */
   openFirst?: boolean;
+  /** What the page is about is in the main view now: it is open until the person closes it, and that is not remembered. */
+  needsStart?: boolean;
 }
 
 export interface SidePanelState extends Stored {
@@ -57,7 +59,7 @@ function write(key: string, {open, view}: Stored): void {
   }
 }
 
-export function useSidePanel(pageType: string, {start, openFirst = false}: SidePanelOptions = {}): SidePanelState {
+export function useSidePanel(pageType: string, {start, openFirst = false, needsStart = false}: SidePanelOptions = {}): SidePanelState {
   const {userId} = useCurrentUser();
   const id = `side-panel:${userId ?? 'anonymous'}:${pageType}`;
   const key = `prumo:${id}`;
@@ -65,13 +67,15 @@ export function useSidePanel(pageType: string, {start, openFirst = false}: SideP
   // `open` is the person's choice; a visit shows the panel without changing it.
   const load = (chosen: number) => {
     const stored = read(key);
-    return {key, chosen, view: start ?? stored?.view ?? null, open: (stored?.open ?? openFirst) && !cover};
+    return {key, chosen, view: start ?? stored?.view ?? null, open: (stored?.open ?? openFirst) && !cover, refused: false};
   };
   const [state, setState] = useState(() => load(0));
   // `chosen` goes on: going to another page is not choosing a view.
   if (state.key !== key) setState(load(state.chosen));
 
   const visiting = ({view}: {view: string | null}) => start !== undefined && view !== start;
+  /** Open because the page needs it, and not closed since. */
+  const isNeeded = ({refused}: {refused: boolean}) => needsStart && !refused;
   const update = (next: (previous: typeof state) => Partial<typeof state>) =>
     setState((previous) => {
       const merged = {...previous, ...next(previous)};
@@ -83,14 +87,17 @@ export function useSidePanel(pageType: string, {start, openFirst = false}: SideP
   return {
     id,
     start: start ?? null,
-    open: state.open || visiting(state),
+    open: state.open || visiting(state) || isNeeded(state),
     view: state.view,
     chosen: state.chosen,
     show: (view) =>
       update((previous) => ({view, chosen: previous.chosen + 1, ...(visiting({view}) ? {} : {open: true})})),
-    close: () => update((previous) => (visiting(previous) ? {view: start} : {open: false})),
+    close: () => update((previous) => (visiting(previous) ? {view: start} : {open: false, refused: true})),
     toggle: () =>
-      update((previous) => ({open: !(previous.open || visiting(previous)), view: start ?? previous.view})),
+      update((previous) => {
+        const wasOpen = previous.open || visiting(previous) || isNeeded(previous);
+        return {open: !wasOpen, refused: wasOpen, view: start ?? previous.view};
+      }),
   };
 }
 

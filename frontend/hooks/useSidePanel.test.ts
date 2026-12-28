@@ -63,6 +63,46 @@ describe('useSidePanel', () => {
     expect(result.current).toMatchObject({open: true, view: 'keys'});
   });
 
+  describe('the page needs its main view', () => {
+    const open = (needsStart: boolean) =>
+      renderHook(({needs}) => useSidePanel('records', {start: 'main', needsStart: needs}), {initialProps: {needs: needsStart}});
+    const stored = () => localStorage.getItem('prumo:side-panel:u1:records');
+
+    it('it is open there, and nothing is remembered', () => {
+      const {result, rerender} = open(false);
+      expect(result.current.open).toBe(false);
+      rerender({needs: true});
+      expect(result.current).toMatchObject({open: true, view: 'main'});
+      expect(stored()).toBeNull();
+      rerender({needs: false});
+      expect(result.current.open).toBe(false);
+    });
+
+    it('closed by the person it stays closed, and opens again by them', () => {
+      const {result} = open(true);
+      act(() => result.current.close());
+      expect(result.current.open).toBe(false);
+      act(() => result.current.toggle());
+      expect(result.current.open).toBe(true);
+      act(() => result.current.toggle());
+      expect(result.current.open).toBe(false);
+    });
+
+    it('a visit ends there', () => {
+      const {result} = open(true);
+      act(() => result.current.show('keys'));
+      expect(result.current.view).toBe('keys');
+      act(() => result.current.close());
+      expect(result.current).toMatchObject({open: true, view: 'main'});
+      expect(stored()).toBeNull();
+    });
+
+    it('also where the panel covers the page', () => {
+      screenIs.cover = true;
+      expect(open(true).result.current.open).toBe(true);
+    });
+  });
+
   it('survives an unreadable stored value', () => {
     localStorage.setItem('prumo:side-panel:u1:duplicates', 'garbage');
     expect(renderHook(() => useSidePanel('duplicates')).result.current.open).toBe(false);
