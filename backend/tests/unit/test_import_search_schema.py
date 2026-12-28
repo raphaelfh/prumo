@@ -46,7 +46,6 @@ def test_accepted(body: dict[str, Any]) -> None:
         {"source": "embase"},
         {"searched_on": "2026-03-01"},
         {**NEW, "source": "google"},
-        {**NEW, "searched_on": _today_plus(2)},
         {**NEW, "query_text": ""},
         {**NEW, "query_text": " \n "},
         {**NEW, "query_text": "x" * 50_001},
@@ -72,6 +71,14 @@ def test_accepted(body: dict[str, Any]) -> None:
 def test_refused(body: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         ImportSearch.model_validate(body)
+
+
+def test_a_day_that_is_nowhere_yet_is_refused() -> None:
+    # Not a parameter: those are made at collection, and a run can cross midnight UTC.
+    with pytest.raises(ValidationError, match="searched_on"):
+        ImportSearch.model_validate({**NEW, "searched_on": _today_plus(2)})
+    with pytest.raises(ValidationError, match="searched_on"):
+        SearchCorrection.model_validate({"searched_on": _today_plus(2)})
 
 
 def test_the_label_is_trimmed_and_the_query_is_kept_as_it_is() -> None:
@@ -142,7 +149,6 @@ def test_a_correction_is_accepted(body: dict[str, Any]) -> None:
         {"source": None},
         {"source": "google"},
         {"searched_on": None},
-        {"searched_on": _today_plus(2)},
         {"query_text": " \n "},
         {"query_text": "x" * 50_001},
         {"query_text": "a\x00b"},
