@@ -76,6 +76,19 @@ export const screeningKeys = {
   /** AI-suggested key terms, by the place they show at. Not under `terms`, whose reads are patched as one. */
   termSuggestions: (projectId: string, place: string) =>
     [...screeningKeys.project(projectId), 'term-suggestions', place] as const,
+  /** How far the AI has read, and the line: under `project`, as an answer may move the line. */
+  aiProgress: (projectId: string) => [...screeningKeys.project(projectId), 'ai-progress'] as const,
+  /** The records of "Check these again": under `project`, as an answer settles one. */
+  aiDifferences: (projectId: string) => [...screeningKeys.project(projectId), 'ai-differences'] as const,
+  /** What the AI would read. Outside `project`: the server goes through every text for it. */
+  aiOffer: (projectId: string) => [...screeningKeys.all, 'ai-offer', projectId] as const,
+  /**
+   * What the AI found, by the record and by where its answer stands (`id:answer`). Outside `project`:
+   * the server marks a result as seen each time it sends one, so no write elsewhere asks again.
+   */
+  aiResults: (projectId: string, records: readonly string[]) =>
+    [...screeningKeys.all, 'ai-results', projectId, records] as const,
+  aiFindings: (record: string | null) => [...screeningKeys.all, 'ai-findings', record] as const,
   duplicates: (projectId: string) => [...screeningKeys.project(projectId), 'duplicates'] as const,
   duplicateStatus: (projectId: string) => [...screeningKeys.duplicates(projectId), 'status'] as const,
   duplicateGroups: (projectId: string, request: DuplicateGroupsRequest) =>

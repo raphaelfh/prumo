@@ -5,6 +5,7 @@
  */
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 
+import {putChangedOffer} from '@/hooks/screening/useScreeningAi';
 import {screeningKeys} from '@/lib/query-keys/screening';
 import {
   fetchScreeningPolicy,
@@ -54,7 +55,10 @@ export function useSetScreeningPolicy(projectId: string) {
     },
     onSuccess: (read) => {
       queryClient.setQueryData(screeningKeys.policy(projectId), read);
+      // A consent given with it is used up.
+      void queryClient.invalidateQueries({queryKey: screeningKeys.aiOffer(projectId)});
     },
+    onError: (error) => putChangedOffer(queryClient, projectId, error),
     onSettled: () => {
       void queryClient.invalidateQueries({queryKey: screeningKeys.project(projectId)});
     },
