@@ -122,6 +122,8 @@ export interface ViewerState {
 
   // Search
   search: SearchState;
+  /** Grows with each `openSearch`, for the store's lifetime: the find bar opens and goes to the first place. */
+  searchRequest: number;
 
   // Actions namespace — stable object reference across all updates.
   actions: ViewerActions;
@@ -157,6 +159,8 @@ export interface ViewerActions {
   clearReaderLocate(): void;
 
   // Search
+  /** Find `query` from outside the viewer: open the bar with it, from the first place. It takes no focus. */
+  openSearch(query: string): void;
   setSearchQuery(query: string): void;
   setSearchOptions(opts: Partial<SearchOptions>): void;
   setSearchMatches(matches: ReadonlyArray<SearchMatch>): void;

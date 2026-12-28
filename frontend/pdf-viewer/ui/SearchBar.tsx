@@ -9,6 +9,10 @@ import {searchDocument} from '../services/searchService';
 export interface SearchBarProps {
   open: boolean;
   onClose: () => void;
+  /** It was opened from outside (`openSearch`): the focus stays where the person has it. */
+  asked?: boolean;
+  /** Such a find arrived. */
+  onAsked?: () => void;
   /**
    * Bumped on every ⌘F press. Opening alone cannot drive the focus effect:
    * a second ⌘F while the bar is already open leaves `open` true, so the
@@ -19,25 +23,35 @@ export interface SearchBarProps {
   focusRequest?: number;
 }
 
-export function SearchBar({open, onClose, focusRequest}: SearchBarProps) {
+export function SearchBar({open, onClose, asked = false, onAsked, focusRequest}: SearchBarProps) {
   const storeApi = useViewerStoreApi();
   const document = useViewerStore((s) => s.document);
   const mode = useViewerStore((s) => s.mode);
   const search = useViewerStore((s) => s.search);
+  const request = useViewerStore((s) => s.searchRequest);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Focus input when opened, and select any carried-over query so it can be
+  const heardRef = useRef(0);
+  useEffect(() => {
+    if (request === heardRef.current) return;
+    heardRef.current = request;
+    onAsked?.();
+  }, [request, onAsked]);
+
+  // Focus input when opened by hand, and select any carried-over query so it can be
   // replaced by typing immediately (standard find-bar behaviour).
   useEffect(() => {
-    if (open) {
+    if (open && !asked) {
       inputRef.current?.focus();
       inputRef.current?.select();
     }
-  }, [open, focusRequest]);
+  }, [open, asked, focusRequest]);
 
   // Debounced PDF search: fires 250ms after query or options change. Canvas
   // only — in reader mode the reader searches its own rendered markdown and
-  // reports its match count via `setReaderMatchCount`.
+  // reports its match count via `setReaderMatchCount`. Only a find that was
+  // asked for moves the page by itself.
+  const shownRef = useRef(0);
   useEffect(() => {
     if (!open || mode !== 'canvas' || !document) return;
     const query = search.query;
@@ -54,6 +68,9 @@ export function SearchBar({open, onClose, focusRequest}: SearchBarProps) {
         .then((matches) => {
           if (ctrl.signal.aborted) return;
           storeApi.getState().actions.setSearchMatches(matches);
+          if (request === shownRef.current) return;
+          shownRef.current = request;
+          if (matches.length > 0) storeApi.getState().actions.setActiveMatchIndex(0);
         })
         .catch((err) => {
           if ((err as DOMException).name !== 'AbortError') {
@@ -71,7 +88,7 @@ export function SearchBar({open, onClose, focusRequest}: SearchBarProps) {
       clearTimeout(timer);
       ctrl.abort();
     };
-  }, [open, mode, document, search.query, search.options, storeApi]);
+  }, [open, mode, document, search.query, search.options, request, storeApi]);
 
   if (!open) return null;
 
@@ -94,14 +111,18 @@ export function SearchBar({open, onClose, focusRequest}: SearchBarProps) {
     }
   };
 
-  // Keep focus in the input after a chevron click so Enter/F3 keep working.
+  // Keep focus in the input after a chevron click so Enter/F3 keep working; a
+  // bar that was asked for never had it.
+  const keepFocus = () => {
+    if (!asked) inputRef.current?.focus();
+  };
   const goPrev = () => {
     actions.goToPrevMatch();
-    inputRef.current?.focus();
+    keepFocus();
   };
   const goNext = () => {
     actions.goToNextMatch();
-    inputRef.current?.focus();
+    keepFocus();
   };
 
   const matchCount = search.matchCount;
