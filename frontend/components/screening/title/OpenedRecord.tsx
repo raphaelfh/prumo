@@ -38,7 +38,8 @@ import type {ScreeningPhase} from '@/services/screeningService';
 import {useFullText} from '../fulltext/useFullText';
 import {RecordStatusChip} from '../RecordStatusChip';
 import type {Answer} from './AnswerMark';
-import {LastRecord, YourAnswer} from './LastRecord';
+import {LastInBar} from './LastInBar';
+import {YourAnswer} from './LastRecord';
 import {RecordFrame, useRecordScreen, type RecordScreenProps} from './RecordFrame';
 import {RECORD_GONE} from './RecordGone';
 import {useOpenRecord} from './RecordRows';
@@ -283,10 +284,12 @@ export function OpenedRecord({articleId, view, ...props}: OpenedRecordProps) {
     </Button>
   );
   let line: ReactNode = lastShown && (
-    <LastRecord
-      record={lastShown.name}
-      answer={lastShown.answer}
-      reason={isFullText ? lastShown.reason : undefined}
+    <LastInBar
+      projectId={projectId}
+      last={lastShown}
+      hasMatch={screen.hasMatch}
+      notice={state.notice}
+      hasReason={isFullText}
       onLookAgain={lookAgain}
       onUndo={lastShown.undo ? undo : undefined}
     />

@@ -33,12 +33,16 @@ export function resultState(
 }
 
 /** What stands beside a record whose findings and answer do not fit. */
-export function unfitText(unfit: ScreeningAiResultRead['unfit']): string | null {
+export function unfitText(unfit: ScreeningAiResultRead['unfit'] | undefined): string | null {
   if (!unfit) return null;
   const criteria = unfit.criteria.join('; ');
   if (unfit.kind === 'against') return say(unfit.criteria.length > 1 ? 'unfitAgainstMany' : 'unfitAgainst', {criteria});
   return criteria ? `${say('unfitNothing')} ${say('unfitUnclear', {criteria})}` : say('unfitNothing');
 }
+
+/** "Barros 2022. AI match 71.", and why it does not fit the answer. */
+export const resultText = (record: string, match: number, why: string | null): string =>
+  [say('said', {record, match}), why].filter((part) => part !== null).join(' ');
 
 const VERDICT = {
   met: 'verdictMet',

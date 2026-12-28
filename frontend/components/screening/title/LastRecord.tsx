@@ -5,6 +5,8 @@
  * The last record a person answered: its name, their answer, Look again and Undo. It only
  * draws; the answer bar and the home both use it. In the bar's one line only the
  * reason and the name are cut; with `wrap` the answer, then the buttons, go under it before that.
+ * Where the AI reads too (`ai`), its number stands after the answer and why it does not fit under both. The
+ * words then take all the room before they come, so that the buttons never move.
  */
 import {Button} from '@/components/ui/button';
 import {refuseHeldEnter} from '@/hooks/useKeyboardShortcuts';
@@ -57,9 +59,38 @@ interface LastRecordProps {
   /** Left out when the answer cannot be taken back. */
   onUndo?: () => void;
   wrap?: boolean;
+  /** `match`: null while there is none to show. */
+  ai?: {match: number | null; why: string | null};
 }
 
-export function LastRecord({record, answer, reason, onLookAgain, onUndo, wrap = false}: LastRecordProps) {
+export function LastRecord({record, answer, reason, onLookAgain, onUndo, wrap = false, ai}: LastRecordProps) {
+  if (ai) {
+    return (
+      <div className="flex w-full min-w-0 items-center gap-x-3 text-[13px]">
+        <p className="flex min-w-0 flex-1 flex-col leading-5 @[50rem]/answerbar:items-end">
+          <span className="flex max-w-full min-w-0 items-center gap-1">
+            <span className="sr-only">{t('screeningRead', 'lastRecord')} </span>
+            <span className="truncate">{record}.</span> <Said words={t('screeningRead', 'lastAnswer')} answer={answer} />
+            {ai.match !== null && (
+              <>
+                {' '}
+                <span className="shrink-0">
+                  {t('screeningAi', 'title')} <span className="font-semibold tabular-nums">{ai.match}</span>
+                </span>
+              </>
+            )}
+          </span>
+          {ai.why && (
+            <>
+              {' '}
+              <span className="max-w-full truncate text-muted-foreground">{ai.why}</span>
+            </>
+          )}
+        </p>
+        <Buttons onLookAgain={onLookAgain} onUndo={onUndo} />
+      </div>
+    );
+  }
   return (
     <div className={cn('flex min-w-0 items-center gap-x-3 text-[13px]', wrap && 'flex-wrap gap-y-1')}>
       <p
@@ -81,19 +112,25 @@ export function LastRecord({record, answer, reason, onLookAgain, onUndo, wrap = 
         </span>{' '}
         <Said words={t('screeningRead', 'lastAnswer')} answer={answer} reason={reason} />
       </p>
-      {/* Back by a button's own padding, so its text lines up when it stands under the name. */}
-      <span className="-ml-2 flex shrink-0 items-center empty:hidden [@media(pointer:coarse)]:-ml-3">
-        {onLookAgain ? (
-          <Button type="button" variant="ghost" size="xs" className="shrink-0" onClick={onLookAgain}>
-            {t('screeningRead', 'lookAgain')}
-          </Button>
-        ) : null}
-        {onUndo ? (
-          <Button type="button" variant="ghost" size="xs" className="shrink-0" onKeyDown={refuseHeldEnter} onClick={onUndo}>
-            {t('screeningRead', 'undo')}
-          </Button>
-        ) : null}
-      </span>
+      <Buttons onLookAgain={onLookAgain} onUndo={onUndo} />
     </div>
+  );
+}
+
+function Buttons({onLookAgain, onUndo}: Pick<LastRecordProps, 'onLookAgain' | 'onUndo'>) {
+  return (
+    // Back by a button's own padding, so its text lines up when it stands under the name.
+    <span className="-ml-2 flex shrink-0 items-center empty:hidden [@media(pointer:coarse)]:-ml-3">
+      {onLookAgain ? (
+        <Button type="button" variant="ghost" size="xs" className="shrink-0" onClick={onLookAgain}>
+          {t('screeningRead', 'lookAgain')}
+        </Button>
+      ) : null}
+      {onUndo ? (
+        <Button type="button" variant="ghost" size="xs" className="shrink-0" onKeyDown={refuseHeldEnter} onClick={onUndo}>
+          {t('screeningRead', 'undo')}
+        </Button>
+      ) : null}
+    </span>
   );
 }

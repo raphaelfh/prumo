@@ -143,6 +143,7 @@ export function backend(
       if (read.status === 'decided' && read.outcome) status = LISTED[read.outcome.decision];
       else if (read.status === 'awaiting_me') status = 'to_screen';
       else if (read.status === 'conflict') status = 'conflict';
+      else if (read.my_decision) status = 'waiting';
       return listRow(n, {
         status,
         ...(prefix === 'a' && state.sortedAt && {my_place: 99 - n}),
@@ -194,8 +195,16 @@ export function backend(
       const body = (await request.json()) as ScreeningDecisionCreate;
       const refused = await write();
       if (refused) return refused;
-      state.decisions.push({id, ...body});
       const reason = body.exclusion_reason ?? null;
+      const stands = state.reads.get(id)!.my_decision;
+      // An equal answer stores nothing, but where it names the one that stands.
+      if (
+        stands?.decision === body.decision &&
+        stands.exclusion_reason === reason &&
+        stands.rationale === (body.rationale ?? null) &&
+        body.confirms_decision_id !== stands.id
+      ) return ok(state.reads.get(id));
+      state.decisions.push({id, ...body});
       const decision = mine(`new${state.decisions.length}`, body.decision, body.rationale ?? null, reason);
       state.undoable = {assignment_id: id, decision_id: decision.id};
       return ok(

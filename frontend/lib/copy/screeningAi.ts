@@ -65,6 +65,7 @@ export const screeningAi = {
   homeBoth: 'Shows when both of you have answered.',
 
   // A record
+  said: '{{record}}. AI match {{match}}.',
   aboveLine: 'Above the line',
   belowLine: 'Below the line',
   stateNotRead: 'The AI has not read this record.',

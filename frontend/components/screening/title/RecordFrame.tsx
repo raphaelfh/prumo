@@ -19,6 +19,7 @@ import {SidePanel, type SidePanelView} from '@/components/layout/SidePanel';
 import {Button} from '@/components/ui/button';
 import {KbdBadge} from '@/components/ui/kbd-badge';
 import {useAnswerQueue} from '@/hooks/screening/useAnswerQueue';
+import type {AiResultRecord} from '@/hooks/screening/useScreeningAi';
 import type {RecordTerms} from '@/hooks/screening/useRecordTerms';
 import {useScreeningRecords} from '@/hooks/screening/useScreeningRecords';
 import {useIsPanelCover} from '@/hooks/use-mobile';
@@ -38,6 +39,7 @@ import type {
   ScreeningAssignmentRead,
   ScreeningConfigRead,
   ScreeningPhase,
+  ScreeningRecordRow,
   ScreeningRecordsRead,
 } from '@/services/screeningService';
 
@@ -74,14 +76,17 @@ export interface RecordScreenProps {
   views: SidePanelView[];
 }
 
-/** The last record as `LastRecord` names it. The answer on its way is the last one, before the list knows it. */
+/**
+ * The last record as `LastRecord` names it. The answer on its way is the last one, before the list knows it.
+ * `stored`: where its answer stands, for the AI match; null while that is not stored, or a colleague's is waited for.
+ */
 export function lastAnswered(
   data: Pick<ScreeningRecordsRead, 'rows' | 'undoable'> | undefined,
   given: AnswerQueueState['given'],
 ) {
   if (given) {
     const {record, decision, exclusionReason: reason} = given;
-    return {name: record.name, articleId: record.articleId, answer: decision as Answer, reason, undo: true};
+    return {name: record.name, articleId: record.articleId, answer: decision as Answer, reason, undo: true, stored: null};
   }
   const last = data ? lastRecord(data.rows, data.undoable) : null;
   return (
@@ -91,9 +96,16 @@ export function lastAnswered(
       answer: last.row.my_decision as Answer,
       reason: last.row.my_exclusion_reason,
       undo: last.undo,
+      stored: last.row.status === 'waiting' ? null : answeredRow(last.row),
     }
   );
 }
+
+/** An answered row, as its AI result is asked for. */
+export const answeredRow = (row: ScreeningRecordRow): AiResultRecord => ({
+  id: row.assignment_id,
+  answer: `${row.status}:${row.my_answered_at ?? ''}`,
+});
 
 /** What both record screens stand on: the queue, the list, the panel, the last record and the way to another address. */
 export function useRecordScreen({phase = 'title_abstract', projectId, config, views}: RecordScreenProps) {
@@ -104,6 +116,8 @@ export function useRecordScreen({phase = 'title_abstract', projectId, config, vi
   const panel = useSidePanel('screening-record', {start: CRITERIA_VIEW, openFirst: true});
   const setup = useSetupPanel(panel);
   const hasLine = phase === 'title_abstract' && isAiMatchOn(config);
+  /** What the AI found may be for this person. */
+  const hasMatch = hasLine && config.can_review;
 
   const criteria = records.data?.inclusion_criteria && {
     inclusion: records.data.inclusion_criteria,
@@ -176,6 +190,7 @@ export function useRecordScreen({phase = 'title_abstract', projectId, config, vi
     openMenuRef,
     go,
     lastShown,
+    hasMatch,
     headingRef,
     bodyRef,
     scrollBox,

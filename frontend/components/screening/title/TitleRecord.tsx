@@ -20,7 +20,8 @@ import {listedReasons} from '@/lib/screening/reasons';
 
 import {useFullText} from '../fulltext/useFullText';
 import type {Answer} from './AnswerMark';
-import {LastRecord, YourAnswer} from './LastRecord';
+import {LastInBar} from './LastInBar';
+import {YourAnswer} from './LastRecord';
 import {OpenedRecord} from './OpenedRecord';
 import {RecordFrame, useRecordScreen, type RecordScreenProps} from './RecordFrame';
 import {goneText, useRecordGone} from './RecordGone';
@@ -170,10 +171,12 @@ function QueueRecord(props: RecordScreenProps) {
         }
         line={
           lastShown && (
-            <LastRecord
-              record={lastShown.name}
-              answer={lastShown.answer}
-              reason={isFullText ? lastShown.reason : undefined}
+            <LastInBar
+              projectId={projectId}
+              last={lastShown}
+              hasMatch={screen.hasMatch}
+              notice={state.notice}
+              hasReason={isFullText}
               onLookAgain={() => lookAgain(lastShown.articleId)}
               onUndo={lastShown.undo ? undo : undefined}
             />
