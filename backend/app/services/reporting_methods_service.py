@@ -25,12 +25,14 @@ from app.models.article_duplicate import ArticleDuplicateVerdict
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.duplicate_predicates import current_duplicate_verdict, in_project
 from app.repositories.protocol_version_repository import ProtocolVersionRepository
+from app.repositories.screening_term_repository import ScreeningTermRunRepository
 from app.schemas.reporting_methods import (
     MethodsDedupBasis,
     MethodsEligibilityChanges,
     MethodsFactsRead,
     MethodsPhaseFacts,
     MethodsSorting,
+    MethodsTermSuggestions,
 )
 from app.schemas.screening import ScreeningPhase
 from app.services.external_selection_service import active_ids
@@ -38,6 +40,7 @@ from app.services.prisma_service import prisma_counts
 from app.services.protocol_history import eligibility_changes_since
 from app.services.screening_assignment_states import LoadedAssignments, load_assignments
 from app.services.screening_policy import ProjectPolicy, load_policy, screening_began_at
+from app.services.screening_term_service import one_person_decides
 from app.services.search.listing import has_search_queries, searches_without_records
 from app.services.search.suggestions import ai_use
 
@@ -179,6 +182,17 @@ def _sorting(
     )
 
 
+async def _term_suggestions(
+    db: AsyncSession, project_id: UUID, policy: ProjectPolicy, *, waiting: int
+) -> MethodsTermSuggestions | None:
+    """Held back while two people decide and a record of either phase waits, from everybody:
+    one more in use would tell of a colleague's work."""
+    if not policy.configured or (waiting and not one_person_decides(policy)):
+        return None
+    suggested, used = await ScreeningTermRunRepository(db).counted(project_id)
+    return MethodsTermSuggestions(suggested=suggested, used=used) if suggested else None
+
+
 async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
     counts = await prisma_counts(db, project_id)
     policy = await load_policy(db, project_id)
@@ -186,6 +200,7 @@ async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
     loaded = await load_assignments(db, project_id=project_id, phase=FULL_TEXT, every_phase=True)
     selected = set(await active_ids(db, project_id))
     title_abstract = _phase_facts(loaded, policy, TITLE_ABSTRACT, selected)
+    full_text = _phase_facts(loaded, policy, FULL_TEXT, selected)
     return MethodsFactsRead(
         sources=counts.identified,
         dedup_bases=dedup_bases(removals.by_basis, counts.duplicates_removed),
@@ -193,7 +208,7 @@ async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
         duplicates_by_person=removals.by_person,
         duplicate_rule_version=removals.rule_version,
         title_abstract=title_abstract,
-        full_text=_phase_facts(loaded, policy, FULL_TEXT, selected),
+        full_text=full_text,
         full_text_in_progress=counts.full_text_in_progress,
         reports_not_retrieved=counts.reports_not_retrieved,
         external_groups=counts.externally_selected_groups,
@@ -201,6 +216,9 @@ async def methods_facts(db: AsyncSession, project_id: UUID) -> MethodsFactsRead:
         counts=counts,
         searches_without_records=await searches_without_records(db, project_id),
         sorting=_sorting(loaded, policy, waiting=title_abstract.waiting),
-        term_suggestions=await ai_use(db, project_id),
+        term_suggestions=await _term_suggestions(
+            db, project_id, policy, waiting=title_abstract.waiting + full_text.waiting
+        ),
+        search_term_suggestions=await ai_use(db, project_id),
         has_search_queries=await has_search_queries(db, project_id),
     )

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from unittest.mock import patch
+import threading
+from unittest.mock import AsyncMock, patch
 
+import pytest
 from celery.signals import heartbeat_sent
 
 from app.worker import celery_app as worker
 from app.worker import queue_health
+from app.worker.off_loop import QueueNotAnsweringError
 
 
 def test_queue_is_available_when_the_ping_answers() -> None:
@@ -46,3 +49,32 @@ def test_a_broker_that_is_down_means_no_worker_and_never_stops_one() -> None:
         redis_cls.from_url.side_effect = ConnectionError("down")
         assert queue_health.is_worker_alive() is False
         queue_health.mark_worker_alive()
+
+
+@pytest.mark.parametrize(
+    ("ask", "blocking"),
+    [("queue_available", "is_queue_available"), ("worker_alive", "is_worker_alive")],
+)
+@pytest.mark.parametrize("answer", [True, False])
+async def test_async_code_asks_off_the_event_loop(
+    monkeypatch: pytest.MonkeyPatch, ask: str, blocking: str, answer: bool
+) -> None:
+    threads: list[int] = []
+
+    def probe() -> bool:
+        threads.append(threading.get_ident())
+        return answer
+
+    monkeypatch.setattr(queue_health, blocking, probe)
+
+    assert await getattr(queue_health, ask)() is answer
+    assert threads != [threading.get_ident()]
+
+
+@pytest.mark.parametrize("ask", ["queue_available", "worker_alive"])
+async def test_a_probe_without_a_free_thread_says_no(
+    monkeypatch: pytest.MonkeyPatch, ask: str
+) -> None:
+    monkeypatch.setattr(queue_health, "off_loop", AsyncMock(side_effect=QueueNotAnsweringError))
+
+    assert await getattr(queue_health, ask)() is False

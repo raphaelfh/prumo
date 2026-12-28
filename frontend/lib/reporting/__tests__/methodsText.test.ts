@@ -248,8 +248,8 @@ describe('buildMethodsText', () => {
     expect(text).toContain('AI use: First paragraph.\n\nSecond paragraph.');
   });
 
-  const aiLines = (term_suggestions: MethodsFacts['term_suggestions'], ai = NO_AI) =>
-    buildMethodsText({...FACTS, term_suggestions}, ai, null).split('\n').filter((l) => /\bAI\b/.test(l));
+  const aiLines = (search_term_suggestions: MethodsFacts['search_term_suggestions'], ai = NO_AI) =>
+    buildMethodsText({...FACTS, search_term_suggestions}, ai, null).split('\n').filter((l) => /\bAI\b/.test(l));
   const asked = (model: string, offered: number, accepted: number, question_sent = true) => ({
     model, question_sent, offered, accepted, dismissed: 0, undecided: offered - accepted,
   });
@@ -264,7 +264,7 @@ describe('buildMethodsText', () => {
   it('names a model once, asked with the question and without it', () => {
     expect(aiLines([asked('GPT-5', 0, 0, false), asked('GPT-5', 12, 7), asked('Claude', 4, 1)])).toEqual([
       `AI use: ${NO_AI} For the search, AI offered terms (GPT-5): 7 of 12 were accepted. ` +
-        'For the search, AI offered terms (Claude): 1 of 4 were accepted.',
+        'For the search, AI offered terms (Claude): 1 of 4 was accepted.',
     ]);
   });
 
@@ -389,6 +389,30 @@ describe('buildMethodsText: eligibility changes after screening began', () => {
       ].join('\n'),
     );
     expect(buildMethodsText(facts, NO_AI, null).split('\n')[1]).toBe('Records identified: 10.');
+  });
+});
+
+describe('the key terms the AI suggested', () => {
+  const PLACE = /^At full text, /;
+  const lines = (term_suggestions?: MethodsFacts['term_suggestions']) =>
+    buildMethodsText({...FACTS, term_suggestions}, NO_AI, null).split('\n');
+  const said = (suggested: number, used: number) =>
+    lines({suggested, used}).filter((line) => !lines().includes(line));
+
+  it.each([
+    [12, 5, 'The AI suggested 12 key terms to underline in the text; 5 were used.'],
+    [1, 1, 'The AI suggested 1 key term to underline in the text; 1 was used.'],
+    [2, 0, 'The AI suggested 2 key terms to underline in the text; 0 were used.'],
+    [1200, 1, 'The AI suggested 1,200 key terms to underline in the text; 1 was used.'],
+  ])('%i suggested and %i used is one sentence before full text', (suggested, used, text) => {
+    expect(said(suggested, used)).toEqual([text]);
+    const all = lines({suggested, used});
+    expect(all[all.indexOf(text) + 1]).toMatch(PLACE);
+  });
+
+  it('is left out when held back, and with a server that has no such field', () => {
+    expect(lines(null)).toEqual(lines());
+    expect(lines().join()).not.toContain('key term');
   });
 });
 

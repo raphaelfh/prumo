@@ -42,7 +42,7 @@ class FakeQueue:
     def __init__(self) -> None:
         self.calls: list[tuple[UUID, UUID]] = []
 
-    def __call__(self, attempt, batch_id: UUID) -> None:  # noqa: ANN001
+    async def __call__(self, attempt, batch_id: UUID) -> None:  # noqa: ANN001
         self.calls.append((attempt.id, batch_id))
 
 
@@ -419,11 +419,12 @@ async def test_two_concurrent_advances_cannot_dispatch_the_same_item_twice(
 
         monkeypatch.setattr(ExtractionAttemptService, "prepare_request", slow_prepare)
 
+        async def enqueue(attempt, _batch_id: UUID) -> None:  # noqa: ANN001
+            calls.append(attempt.id)
+
         async def advance_once() -> None:
             async with factory() as db:
-                dispatcher = ExtractionBatchDispatcher(
-                    db, enqueue=lambda attempt, _b: calls.append(attempt.id)
-                )
+                dispatcher = ExtractionBatchDispatcher(db, enqueue=enqueue)
                 await dispatcher.advance(batch_id)
 
         await asyncio.gather(advance_once(), advance_once())

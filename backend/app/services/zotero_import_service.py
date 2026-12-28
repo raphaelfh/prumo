@@ -27,9 +27,9 @@ from app.repositories.article_repository import (
 )
 from app.schemas.search_run import ImportSearch
 from app.schemas.zotero import ZoteroSyncErrorCode
-from app.services.article_file_ingest_service import ArticleFileIngestService
+from app.services.article_file_service import ArticleFileService, mark_parse_not_queued
 from app.services.article_source_normalization import normalize_zotero_item
-from app.services.queued_import_service import logged_search_id
+from app.services.queued_import_service import LIVE_RUN_STATUSES, logged_search_id
 from app.services.zotero_service import ZOTERO_PAGE_SIZE, ZoteroService, is_article_item
 
 # Below the task's soft time limit, which a blocking call or a broad ``except``
@@ -108,6 +108,9 @@ class ZoteroImportService(LoggerMixin):
         self._author_links = ArticleAuthorLinkRepository(db)
         self._sync_runs = ArticleSyncRunRepository(db)
         self._sync_events = ArticleSyncEventRepository(db)
+        # Files stored since the last commit, whose parses are still to be asked for.
+        self._to_parse: list[ArticleFile] = []
+        self._queue_away = False
 
     async def create_sync_run(
         self,
@@ -172,6 +175,19 @@ class ZoteroImportService(LoggerMixin):
         run = await self._ensure_run(
             project_id=project_id, collection_key=collection_key, sync_run_id=sync_run_id
         )
+        if sync_run_id is not None:
+            # Locked and read again: the endpoint fails a run whose message it gave up.
+            locked = await self._sync_runs.run_in_project(
+                run.id, project_id=project_id, for_update=True
+            )
+            if locked is not None and locked.status not in LIVE_RUN_STATUSES:
+                self.logger.info(
+                    "zotero_import_already_over", trace_id=self.trace_id, sync_run_id=str(run.id)
+                )
+                await self.db.commit()  # nothing written: lets the lock go
+                return ZoteroImportResult(
+                    total_items=0, imported=0, failed=0, skipped=0, sync_run_id=str(sync_run_id)
+                )
         run.status = "running"
         await self.db.flush()
         await self.db.commit()
@@ -274,6 +290,7 @@ class ZoteroImportService(LoggerMixin):
             }
             await self._sync_runs.update_counts(run, running_counts, "running")
             await self.db.commit()
+            await self._queue_parses(project_id)
             await self.db.refresh(run)
 
         # Removal marks every stored article absent from the read, so it needs
@@ -566,25 +583,11 @@ class ZoteroImportService(LoggerMixin):
                 file_role="MAIN",
             )
 
+            if self._queue_away:
+                mark_parse_not_queued(article_file)
             await self._article_files.create(article_file)
-            # Enqueue parse-at-ingest best-effort: broker down must not
-            # fail the import — the PDF is already stored and a future
-            # backfill will re-enqueue any orphaned ArticleFile records.
-            try:
-                ArticleFileIngestService().enqueue_parse_at_ingest(
-                    article_file_id=article_file.id,
-                    project_id=project_id,
-                    user_id=str(self.user_id),
-                    trace_id=self.trace_id,
-                )
-            except Exception as enqueue_exc:
-                self.logger.warning(
-                    "zotero_pdf_enqueue_failed",
-                    trace_id=self.trace_id,
-                    article_id=str(article_id),
-                    article_file_id=str(article_file.id),
-                    error=str(enqueue_exc),
-                )
+            if not self._queue_away:
+                self._to_parse.append(article_file)
             return True
         except Exception as exc:
             self.logger.warning(
@@ -595,6 +598,30 @@ class ZoteroImportService(LoggerMixin):
                 error=str(exc),
             )
             return False
+
+    async def _queue_parses(self, project_id: UUID) -> None:
+        """Ask for the parses of the files just committed: the worker must find their rows.
+
+        Never raises: a PDF is stored whatever the queue does. Each publish to a queue that is
+        away waits for many seconds, so after the first one that fails the run asks no more:
+        its later files are stored as ``parse_failed``, and a person can ask for them again.
+        """
+        files, self._to_parse = self._to_parse, []
+        for article_file in files:
+            try:
+                queued = await ArticleFileService(self.db).queue_parse(
+                    article_file,
+                    project_id=project_id,
+                    user_id=self.user_id,
+                    trace_id=self.trace_id,
+                )
+            except Exception as exc:  # its article may have been deleted during the wait
+                self.logger.warning(
+                    "zotero_pdf_parse_not_marked", trace_id=self.trace_id, error=str(exc)
+                )
+                await self.db.rollback()
+                queued = False
+            self._queue_away = self._queue_away or not queued
 
     async def _sync_author_links(
         self, article_id: UUID, creator_rows: list[dict[str, Any]]

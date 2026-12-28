@@ -11,6 +11,12 @@ export interface AbstractSection {
 
 const LABEL = /^([A-Z][A-Z0-9 ,/&()'-]{0,39}):\s+/;
 
+/** The texts an abstract is drawn as, without its labels. */
+export function abstractTexts(raw: string | null): string[] {
+  if (!raw) return [];
+  return parseStructuredAbstract(raw)?.map((section) => section.text) ?? [raw];
+}
+
 /** null → render the raw abstract as plain text. */
 export function parseStructuredAbstract(raw: string): AbstractSection[] | null {
   const parts = raw

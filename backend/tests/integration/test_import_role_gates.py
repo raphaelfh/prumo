@@ -21,6 +21,7 @@ from app.api.v1.endpoints import pubmed_import, zotero_import
 from app.core.config import settings
 from app.main import app
 from app.worker import queue_health
+from tests.fakes.queue import published
 from tests.integration.conftest import SEED
 from tests.integration.helpers.engine_setup import client_as
 from tests.integration.helpers.screening_fixtures import add_member
@@ -40,7 +41,7 @@ def delay(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         zotero_import.import_zotero_collection_task,
         zotero_import.retry_failed_zotero_sync_task,
     ):
-        monkeypatch.setattr(task, "delay", fake)
+        monkeypatch.setattr(task, "apply_async", published(fake))
     return fake
 
 

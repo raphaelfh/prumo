@@ -203,6 +203,18 @@ function orderLines({sorting}: MethodsFacts): string[] {
   return [[method, ...missing].join(' ')];
 }
 
+/** Null while a figure would tell of a colleague's work, and when there was none. An older server sends no such field. */
+function termLines({term_suggestions: terms}: MethodsFacts): string[] {
+  if (!terms) return [];
+  const {suggested, used} = terms;
+  return [
+    [
+      fill(t('reporting', suggested === 1 ? 'mTermsOne' : 'mTerms'), {n: grouped(suggested)}),
+      fill(t('reporting', used === 1 ? 'mTermsUsedOne' : 'mTermsUsed'), {n: grouped(used)}),
+    ].join(' '),
+  ];
+}
+
 function eligibilityLines(facts: MethodsFacts, screeningBeganAt: string | null): string[] {
   const changes = facts.eligibility_changes_after_screening;
   // Null facts: screening has not begun. The caller holds the text back when the two reads disagree.
@@ -245,17 +257,17 @@ function externalLines(facts: MethodsFacts): string[] {
 }
 
 /** One sentence per model, which the server lists apart by whether the review question went with the request. */
-function termSentences(facts: MethodsFacts): string[] {
+function searchTermSentences(facts: MethodsFacts): string[] {
   const byModel = new Map<string, {offered: number; accepted: number}>();
   // An older server sends no such field.
-  for (const {model, offered, accepted} of facts.term_suggestions ?? []) {
+  for (const {model, offered, accepted} of facts.search_term_suggestions ?? []) {
     const sum = byModel.get(model) ?? {offered: 0, accepted: 0};
     byModel.set(model, {offered: sum.offered + offered, accepted: sum.accepted + accepted});
   }
   return [...byModel].map(([model, {offered, accepted}]) =>
     offered === 0
-      ? fill(t('reporting', 'mTermsNone'), {model})
-      : fill(t('reporting', 'mTermsOffered'), {model, accepted, offered}),
+      ? fill(t('reporting', 'mSearchTermsNone'), {model})
+      : fill(t('reporting', accepted === 1 ? 'mSearchTermsOne' : 'mSearchTerms'), {model, accepted, offered}),
   );
 }
 
@@ -270,10 +282,11 @@ export function buildMethodsText(facts: MethodsFacts, aiText: string, screeningB
     fill(t('reporting', 'mScreened'), {n: facts.counts.screened}),
     ...phaseLines(facts.title_abstract, t('reporting', 'mTitleAbstract'), t('reporting', 'mChangedTitleAbstract')),
     ...orderLines(facts),
+    ...termLines(facts),
     ...phaseLines(facts.full_text, t('reporting', 'mFullText'), t('reporting', 'mChangedFullText')),
     ...eligibilityLines(facts, screeningBeganAt),
     ...retrievalLines(facts),
     ...externalLines(facts),
-    fill(t('reporting', 'mAi'), {text: [aiText, ...termSentences(facts)].join(' ')}),
+    fill(t('reporting', 'mAi'), {text: [aiText, ...searchTermSentences(facts)].join(' ')}),
   ].join('\n');
 }

@@ -9,6 +9,7 @@ from app.schemas.common import ApiResponse
 from app.schemas.feedback import FeedbackCreate, FeedbackCreated
 from app.services.feedback_service import FeedbackService
 from app.utils.rate_limiter import limiter
+from app.worker.publish import publish
 from app.worker.tasks.feedback_tasks import forward_feedback_to_linear_task
 
 router = APIRouter()
@@ -45,6 +46,11 @@ async def submit_feedback(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     # Enqueue AFTER commit so the worker is guaranteed to see the row.
-    forward_feedback_to_linear_task.delay(str(report.id))
+    try:
+        await publish(forward_feedback_to_linear_task, (str(report.id),))
+    except Exception as exc:  # the report is stored; only its forwarding failed
+        logger.error(
+            "feedback_queue_failed", report_id=str(report.id), error_type=type(exc).__name__
+        )
     logger.info("feedback_submitted", report_id=str(report.id), user_id=user.sub)
     return ApiResponse(ok=True, data=FeedbackCreated(report_id=report.id))

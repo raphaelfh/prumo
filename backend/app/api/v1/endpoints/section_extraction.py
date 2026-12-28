@@ -5,14 +5,13 @@ the ``run_section_extraction_task`` Celery task and returns 202+job_id.
 A companion GET endpoint lets callers poll for the result.
 
 Pattern mirrors ``extraction_export.py`` (queue guard, Redis owner record,
-AsyncResult state mapping).
+job state mapping).
 """
 
 from __future__ import annotations
 
 import contextlib
 import uuid
-from typing import Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -45,6 +44,8 @@ from app.services.extraction_run_write import (
 from app.services.template_section_service import SectionNotFoundError, owned_section
 from app.utils.rate_limiter import limiter
 from app.worker import queue_health
+from app.worker.off_loop import QueueNotAnsweringError, off_loop
+from app.worker.publish import publish, read_job
 from app.worker.tasks.extraction_tasks import run_section_extraction_task
 
 router = APIRouter()
@@ -89,7 +90,7 @@ def _lookup_job_owner(job_id: str) -> str | None:
 
 
 def _failure_error_code(exc: object) -> ExtractionErrorCode:
-    """Recover the failure's machine-readable code from the AsyncResult.
+    """Recover the failure's machine-readable code from the job's result.
 
     ``run_section_extraction_task`` raises ``ExtractionTaskError`` carrying a
     string ``error_code`` (it survives the Celery JSON round-trip via the
@@ -199,7 +200,7 @@ async def extract_section(
 
     engine = await _check_request_scope(db, payload, current_user_sub)
 
-    if not queue_health.is_queue_available():
+    if not await queue_health.queue_available():
         return queue_unavailable_response(trace_id)
 
     logger.info(
@@ -234,7 +235,8 @@ async def extract_section(
     assert attempt.job_id is not None
 
     try:
-        run_section_extraction_task.apply_async(
+        await publish(
+            run_section_extraction_task,
             args=(attempt.request_payload, user.sub, trace_id),
             kwargs={"attempt_id": str(attempt.id)},
             task_id=attempt.job_id,
@@ -249,7 +251,8 @@ async def extract_section(
             job_id=attempt.job_id,
         )
         return queue_unavailable_response(trace_id)
-    _remember_job_owner(attempt.job_id, user.sub)
+    with contextlib.suppress(QueueNotAnsweringError):  # the job is queued
+        await off_loop(_remember_job_owner, attempt.job_id, user.sub)
 
     return JSONResponse(
         status_code=status.HTTP_202_ACCEPTED,
@@ -282,21 +285,14 @@ async def get_section_extraction_status(
     leaks task state (and FAILURE leaks the exception repr), so a caller
     who guesses a valid ``job_id`` must not read another user's progress.
     """
-    from celery.result import AsyncResult
-
-    from app.worker.celery_app import celery_app
-
     trace_id = getattr(request.state, "trace_id", None) or str(uuid.uuid4())
 
-    # Typed Any: celery's AsyncResult.state is a narrow Literal union, which
-    # makes mypy flag the later `state == "REVOKED"` branch as a non-overlapping
-    # comparison; treat the untyped celery result loosely here.
-    result: Any = AsyncResult(job_id, app=celery_app)
+    result = await read_job(job_id)
     state = result.state
 
     # Ownership gate — Redis record is authoritative; fall back to
     # user_id embedded in the SUCCESS payload when the TTL has expired.
-    owner = _lookup_job_owner(job_id)
+    owner = await off_loop(_lookup_job_owner, job_id)
     if owner is None and state == "SUCCESS" and isinstance(result.result, dict):
         owner = result.result.get("user_id")
 

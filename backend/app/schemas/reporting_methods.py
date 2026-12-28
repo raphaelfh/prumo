@@ -82,6 +82,11 @@ class MethodsSorting(BaseModel):
     )
 
 
+class MethodsTermSuggestions(BaseModel):
+    suggested: int = Field(description="Key terms the AI suggested to underline in the text.")
+    used: int = Field(description="Those of them that somebody put in use.")
+
+
 class MethodsSearchWithoutRecords(BaseModel):
     """A live search that brought no records: zero results, or records left out for a reason.
 
@@ -138,8 +143,14 @@ class MethodsFactsRead(BaseModel):
     sorting: MethodsSorting | None = Field(
         default=None, description="Null while nobody has chosen who decides."
     )
+    term_suggestions: MethodsTermSuggestions | None = Field(
+        default=None,
+        description="Null when the AI suggested no key term, while nobody has chosen who "
+        "decides, and while two people decide and any record waits: the count would move with "
+        "what one of them does.",
+    )
     # Always sent; the factories only make them optional in the generated type, for an older API.
-    term_suggestions: list[SearchAiUse] = Field(
+    search_term_suggestions: list[SearchAiUse] = Field(
         default_factory=list,
         description="The search terms that AI offered, per model; empty when none was asked.",
     )

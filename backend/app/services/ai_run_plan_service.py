@@ -339,7 +339,7 @@ async def build_plan(
     daily_remaining = max(policy.daily_agent_article_cap - used, 0)
     if len(will_run) > daily_remaining:
         blockers.append(Blocker("AI_RUN_LIMIT", "DAILY_CAP"))
-    if not queue_health.is_queue_available():
+    if not await queue_health.queue_available():
         blockers.append(Blocker("SERVICE_UNAVAILABLE"))
     if not will_run:
         blockers.append(Blocker("NOTHING_TO_RUN"))

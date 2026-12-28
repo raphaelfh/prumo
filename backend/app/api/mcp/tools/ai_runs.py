@@ -507,5 +507,5 @@ async def start_ai_run(
     except McpToolError as error:
         await refuse(db, scope, error)
     if not reply.replayed:
-        kick_batch(reply.batch_id)  # after the commit; never raises
+        await kick_batch(reply.batch_id)  # after the commit; never raises
     return reply

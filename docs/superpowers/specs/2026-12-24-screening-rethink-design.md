@@ -113,8 +113,8 @@ places, whether the panel is open or not and also in Look again, where the curre
   AI found a criterion that is not met: randomised trial."
 - **All records:** search, one row per record with the answer and, once answered, the match.
 - **Keys** are printed only on the answers and on Enter; the rest is in the **Keys** panel (`?`): `U` undo,
-  `J`/`K` move, `1`-`9` find a criterion in the text
-  (further ones by click), `H` marks, `W` key terms, `L` line, Esc
+  `J`/`K` move, `1`-`9` find a criterion in the text at title/abstract
+  (further ones by click; at full text a digit only picks the reason after `E`), `H` marks, `W` key terms, `L` line, Esc
   back. `?` can turn single keys off (WCAG 2.1.4). A held key does nothing, an answer key is
   ignored until 350 ms of quiet after a new record appears, and no answer key works while Setup,
   key terms, keys, a menu or a slider is open (the bar says so; Criteria does not pause them): in the prototypes a fast double press answered a record nobody had read.
@@ -141,6 +141,10 @@ answered. Terms belong to the project; showing them is personal. While two peopl
 term one of them adds or accepts shows only to that person until both have answered, because
 an underlined word tells the other what the first one thinks. They change no order and no
 match, and the app claims no speed or accuracy for them.
+
+At full text the title and the folded abstract are underlined; the PDF is not. There each term
+has *Find in the PDF*, which opens the reader's search with the word in it, and words selected in
+the PDF do not become a term: they are typed in Key terms.
 
 ### 3.3 Duplicates
 
@@ -270,7 +274,7 @@ answer button, and there is no key or button that accepts it or answers several 
   order, random at first and then learned, also said on the home screen; under AI first, three
   counts: findings shown before the answer, findings not opened but the record placed by the AI's
   order, and no AI reading, the only one that is "without the AI"; the random check when one
-  was run; how many key terms the AI suggested; the line and any move by hand. A sentence whose
+  was run; how many key terms the AI suggested and how many were used; the line and any move by hand. A sentence whose
   count is zero is left out.
 - **Consent.** Turning it on shows the number of records, the model and whose key pays, and
   asks once per phase; choosing AI first saves the choice and the consent together; later imports are read under the same consent, up to the shown limit.
@@ -403,7 +407,7 @@ Each module owns its tables; others call its functions only.
 | Order | `order_for(project, person)` | new `screening_orders` (one row per person) |
 | Screening AI | `start(phase, consent)`, `result_for(person, record)` (the only reader; stores the view), `differences`, `methods_counts` | `screening_ai_runs`, `screening_ai_suggestions` (+ `match`, findings per criterion id; its shape check no longer asks for a suggestion and a confidence; `outcome` also takes `no_pdf`, `unreadable`, `too_long`), new `screening_ai_views` (person, assignment, suggestion, when), new `screening_ai_consents` (project, phase, who, model, key owner, limit, when, ended) |
 | AI only | `start_check`, `accept`, `decide_batch` | new `screening_ai_checks` (project, phase, sampled assignments, accepted by, when), new `screening_ai_decisions` (assignment, suggestion, decision, when) |
-| Key terms | `terms(project)`, `add`, `suggest`, `use`, `dismiss` | new `screening_terms` (person or AI terms and dismissals; protocol terms are read, not stored) |
+| Key terms | `visible_terms(project or record)`, `add_term`, `change_term`, `start_suggestions`, `choose` | new `screening_terms` (append-only: what a person did with a word, theirs or the AI's; protocol terms are read, not stored), new `screening_term_runs` (each request to the AI, its candidates and its snapshot) |
 | Scope (consumers) | `resolve_scope`, same signature | nothing |
 
 - **How the check runs.** An importer calls `request(project_id)`, commits, then kicks a Celery task,
@@ -542,6 +546,22 @@ wave. The rest run one after the other: they share the screening page, the Metho
 - All records and Second look stay in the shared starting order. The home says in which order the
   person reads.
 - A new order never moves the open record: the next one is the first of the new list.
+
+`key_terms`, built 2026-12-28, settled at planning:
+
+- Whole words match, whatever their accents, case, spelling or plural. Punctuation between them must
+  be that of the term: "2.5 mg" and "diabetes, type 2" are found as written, and a term without any
+  crosses none. What could never be marked is not stored. The browser and the server each have the
+  rule and read the same test cases. No number is cut: "5 mg" does not
+  mark the end of "2.5 mg".
+- Protocol terms are only short texts and plain lists; a sentence gives none. Nothing is stored for them.
+- A PDF has no marks, no digits that find a criterion and no words to select: a find instead (3.2.1).
+- "Both have answered" is what frees a word: once the wait of 3.4 is over, beside a revealed record.
+  A word can go again when its record leaves screening; the page says nothing of it.
+- Suggestions run on the person's own or the project's key only, and send the criteria, the keywords
+  and the person's own terms, never a record.
+- Methods gives no figure on suggested terms, to anybody, while two people decide and records wait.
+- Editing a term, and counts for terms that are not suggestions, are left out.
 
 `entry`, settled at planning:
 
