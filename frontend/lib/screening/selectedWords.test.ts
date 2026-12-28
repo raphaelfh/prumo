@@ -2,7 +2,8 @@ import {afterEach, describe, expect, it} from 'vitest';
 
 import {rangeOf} from '@/test/helpers/keyTerms';
 
-import {selectedWords} from './selectedWords';
+import {bareWords, selectedWords} from './selectedWords';
+import {findTerms} from './termMatch';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -18,6 +19,14 @@ const words = (from: string, to?: string) => {
   page();
   return selectedWords(rangeOf(from, to));
 };
+
+describe('bareWords', () => {
+  it('cuts signs, and a mark that lost its letter, at the ends', () => {
+    expect(bareWords(' (2.5  mg) ')).toBe('2.5 mg');
+    expect(bareWords('+/-')).toBe('');
+    expect(bareWords('\u0e34ดเชื้อ')).toBe('ดเชื้อ');
+  });
+});
 
 describe('selectedWords', () => {
   it('gives the words without what stands around them, across a mark', () => {
@@ -54,6 +63,30 @@ describe('selectedWords', () => {
     page();
     document.querySelector('main > p:last-child > span')!.textContent = '高血圧の患者';
     expect(selectedWords(rangeOf('血圧'))).toEqual({text: '血圧', isTooMuch: false});
+  });
+  it('keeps the punctuation between the words, and what it gives is found at that very place', () => {
+    const line = 'Of 2.5 mg/day (n=40), 1,5% had «CD4+ cells»; diabetes, type 2 & COVID-19/SARS. Heart ❤️ use\u200e, ผู้ป่วย!';
+    page();
+    document.querySelector('main > p:last-child > span')!.textContent = line;
+    const node = document.querySelector('main > p:last-child > span')!.firstChild!;
+    const range = document.createRange();
+    const missed: string[] = [];
+    let accepted = 0;
+    for (let start = 0; start < line.length; start += 1) {
+      for (let end = start + 1; end <= line.length; end += 1) {
+        range.setStart(node, start);
+        range.setEnd(node, end);
+        const words = selectedWords(range);
+        if (!words || words.isTooMuch) continue;
+        accepted += 1;
+        const isThere = findTerms(line, [words.text]).some((mark) => mark.start < end && mark.end > start);
+        if (!isThere) missed.push(words.text);
+      }
+    }
+    expect(missed).toEqual([]);
+    expect(accepted).toBeGreaterThan(1000);
+    expect(selectedWords(rangeOf('2.5 mg'))).toEqual({text: '2.5 mg', isTooMuch: false});
+    expect(selectedWords(rangeOf('diabetes, type 2 '))).toEqual({text: 'diabetes, type 2', isTooMuch: false});
   });
   it('is nothing for spaces, one letter, or text that is not of the record', () => {
     page();

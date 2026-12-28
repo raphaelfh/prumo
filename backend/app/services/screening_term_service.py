@@ -341,15 +341,19 @@ async def live_record(db: AsyncSession, ref: ScreeningAssignmentRef) -> Assignme
 
 
 def clean_word(text: str) -> str:
-    """The word as it reads: no unseen characters, single spaces, bare ends."""
+    """The word as it reads: no unseen characters, single spaces, bare ends, and no mark that
+    lost its letter at the start: with it no text would hold the word."""
     seen = "".join(
         " " if unicodedata.category(char) == "Cc" else char
         for char in text
         if unicodedata.category(char) != "Cf" or char in _JOINERS
     )
     words = " ".join(seen.split())
-    at = [place for place, char in enumerate(words) if unicodedata.category(char)[0] in "LMN"]
-    return words[at[0] : at[-1] + 1] if at else ""
+    kinds = [unicodedata.category(char)[0] for char in words]
+    first = next((at for at, kind in enumerate(kinds) if kind in "LN"), None)
+    if first is None:
+        return ""
+    return words[first : max(at for at, kind in enumerate(kinds) if kind in "LMN") + 1]
 
 
 def _in_protocol(facts: ProtocolFacts, body: KeyTermAdd, text: str) -> Word:
@@ -432,7 +436,9 @@ async def add_term(
         await live_record(db, ref)
     text = clean_word(body.text)
     if not fits_limits(text):
-        raise ValidationError("A key term has 2 to 80 characters and at most 8 words.")
+        raise ValidationError(
+            "A key term has 1 to 8 words of letters or numbers, and 2 to 80 characters."
+        )
     word = _in_protocol(await protocol_facts(db, project_id), body, text)
     return await put_in_use(db, word, project_id=project_id, person_id=person_id, ref=ref)
 

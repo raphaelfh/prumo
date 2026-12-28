@@ -134,10 +134,14 @@ describe('the Key terms view', () => {
 
   it('refuses in words what is no key term, and one that the person has', async () => {
     const {terms} = await open({...PROTOCOL, terms: [mine('ward', {criterion_id: 'c1', criterion_text: 'Adults'})]});
-    await userEvent.type(await field(), 'x{Enter}');
-    expect(await field()).toHaveAccessibleDescription('A key term has 2 to 80 characters and at most 8 words.');
-    expect(await field()).toBeInvalid();
-    await userEvent.clear(await field());
+    for (const none of ['x', '+/-']) {
+      await userEvent.type(await field(), `${none}{Enter}`);
+      expect(await field()).toHaveAccessibleDescription(
+        'A key term has 1 to 8 words of letters or numbers, and 2 to 80 characters.',
+      );
+      expect(await field()).toBeInvalid();
+      await userEvent.clear(await field());
+    }
     expect(await field()).toBeValid();
     await userEvent.type(await field(), 'Ward{Enter}');
     expect(await field()).toHaveAccessibleDescription('Already a key term');

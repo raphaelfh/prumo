@@ -30,7 +30,7 @@ export const keyTerms = {
   addPlaceholder: 'home care',
   addFor: 'For',
   addButton: 'Add',
-  outsideLimits: 'A key term has 2 to 80 characters and at most 8 words.',
+  outsideLimits: 'A key term has 1 to 8 words of letters or numbers, and 2 to 80 characters.',
   own: 'While two people decide, terms you add show only to you until you have both answered.',
   groupOthers: 'Also underlined',
   groupGone: 'No longer in the protocol',

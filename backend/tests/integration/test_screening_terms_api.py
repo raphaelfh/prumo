@@ -558,6 +558,8 @@ async def test_requests_at_the_same_moment_are_stored_once(
         ({"text": "nul\x00"}, 422, None),
         ({"text": "x"}, 422, "VALIDATION_ERROR"),
         ({"text": " -- "}, 422, "VALIDATION_ERROR"),
+        ({"text": "+/-"}, 422, "VALIDATION_ERROR"),
+        ({"text": "\u0e34\u0e35"}, 422, "VALIDATION_ERROR"),  # vowel signs without a letter
         ({"text": "one two three four five six seven eight nine"}, 422, "VALIDATION_ERROR"),
         ({"text": "word " * 17}, 422, "VALIDATION_ERROR"),
         ({"text": "word", "criterion_id": "1-0000000000000000"}, 409, "CRITERION_CHANGED"),
@@ -580,6 +582,20 @@ async def test_a_word_is_kept_as_it_reads(single: _Scene) -> None:
     assert added["text"] == "usual care"
     # A vowel sign at the end is part of the word.
     assert (await single.add(single.ana, "\u0915\u0940."))["text"] == "\u0915\u0940"
+    # One that lost its letter is not.
+    assert (await single.add(single.ana, "\u0e34\u0e14\u0e35"))["text"] == "\u0e14\u0e35"
+
+
+async def test_punctuation_between_the_words_makes_another_term(single: _Scene) -> None:
+    dose = await single.add(single.ana, "2.5 mg.")
+    assert dose["text"] == "2.5 mg"
+    assert await single.add(single.ana, "2.5-MG") == dose
+    kept = [dose["id"]]
+    for other in ("2 5 mg", "2. 5 mg", "diabetes, type 2", "diabetes type 2"):
+        kept.append((await single.add(single.ana, other))["id"])
+    assert await single.add(single.ana, "Diabetes,type 2")  # the space beside it does not count
+    assert len(set(kept)) == 5
+    assert await single.kinds() == ["added"] * 5
 
 
 async def test_a_record_that_is_not_live_is_404(single: _Scene) -> None:

@@ -10,9 +10,9 @@ export interface SelectedWords {
 /** Where `MarkedText` draws a text of the record. */
 const TEXTS = '[data-key-term-text]';
 
-/** Single spaces, without the spaces and punctuation at the ends. */
+/** Single spaces, without the spaces and punctuation at the ends, nor a mark that lost its letter. */
 export const bareWords = (text: string) =>
-  text.replace(/\s+/g, ' ').replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, '');
+  text.replace(/\s+/g, ' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, '');
 
 /** The words of the range inside one text, whole; null when it has none there. */
 function wordsIn(range: Range, element: Element): SelectedWords | null {
