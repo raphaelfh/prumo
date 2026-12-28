@@ -227,7 +227,7 @@ export function AllRecords({phase, projectId, config}: AllRecordsProps) {
               subtitle={(row) =>
                 isFullText ? (
                   <span className="flex gap-2">
-                    <span className="truncate">{row.first_author}</span>
+                    {row.first_author && <span className="truncate">{row.first_author}</span>}
                     <span className="shrink-0 @2xl:hidden">
                       {t('screeningLists', row.has_pdf ? 'cardPdf' : 'cardNoPdf')}
                     </span>
