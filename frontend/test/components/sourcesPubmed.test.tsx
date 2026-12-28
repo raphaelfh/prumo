@@ -478,7 +478,7 @@ describe('what is said', () => {
   it.each([
     ['Paste a PubMed query', 'Paste a PubMed query'],
     ['Log a search I already ran', 'Log a search I already ran'],
-    ['Search ClinicalTrials.gov', /ClinicalTrials\.gov/],
+    ['Search ClinicalTrials.gov', 'Search ClinicalTrials.gov'],
   ])('a lost run stays said when "%s" opens its panel', async (opener, panel) => {
     const {runs} = start();
     const run = await runReady();
