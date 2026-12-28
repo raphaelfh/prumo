@@ -85,8 +85,8 @@ const readOptions = (projectId: string) => ({
   refetchOnWindowFocus: true,
 });
 
-export function useProtocolRead(projectId: string): UseQueryResult<ProtocolRead, Error> {
-  return useQuery<ProtocolRead, Error>({...readOptions(projectId), refetchOnMount: 'always'});
+export function useProtocolRead(projectId: string, enabled = true): UseQueryResult<ProtocolRead, Error> {
+  return useQuery<ProtocolRead, Error>({...readOptions(projectId), refetchOnMount: 'always', enabled});
 }
 
 /** `busy`: another operation was in flight, nothing was sent. */

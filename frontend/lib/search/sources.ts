@@ -29,6 +29,11 @@ export function searchSourceLabel(source: SearchSource, label?: string | null): 
   return (source === 'other' && label) || t('search', SOURCE_NAME_KEY[source]);
 }
 
+/** The name of a source on its row in Sources: that of the site a person opens, searched or not. */
+export function sourceRowName(source: SearchSource, label?: string | null): string {
+  return source === 'ictrp' ? t('register', 'ictrpName') : searchSourceLabel(source, label);
+}
+
 /** The server's cap on the text of a search. */
 export const MAX_QUERY_LENGTH = 50_000;
 

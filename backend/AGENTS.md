@@ -205,7 +205,8 @@ guard that drifted or was never made.
 - **The search strategy** is read and written only through `search.strategy`
   (`docs/reference/current-strategy.md`); its query text is made only by
   `search/render/pubmed.py`. Where a query stands in the protocol comes only from
-  `search.protocol_query`; the frozen rows and the protocol's query are written only by
+  `search.protocol_query`. Nothing else decides which query is the protocol's; a PubMed run
+  takes a version through `runnable`. The frozen rows and the protocol's query are written only by
   `search.protocol_save`; the trigger of migration 0116 refuses to change or delete a row.
 - **Suggested search terms** are started only through `search.suggestions.start_suggestion`
   and run only by `suggestion_runner`, on the person's own or the project's key, never the

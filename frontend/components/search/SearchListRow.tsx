@@ -1,11 +1,12 @@
 /** One search: its source, date, count and status, with what was run behind a disclosure. */
 import {ChevronRight, MoreHorizontal} from 'lucide-react';
-import {useEffect, type ReactNode} from 'react';
+import {useEffect, useId, type ReactNode} from 'react';
 
 import {IconButton} from '@/components/patterns/IconButton';
+import {ChoiceMenu, type Choice} from '@/components/search/ChoiceMenu';
+import {SourceName} from '@/components/search/SourceName';
 import {Button} from '@/components/ui/button';
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
-import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '@/components/ui/dropdown-menu';
 import {useIsNarrow} from '@/hooks/use-mobile';
 import {useRetrySearchImport} from '@/hooks/search/usePubmedSearch';
 import {t} from '@/lib/copy';
@@ -13,7 +14,7 @@ import {formatCalendarDate, formatLocalDate} from '@/lib/format-date';
 import {fill} from '@/lib/reporting/fill';
 import {importUnderWay, lastSearched, notRead, notReturned, rowStatus} from '@/lib/search/rowStatus';
 import {searchErrorMessage} from '@/lib/search/searchErrors';
-import {localToday, searchSourceLabel} from '@/lib/search/sources';
+import {localToday, searchSourceLabel, sourceRowName} from '@/lib/search/sources';
 import {cn} from '@/lib/utils';
 import type {SearchListRead, SearchRow} from '@/services/searchService';
 
@@ -25,7 +26,7 @@ const Detail = ({label, children}: {label: string; children: ReactNode}) => (
 );
 
 const Text = ({children}: {children: string}) => (
-  <p className="max-h-64 max-w-[36em] overflow-y-auto whitespace-pre-wrap break-words">{children}</p>
+  <p className="max-w-[36em] whitespace-pre-wrap break-words">{children}</p>
 );
 
 /** What a run on the register was built from, and the data it read. */
@@ -113,7 +114,9 @@ function Details({row}: {row: SearchRow}) {
 /** What the list's rows need to offer their writes. */
 export interface RowActions {
   projectId: string;
-  /** Absent for who may not run a search. */
+  /** Absent for who may not run a search, and where there is nothing to run. Offered on the newest live run. */
+  onUpdate?: (row: SearchRow) => void;
+  /** *Repeat the exact query*. Absent for who may not run a search. */
   onRunAgain?: (query: string) => void;
   /** Absent for who may not log a search. */
   onAddFile?: (row: SearchRow, opener: HTMLElement) => void;
@@ -125,21 +128,18 @@ export interface RowActions {
   onRetry: () => void;
 }
 
-/**
- * *Try again* on a failed import, *Run again* on a PubMed query that was kept;
- * on a search made elsewhere, *Add file* while it takes records and *Log it again*.
- */
-function Writes({row, projectId, onRunAgain, onAddFile, onLogAgain, onRetry}: RowActions & {row: SearchRow}) {
+/** *Try again* on a failed import, and what came of it. */
+function Retry({
+  row,
+  describedBy,
+  projectId,
+  onRetry,
+}: Pick<RowActions, 'projectId' | 'onRetry'> & {row: SearchRow; describedBy: string}) {
   const retry = useRetrySearchImport(projectId);
   const canRetry = row.import_run?.can_retry ?? false;
-  const query = row.source === 'pubmed' && onRunAgain ? row.query_text : null;
   // Once the list shows the import under way, the retry's "did not start" is over for good.
   const underWay = importUnderWay(row);
   const notStarted = retry.data?.import_status === 'failed';
-  const logged = row.query_origin !== 'run_here';
-  // Zero results take no file: such a search is withdrawn and logged again.
-  const takesFiles =
-    logged && row.withdrawn_at === null && row.not_imported_reason === null && row.reported_count !== 0;
   const {reset} = retry;
   useEffect(() => {
     if (notStarted && underWay) reset();
@@ -150,6 +150,7 @@ function Writes({row, projectId, onRunAgain, onAddFile, onLogAgain, onRetry}: Ro
         <Button
           variant="ghost"
           size="xs"
+          aria-describedby={describedBy}
           disabled={retry.isPending}
           onClick={() => {
             onRetry();
@@ -157,21 +158,6 @@ function Writes({row, projectId, onRunAgain, onAddFile, onLogAgain, onRetry}: Ro
           }}
         >
           {t('search', 'retry')}
-        </Button>
-      )}
-      {query && (
-        <Button variant="ghost" size="xs" onClick={() => onRunAgain?.(query)}>
-          {t('search', 'runAgain')}
-        </Button>
-      )}
-      {takesFiles && onAddFile && (
-        <Button variant="ghost" size="xs" onClick={(event) => onAddFile(row, event.currentTarget)}>
-          {t('search', 'addFile')}
-        </Button>
-      )}
-      {logged && onLogAgain && (
-        <Button variant="ghost" size="xs" onClick={() => onLogAgain(row)}>
-          {t('search', 'logAgain')}
         </Button>
       )}
       {notStarted && !underWay && (
@@ -188,59 +174,90 @@ function Writes({row, projectId, onRunAgain, onAddFile, onLogAgain, onRetry}: Ro
   );
 }
 
-/** A search run here keeps what was run: it can only be withdrawn. */
-function RowMenu({row, onCorrect, onWithdraw}: {row: SearchRow} & Pick<RowActions, 'onCorrect' | 'onWithdraw'>) {
+/** What can be done with a run, in the order of the menu. */
+function rowChoices(row: SearchRow, isLatest: boolean, actions: RowActions): Choice[] {
+  const {onUpdate, onRunAgain, onAddFile, onLogAgain, onCorrect, onWithdraw} = actions;
+  const {query_text: query} = row;
+  const live = row.withdrawn_at === null;
+  const logged = row.query_origin !== 'run_here';
+  // Zero results take no file: such a search is withdrawn and logged again.
+  const takesFiles = logged && live && row.not_imported_reason === null && row.reported_count !== 0;
+  const changes = row.can_change && live;
+  const choices: Choice[] = [];
+  const offer = (label: string, act: Choice['act']) => choices.push({label, act});
+  if (onUpdate && isLatest && live) offer(t('search', 'updateSearch'), () => onUpdate(row));
+  if (onRunAgain && row.source === 'pubmed' && query) offer(t('search', 'repeatExact'), () => onRunAgain(query));
+  if (onAddFile && takesFiles) offer(t('search', 'addFile'), (trigger) => onAddFile(row, trigger));
+  if (onLogAgain && logged) offer(t('search', 'logAgain'), () => onLogAgain(row));
+  // A search run here keeps what was run: it can only be withdrawn.
+  if (changes && logged) offer(t('search', 'correct'), () => onCorrect(row));
+  if (changes) offer(t('search', 'withdraw'), () => onWithdraw(row));
+  return choices;
+}
+
+interface RowMenuProps {
+  row: SearchRow;
+  isLatest: boolean;
+  describedBy: string;
+  actions: RowActions;
+}
+
+function RowMenu({row, isLatest, describedBy, actions}: RowMenuProps) {
+  const choices = rowChoices(row, isLatest, actions);
+  if (choices.length === 0) return null;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <IconButton
-          size="icon-xs"
-          // Takes the focus back when a dialog of the row closes.
-          data-row-menu
-          label={t('search', 'rowMenu')}
-          icon={<MoreHorizontal strokeWidth={1.5} aria-hidden="true" />}
-        />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {row.query_origin !== 'run_here' && (
-          <DropdownMenuItem onSelect={() => onCorrect(row)}>{t('search', 'correct')}</DropdownMenuItem>
-        )}
-        <DropdownMenuItem onSelect={() => onWithdraw(row)}>{t('search', 'withdraw')}</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <ChoiceMenu choices={choices}>
+      <IconButton
+        size="icon-xs"
+        // Takes the focus back when a dialog of the row closes.
+        data-row-menu
+        aria-describedby={describedBy}
+        label={t('search', 'rowMenu')}
+        icon={<MoreHorizontal strokeWidth={1.5} aria-hidden="true" />}
+      />
+    </ChoiceMenu>
   );
 }
 
 interface SearchListRowProps {
   row: SearchRow;
+  /** The id its name takes, for what stands beside it in the row of its source. */
+  nameId?: string;
   isLatest: boolean;
   comparedWith: SearchListRead['compared_with'];
   actions: RowActions;
+  /** What starts the next search of the source: beside the row, on a phone under it. */
+  next?: ReactNode;
 }
 
-export function SearchListRow({row, isLatest, comparedWith, actions}: SearchListRowProps) {
+export function SearchListRow({row, nameId: givenId, isLatest, comparedWith, actions, next}: SearchListRowProps) {
+  const ownId = useId();
+  const nameId = givenId ?? `${ownId}-name`;
+  const dateId = `${ownId}-date`;
+  // Many rows have buttons of the same name: each is told apart by its search.
+  const describedBy = `${nameId} ${dateId}`;
   const isNarrow = useIsNarrow();
   const {text, notes} = rowStatus(row);
   const withdrawn = row.withdrawn_at !== null;
-  const name = searchSourceLabel(row.source, row.source_label);
+  const name = sourceRowName(row.source, row.source_label);
   const date = formatCalendarDate(row.searched_on);
+  const searchedAgo = isLatest ? lastSearched(row.searched_on, localToday()) : null;
   const Identity = withdrawn ? 's' : 'div';
 
   return (
-    <li
+    <div
       data-search-id={row.id}
       // Takes the focus after its search is run.
       tabIndex={-1}
-      className={cn(
-        'focus-visible:outline-2 focus-visible:outline-ring',
-        isNarrow ? 'rounded-lg border border-border/40 p-3' : 'py-2',
-      )}
+      className="focus-visible:outline-2 focus-visible:outline-ring"
     >
       <div className="flex items-start gap-2">
         <div className={cn('flex min-w-0 flex-1 gap-x-3 gap-y-0.5', isNarrow ? 'flex-col' : 'items-baseline')}>
           <Identity className={cn('flex min-w-0 shrink-0 gap-x-3', withdrawn && 'text-muted-foreground')}>
-            <span className={cn('truncate font-medium', !isNarrow && 'w-40')}>{name}</span>
-            <span className={cn('shrink-0 text-muted-foreground', !isNarrow && 'w-24')}>{date}</span>
+            <SourceName id={nameId} name={name} />
+            <span id={dateId} className={cn('shrink-0 text-muted-foreground', !isNarrow && 'w-24')}>
+              {date}
+            </span>
           </Identity>
           <span className={cn('shrink-0 tabular-nums text-muted-foreground', !isNarrow && 'w-24')}>
             {row.reported_count ? fill(t('search', 'foundCount'), {n: row.reported_count.toLocaleString('en-US')}) : null}
@@ -258,17 +275,21 @@ export function SearchListRow({row, isLatest, comparedWith, actions}: SearchList
                 {comparedWith === 'protocol' ? t('search', 'differsFromProtocol') : t('search', 'differsFromWorking')}
               </p>
             )}
-            {isLatest && <p className="text-muted-foreground">{lastSearched(row.searched_on, localToday())}</p>}
+            {searchedAgo && <p className="text-muted-foreground">{searchedAgo}</p>}
           </div>
         </div>
-        {row.can_change && !withdrawn && (
-          <RowMenu row={row} onCorrect={actions.onCorrect} onWithdraw={actions.onWithdraw} />
-        )}
+        {!isNarrow && next}
+        <RowMenu row={row} isLatest={isLatest} describedBy={describedBy} actions={actions} />
       </div>
       <Collapsible>
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-2">
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 [@media(pointer:coarse)]:gap-y-3">
           <CollapsibleTrigger asChild>
-            <Button variant="ghost" size="xs" className="group -ml-2 text-muted-foreground">
+            <Button
+              variant="ghost"
+              size="xs"
+              aria-describedby={describedBy}
+              className="group -ml-2 text-muted-foreground data-[state=open]:text-foreground"
+            >
               <ChevronRight
                 className="transition-transform group-data-[state=open]:rotate-90"
                 strokeWidth={1.5}
@@ -277,12 +298,13 @@ export function SearchListRow({row, isLatest, comparedWith, actions}: SearchList
               {t('search', 'showQuery')}
             </Button>
           </CollapsibleTrigger>
-          <Writes row={row} {...actions} />
+          <Retry row={row} describedBy={describedBy} projectId={actions.projectId} onRetry={actions.onRetry} />
         </div>
         <CollapsibleContent>
           <Details row={row} />
         </CollapsibleContent>
       </Collapsible>
-    </li>
+      {isNarrow && next && <div className="mt-1 [@media(pointer:coarse)]:mt-3">{next}</div>}
+    </div>
   );
 }

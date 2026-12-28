@@ -167,7 +167,6 @@ export function ProtocolSearchView({doc, draft, visible, onUnfinished, onAmend}:
               )}
             </>
           }
-          primaryInSlot={canEdit}
           barSlot={barSlot}
         />
         <ReplaceDialog

@@ -16,6 +16,7 @@ import {clearAllStrategyDrafts} from '@/stores/strategyDrafts';
 import {
   blocksStrategy,
   renderSearch,
+  sentence,
   servePubmed,
   serveSearches,
   serveStrategy,
@@ -420,14 +421,13 @@ describe('the form', () => {
     expect(window.location.search).toContain('tab=prisma');
   });
 
-  it('a review half written stops neither the save nor the run', async () => {
+  it('a review half written does not stop the save', async () => {
     const api = start();
     await press('Record a review');
     await userEvent.type(reviewer(), 'Ana');
     await addWord('sepsis');
     await putCount(api, 1);
     await saved();
-    await waitFor(() => expect(button('Run and import 812 records')).toBeEnabled());
     expect(reviewer()).toHaveValue('Ana');
   });
 });
@@ -436,7 +436,7 @@ describe('Copy for review', () => {
   it('Copy for review copies plain text and says so', async () => {
     const write = clipboard();
     start();
-    await screen.findByRole('button', {name: 'Run and import 812 records'});
+    await screen.findByText(sentence(/^812 records on/));
     await settle(100);
     const asked: string[] = [];
     const hear = ({request}: {request: Request}) => void asked.push(request.url);

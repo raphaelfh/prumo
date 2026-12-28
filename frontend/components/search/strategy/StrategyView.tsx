@@ -17,7 +17,6 @@ import {TextStrategyEditor} from '@/components/search/strategy/TextStrategyEdito
 import {TotalBar} from '@/components/search/strategy/TotalBar';
 import {Button} from '@/components/ui/button';
 import {useConceptCounts} from '@/hooks/search/useConceptCounts';
-import {useRunPubmedQuery} from '@/hooks/search/usePubmedSearch';
 import {isOutdated, useStrategyCheck} from '@/hooks/search/useStrategyCheck';
 import type {StrategyDraft} from '@/hooks/search/useStrategyDraft';
 import {useSuggestions} from '@/hooks/search/useSuggestions';
@@ -26,7 +25,7 @@ import type {OnUnfinished} from '@/hooks/search/useUnfinished';
 import {t} from '@/lib/copy';
 import {focusableUntilBlur, focusedOpener, returnFocus} from '@/lib/dialogOpener';
 import {scrollIntoPane} from '@/lib/runs/paneScroll';
-import {isRateLimited, runErrorMessage, splitAdvice, strategyReadMessage, strategySaveMessage} from '@/lib/search/searchErrors';
+import {isRateLimited, strategyReadMessage, strategySaveMessage} from '@/lib/search/searchErrors';
 import {conceptsWithTerm, newBlocksStrategy} from '@/lib/search/strategyDocument';
 
 interface StrategyViewProps {
@@ -41,8 +40,6 @@ interface StrategyViewProps {
   onUnfinished: OnUnfinished;
   /** What the protocol has of it: under the total, or under the start screen while there is no strategy. */
   protocolSlot?: ReactNode;
-  /** Beside a strategy the slot holds the filled button of the view. */
-  primaryInSlot?: boolean;
   /** Where the bar with the total is drawn: under what scrolls. */
   barSlot: HTMLElement | null;
 }
@@ -51,7 +48,7 @@ interface StrategyViewProps {
 const takeTheirs = (draft: StrategyDraft) => draft.useTheirs();
 
 export function StrategyView(props: StrategyViewProps) {
-  const {projectId, draft, visible, onWrite, questionUnsaved, onUnfinished, protocolSlot, primaryInSlot, barSlot} = props;
+  const {projectId, draft, visible, onWrite, questionUnsaved, onUnfinished, protocolSlot, barSlot} = props;
   const {page, document: strategyDocument, saved, state, conflict, revision} = draft;
   // *Paste a PubMed query*: an editor with no document until a good query is in it.
   const [pasting, setPasting] = useState<number | null>(null);
@@ -65,12 +62,8 @@ export function StrategyView(props: StrategyViewProps) {
   const pane = useRef<HTMLElement>(null);
   const statusLine = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const run = useRunPubmedQuery(projectId, {
-    why: (error) => runErrorMessage(error, splitAdvice(strategyDocument)),
-    visible,
-  });
 
-  // Only the stored version is checked, counted and run: never a half-saved draft. A viewer asks nothing.
+  // Only the stored version is checked and counted: never a half-saved draft. A viewer asks nothing.
   const canAsk = page?.can_review === true;
   const queryText = (canAsk && strategyDocument && saved?.query_text) || null;
   const check = useStrategyCheck(projectId, queryText);
@@ -191,8 +184,7 @@ export function StrategyView(props: StrategyViewProps) {
               <Button
                 variant="ghost"
                 size="sm"
-                // Not during a run: the pane that says how it ended goes with the document.
-                disabled={conflict !== null || run.isBusy}
+                disabled={conflict !== null}
                 onClick={() => {
                   opener.current = focusedOpener();
                   setStartingOver(true);
@@ -209,14 +201,12 @@ export function StrategyView(props: StrategyViewProps) {
                   projectId={projectId}
                   draft={draft}
                   check={check}
-                  run={run}
                   queryText={queryText}
                   counts={counts}
                   canReview={canReview}
                   visible={visible}
                   onUnfinished={onUnfinished}
                   protocolSlot={protocolSlot}
-                  primaryInSlot={primaryInSlot}
                   paneRef={pane}
                 />
               )

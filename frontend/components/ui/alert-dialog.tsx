@@ -12,6 +12,7 @@ import {
   overlayHeader,
   overlayTitle,
 } from '@/components/ui/overlay-frame';
+import {useViewActive} from '@/contexts/ViewActiveContext';
 import {cn} from '@/lib/utils';
 
 const AlertDialog = AlertDialogPrimitive.Root;
@@ -33,12 +34,16 @@ interface AlertDialogContentProps
     VariantProps<typeof dialogFrame> {}
 
 const AlertDialogContent = React.forwardRef<React.ElementRef<typeof AlertDialogPrimitive.Content>, AlertDialogContentProps>(
-  ({className, size = 'sm', ...props}, ref) => (
-    <AlertDialogPortal>
-      <AlertDialogOverlay />
-      <AlertDialogPrimitive.Content ref={ref} className={cn(dialogFrame({size}), className)} {...props} />
-    </AlertDialogPortal>
-  ),
+  ({className, size = 'sm', ...props}, ref) => {
+    const active = useViewActive();
+    if (!active) return null;
+    return (
+      <AlertDialogPortal>
+        <AlertDialogOverlay />
+        <AlertDialogPrimitive.Content ref={ref} className={cn(dialogFrame({size}), className)} {...props} />
+      </AlertDialogPortal>
+    );
+  },
 );
 AlertDialogContent.displayName = AlertDialogPrimitive.Content.displayName;
 

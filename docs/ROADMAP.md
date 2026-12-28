@@ -58,7 +58,8 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
   other review types (`RoB 2`, `ROBINS-I`, `NOS`, `JBI` with per-study tool
   assignment, `NCT`/`DRKS` trial linking, `Clinical Toolbox`, `GRADE`, embedded
   R synthesis, search of further databases (PubMed and ClinicalTrials.gov are searched
-  in prumo; the others stay outside), and direct OSF/PRISMA-P
+  in prumo; the others are searched outside, and a planned one shows in Articles > Sources,
+  where its search is logged with its files), and direct OSF/PRISMA-P
   registration integrations) is deferred to a future cycle. The current Protocol is
   one page: every field of the PROSPERO set in one document with a rail that says what is
   missing, versions with comparison and restore, a final mark with amendments, and Word and Markdown export. Its
@@ -97,7 +98,7 @@ Carved out of the template-config redesign (`docs/superpowers/specs/2026-08-05-t
 Recorded so they are not mistaken for omissions (spec §2). None is scheduled.
 
 - [ ] **Open Access retrieval** — fetching full texts automatically; needs a source policy first.
-- [ ] **Direct database search and query builder** — PubMed and ClinicalTrials.gov are searched in prumo; the other databases stay outside, and their records come in as PubMed IDs, RIS or Zotero.
+- [ ] **Direct database search and query builder** — PubMed and ClinicalTrials.gov are searched in prumo; the other databases stay outside, and their records come in as PubMed IDs, RIS or Zotero. Those the protocol plans show in Articles > Sources, where each search is logged with its files.
 - [ ] **Protocol document import** — reading a protocol from a file into the page. A pasted text is read; a file is not.
 - [ ] **Further risk-of-bias instruments** — RoB 2, ROBINS-I, NOS and JBI.
 - [ ] **GRADE certainty assessment.**
