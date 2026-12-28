@@ -63,6 +63,21 @@ describe('criterionRows', () => {
   it('numbers the criteria as full text numbers its reasons', () => {
     const criteria = {inclusion: ['Adults', 'Home care'], exclusion: ['Animal study', 'Wrong dose']};
     const reasons = ['Not met: Adults', 'Not met: Home care', 'Animal study', 'Wrong dose', 'Other'];
+  it('says that an element left the protocol, as it does of a criterion', () => {
+    const mine = (word: string, element: KeyTermRead['element']) =>
+      term(word, {id: word, origin: 'person', mine: true, element, criterion_text: `Old ${element}`});
+    const found = count(
+      ['mortality, adults, usual care'],
+      [mine('mortality', 'outcomes'), mine('adults', 'population'), mine('usual care', 'comparator_models')],
+    );
+    // One is described, one has a criterion, one is in the protocol no more.
+    expect(found.others).toMatchObject([
+      {text: 'mortality', isGone: false},
+      {text: 'adults', isGone: false},
+      {text: 'usual care', element: 'Old comparator_models', isGone: true},
+    ]);
+  });
+
     const numbers = reasonGroups(criteria, reasons, []).flatMap(({under, rows}) =>
       rows.map(({number, reason}) => (under === 'other' ? null : [number, reason.replace('Not met: ', '')])),
     );

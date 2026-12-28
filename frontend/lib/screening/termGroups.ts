@@ -2,7 +2,7 @@
 import {t} from '@/lib/copy';
 import type {KeyTermRead, KeyTermsRead} from '@/services/keyTermsService';
 
-import type {CriterionRow} from './termMarks';
+import {type CriterionRow, isGone} from './termMarks';
 import {termKey} from './termMatch';
 
 export interface TermGroup {
@@ -17,7 +17,7 @@ export interface TermGroup {
 export const sameTerm = ({text, criterion_id: id, element}: Pick<KeyTermRead, 'text' | 'criterion_id' | 'element'>) =>
   JSON.stringify([termKey(text), id, element]);
 
-/** The criteria in their order, then the terms of none, then those whose criterion has left the protocol. */
+/** The criteria in their order, then the terms of none, then those whose criterion or element has left the protocol. */
 export function termGroups(terms: readonly KeyTermRead[], read: KeyTermsRead, rows: readonly CriterionRow[]): TermGroup[] {
   const known = new Map(read.criteria.map(({id}) => [id, read.criteria.find((first) => first.id === id)!]));
   const numberOf = (side: string, text: string) =>
@@ -33,13 +33,13 @@ export function termGroups(terms: readonly KeyTermRead[], read: KeyTermsRead, ro
       key: 'others',
       number: null,
       title: t('keyTerms', 'groupOthers'),
-      terms: terms.filter((term) => term.criterion_id === null),
+      terms: terms.filter((term) => term.criterion_id === null && !isGone(read, term)),
     },
     {
       key: 'gone',
       number: null,
       title: t('keyTerms', 'groupGone'),
-      terms: terms.filter(({criterion_id: id}) => id !== null && !known.has(id)),
+      terms: terms.filter((term) => isGone(read, term)),
     },
   ].filter((group) => group.terms.length > 0);
 }

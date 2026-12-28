@@ -32,7 +32,7 @@ export interface ListedTerm {
   look: TermLook;
 }
 
-/** A found term of no criterion of today. `isGone`: its criterion has left the protocol. */
+/** A found term of no criterion of today. `isGone`: its criterion or element has left the protocol. */
 export interface OtherTerm extends ListedTerm {
   /** The name of the element it is a word of. */
   element: string | null;
@@ -91,6 +91,16 @@ function criterionOrder(read: KeyTermsRead): ReadonlyMap<string, number> {
   return order;
 }
 
+/** Whether the protocol of today has no more what the term names. */
+export function isGone(read: KeyTermsRead, {criterion_id: id, element}: Grouped): boolean {
+  if (id !== null) return !read.criteria.some((criterion) => criterion.id === id);
+  return (
+    element !== null &&
+    !read.elements.some(({key}) => key === element) &&
+    ![...read.criteria, ...read.terms.filter(({origin}) => origin === 'protocol')].some((has) => has.element === element)
+  );
+}
+
 type Grouped = Pick<KeyTermRead, 'criterion_id' | 'element'>;
 
 export function termLook(read: KeyTermsRead, term: Grouped): TermLook {
@@ -136,7 +146,7 @@ export function termsInRecord(texts: readonly string[], read: KeyTermsRead): Ter
       const id = term.criterion_id;
       const line = {text, look: termLook(read, term)};
       if (id !== null && order.has(id)) listed.set(id, [...(listed.get(id) ?? []), line]);
-      else others.push({...line, element: term.element && term.criterion_text, isGone: id !== null});
+      else others.push({...line, element: term.element && term.criterion_text, isGone: isGone(read, term)});
     }),
   );
   const inCriteria = new Set([...listed.values()].flat().map(({text}) => text));
