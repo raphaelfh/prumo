@@ -61,6 +61,7 @@ from app.api.mcp.errors import (
     validation_failure,
     with_names,
 )
+from app.api.mcp.skill import skills
 from app.core.config import API_VERSION, settings
 from app.core.logging import get_logger
 from app.schemas.mcp_auth import McpPrincipal, McpScope
@@ -297,7 +298,7 @@ mcp = _PrumoMCPServer(
     description="Read and carefully edit prumo systematic-review projects.",
     instructions=INSTRUCTIONS,
     cache_hints={"tools/list": CacheHint(ttl_ms=3_600_000, scope="private")},
-    extensions=[apps],
+    extensions=[apps, skills],
 )
 
 
