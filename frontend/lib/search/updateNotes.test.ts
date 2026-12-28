@@ -9,6 +9,7 @@ import {blocksStrategy, searchRow, textStrategy, word} from '@/test/helpers/sear
 const TODAY = '2026-12-27';
 const DIFFERS = 'This query differs from the one of the last run.';
 const NOT_SAVED = 'Not in the protocol yet. A manager saves it in Search.';
+const UNSAVED = 'The strategy in Search has changes that are not saved.';
 const ends = (date: string) => `This query stops at ${date}, so it leaves out later records.`;
 
 const offer = (over: Partial<QueryOnOffer> = {}): QueryOnOffer => ({
@@ -32,7 +33,7 @@ describe('updateNotes', () => {
     ['another query', 'wheeze[tiab]', [DIFFERS]],
     ['a query that was not kept', null, []],
   ])('against %s', (_name, query, notes) => {
-    expect(updateNotes(offer(), textStrategy(), last(query), TODAY)).toEqual(notes);
+    expect(updateNotes(offer(), textStrategy(), last(query), TODAY, false)).toEqual(notes);
   });
 
   it.each<[string, StrategyDocument | null, string[]]>([
@@ -44,14 +45,19 @@ describe('updateNotes', () => {
     ['no date limit', blocksStrategy(word('asthma')), []],
     ['no document', null, []],
   ])('with a date limit that ends: %s', (_name, document, notes) => {
-    expect(updateNotes(offer(), document, last('asthma[tiab]'), TODAY)).toEqual(notes);
+    expect(updateNotes(offer(), document, last('asthma[tiab]'), TODAY, false)).toEqual(notes);
   });
 
   it('says first that the working strategy is not in the protocol', () => {
-    expect(updateNotes(offer({from: 'working'}), until('2026-12-26'), last('wheeze'), TODAY)).toEqual([
+    expect(updateNotes(offer({from: 'working'}), until('2026-12-26'), last('wheeze'), TODAY, false)).toEqual([
       NOT_SAVED,
       DIFFERS,
       ends('Dec 26, 2026'),
     ]);
+  });
+
+  it('says that the strategy in Search has unsaved changes, of the working strategy only', () => {
+    expect(updateNotes(offer({from: 'working'}), null, last('wheeze'), TODAY, true)).toEqual([NOT_SAVED, UNSAVED, DIFFERS]);
+    expect(updateNotes(offer(), null, last('wheeze'), TODAY, true)).toEqual([DIFFERS]);
   });
 });

@@ -33,6 +33,7 @@ import {loadProjectArticles} from '@/services/projectsService';
 import type {SearchRow} from '@/services/searchService';
 import {useLeaveGuardStore} from '@/stores/leaveGuard';
 import {usePubmedImportRuns} from '@/stores/pubmedImportRuns';
+import {clearAllStrategyDrafts, patchStrategyDraft} from '@/stores/strategyDrafts';
 import {protocolHolding, QUERY, serveRuns, settle} from '@/test/helpers/pubmedRow';
 import {
   ADD,
@@ -107,7 +108,10 @@ beforeEach(() => {
   member.role = 'manager';
   useLeaveGuardStore.setState({page: null, waiting: null, asker: null});
 });
-afterEach(() => focusManager.setFocused(undefined));
+afterEach(() => {
+  focusManager.setFocused(undefined);
+  act(() => clearAllStrategyDrafts());
+});
 
 describe('Update search', () => {
   it("opens the protocol's query with its notes, and runs it with its version", async () => {
@@ -143,6 +147,17 @@ describe('Update search', () => {
     await isOn();
     await userEvent.click(run());
     await waitFor(() => expect(runs.bodies).toMatchObject([{query_text: 'asthma[tiab]', strategy_version: 7}]));
+  });
+
+  it('of a working strategy with unsaved changes says so', async () => {
+    const working = strategyRead(textStrategy('asthma[tiab]'), 7);
+    await start({protocol: protocolNaming('PubMed'), working});
+    act(() => patchStrategyDraft('p1', {local: {document: textStrategy('asthma[tiab] OR wheeze'), base: working}}));
+    await rowAction(UPDATE, 'ran');
+    expect(await box()).toHaveValue('asthma[tiab]');
+    expect(await box()).toHaveAccessibleDescription(
+      `${NOT_SAVED} The strategy in Search has changes that are not saved. ${DIFFERS}`,
+    );
   });
 
   it('edited, it runs without a version', async () => {
@@ -250,6 +265,21 @@ describe('Update search', () => {
     await userEvent.click(panel().getByRole('button', {name: 'Try again'}));
     await isOn();
     expect(await box()).toHaveFocus();
+    expect(screen.queryByText(UNREAD)).toBeNull();
+    expect(runs.bodies).toEqual([]);
+  }, 10_000);
+
+  it('the two could not be read at the press and are read again: nothing says any more that they were not', async () => {
+    const {runs, list} = await start();
+    await rowAction(UPDATE, 'ran');
+    await check();
+    await isOn();
+    list.fail = lostAnswer;
+    await userEvent.click(run());
+    expect(await panel().findByText(UNREAD, {}, {timeout: 4000})).toBeInTheDocument();
+    list.fail = null;
+    await lookAgain();
+    await isOn();
     expect(screen.queryByText(UNREAD)).toBeNull();
     expect(runs.bodies).toEqual([]);
   }, 10_000);

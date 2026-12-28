@@ -328,7 +328,7 @@ export function SearchSection({projectId}: {projectId: string}) {
     if (row.source === 'clinicaltrials') return openRegister();
     if (!offer) return;
     const strategy = offer.from === 'protocol' ? sources.read?.document : working?.document;
-    const notes = updateNotes(offer, strategy ?? null, row, localToday());
+    const notes = updateNotes(offer, strategy ?? null, row, localToday(), reading.unsaved);
     openBox(offer.query, {notes, version: offer.version, seen: shownRuns()});
   };
 
@@ -435,7 +435,9 @@ export function SearchSection({projectId}: {projectId: string}) {
           projectId={projectId}
           {...register}
           // With no earlier answer the panel shows the read error, with a Try again of its own.
-          onAskAgain={state === 'failed' && sources.answered ? ask : null}
+          unread={state === 'failed' && sources.answered}
+          // The alert on the searches has the same Try again.
+          onAskAgain={isError ? null : ask}
           onBuild={onSearch}
           onLogIctrp={() => logSource('ictrp', null)}
           run={registerRun}
@@ -608,6 +610,7 @@ export function SearchSection({projectId}: {projectId: string}) {
               offer,
               run: planRun,
               pasteBusy: pasteRun.isBusy,
+              panelOpen: shown === 'paste' || shown === 'register' || shown === 'log',
               onRun: runOffer,
               onSearch,
               onOpenBox: (text, note) => openBox(text, note === null ? {} : {notes: [note]}),

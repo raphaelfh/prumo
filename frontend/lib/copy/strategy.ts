@@ -41,6 +41,7 @@ export const strategy = {
     lookUp: 'Look up in MeSH',
     add: 'Add',
     meshHeadings: 'MeSH headings',
+    lookUpSends: 'Looking up a heading sends the word to MeSH, at the U.S. National Library of Medicine.',
     noHeading: 'MeSH has no heading with this name.',
     meshDown: 'MeSH did not answer. You can go on with words and try again later.',
     tagMesh: 'Subject heading (MeSH)',

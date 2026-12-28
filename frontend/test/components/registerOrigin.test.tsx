@@ -177,6 +177,23 @@ describe('while the protocol is read', () => {
     expect([register.checks, register.asked, register.runs]).toEqual([[], [], []]);
   });
 
+  it('the searches fail, and the section offers Try again: the panel says why it is off, without a second one', async () => {
+    const {list, open} = setUp();
+    open();
+    await checkBoth();
+    list.fail = lostAnswer;
+    await lookAgain();
+    expect(await (await panel()).findByText(UNREAD, {}, {timeout: 4000})).toBeInTheDocument();
+    expect(screen.getByText('Could not load the searches')).toBeInTheDocument();
+    for (const name of ['Check', 'Run']) expect(await button(name)).toHaveAccessibleDescription(UNREAD);
+    expect((await panel()).queryByRole('button', {name: 'Try again'})).toBeNull();
+    const beside = screen.getByText('Could not load the searches').parentElement as HTMLElement;
+    list.fail = null;
+    await userEvent.click(within(beside).getByRole('button', {name: 'Try again'}));
+    await ready();
+    expect(screen.queryByText(UNREAD)).toBeNull();
+  }, 10_000);
+
   it('a viewer at the address of the panel is still told that the protocol was not read', async () => {
     const {protocol, open} = setUp();
     serveSearches(() => [], false);

@@ -32,6 +32,8 @@ export interface PubmedPlanSource extends Pick<FreshSources, 'sources' | 'state'
   run: Pick<ReturnType<typeof useRunPubmedQuery>, 'isBusy' | 'error' | 'variables'>;
   /** A pasted query is running. */
   pasteBusy: boolean;
+  /** A panel is open: the one filled button is its own. */
+  panelOpen: boolean;
   onRun: (offer: QueryOnOffer) => void;
   /** Opens the Search view. */
   onSearch: () => void;
@@ -65,7 +67,7 @@ function MayGo({onGone, children}: {onGone: () => void; children: ReactNode}) {
 }
 
 export function PubmedPlan(props: PubmedPlanProps) {
-  const {projectId, sources, state, ask, reading, offer, run, pasteBusy, onRun, onSearch, onOpenBox} = props;
+  const {projectId, sources, state, ask, reading, offer, run, pasteBusy, panelOpen, onRun, onSearch, onOpenBox} = props;
   const {waiting, canReview, nameId} = props;
   const {read} = sources;
   const id = useId();
@@ -160,6 +162,7 @@ export function PubmedPlan(props: PubmedPlanProps) {
         {hasRun && (
           <MayGo onGone={onGone}>
             <Button
+              variant={panelOpen ? 'outline' : 'default'}
               size="sm"
               // Never `disabled`: it would drop the focus it holds.
               aria-disabled={off !== null || run.isBusy}
