@@ -721,6 +721,21 @@ async def test_only_the_first_answer_says_how_the_record_came(records: Records) 
 
 
 @pytest.mark.usefixtures("kicks")
+async def test_a_later_answer_without_a_mark_does_not_hide_the_first(records: Records) -> None:
+    """While a new version starts, an older process may store the answer in between."""
+    await records.first_order()
+    [record] = await records.add(1)
+
+    await _post(records.db, record, from_sorted_list=True)
+    now = datetime.now(UTC) + timedelta(seconds=1)
+    await add_decision(records.db, record, ME, "exclude", created_at=now)
+    await _post(records.db, record, "maybe")
+
+    marks = await _marks(records.db, record)
+    assert sorted(marks, key=str) == [SORTING_VERSION, SORTING_VERSION, None]
+
+
+@pytest.mark.usefixtures("kicks")
 async def test_the_first_answer_is_my_own_and_not_a_colleagues(records: Records) -> None:
     await set_policy(records.db, records.project_id, title_abstract="two_people")
     colleague = await add_member(records.db, records.project_id, "reviewer")
@@ -1081,6 +1096,18 @@ async def test_a_task_that_breaks_leaves_the_old_order_and_is_asked_for_again(
             await _set(s, project_id, requested_at=row.requested_at - timedelta(minutes=5))
             await s.commit()
         assert await _ask(session_factory, project_id)
+
+
+async def test_the_switch_is_stored(session_factory: Factory, kicks: MagicMock) -> None:
+    async with _committed(session_factory) as project_id:
+        for is_on in (False, True):
+            async with session_factory() as s:
+                await _call(s, "PUT", project_id, "order", is_on=is_on)
+            async with session_factory() as s:
+                row = await _row(s, project_id, ME)
+            assert row is not None and row.is_on is is_on
+
+    kicks.assert_called_once_with(project_id, ME)
 
 
 @pytest.mark.parametrize("fails", ["the check", "the broker"])
