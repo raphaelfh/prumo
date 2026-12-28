@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -16,15 +18,23 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.models.screening_ai import ScreeningAiConsent, ScreeningAiRun, ScreeningAiSuggestion
+from app.models.screening import ScreeningAssignment
+from app.models.screening_ai import (
+    ScreeningAiConsent,
+    ScreeningAiRun,
+    ScreeningAiSuggestion,
+    ScreeningAiView,
+)
+from app.repositories.screening_ai_repository import ScreeningAiRepository
 from app.schemas.llm_target import LlmTarget
 from app.services import engine_credentials, llm_connection_service
+from app.services.screening_ai_reading import asked_now
 from app.services.screening_ai_runner import AiReadingRunner, StepResult
 from app.worker import queue_health
 from tests.fakes.recorded_llm import RecordedLlm
 from tests.fakes.usage_sink import RecordingUsageSink
 from tests.integration.conftest import SEED
-from tests.integration.helpers.screening_ai_fixtures import request
+from tests.integration.helpers.screening_ai_fixtures import add_reading, request
 from tests.integration.helpers.screening_fixtures import (
     enroll_articles,
     make_screening_article,
@@ -229,6 +239,107 @@ async def reading_project(
     await turn_on(db, project_id)
     (run,) = await runs(db, project_id)
     return project_id, assignments, run.id
+
+
+async def store_reading(
+    db: AsyncSession,
+    run_id: UUID,
+    assignment_id: UUID,
+    *,
+    match: int = 71,
+    verdicts: Sequence[str] = ("met", "not_mentioned"),
+    said: Sequence[str | None] = (None, None),
+    quotes: Sequence[Sequence[dict[str, Any]]] = ((), ()),
+    sentence: str = "because",
+    outcome: str = "read",
+    at: datetime | None = None,
+) -> UUID:
+    """What the worker stores for a record of ``run_id``, with the text the record has now. A
+    verdict for each criterion of the run; ``said`` is what a lost one was."""
+    run = await db.get_one(ScreeningAiRun, run_id)
+    texts = await ScreeningAiRepository(db).phase_texts(run.project_id, "title_abstract")
+    values: dict[str, Any] = {
+        "outcome": outcome,
+        "input_hash": next(t.input_hash for t in texts if t.assignment_id == assignment_id),
+        "criteria": [
+            {"id": c["id"], "verdict": v, "quotes": list(q), "lost": s is not None, "said": s}
+            for c, v, s, q in zip(run.prompt["criteria"], verdicts, said, quotes, strict=True)
+        ],
+        "match": match,
+        "reason": sentence,
+    }
+    if outcome != "read":
+        values |= dict.fromkeys(("criteria", "match", "reason", "side"))
+        values |= {"input_text": None, "generation_snapshot": None}
+    if outcome == "failed":
+        values["error_code"] = "TIMEOUT"
+    if at is not None:
+        values["created_at"] = at
+    return await add_reading(db, run_id, assignment_id, **values)
+
+
+async def new_run(db: AsyncSession, project_id: UUID) -> UUID:
+    """A run under the newest consent, as the next reading makes one."""
+    consent = (await consents(db, project_id))[-1]
+    asked = await asked_now(db, project_id)
+    assert asked is not None
+    first = (await runs(db, project_id))[0]
+    run = await ScreeningAiRepository(db).add_run(
+        project_id=project_id,
+        phase=TITLE_ABSTRACT,
+        created_by=consent.created_by,
+        consent_id=consent.id,
+        identity=consent.identity,
+        engine=consent.engine,
+        prompt=first.prompt | {"criteria": [c.model_dump(mode="json") for c in asked.criteria]},
+        assignment_ids=first.assignment_ids,
+    )
+    return run.id
+
+
+async def results(
+    db: AsyncSession, who: UUID, project_id: UUID, *assignment_ids: UUID
+) -> list[dict[str, Any]]:
+    body = {"phase": TITLE_ABSTRACT, "assignment_ids": [str(i) for i in assignment_ids]}
+    response = await request(db, who, "POST", url(project_id, "ai/results"), body)
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+async def ask_findings(
+    db: AsyncSession, who: UUID, assignment_id: UUID, *, show_now: bool = False
+) -> Response:
+    path = f"/api/v1/screening/assignments/{assignment_id}/ai-findings"
+    return await request(db, who, "POST", path, {"show_now": show_now})
+
+
+async def findings(
+    db: AsyncSession, who: UUID, assignment_id: UUID, *, show_now: bool = False
+) -> dict[str, Any]:
+    response = await ask_findings(db, who, assignment_id, show_now=show_now)
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+async def views(db: AsyncSession, project_id: UUID) -> list[ScreeningAiView]:
+    """Every mark of the project, oldest first."""
+    rows = await db.execute(
+        select(ScreeningAiView)
+        .join(ScreeningAssignment, ScreeningAssignment.id == ScreeningAiView.assignment_id)
+        .where(ScreeningAssignment.project_id == project_id)
+        .order_by(ScreeningAiView.first_seen_at)
+    )
+    return list(rows.scalars())
+
+
+async def answer(
+    db: AsyncSession, who: UUID, assignment_id: UUID, decision: str, **body: Any
+) -> dict[str, Any]:
+    """The answer through its route; the record as it reads afterwards."""
+    path = f"/api/v1/screening/assignments/{assignment_id}/decisions"
+    response = await request(db, who, "POST", path, {"decision": decision, **body})
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
 
 
 async def progress(db: AsyncSession, project_id: UUID, *, who: UUID = MANAGER) -> dict[str, Any]:

@@ -2,7 +2,7 @@
 
 Backend-only tables (RLS deny-all, no PostgREST read path): a result shown to a
 person before their team's choice allows it would defeat blind screening, so the
-API alone decides who may read one (``screening_ai_service.visible_suggestion``).
+API alone decides who may read one (``screening_ai_results.may_see``).
 A consent changes once, when it ends; a run only through ``cancelled_at``. Results
 and views are INSERT-only (``refuse_append_only_change``, constitution §IX): "no
 information" is a recorded ``outcome``, never a missing row. A scored result

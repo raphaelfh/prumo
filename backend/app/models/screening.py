@@ -102,8 +102,8 @@ class ScreeningDecision(Base, UUIDMixin):
     rationale: Mapped[str | None] = mapped_column(Text)
     # Set on a ``withdrawn`` row only: the decision of this assignment it takes back.
     withdraws_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True))
-    # Which AI suggestion was on screen when this was recorded; the flag is derived,
-    # never client-supplied (screening_ai_service.visible_suggestion).
+    # Of the old pre-screen: what was on screen when this was recorded. Nothing writes them
+    # now; whether an answer came after the AI match is read from ``screening_ai_views``.
     ai_suggestion_id: Mapped[UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey(

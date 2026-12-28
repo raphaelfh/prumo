@@ -17,11 +17,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.screening import (
     FULL_TEXT,
     TITLE_ABSTRACT,
-    ScreeningArbitration,
     ScreeningDecision,
 )
 from tests.integration.conftest import SEED
-from tests.integration.helpers.screening_ai_fixtures import add_suggestion, make_run, request
+from tests.integration.helpers.screening_ai_fixtures import request
 from tests.integration.helpers.screening_fixtures import (
     add_decision,
     add_member,
@@ -550,66 +549,3 @@ async def test_saving_over_a_held_record_does_not_tell_either(
 
     for theirs in ("include", "exclude"):
         assert await _writes(db, phase, new, data=data, theirs=theirs) == alone
-
-
-# --- the AI flag ------------------------------------------------------------
-
-
-async def _with_suggestion(db: AsyncSession, title_abstract: str) -> tuple[UUID, UUID, UUID]:
-    project_id = await _project(db, title_abstract)
-    _, assignment = await _record(db, project_id)
-    run_id = await make_run(db, project_id, MANAGER, [assignment])
-    suggestion = await add_suggestion(db, run_id, assignment)
-    await db.commit()
-    path = f"/api/v1/projects/{project_id}/screening/ai-visibility"
-    assert (await request(db, MANAGER, "PUT", path, {"ai_visible": True})).status_code == 200
-    return project_id, assignment, suggestion
-
-
-async def test_an_answer_after_undo_is_marked_as_made_with_the_ai_visible(
-    db_session: AsyncSession,
-) -> None:
-    db = db_session
-    project_id, assignment, suggestion = await _with_suggestion(db, "one_person")
-    hidden = await _answer(db, MANAGER, assignment, "include")
-
-    data = await _undone(db, MANAGER, project_id, hidden)
-
-    assert data["assignment"]["ai_suggestion"]["id"] == str(suggestion)
-    assert (await _assignment(db, MANAGER, assignment))["ai_suggestion"] is not None
-    again = await _decide(db, MANAGER, assignment, "include", ai_suggestion_id=str(suggestion))
-    assert again.status_code == 200, again.text
-    stmt = select(ScreeningDecision.ai_visible_at_decision).where(
-        ScreeningDecision.id == UUID(again.json()["data"]["my_decision"]["id"])
-    )
-    assert (await db.execute(stmt)).scalar_one() is True
-
-
-async def test_a_ruling_after_undo_is_marked_too(db_session: AsyncSession) -> None:
-    db = db_session
-    project_id, assignment, suggestion = await _with_suggestion(db, "two_people")
-    mine = await _answer(db, MANAGER, assignment, "include")
-    await _undone(db, MANAGER, project_id, mine)
-    reviewers = [await add_member(db, project_id, "reviewer") for _ in range(2)]
-    ids = [
-        await add_decision(db, assignment, reviewers[0], "include"),
-        await add_decision(db, assignment, reviewers[1], "exclude", reason=REASON),
-    ]
-
-    response = await request(
-        db,
-        MANAGER,
-        "POST",
-        f"/api/v1/screening/assignments/{assignment}/arbitration",
-        {
-            "ruled_on_decision_ids": [str(i) for i in ids],
-            "decision": "include",
-            "ai_suggestion_id": str(suggestion),
-        },
-    )
-
-    assert response.status_code == 200, response.text
-    stmt = select(ScreeningArbitration.ai_visible_at_decision).where(
-        ScreeningArbitration.assignment_id == assignment
-    )
-    assert (await db.execute(stmt)).scalar_one() is True

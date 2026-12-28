@@ -8,12 +8,25 @@ duplicate drops out.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Integer, Text, cast, func, or_, select, text, true, update
+from sqlalchemy import (
+    CTE,
+    ColumnElement,
+    Text,
+    cast,
+    func,
+    or_,
+    select,
+    text,
+    true,
+    update,
+)
+from sqlalchemy.dialects.postgresql import JSONPATH
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -25,20 +38,29 @@ from app.llm.prompts.screening_match import (
     SEPARATOR,
 )
 from app.models.article import Article
-from app.models.project import Project
-from app.models.screening import TITLE_ABSTRACT, ScreeningAssignment
-from app.models.screening_ai import ScreeningAiConsent, ScreeningAiRun, ScreeningAiSuggestion
+from app.models.screening import (
+    TITLE_ABSTRACT,
+    ScreeningArbitration,
+    ScreeningAssignment,
+    ScreeningDecision,
+)
+from app.models.screening_ai import (
+    ScreeningAiConsent,
+    ScreeningAiRun,
+    ScreeningAiSuggestion,
+    ScreeningAiView,
+)
 from app.repositories.row_lookup import looked_up, rows_of
 from app.repositories.screening_repository import (
     LIVE_ARTICLE,
     QUEUE_ORDER,
     answered,
     any_of,
+    counted_answer,
     live_assignments,
     selected_elsewhere,
 )
 from app.schemas.screening import ScreeningPhase
-from app.schemas.screening_ai import RunKey
 from app.schemas.screening_match import MatchRecord
 
 ConsentEnd = Literal["turned_off", "not_manager", "key_lost", "replaced"]
@@ -78,33 +100,43 @@ class StoredReading:
 
 
 @dataclass(frozen=True, slots=True)
-class QueueEntry:
-    assignment_id: UUID
-    article_id: UUID
-    title: str
+class ResultRow:
+    """One row of the AI match for a record. Of its findings only the verdicts, in the order of
+    the run's criteria: ``said`` is what a verdict was before its quotes were lost."""
 
-
-@dataclass(frozen=True, slots=True)
-class RunKeyRow:
-    """A run key present in a project, with the span of its runs."""
-
-    key: RunKey
-    prompt_name: str
-    first_run_at: datetime
-    last_run_at: datetime
-
-
-@dataclass(frozen=True, slots=True)
-class KeyedSuggestion:
-    """One suggestion row with the run key it belongs to."""
-
-    key: RunKey
-    assignment_id: UUID
-    outcome: str
-    suggestion: str | None
-    reason: str | None
-    created_at: datetime
     id: UUID
+    assignment_id: UUID
+    run_id: UUID
+    created_at: datetime
+    outcome: str
+    input_hash: str
+    match: int | None
+    verdicts: list[str] | None
+    said: list[str | None] | None
+
+
+@dataclass(frozen=True, slots=True)
+class RunRow:
+    """What a run asked, and of which model."""
+
+    id: UUID
+    identity: str
+    provider: str
+    model: str
+    prompt_version: str
+    criteria: list[dict[str, Any]]
+    created_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class ViewRow:
+    """That a person was shown a result of a record, and when first."""
+
+    assignment_id: UUID
+    person_id: UUID
+    what: str
+    show_now: bool
+    first_seen_at: datetime
 
 
 def _input_hash(article: type[Article]) -> ColumnElement[str]:
@@ -122,6 +154,26 @@ def _input_hash(article: type[Article]) -> ColumnElement[str]:
     return func.encode(func.sha256(func.convert_to(joined, "UTF8")), "hex")
 
 
+def _newest(project_id: UUID, phase: ScreeningPhase, identity: str | None) -> CTE:
+    """Each record's newest row under one identity. It compares no text."""
+    row = rows_of(ScreeningAiSuggestion, "run_id", ScreeningAiRun.id)
+    return (
+        select(row.assignment_id, row.outcome, row.match, row.created_at)
+        .select_from(ScreeningAiRun)
+        .join(row, true())
+        .where(
+            ScreeningAiRun.project_id == project_id,
+            ScreeningAiRun.phase == phase,
+            ScreeningAiRun.consent_id.is_not(None),
+            ScreeningAiRun.identity == identity,
+        )
+        .distinct(row.assignment_id)
+        .order_by(row.assignment_id, row.created_at.desc(), row.id.desc())
+        .cte("newest")
+        .prefix_with("MATERIALIZED", dialect="postgresql")
+    )
+
+
 class ScreeningAiRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
@@ -132,11 +184,6 @@ class ScreeningAiRepository:
         if run is not None:
             await self.db.refresh(run)  # a cancel committed elsewhere must be seen
         return run
-
-    async def project_settings(self, project_id: UUID) -> dict[str, Any] | None:
-        """``projects.settings`` straight from the database (never an identity-map copy)."""
-        stmt = select(Project.settings).where(Project.id == project_id)
-        return (await self.db.execute(stmt)).scalar_one_or_none()
 
     async def newest_consent(
         self, project_id: UUID, phase: ScreeningPhase
@@ -149,6 +196,21 @@ class ScreeningAiRepository:
             .order_by(ScreeningAiConsent.created_at.desc(), ScreeningAiConsent.id.desc())
             .limit(1)
             .execution_options(populate_existing=True)
+        )
+        return (await self.db.execute(stmt)).scalar_one_or_none()
+
+    async def identity_at(
+        self, project_id: UUID, phase: ScreeningPhase, at: datetime
+    ) -> str | None:
+        """What the newest consent of that moment let the AI be asked."""
+        consent = ScreeningAiConsent
+        stmt = (
+            select(consent.identity)
+            .where(
+                consent.project_id == project_id, consent.phase == phase, consent.created_at <= at
+            )
+            .order_by(consent.created_at.desc(), consent.id.desc())
+            .limit(1)
         )
         return (await self.db.execute(stmt)).scalar_one_or_none()
 
@@ -229,22 +291,7 @@ class ScreeningAiRepository:
     ) -> PhaseProgress:
         """Over the live records of the phase. It compares no text, so it is cheap enough to be
         polled. A record selected elsewhere counts only when the AI read it."""
-        row = rows_of(ScreeningAiSuggestion, "run_id", ScreeningAiRun.id)
-        newest = (
-            select(row.assignment_id, row.outcome, row.created_at)
-            .select_from(ScreeningAiRun)
-            .join(row, true())
-            .where(
-                ScreeningAiRun.project_id == project_id,
-                ScreeningAiRun.phase == phase,
-                ScreeningAiRun.consent_id.is_not(None),
-                ScreeningAiRun.identity == identity,
-            )
-            .distinct(row.assignment_id)
-            .order_by(row.assignment_id, row.created_at.desc(), row.id.desc())
-            .cte("newest")
-            .prefix_with("MATERIALIZED", dialect="postgresql")
-        )
+        newest = _newest(project_id, phase, identity)
         live = (
             live_assignments(project_id, phase)
             .with_only_columns(
@@ -301,28 +348,154 @@ class ScreeningAiRepository:
         )
         return [StoredReading(*row) for row in (await self.db.execute(stmt)).all()]
 
-    async def current_suggestion(
-        self, *, project_id: UUID, assignment_id: UUID
-    ) -> tuple[ScreeningAiSuggestion, ScreeningAiRun] | None:
-        """The assignment's current suggestion: its latest ``ok`` row across runs by
-        ``(created_at, id)``, with its run. The assignment is scoped by ``project_id``."""
+    async def results(
+        self, project_id: UUID, phase: ScreeningPhase, assignment_ids: Sequence[UUID]
+    ) -> list[ResultRow]:
+        """THE read of result rows by record, oldest first; no old suggestion. Asked only through
+        ``screening_ai_results.readings_of``."""
+        row = rows_of(ScreeningAiSuggestion, "assignment_id", ScreeningAssignment.id)
         stmt = (
-            select(ScreeningAiSuggestion, ScreeningAiRun)
-            .join(ScreeningAiRun, ScreeningAiRun.id == ScreeningAiSuggestion.run_id)
-            .join(
-                ScreeningAssignment, ScreeningAssignment.id == ScreeningAiSuggestion.assignment_id
+            live_assignments(project_id, phase)
+            .join(row, true())
+            .with_only_columns(
+                row.id,
+                row.assignment_id,
+                row.run_id,
+                row.created_at,
+                row.outcome,
+                row.input_hash,
+                row.match,
+                func.jsonb_path_query_array(row.criteria, cast("$[*].verdict", JSONPATH)),
+                func.jsonb_path_query_array(row.criteria, cast("$[*].said", JSONPATH)),
             )
             .where(
-                ScreeningAssignment.id == assignment_id,
-                ScreeningAssignment.project_id == project_id,
-                ScreeningAiRun.project_id == project_id,
-                ScreeningAiSuggestion.outcome == "ok",
+                any_of(ScreeningAssignment.id, assignment_ids),
+                row.input_hash.is_not(None),  # no row of the old pre-screen has one
             )
-            .order_by(ScreeningAiSuggestion.created_at.desc(), ScreeningAiSuggestion.id.desc())
-            .limit(1)
+            .order_by(row.created_at, row.id)
         )
-        row = (await self.db.execute(stmt)).first()
-        return None if row is None else (row[0], row[1])
+        return [ResultRow(*found) for found in (await self.db.execute(stmt)).all()]
+
+    async def runs_of_phase(self, project_id: UUID, phase: ScreeningPhase) -> list[RunRow]:
+        """Every run of the AI match in the phase, oldest first."""
+        run = ScreeningAiRun
+        stmt = (
+            select(
+                run.id,
+                run.identity,
+                run.engine["provider"].astext,
+                run.engine["model"].astext,
+                run.prompt["version"].astext,
+                run.prompt["criteria"],
+                run.created_at,
+            )
+            .where(run.project_id == project_id, run.phase == phase, run.consent_id.is_not(None))
+            .order_by(run.created_at, run.id)
+        )
+        return [RunRow(*found) for found in (await self.db.execute(stmt)).all()]
+
+    async def words(self, suggestion_id: UUID) -> tuple[list[dict[str, Any]], str]:
+        """The findings with their quotes, and the sentence, of a ``read`` row that
+        ``readings_of`` gave for a record its reader may see."""
+        stmt = select(ScreeningAiSuggestion.criteria, ScreeningAiSuggestion.reason).where(
+            ScreeningAiSuggestion.id == suggestion_id
+        )
+        criteria, reason = (await self.db.execute(stmt)).one()
+        return criteria, reason
+
+    async def input_hashes(
+        self, project_id: UUID, phase: ScreeningPhase, assignment_ids: Sequence[UUID]
+    ) -> dict[UUID, str]:
+        """The text of today of these records only, hashed."""
+        stmt = (
+            live_assignments(project_id, phase)
+            .with_only_columns(ScreeningAssignment.id, _input_hash(LIVE_ARTICLE))
+            .where(any_of(ScreeningAssignment.id, assignment_ids))
+        )
+        return dict((await self.db.execute(stmt)).tuples().all())
+
+    async def place(
+        self, project_id: UUID, phase: ScreeningPhase, identity: str | None, match: int
+    ) -> tuple[int, int]:
+        """How many live records were read under ``identity``, and how many of them match
+        lower."""
+        newest = _newest(project_id, phase, identity)
+        stmt = (
+            live_assignments(project_id, phase)
+            .join(newest, newest.c.assignment_id == ScreeningAssignment.id)
+            .where(newest.c.outcome == "read")
+            .with_only_columns(func.count(), func.count().filter(newest.c.match < match))
+        )
+        read, lower = (await self.db.execute(stmt)).one()
+        return read, lower
+
+    async def kept_candidates(
+        self, project_id: UUID, phase: ScreeningPhase, identity: str | None
+    ) -> dict[UUID, int]:
+        """The match under ``identity`` of each live record that somebody kept or ruled on.
+        Whether it is kept today is for ``screening_outcome.is_kept``."""
+        newest = _newest(project_id, phase, identity)
+        stmt = (
+            live_assignments(project_id, phase)
+            .join(newest, newest.c.assignment_id == ScreeningAssignment.id)
+            .where(
+                newest.c.outcome == "read",
+                or_(
+                    looked_up(
+                        ScreeningDecision.assignment_id == ScreeningAssignment.id,
+                        ScreeningDecision.decision.in_(("include", "maybe")),
+                        counted_answer(),
+                    ),
+                    looked_up(ScreeningArbitration.assignment_id == ScreeningAssignment.id),
+                ),
+            )
+            .with_only_columns(ScreeningAssignment.id, newest.c.match)
+        )
+        return dict((await self.db.execute(stmt)).tuples().all())
+
+    async def store_views(
+        self,
+        *,
+        person_id: UUID,
+        what: Literal["match", "findings", "second_look"],
+        shown: Sequence[tuple[UUID, UUID]],
+        show_now: bool = False,
+    ) -> None:
+        """Mark each ``(assignment, suggestion)`` as shown to the person; the first time stands.
+        The caller commits before it replies."""
+        if not shown:
+            return
+        rows = [
+            {
+                "assignment_id": assignment_id,
+                "suggestion_id": suggestion_id,
+                "person_id": person_id,
+                "what": what,
+                "show_now": show_now,
+            }
+            for assignment_id, suggestion_id in sorted(shown)  # one order: no deadlock
+        ]
+        await self.db.execute(
+            pg_insert(ScreeningAiView).on_conflict_do_nothing(
+                constraint="uq_screening_ai_views_person_result_what"
+            ),
+            rows,
+        )
+
+    async def views(
+        self, project_id: UUID, phase: ScreeningPhase, assignment_ids: Sequence[UUID]
+    ) -> list[ViewRow]:
+        """What was shown of these records, to anybody."""
+        view = rows_of(ScreeningAiView, "assignment_id", ScreeningAssignment.id)
+        stmt = (
+            live_assignments(project_id, phase)
+            .join(view, true())
+            .with_only_columns(
+                view.assignment_id, view.person_id, view.what, view.show_now, view.first_seen_at
+            )
+            .where(any_of(ScreeningAssignment.id, assignment_ids))
+        )
+        return [ViewRow(*found) for found in (await self.db.execute(stmt)).all()]
 
     async def next_unread(self, run: ScreeningAiRun) -> UUID | None:
         """The run's first record, in its own order, that is still live (article in the
@@ -389,82 +562,3 @@ class ScreeningAiRepository:
             .limit(1)
         )
         return (await self.db.execute(stmt)).scalar_one_or_none()
-
-    async def queue(self, project_id: UUID) -> list[QueueEntry]:
-        """The live title/abstract assignments in queue order, with their article titles; not
-        those selected outside prumo, whose missing answer would cut the blind prefix short."""
-        stmt = (
-            live_assignments(project_id, TITLE_ABSTRACT)
-            .with_only_columns(
-                ScreeningAssignment.id,
-                LIVE_ARTICLE.id,
-                LIVE_ARTICLE.title,
-            )
-            .where(~selected_elsewhere(LIVE_ARTICLE))
-            .order_by(*QUEUE_ORDER)
-        )
-        return [QueueEntry(*row) for row in (await self.db.execute(stmt)).all()]
-
-    async def run_keys(self, project_id: UUID) -> list[RunKeyRow]:
-        """Every run key of the old pre-screen, oldest first; none of the AI match."""
-        provider = ScreeningAiRun.engine["provider"].astext
-        model = ScreeningAiRun.engine["model"].astext
-        version = ScreeningAiRun.prompt["version"].astext
-        revision = ScreeningAiRun.prompt["protocol_revision"].astext.cast(Integer)
-        name = ScreeningAiRun.prompt["name"].astext
-        stmt = (
-            select(
-                provider,
-                model,
-                version,
-                revision,
-                name,
-                func.min(ScreeningAiRun.created_at),
-                func.max(ScreeningAiRun.created_at),
-            )
-            .where(ScreeningAiRun.project_id == project_id, ScreeningAiRun.consent_id.is_(None))
-            .group_by(provider, model, version, revision, name)
-            .order_by(func.min(ScreeningAiRun.created_at), provider, model, version, revision)
-        )
-        return [
-            RunKeyRow(RunKey(provider=p, model=m, prompt_version=v, protocol_revision=r), n, a, b)
-            for p, m, v, r, n, a, b in (await self.db.execute(stmt)).all()
-        ]
-
-    async def suggestions_by_key(
-        self, project_id: UUID, assignment_ids: list[UUID]
-    ) -> list[KeyedSuggestion]:
-        """Every row of the old pre-screen for ``assignment_ids`` (project-scoped), newest first."""
-        if not assignment_ids:
-            return []
-        stmt = (
-            select(
-                ScreeningAiRun.engine["provider"].astext,
-                ScreeningAiRun.engine["model"].astext,
-                ScreeningAiRun.prompt["version"].astext,
-                ScreeningAiRun.prompt["protocol_revision"].astext.cast(Integer),
-                ScreeningAiSuggestion.assignment_id,
-                ScreeningAiSuggestion.outcome,
-                ScreeningAiSuggestion.suggestion,
-                ScreeningAiSuggestion.reason,
-                ScreeningAiSuggestion.created_at,
-                ScreeningAiSuggestion.id,
-            )
-            .join(ScreeningAiRun, ScreeningAiRun.id == ScreeningAiSuggestion.run_id)
-            .join(
-                ScreeningAssignment, ScreeningAssignment.id == ScreeningAiSuggestion.assignment_id
-            )
-            .where(
-                ScreeningAiRun.project_id == project_id,
-                ScreeningAiRun.consent_id.is_(None),
-                ScreeningAssignment.project_id == project_id,
-                ScreeningAiSuggestion.assignment_id.in_(assignment_ids),
-            )
-            .order_by(ScreeningAiSuggestion.created_at.desc(), ScreeningAiSuggestion.id.desc())
-        )
-        return [
-            KeyedSuggestion(
-                RunKey(provider=p, model=m, prompt_version=v, protocol_revision=r), *rest
-            )
-            for p, m, v, r, *rest in (await self.db.execute(stmt)).all()
-        ]

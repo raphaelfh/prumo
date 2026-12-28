@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -39,6 +39,7 @@ from app.schemas.screening_ai import (
     ReadingState,
     ScreeningAiCountsRead,
     ScreeningAiEngineRead,
+    ScreeningAiLineRead,
     ScreeningAiOffer,
     ScreeningAiOfferRead,
     ScreeningAiProgressRead,
@@ -56,6 +57,7 @@ from app.services.duplicate_read_service import held_copies
 from app.services.engine_identity import payer_for
 from app.services.llm_connection_service import MissingCredentialError
 from app.services.screening_ai_checks import reading_identity
+from app.services.screening_ai_line import line_now
 from app.services.screening_assignment_states import assignment_states, selected_without_outcome
 from app.services.screening_errors import ScreeningStateError
 from app.services.screening_policy import load_policy
@@ -454,14 +456,16 @@ async def ask_reading(
 async def read_progress(
     db: AsyncSession, *, project_id: UUID, phase: ScreeningPhase, is_manager: bool
 ) -> ScreeningAiProgressRead:
-    """How far the AI is. No text is hashed: it is polled."""
+    """How far the AI is, and the line. No text is hashed: it is polled."""
     refuse_phase(phase)
     repo = ScreeningAiRepository(db)
     consent = await repo.newest_consent(project_id, phase)
     identity = await identity_now(db, project_id, phase)
     counts = await repo.progress(project_id, phase, identity)
-    on = (await load_policy(db, project_id)).title_abstract.ai_match
+    policy = await load_policy(db, project_id)
+    on = policy.title_abstract.ai_match
     state, why = await _state(db, consent, identity) if on else ("off", None)
+    line = await line_now(db, project_id, policy, identity)
     engine = LlmTarget.model_validate(consent.engine) if consent is not None else None
     return ScreeningAiProgressRead(
         state=state,
@@ -472,6 +476,7 @@ async def read_progress(
         no_abstract=counts.no_abstract,
         failed=counts.failed,
         last_read_at=counts.last_read_at,
+        line=ScreeningAiLineRead(**asdict(line)) if line else None,
     )
 
 
@@ -496,14 +501,12 @@ async def _state(
     return "reading", None
 
 
-async def earlier_run(
-    db: AsyncSession, project_id: UUID, *, ai_visible: bool = False
-) -> ScreeningAiStateRead:
+async def earlier_run(db: AsyncSession, project_id: UUID) -> ScreeningAiStateRead:
     """The fixed reply a page from before the AI match asks for: that a run exists, never
     active, and nothing of what it did."""
     run = await ScreeningAiRepository(db).latest_run(project_id)
     if run is None:
-        return ScreeningAiStateRead(run=None, ai_visible=ai_visible, ai_visible_since=None)
+        return ScreeningAiStateRead(run=None, ai_visible=False, ai_visible_since=None)
     read = ScreeningAiRunRead(
         id=run.id,
         created_at=run.created_at,
@@ -517,4 +520,4 @@ async def earlier_run(
         ),
         counts=ScreeningAiCountsRead(total=0, ok=0, failed=0, no_abstract=0, unprocessed=0),
     )
-    return ScreeningAiStateRead(run=read, ai_visible=ai_visible, ai_visible_since=None)
+    return ScreeningAiStateRead(run=read, ai_visible=False, ai_visible_since=None)

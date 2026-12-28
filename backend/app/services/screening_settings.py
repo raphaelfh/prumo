@@ -1,31 +1,12 @@
-"""Screening settings and the caller's roles: shared by the config and review services.
-
-``projects.settings.screening`` holds the AI-visibility switch.
-"""
+"""The caller's roles in screening."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Any
 from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
-
-SCREENING_SETTINGS_KEY = "screening"
-
-
-def ai_visible_of(settings: Mapping[str, Any] | None) -> bool:
-    """THE reading of the AI-visibility switch (``settings.screening.ai_visible``)."""
-    return ((settings or {}).get(SCREENING_SETTINGS_KEY) or {}).get("ai_visible") is True
-
-
-def ai_visible_since_of(settings: Mapping[str, Any] | None) -> datetime | None:
-    """When the switch was first turned on (it never turns off again), else ``None``."""
-    raw = ((settings or {}).get(SCREENING_SETTINGS_KEY) or {}).get("ai_visible_since")
-    return datetime.fromisoformat(raw) if isinstance(raw, str) else None
 
 
 @dataclass(frozen=True)

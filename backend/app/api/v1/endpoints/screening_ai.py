@@ -1,4 +1,4 @@
-"""The AI in screening: what a manager may let it read, and how far it is.
+"""The AI in screening: what a manager may let it read, how far it is, and what it found.
 
 A run is committed before the worker is kicked, so that its first step finds it.
 """
@@ -9,24 +9,35 @@ import uuid
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request
 
-from app.api.deps.scope import assert_ai_kickoff
-from app.api.deps.security import is_project_manager, require_project_manager, require_project_scope
+from app.api.deps.scope import assert_ai_kickoff, load_assignment_for_member
+from app.api.deps.security import (
+    get_current_user_sub,
+    is_project_manager,
+    require_project_manager,
+    require_project_scope,
+)
 from app.core.deps import DbSession
 from app.schemas.common import ApiResponse
 from app.schemas.screening import ScreeningPhase
 from app.schemas.screening_ai import (
+    ScreeningAiDifferenceRead,
+    ScreeningAiDifferencesAsk,
+    ScreeningAiFindingsAsk,
+    ScreeningAiFindingsRead,
+    ScreeningAiLineWrite,
     ScreeningAiOfferRead,
     ScreeningAiProgressRead,
     ScreeningAiReadingWrite,
+    ScreeningAiResultRead,
+    ScreeningAiResultsAsk,
     ScreeningAiStateRead,
-    ScreeningAiVisibilityUpdate,
     ScreeningCalibrationRead,
 )
-from app.services.screening_ai_calibration import ScreeningCalibrationService
 from app.services.screening_ai_reading import ask_reading, earlier_run, read_offer, read_progress
-from app.services.screening_config_service import ProjectNotFoundError, ScreeningConfigService
+from app.services.screening_ai_show import read_differences, read_findings, read_results
+from app.services.screening_policy_service import ScreeningPolicyService
 from app.utils.rate_limiter import limiter
 from app.worker.tasks import screening_ai_tasks
 
@@ -123,6 +134,109 @@ async def get_screening_ai_offer(
     return ApiResponse.success(offer, trace_id=_trace_id(request))
 
 
+@router.put(
+    "/projects/{project_id}/screening/ai/line",
+    responses={
+        403: {"description": "Only project managers set the line"},
+        409: {
+            "description": "Who decides changed (SCREENING_POLICY_CHANGED), there can be no line "
+            "(SCREENING_AI_NOT_IN_PHASE), or the AI has not read with today's criteria "
+            "(SCREENING_AI_OFFER_CHANGED)"
+        },
+    },
+)
+@limiter.limit("30/minute")
+async def put_screening_ai_line(
+    request: Request,
+    project_id: UUID,
+    body: ScreeningAiLineWrite,
+    db: DbSession,
+    user_sub: UUID = Depends(require_project_manager),
+) -> ApiResponse[ScreeningAiProgressRead]:
+    """Move the line by hand, or go back to the suggested one."""
+    await ScreeningPolicyService(db).set_line(project_id, user_sub, body)
+    await db.commit()
+    progress = await read_progress(db, project_id=project_id, phase=body.phase, is_manager=True)
+    return ApiResponse.success(progress, trace_id=_trace_id(request))
+
+
+@router.post(
+    "/projects/{project_id}/screening/ai/results",
+    responses={
+        403: {"description": "Not a member of the project"},
+        409: {"description": "The AI does not read this phase (SCREENING_AI_NOT_IN_PHASE)"},
+    },
+)
+@limiter.limit("300/minute")
+async def post_screening_ai_results(
+    request: Request,
+    project_id: UUID,
+    body: ScreeningAiResultsAsk,
+    db: DbSession,
+    user_sub: UUID = Depends(require_project_scope),
+) -> ApiResponse[list[ScreeningAiResultRead]]:
+    """The AI match beside records the caller answered. What it shows is stored as seen."""
+    results = await read_results(
+        db,
+        project_id=project_id,
+        phase=body.phase,
+        person_id=user_sub,
+        assignment_ids=body.assignment_ids,
+    )
+    await db.commit()  # the mark comes before the reply
+    return ApiResponse.success(results, trace_id=_trace_id(request))
+
+
+@router.post(
+    "/projects/{project_id}/screening/ai/differences",
+    responses={
+        403: {"description": "Not a member of the project"},
+        409: {"description": "The AI does not read this phase (SCREENING_AI_NOT_IN_PHASE)"},
+    },
+)
+@limiter.limit("30/minute")
+async def post_screening_ai_differences(
+    request: Request,
+    project_id: UUID,
+    body: ScreeningAiDifferencesAsk,
+    db: DbSession,
+    user_sub: UUID = Depends(require_project_scope),
+) -> ApiResponse[list[ScreeningAiDifferenceRead]]:
+    """Excluded records the AI found nothing against, for a caller who may settle them. What it
+    lists is stored as seen."""
+    differences = await read_differences(
+        db, project_id=project_id, phase=body.phase, person_id=user_sub
+    )
+    await db.commit()  # the mark comes before the reply
+    return ApiResponse.success(differences, trace_id=_trace_id(request))
+
+
+@router.post(
+    "/screening/assignments/{assignment_id}/ai-findings",
+    responses={
+        403: {"description": "Not a member of the assignment's project"},
+        404: {"description": "Assignment not found"},
+        409: {
+            "description": "The AI does not read this phase, or show_now while the AI is off or "
+            "two people decide (SCREENING_AI_NOT_IN_PHASE)"
+        },
+    },
+)
+@limiter.limit("60/minute")
+async def post_screening_ai_findings(
+    request: Request,
+    assignment_id: UUID,
+    body: ScreeningAiFindingsAsk,
+    db: DbSession,
+    user_sub: UUID = Depends(get_current_user_sub),
+) -> ApiResponse[ScreeningAiFindingsRead]:
+    """What the AI found in one record. What it shows is stored as seen."""
+    ref = await load_assignment_for_member(db, assignment_id, user_sub)
+    findings = await read_findings(db, ref, person_id=user_sub, show_now=body.show_now)
+    await db.commit()  # the mark comes before the reply
+    return ApiResponse.success(findings, trace_id=_trace_id(request))
+
+
 @router.get(
     "/projects/{project_id}/screening/ai-run",
     responses={403: {"description": "Not a member of the project"}},
@@ -139,35 +253,6 @@ async def get_screening_ai_run(
     return ApiResponse.success(state, trace_id=_trace_id(request))
 
 
-@router.put(
-    "/projects/{project_id}/screening/ai-visibility",
-    responses={
-        403: {"description": "Only project managers change AI visibility"},
-        404: {"description": "Project not found"},
-        409: {"description": "The AI suggestion was already shown, so it cannot be hidden again"},
-    },
-)
-@limiter.limit("20/minute")
-async def set_screening_ai_visibility(
-    request: Request,
-    project_id: UUID,
-    body: ScreeningAiVisibilityUpdate,
-    db: DbSession,
-    user_sub: UUID = Depends(require_project_manager),
-) -> ApiResponse[ScreeningAiStateRead]:
-    """Show the AI suggestion to reviewers. One-way: it cannot be hidden again once on."""
-    del user_sub
-    try:
-        await ScreeningConfigService(db).set_ai_visible(project_id, body.ai_visible)
-    except ProjectNotFoundError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="Project not found"
-        ) from exc
-    await db.commit()
-    state = await earlier_run(db, project_id, ai_visible=body.ai_visible)
-    return ApiResponse.success(state, trace_id=_trace_id(request))
-
-
 @router.get(
     "/projects/{project_id}/screening/calibration",
     responses={403: {"description": "Not a member of the project"}},
@@ -175,11 +260,8 @@ async def set_screening_ai_visibility(
 @limiter.limit("60/minute")
 async def get_screening_calibration(
     request: Request,
-    project_id: UUID,
-    db: DbSession,
-    user_sub: UUID = Depends(require_project_scope),
+    _user_sub: UUID = Depends(require_project_scope),
 ) -> ApiResponse[ScreeningCalibrationRead]:
-    """How the AI pre-screen compares with the humans on the blind prefix; figures are managers only."""
-    manager = await is_project_manager(db, project_id, user_sub)
-    report = await ScreeningCalibrationService(db).read(project_id, is_manager=manager)
+    """For a page from before the AI match: always empty. Methods compares the AI's findings."""
+    report = ScreeningCalibrationRead(prefix_size=None, keys=[])
     return ApiResponse.success(report, trace_id=_trace_id(request))

@@ -14,7 +14,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.article import Article
 from app.models.extraction import TemplateKind
 from app.models.screening import ScreeningAssignment, ScreeningDecision
-from app.repositories.screening_ai_repository import ScreeningAiRepository
 from app.schemas.article_file_match import FileMatchItem
 from app.schemas.external_selection import ExternalSelectionWrite
 from app.schemas.project_overview import OverviewPhase
@@ -142,7 +141,6 @@ async def test_selected_elsewhere_is_out_of_the_queue_by_its_selection(
     project_id, assignments = await _screened(db, 3)
     chosen, *others = assignments
     await _select(db, project_id, chosen)
-    ai = ScreeningAiRepository(db)
 
     rows = await _rows(db, project_id, MANAGER)
     assert {a for a, row in rows.items() if row.selected_elsewhere} == {chosen}
@@ -151,7 +149,6 @@ async def test_selected_elsewhere_is_out_of_the_queue_by_its_selection(
     left = queue_order([assignments[a] for a in others])
     texts = await readable(db, project_id, "title_abstract")
     assert [text.assignment_id for text in texts] == left
-    assert [entry.assignment_id for entry in await ai.queue(project_id)] == left
     before = await prisma_counts(db, project_id)
     assert (before.externally_selected, before.screened, before.not_yet_screened) == (1, 0, 2)
 

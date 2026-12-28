@@ -161,7 +161,6 @@ def _answer(
         decision=decision,
         exclusion_reason=reason,
         rationale=rationale,
-        ai_visible_at_decision=False,
         created_at=func.clock_timestamp() - timedelta(hours=1),
     )
 

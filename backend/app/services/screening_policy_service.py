@@ -10,6 +10,7 @@ from app.core.error_handler import ValidationError
 from app.models.screening import FULL_TEXT, TITLE_ABSTRACT
 from app.repositories.duplicate_repository import DuplicateRepository
 from app.repositories.project_repository import ProjectMemberRepository, ProjectRepository
+from app.repositories.screening_ai_repository import ScreeningAiRepository
 from app.repositories.screening_policy_repository import ScreeningPolicyRepository
 from app.repositories.screening_repository import ScreeningRepository
 from app.schemas.common import ApiErrorCode
@@ -25,8 +26,15 @@ from app.schemas.screening import (
     ScreeningPolicyRead,
     ScreeningPolicyWrite,
 )
+from app.schemas.screening_ai import ScreeningAiLineWrite
 from app.services.external_selection_service import select_articles
-from app.services.screening_ai_reading import end_open_consent, give_consent
+from app.services.screening_ai_line import line_now
+from app.services.screening_ai_reading import (
+    end_open_consent,
+    give_consent,
+    identity_now,
+    refuse_phase,
+)
 from app.services.screening_assignment_states import load_assignments
 from app.services.screening_errors import ScreeningStateError
 from app.services.screening_policy import REQUIRED, PhasePolicy, ProjectPolicy, load_policy
@@ -208,15 +216,13 @@ class ScreeningPolicyService:
                     details={"affected": affected},
                 )
         if TITLE_ABSTRACT in changes or ai_match != policy.title_abstract.ai_match:
-            latest = policy.title_abstract.latest
-            has_line = ai_match and body.title_abstract == "one_person"
+            # Without a line: a change of either starts or ends the one-person AI match it is of.
             await self.policies.add(
                 project_id=project_id,
                 phase=TITLE_ABSTRACT,
                 decides=body.title_abstract,
                 set_by=user_id,
                 ai_match=ai_match,
-                line=latest.line if latest is not None and has_line else None,
             )
         if FULL_TEXT in changes:
             await self.policies.add(
@@ -225,6 +231,43 @@ class ScreeningPolicyService:
         if body.mark_selected:
             await self._mark_selected(project_id, user_id)
         return await self.read(project_id)
+
+    async def set_line(self, project_id: UUID, user_id: UUID, body: ScreeningAiLineWrite) -> None:
+        """The line of the AI match by hand, as one more row; ``None`` goes back to the suggested
+        one. The line that counts already stores nothing."""
+        refuse_phase(body.phase)
+        await self.projects.lock_for_update(project_id)
+        policy = await load_policy(self.db, project_id)
+        latest = policy.title_abstract.latest
+        if latest is None or latest.id != body.expected_policy_id:
+            raise ScreeningStateError(
+                ApiErrorCode.SCREENING_POLICY_CHANGED, "Who decides changed since you opened it."
+            )
+        identity = await identity_now(self.db, project_id, TITLE_ABSTRACT)
+        line = await line_now(self.db, project_id, policy, identity)
+        if line is None:
+            raise ScreeningStateError(
+                ApiErrorCode.SCREENING_AI_NOT_IN_PHASE,
+                "There is a line only while the AI reads and one person decides.",
+            )
+        if body.value is not None:
+            repo = ScreeningAiRepository(self.db)
+            consent = await repo.newest_consent(project_id, TITLE_ABSTRACT)
+            if identity is None or consent is None or consent.identity != identity:
+                raise ScreeningStateError(
+                    ApiErrorCode.SCREENING_AI_OFFER_CHANGED,
+                    "Your criteria changed. Let the AI read again before you set a line.",
+                )
+        if body.value == (line.value if line.by_hand else None):
+            return
+        await self.policies.add(
+            project_id=project_id,
+            phase=TITLE_ABSTRACT,
+            decides=latest.decides,
+            set_by=user_id,
+            ai_match=True,
+            line=body.value,
+        )
 
     async def _mark_selected(self, project_id: UUID, user_id: UUID) -> None:
         """Select the articles that leave: the ones just confirmed, as nothing can start work on
